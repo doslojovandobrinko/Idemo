@@ -218,6 +218,62 @@ serve(async (req: Request) => {
       });
     }
 
+    // 2a. STUDIO / ADMIN ENDPOINT: /admin/partner-lifecycle (POST)
+    if (pathname.endsWith("/admin/partner-lifecycle") && req.method === "POST") {
+      if (req.headers.has("x-partner-session") && !req.headers.has("authorization")) {
+        return jsonResponse({
+          success: false,
+          error: "UNAUTHORIZED",
+          message: "Partner sessions are not authorized to perform administrative partner lifecycle updates.",
+        }, 403);
+      }
+
+      const authHeader = req.headers.get("Authorization");
+      if (!authHeader || !authHeader.startsWith("Bearer ")) {
+        return jsonResponse({
+          success: false,
+          error: "UNAUTHORIZED",
+          message: "Studio/admin authentication token is required in Authorization header.",
+        }, 401);
+      }
+
+      const token = authHeader.substring(7).trim();
+      const { data: { user }, error: authErr } = await supabase.auth.getUser(token);
+      if (authErr || !user) {
+        return jsonResponse({
+          success: false,
+          error: "UNAUTHORIZED",
+          message: "Invalid or expired Studio/admin authentication session.",
+        }, 401);
+      }
+
+      if (!hasAllowedStudioRole(user)) {
+        return jsonResponse({
+          success: false,
+          error: "FORBIDDEN",
+          message: "Insufficient permissions. Only authorized Studio roles can update partner lifecycle state.",
+        }, 403);
+      }
+
+      const body = await req.json().catch(() => ({}));
+      const { partner_id, action, note, profile_overrides } = body;
+
+      if (!partner_id || !action) {
+        return jsonResponse({
+          success: false,
+          error: "MISSING_FIELDS",
+          message: "partner_id and action are required.",
+        }, 400);
+      }
+
+      return invokeRpc(supabase, "admin_update_partner_lifecycle_secure", {
+        p_partner_id: partner_id,
+        p_action: action,
+        p_note: note || null,
+        p_profile_overrides: profile_overrides || null,
+      });
+    }
+
     // 2b. STUDIO / ADMIN ENDPOINT: /admin/profile-queue (GET)
     if (pathname.endsWith("/admin/profile-queue") && req.method === "GET") {
       if (req.headers.has("x-partner-session") && !req.headers.has("authorization")) {
@@ -262,7 +318,7 @@ serve(async (req: Request) => {
           canonical_region, applied_recs, applied_recs_note,
           proposed_rec_title, proposed_rec_category, proposed_rec_location, proposed_rec_rationale,
           partner_type, website, guide_licence, pib, languages, transport_capacity, notice_window,
-          partners!inner ( id, public_code, name, status )
+          partners!inner ( id, public_code, name, status, studio_lifecycle_stage, studio_verification_status, concierge_routing_eligible, studio_verification_details, studio_last_verified, studio_profile_overrides )
         `);
 
       if (statusParam === "all") {
@@ -327,6 +383,15 @@ serve(async (req: Request) => {
             partner_code: partner.public_code || "",
             partner_name: partner.name || "",
             partner_status: partner.status || "",
+            studio_lifecycle_stage: partner.studio_lifecycle_stage || null,
+            studio_verification_status: partner.studio_verification_status || "unverified",
+            concierge_routing_eligible: Boolean(partner.concierge_routing_eligible),
+            studio_verification_details: partner.studio_verification_details || null,
+            studio_last_verified: partner.studio_last_verified || null,
+            studio_profile_overrides:
+              partner.studio_profile_overrides && typeof partner.studio_profile_overrides === "object"
+                ? partner.studio_profile_overrides
+                : {},
             partner_type: row.partner_type || "Individual",
             website: row.website || null,
             guide_licence: row.guide_licence || null,
@@ -437,7 +502,7 @@ serve(async (req: Request) => {
     if (pathname.endsWith("/me") && req.method === "GET") {
       const { data: partnerRow } = await supabase
         .from("partners")
-        .select("id, public_code, name, status, is_open_for_inquiries, contact_preference, must_change_pin, phone, email")
+        .select("id, public_code, name, status, is_open_for_inquiries, contact_preference, must_change_pin, contact_phone, contact_email")
         .eq("id", partnerId)
         .single();
 
@@ -458,8 +523,8 @@ serve(async (req: Request) => {
           contact_preference: partnerRow?.contact_preference || "WhatsApp",
           must_change_pin: sessionData.must_change_pin,
           expires_at: sessionData.expires_at,
-          contact_phone: profileContent?.published_contact_phone || profileContent?.draft_contact_phone || partnerRow?.phone || null,
-          contact_email: profileContent?.published_contact_email || profileContent?.draft_contact_email || partnerRow?.email || null,
+          contact_phone: profileContent?.published_contact_phone || profileContent?.draft_contact_phone || partnerRow?.contact_phone || null,
+          contact_email: profileContent?.published_contact_email || profileContent?.draft_contact_email || partnerRow?.contact_email || null,
         },
       });
     }
@@ -498,13 +563,23 @@ serve(async (req: Request) => {
         }, 400);
       }
 
-      return invokeRpc(supabase, "change_partner_pin_secure", {
+      const { data: pinData, error: pinErr } = await supabase.rpc("change_partner_pin_secure", {
         p_partner_id: partnerId,
         p_current_pin: String(current_pin).trim(),
         p_new_pin: String(new_pin).trim(),
         p_confirm_new_pin: String(confirm_new_pin).trim(),
         p_partner_name: partner_name ? String(partner_name).trim() : null,
       });
+
+      if (pinErr) {
+        return jsonResponse({ success: false, error: "DATABASE_ERROR", message: pinErr.message }, 500);
+      }
+
+      if (pinData?.success) {
+        await supabase.rpc("revoke_partner_session", { p_token_hash: tokenHash });
+      }
+
+      return jsonResponse(pinData, pinData?.success ? 200 : 400);
     }
 
     // ENDPOINT: /opportunities (GET)

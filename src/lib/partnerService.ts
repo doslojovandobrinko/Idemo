@@ -40,6 +40,7 @@ export interface PartnerLoginResult {
     must_change_pin?: boolean;
   };
   error?: string;
+  errorCode?: string;
 }
 
 export interface AuthenticatedPartnerProfile {
@@ -156,6 +157,7 @@ export async function loginPartner(publicCode: string, pin: string): Promise<Par
   if (!supabaseUrl) {
     return {
       success: false,
+      errorCode: 'CONFIG_ERROR',
       error: 'CONFIG_ERROR: Database connection URL missing. Cannot perform server-side authentication.'
     };
   }
@@ -199,6 +201,7 @@ export async function loginPartner(publicCode: string, pin: string): Promise<Par
     if (!res.ok || !data.success) {
       return {
         success: false,
+        errorCode: data.error || `HTTP_${res.status}`,
         error: data.message || data.error || `HTTP ${res.status}: Partner authentication failed.`,
       };
     }
@@ -227,6 +230,7 @@ export async function loginPartner(publicCode: string, pin: string): Promise<Par
   } catch (err: any) {
     return {
       success: false,
+      errorCode: 'NETWORK_FAILURE',
       error: `NETWORK_FAILURE: ${err?.message || String(err)}`,
     };
   }
@@ -312,7 +316,8 @@ export async function provisionNewPartnerOnServer(
       body: JSON.stringify({
         current_pin: '1611',
         new_pin: cleanPin,
-        confirm_new_pin: `${cleanName}::${cleanPin}`,
+        confirm_new_pin: cleanPin,
+        partner_name: cleanName,
       }),
     });
     const pinData = await pinRes.json().catch(() => ({}));
@@ -1548,11 +1553,180 @@ export async function adminReviewPartnerProfile(
   };
 }
 
+export type PartnerDirectoryLifecycleAction =
+  | 'verify'
+  | 'activate'
+  | 'enable_routing'
+  | 'disable_routing'
+  | 'suspend'
+  | 'retire'
+  | 'reactivate'
+  | 'save_profile';
+
+export interface PartnerLifecyclePersistResult {
+  success: boolean;
+  skippedLocalOnly?: boolean;
+  partner_id?: string;
+  studio_lifecycle_stage?: string | null;
+  studio_verification_status?: string | null;
+  concierge_routing_eligible?: boolean;
+  partner_status?: string | null;
+  error?: string;
+  message?: string;
+}
+
+export async function persistPartnerLifecycleToServer(
+  partnerId: string,
+  action: PartnerDirectoryLifecycleAction,
+  options?: {
+    note?: string;
+    profileOverrides?: Record<string, any>;
+    studioToken?: string | null;
+  }
+): Promise<PartnerLifecyclePersistResult> {
+  const cleanId = String(partnerId || '').trim();
+  const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!cleanId || !uuidPattern.test(cleanId)) {
+    return { success: true, skippedLocalOnly: true };
+  }
+
+  let effectiveToken = options?.studioToken?.trim() || null;
+  let resultData: any = null;
+  let rpcErrCode: string | null = null;
+  let rpcErrMsg: string | null = null;
+
+  const supabase = getSupabaseClient();
+  if (supabase) {
+    try {
+      const activeSession = await ensureStudioSupabaseSession();
+      if (!effectiveToken && activeSession?.access_token) {
+        effectiveToken = activeSession.access_token;
+      }
+
+      const { data, error } = await supabase.rpc('admin_update_partner_lifecycle_secure', {
+        p_partner_id: cleanId,
+        p_action: action,
+        p_note: options?.note || null,
+        p_profile_overrides: options?.profileOverrides || null,
+      });
+
+      if (!error && data && data.success) {
+        resultData = data;
+      } else if (!error && data && data.success === false) {
+        return {
+          success: false,
+          error: data.error || 'LIFECYCLE_UPDATE_REJECTED',
+          message: data.message || 'Partner lifecycle update was rejected.',
+        };
+      } else if (error) {
+        rpcErrCode = error.code || 'RPC_ERROR';
+        rpcErrMsg = error.message || 'Database RPC error';
+      }
+    } catch (err: any) {
+      rpcErrCode = 'RPC_EXCEPTION';
+      rpcErrMsg = err?.message || String(err);
+    }
+  }
+
+  if (!resultData && effectiveToken) {
+    const supabaseUrl = getEnvVar('VITE_SUPABASE_URL');
+    const anonKey = getAnonKey();
+    if (supabaseUrl && anonKey) {
+      try {
+        const res = await fetch(getFunctionUrl('admin/partner-lifecycle'), {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'apikey': anonKey,
+            'Authorization': `Bearer ${effectiveToken}`,
+          },
+          body: JSON.stringify({
+            partner_id: cleanId,
+            action,
+            note: options?.note || null,
+            profile_overrides: options?.profileOverrides || null,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.success) {
+          resultData = data;
+        } else {
+          return {
+            success: false,
+            error: data.error || `HTTP_${res.status}`,
+            message: data.message || rpcErrMsg || `Edge function HTTP ${res.status}`,
+          };
+        }
+      } catch (efErr: any) {
+        return {
+          success: false,
+          error: 'NETWORK_FAILURE',
+          message: efErr?.message || rpcErrMsg || 'Network failure while syncing partner lifecycle.',
+        };
+      }
+    }
+  }
+
+  if (!resultData) {
+    return {
+      success: false,
+      error: rpcErrCode || 'SUPABASE_UNAVAILABLE',
+      message: rpcErrMsg || 'Could not reach Supabase to persist partner lifecycle update.',
+    };
+  }
+
+  // Keep cached approved passport entry synchronized locally
+  try {
+    const candidateKeys = [
+      `idemo_partner_passport_${cleanId.toUpperCase()}`,
+      `idemo_partner_passport_${cleanId.toLowerCase()}`,
+    ];
+    for (const key of candidateKeys) {
+      const raw = safeStorage.getItem(key);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw);
+      if (resultData.studio_lifecycle_stage !== undefined) {
+        parsed.studio_lifecycle_stage = resultData.studio_lifecycle_stage;
+      }
+      if (resultData.studio_verification_status !== undefined) {
+        parsed.studio_verification_status = resultData.studio_verification_status;
+      }
+      if (typeof resultData.concierge_routing_eligible === 'boolean') {
+        parsed.concierge_routing_eligible = resultData.concierge_routing_eligible;
+      }
+      if (options?.profileOverrides && typeof options.profileOverrides === 'object') {
+        parsed.studio_profile_overrides = {
+          ...(parsed.studio_profile_overrides || {}),
+          ...options.profileOverrides,
+        };
+      }
+      safeStorage.setItem(key, JSON.stringify(parsed));
+    }
+  } catch {
+    // ignore cache update issues
+  }
+
+  return {
+    success: true,
+    partner_id: resultData.partner_id || cleanId,
+    studio_lifecycle_stage: resultData.studio_lifecycle_stage ?? null,
+    studio_verification_status: resultData.studio_verification_status ?? null,
+    concierge_routing_eligible: Boolean(resultData.concierge_routing_eligible),
+    partner_status: resultData.partner_status ?? null,
+  };
+}
+
 export interface PartnerProfileQueueItem {
   partner_id: string;
   partner_code: string;
   partner_name: string;
   partner_status: string;
+  studio_lifecycle_stage?: 'Candidate' | 'Verification' | 'Approved' | 'Active' | 'Suspended' | 'Archived' | string | null;
+  studio_verification_status?: string | null;
+  concierge_routing_eligible?: boolean | null;
+  studio_verification_details?: string | null;
+  studio_last_verified?: string | null;
+  studio_profile_overrides?: Record<string, any> | null;
   review_status: 'pending_review' | 'changes_requested' | 'approved';
   introduction_draft: string | null;
   introduction_published: string | null;
@@ -1822,6 +1996,26 @@ export async function fetchPartnerProfileReviewQueue(
             partner_id: prof.partner_id,
             partner_code: prof.partner_code || existingObj.partner_code || prof.partner_id,
             partner_name: prof.partner_name || prof.partner_code || existingObj.partner_name || prof.partner_id,
+            studio_lifecycle_stage:
+              prof.studio_lifecycle_stage !== undefined
+                ? prof.studio_lifecycle_stage
+                : (existingObj.studio_lifecycle_stage ?? null),
+            studio_verification_status:
+              prof.studio_verification_status !== undefined
+                ? prof.studio_verification_status
+                : (existingObj.studio_verification_status ?? null),
+            concierge_routing_eligible:
+              typeof prof.concierge_routing_eligible === "boolean"
+                ? prof.concierge_routing_eligible
+                : existingObj.concierge_routing_eligible,
+            studio_verification_details:
+              prof.studio_verification_details ?? existingObj.studio_verification_details ?? null,
+            studio_last_verified:
+              prof.studio_last_verified ?? existingObj.studio_last_verified ?? null,
+            studio_profile_overrides:
+              prof.studio_profile_overrides && typeof prof.studio_profile_overrides === "object"
+                ? prof.studio_profile_overrides
+                : (existingObj.studio_profile_overrides || {}),
             review_status: "approved",
             intro_draft: prof.introduction_draft || existingObj.intro_draft || null,
             intro_published: prof.introduction_published || prof.introduction_draft || existingObj.intro_published || null,

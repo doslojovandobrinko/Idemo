@@ -67,6 +67,8 @@ import { getOptimizedImageUrl, resolveMediaDisplayUrl } from './utils/assetHelpe
 import PremiumCarousel from './components/PremiumCarousel';
 import PremiumBadge from './components/PremiumBadge';
 import { LazyImage } from './components/LazyImage';
+import { NEARBY_TRAILS_BY_REC_ID } from './data/nearbyTrails';
+import { NearbyTrailsSection } from './components/NearbyTrailsSection';
 import uvacHeroImg from './assets/images/uvac_meanders_1778841048759.webp';
 import golubacHeroImg from './assets/images/golubac_fortress_danube_1778842880053.webp';
 import manasijaHeroImg from './assets/images/manasija_monastery_1778841065960.webp';
@@ -6277,6 +6279,30 @@ function DetailsScreen({ recommendation, isLiked, onToggleLike, onBack, onSchedu
   const t = TRANSLATIONS[language] || TRANSLATIONS['en'];
   const fT = FEEDBACK_TRANSLATIONS[language] || FEEDBACK_TRANSLATIONS['en'];
 
+  const nearbyTrailsForRec = React.useMemo(() => {
+    if (!recommendation?.id) return [];
+    return NEARBY_TRAILS_BY_REC_ID[String(recommendation.id)] || [];
+  }, [recommendation?.id]);
+
+  const handleTrailGuideInquiry = (trailTitle: string) => {
+    const guidePrefix = language === 'sr'
+      ? `Upit za lokalnog planinskog vodiča: ${trailTitle}`
+      : language === 'de'
+      ? `Anfrage für lizenzierten Bergführer: ${trailTitle}`
+      : language === 'es'
+      ? `Consulta sobre guía local de montaña: ${trailTitle}`
+      : language === 'ru'
+      ? `Запрос лицензированного горного гида: ${trailTitle}`
+      : language === 'zh'
+      ? `咨询持证高山向导: ${trailTitle}`
+      : `Inquiry for licensed mountain guide: ${trailTitle}`;
+
+    setSelectedTemplate(guidePrefix);
+    setCustomNote(`[Guest inquiry regarding verified trail: ${trailTitle} at ${getLocalizedValue(recommendation, 'title', language)}]`);
+    setConciergeStep('form');
+    setShowConcierge(true);
+  };
+
   const nearbyCompanions = React.useMemo(() => {
     if (!recommendation.coordinates) return [];
     const sourceLat = recommendation.coordinates.lat;
@@ -7019,6 +7045,50 @@ function DetailsScreen({ recommendation, isLiked, onToggleLike, onBack, onSchedu
                   })}
                 </div>
               </div>
+            </AccordionSection>
+          )}
+
+          {/* 4B. EXPLORE NEARBY TRAILS (YETTEL GREEN TRAILS PILOT INTEGRATION) */}
+          {nearbyTrailsForRec && nearbyTrailsForRec.length > 0 && (
+            <AccordionSection
+              id="nearby_trails"
+              icon="🥾"
+              title={
+                language === 'sr'
+                  ? 'OBILAZAK OKOLNIH STAZA'
+                  : language === 'de'
+                  ? 'WANDERWEGE IN DER NÄHE'
+                  : language === 'es'
+                  ? 'RUTAS Y SENDEROS CERCANOS'
+                  : language === 'ru'
+                  ? 'БЛИЖАЙШИЕ МАРШРУТЫ'
+                  : language === 'zh'
+                  ? '探索周边步道'
+                  : 'EXPLORE NEARBY TRAILS'
+              }
+              preview={
+                language === 'sr'
+                  ? `${nearbyTrailsForRec.length} verifikovana staza sa mapom rute`
+                  : language === 'de'
+                  ? `${nearbyTrailsForRec.length} verifizierter Pfad mit Routenkarte`
+                  : language === 'es'
+                  ? `${nearbyTrailsForRec.length} sendero verificado con mapa`
+                  : language === 'ru'
+                  ? `${nearbyTrailsForRec.length} проверенный маршрут с картой`
+                  : language === 'zh'
+                  ? `${nearbyTrailsForRec.length} 条带路线图的官方认证步道`
+                  : `${nearbyTrailsForRec.length} verified outdoor trail with live route map`
+              }
+              isOpen={activeAccordion === 'nearby_trails'}
+              onToggle={() => setActiveAccordion(activeAccordion === 'nearby_trails' ? null : 'nearby_trails')}
+            >
+              <NearbyTrailsSection
+                trails={nearbyTrailsForRec}
+                language={language}
+                recommendationTitle={getLocalizedValue(recommendation, 'title', language)}
+                onInquireGuide={handleTrailGuideInquiry}
+                triggerHaptic={triggerHaptic}
+              />
             </AccordionSection>
           )}
 

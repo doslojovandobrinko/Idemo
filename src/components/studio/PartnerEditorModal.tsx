@@ -37,7 +37,8 @@ import {
   retirePartnerAction, 
   reactivatePartnerAction 
 } from '../../lib/partnerLifecycleService';
-import { provisionNewPartnerOnServer } from '../../lib/partnerService';
+import { provisionNewPartnerOnServer, persistPartnerLifecycleToServer, PartnerDirectoryLifecycleAction } from '../../lib/partnerService';
+import { safeStorage } from '../../lib/safeStorage';
 
 export type PartnerLifecycleStage = 'Candidate' | 'Verification' | 'Approved' | 'Active' | 'Suspended' | 'Archived';
 
@@ -125,8 +126,12 @@ export function PartnerEditorModal({
   const [linkedRecsInput, setLinkedRecsInput] = useState<string>('');
   const [initialPinInput, setInitialPinInput] = useState<string>('1002');
   const [activeTab, setActiveTab] = useState<'info' | 'contact' | 'routing' | 'governance'>('info');
+  const [syncFeedback, setSyncFeedback] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
+  const [isSyncingRemote, setIsSyncingRemote] = useState<boolean>(false);
 
   useEffect(() => {
+    setSyncFeedback(null);
+    setIsSyncingRemote(false);
     if (initialPartner) {
       setForm({ ...initialPartner });
       const st = getPartnerLifecycleState(initialPartner);
@@ -192,16 +197,43 @@ export function PartnerEditorModal({
     );
   };
 
-  const handleVerify = () => {
+  const syncLifecycleAction = async (
+    partnerId: string,
+    action: PartnerDirectoryLifecycleAction,
+    note?: string,
+    successLabel?: string
+  ) => {
+    setIsSyncingRemote(true);
+    setSyncFeedback(null);
+    try {
+      const res = await persistPartnerLifecycleToServer(partnerId, action, { note });
+      if (!res.success) {
+        setSyncFeedback({
+          type: 'error',
+          text: `Updated locally, but Supabase sync failed (${res.error || 'ERROR'}): ${res.message || 'Check database migration and Studio session.'}`,
+        });
+      } else if (!res.skippedLocalOnly) {
+        setSyncFeedback({
+          type: 'success',
+          text: successLabel || 'Partner lifecycle state persisted to Supabase for all devices.',
+        });
+      }
+    } finally {
+      setIsSyncingRemote(false);
+    }
+  };
+
+  const handleVerify = async () => {
     if (!form.id) return;
     const updated = verifyPartnerAction(form.id, 'Admin');
     setForm(updated);
     const st = getPartnerLifecycleState(updated);
     setLifecycleStage(st.stage);
     onSave(updated, st.stage);
+    await syncLifecycleAction(form.id, 'verify', updated.verificationDetails, 'Verified & persisted to Supabase.');
   };
 
-  const handleActivate = () => {
+  const handleActivate = async () => {
     if (!form.id) return;
     try {
       const updated = activatePartnerAction(form.id);
@@ -209,12 +241,13 @@ export function PartnerEditorModal({
       const st = getPartnerLifecycleState(updated);
       setLifecycleStage(st.stage);
       onSave(updated, st.stage);
+      await syncLifecycleAction(form.id, 'activate', undefined, 'Partner activated & persisted to Supabase.');
     } catch (err: any) {
-      alert(err?.message || 'Activation failed');
+      setSyncFeedback({ type: 'error', text: err?.message || 'Activation failed' });
     }
   };
 
-  const handleEnableRouting = () => {
+  const handleEnableRouting = async () => {
     if (!form.id) return;
     try {
       const updated = enableConciergeRoutingAction(form.id);
@@ -222,30 +255,33 @@ export function PartnerEditorModal({
       const st = getPartnerLifecycleState(updated);
       setLifecycleStage(st.stage);
       onSave(updated, st.stage);
+      await syncLifecycleAction(form.id, 'enable_routing', undefined, 'Concierge routing enabled & persisted to Supabase.');
     } catch (err: any) {
-      alert(err?.message || 'Enabling routing failed');
+      setSyncFeedback({ type: 'error', text: err?.message || 'Enabling routing failed' });
     }
   };
 
-  const handleDisableRouting = () => {
+  const handleDisableRouting = async () => {
     if (!form.id) return;
     const updated = disableConciergeRoutingAction(form.id);
     setForm(updated);
     const st = getPartnerLifecycleState(updated);
     setLifecycleStage(st.stage);
     onSave(updated, st.stage);
+    await syncLifecycleAction(form.id, 'disable_routing', undefined, 'Concierge routing disabled & persisted to Supabase.');
   };
 
-  const handleSuspend = () => {
+  const handleSuspend = async () => {
     if (!form.id) return;
     const updated = suspendPartnerAction(form.id, 'Suspended via Partner Studio');
     setForm(updated);
     const st = getPartnerLifecycleState(updated);
     setLifecycleStage(st.stage);
     onSave(updated, st.stage);
+    await syncLifecycleAction(form.id, 'suspend', 'Suspended via Partner Studio', 'Partner suspended & persisted to Supabase.');
   };
 
-  const handleRetire = () => {
+  const handleRetire = async () => {
     if (!form.id) return;
     if (window.confirm('Retire this partner profile? It will be archived and excluded from active routing while preserving all historical records.')) {
       const updated = retirePartnerAction(form.id, 'Retired via Partner Studio');
@@ -253,22 +289,74 @@ export function PartnerEditorModal({
       const st = getPartnerLifecycleState(updated);
       setLifecycleStage(st.stage);
       onSave(updated, st.stage);
+      await syncLifecycleAction(form.id, 'retire', 'Retired via Partner Studio', 'Partner retired & persisted to Supabase.');
     }
   };
 
-  const handleReactivate = () => {
+  const handleReactivate = async () => {
     if (!form.id) return;
     const updated = reactivatePartnerAction(form.id);
     setForm(updated);
     const st = getPartnerLifecycleState(updated);
     setLifecycleStage(st.stage);
     onSave(updated, st.stage);
+    await syncLifecycleAction(form.id, 'reactivate', undefined, 'Partner reactivated & persisted to Supabase.');
+  };
+
+  const handleSyncLocalGovernanceToCloud = async () => {
+    if (!form.id) return;
+    setIsSyncingRemote(true);
+    setSyncFeedback(null);
+    try {
+      const st = getPartnerLifecycleState(form);
+      if (st.isVerified) {
+        const vRes = await persistPartnerLifecycleToServer(form.id, 'verify', {
+          note: form.verificationDetails || 'Explicitly synced from Studio Admin governance panel.',
+        });
+        if (!vRes.success) {
+          setSyncFeedback({ type: 'error', text: vRes.message || vRes.error || 'Verification sync failed.' });
+          return;
+        }
+      }
+      if (st.isActive) {
+        const aRes = await persistPartnerLifecycleToServer(form.id, 'activate');
+        if (!aRes.success) {
+          setSyncFeedback({ type: 'error', text: aRes.message || aRes.error || 'Activation sync failed.' });
+          return;
+        }
+        if (st.isConciergeRoutable) {
+          const rRes = await persistPartnerLifecycleToServer(form.id, 'enable_routing');
+          if (!rRes.success) {
+            setSyncFeedback({ type: 'error', text: rRes.message || rRes.error || 'Routing sync failed.' });
+            return;
+          }
+        }
+      } else if (st.isSuspended) {
+        const sRes = await persistPartnerLifecycleToServer(form.id, 'suspend', { note: form.verificationDetails });
+        if (!sRes.success) {
+          setSyncFeedback({ type: 'error', text: sRes.message || sRes.error || 'Suspend sync failed.' });
+          return;
+        }
+      } else if (st.isRetired) {
+        const rRes = await persistPartnerLifecycleToServer(form.id, 'retire', { note: form.verificationDetails });
+        if (!rRes.success) {
+          setSyncFeedback({ type: 'error', text: rRes.message || rRes.error || 'Archive sync failed.' });
+          return;
+        }
+      }
+      setSyncFeedback({
+        type: 'success',
+        text: `Cloud state synchronized: Stage=${st.stage}, Routing=${st.isConciergeRoutable ? 'YES' : 'NO'}.`,
+      });
+    } finally {
+      setIsSyncingRemote(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.nameEn) {
-      alert('Please provide a partner name.');
+      setSyncFeedback({ type: 'error', text: 'Please provide a partner name.' });
       return;
     }
 
@@ -300,6 +388,44 @@ export function PartnerEditorModal({
     const saved = savePartnerProfile(updatedPartner);
     const st = getPartnerLifecycleState(saved);
     onSave(saved, st.stage);
+
+    setIsSyncingRemote(true);
+    setSyncFeedback(null);
+    try {
+      const profileOverrides = {
+        nameEn: saved.nameEn,
+        nameSr: saved.nameSr,
+        nameZh: saved.nameZh,
+        category: saved.category,
+        partnerType: saved.partnerType,
+        locationEn: saved.locationEn,
+        locationSr: saved.locationSr,
+        locationZh: saved.locationZh,
+        phone: saved.phone,
+        email: saved.email,
+        whatsApp: saved.whatsApp,
+        website: saved.website,
+        directContactAvailable: saved.directContactAvailable,
+        directBookingPhone: saved.directBookingPhone,
+        directBookingWhatsApp: saved.directBookingWhatsApp,
+        directBookingEmail: saved.directBookingEmail,
+        directBookingUrl: saved.directBookingUrl,
+        directBookingNotes: saved.directBookingNotes,
+        expertise: saved.expertise || [],
+        linkedRecommendations: saved.linkedRecommendations || [],
+      };
+      const res = await persistPartnerLifecycleToServer(resolvedId, 'save_profile', { profileOverrides });
+      if (!res.success) {
+        setSyncFeedback({
+          type: 'error',
+          text: `Saved locally, but Supabase sync failed (${res.error || 'ERROR'}): ${res.message || 'Verify SQL migration is pushed.'}`,
+        });
+        return;
+      }
+    } finally {
+      setIsSyncingRemote(false);
+    }
+
     onClose();
   };
 
@@ -866,13 +992,39 @@ export function PartnerEditorModal({
                   {lifecycleState.mayReactivate && (
                     <button
                       type="button"
+                      disabled={isSyncingRemote}
                       onClick={handleReactivate}
-                      className="px-3 py-1.5 rounded-lg bg-[#2E7D32] hover:bg-[#1B5E20] text-white font-bold text-[11px] uppercase flex items-center gap-1.5 transition-all cursor-pointer"
+                      className="px-3 py-1.5 rounded-lg bg-[#2E7D32] hover:bg-[#1B5E20] text-white font-bold text-[11px] uppercase flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
                     >
                       <RefreshCw size={13} />
                       Reactivate Partner
                     </button>
                   )}
+
+                  {isEditing && form.id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(form.id) && (() => {
+                    const cachedRaw =
+                      safeStorage.getItem(`idemo_partner_passport_${form.id.toUpperCase()}`) ||
+                      safeStorage.getItem(`idemo_partner_passport_${form.id.toLowerCase()}`);
+                    let cached: any = null;
+                    try { cached = cachedRaw ? JSON.parse(cachedRaw) : null; } catch { cached = null; }
+                    const needsCloudPush =
+                      lifecycleState.stage !== 'Candidate' &&
+                      (!cached?.studio_lifecycle_stage ||
+                        cached.studio_lifecycle_stage !== lifecycleState.stage ||
+                        Boolean(cached.concierge_routing_eligible) !== lifecycleState.isConciergeRoutable);
+                    if (!needsCloudPush) return null;
+                    return (
+                      <button
+                        type="button"
+                        disabled={isSyncingRemote}
+                        onClick={handleSyncLocalGovernanceToCloud}
+                        className="px-3 py-1.5 rounded-lg bg-[#C5A059] hover:bg-[#B28E49] text-[#1E2E20] font-bold text-[11px] uppercase flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
+                      >
+                        <RefreshCw size={13} className={isSyncingRemote ? 'animate-spin' : ''} />
+                        Sync Active State to Cloud
+                      </button>
+                    );
+                  })()}
                 </div>
               </div>
             </div>
@@ -972,6 +1124,20 @@ export function PartnerEditorModal({
             </p>
           </div>
 
+          {syncFeedback && (
+            <div
+              className={`p-3 rounded-xl border text-xs font-mono ${
+                syncFeedback.type === 'success'
+                  ? 'bg-[#E8F5E9] border-[#C8E6C9] text-[#2E7D32]'
+                  : syncFeedback.type === 'error'
+                  ? 'bg-[#FFEBEE] border-[#FFCDD2] text-[#C62828]'
+                  : 'bg-[#FAF9F5] border-[#E5E3DB] text-[#1E2E20]'
+              }`}
+            >
+              {syncFeedback.text}
+            </div>
+          )}
+
           {/* Footer Actions */}
           <div className="flex items-center justify-between pt-2 border-t border-[#E5E3DB]">
             <button
@@ -984,10 +1150,11 @@ export function PartnerEditorModal({
 
             <button
               type="submit"
-              className="px-6 py-2.5 rounded-xl bg-[#23251E] hover:bg-[#32352B] text-white font-mono text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer shadow-sm active:scale-95"
+              disabled={isSyncingRemote}
+              className="px-6 py-2.5 rounded-xl bg-[#23251E] hover:bg-[#32352B] text-white font-mono text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer shadow-sm active:scale-95 disabled:opacity-50"
             >
               <Save size={14} className="text-[#C5A059]" />
-              <span>Save Partner Profile</span>
+              <span>{isSyncingRemote ? 'Syncing...' : 'Save Partner Profile'}</span>
             </button>
           </div>
         </form>

@@ -1455,6 +1455,7 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
   const [changePinConfirm, setChangePinConfirm] = useState<string>('');
   const [changePinError, setChangePinError] = useState<string>('');
   const [changePinSuccess, setChangePinSuccess] = useState<string>('');
+  const [portalLoginLoading, setPortalLoginLoading] = useState<boolean>(false);
 
   const [newPortalPin, setNewPortalPin] = useState('');
   const [portalPinSuccess, setPortalPinSuccess] = useState('');
@@ -2677,6 +2678,7 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
   };
 
   const handlePortalLogin = async () => {
+    if (portalLoginLoading) return;
     badgingService.requestNotificationPermission().catch(() => {});
     const code = partnerCodeInput.trim().toUpperCase();
     const pin = pinInput.trim();
@@ -2707,115 +2709,137 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
       setPartnerCodeInput('');
       setPinInput('');
     } else {
-      // Server authentication
-      const res = await loginPartner(code, pin);
-      if (res.success && res.partner) {
-        triggerHaptic([30, 20, 40]);
-        setPartnerCodeInput('');
-        setPinInput('');
+      setPortalLoginLoading(true);
+      try {
+        // Server authentication
+        const res = await loginPartner(code, pin);
+        if (res.success && res.partner) {
+          triggerHaptic([30, 20, 40]);
 
-        // Step 1: Immediately fetch authenticated partner profile via GET /partner_resolution/me
-        const profileRes = await fetchAuthenticatedPartnerProfile();
+          // Step 1: Immediately fetch authenticated partner profile via GET /partner_resolution/me
+          const profileRes = await fetchAuthenticatedPartnerProfile();
 
-        if (profileRes.success && profileRes.profile) {
-          // Step 2: Require successful /me response before setting portalRole = "partner"
-          setAuthenticatedPartnerProfile(profileRes.profile);
-          setActivePartnerId(profileRes.profile.id);
+          if (profileRes.success && profileRes.profile) {
+            setPartnerCodeInput('');
+            setPinInput('');
+            // Step 2: Require successful /me response before setting portalRole = "partner"
+            setAuthenticatedPartnerProfile(profileRes.profile);
+            setActivePartnerId(profileRes.profile.id);
 
-          if (profileRes.profile.must_change_pin || res.partner.must_change_pin) {
-            setMustChangePinMode(true);
-            setChangePinCurrent(pin);
-            return;
+            if (profileRes.profile.must_change_pin || res.partner.must_change_pin) {
+              setMustChangePinMode(true);
+              setChangePinCurrent(pin);
+              return;
+            }
+
+            // Step 3: Fetch both 'new' and 'active' assigned opportunities for authenticated partner (includes confirmed arrangements)
+            const [newOppsRes, activeOppsRes, assignedRes] = await Promise.all([
+              fetchPartnerOpportunities('new'),
+              fetchPartnerOpportunities('active'),
+              fetchPartnerAssignedRecommendations(),
+            ]);
+
+            const profileId = profileRes.profile.id;
+            let loginRecIds: string[] = [];
+            if (assignedRes && assignedRes.success && Array.isArray(assignedRes.assignments)) {
+              if (assignedRes.partner_id && assignedRes.partner_id !== profileId) {
+                setAssignedRecsFetchError(`Security mismatch: Assigned recommendations belong to partner ${assignedRes.partner_id}, but logged in profile is ${profileId}.`);
+                setServerAssignedRecs([]);
+              } else {
+                const recItems = assignedRes.assignments.map(a => ({
+                  recId: String(a.recommendation_id),
+                  priorityRank: a.priority_rank && a.priority_rank <= 3 ? (a.priority_rank as 1 | 2 | 3) : undefined,
+                  qualificationState: a.qualification_state,
+                  participationState: a.participation_state,
+                  routingState: a.routing_state
+                }));
+                loginRecIds = recItems.map(r => r.recId);
+                setServerAssignedRecs(recItems);
+                setAssignedRecsFetchError(null);
+                safeStorage.setItem(`idemo_partner_assigned_recs_${profileId}`, JSON.stringify(recItems));
+              }
+            } else if (assignedRes && !assignedRes.success) {
+              let cachedItems: any[] | null = null;
+              try {
+                const cached = safeStorage.getItem(`idemo_partner_assigned_recs_${profileId}`);
+                if (cached) cachedItems = JSON.parse(cached);
+              } catch {
+                // ignore
+              }
+              if (cachedItems) {
+                loginRecIds = cachedItems.map((r: any) => String(r.recId));
+                setServerAssignedRecs(cachedItems);
+                setAssignedRecsFetchError(`Failed to refresh server assignments (${assignedRes.error || 'Network error'}). Displaying cached data.`);
+              } else {
+                setServerAssignedRecs([]);
+                setAssignedRecsFetchError(assignedRes.error || 'Failed to fetch assigned recommendations.');
+              }
+            }
+            const combinedOpps: OpportunityItem[] = [];
+            const seenKeys = new Set<string>();
+            if (newOppsRes.success && newOppsRes.opportunities) {
+              for (const o of newOppsRes.opportunities) {
+                const k = o.match_id || o.inquiry_id;
+                if (!seenKeys.has(k)) { seenKeys.add(k); combinedOpps.push(o); }
+              }
+            }
+            if (activeOppsRes.success && activeOppsRes.opportunities) {
+              for (const o of activeOppsRes.opportunities) {
+                const k = o.match_id || o.inquiry_id;
+                if (!seenKeys.has(k)) { seenKeys.add(k); combinedOpps.push(o); }
+              }
+            }
+            const fetchedInquiries: Inquiry[] = combinedOpps.map(opp =>
+              mapOpportunityToInquiry(opp, profileRes.profile!.id, profileRes.profile!.name)
+            );
+            const mergedInquiries = mergeServerAndLocalInquiries(
+              fetchedInquiries,
+              profileRes.profile!.id,
+              profileRes.profile!.name,
+              loginRecIds
+            );
+            setInquiries(mergedInquiries);
+            safeStorage.setItem('idemo_portal_inquiries', JSON.stringify(mergedInquiries));
+            window.dispatchEvent(new CustomEvent('idemo_partner_opportunity_change'));
+            window.dispatchEvent(new Event('idemo_partner_badge_change'));
+
+            setPortalRole('partner');
+          } else {
+            // Step 4: Fail closed if /me fails
+            triggerHaptic([60, 40]);
+            partnerSessionStorage.clearPartnerSession();
+            setActivePartnerId(null);
+            setAuthenticatedPartnerProfile(null);
+            setPortalRole('guest');
+            setPinError(profileRes.error || (isSr ? 'Greška pri učitavanju profila.' : 'Failed to load partner profile.'));
           }
-
-          // Step 3: Fetch both 'new' and 'active' assigned opportunities for authenticated partner (includes confirmed arrangements)
-          const [newOppsRes, activeOppsRes, assignedRes] = await Promise.all([
-            fetchPartnerOpportunities('new'),
-            fetchPartnerOpportunities('active'),
-            fetchPartnerAssignedRecommendations(),
-          ]);
-
-          const profileId = profileRes.profile.id;
-          let loginRecIds: string[] = [];
-          if (assignedRes && assignedRes.success && Array.isArray(assignedRes.assignments)) {
-            if (assignedRes.partner_id && assignedRes.partner_id !== profileId) {
-              setAssignedRecsFetchError(`Security mismatch: Assigned recommendations belong to partner ${assignedRes.partner_id}, but logged in profile is ${profileId}.`);
-              setServerAssignedRecs([]);
-            } else {
-              const recItems = assignedRes.assignments.map(a => ({
-                recId: String(a.recommendation_id),
-                priorityRank: a.priority_rank && a.priority_rank <= 3 ? (a.priority_rank as 1 | 2 | 3) : undefined,
-                qualificationState: a.qualification_state,
-                participationState: a.participation_state,
-                routingState: a.routing_state
-              }));
-              loginRecIds = recItems.map(r => r.recId);
-              setServerAssignedRecs(recItems);
-              setAssignedRecsFetchError(null);
-              safeStorage.setItem(`idemo_partner_assigned_recs_${profileId}`, JSON.stringify(recItems));
-            }
-          } else if (assignedRes && !assignedRes.success) {
-            let cachedItems: any[] | null = null;
-            try {
-              const cached = safeStorage.getItem(`idemo_partner_assigned_recs_${profileId}`);
-              if (cached) cachedItems = JSON.parse(cached);
-            } catch {
-              // ignore
-            }
-            if (cachedItems) {
-              loginRecIds = cachedItems.map((r: any) => String(r.recId));
-              setServerAssignedRecs(cachedItems);
-              setAssignedRecsFetchError(`Failed to refresh server assignments (${assignedRes.error || 'Network error'}). Displaying cached data.`);
-            } else {
-              setServerAssignedRecs([]);
-              setAssignedRecsFetchError(assignedRes.error || 'Failed to fetch assigned recommendations.');
-            }
-          }
-          const combinedOpps: OpportunityItem[] = [];
-          const seenKeys = new Set<string>();
-          if (newOppsRes.success && newOppsRes.opportunities) {
-            for (const o of newOppsRes.opportunities) {
-              const k = o.match_id || o.inquiry_id;
-              if (!seenKeys.has(k)) { seenKeys.add(k); combinedOpps.push(o); }
-            }
-          }
-          if (activeOppsRes.success && activeOppsRes.opportunities) {
-            for (const o of activeOppsRes.opportunities) {
-              const k = o.match_id || o.inquiry_id;
-              if (!seenKeys.has(k)) { seenKeys.add(k); combinedOpps.push(o); }
-            }
-          }
-          const fetchedInquiries: Inquiry[] = combinedOpps.map(opp =>
-            mapOpportunityToInquiry(opp, profileRes.profile!.id, profileRes.profile!.name)
-          );
-          const mergedInquiries = mergeServerAndLocalInquiries(
-            fetchedInquiries,
-            profileRes.profile!.id,
-            profileRes.profile!.name,
-            loginRecIds
-          );
-          setInquiries(mergedInquiries);
-          safeStorage.setItem('idemo_portal_inquiries', JSON.stringify(mergedInquiries));
-          window.dispatchEvent(new CustomEvent('idemo_partner_opportunity_change'));
-          window.dispatchEvent(new Event('idemo_partner_badge_change'));
-
-          setPortalRole('partner');
         } else {
-          // Step 4: Fail closed if /me fails
           triggerHaptic([60, 40]);
-          partnerSessionStorage.clearPartnerSession();
-          setActivePartnerId(null);
-          setAuthenticatedPartnerProfile(null);
-          setPortalRole('guest');
-          setPinError(profileRes.error || (isSr ? 'Greška pri učitavanju profila.' : 'Failed to load partner profile.'));
+          const errCode = res.errorCode || '';
+          const errMsg = res.error || '';
+          if (
+            errCode === 'CONFIG_ERROR' ||
+            errCode === 'SERVER_CONFIG_ERROR' ||
+            errCode === 'NETWORK_FAILURE' ||
+            errMsg.includes('NETWORK_FAILURE') ||
+            errMsg.includes('CONFIG_ERROR') ||
+            errMsg.includes('Database connection URL missing')
+          ) {
+            setPinError(isSr ? 'Mreža ili konfiguracija baze nije dostupna.' : 'Backend or database configuration unavailable.');
+          } else if (errCode === 'RATE_LIMITED') {
+            setPinError(
+              isSr
+                ? 'Previše neuspelih pokušaja prijave. Sačekajte 15 minuta i pokušajte ponovo.'
+                : errMsg || 'Too many failed login attempts. Please wait 15 minutes and try again.'
+            );
+          } else if (errCode === 'INVALID_CREDENTIALS') {
+            setPinError(isSr ? 'Kod partnera ili PIN nije ispravan.' : isZh ? '合作伙伴代码或 PIN 不正确。' : 'Partner code or PIN is incorrect.');
+          } else {
+            setPinError(errMsg || (isSr ? 'Greška pri prijavi na server.' : 'Server authentication error. Please try again.'));
+          }
         }
-      } else {
-        triggerHaptic([60, 40]);
-        if (res.error && (res.error.includes('NETWORK_FAILURE') || res.error.includes('CONFIG_ERROR') || res.error.includes('Database connection URL missing'))) {
-          setPinError(isSr ? 'Mreža ili konfiguracija baze nije dostupna.' : 'Backend or database configuration unavailable.');
-        } else {
-          setPinError(isSr ? 'Kod partnera ili PIN nije ispravan.' : isZh ? '合作伙伴代码或 PIN 不正确。' : 'Partner code or PIN is incorrect.');
-        }
+      } finally {
+        setPortalLoginLoading(false);
       }
     }
   };
@@ -2832,6 +2856,16 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
     const cleanName = changePartnerName.trim().replace(/\s+/g, ' ');
     if (isOnboardingTemplate && !cleanName) {
       setChangePinError(isSr ? 'Molimo unesite naziv partnera.' : 'Please enter your partner name to create your login code.');
+      triggerHaptic(6);
+      return;
+    }
+
+    if (cleanName.toUpperCase() === 'IDEMO') {
+      setChangePinError(
+        isSr
+          ? 'Naziv "IDEMO" je rezervisan. Izaberite jedinstven naziv svog partnera.'
+          : '"IDEMO" is reserved for onboarding. Please choose your own partner name.'
+      );
       triggerHaptic(6);
       return;
     }
@@ -3793,24 +3827,33 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
               </p>
 
               <form onSubmit={handleChangePinSubmit} className="space-y-4 pt-1">
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label className="text-[9px] uppercase tracking-widest font-black text-brand-charcoal/50 block">
-                      {isSr ? 'Novi naziv partnera (opciono, max 16 karaktera)' : 'New partner name (optional, max 16 chars)'}
-                    </label>
-                    <span className="text-[9px] font-mono font-bold text-brand-charcoal/40">
-                      {changePartnerName.length} / 16
-                    </span>
-                  </div>
-                  <input 
-                    type="text" 
-                    maxLength={16}
-                    placeholder={isSr ? 'npr. IDEMO Partner' : 'e.g. IDEMO Partner'}
-                    value={changePartnerName}
-                    onChange={e => setChangePartnerName(e.target.value)}
-                    className="w-full text-center text-sm font-sans font-bold h-11 bg-[#FAF9F5] border border-[#2D3025]/15 rounded-xl text-brand-charcoal focus:ring-1 focus:ring-[#8A1F1F] focus:outline-none px-3"
-                  />
-                </div>
+                {(() => {
+                  const isTemplateOnboarding =
+                    activePartnerId === 'a0000000-0000-0000-0000-000000000099' ||
+                    (authenticatedPartnerProfile?.public_code || '').toUpperCase() === 'IDEMO';
+                  return (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <label className="text-[9px] uppercase tracking-widest font-black text-brand-charcoal/50 block">
+                          {isTemplateOnboarding
+                            ? (isSr ? 'Naziv / kod vašeg partnera (obavezno, max 16)' : 'Your partner name / login code (required, max 16)')
+                            : (isSr ? 'Novi naziv partnera (opciono, max 16 karaktera)' : 'New partner name (optional, max 16 chars)')}
+                        </label>
+                        <span className="text-[9px] font-mono font-bold text-brand-charcoal/40">
+                          {changePartnerName.length} / 16
+                        </span>
+                      </div>
+                      <input 
+                        type="text" 
+                        maxLength={16}
+                        placeholder={isTemplateOnboarding ? (isSr ? 'npr. DRINA_GIFT' : 'e.g. TARA_TOURS') : (isSr ? 'npr. TARA_TOURS' : 'e.g. TARA_TOURS')}
+                        value={changePartnerName}
+                        onChange={e => setChangePartnerName(e.target.value)}
+                        className="w-full text-center text-sm font-sans font-bold h-11 bg-[#FAF9F5] border border-[#2D3025]/15 rounded-xl text-brand-charcoal focus:ring-1 focus:ring-[#8A1F1F] focus:outline-none px-3"
+                      />
+                    </div>
+                  );
+                })()}
 
                 <div className="space-y-1.5">
                   <label className="text-[9px] uppercase tracking-widest font-black text-brand-charcoal/50 block">
@@ -3867,17 +3910,29 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
                 )}
 
                 <div className="pt-2 space-y-2">
-                  <button 
-                    type="submit"
-                    disabled={changePinCurrent.length !== 4 || changePinNew.length !== 4 || changePinConfirm.length !== 4}
-                    className={`w-full h-11 rounded-xl text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                      changePinCurrent.length === 4 && changePinNew.length === 4 && changePinConfirm.length === 4 
-                        ? 'bg-[#8A1F1F] text-white hover:bg-[#8A1F1F]/90 shadow-sm' 
-                        : 'bg-[#2D3025]/5 text-brand-charcoal/25 cursor-not-allowed'
-                    }`}
-                  >
-                    <ShieldCheck size={14} /> {isSr ? 'Sačuvaj novi PIN' : 'Save New PIN'}
-                  </button>
+                  {(() => {
+                    const isTemplateOnboarding =
+                      activePartnerId === 'a0000000-0000-0000-0000-000000000099' ||
+                      (authenticatedPartnerProfile?.public_code || '').toUpperCase() === 'IDEMO';
+                    const canSubmitPinChange =
+                      changePinCurrent.length === 4 &&
+                      changePinNew.length === 4 &&
+                      changePinConfirm.length === 4 &&
+                      (!isTemplateOnboarding || changePartnerName.trim().length > 0);
+                    return (
+                      <button 
+                        type="submit"
+                        disabled={!canSubmitPinChange}
+                        className={`w-full h-11 rounded-xl text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                          canSubmitPinChange
+                            ? 'bg-[#8A1F1F] text-white hover:bg-[#8A1F1F]/90 shadow-sm' 
+                            : 'bg-[#2D3025]/5 text-brand-charcoal/25 cursor-not-allowed'
+                        }`}
+                      >
+                        <ShieldCheck size={14} /> {isSr ? 'Sačuvaj novi PIN' : 'Save New PIN'}
+                      </button>
+                    );
+                  })()}
 
                   <button 
                     type="button"
@@ -3922,7 +3977,13 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
                     </div>
 
                     {/* PIN SECTION */}
-                    <div className="space-y-4 pt-3 border-t border-[#E5E3DB]">
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        handleVerifyNetworkPin();
+                      }}
+                      className="space-y-4 pt-3 border-t border-[#E5E3DB]"
+                    >
                       <div className="space-y-1.5">
                         <label className="text-[9px] uppercase tracking-widest font-mono font-bold text-brand-charcoal/50 block text-center">
                           {tL0('pinLabel')}
@@ -3945,7 +4006,7 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
 
                       <div className="flex flex-col gap-2.5 pt-1">
                         <button 
-                          onClick={handleVerifyNetworkPin}
+                          type="submit"
                           disabled={pinInput.length !== 4}
                           className={`w-full h-11 rounded-xl text-[10px] font-mono font-bold uppercase tracking-widest flex items-center justify-center gap-2 transition-all cursor-pointer ${
                             pinInput.length === 4 ? 'bg-[#23251E] text-white hover:bg-[#32352B] shadow-sm' : 'bg-[#2D3025]/5 text-brand-charcoal/25 cursor-not-allowed'
@@ -3955,13 +4016,14 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
                         </button>
 
                         <button 
+                          type="button"
                           onClick={() => onNavigate && onNavigate('home')}
                           className="w-full h-9 border border-[#E5E3DB] text-brand-charcoal/70 rounded-xl text-[9px] font-mono font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 hover:bg-[#2D3025]/5 transition-all cursor-pointer"
                         >
                           {tL0('exitBtn')}
                         </button>
                       </div>
-                    </div>
+                    </form>
                   </div>
                 </div>
               ) : restorationState === 'checking' ? (
@@ -4137,7 +4199,13 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
                       </div>
                     </div>
 
-                    <div className="space-y-3">
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        handlePortalLogin();
+                      }}
+                      className="space-y-3"
+                    >
                       <div className="space-y-1.5">
                         <label className="text-[9px] uppercase tracking-widest font-black text-[#2D3025]/40 block">
                           {isSr ? 'KOD PARTNERA' : 'PARTNER CODE'}
@@ -4179,20 +4247,23 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
 
                       <div className="pt-2">
                         <button 
-                          onClick={handlePortalLogin}
-                          disabled={!((partnerCodeInput.trim().length > 0 && pinInput.length === 4) || 
+                          type="submit"
+                          disabled={portalLoginLoading || !((partnerCodeInput.trim().length > 0 && pinInput.length === 4) || 
                             pinInput === pin9999 || 
                             pinInput === pin8888)}
                           className={`w-full h-11 rounded-xl text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                            (partnerCodeInput.trim().length > 0 && pinInput.length === 4) || 
+                            !portalLoginLoading && ((partnerCodeInput.trim().length > 0 && pinInput.length === 4) || 
                             pinInput === pin9999 || 
-                            pinInput === pin8888 ? 'bg-[#8A1F1F] text-white hover:bg-[#8A1F1F]/95 shadow-sm' : 'bg-[#2D3025]/5 text-brand-charcoal/25 cursor-not-allowed'
+                            pinInput === pin8888) ? 'bg-[#8A1F1F] text-white hover:bg-[#8A1F1F]/95 shadow-sm' : 'bg-[#2D3025]/5 text-brand-charcoal/25 cursor-not-allowed'
                           }`}
                         >
-                          <Unlock size={13} /> {isSr ? 'Otvori lični radni prostor' : 'Open Personal Workspace'}
+                          {portalLoginLoading ? <Loader2 size={13} className="animate-spin" /> : <Unlock size={13} />}
+                          {portalLoginLoading
+                            ? (isSr ? 'Provera prijave...' : 'Signing in...')
+                            : (isSr ? 'Otvori lični radni prostor' : 'Open Personal Workspace')}
                         </button>
                       </div>
-                    </div>
+                    </form>
                   </div>
 
                   {/* LOCK NETWORK ACCESS / EXIT */}

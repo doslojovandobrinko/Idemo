@@ -332,50 +332,113 @@ export function migrateApprovedPassportToDirectory(
   const existingNameSr = matchedExisting?.nameSr && !isUuidLike(matchedExisting.nameSr) ? matchedExisting.nameSr : partnerName;
   const existingNameZh = matchedExisting?.nameZh && !isUuidLike(matchedExisting.nameZh) ? matchedExisting.nameZh : partnerName;
 
+  const srvOverrides: Record<string, any> =
+    passportData.studio_profile_overrides && typeof passportData.studio_profile_overrides === 'object'
+      ? passportData.studio_profile_overrides
+      : {};
+
+  const validStages = new Set(['Candidate', 'Verification', 'Approved', 'Active', 'Suspended', 'Archived']);
+  const rawSrvStage = typeof passportData.studio_lifecycle_stage === 'string' ? passportData.studio_lifecycle_stage.trim() : '';
+  const hasServerLifecycle = validStages.has(rawSrvStage);
+
+  const resolvedStage: Partner['stage'] = hasServerLifecycle
+    ? (rawSrvStage as Partner['stage'])
+    : (matchedExisting?.stage && validStages.has(matchedExisting.stage) ? matchedExisting.stage : 'Approved');
+
+  const resolvedStatus: Partner['status'] = hasServerLifecycle
+    ? resolvedStage === 'Active'
+      ? 'active'
+      : resolvedStage === 'Suspended'
+        ? 'suspended'
+        : resolvedStage === 'Archived'
+          ? 'closed'
+          : 'invited'
+    : (matchedExisting?.status === 'active' ? 'active' : 'invited');
+
+  const resolvedVerificationStatus: string = hasServerLifecycle
+    ? (passportData.studio_verification_status || (resolvedStage === 'Candidate' ? 'unverified' : 'verified'))
+    : 'verified';
+
+  const resolvedRouting: 'Yes' | 'No' = hasServerLifecycle
+    ? (typeof passportData.concierge_routing_eligible === 'boolean'
+        ? (passportData.concierge_routing_eligible ? 'Yes' : 'No')
+        : (matchedExisting?.conciergeRoutingEligible === 'Yes' ? 'Yes' : 'No'))
+    : (passportData.concierge_routing_eligible === true
+        ? 'Yes'
+        : (matchedExisting?.conciergeRoutingEligible === 'Yes' ? 'Yes' : 'No'));
+
+  const resolvedNameEn = srvOverrides.nameEn || partnerName;
+  const resolvedNameSr = srvOverrides.nameSr || existingNameSr;
+  const resolvedNameZh = srvOverrides.nameZh || existingNameZh;
+  const resolvedCategory = srvOverrides.category || category;
+  const resolvedLinkedRecs = Array.isArray(srvOverrides.linkedRecommendations)
+    ? srvOverrides.linkedRecommendations
+    : linkedRecs;
+
   const migratedPartner: Partner = {
     ...(matchedExisting || {}),
     id: partnerId,
-    publicCode: (!isUuidLike(passportData.partner_code) && passportData.partner_code) || matchedExisting?.publicCode || partnerName,
+    publicCode: (!isUuidLike(passportData.partner_code) && passportData.partner_code) || matchedExisting?.publicCode || resolvedNameEn,
     pinHash: matchedExisting?.pinHash || (matchedPortal?.pin ? `hash_${matchedPortal.pin}` : 'hash_default'),
-    nameEn: partnerName,
-    nameSr: existingNameSr,
-    nameZh: existingNameZh,
-    category,
-    partnerType: passportData.partner_type || matchedExisting?.partnerType || 'Individual',
-    website: passportData.website || matchedExisting?.website,
+    nameEn: resolvedNameEn,
+    nameSr: resolvedNameSr,
+    nameZh: resolvedNameZh,
+    category: resolvedCategory,
+    partnerType: srvOverrides.partnerType || passportData.partner_type || matchedExisting?.partnerType || 'Individual',
+    website: srvOverrides.website ?? passportData.website ?? matchedExisting?.website,
     guideLicence: passportData.guide_licence || matchedExisting?.guideLicence,
     pib: passportData.pib || matchedExisting?.pib,
     languages: passportData.languages || matchedExisting?.languages || ['English', 'Serbian'],
     transportCapacity: passportData.transport_capacity || matchedExisting?.transportCapacity || 'none',
     noticeWindow: passportData.notice_window || matchedExisting?.noticeWindow || '24h',
-    stage: 'Approved',
-    verificationStatus: 'verified',
-    verificationDetails: `Approved via IDEMO Partner Passport Review on ${reviewedAtIso}`,
-    lastVerified: lastVerifiedDate,
-    status: matchedExisting?.status === 'active' ? 'active' : 'invited',
+    stage: resolvedStage,
+    verificationStatus: resolvedVerificationStatus,
+    verificationDetails:
+      passportData.studio_verification_details ||
+      matchedExisting?.verificationDetails ||
+      `Approved via IDEMO Partner Passport Review on ${reviewedAtIso}`,
+    lastVerified: passportData.studio_last_verified || lastVerifiedDate,
+    status: resolvedStatus,
+    conciergeRoutingEligible: resolvedRouting,
+    directContactAvailable: srvOverrides.directContactAvailable ?? matchedExisting?.directContactAvailable,
     descriptionEn: introText || matchedExisting?.descriptionEn,
     descriptionSr: introText || matchedExisting?.descriptionSr,
     descriptionZh: introText || matchedExisting?.descriptionZh,
-    phone: contactPhone || matchedExisting?.phone,
-    email: contactEmail || matchedExisting?.email,
-    directBookingPhone: contactPhone || matchedExisting?.directBookingPhone,
-    directBookingEmail: contactEmail || matchedExisting?.directBookingEmail,
-    linkedRecommendations: linkedRecs,
-    locationEn: matchedExisting?.locationEn || matchedPortal?.geography || 'Belgrade Metro & Serbia',
-    locationSr: matchedExisting?.locationSr || matchedPortal?.geography || 'Beograd & Srbija',
-    locationZh: matchedExisting?.locationZh || matchedPortal?.geography || '贝尔格莱德及塞尔维亚',
+    phone: srvOverrides.phone ?? (contactPhone || matchedExisting?.phone),
+    whatsApp: srvOverrides.whatsApp ?? matchedExisting?.whatsApp,
+    email: srvOverrides.email ?? (contactEmail || matchedExisting?.email),
+    directBookingPhone: srvOverrides.directBookingPhone ?? (contactPhone || matchedExisting?.directBookingPhone),
+    directBookingWhatsApp: srvOverrides.directBookingWhatsApp ?? matchedExisting?.directBookingWhatsApp,
+    directBookingEmail: srvOverrides.directBookingEmail ?? (contactEmail || matchedExisting?.directBookingEmail),
+    directBookingUrl: srvOverrides.directBookingUrl ?? matchedExisting?.directBookingUrl,
+    directBookingNotes: srvOverrides.directBookingNotes ?? matchedExisting?.directBookingNotes,
+    expertise: Array.isArray(srvOverrides.expertise) ? srvOverrides.expertise : matchedExisting?.expertise,
+    linkedRecommendations: resolvedLinkedRecs,
+    locationEn: srvOverrides.locationEn || matchedExisting?.locationEn || matchedPortal?.geography || 'Belgrade Metro & Serbia',
+    locationSr: srvOverrides.locationSr || matchedExisting?.locationSr || matchedPortal?.geography || 'Beograd & Srbija',
+    locationZh: srvOverrides.locationZh || matchedExisting?.locationZh || matchedPortal?.geography || '贝尔格莱德及塞尔维亚',
   };
 
   const prevOverride = overrides[partnerId];
   const hasChanged =
     !prevOverride ||
     prevOverride.stage !== migratedPartner.stage ||
+    prevOverride.status !== migratedPartner.status ||
+    prevOverride.conciergeRoutingEligible !== migratedPartner.conciergeRoutingEligible ||
     prevOverride.verificationStatus !== migratedPartner.verificationStatus ||
+    prevOverride.verificationDetails !== migratedPartner.verificationDetails ||
+    prevOverride.lastVerified !== migratedPartner.lastVerified ||
     prevOverride.nameEn !== migratedPartner.nameEn ||
     prevOverride.nameSr !== migratedPartner.nameSr ||
+    prevOverride.category !== migratedPartner.category ||
+    prevOverride.locationEn !== migratedPartner.locationEn ||
+    prevOverride.directContactAvailable !== migratedPartner.directContactAvailable ||
     prevOverride.descriptionEn !== migratedPartner.descriptionEn ||
     prevOverride.phone !== migratedPartner.phone ||
+    prevOverride.whatsApp !== migratedPartner.whatsApp ||
     prevOverride.email !== migratedPartner.email ||
+    prevOverride.website !== migratedPartner.website ||
+    JSON.stringify(prevOverride.expertise || []) !== JSON.stringify(migratedPartner.expertise || []) ||
     JSON.stringify(prevOverride.linkedRecommendations || []) !== JSON.stringify(migratedPartner.linkedRecommendations || []);
 
   if (hasChanged) {
