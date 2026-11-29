@@ -146,7 +146,41 @@ export const TRANSLATIONS: Record<string, any> = {
     "app_store_pwa_verified": "Optimized for iPhone and iPad",
     "legal_disclaimer": "Legal Disclaimer",
     "privacy_policy_title": "Privacy Policy (GDPR Compliant)",
-    "pwa_standalone_guide": "Independent Access Guide"
+    "pwa_standalone_guide": "Independent Access Guide",
+    "category_editorial": {
+      "all": {
+        "heading": "Discover your Serbia.",
+        "description": "Thermal spas, river canyons, historic landmarks, local wineries, and Belgrade nightlife curated across Serbia."
+      },
+      "Wellbeing": {
+        "heading": "Rediscover your balance.",
+        "description": "Mineral springs, mountain air spas, herbal apothecaries, and quiet restorative retreats across Serbia."
+      },
+      "Medical": {
+        "heading": "Explore specialist care.",
+        "description": "Vetted dermatology, dental, and regenerative clinics paired with metabolic and thermal recovery programs."
+      },
+      "Nature": {
+        "heading": "Reconnect with nature.",
+        "description": "River canyons, limestone caves, mountain peaks, wetlands, and protected national parks across Serbia."
+      },
+      "History": {
+        "heading": "Walk through centuries.",
+        "description": "Medieval monasteries, Danube fortresses, Roman palaces, archaeological parks, and living heritage ateliers."
+      },
+      "Gastronomy": {
+        "heading": "Discover authentic flavours.",
+        "description": "Heritage wineries, historic wine cellars, craft rakija distilleries, and regional Serbian dining tables."
+      },
+      "Travel": {
+        "heading": "Take the road less travelled.",
+        "description": "Scenic overland routes, highland trails, river rafting, cultural circuits, and escapes beyond Belgrade."
+      },
+      "Clubbing": {
+        "heading": "Experience the night.",
+        "description": "Riverfront splavovi, Belgrade rooftops, design districts, historic Zemun kafanas, jazz venues, and festivals."
+      }
+    }
   },
   "sr": {
     "concierge_guide": "konsijerž vodič",
@@ -290,7 +324,41 @@ export const TRANSLATIONS: Record<string, any> = {
     "app_store_pwa_verified": "Optimizovano za iPhone i iPad",
     "legal_disclaimer": "Pravno odricanje odgovornosti",
     "privacy_policy_title": "Politika Privatnosti (GDPR usklađeno)",
-    "pwa_standalone_guide": "Vodič za samostalni pristup"
+    "pwa_standalone_guide": "Vodič za samostalni pristup",
+    "category_editorial": {
+      "all": {
+        "heading": "Otkrijte svoju Srbiju.",
+        "description": "Termalne banje, rečni kanjoni, istorijski spomenici, vinarije i beogradski noćni život širom Srbije."
+      },
+      "Wellbeing": {
+        "heading": "Povratite svoju ravnotežu.",
+        "description": "Mineralni izvori, vazdušne banje, biljne apoteke i mirna mesta za oporavak širom Srbije."
+      },
+      "Medical": {
+        "heading": "Istražite specijalističku negu.",
+        "description": "Proverene klinike za dermatologiju, stomatologiju i regeneraciju uz programe banjskog oporavka."
+      },
+      "Nature": {
+        "heading": "Povežite se sa prirodom.",
+        "description": "Rečni kanjoni, krečnjačke pećine, planinski vrhovi, rezervati i nacionalni parkovi Srbije."
+      },
+      "History": {
+        "heading": "Koračajte kroz vekove.",
+        "description": "Srednjovekovni manastiri, dunavske tvrđave, rimske palate, arheološki parkovi i zanatski ateljei."
+      },
+      "Gastronomy": {
+        "heading": "Otkrijte autentične ukuse.",
+        "description": "Porodične vinarije, istorijske vinske pimnice, zanatske destilerije rakije i regionalna kuhinja Srbije."
+      },
+      "Travel": {
+        "heading": "Krenite ređe utabanim putem.",
+        "description": "Slikovite rute, planinske staze, splavarenje rekama, kulturne ture i putovanja van Beograda."
+      },
+      "Clubbing": {
+        "heading": "Doživite noć.",
+        "description": "Splavovi na rekama, beogradski krovovi, dizajn četvrti, stare zemunske kafane, džez klubovi i festivali."
+      }
+    }
   },
   "es": {
     "concierge_guide": "guía de conserjería",
@@ -434,7 +502,41 @@ export const TRANSLATIONS: Record<string, any> = {
     "app_store_pwa_verified": "Optimizado para iPhone y iPad",
     "legal_disclaimer": "Aviso legal",
     "privacy_policy_title": "Política de privacidad (GDPR)",
-    "pwa_standalone_guide": "Guía de acceso independiente"
+    "pwa_standalone_guide": "Guía de acceso independiente",
+    "category_editorial": {
+      "all": {
+        "heading": "Descubre tu Serbia.",
+        "description": "Balnearios termales, cañones fluviales, monumentos históricos, bodegas locales y vida nocturna en Serbia."
+      },
+      "Wellbeing": {
+        "heading": "Redescubre tu equilibrio.",
+        "description": "Manantiales minerales, balnearios de montaña, boticas herbales y refugios tranquilos de bienestar."
+      },
+      "Medical": {
+        "heading": "Explora atención especializada.",
+        "description": "Clínicas de dermatología, odontología y medicina regenerativa combinadas con programas termales de recuperación."
+      },
+      "Nature": {
+        "heading": "Reconecta con la naturaleza.",
+        "description": "Cañones de ríos, cuevas calizas, cumbres serranas, humedales y parques nacionales protegidos en Serbia."
+      },
+      "History": {
+        "heading": "Camina a través de los siglos.",
+        "description": "Monasterios medievales, fortalezas del Danubio, palacios romanos, yacimientos arqueológicos y talleres tradicionales."
+      },
+      "Gastronomy": {
+        "heading": "Descubre sabores auténticos.",
+        "description": "Bodegas tradicionales, antiguas cavas de piedra, destilerías artesanales de rakija y cocina regional serbia."
+      },
+      "Travel": {
+        "heading": "Toma el camino menos transitado.",
+        "description": "Rutas panorámicas, senderos de montaña, descenso de ríos, circuitos culturales y escapadas fuera de Belgrado."
+      },
+      "Clubbing": {
+        "heading": "Vive la noche.",
+        "description": "Clubes flotantes, azoteas de Belgrado, distritos de diseño, kafanas históricas de Zemun, jazz y festivales."
+      }
+    }
   },
   "de": {
     "concierge_guide": "Concierge-Leitfaden",
@@ -578,7 +680,41 @@ export const TRANSLATIONS: Record<string, any> = {
     "app_store_pwa_verified": "Optimiert für iPhone und iPad",
     "legal_disclaimer": "Haftungsausschluss",
     "privacy_policy_title": "Datenschutzerklärung (DSGVO)",
-    "pwa_standalone_guide": "Leitfaden für den unabhängigen Zugriff"
+    "pwa_standalone_guide": "Leitfaden für den unabhängigen Zugriff",
+    "category_editorial": {
+      "all": {
+        "heading": "Entdecken Sie Ihr Serbien.",
+        "description": "Thermalbäder, Flussschluchten, historische Stätten, Weingüter und Belgrads Nachtleben in ganz Serbien."
+      },
+      "Wellbeing": {
+        "heading": "Finden Sie Ihre Balance.",
+        "description": "Mineralquellen, Bergluftkurorte, Kräuterapotheken und ruhige Rückzugsorte zur Erholung in Serbien."
+      },
+      "Medical": {
+        "heading": "Fachärztliche Versorgung entdecken.",
+        "description": "Geprüfte Kliniken für Dermatologie, Zahnmedizin und Regeneration mit Kur- und Stoffwechselprogrammen."
+      },
+      "Nature": {
+        "heading": "Zurück zur Natur.",
+        "description": "Flussschluchten, Tropfsteinhöhlen, Berggipfel, Feuchtgebiete und geschützte Nationalparks in Serbien."
+      },
+      "History": {
+        "heading": "Wandeln durch Jahrhunderte.",
+        "description": "Mittelalterliche Klöster, Donaufestungen, römische Paläste, Ausgrabungsstätten und lebendige Handwerksateliers."
+      },
+      "Gastronomy": {
+        "heading": "Authentische Aromen entdecken.",
+        "description": "Traditionsweingüter, historische Weinkeller, feine Rakija-Brennereien und regionale serbische Küche."
+      },
+      "Travel": {
+        "heading": "Abseits bekannter Wege.",
+        "description": "Panoramarouten, Hochlandpfade, Flussfahrten, Kulturreisen und Entdeckungen jenseits von Belgrad."
+      },
+      "Clubbing": {
+        "heading": "Erleben Sie die Nacht.",
+        "description": "Flussclubs am Wasser, Belgrader Dachterrassen, Designviertel, alte Zemuner Kafanas, Jazz und Festivals."
+      }
+    }
   },
   "ru": {
     "concierge_guide": "консьерж-гид",
@@ -722,7 +858,41 @@ export const TRANSLATIONS: Record<string, any> = {
     "app_store_pwa_verified": "Оптимизировано для iPhone и iPad",
     "legal_disclaimer": "Правовая оговорка",
     "privacy_policy_title": "Политика конфиденциальности (GDPR-совместимая)",
-    "pwa_standalone_guide": "Руководство по независимому доступу"
+    "pwa_standalone_guide": "Руководство по независимому доступу",
+    "category_editorial": {
+      "all": {
+        "heading": "Откройте свою Сербию.",
+        "description": "Термальные курорты, речные каньоны, памятники истории, винодельни и ночная жизнь по всей Сербии."
+      },
+      "Wellbeing": {
+        "heading": "Верните внутренний баланс.",
+        "description": "Минеральные источники, горные здравницы, травяные аптеки и тихие курорты для восстановления."
+      },
+      "Medical": {
+        "heading": "Специализированная забота о здоровье.",
+        "description": "Проверенные клиники дерматологии, стоматологии и регенерации с программами курортной реабилитации."
+      },
+      "Nature": {
+        "heading": "Единство с природой.",
+        "description": "Речные каньоны, известняковые пещеры, горные вершины, заповедники и национальные парки Сербии."
+      },
+      "History": {
+        "heading": "Шаг сквозь столетия.",
+        "description": "Средневековые монастыри, крепости Дуная, римские дворцы, древние стоянки и ремесленные мастерские."
+      },
+      "Gastronomy": {
+        "heading": "Откройте подлинные вкусы.",
+        "description": "Семейные винодельни, старинные винные погреба, крафтовые дистиллерии ракии и региональная кухня."
+      },
+      "Travel": {
+        "heading": "Выбирайте неизведанные маршруты.",
+        "description": "Живописные дороги, горные тропы, сплавы по рекам, культурные поездки и маршруты за пределами Белграда."
+      },
+      "Clubbing": {
+        "heading": "Почувствуйте ритм ночи.",
+        "description": "Клубы на воде, панорамные террасы Белграда, дизайн-кварталы, кафаны Земуна, джаз и фестивали."
+      }
+    }
   },
   "zh": {
     "concierge_guide": "礼宾导游",
@@ -866,6 +1036,40 @@ export const TRANSLATIONS: Record<string, any> = {
     "app_store_pwa_verified": "已针对 iPhone 和 iPad 优化",
     "legal_disclaimer": "用户免责条款声明",
     "privacy_policy_title": "隐私政策及欧盟 GDPR 信息安全白皮书",
-    "pwa_standalone_guide": "独立端边自研架构访问部署说明"
+    "pwa_standalone_guide": "独立端边自研架构访问部署说明",
+    "category_editorial": {
+      "all": {
+        "heading": "发现属于您的塞尔维亚。",
+        "description": "汇聚塞尔维亚全境的温泉疗愈、峡谷自然、历史遗迹、酒庄美食与贝尔格莱德夜生活体验。"
+      },
+      "Wellbeing": {
+        "heading": "重拾身心平衡。",
+        "description": "塞尔维亚全境的天然矿泉、山地空气疗养地、草本药房与宁静修复度假地。"
+      },
+      "Medical": {
+        "heading": "探索专科医疗护理。",
+        "description": "严选皮肤科、口腔与再生医学诊所，结合代谢调理与温泉康复疗程。"
+      },
+      "Nature": {
+        "heading": "重归自然怀抱。",
+        "description": "串联乌瓦茨、塔拉与杰尔达普等河流峡谷、石灰岩洞穴、高山峰峦及自然保护区。"
+      },
+      "History": {
+        "heading": "漫步千年历史。",
+        "description": "中世纪修道院、多瑙河要塞、古罗马宫殿遗址、考古公园与传统手工艺工坊。"
+      },
+      "Gastronomy": {
+        "heading": "寻味地道风土。",
+        "description": "传统葡萄酒庄、百年石砌酒窖、手工拉基亚蒸馏坊与塞尔维亚地方风味餐桌。"
+      },
+      "Travel": {
+        "heading": "踏上人迹罕至之途。",
+        "description": "贝尔格莱德之外的景观公路、山地步道、河谷漂流与深度人文探索路线。"
+      },
+      "Clubbing": {
+        "heading": "感受夜晚魅力。",
+        "description": "多瑙河与萨瓦河水上夜店、贝尔格莱德屋顶露台、设计街区、泽蒙老酒馆与音乐节。"
+      }
+    }
   }
 };

@@ -2943,5 +2943,233 @@ export function getPartnerFitAnalysis(
   };
 }
 
+export interface ParsedStructuredInquiryNotes {
+  parsedGuest: string;
+  parsedParty: string;
+  parsedLang: string;
+  parsedStart: string;
+  parsedTransport: string;
+  parsedPickup: string;
+  parsedOrbTime: string;
+  parsedOrbBudget: string;
+  parsedPrefTime: string;
+  cleanFreeQuery: string;
+}
+
+/**
+ * Deterministically unpacks the 10-field structured visitor inquiry header
+ * so Studio, Partner Portal, and Traveler views share one parser (Principle 41).
+ */
+export function parseStructuredInquiryNotes(rawNotes: string): ParsedStructuredInquiryNotes {
+  let parsedGuest = '';
+  let parsedParty = '';
+  let parsedLang = '';
+  let parsedStart = '';
+  let parsedTransport = '';
+  let parsedPickup = '';
+  let parsedOrbTime = '';
+  let parsedOrbBudget = '';
+  let parsedPrefTime = '';
+  let cleanFreeQuery = (rawNotes || '').trim() || 'Traveler requested direct partner assistance via IDEMO dispatch.';
+
+  const bracketMatch = (rawNotes || '').match(/^\[([^\]]+)\]\s*(.*)$/s);
+  if (bracketMatch) {
+    const headerContent = bracketMatch[1];
+    const trailingNotes = (bracketMatch[2] || '').trim();
+    cleanFreeQuery = trailingNotes || 'Standard arrangement requested.';
+    const segments = headerContent.split('|').map((s) => s.trim());
+    for (const seg of segments) {
+      if (seg.startsWith('Guest:')) parsedGuest = seg.replace('Guest:', '').trim();
+      else if (seg.startsWith('Party of')) parsedParty = seg.replace('Party of', '').trim();
+      else if (seg.startsWith('Lang:')) parsedLang = seg.replace('Lang:', '').trim();
+      else if (seg.startsWith('Start:')) parsedStart = seg.replace('Start:', '').trim();
+      else if (seg.startsWith('Transport:')) parsedTransport = seg.replace('Transport:', '').trim();
+      else if (seg.startsWith('Pickup:')) parsedPickup = seg.replace('Pickup:', '').trim();
+      else if (seg.startsWith('ORB Time:')) parsedOrbTime = seg.replace('ORB Time:', '').trim();
+      else if (seg.startsWith('ORB Budget:')) parsedOrbBudget = seg.replace('ORB Budget:', '').trim();
+      else if (seg.startsWith('Preferred Time:')) parsedPrefTime = seg.replace('Preferred Time:', '').trim();
+    }
+  }
+
+  return {
+    parsedGuest,
+    parsedParty,
+    parsedLang,
+    parsedStart,
+    parsedTransport,
+    parsedPickup,
+    parsedOrbTime,
+    parsedOrbBudget,
+    parsedPrefTime,
+    cleanFreeQuery,
+  };
+}
+
+export type AdminInquiryMonitorStatusFilter =
+  | 'all'
+  | 'active'
+  | 'offered'
+  | 'confirmed'
+  | 'needs_assistance'
+  | 'closed';
+
+export interface AdminInquiryDispatchItem {
+  inquiry_id: string;
+  public_reference_code: string;
+  inquiry_status: string;
+  recommendation_id: string | null;
+  recommendation_title: string;
+  service_area: string;
+  preferred_language: string;
+  visitor_notes: string;
+  requested_start_at: string | null;
+  requested_end_at: string | null;
+  inquiry_created_at: string;
+  match_id: string | null;
+  partner_id: string | null;
+  partner_code: string | null;
+  partner_name: string | null;
+  match_status: string | null;
+  offered_at: string | null;
+  viewed_at: string | null;
+  expires_at: string | null;
+  partner_response_type: string | null;
+  partner_response_status: string | null;
+  partner_responded_at: string | null;
+}
+
+export interface AdminInquiryDispatchResponse {
+  success: boolean;
+  status_filter?: AdminInquiryMonitorStatusFilter;
+  partner_filter?: string | null;
+  count?: number;
+  summary?: {
+    waiting: number;
+    responded_or_confirmed: number;
+    needs_assistance: number;
+  };
+  items?: AdminInquiryDispatchItem[];
+  error?: string;
+  message?: string;
+}
+
+export async function fetchAdminInquiryDispatchMonitor(options?: {
+  partnerId?: string | null;
+  status?: AdminInquiryMonitorStatusFilter;
+  limit?: number;
+  studioToken?: string | null;
+}): Promise<AdminInquiryDispatchResponse> {
+  const status = options?.status || 'all';
+  const limit = Math.min(Math.max(options?.limit ?? 100, 1), 200);
+  const rawPartnerId = (options?.partnerId || '').trim();
+  const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const partnerId = rawPartnerId && uuidPattern.test(rawPartnerId) ? rawPartnerId : null;
+
+  if (rawPartnerId && !partnerId) {
+    return {
+      success: true,
+      status_filter: status,
+      partner_filter: rawPartnerId,
+      count: 0,
+      summary: { waiting: 0, responded_or_confirmed: 0, needs_assistance: 0 },
+      items: [],
+    };
+  }
+
+  let effectiveToken = options?.studioToken?.trim() || null;
+  let rpcErrCode: string | null = null;
+  let rpcErrMsg: string | null = null;
+
+  const supabase = getSupabaseClient();
+  if (supabase) {
+    try {
+      const activeSession = await ensureStudioSupabaseSession();
+      if (!effectiveToken && activeSession?.access_token) {
+        effectiveToken = activeSession.access_token;
+      }
+
+      const { data, error } = await supabase.rpc('fetch_admin_inquiry_dispatch_log_secure', {
+        p_partner_id: partnerId,
+        p_status: status,
+        p_limit: limit,
+      });
+
+      if (!error && data && data.success && Array.isArray(data.items)) {
+        return {
+          success: true,
+          status_filter: data.status_filter || status,
+          partner_filter: data.partner_filter ?? partnerId,
+          count: data.count ?? data.items.length,
+          summary: data.summary || { waiting: 0, responded_or_confirmed: 0, needs_assistance: 0 },
+          items: data.items,
+        };
+      } else if (!error && data && data.success === false) {
+        rpcErrCode = data.error || 'UNAUTHORIZED';
+        rpcErrMsg = data.message || 'Access denied.';
+      } else if (error) {
+        rpcErrCode = error.code || 'RPC_ERROR';
+        rpcErrMsg = error.message || 'Database RPC error.';
+      }
+    } catch (err: any) {
+      rpcErrCode = 'RPC_EXCEPTION';
+      rpcErrMsg = err?.message || String(err);
+    }
+  }
+
+  if (rpcErrCode !== 'FORBIDDEN' && effectiveToken) {
+    const supabaseUrl = getEnvVar('VITE_SUPABASE_URL');
+    const anonKey = getAnonKey();
+    if (supabaseUrl && anonKey) {
+      try {
+        const params = new URLSearchParams({
+          status,
+          limit: String(limit),
+        });
+        if (partnerId) params.set('partner_id', partnerId);
+
+        const res = await fetch(`${getFunctionUrl('admin/inquiry-monitor')}?${params.toString()}`, {
+          method: 'GET',
+          headers: {
+            'apikey': anonKey,
+            'Authorization': `Bearer ${effectiveToken}`,
+          },
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.success && Array.isArray(data.items)) {
+          return {
+            success: true,
+            status_filter: data.status_filter || status,
+            partner_filter: data.partner_filter ?? partnerId,
+            count: data.count ?? data.items.length,
+            summary: data.summary || { waiting: 0, responded_or_confirmed: 0, needs_assistance: 0 },
+            items: data.items,
+          };
+        }
+        return {
+          success: false,
+          error: data.error || `HTTP_${res.status}`,
+          message: data.message || rpcErrMsg || `Edge function HTTP ${res.status}`,
+          items: [],
+        };
+      } catch (efErr: any) {
+        return {
+          success: false,
+          error: 'NETWORK_FAILURE',
+          message: efErr?.message || rpcErrMsg || 'Failed to load inquiry dispatch monitor.',
+          items: [],
+        };
+      }
+    }
+  }
+
+  return {
+    success: false,
+    error: rpcErrCode || 'SUPABASE_UNAVAILABLE',
+    message: rpcErrMsg || 'Could not reach Supabase to load inquiry dispatches.',
+    items: [],
+  };
+}
+
+
 
 

@@ -274,6 +274,73 @@ serve(async (req: Request) => {
       });
     }
 
+    // 2a-bis. STUDIO / ADMIN ENDPOINT: /admin/inquiry-monitor (GET)
+    if (pathname.endsWith("/admin/inquiry-monitor") && req.method === "GET") {
+      if (req.headers.has("x-partner-session") && !req.headers.has("authorization")) {
+        return jsonResponse({
+          success: false,
+          error: "UNAUTHORIZED",
+          message: "Partner sessions are not authorized to access the Studio inquiry dispatch monitor.",
+        }, 403);
+      }
+
+      const authHeader = req.headers.get("Authorization");
+      if (!authHeader || !authHeader.startsWith("Bearer ")) {
+        return jsonResponse({
+          success: false,
+          error: "UNAUTHORIZED",
+          message: "Valid Studio authentication is required.",
+        }, 401);
+      }
+
+      const token = authHeader.substring(7).trim();
+      const { data: { user }, error: authErr } = await supabase.auth.getUser(token);
+      if (authErr || !user) {
+        return jsonResponse({
+          success: false,
+          error: "UNAUTHORIZED",
+          message: "Valid Studio authentication is required.",
+        }, 401);
+      }
+
+      if (!hasAllowedStudioRole(user)) {
+        return jsonResponse({
+          success: false,
+          error: "FORBIDDEN",
+          message: "Inquiry dispatch monitor access is restricted to Studio admins.",
+        }, 403);
+      }
+
+      const rawPartnerId = (url.searchParams.get("partner_id") || "").trim();
+      const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      if (rawPartnerId && !uuidPattern.test(rawPartnerId)) {
+        return jsonResponse({
+          success: false,
+          error: "INVALID_PARTNER_ID",
+          message: "partner_id must be a valid UUID.",
+        }, 400);
+      }
+
+      const statusParam = (url.searchParams.get("status") || "all").toLowerCase().trim();
+      const allowedMonitorStatuses = ["all", "active", "offered", "confirmed", "needs_assistance", "closed"];
+      if (!allowedMonitorStatuses.includes(statusParam)) {
+        return jsonResponse({
+          success: false,
+          error: "INVALID_STATUS_FILTER",
+          message: "Unsupported dispatch status filter.",
+        }, 400);
+      }
+
+      const rawLimit = Number.parseInt(url.searchParams.get("limit") || "100", 10);
+      const boundedLimit = Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), 200) : 100;
+
+      return invokeRpc(supabase, "fetch_admin_inquiry_dispatch_log_secure", {
+        p_partner_id: rawPartnerId || null,
+        p_status: statusParam,
+        p_limit: boundedLimit,
+      });
+    }
+
     // 2b. STUDIO / ADMIN ENDPOINT: /admin/profile-queue (GET)
     if (pathname.endsWith("/admin/profile-queue") && req.method === "GET") {
       if (req.headers.has("x-partner-session") && !req.headers.has("authorization")) {

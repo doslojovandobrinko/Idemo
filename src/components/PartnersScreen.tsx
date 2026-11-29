@@ -56,7 +56,8 @@ import {
   updatePartnerProfessionalContact,
   getPartnerCoverageQuota,
   getPartnerCoveragePriorityRank,
-  resolveDeterministicPartnerPriorityRanks
+  resolveDeterministicPartnerPriorityRanks,
+  parseStructuredInquiryNotes
 } from '../lib/partnerService';
 import { partnerSessionStorage } from '../lib/partnerSessionStorage';
 import { loadAuthoritativeCommunityEvents } from '../lib/communityFeedService';
@@ -995,51 +996,6 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
   }, []);
 
   const [authenticatedPartnerProfile, setAuthenticatedPartnerProfile] = useState<AuthenticatedPartnerProfile | null>(null);
-
-  const parseStructuredInquiryNotes = (rawNotes: string) => {
-    let parsedGuest = '';
-    let parsedParty = '';
-    let parsedLang = '';
-    let parsedStart = '';
-    let parsedTransport = '';
-    let parsedPickup = '';
-    let parsedOrbTime = '';
-    let parsedOrbBudget = '';
-    let parsedPrefTime = '';
-    let cleanFreeQuery = (rawNotes || '').trim() || 'Traveler requested direct partner assistance via IDEMO dispatch.';
-
-    const bracketMatch = (rawNotes || '').match(/^\[([^\]]+)\]\s*(.*)$/s);
-    if (bracketMatch) {
-      const headerContent = bracketMatch[1];
-      const trailingNotes = (bracketMatch[2] || '').trim();
-      cleanFreeQuery = trailingNotes || 'Standard arrangement requested.';
-      const segments = headerContent.split('|').map(s => s.trim());
-      for (const seg of segments) {
-        if (seg.startsWith('Guest:')) parsedGuest = seg.replace('Guest:', '').trim();
-        else if (seg.startsWith('Party of')) parsedParty = seg.replace('Party of', '').trim();
-        else if (seg.startsWith('Lang:')) parsedLang = seg.replace('Lang:', '').trim();
-        else if (seg.startsWith('Start:')) parsedStart = seg.replace('Start:', '').trim();
-        else if (seg.startsWith('Transport:')) parsedTransport = seg.replace('Transport:', '').trim();
-        else if (seg.startsWith('Pickup:')) parsedPickup = seg.replace('Pickup:', '').trim();
-        else if (seg.startsWith('ORB Time:')) parsedOrbTime = seg.replace('ORB Time:', '').trim();
-        else if (seg.startsWith('ORB Budget:')) parsedOrbBudget = seg.replace('ORB Budget:', '').trim();
-        else if (seg.startsWith('Preferred Time:')) parsedPrefTime = seg.replace('Preferred Time:', '').trim();
-      }
-    }
-
-    return {
-      parsedGuest,
-      parsedParty,
-      parsedLang,
-      parsedStart,
-      parsedTransport,
-      parsedPickup,
-      parsedOrbTime,
-      parsedOrbBudget,
-      parsedPrefTime,
-      cleanFreeQuery,
-    };
-  };
 
   const mapOpportunityToInquiry = (opp: OpportunityItem, partnerId: string, partnerName: string): Inquiry => {
     const matchId = opp.match_id;

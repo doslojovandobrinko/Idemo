@@ -67,6 +67,8 @@ import { getOptimizedImageUrl, resolveMediaDisplayUrl } from './utils/assetHelpe
 import PremiumCarousel from './components/PremiumCarousel';
 import PremiumBadge from './components/PremiumBadge';
 import { LazyImage } from './components/LazyImage';
+import { ExploreCategoryCarousel } from './components/ExploreCategoryCarousel';
+import { isExploreCategoryCarouselEnabled } from './lib/featureFlags';
 import { NEARBY_TRAILS_BY_REC_ID } from './data/nearbyTrails';
 import { NearbyTrailsSection } from './components/NearbyTrailsSection';
 import uvacHeroImg from './assets/images/uvac_meanders_1778841048759.webp';
@@ -10708,6 +10710,14 @@ function ExploreScreen({
   const [sortOpen, setSortOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [showCorrelationModal, setShowCorrelationModal] = useState(false);
+  const [leadingCarouselCategoryKey, setLeadingCarouselCategoryKey] = useState<string>('all');
+  // Hide non-actionable internal status/tuning panels on Explore while preserving background ranking intelligence
+  const SHOW_EXPLORE_INTERNAL_PANELS = false;
+
+  const activeCategoryEditorial =
+    t.category_editorial?.[leadingCarouselCategoryKey] ||
+    TRANSLATIONS.en.category_editorial?.[leadingCarouselCategoryKey] ||
+    TRANSLATIONS.en.category_editorial.all;
 
   const isSr = language === 'sr';
   const isZh = language === 'zh';
@@ -10861,28 +10871,28 @@ function ExploreScreen({
   return (
     <div className="flex-1 flex flex-col min-h-0 relative overflow-hidden" id="explore-screen-wrapper">
       <motion.div 
-        className="flex-1 p-6 pt-10 space-y-8 overflow-y-auto overflow-x-hidden pb-32 no-scrollbar"
+        className="flex-1 px-6 pt-6 space-y-5 overflow-y-auto overflow-x-hidden pb-32 no-scrollbar"
         initial={{ opacity: 0 }} animate={{ opacity: 1 }}
       >
-      <header className="flex justify-between items-start">
-        <div className="space-y-1">
-           <p className="text-[10px] uppercase tracking-[0.4em] text-accent-red font-black">{t.explore_title}</p>
-           <h2 className="text-4xl font-serif text-brand-charcoal tracking-tighter">{t.filter_by}</h2>
-           <div className="pt-2 select-none">
+      <header className="flex justify-between items-start gap-3">
+        <div className="space-y-1 min-w-0">
+           <p className="text-[10px] uppercase tracking-[0.28em] text-[#800020] font-semibold">{t.explore_title}</p>
+           <h2 className="text-[30px] leading-[1.08] font-serif font-normal text-brand-charcoal tracking-[-0.015em]">{t.filter_by}</h2>
+           <div className="pt-1.5 select-none">
              <button 
                onClick={(e) => { e.stopPropagation(); onToggleLowSignal(); }}
-               className={`px-3 py-1 rounded-full text-[8.5px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all outline-none border cursor-pointer ${
+               className={`px-3 py-1 rounded-full text-[9px] font-semibold uppercase tracking-wider flex items-center gap-1.5 transition-all outline-none border cursor-pointer ${
                  lowSignalMode 
                    ? 'bg-amber-500/15 border-amber-500/30 text-amber-700' 
-                   : 'bg-white border-border-main text-[#8C8A7D]/80 hover:bg-[#F6F5F2]'
+                   : 'bg-white border-border-main text-[#6E6C60] hover:bg-[#F6F5F2]'
                }`}
              >
-               <div className={`w-1 h-1 rounded-full ${lowSignalMode ? 'bg-amber-600 animate-pulse' : 'bg-green-600'}`} />
+               <div className={`w-1.5 h-1.5 rounded-full ${lowSignalMode ? 'bg-amber-600 animate-pulse' : 'bg-green-600'}`} />
                <span>{lowSignalMode ? 'Low Signal Active' : 'Connected'}</span>
              </button>
            </div>
         </div>
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-6 shrink-0 pt-0.5 pr-2">
           <button
             onClick={() => {
               triggerHaptic(10);
@@ -10906,32 +10916,34 @@ function ExploreScreen({
         </div>
       </header>
 
-      <div className="flex flex-col gap-3">
-        {/* Today's Concierge Card repeated for continuous live feedback on Explore */}
-        <div 
-          onClick={() => {
-            setShowCorrelationModal(true);
-            triggerHaptic(6);
-          }}
-          className="bg-white rounded-[24px] border border-border-main p-4.5 shadow-tactile text-left relative overflow-hidden cursor-pointer hover:border-accent-teal/30 active:scale-[0.99] transition-all group"
-        >
-          <div className="absolute -right-12 -top-12 w-28 h-28 rounded-full bg-accent-teal/5 blur-xl pointer-events-none" />
-          
-          <div className="flex justify-between items-center">
-            <div className="space-y-0.5">
-              <p className="text-[9px] uppercase tracking-[0.25em] text-accent-teal font-extrabold flex items-center gap-1">
-                <span>{language === 'sr' ? 'DANAŠNJI KONSJERŽ' : language === 'zh' ? '今日专属管家' : language === 'es' ? 'EL CONSERJE DE HOY' : language === 'de' ? 'DER HEUTIGE CONCIERGE' : language === 'ru' ? 'СЕГОДНЯŠНИЙ КОНSJERŽ' : 'TODAY\'S CONCIERGE'}</span>
-                <span className="text-[8px] font-sans font-bold text-accent-teal opacity-0 group-hover:opacity-100 transition-opacity">({language === 'sr' ? 'Saznaj više' : language === 'zh' ? '了解更多' : 'Learn more'})</span>
-              </p>
-              <h3 className="font-serif font-black text-lg text-brand-charcoal tracking-tight group-hover:text-accent-teal transition-colors">
-                {dynamicConciergeStyle.styleName}
-              </h3>
+      <div className="flex flex-col gap-2.5">
+        {/* Today's Concierge Card hidden on lean Explore; underlying getDynamicStyle & Mood Orbit ranking remain active */}
+        {SHOW_EXPLORE_INTERNAL_PANELS && (
+          <div 
+            onClick={() => {
+              setShowCorrelationModal(true);
+              triggerHaptic(6);
+            }}
+            className="bg-white rounded-[24px] border border-border-main p-4.5 shadow-tactile text-left relative overflow-hidden cursor-pointer hover:border-accent-teal/30 active:scale-[0.99] transition-all group"
+          >
+            <div className="absolute -right-12 -top-12 w-28 h-28 rounded-full bg-accent-teal/5 blur-xl pointer-events-none" />
+            
+            <div className="flex justify-between items-center">
+              <div className="space-y-0.5">
+                <p className="text-[9px] uppercase tracking-[0.25em] text-accent-teal font-extrabold flex items-center gap-1">
+                  <span>{language === 'sr' ? 'DANAŠNJI KONSJERŽ' : language === 'zh' ? '今日专属管家' : language === 'es' ? 'EL CONSERJE DE HOY' : language === 'de' ? 'DER HEUTIGE CONCIERGE' : language === 'ru' ? 'СЕГОДНЯŠНИЙ КОНSJERŽ' : 'TODAY\'S CONCIERGE'}</span>
+                  <span className="text-[8px] font-sans font-bold text-accent-teal opacity-0 group-hover:opacity-100 transition-opacity">({language === 'sr' ? 'Saznaj više' : language === 'zh' ? '了解更多' : 'Learn more'})</span>
+                </p>
+                <h3 className="font-serif font-black text-lg text-brand-charcoal tracking-tight group-hover:text-accent-teal transition-colors">
+                  {dynamicConciergeStyle.styleName}
+                </h3>
+              </div>
+              <span className="text-[8.5px] uppercase font-bold bg-accent-teal/10 text-accent-teal px-2.5 py-0.5 rounded-full select-none">
+                {language === 'sr' ? 'Usklađeno' : language === 'zh' ? '已校准' : language === 'es' ? 'Calibrado' : language === 'de' ? 'Kalibriert' : language === 'ru' ? 'Откалиброван' : 'Calibrated'}
+              </span>
             </div>
-            <span className="text-[8.5px] uppercase font-bold bg-accent-teal/10 text-accent-teal px-2.5 py-0.5 rounded-full select-none">
-              {language === 'sr' ? 'Usklađeno' : language === 'zh' ? '已校准' : language === 'es' ? 'Calibrado' : language === 'de' ? 'Kalibriert' : language === 'ru' ? 'Откалиброван' : 'Calibrated'}
-            </span>
           </div>
-        </div>
+        )}
 
         {/* Invisible preference-engine driven, quiet and elegant Search bar */}
         <div className="relative">
@@ -10940,13 +10952,13 @@ function ExploreScreen({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={language === 'sr' ? 'Pretraži iskustva...' : language === 'zh' ? '搜索体验项目...' : 'Search experiences...'}
-            className="w-full h-12 pl-11 pr-10 bg-[#FAF9F5]/70 border border-[#D5D3C8] rounded-2xl text-[13px] font-medium placeholder-brand-charcoal/40 text-brand-charcoal focus:outline-none focus:border-accent-teal/50 transition-all shadow-xs"
+            className="w-full h-11 pl-11 pr-10 bg-[#FAF9F5]/85 border border-[#D5D3C8] rounded-2xl text-[13px] font-medium placeholder-brand-charcoal/45 text-brand-charcoal focus:outline-none focus:border-accent-teal/50 transition-all shadow-xs"
           />
-          <Search size={14} className="absolute left-4 top-1/2 -translate-y-1/2 text-brand-charcoal/40" />
+          <Search size={14} className="absolute left-4 top-1/2 -translate-y-1/2 text-brand-charcoal/45" />
           {searchQuery && (
             <button
               onClick={() => setSearchQuery('')}
-              className="absolute right-4 top-1/2 -translate-y-1/2 text-brand-charcoal/40 hover:text-brand-charcoal font-bold text-xs"
+              className="absolute right-4 top-1/2 -translate-y-1/2 text-brand-charcoal/45 hover:text-brand-charcoal font-bold text-xs"
             >
               ✕
             </button>
@@ -11086,61 +11098,99 @@ function ExploreScreen({
       </div>
 
       {exploreMode === 'categories' ? (
-        <div className="relative group">
-          <div className="flex gap-2.5 overflow-x-auto pb-2 pt-0.5 -mx-6 px-6 no-scrollbar touch-pan-x items-center">
-            <button 
-              onClick={() => {
-                setSelectedCategory(null);
+        isExploreCategoryCarouselEnabled() ? (
+          <div className="space-y-2.5">
+            <ExploreCategoryCarousel
+              categories={categories}
+              selectedCategory={selectedCategory}
+              onSelectCategory={(catId) => {
+                setSelectedCategory(catId);
+                setLeadingCarouselCategoryKey(catId ?? 'all');
                 triggerHaptic(10);
+                if (catId) {
+                  if (recordCategoryViewSignal) {
+                    recordCategoryViewSignal(catId);
+                  } else {
+                    trackCategoryViewSignal(catId);
+                  }
+                }
               }}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-[11px] font-extrabold uppercase tracking-[0.16em] border transition-all duration-200 whitespace-nowrap shadow-xs active:scale-[0.97] cursor-pointer min-h-[46px] ${
-                !selectedCategory 
-                  ? 'bg-[#800020] text-white border-[#800020] shadow-sm' 
-                  : 'bg-white text-[#4A483D] border-[#E3E1D5] hover:border-[#C5C2B3] hover:bg-[#FAF9F5]'
-              }`}
+              getCategoryCount={getCategoryCount}
+              translations={t}
+              recommendations={recommendations}
+              lowSignalMode={lowSignalMode}
+              onLeadingCategoryChange={setLeadingCarouselCategoryKey}
+            />
+            <div
+              data-testid="explore-category-editorial-summary"
+              aria-live="polite"
+              className="pt-0.5 min-h-[132px]"
             >
-              <div className={`w-5 h-5 rounded-full flex items-center justify-center ${!selectedCategory ? 'bg-white/20 text-white' : 'bg-accent-teal/10 text-accent-teal'}`}>
-                <Sparkles size={11} />
-              </div>
-              <span>{t.all}</span>
-              <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-mono font-bold ${!selectedCategory ? 'bg-white/20 text-white' : 'bg-[#EAE8DE] text-[#5C5A4D]'}`}>
-                {getCategoryCount(null)}
-              </span>
-            </button>
-
-            {categories.map(cat => {
-              const isActive = selectedCategory === cat.id;
-              const count = getCategoryCount(cat.id);
-              return (
-                <button 
-                  key={cat.id}
-                  onClick={() => {
-                    setSelectedCategory(cat.id);
-                    triggerHaptic(10);
-                    if (recordCategoryViewSignal) {
-                      recordCategoryViewSignal(cat.id);
-                    } else {
-                      trackCategoryViewSignal(cat.id);
-                    }
-                  }}
-                  className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-[11px] font-extrabold uppercase tracking-[0.16em] border transition-all duration-200 whitespace-nowrap shadow-xs active:scale-[0.97] cursor-pointer min-h-[46px] ${
-                    isActive 
-                      ? 'bg-[#800020] text-white border-[#800020] shadow-sm' 
-                      : 'bg-white text-[#4A483D] border-[#E3E1D5] hover:border-[#C5C2B3] hover:bg-[#FAF9F5]'
-                  }`}
-                >
-                  <div className={`w-5 h-5 rounded-full flex items-center justify-center ${isActive ? 'bg-white/20 text-white' : 'bg-accent-teal/10 text-accent-teal'}`}>
-                    {cat.icon}
-                  </div>
-                  <span>{t['category_' + cat.id.toLowerCase()] || cat.label}</span>
-                  <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-mono font-bold ${isActive ? 'bg-white/20 text-white' : 'bg-[#EAE8DE] text-[#5C5A4D]'}`}>
-                    {count}
-                  </span>
-                </button>
-              );
-            })}
+              <h3 className="font-serif font-normal text-[26px] leading-[1.18] tracking-[-0.015em] text-brand-charcoal">
+                {activeCategoryEditorial.heading}
+              </h3>
+              <p className="mt-1.5 font-sans font-normal text-[16.5px] leading-[1.45] text-[#5C5E54]">
+                {activeCategoryEditorial.description}
+              </p>
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="relative group">
+            <div className="flex gap-2.5 overflow-x-auto pb-2 pt-0.5 -mx-6 px-6 no-scrollbar touch-pan-x items-center">
+              <button 
+                onClick={() => {
+                  setSelectedCategory(null);
+                  triggerHaptic(10);
+                }}
+                className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-[11px] font-extrabold uppercase tracking-[0.16em] border transition-all duration-200 whitespace-nowrap shadow-xs active:scale-[0.97] cursor-pointer min-h-[46px] ${
+                  !selectedCategory 
+                    ? 'bg-[#800020] text-white border-[#800020] shadow-sm' 
+                    : 'bg-white text-[#4A483D] border-[#E3E1D5] hover:border-[#C5C2B3] hover:bg-[#FAF9F5]'
+                }`}
+              >
+                <div className={`w-5 h-5 rounded-full flex items-center justify-center ${!selectedCategory ? 'bg-white/20 text-white' : 'bg-accent-teal/10 text-accent-teal'}`}>
+                  <Sparkles size={11} />
+                </div>
+                <span>{t.all}</span>
+                <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-mono font-bold ${!selectedCategory ? 'bg-white/20 text-white' : 'bg-[#EAE8DE] text-[#5C5A4D]'}`}>
+                  {getCategoryCount(null)}
+                </span>
+              </button>
+
+              {categories.map(cat => {
+                const isActive = selectedCategory === cat.id;
+                const count = getCategoryCount(cat.id);
+                return (
+                  <button 
+                    key={cat.id}
+                    onClick={() => {
+                      setSelectedCategory(cat.id);
+                      triggerHaptic(10);
+                      if (recordCategoryViewSignal) {
+                        recordCategoryViewSignal(cat.id);
+                      } else {
+                        trackCategoryViewSignal(cat.id);
+                      }
+                    }}
+                    className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-[11px] font-extrabold uppercase tracking-[0.16em] border transition-all duration-200 whitespace-nowrap shadow-xs active:scale-[0.97] cursor-pointer min-h-[46px] ${
+                      isActive 
+                        ? 'bg-[#800020] text-white border-[#800020] shadow-sm' 
+                        : 'bg-white text-[#4A483D] border-[#E3E1D5] hover:border-[#C5C2B3] hover:bg-[#FAF9F5]'
+                    }`}
+                  >
+                    <div className={`w-5 h-5 rounded-full flex items-center justify-center ${isActive ? 'bg-white/20 text-white' : 'bg-accent-teal/10 text-accent-teal'}`}>
+                      {cat.icon}
+                    </div>
+                    <span>{t['category_' + cat.id.toLowerCase()] || cat.label}</span>
+                    <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-mono font-bold ${isActive ? 'bg-white/20 text-white' : 'bg-[#EAE8DE] text-[#5C5A4D]'}`}>
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )
       ) : (
         <div className="relative group">
           <div className="flex gap-2.5 overflow-x-auto pb-2 pt-0.5 -mx-6 px-6 no-scrollbar touch-pan-x items-center">
@@ -11194,32 +11244,35 @@ function ExploreScreen({
         </div>
       )}
 
-      <ContextEnginePanel
-        language={language}
-        currentWeather={currentWeather}
-        setCurrentWeather={setCurrentWeather}
-        currentDayOfWeek={currentDayOfWeek}
-        setCurrentDayOfWeek={setCurrentDayOfWeek}
-        currentTimeMinutes={currentTimeMinutes}
-        setCurrentTimeMinutes={setCurrentTimeMinutes}
-        proximityReference={proximityReference}
-        setProximityReference={setProximityReference}
-        maxWalkingDistanceKm={maxWalkingDistanceKm}
-        setMaxWalkingDistanceKm={setMaxWalkingDistanceKm}
-        showEverything={showEverything}
-        setShowEverything={setShowEverything}
-        totalRecommendationsCount={allRecommendationsLength}
-        filteredCount={searchFilteredRecs.length}
-        triggerHaptic={triggerHaptic}
-      />
+      {/* ContextEnginePanel UI hidden on lean Explore; silent context prefs continue ranking recommendations */}
+      {SHOW_EXPLORE_INTERNAL_PANELS && (
+        <ContextEnginePanel
+          language={language}
+          currentWeather={currentWeather}
+          setCurrentWeather={setCurrentWeather}
+          currentDayOfWeek={currentDayOfWeek}
+          setCurrentDayOfWeek={setCurrentDayOfWeek}
+          currentTimeMinutes={currentTimeMinutes}
+          setCurrentTimeMinutes={setCurrentTimeMinutes}
+          proximityReference={proximityReference}
+          setProximityReference={setProximityReference}
+          maxWalkingDistanceKm={maxWalkingDistanceKm}
+          setMaxWalkingDistanceKm={setMaxWalkingDistanceKm}
+          showEverything={showEverything}
+          setShowEverything={setShowEverything}
+          totalRecommendationsCount={allRecommendationsLength}
+          filteredCount={searchFilteredRecs.length}
+          triggerHaptic={triggerHaptic}
+        />
+      )}
 
       {selectedCategory === null && selectedAreaId === null && !showEverything && (
-        <section className="space-y-4 pt-1 pb-2">
+        <section className="space-y-3 pt-0.5 pb-1">
           <div className="space-y-1">
-            <h3 className="text-xl font-serif text-brand-charcoal tracking-tight">
+            <h3 className="text-[21px] leading-snug font-serif font-normal text-brand-charcoal tracking-[-0.01em]">
               {(PAIRINGS_TRANSLATIONS[language] || PAIRINGS_TRANSLATIONS['en']).title}
             </h3>
-            <p className="text-[11px] text-[#5C5E54] leading-normal font-sans tracking-tight">
+            <p className="text-[11.5px] text-[#5C5E54] leading-snug font-sans">
               {(PAIRINGS_TRANSLATIONS[language] || PAIRINGS_TRANSLATIONS['en']).subtitle}
             </p>
           </div>
@@ -11328,7 +11381,7 @@ function ExploreScreen({
       )}
 
       <div className="flex justify-between items-center gap-4 pt-1 relative">
-        <h3 className="text-xl font-serif text-brand-charcoal tracking-tight">
+        <h3 className="text-[21px] leading-snug font-serif font-normal text-brand-charcoal tracking-[-0.01em]">
           {showEverything
             ? (language === 'sr' ? 'Sve preporuke (Poređane po kontekstu)' : 'All Experiences (Context-Ranked)')
             : (exploreMode === 'categories'
@@ -11347,7 +11400,7 @@ function ExploreScreen({
               setSortOpen(!sortOpen);
               triggerHaptic(10);
             }}
-            className="h-9 px-3 rounded-2xl bg-white border border-[#D5D3C8] hover:bg-[#FAF9F5] flex items-center gap-1.5 shadow-sm text-[8.5px] font-black uppercase tracking-wider text-brand-charcoal active:scale-95 transition-all cursor-pointer select-none"
+            className="h-9 px-3 rounded-2xl bg-white border border-[#D5D3C8] hover:bg-[#FAF9F5] flex items-center gap-1.5 shadow-sm text-[9px] font-semibold uppercase tracking-wider text-brand-charcoal active:scale-95 transition-all cursor-pointer select-none"
           >
             <Sliders size={11} className="text-accent-teal" />
             <span>
@@ -11418,9 +11471,9 @@ function ExploreScreen({
               whileTap={{ scale: 0.98 }}
               key={item.id}
               onClick={() => onSelectRec(item.id)}
-              className="bg-white rounded-[32px] overflow-hidden border border-border-main shadow-tactile flex h-[102px] cursor-pointer transition-shadow duration-300 hover:shadow-md"
+              className="bg-white rounded-[24px] overflow-hidden border border-border-main shadow-tactile flex min-h-[106px] cursor-pointer transition-shadow duration-300 hover:shadow-md"
             >
-              <div className="w-[102px] h-full overflow-hidden border-r border-border-main relative animate-fade-in flex items-center justify-center bg-neutral-100">
+              <div className="w-[104px] shrink-0 overflow-hidden border-r border-border-main relative animate-fade-in flex items-center justify-center bg-neutral-100">
                 {lowSignalMode ? (
                   <div className="w-full h-full bg-[#FAF9F5] flex flex-col items-center justify-center p-2 text-center select-none">
                     <span className="text-xs uppercase font-serif opacity-30 text-brand-charcoal">✦</span>
@@ -11434,15 +11487,15 @@ function ExploreScreen({
                 />
                 )}
                 <div className="absolute top-2 left-2 flex flex-col gap-1 items-start max-w-[95%]">
-                  <div className="px-2 py-0.5 bg-white/85 backdrop-blur-md rounded-lg border border-border-main shadow-sm">
-                    <p className="text-[7px] uppercase font-bold text-accent-red tracking-tight leading-none">
+                  <div className="px-2 py-0.5 bg-white/90 backdrop-blur-md rounded-lg border border-border-main shadow-sm">
+                    <p className="text-[7.5px] uppercase font-bold text-accent-red tracking-tight leading-none">
                       {formatCategory(item.category, t)}
                     </p>
                   </div>
 
                   {ratings && ratings[item.id] && ratings[item.id].vibe !== 'dislike' && (
                     <div className="px-1.5 py-0.5 bg-[#E8F5E9]/95 backdrop-blur-md rounded-lg border border-[#2E7D32]/20 shadow-sm flex items-center gap-0.5 leading-none">
-                      <span className="text-[6.5px] uppercase font-black text-[#2E7D32] tracking-wider font-sans">
+                      <span className="text-[6.5px] uppercase font-bold text-[#2E7D32] tracking-wider font-sans">
                         ✓ {ratings[item.id].vibe === 'love' ? 'FAVORITE' : 'VALIDATED'}
                       </span>
                     </div>
@@ -11450,14 +11503,14 @@ function ExploreScreen({
                 </div>
               </div>
               <div className="flex-1 py-2.5 px-3.5 flex flex-col justify-between min-w-0">
-                <div className="flex justify-between items-start gap-1">
+                <div className="flex justify-between items-start gap-1.5">
                   <div className="space-y-0.5 min-w-0 flex-1">
-                    <h4 className="text-[15px] font-serif text-brand-charcoal leading-tight line-clamp-2 pb-[1px]">
+                    <h4 className="text-[15.5px] font-serif font-medium text-brand-charcoal leading-snug line-clamp-2 pb-[1px]">
                       {getLocalizedValue(item, 'title', language)}
                     </h4>
-                    <p className="text-[10px] text-brand-charcoal/40 font-medium flex items-center gap-1">
-                      <MapPin size={10} className="text-accent-red" />
-                      {getLocalizedValue(item, 'location', language)}
+                    <p className="text-[10.5px] text-brand-charcoal/55 font-medium flex items-center gap-1">
+                      <MapPin size={10} className="text-accent-red shrink-0" />
+                      <span className="truncate">{getLocalizedValue(item, 'location', language)}</span>
                     </p>
                   </div>
                   <div className="flex flex-col items-end gap-1.5 shrink-0">
@@ -11473,15 +11526,15 @@ function ExploreScreen({
                 <div className="grid grid-cols-2 gap-x-2 gap-y-1 pt-1.5 border-t border-border-main/40">
                   <div className="flex items-center gap-1.5 min-w-0">
                     <ChevronRight size={10} className="text-accent-red shrink-0" />
-                    <span className="text-[9px] font-bold text-brand-charcoal truncate">{item.estimatedCost}</span>
+                    <span className="text-[9.5px] font-semibold text-brand-charcoal truncate">{item.estimatedCost}</span>
                   </div>
                   <div className="flex items-center gap-1.5 min-w-0">
                     <Clock size={10} className="text-accent-red shrink-0" />
-                    <span className="text-[9px] font-bold text-brand-charcoal truncate">{item.travelTime}</span>
+                    <span className="text-[9.5px] font-semibold text-brand-charcoal truncate">{item.travelTime}</span>
                   </div>
                   <div className="flex items-center gap-1.5 min-w-0">
                     <Zap size={10} className="text-accent-red shrink-0" />
-                    <span className="text-[9px] font-bold text-brand-charcoal truncate">{item.preferredTransport}</span>
+                    <span className="text-[9.5px] font-semibold text-brand-charcoal truncate">{item.preferredTransport}</span>
                   </div>
                   {item.coordinates && (
                     <div className="flex items-center gap-1.5 min-w-0">

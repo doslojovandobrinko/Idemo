@@ -21,7 +21,8 @@ import {
   Check,
   FileCheck,
   MessageSquare,
-  Send
+  Send,
+  Activity
 } from 'lucide-react';
 import { Partner } from '../../types';
 import { PARTNERS as INITIAL_PARTNERS } from '../../data/partners';
@@ -39,17 +40,19 @@ import { safeStorage } from '../../lib/safeStorage';
 import { StudioUserSession } from './types';
 import { StudioPassportReviewView } from './StudioPassportReviewView';
 import { StudioPartnerCarousel } from './StudioPartnerCarousel';
+import { StudioInquiryMonitor } from './StudioInquiryMonitor';
 
 interface StudioPartnersProps {
   targetPartnerId?: string;
   session?: StudioUserSession;
-  initialSubTab?: 'directory' | 'passport-review' | 'gateway-carousel';
+  initialSubTab?: 'directory' | 'passport-review' | 'gateway-carousel' | 'inquiry-monitor';
 }
 
 export function StudioPartners({ targetPartnerId, session, initialSubTab = 'directory' }: StudioPartnersProps) {
   const [partnerList, setPartnerList] = useState<Partner[]>(() => getAllPartners());
   const [selectedPartnerId, setSelectedPartnerId] = useState<string>('P-001');
-  const [activeSubTab, setActiveSubTab] = useState<'directory' | 'passport-review' | 'gateway-carousel'>(initialSubTab);
+  const [activeSubTab, setActiveSubTab] = useState<'directory' | 'passport-review' | 'gateway-carousel' | 'inquiry-monitor'>(initialSubTab);
+  const [monitorPartnerFilterId, setMonitorPartnerFilterId] = useState<string | undefined>(undefined);
   const [messageText, setMessageText] = useState<string>('');
   const [requestChangesWithMsg, setRequestChangesWithMsg] = useState<boolean>(false);
   const [sendingMessage, setSendingMessage] = useState<boolean>(false);
@@ -200,10 +203,10 @@ export function StudioPartners({ targetPartnerId, session, initialSubTab = 'dire
       </div>
 
       {/* Sub-Tab Navigation Bar */}
-      <div className="flex items-center gap-2 border-b border-[#E5E3DB] pb-3">
+      <div className="flex items-center gap-2 border-b border-[#E5E3DB] pb-3 overflow-x-auto">
         <button
           onClick={() => setActiveSubTab('directory')}
-          className={`px-4 py-2 rounded-xl font-mono text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+          className={`px-4 py-2 rounded-xl font-mono text-xs font-bold flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer ${
             activeSubTab === 'directory'
               ? 'bg-[#23251E] text-white shadow-xs'
               : 'bg-white text-[#8C8A7D] hover:text-[#1E2E20] border border-[#E5E3DB]'
@@ -214,8 +217,23 @@ export function StudioPartners({ targetPartnerId, session, initialSubTab = 'dire
         </button>
 
         <button
+          onClick={() => {
+            setMonitorPartnerFilterId(undefined);
+            setActiveSubTab('inquiry-monitor');
+          }}
+          className={`px-4 py-2 rounded-xl font-mono text-xs font-bold flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer ${
+            activeSubTab === 'inquiry-monitor'
+              ? 'bg-[#23251E] text-white shadow-xs'
+              : 'bg-white text-[#8C8A7D] hover:text-[#1E2E20] border border-[#E5E3DB]'
+          }`}
+        >
+          <Activity size={14} className={activeSubTab === 'inquiry-monitor' ? 'text-[#C5A059]' : ''} />
+          <span>Inquiry Monitor</span>
+        </button>
+
+        <button
           onClick={() => setActiveSubTab('passport-review')}
-          className={`px-4 py-2 rounded-xl font-mono text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+          className={`px-4 py-2 rounded-xl font-mono text-xs font-bold flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer ${
             activeSubTab === 'passport-review'
               ? 'bg-[#23251E] text-white shadow-xs'
               : 'bg-white text-[#8C8A7D] hover:text-[#1E2E20] border border-[#E5E3DB]'
@@ -227,7 +245,7 @@ export function StudioPartners({ targetPartnerId, session, initialSubTab = 'dire
 
         <button
           onClick={() => setActiveSubTab('gateway-carousel')}
-          className={`px-4 py-2 rounded-xl font-mono text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+          className={`px-4 py-2 rounded-xl font-mono text-xs font-bold flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer ${
             activeSubTab === 'gateway-carousel'
               ? 'bg-[#23251E] text-white shadow-xs'
               : 'bg-white text-[#8C8A7D] hover:text-[#1E2E20] border border-[#E5E3DB]'
@@ -240,6 +258,8 @@ export function StudioPartners({ targetPartnerId, session, initialSubTab = 'dire
 
       {activeSubTab === 'gateway-carousel' ? (
         <StudioPartnerCarousel />
+      ) : activeSubTab === 'inquiry-monitor' ? (
+        <StudioInquiryMonitor partners={partnerList} initialPartnerId={monitorPartnerFilterId} />
       ) : activeSubTab === 'passport-review' ? (
         <StudioPassportReviewView session={session} />
       ) : (
@@ -356,13 +376,27 @@ export function StudioPartners({ targetPartnerId, session, initialSubTab = 'dire
                 )}
               </div>
 
-              <button
-                onClick={handleEditActive}
-                className="px-4 py-2 rounded-xl bg-[#23251E] hover:bg-[#32352B] text-white font-mono text-xs font-bold uppercase flex items-center gap-2 transition-all cursor-pointer shadow-xs active:scale-95"
-              >
-                <Edit size={14} className="text-[#C5A059]" />
-                <span>Edit Partner Profile</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMonitorPartnerFilterId(activePartner.id);
+                    setActiveSubTab('inquiry-monitor');
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-[#FAF9F5] hover:bg-[#F2F0E8] text-[#1E2E20] border border-[#E5E3DB] font-mono text-xs font-bold uppercase flex items-center gap-2 transition-all cursor-pointer"
+                >
+                  <Activity size={14} className="text-[#8A1F1F]" />
+                  <span>View Inquiries</span>
+                </button>
+
+                <button
+                  onClick={handleEditActive}
+                  className="px-4 py-2 rounded-xl bg-[#23251E] hover:bg-[#32352B] text-white font-mono text-xs font-bold uppercase flex items-center gap-2 transition-all cursor-pointer shadow-xs active:scale-95"
+                >
+                  <Edit size={14} className="text-[#C5A059]" />
+                  <span>Edit Partner Profile</span>
+                </button>
+              </div>
             </div>
 
             {/* Partner Readiness Indicator Card */}
