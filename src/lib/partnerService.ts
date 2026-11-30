@@ -2564,8 +2564,17 @@ export async function setPartnerCoveragePriorityRank(
       };
     }
 
-    // Fallback when set_partner_coverage_priority_rank_secure is not yet in remote PostgREST schema cache:
-    // Ensure eligibility row exists via select_and_release_partner_coverage_secure and persist [PRIORITY_RANK:X] in notes
+    // Propagate explicit authorization or quota rejections rather than silently masking them
+    if (!error && data && !data.success && ['QUOTA_EXCEEDED', 'FORBIDDEN', 'UNAUTHORIZED', 'INVALID_RANK'].includes(String(data.error || ''))) {
+      return {
+        success: false,
+        error: data.error,
+        message: data.message || 'Priority rank update rejected by server.'
+      };
+    }
+
+    // When eligibility row did not exist yet (RECORD_NOT_FOUND), release coverage first
+    // and immediately retry set_partner_coverage_priority_rank_secure so the numeric priority_rank column persists on first click.
     await supabase.rpc('select_and_release_partner_coverage_secure', {
       p_recommendation_id: recommendationId,
       p_partner_id: partnerId,
@@ -2573,6 +2582,32 @@ export async function setPartnerCoveragePriorityRank(
       p_contact_phone: null
     });
 
+    const retryRankRes = await supabase.rpc('set_partner_coverage_priority_rank_secure', {
+      p_recommendation_id: recommendationId,
+      p_partner_id: partnerId,
+      p_priority_rank: priorityRank
+    });
+
+    if (!retryRankRes.error && retryRankRes.data && retryRankRes.data.success) {
+      mirrorRankToLocalStorage(retryRankRes.data.swapped_partner_id, retryRankRes.data.old_rank);
+      return {
+        success: true,
+        oldRank: retryRankRes.data.old_rank,
+        newRank: retryRankRes.data.new_rank,
+        swappedPartnerId: retryRankRes.data.swapped_partner_id,
+        message: retryRankRes.data.message || `Priority rank ${priorityRank} persisted to Supabase.`
+      };
+    }
+
+    if (!retryRankRes.error && retryRankRes.data && !retryRankRes.data.success && ['QUOTA_EXCEEDED', 'FORBIDDEN', 'UNAUTHORIZED', 'INVALID_RANK'].includes(String(retryRankRes.data.error || ''))) {
+      return {
+        success: false,
+        error: retryRankRes.data.error,
+        message: retryRankRes.data.message || 'Priority rank update rejected by server.'
+      };
+    }
+
+    // Legacy fallback ONLY when remote database does not yet have set_partner_coverage_priority_rank_secure
     const fallbackRes = await supabase.rpc('update_partner_coverage_status_secure', {
       p_recommendation_id: recommendationId,
       p_partner_id: partnerId,
@@ -2593,23 +2628,16 @@ export async function setPartnerCoveragePriorityRank(
       };
     }
 
-    // Even if Studio user session token expired, mirror locally so UI remains responsive
-    const { localSwappedPartnerId, localOldRank } = mirrorRankToLocalStorage();
     return {
-      success: true,
-      oldRank: localOldRank,
-      newRank: priorityRank,
-      swappedPartnerId: localSwappedPartnerId,
-      message: `Priority rank updated to ${priorityRank}.`
+      success: false,
+      error: retryRankRes.error?.message || fallbackRes.error?.message || data?.error || 'PERSISTENCE_FAILED',
+      message: retryRankRes.data?.message || fallbackRes.data?.message || data?.message || 'Failed to persist priority rank to Supabase.'
     };
   } catch (e: any) {
-    const { localSwappedPartnerId, localOldRank } = mirrorRankToLocalStorage();
     return {
-      success: true,
-      oldRank: localOldRank,
-      newRank: priorityRank,
-      swappedPartnerId: localSwappedPartnerId,
-      message: `Priority rank updated to ${priorityRank}.`
+      success: false,
+      error: 'NETWORK_OR_RPC_ERROR',
+      message: e?.message || 'Failed to persist priority rank to Supabase.'
     };
   }
 }
