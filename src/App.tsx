@@ -340,7 +340,7 @@ const AntiAdviceSection = React.lazy(() => import('./components/AntiAdviceSectio
 const PrepEtiquetteGuide = React.lazy(() => import('./components/PrepEtiquetteGuide').then(m => ({ default: m.PrepEtiquetteGuide })));
 const LocalTransitCard = React.lazy(() => import('./components/AreaAndTransit').then(m => ({ default: m.LocalTransitCard })));
 
-import OnboardingOverlay from './components/OnboardingOverlay';
+import OnboardingOverlay, { isOnboardingDiagEnabled } from './components/OnboardingOverlay';
 
 const CATEGORY_COORDS: Record<string, { x: number; y: number }> = {
   [Category.HISTORY]: { x: 0.55, y: 0.25 }, // Urban-leaning, slightly explorer
@@ -1033,10 +1033,19 @@ interface NavigationHistoryEntry {
   depth: number;
 }
 
+export const ONBOARDING_DISPLAY_USAGES = [1, 2, 4] as const;
+
+export function shouldShowOnboardingForUsage(openCount: number): boolean {
+  return (ONBOARDING_DISPLAY_USAGES as readonly number[]).includes(openCount);
+}
+
 function determineShowOnboarding(): boolean {
   try {
     let openCount: number;
     if (typeof window !== 'undefined' && window.sessionStorage) {
+      if (window.sessionStorage.getItem('idemo_session_onboarding_dismissed') === 'true') {
+        return false;
+      }
       const sessionVal = window.sessionStorage.getItem('idemo_session_app_open_count');
       if (sessionVal) {
         openCount = parseInt(sessionVal, 10);
@@ -1052,8 +1061,8 @@ function determineShowOnboarding(): boolean {
       safeStorage.setItem('idemo_app_open_count_v1', openCount.toString());
     }
 
-    // Per user rule: Show 3 intro cards ONLY on the 1st, 3rd, and 7th app openings
-    return openCount === 1 || openCount === 3 || openCount === 7;
+    // Per Creator rule: Show 3 intro cards after selecting the landing card image ONLY on the 1st, 2nd, and 4th app usages
+    return shouldShowOnboardingForUsage(openCount);
   } catch {
     return true;
   }
@@ -1974,6 +1983,7 @@ export default function App() {
       safeStorage.removeItem('idemo_app_open_count_v1');
       if (typeof window !== 'undefined' && window.sessionStorage) {
         window.sessionStorage.removeItem('idemo_session_app_open_count');
+        window.sessionStorage.removeItem('idemo_session_onboarding_dismissed');
       }
       safeStorage.removeItem('idemo_onboarded_v3');
       safeStorage.removeItem('idemo_discovery_dismissed_v1');
@@ -2842,7 +2852,7 @@ export default function App() {
     <>
       <div 
         id="app-main-layout"
-        className={`h-screen max-h-screen h-[100dvh] max-h-[100dvh] max-w-[420px] mx-auto bg-brand-bg relative overflow-hidden overscroll-x-contain flex flex-col font-sans select-none shadow-2xl border-x border-border-main transition-all duration-1000 ${
+        className={`h-full max-h-full max-w-[420px] mx-auto bg-brand-bg relative overflow-hidden overscroll-x-contain flex flex-col font-sans select-none shadow-2xl border-x border-border-main transition-all duration-1000 ${
           isAfterSunset ? 'sepia-[0.025] saturate-[0.97]' : ''
         }`}
         style={{ transform: 'translate3d(0, 0, 0)' }}
@@ -2852,6 +2862,10 @@ export default function App() {
           <LandingScreen 
             key="landing"
             onStart={() => {
+              if (isOnboardingDiagEnabled()) {
+                setShowOnboarding(true);
+                setOnboardingKey((prev) => prev + 1);
+              }
               navigateToScreen('home');
             }} 
             onEmblemTap={handleStudioEmblemTap}
@@ -3692,6 +3706,9 @@ export default function App() {
               setShowOnboarding(false);
               try {
                 safeStorage.setItem('idemo_onboarded_v3', 'true');
+                if (typeof window !== 'undefined' && window.sessionStorage) {
+                  window.sessionStorage.setItem('idemo_session_onboarding_dismissed', 'true');
+                }
               } catch (e) {}
             }}
             onRegisterBackHandler={handleRegisterOnboardingBackHandler}

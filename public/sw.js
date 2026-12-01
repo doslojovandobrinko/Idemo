@@ -2,6 +2,8 @@ const CACHE_VERSION = 'v7';
 const STATIC_CACHE = `idemo-static-${CACHE_VERSION}`;
 const IMAGE_CACHE = `idemo-images-${CACHE_VERSION}`;
 const FONT_CACHE = `idemo-fonts-${CACHE_VERSION}`;
+const ONBOARDING_MEDIA_CACHE_VERSION = 'v1';
+const ONBOARDING_MEDIA_CACHE = `idemo-onboarding-media-${ONBOARDING_MEDIA_CACHE_VERSION}`;
 
 const IS_DEV_OR_PREVIEW =
   self.location.hostname === 'localhost' ||
@@ -16,6 +18,15 @@ const PRECACHE_ASSETS = [
   'manifest.json',
   'idemo_app_store_icon.svg'
 ];
+
+// Lightweight WebP onboarding posters (~86 KB combined) for instant offline fallback
+const ONBOARDING_POSTER_ASSETS = [
+  '/media/onboarding/01-discover-poster.webp?v=1',
+  '/media/onboarding/02-plan-poster.webp?v=1',
+  '/media/onboarding/03-connect-poster.webp?v=1'
+];
+
+const inFlightVideoCaches = new Set();
 
 // Helper to determine if a request qualifies for the font cache
 const isFontRequest = (url, request) => {
@@ -51,6 +62,71 @@ const isImmutableAsset = (url) => {
   return url.pathname.match(/-[a-zA-Z0-9_-]{8,}\.(js|css|woff2|png|jpg|jpeg|webp)$/i);
 };
 
+// Helper to determine if a request targets local onboarding MP4 video assets
+const isOnboardingVideoRequest = (url) => {
+  return url.pathname.startsWith('/media/onboarding/') && url.pathname.endsWith('.mp4');
+};
+
+// Verify that a response contains valid MP4/video bytes
+const isValidVideoResponse = (response) => {
+  if (!response || response.status !== 200) return false;
+  const contentType = (response.headers.get('content-type') || '').toLowerCase();
+  return contentType.startsWith('video/');
+};
+
+// Build an HTTP 206 Partial Content response from a cached full 200 OK video response (required for Safari/iOS & seeking)
+const buildVideoRangeResponse = async (fullResponse, rangeHeader) => {
+  const buffer = await fullResponse.arrayBuffer();
+  const total = buffer.byteLength;
+  const match = /^bytes=(\d*)-(\d*)$/i.exec((rangeHeader || '').trim());
+
+  if (!match) {
+    return new Response(buffer, {
+      status: 200,
+      statusText: 'OK',
+      headers: {
+        'Content-Type': fullResponse.headers.get('content-type') || 'video/mp4',
+        'Content-Length': String(total),
+        'Accept-Ranges': 'bytes'
+      }
+    });
+  }
+
+  let start;
+  let end;
+  if (match[1] === '' && match[2] !== '') {
+    const suffixLength = parseInt(match[2], 10);
+    start = Math.max(0, total - suffixLength);
+    end = total - 1;
+  } else {
+    start = match[1] ? parseInt(match[1], 10) : 0;
+    end = match[2] ? Math.min(parseInt(match[2], 10), total - 1) : total - 1;
+  }
+
+  if (Number.isNaN(start) || Number.isNaN(end) || start < 0 || start >= total || start > end) {
+    return new Response(null, {
+      status: 416,
+      statusText: 'Range Not Satisfiable',
+      headers: {
+        'Content-Range': `bytes */${total}`,
+        'Accept-Ranges': 'bytes'
+      }
+    });
+  }
+
+  const sliced = buffer.slice(start, end + 1);
+  return new Response(sliced, {
+    status: 206,
+    statusText: 'Partial Content',
+    headers: {
+      'Content-Type': fullResponse.headers.get('content-type') || 'video/mp4',
+      'Content-Range': `bytes ${start}-${end}/${total}`,
+      'Content-Length': String(end - start + 1),
+      'Accept-Ranges': 'bytes'
+    }
+  });
+};
+
 // Install Event
 self.addEventListener('install', (event) => {
   if (IS_DEV_OR_PREVIEW) {
@@ -58,11 +134,17 @@ self.addEventListener('install', (event) => {
     return;
   }
   event.waitUntil(
-    caches.open(STATIC_CACHE).then((cache) => {
-      console.log('[IDEMO Service Worker] Pre-caching core application shell...');
-      return cache.addAll(PRECACHE_ASSETS)
-        .catch(err => console.error('[IDEMO Service Worker] Core precache failed:', err));
-    }).then(() => self.skipWaiting())
+    Promise.all([
+      caches.open(STATIC_CACHE).then((cache) => {
+        console.log('[IDEMO Service Worker] Pre-caching core application shell...');
+        return cache.addAll(PRECACHE_ASSETS)
+          .catch(err => console.error('[IDEMO Service Worker] Core precache failed:', err));
+      }),
+      caches.open(IMAGE_CACHE).then((cache) => {
+        return cache.addAll(ONBOARDING_POSTER_ASSETS)
+          .catch(err => console.debug('[IDEMO Service Worker] Onboarding poster precache skipped:', err));
+      })
+    ]).then(() => self.skipWaiting())
   );
 });
 
@@ -76,7 +158,7 @@ self.addEventListener('activate', (event) => {
     );
     return;
   }
-  const allowedCaches = [STATIC_CACHE, IMAGE_CACHE, FONT_CACHE];
+  const allowedCaches = [STATIC_CACHE, IMAGE_CACHE, FONT_CACHE, ONBOARDING_MEDIA_CACHE];
   event.waitUntil(
     caches.keys().then((cacheNames) => {
       return Promise.all(
@@ -171,6 +253,55 @@ self.addEventListener('fetch', (event) => {
             );
           });
         });
+      })
+    );
+    return;
+  }
+
+  // 2B. ONBOARDING MP4 VIDEOS: Conservative Cache-First with HTTP 206 Range Support
+  if (isOnboardingVideoRequest(requestUrl)) {
+    const cacheKey = requestUrl.origin + requestUrl.pathname + requestUrl.search;
+    const rangeHeader = event.request.headers.get('range');
+
+    event.respondWith(
+      caches.open(ONBOARDING_MEDIA_CACHE).then(async (cache) => {
+        const cachedFull = await cache.match(cacheKey);
+        if (cachedFull && isValidVideoResponse(cachedFull)) {
+          if (rangeHeader) {
+            return buildVideoRangeResponse(cachedFull, rangeHeader);
+          }
+          return cachedFull;
+        }
+
+        try {
+          const networkResponse = await fetch(event.request);
+          if (isValidVideoResponse(networkResponse)) {
+            cache.put(cacheKey, networkResponse.clone()).catch(() => {});
+          } else if (
+            networkResponse &&
+            networkResponse.status === 206 &&
+            !inFlightVideoCaches.has(cacheKey)
+          ) {
+            const conn = self.navigator && self.navigator.connection;
+            const saveData = conn && (conn.saveData || conn.effectiveType === '2g' || conn.effectiveType === 'slow-2g');
+            if (!saveData) {
+              inFlightVideoCaches.add(cacheKey);
+              fetch(cacheKey)
+                .then((fullRes) => {
+                  if (isValidVideoResponse(fullRes)) {
+                    return cache.put(cacheKey, fullRes);
+                  }
+                })
+                .catch(() => {})
+                .finally(() => {
+                  inFlightVideoCaches.delete(cacheKey);
+                });
+            }
+          }
+          return networkResponse;
+        } catch {
+          return new Response('', { status: 503, statusText: 'Onboarding video offline' });
+        }
       })
     );
     return;

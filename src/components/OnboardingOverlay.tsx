@@ -1,33 +1,15 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
-import { 
-  Building2, 
-  TreePine, 
-  Wine, 
-  Compass, 
-  Move, 
-  Maximize2, 
-  RotateCw, 
-  Bookmark, 
-  Calendar as CalendarIcon, 
-  Send, 
-  FileText, 
-  CheckCircle, 
-  User, 
-  Sparkles, 
-  ArrowLeft, 
-  Clock, 
-  ShieldCheck,
-  Lock,
+import {
+  ArrowLeft,
   ArrowRight,
-  Footprints,
-  Heart
+  Info,
+  Lock,
+  Play,
+  Pause,
+  RotateCcw,
 } from 'lucide-react';
 import { Recommendation } from '../types';
-import { INITIAL_RECOMMENDATIONS } from '../constants';
-import { getApprovedPrimaryMedia } from '../lib/recommendationMediaService';
-import { resolveImage } from '../utils/assetHelper';
-import { deriveArchetype } from '../lib/archetypeHelper';
 
 export const triggerHaptic = (pattern: number | number[] = 10) => {
   if (typeof window !== 'undefined' && 'navigator' in window && 'vibrate' in navigator) {
@@ -39,23 +21,115 @@ export const triggerHaptic = (pattern: number | number[] = 10) => {
   }
 };
 
+export interface OnboardingCardMedia {
+  id: 'discover' | 'plan' | 'connect';
+  videoSrc: string;
+  posterSrc: string;
+  width: number;
+  height: number;
+}
+
+const BASE_URL =
+  typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL
+    ? import.meta.env.BASE_URL.replace(/\/+$/, '')
+    : '';
+
+export const resolveOnboardingAssetUrl = (relativePath: string): string =>
+  `${BASE_URL}/${relativePath.replace(/^\/+/, '')}`;
+
+/**
+ * Explicitly gated dev/preview-only diagnostic mode (`?onboardingDiag=1`).
+ * Never enabled by default and never active on public production domains.
+ * Collects and transmits zero user data.
+ */
+export function isRunningInIframe(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
+export function isOnboardingDiagEnabled(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('onboardingDiag') !== '1') return false;
+    const host = window.location.hostname || '';
+    const isDevOrPreviewHost =
+      (typeof import.meta !== 'undefined' && Boolean(import.meta.env?.DEV)) ||
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host.includes('ais-dev-') ||
+      host.includes('ais-pre-');
+    return isDevOrPreviewHost;
+  } catch {
+    return false;
+  }
+}
+
+async function loadLocalMp4BlobUrl(assetUrl: string, signal?: AbortSignal): Promise<string | null> {
+  if (typeof window === 'undefined' || !assetUrl.startsWith('/media/onboarding/')) {
+    return null;
+  }
+  const res = await window.fetch(assetUrl, {
+    credentials: 'same-origin',
+    signal,
+  });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  const buffer = await res.arrayBuffer();
+  if (buffer.byteLength < 12) {
+    throw new Error('Empty media payload');
+  }
+  const header = new Uint8Array(buffer, 4, 4);
+  const boxType = String.fromCharCode(header[0], header[1], header[2], header[3]);
+  if (boxType !== 'ftyp') {
+    throw new Error(`Non-MP4 payload (${res.headers.get('content-type') || 'unknown'})`);
+  }
+  const blob = new Blob([buffer], { type: 'video/mp4' });
+  return URL.createObjectURL(blob);
+}
+
+export const ONBOARDING_MEDIA_ASSETS: readonly OnboardingCardMedia[] = [
+  {
+    id: 'discover',
+    videoSrc: resolveOnboardingAssetUrl('media/onboarding/01-discover.mp4?v=2'),
+    posterSrc: resolveOnboardingAssetUrl('media/onboarding/01-discover-poster.webp?v=1'),
+    width: 512,
+    height: 988,
+  },
+  {
+    id: 'plan',
+    videoSrc: resolveOnboardingAssetUrl('media/onboarding/02-plan.mp4?v=1'),
+    posterSrc: resolveOnboardingAssetUrl('media/onboarding/02-plan-poster.webp?v=1'),
+    width: 512,
+    height: 988,
+  },
+  {
+    id: 'connect',
+    videoSrc: resolveOnboardingAssetUrl('media/onboarding/03-connect.mp4?v=1'),
+    posterSrc: resolveOnboardingAssetUrl('media/onboarding/03-connect-poster.webp?v=1'),
+    width: 512,
+    height: 988,
+  },
+] as const;
+
 export const ONBOARDING_TRANSLATIONS: Record<string, any> = {
   en: {
     cards: [
       {
-        eyebrow: "YOUR TRIP · YOUR WAY",
-        title: "Your trip. Your way.",
-        subtitle: "Set what fits you.",
-        description: "Adjust your mood, budget and time. IDEMO finds experiences that match.",
+        title: "Discover Serbia. Your way.",
+        description: "Discover hand-picked experiences that match your preferences.",
+        core_message: "YOUR MOOD. YOUR TIME. YOUR BUDGET.",
+        service_note: "Guided experiences, partner assistance or transport are arranged independently and may involve separate costs.",
+        media_alt: "App demonstration showing Mood Orbit preferences for mood, time and budget.",
         actions: [
           { num: "1", verb: "MOVE", label: "Mood", icon: "Move" },
           { num: "2", verb: "RESIZE", label: "Budget", icon: "Maximize2" },
           { num: "3", verb: "ROTATE", label: "Time", icon: "RotateCw" }
-        ],
-        guidance: [
-          "Position the Orb to set your travel mood. Urban, Nature, Hedonist or Adventurer.",
-          "Resize the Orb to set your target budget and spending range.",
-          "Rotate the Orb dial to specify your available hours."
         ],
         axis_urban: "URBAN",
         axis_nature: "NATURE",
@@ -63,84 +137,46 @@ export const ONBOARDING_TRANSLATIONS: Record<string, any> = {
         axis_adventurer: "ADVENTURER"
       },
       {
-        eyebrow: "CURATED DISCOVERY",
-        title: "From idea to experience.",
-        subtitle: "Discover and shape your journey.",
-        description: "Save, plan or ask for local help.",
-        dest_badge: "NATURE",
-        dest_title: "Uvac Meanders",
-        dest_subtitle: "Western Serbia",
-        actions: [
-          { num: "1", verb: "SAVE", label: "Keep it", icon: "Bookmark" },
-          { num: "2", verb: "PLAN", label: "Choose when", icon: "Calendar" },
-          { num: "3", verb: "ASK", label: "Get local help", icon: "Send" }
-        ],
-        guidance: [
-          "Found something you like? Save it. It stays available while you continue exploring.",
-          "Add the experience to your Travel Plan and choose when to go.",
-          "Send a request for local help, guide, or transport assistance."
-        ],
-        req_title: "YOUR REQUEST",
-        req_date_label: "DATE",
-        req_date: "18 MAY",
-        req_party_label: "PARTY",
-        req_party: "2 PEOPLE",
-        req_note_label: "NOTE",
-        req_note: "PRIVATE GUIDE",
-        matching_text: "MATCHING WITH A VERIFIED LOCAL PARTNER..."
+        title: "Make it your journey.",
+        description: "Save your favourites and request local assistance.",
+        core_message: "DISCOVER. SELECT. PLAN.",
+        service_note: "Guided experiences, partner assistance or transport are arranged independently and may involve separate costs.",
+        media_alt: "App demonstration showing curated experiences, saving to Planner and sending a request for local assistance."
       },
       {
-        eyebrow: "YOU DECIDE WHAT HAPPENS NEXT.",
-        title: "You decide what happens next.",
-        subtitle: "Review proposals and connect directly.",
-        description: "Review proposals and connect directly with verified local partners.",
-        partner_badge: "VERIFIED LOCAL PARTNER",
-        available_badge: "AVAILABLE",
-        partner_title: "Uvac Meanders",
-        partner_sub: "Private guided experience",
-        partner_schedule: "18 MAY • 09:00",
-        partner_price: "€ 220",
-        partner_price_sub: "for 2 people",
-        partner_quote: "“Happy to arrange this for you.”",
-        actions: [
-          { num: "1", verb: "REQUEST", label: "Send details", icon: "Send" },
-          { num: "2", verb: "REVIEW", label: "See proposal", icon: "FileText" },
-          { num: "3", verb: "CONNECT", label: "You decide", icon: "User" }
-        ],
-        guidance: [
-          "Share your travel date and what assistance you need.",
-          "See the partner's availability, quote, and tailored arrangement.",
-          "Connect directly to confirm, ask questions, or choose not to proceed."
-        ],
-        commercial_boundary: {
-          title: "IDEMO INTRODUCES. YOU ARRANGE DIRECTLY.",
-          text: "Booking, payment, and terms remain exclusively between you and the partner."
-        }
+        title: "Meet your local expert.",
+        description: "Review the proposal, confirm together and connect directly.",
+        core_message: "LOCAL EXPERTISE. DIRECT CONNECTION.",
+        service_note: "Confirming enables direct contact only—not a booking or payment. Local services may involve separate costs.",
+        media_alt: "App demonstration showing Partner Passport review with demonstration portrait, mutual confirmation and direct contact options."
       }
     ],
-    start: "START EXPLORING",
-    next: "NEXT",
+    start: "Explore Serbia",
+    next: "Continue",
     back: "Back",
     skip: "Skip",
-    trust_line: "Zero registration. Preferences stay private on your device.",
-    step_label: "STEP"
+    play: "Play preview",
+    pause: "Pause",
+    replay: "Replay",
+    trust_line: "Free to use. Private. No visitor registration. No tracking.",
+    demo_disclosure: "Illustrative EN/SR recordings with sample entries & portrait.",
+    expo_disclosure: "Independent guide. Not affiliated with EXPO 2027.",
+    step_label: "STEP",
+    step_of: "Step {current} of {total}",
+    go_to_card: "Go to card {index}"
   },
   sr: {
     cards: [
       {
-        eyebrow: "VAŠE PUTOVANJE · VAŠ NAČIN",
-        title: "Vaše putovanje. Vaš način.",
-        subtitle: "Podesite ono što Vam odgovara.",
-        description: "Podesite raspoloženje, budžet i vreme. IDEMO pronalazi iskustva po Vašoj meri.",
+        title: "Otkrijte Srbiju. Na vaš način.",
+        description: "Otkrijte pažljivo odabrana iskustva po vašoj meri.",
+        core_message: "VAŠE RASPOLOŽENJE. VAŠE VREME. VAŠ BUDŽET.",
+        service_note: "Vođena iskustva, pomoć partnera i prevoz ugovaraju se nezavisno i mogu imati posebne troškove.",
+        media_alt: "Prikaz aplikacije koji pokazuje podešavanje raspoloženja, vremena i budžeta putem Mood Orbite.",
         actions: [
           { num: "1", verb: "POMERI", label: "Raspoloženje", icon: "Move" },
           { num: "2", verb: "VELIČINA", label: "Budžet", icon: "Maximize2" },
           { num: "3", verb: "ROTIRAJ", label: "Vreme", icon: "RotateCw" }
-        ],
-        guidance: [
-          "Pozicionirajte Orbitu na mreži za željeni stil: Grad, Priroda, Hedonizam ili Avantura.",
-          "Promenite veličinu Orbite prema Vašem planiranom budžetu.",
-          "Okrenite brojčanik Orbite za raspoložive sate."
         ],
         axis_urban: "GRAD",
         axis_nature: "PRIRODA",
@@ -148,169 +184,46 @@ export const ONBOARDING_TRANSLATIONS: Record<string, any> = {
         axis_adventurer: "AVANTURA"
       },
       {
-        eyebrow: "KUSTOSKO OTKRIĆE",
-        title: "Od ideje do iskustva.",
-        subtitle: "Otkrijte i oblikujte Vaše putovanje.",
-        description: "Sačuvajte, planirajte ili zatražite lokalnu pomoć.",
-        dest_badge: "PRIRODA",
-        dest_title: "Meandri Uvca",
-        dest_subtitle: "Zapadna Srbija",
-        actions: [
-          { num: "1", verb: "SAČUVAJ", label: "Zadrži", icon: "Bookmark" },
-          { num: "2", verb: "PLANIRAJ", label: "Izaberi kada", icon: "Calendar" },
-          { num: "3", verb: "PITAJ", label: "Lokalna pomoć", icon: "Send" }
-        ],
-        guidance: [
-          "Sviđa Vam se iskustvo? Sačuvajte ga za kasnije istraživanje.",
-          "Dodajte iskustvo u Plan putovanja i izaberite datum posete.",
-          "Pošaljite upit za lokalnog vodiča ili organizaciju."
-        ],
-        req_title: "VAŠ UPIT",
-        req_date_label: "DATUM",
-        req_date: "18 MAJ",
-        req_party_label: "GUEST",
-        req_party: "2 OSOBE",
-        req_note_label: "NAPOMENA",
-        req_note: "PRIVATNI VODIČ",
-        matching_text: "POVEZIVANJE SA PROVERENIM LOKALNIM PARTNEROM..."
+        title: "Oblikujte svoje putovanje.",
+        description: "Sačuvajte omiljena mesta i zatražite lokalnu pomoć.",
+        core_message: "OTKRIJ. IZABERI. PLANIRAJ.",
+        service_note: "Vođena iskustva, pomoć partnera i prevoz ugovaraju se nezavisno i mogu imati posebne troškove.",
+        media_alt: "Prikaz aplikacije koji pokazuje izbor preporuka, dodavanje u Planer i slanje upita lokalnom stručnjaku."
       },
       {
-        eyebrow: "VI ODLUČUJETE ŠTA SLEDI.",
-        title: "Vi odlučujete šta sledi.",
-        subtitle: "Pregledajte ponudu i povežite se direktno.",
-        description: "Pregledajte ponude i povežite se direktno sa proverenim lokalnim partnerima.",
-        partner_badge: "PROVERENI LOKALNI PARTNER",
-        available_badge: "DOSTUPNO",
-        partner_title: "Meandri Uvca",
-        partner_sub: "Privatno vođeno iskustvo",
-        partner_schedule: "18 MAJ • 09:00",
-        partner_price: "€ 220",
-        partner_price_sub: "za 2 osobe",
-        partner_quote: "“Rado ćemo organizovati ovo za Vas.”",
-        actions: [
-          { num: "1", verb: "UPIT", label: "Pošalji detalje", icon: "Send" },
-          { num: "2", verb: "PREGLED", label: "Pogledaj ponudu", icon: "FileText" },
-          { num: "3", verb: "KONEKCIJA", label: "Vi odlučujete", icon: "User" }
-        ],
-        guidance: [
-          "Podelite Vaš datum i potrebne detalje sa partnerom.",
-          "Pregledajte dostupnost, cenu i personalizovani predlog.",
-          "Direktno potvrdite, postavite pitanje ili odustanite."
-        ],
-        commercial_boundary: {
-          title: "IDEMO POVEZUJE. VI DOGOVARATE DIREKTNO.",
-          text: "Rezervacija, plaćanje i uslovi ostaju isključivo između Vas i partnera."
-        }
+        title: "Upoznajte lokalnog stručnjaka.",
+        description: "Pregledajte predlog, potvrdite zajedno i povežite se direktno.",
+        core_message: "LOKALNO ZNANJE. DIREKTNA VEZA.",
+        service_note: "Potvrda otvara samo direktan kontakt — nije rezervacija ni naplata. Lokalne usluge mogu imati posebne troškove.",
+        media_alt: "Prikaz aplikacije koji pokazuje Partner Pasoš sa portretom, uzajamnu potvrdu i opcije direktnog kontakta."
       }
     ],
-    start: "ZAPOČNI ISTRAŽIVANJE",
-    next: "DALJE",
+    start: "Istraži Srbiju",
+    next: "Nastavi",
     back: "Nazad",
     skip: "Preskoči",
-    trust_line: "Bez registracije. Podešavanja ostaju privatna na Vašem uređaju.",
-    step_label: "KORAK"
-  },
-  de: {
-    cards: [
-      {
-        eyebrow: "IHRE REISE · IHR WEG",
-        title: "Ihre Reise. Ihr Weg.",
-        subtitle: "Passen Sie alles an.",
-        description: "Stimmen Sie Stimmung, Budget und Zeit ab. IDEMO findet passende Erlebnisse.",
-        actions: [
-          { num: "1", verb: "STIMMUNG", label: "Profil", icon: "Move" },
-          { num: "2", verb: "BUDGET", label: "Rahmen", icon: "Maximize2" },
-          { num: "3", verb: "ZEIT", label: "Dauer", icon: "RotateCw" }
-        ],
-        guidance: [
-          "Positionieren Sie den Orb auf dem Raster für Ihre Reisestimmung.",
-          "Passen Sie die Orb-Größe an Ihr geplantes Budget an.",
-          "Drehen Sie das Orb-Zifferblatt für Ihre verfügbaren Stunden."
-        ],
-        axis_urban: "STADT",
-        axis_nature: "NATUR",
-        axis_hedonist: "GENUSS",
-        axis_adventurer: "ABENTEUER"
-      },
-      {
-        eyebrow: "KURATIERTE ENTDECKUNG",
-        title: "Von der Idee zum Erlebnis.",
-        subtitle: "Gestalten Sie Ihre Reise.",
-        description: "Speichern, planen oder lokale Hilfe anfragen.",
-        dest_badge: "NATUR",
-        dest_title: "Uvac-Mäander",
-        dest_subtitle: "Westserbien",
-        actions: [
-          { num: "1", verb: "MERKEN", label: "Speichern", icon: "Bookmark" },
-          { num: "2", verb: "PLANEN", label: "Termin", icon: "Calendar" },
-          { num: "3", verb: "FRAGEN", label: "Lokale Hilfe", icon: "Send" }
-        ],
-        guidance: [
-          "Gefällt Ihnen ein Erlebnis? Speichern Sie es für später.",
-          "Fügen Sie das Erlebnis Ihrem Reiseplan hinzu.",
-          "Senden Sie eine Anfrage für lokale Unterstützung oder Guides."
-        ],
-        req_title: "IHRE ANFRAGE",
-        req_date_label: "DATUM",
-        req_date: "18. MAI",
-        req_party_label: "PERSONEN",
-        req_party: "2 PERSONEN",
-        req_note_label: "NOTIZ",
-        req_note: "PRIVATER GUIDE",
-        matching_text: "MATCHING MIT VERIFIZIERTEM PARTNER..."
-      },
-      {
-        eyebrow: "SIE ENTSCHEIDEN.",
-        title: "Sie entscheiden, was passiert.",
-        subtitle: "Angebote prüfen und direkt verbinden.",
-        description: "Prüfen Sie Angebote und verbinden Sie sich direkt mit verifizierten Partnern.",
-        partner_badge: "VERIFIZIERTER LOKALER PARTNER",
-        available_badge: "VERFÜGBAR",
-        partner_title: "Uvac-Mäander",
-        partner_sub: "Private geführte Tour",
-        partner_schedule: "18. MAI • 09:00",
-        partner_price: "€ 220",
-        partner_price_sub: "für 2 Personen",
-        partner_quote: "“Gerne organisieren wir das für Sie.”",
-        actions: [
-          { num: "1", verb: "ANFRAGE", label: "Details", icon: "Send" },
-          { num: "2", verb: "PRÜFEN", label: "Angebot", icon: "FileText" },
-          { num: "3", verb: "VERBINDEN", label: "Sie entscheiden", icon: "User" }
-        ],
-        guidance: [
-          "Teilen Sie Ihr Datum und Ihre Wünsche mit dem Partner.",
-          "Erhalten Sie Verfügbarkeit, Preis und maßgeschneiderte Details.",
-          "Verbinden Sie sich direkt zur Bestätigung oder lehnen Sie ab."
-        ],
-        commercial_boundary: {
-          title: "IDEMO VERMITTELT. SIE VEREINBAREN DIREKT.",
-          text: "Buchung, Zahlung und Bedingungen bleiben exklusiv zwischen Ihnen und dem Partner."
-        }
-      }
-    ],
-    start: "ENTDECKUNG STARTEN",
-    next: "WEITER",
-    back: "Zurück",
-    skip: "Überspringen",
-    trust_line: "Keine Registrierung. Einstellungen bleiben privat auf Ihrem Gerät.",
-    step_label: "SCHRITT"
+    play: "Pusti prikaz",
+    pause: "Pauza",
+    replay: "Ponovi",
+    trust_line: "Besplatno. Privatno. Bez registracije. Bez praćenja.",
+    demo_disclosure: "Ilustrativni snimci (EN/SR) sa primerima i ilustrativnim portretom.",
+    expo_disclosure: "Nezavisan vodič. Nije povezan sa EXPO 2027.",
+    step_label: "KORAK",
+    step_of: "Korak {current} od {total}",
+    go_to_card: "Idi na karticu {index}"
   },
   es: {
     cards: [
       {
-        eyebrow: "TU VIAJE · TU ESTILO",
-        title: "Tu viaje. Tu estilo.",
-        subtitle: "Ajusta lo que te conviene.",
-        description: "Ajusta tu ánimo, presupuesto y tiempo. IDEMO encuentra experiencias a tu medida.",
+        title: "Descubre Serbia. A tu manera.",
+        description: "Descubre experiencias seleccionadas según tus preferencias.",
+        core_message: "TU ÁNIMO. TU TIEMPO. TU PRESUPUESTO.",
+        service_note: "Las experiencias guiadas, ayuda local o transporte se acuerdan por separado y pueden tener costos propios.",
+        media_alt: "Demostración de la aplicación mostrando Mood Orbit para ajustar ánimo, tiempo y presupuesto.",
         actions: [
           { num: "1", verb: "MOVER", label: "Ánimo", icon: "Move" },
           { num: "2", verb: "TAMAÑO", label: "Presupuesto", icon: "Maximize2" },
           { num: "3", verb: "ROTAR", label: "Tiempo", icon: "RotateCw" }
-        ],
-        guidance: [
-          "Posiciona el Orb para elegir tu estilo: Urbano, Naturaleza, Hedonismo o Aventura.",
-          "Cambia el tamaño del Orb según tu presupuesto planificado.",
-          "Gira el dial del Orb para especificar tus horas disponibles."
         ],
         axis_urban: "URBANO",
         axis_nature: "NATURALEZA",
@@ -318,84 +231,93 @@ export const ONBOARDING_TRANSLATIONS: Record<string, any> = {
         axis_adventurer: "AVENTURA"
       },
       {
-        eyebrow: "DESCUBRIMIENTO SELECCIONADO",
-        title: "De la idea a la experiencia.",
-        subtitle: "Diseña tu viaje paso a paso.",
-        description: "Guarda, planifica o solicita ayuda local.",
-        dest_badge: "NATURALEZA",
-        dest_title: "Meandros del Uvac",
-        dest_subtitle: "Serbia Occidental",
-        actions: [
-          { num: "1", verb: "GUARDAR", label: "Conservar", icon: "Bookmark" },
-          { num: "2", verb: "PLANEAR", label: "Elegir fecha", icon: "Calendar" },
-          { num: "3", verb: "PEDIR", label: "Ayuda local", icon: "Send" }
-        ],
-        guidance: [
-          "¿Te gusta una experiencia? Guárdala para explorarla después.",
-          "Añade la experiencia a tu Plan de Viaje y elige tu fecha.",
-          "Envía una solicitud para guía privado o transporte local."
-        ],
-        req_title: "TU SOLICITUD",
-        req_date_label: "FECHA",
-        req_date: "18 MAYO",
-        req_party_label: "PERSONAS",
-        req_party: "2 PERSONAS",
-        req_note_label: "NOTA",
-        req_note: "GUÍA PRIVADO",
-        matching_text: "CONECTANDO CON UN SOCIO LOCAL VERIFICADO..."
+        title: "Haz tuyo el viaje.",
+        description: "Guarda tus favoritos y solicita ayuda local.",
+        core_message: "DESCUBRE. ELIGE. PLANIFICA.",
+        service_note: "Las experiencias guiadas, ayuda local o transporte se acuerdan por separado y pueden tener costos propios.",
+        media_alt: "Demostración de la aplicación mostrando experiencias curadas, guardado en el Planificador y solicitud de ayuda local."
       },
       {
-        eyebrow: "TÚ DECIDES EL SIGUIENTE PASO.",
-        title: "Tú decides lo que sigue.",
-        subtitle: "Revisa propuestas y conecta directamente.",
-        description: "Revisa propuestas y conecta directamente con socios locales verificados.",
-        partner_badge: "SOCIO LOCAL VERIFICADO",
-        available_badge: "DISPONIBLE",
-        partner_title: "Meandros del Uvac",
-        partner_sub: "Experiencia con guía privado",
-        partner_schedule: "18 MAYO • 09:00",
-        partner_price: "€ 220",
-        partner_price_sub: "para 2 personas",
-        partner_quote: "“Con gusto organizaremos esto para ti.”",
-        actions: [
-          { num: "1", verb: "PEDIR", label: "Detalles", icon: "Send" },
-          { num: "2", verb: "REVISAR", label: "Ver propuesta", icon: "FileText" },
-          { num: "3", verb: "CONECTAR", label: "Tú decides", icon: "User" }
-        ],
-        guidance: [
-          "Comparte tu fecha y requerimientos con el socio local.",
-          "Revisa disponibilidad, precio y detalles personalizados.",
-          "Conecta directamente para confirmar o cancelar cuando quieras."
-        ],
-        commercial_boundary: {
-          title: "IDEMO PRESENTA. TÚ ACUERDAS DIRECTAMENTE.",
-          text: "La reserva, el pago y las condiciones son exclusivamente entre tú y el socio."
-        }
+        title: "Conoce a tu experto local.",
+        description: "Revisa la propuesta, confirmen juntos y conecten directo.",
+        core_message: "EXPERIENCIA LOCAL. CONEXIÓN DIRECTA.",
+        service_note: "Confirmar solo habilita contacto directo; no es reserva ni pago. Los servicios locales pueden tener costos propios.",
+        media_alt: "Demostración de la aplicación mostrando el Pasaporte del Socio, confirmación mutua y opciones de contacto directo."
       }
     ],
-    start: "COMENZAR EXPLORACIÓN",
-    next: "SIGUIENTE",
+    start: "Explorar Serbia",
+    next: "Continuar",
     back: "Atrás",
     skip: "Omitir",
-    trust_line: "Sin registro. Las preferencias se guardan de forma privada en tu dispositivo.",
-    step_label: "PASO"
+    play: "Reproducir vista previa",
+    pause: "Pausar",
+    replay: "Repetir",
+    trust_line: "Uso gratuito. Privado. Sin registro. Sin rastreo.",
+    demo_disclosure: "Grabaciones ilustrativas (EN/SR) con datos y retrato de muestra.",
+    expo_disclosure: "Guía independiente. No afiliada a EXPO 2027.",
+    step_label: "PASO",
+    step_of: "Paso {current} de {total}",
+    go_to_card: "Ir a la tarjeta {index}"
+  },
+  de: {
+    cards: [
+      {
+        title: "Entdecken Sie Serbien. Auf Ihre Weise.",
+        description: "Entdecken Sie handverlesene Erlebnisse passend zu Ihren Wünschen.",
+        core_message: "IHRE STIMMUNG. IHRE ZEIT. IHR BUDGET.",
+        service_note: "Geführte Erlebnisse, Partnerhilfe oder Transfers werden eigenständig vereinbart und können eigene Kosten haben.",
+        media_alt: "App-Demonstration der Mood-Orbit-Auswahl für Stimmung, Zeit und Budget.",
+        actions: [
+          { num: "1", verb: "STIMMUNG", label: "Profil", icon: "Move" },
+          { num: "2", verb: "BUDGET", label: "Rahmen", icon: "Maximize2" },
+          { num: "3", verb: "ZEIT", label: "Dauer", icon: "RotateCw" }
+        ],
+        axis_urban: "STADT",
+        axis_nature: "NATUR",
+        axis_hedonist: "GENUSS",
+        axis_adventurer: "ABENTEUER"
+      },
+      {
+        title: "Gestalten Sie Ihre Reise.",
+        description: "Speichern Sie Favoriten und fragen Sie lokale Hilfe an.",
+        core_message: "ENTDECKEN. WÄHLEN. PLANEN.",
+        service_note: "Geführte Erlebnisse, Partnerhilfe oder Transfers werden eigenständig vereinbart und können eigene Kosten haben.",
+        media_alt: "App-Demonstration kuratierter Empfehlungen, Speichern im Planer und Anfrage an lokale Experten."
+      },
+      {
+        title: "Ihr lokaler Experte.",
+        description: "Prüfen Sie den Vorschlag, bestätigen Sie gemeinsam und verbinden Sie sich direkt.",
+        core_message: "LOKALE EXPERTISE. DIREKTER KONTAKT.",
+        service_note: "Bestätigung öffnet nur Direktkontakt – keine Buchung oder Zahlung. Lokale Leistungen können eigene Kosten haben.",
+        media_alt: "App-Demonstration des Partner-Passports, beiderseitiger Bestätigung und direkter Kontaktoptionen."
+      }
+    ],
+    start: "Serbien entdecken",
+    next: "Weiter",
+    back: "Zurück",
+    skip: "Überspringen",
+    play: "Vorschau abspielen",
+    pause: "Pause",
+    replay: "Erneut abspielen",
+    trust_line: "Kostenfrei. Privat. Keine Registrierung. Kein Tracking.",
+    demo_disclosure: "Illustrative Aufnahmen (EN/SR) mit Beispieldaten & -porträt.",
+    expo_disclosure: "Unabhängiger Reiseführer. Nicht verbunden mit EXPO 2027.",
+    step_label: "SCHRITT",
+    step_of: "Schritt {current} von {total}",
+    go_to_card: "Zu Karte {index} wechseln"
   },
   ru: {
     cards: [
       {
-        eyebrow: "ВАШЕ ПУТЕШЕСТВИЕ · ВАШ СТИЛЬ",
-        title: "Ваше путешествие. Ваш стиль.",
-        subtitle: "Настройте под себя.",
-        description: "Настройте настроение, бюджет и время. IDEMO подберет идеальные варианты.",
+        title: "Откройте Сербию. По-своему.",
+        description: "Откройте отобранные впечатления под ваши предпочтения.",
+        core_message: "НАСТРОЕНИЕ. ВРЕМЯ. БЮДЖЕТ.",
+        service_note: "Экскурсии, помощь партнёров и трансфер организуются отдельно и могут оплачиваться отдельно.",
+        media_alt: "Демонстрация приложения с настройкой настроения, времени и бюджета в Mood Orbit.",
         actions: [
           { num: "1", verb: "ДВИГАТЬ", label: "Настроение", icon: "Move" },
           { num: "2", verb: "РАЗМЕР", label: "Бюджет", icon: "Maximize2" },
           { num: "3", verb: "КРУТИТЬ", label: "Время", icon: "RotateCw" }
-        ],
-        guidance: [
-          "Перемещайте Orb для выбора стиля: Город, Природа, Гедонизм или Приключения.",
-          "Изменяйте размер Orb под планируемый бюджет.",
-          "Вращайте циферблат Orb для выбора доступных часов."
         ],
         axis_urban: "ГОРОД",
         axis_nature: "ПРИРОДА",
@@ -403,84 +325,46 @@ export const ONBOARDING_TRANSLATIONS: Record<string, any> = {
         axis_adventurer: "ПРИКЛЮЧЕНИЯ"
       },
       {
-        eyebrow: "КУРАТОРСКИЙ ПОДБОР",
-        title: "От идеи к впечатлению.",
-        subtitle: "Сформируйте маршрут.",
-        description: "Сохраняйте, планируйте и запрашивайте помощь.",
-        dest_badge: "ПРИРОДА",
-        dest_title: "Меандры Уваца",
-        dest_subtitle: "Западная Сербия",
-        actions: [
-          { num: "1", verb: "СОХРАНИТЬ", label: "В закладки", icon: "Bookmark" },
-          { num: "2", verb: "ПЛАН", label: "Выбрать дату", icon: "Calendar" },
-          { num: "3", verb: "ПОМОЩЬ", label: "Запрос", icon: "Send" }
-        ],
-        guidance: [
-          "Понравилось впечатление? Сохраните его для удобного доступа.",
-          "Добавьте впечатление в план и выберите удобную дату.",
-          "Отправьте запрос на гида или трансфер у местных экспертов."
-        ],
-        req_title: "ВАШ ЗАПРОС",
-        req_date_label: "ДАТА",
-        req_date: "18 МАЯ",
-        req_party_label: "ГОСТИ",
-        req_party: "2 ЧЕЛОВЕКА",
-        req_note_label: "ЗАМЕТКА",
-        req_note: "ЛИЧНЫЙ ГИД",
-        matching_text: "ПОДБОР ПРОВЕРЕННОГО ПАРТНЕРА..."
+        title: "Создайте своё путешествие.",
+        description: "Сохраняйте избранное и запрашивайте местную помощь.",
+        core_message: "ОТКРЫВАЙ. ВЫБИРАЙ. ПЛАНИРУЙ.",
+        service_note: "Экскурсии, помощь партнёров и трансфер организуются отдельно и могут оплачиваться отдельно.",
+        media_alt: "Демонстрация выбора рекомендаций, добавления в Планировщик и отправки запроса местному эксперту."
       },
       {
-        eyebrow: "ВЫ РЕШАЕТЕ, ЧТО ДАЛЬШЕ.",
-        title: "Вы решаете, что дальше.",
-        subtitle: "Изучайте предложения напрямую.",
-        description: "Изучайте предложения и связывайтесь с проверенными партнерами.",
-        partner_badge: "ПРОВЕРЕННЫЙ ПАРТНЕР",
-        available_badge: "ДОСТУПНО",
-        partner_title: "Меандры Уваца",
-        partner_sub: "Индивидуальный гид",
-        partner_schedule: "18 МАЯ • 09:00",
-        partner_price: "€ 220",
-        partner_price_sub: "за 2 человек",
-        partner_quote: "“С удовольствием организуем эту поездку для вас.”",
-        actions: [
-          { num: "1", verb: "ЗАПРОС", label: "Детали", icon: "Send" },
-          { num: "2", verb: "ОБЗОР", label: "Предложение", icon: "FileText" },
-          { num: "3", verb: "СВЯЗЬ", label: "Вы решаете", icon: "User" }
-        ],
-        guidance: [
-          "Передайте дату и предпочтения партнеру.",
-          "Получите подтверждение цены и персональный план.",
-          "Свяжитесь напрямую для бронирования или откажитесь."
-        ],
-        commercial_boundary: {
-          title: "IDEMO ЗНАКОМИТ. ВЫ ДОГОВАРИВАЕТЕСЬ НАПРЯМУЮ.",
-          text: "Бронирование и оплата происходят исключительно между вами и партнером."
-        }
+        title: "Познакомьтесь с экспертом.",
+        description: "Изучите предложение, подтвердите вместе и свяжитесь напрямую.",
+        core_message: "МЕСТНЫЙ ОПЫТ. ПРЯМАЯ СВЯЗЬ.",
+        service_note: "Подтверждение открывает прямой контакт — не бронь и не оплата. Услуги на месте могут оплачиваться отдельно.",
+        media_alt: "Демонстрация паспорта партнёра, взаимного подтверждения и вариантов прямой связи."
       }
     ],
-    start: "НАЧАТЬ ОБЗОР",
-    next: "ДАЛЕЕ",
+    start: "Открыть Сербию",
+    next: "Продолжить",
     back: "Назад",
     skip: "Пропустить",
-    trust_line: "Без регистрации. Настройки хранятся конфиденциально на устройстве.",
-    step_label: "ШАГ"
+    play: "Смотреть превью",
+    pause: "Пауза",
+    replay: "Повторить",
+    trust_line: "Бесплатно. Приватно. Без регистрации. Без отслеживания.",
+    demo_disclosure: "Иллюстративные записи (EN/SR) с примерами и портретом.",
+    expo_disclosure: "Независимый гид. Не связан с ЭКСПО-2027.",
+    step_label: "ШАГ",
+    step_of: "Шаг {current} из {total}",
+    go_to_card: "Перейти к карточке {index}"
   },
   zh: {
     cards: [
       {
-        eyebrow: "专属旅程 · 由您做主",
-        title: "专属旅程，由您做主",
-        subtitle: "设定最适合您的出行偏好",
-        description: "调整情绪、预算与时间，IDEMO为您精确匹配最佳塞尔维亚体验。",
+        title: "探索塞尔维亚，由您做主。",
+        description: "发现贴合您偏好的精选当地体验。",
+        core_message: "您的心境 · 您的时间 · 您的预算",
+        service_note: "向导、合作方协助或交通均独立安排，可能涉及单独费用。",
+        media_alt: "展示 Mood Orbit 调节旅行心境、时间与预算的应用演示。",
         actions: [
           { num: "1", verb: "拖拽", label: "情绪画卷", icon: "Move" },
           { num: "2", verb: "放缩", label: "预算范围", icon: "Maximize2" },
           { num: "3", verb: "旋转", label: "可用时间", icon: "RotateCw" }
-        ],
-        guidance: [
-          "移动情绪星轨，在都市、自然、享乐与探险之间寻找平衡。",
-          "放缩星轨圈层，设定符合您预期的旅行消费区间。",
-          "旋转星轨表盘，指定您计划在此体验投入的小时数。"
         ],
         axis_urban: "都市",
         axis_nature: "自然",
@@ -488,124 +372,54 @@ export const ONBOARDING_TRANSLATIONS: Record<string, any> = {
         axis_adventurer: "探险"
       },
       {
-        eyebrow: "臻选探索",
-        title: "从灵感至身临其境",
-        subtitle: "发现并定制您的非凡之旅",
-        description: "收藏灵感、规划日程，随时获取当地向导协助。",
-        dest_badge: "自然风光",
-        dest_title: "乌瓦茨峡谷 (Uvac)",
-        dest_subtitle: "塞尔维亚西部",
-        actions: [
-          { num: "1", verb: "收藏", label: "保留灵感", icon: "Bookmark" },
-          { num: "2", verb: "规划", label: "选择日期", icon: "Calendar" },
-          { num: "3", verb: "咨询", label: "本地协助", icon: "Send" }
-        ],
-        guidance: [
-          "遇到心仪的非凡体验？即刻收藏，随心探索。",
-          "将体验加入行程规划，自由选择出行日期。",
-          "发送协助需求，获取专属向导与包车协助。"
-        ],
-        req_title: "您的咨询需求",
-        req_date_label: "日期",
-        req_date: "5月18日",
-        req_party_label: "人数",
-        req_party: "2位",
-        req_note_label: "备注",
-        req_note: "私人向导包车",
-        matching_text: "正在为您匹配认证当地专家..."
+        title: "定制您的专属旅程。",
+        description: "收藏心仪体验并随时请求当地协助。",
+        core_message: "探索 · 挑选 · 规划",
+        service_note: "向导、合作方协助或交通均独立安排，可能涉及单独费用。",
+        media_alt: "展示浏览精选推荐、加入行程规划及请求当地协助的应用演示。"
       },
       {
-        eyebrow: "选择权始终在您手中",
-        title: "选择权始终在您手中",
-        subtitle: "查看定制方案，直接联系当地专家",
-        description: "轻松查看专家回复与报价，直接沟通确定细节。",
-        partner_badge: "官方认证当地专家",
-        available_badge: "实时可约",
-        partner_title: "乌瓦茨峡谷 (Uvac)",
-        partner_sub: "私人专属向导体验",
-        partner_schedule: "5月18日 • 09:00",
-        partner_price: "€ 220",
-        partner_price_sub: "2位共计",
-        partner_quote: "“非常荣幸为您安排这次独家行程。”",
-        actions: [
-          { num: "1", verb: "需求", label: "发送细节", icon: "Send" },
-          { num: "2", verb: "方案", label: "查看报价", icon: "FileText" },
-          { num: "3", verb: "对接", label: "自由选择", icon: "User" }
-        ],
-        guidance: [
-          "共享您的出行日期与具体向导需求。",
-          "实时接收专家回复、透明报价与行程细节。",
-          "直接联系沟通，自由决定是否确认行程。"
-        ],
-        commercial_boundary: {
-          title: "IDEMO搭建桥梁，您与专家直接对接",
-          text: "预订、支付及商业条款完全由您与当地专家直接沟通决定。"
-        }
+        title: "结识您的当地专家。",
+        description: "查看方案，双方确认后即可直接联系。",
+        core_message: "当地专长 · 直接联系",
+        service_note: "双向确认仅开启直接联系，不构成预订或付款。当地服务可能涉及单独费用。",
+        media_alt: "展示合作方档案卡片、双向确认及直接联系方式的应用演示。"
       }
     ],
-    start: "开启探索之旅",
-    next: "下一步",
+    start: "探索塞尔维亚",
+    next: "继续",
     back: "返回",
     skip: "跳过",
-    trust_line: "无需注册 · 您的个人偏好严格存储于本地设备",
-    step_label: "步骤"
+    play: "播放演示",
+    pause: "暂停",
+    replay: "重播",
+    trust_line: "免费使用 · 隐私保护 · 无需注册 · 无追踪。",
+    demo_disclosure: "含示例条目及示意头像的演示录屏（EN/SR）。",
+    expo_disclosure: "独立精选指南，与 2027 年世博会无关。",
+    step_label: "步骤",
+    step_of: "第 {current} / {total} 步",
+    go_to_card: "前往第 {index} 页"
   }
 };
 
-const CARD1_ARCHETYPES: Record<string, Record<string, string>> = {
-  en: {
-    balanced: "BALANCED DISCOVERER",
-    cultural: "CULTURAL URBAN EXPLORER",
-    wild: "WILD NATURE ADVENTURER",
-    wellness: "HEDONISTIC NATURE RETREAT",
-    metropolis: "METROPOLITAN LUXURY HEDONIST"
-  },
-  sr: {
-    balanced: "IZBALANSIRANI ISTRAŽIVAČ",
-    cultural: "KULTURNI GRADSKI ISTRAŽIVAČ",
-    wild: "DIVLJI AVANTURISTA U PRIRODI",
-    wellness: "HEDONISTIČKI ODMOD U PRIRODI",
-    metropolis: "METROPOLITAN LUKSUZNI HEDONISTA"
-  },
-  de: {
-    balanced: "AUSGEWOGENER ENTDECKER",
-    cultural: "KULTURELLER STADTERKUNDER",
-    wild: "WILDER NATURABENTEUERER",
-    wellness: "HEDONISTISCHER NATURRÜCKZUG",
-    metropolis: "METROPOLITANER LUXUSGENIESSER"
-  },
-  es: {
-    balanced: "EXPLORADOR EQUILIBRADO",
-    cultural: "EXPLORADOR URBANO CULTURAL",
-    wild: "AVENTURERO DE LA NATURALEZA",
-    wellness: "REFUGIO HEDONISTA NATURAL",
-    metropolis: "HEDONISTA DE LUJO METROPOLITANO"
-  },
-  ru: {
-    balanced: "СБАЛАНСИРОВАННЫЙ ИССЛЕДОВАТЕЛЬ",
-    cultural: "ГОРОДСКОЙ КУЛЬТУРНЫЙ ИССЛЕДОВАТЕЛЬ",
-    wild: "ДИКИЙ ИССЛЕДОВАТЕЛЬ ПРИРОДЫ",
-    wellness: "ГЕДОНИСТИЧЕСКИЙ ОТДЫХ НА ПРИРОДЕ",
-    metropolis: "РОСКОШНЫЙ ГОРОДСКОЙ ГЕДОНИСТ"
-  },
-  zh: {
-    balanced: "平衡全境探索家",
-    cultural: "人文都市漫游者",
-    wild: "荒野拓荒先锋",
-    wellness: "林野康养行",
-    metropolis: "都市臻奢派"
-  }
-};
-
-const CARD_BACKGROUND_IMAGES = [
-  '/assets/images/kalemegdanska_terasa_sunset_1778843501085.webp', // Card 1: Sunset river & fortress landscape
-  '/assets/images/uvac_meanders_1778841048759.webp',                // Card 2: Uvac meanders river valley
-  '/assets/images/banjska_stena_outlook_1778841232535.webp'         // Card 3: Banjska Stena mountain overlook
-];
+interface DiagSnapshot {
+  playbackState: string;
+  currentTime: string;
+  duration: string;
+  readyState: number;
+  networkState: number;
+  opacity: string;
+  visibility: string;
+  inIframe: boolean;
+  reducedMotion: boolean;
+  lastEvent: string;
+  lastError: string;
+  lastPlayResult: string;
+}
 
 export function OnboardingOverlay({
   language,
-  recommendations,
+  recommendations: _recommendations,
   onClose,
   onBackToLanding,
   onRegisterBackHandler
@@ -618,63 +432,305 @@ export function OnboardingOverlay({
 }) {
   const [cardIndex, setCardIndex] = useState(0);
   const [direction, setDirection] = useState(1);
-  const [activeStepAnim, setActiveStepAnim] = useState<number>(1);
-  const [card1X, setCard1X] = useState<number>(0.5);
-  const [card1Y, setCard1Y] = useState<number>(0.5);
-  const [card1Budget, setCard1Budget] = useState<number>(250);
-  const [card1Time, setCard1Time] = useState<number>(24);
-  const [card1QuadrantKey, setCard1QuadrantKey] = useState<'balanced' | 'cultural' | 'wild' | 'wellness' | 'metropolis'>('balanced');
-  const [pauseAutoCycle, setPauseAutoCycle] = useState<boolean>(false);
   const shouldReduceMotion = useReducedMotion();
 
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [hasStartedPlaying, setHasStartedPlaying] = useState(false);
+  const [videoFailed, setVideoFailed] = useState(false);
+  const [autoplayBlocked, setAutoplayBlocked] = useState(false);
+  const [hasUserPaused, setHasUserPaused] = useState(false);
+
+  const inIframe = isRunningInIframe();
+  const diagEnabled = isOnboardingDiagEnabled();
+  const [showRawNativeTest, setShowRawNativeTest] = useState(false);
+  const [resolvedSrcByAsset, setResolvedSrcByAsset] = useState<Record<string, string>>({});
+  const [forceBlobFallbackFor, setForceBlobFallbackFor] = useState<string | null>(null);
+  const [diagInfo, setDiagInfo] = useState<DiagSnapshot>({
+    playbackState: 'init',
+    currentTime: '0.00',
+    duration: '0.00',
+    readyState: 0,
+    networkState: 0,
+    opacity: '1',
+    visibility: typeof document !== 'undefined' ? document.visibilityState : 'visible',
+    inIframe,
+    reducedMotion: Boolean(shouldReduceMotion),
+    lastEvent: 'mount',
+    lastError: 'none',
+    lastPlayResult: 'pending',
+  });
+
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const isMountedRef = useRef(true);
+  const userPausedRef = useRef(false);
+  const autoplayAttemptedRef = useRef(false);
+  const autoplayBlockedRef = useRef(false);
+  const hasSwitchedCardRef = useRef(false);
+  const blobUrlCacheRef = useRef<Map<string, string>>(new Map());
+  const blobFallbackTriedRef = useRef<Set<string>>(new Set());
+  const lastMediaEventRef = useRef('mount');
+  const lastPlaybackErrorRef = useRef('none');
+  const lastPlayResultRef = useRef('idle');
+
   const t = ONBOARDING_TRANSLATIONS[language] || ONBOARDING_TRANSLATIONS['en'];
-  const archData = CARD1_ARCHETYPES[language] || CARD1_ARCHETYPES['en'];
-  const current = t.cards[cardIndex];
+  const current = t.cards[cardIndex] || t.cards[0];
+  const media = ONBOARDING_MEDIA_ASSETS[cardIndex] || ONBOARDING_MEDIA_ASSETS[0];
+  const cachedBlobUrl = resolvedSrcByAsset[media.videoSrc] || null;
+  const shouldUseBlobTransport = inIframe || forceBlobFallbackFor === media.videoSrc;
+  const activeVideoSrc = shouldUseBlobTransport ? cachedBlobUrl : media.videoSrc;
 
-  // Live dynamic archetype derived from Intro Card 1 orb coordinates, budget, and time
-  const liveArchetype = useMemo(() => {
-    return deriveArchetype(card1X, card1Y, card1Budget, card1Time, []);
-  }, [card1X, card1Y, card1Budget, card1Time]);
-
-  const recList = recommendations && recommendations.length > 0 ? recommendations : INITIAL_RECOMMENDATIONS;
-  const uvacRec = recList.find(r => r.id === '1');
-  const uvacImage = resolveImage(getApprovedPrimaryMedia('1', uvacRec?.image));
-
-  // Handle manual step selection with temporary pause before resuming cycle
-  const handleStepClick = useCallback((stepNum: number) => {
-    triggerHaptic(5);
-    setActiveStepAnim(stepNum);
-    setPauseAutoCycle(true);
+  const recordDiagEvent = useCallback((eventName: string, errStr?: string, playRes?: string) => {
+    lastMediaEventRef.current = eventName;
+    if (errStr !== undefined) lastPlaybackErrorRef.current = errStr;
+    if (playRes !== undefined) lastPlayResultRef.current = playRes;
   }, []);
 
-  const handleNext = () => {
+  const setVideoRef = useCallback((el: HTMLVideoElement | null) => {
+    videoRef.current = el;
+    if (el) {
+      el.muted = true;
+      el.defaultMuted = true;
+      el.playsInline = true;
+      el.setAttribute('muted', '');
+      el.setAttribute('playsinline', '');
+      el.setAttribute('webkit-playsinline', 'true');
+    }
+  }, []);
+
+  const pauseCurrentVideo = useCallback((resetTime = false) => {
+    const vid = videoRef.current;
+    if (!vid) return;
+    try {
+      vid.pause();
+      if (resetTime && vid.readyState >= 1) {
+        vid.currentTime = 0;
+      }
+    } catch {
+      // Ignore media control errors when unmounting
+    }
+    if (isMountedRef.current) {
+      setIsPlaying(false);
+    }
+  }, []);
+
+  /**
+   * Synchronous user-gesture playback launcher for iOS Safari / WKWebView.
+   * Calls video.play() immediately in the user interaction handler without
+   * awaiting, calling load(), or scheduling timeouts beforehand.
+   */
+  const playFromUserGesture = useCallback((resetToStart = false) => {
+    const vid = videoRef.current;
+    if (!vid) return;
+
+    userPausedRef.current = false;
+    autoplayBlockedRef.current = false;
+    setHasUserPaused(false);
+    setAutoplayBlocked(false);
+    setVideoFailed(false);
+
+    vid.muted = true;
+    vid.defaultMuted = true;
+    vid.playsInline = true;
+    vid.setAttribute('muted', '');
+    vid.setAttribute('playsinline', '');
+    vid.setAttribute('webkit-playsinline', 'true');
+
+    // Only invoke load() synchronously if the element has a genuine prior MediaError
+    if (vid.error) {
+      try {
+        vid.load();
+      } catch {
+        // Ignore media reset error
+      }
+    }
+
+    if (resetToStart) {
+      try {
+        if (vid.readyState >= 1) {
+          vid.currentTime = 0;
+        }
+      } catch {
+        // Ignore seek error on unbuffered streams
+      }
+    }
+
+    recordDiagEvent(resetToStart ? 'user_replay' : 'user_play', 'none', 'invoked');
+
+    try {
+      const playPromise = vid.play();
+      if (playPromise && typeof playPromise.then === 'function') {
+        playPromise
+          .then(() => {
+            if (!isMountedRef.current) return;
+            recordDiagEvent('play_promise_resolved', 'none', 'resolved');
+            setVideoFailed(false);
+            setAutoplayBlocked(false);
+            setHasStartedPlaying(true);
+            setIsPlaying(true);
+          })
+          .catch((err: any) => {
+            if (!isMountedRef.current) return;
+            const errName = err?.name || 'PlaybackError';
+            const errMsg = err?.message || String(err || 'Unknown playback error');
+            recordDiagEvent('play_promise_rejected', `${errName}: ${errMsg}`, `rejected:${errName}`);
+            if (errName === 'NotAllowedError') {
+              autoplayBlockedRef.current = true;
+              setAutoplayBlocked(true);
+              console.info(`[IDEMO Onboarding] Playback blocked (${errName}): ${errMsg}`);
+            } else if (errName === 'NotSupportedError') {
+              setVideoFailed(true);
+              console.warn(`[IDEMO Onboarding] Media format unsupported (${errName}): ${errMsg}`);
+            } else if (errName !== 'AbortError') {
+              console.warn(`[IDEMO Onboarding] Video play() failed (${errName}): ${errMsg}`);
+            }
+            if (vid.paused) {
+              setIsPlaying(false);
+            }
+          });
+      } else {
+        recordDiagEvent('play_sync_returned', 'none', 'sync_ok');
+        setHasStartedPlaying(true);
+        setIsPlaying(!vid.paused);
+      }
+    } catch (err: any) {
+      const errName = err?.name || 'SyncPlayError';
+      const errMsg = err?.message || String(err || 'Unknown');
+      recordDiagEvent('play_threw', `${errName}: ${errMsg}`, `threw:${errName}`);
+      console.warn(`[IDEMO Onboarding] Synchronous play() exception (${errName}): ${errMsg}`);
+    }
+  }, [recordDiagEvent]);
+
+  /**
+   * Programmatic muted inline autoplay attempt (never calls load()).
+   */
+  const attemptAutoplay = useCallback(() => {
+    const vid = videoRef.current;
+    if (
+      !vid ||
+      shouldReduceMotion ||
+      userPausedRef.current ||
+      autoplayBlockedRef.current ||
+      autoplayAttemptedRef.current ||
+      !vid.paused
+    ) {
+      return;
+    }
+
+    autoplayAttemptedRef.current = true;
+    vid.muted = true;
+    vid.defaultMuted = true;
+    vid.playsInline = true;
+    recordDiagEvent('autoplay_attempt', undefined, 'pending');
+
+    try {
+      const playPromise = vid.play();
+      if (playPromise && typeof playPromise.then === 'function') {
+        playPromise
+          .then(() => {
+            if (!isMountedRef.current) return;
+            recordDiagEvent('autoplay_resolved', 'none', 'resolved');
+            setVideoFailed(false);
+            setAutoplayBlocked(false);
+            setHasStartedPlaying(true);
+            setIsPlaying(true);
+          })
+          .catch((err: any) => {
+            if (!isMountedRef.current) return;
+            const errName = err?.name || 'PlaybackError';
+            const errMsg = err?.message || String(err || 'Autoplay blocked');
+            recordDiagEvent('autoplay_rejected', `${errName}: ${errMsg}`, `rejected:${errName}`);
+            if (errName === 'NotAllowedError') {
+              autoplayBlockedRef.current = true;
+              setAutoplayBlocked(true);
+              console.info(`[IDEMO Onboarding] Autoplay blocked (${errName}): discreet Play icon ready.`);
+            } else if (errName === 'NotSupportedError') {
+              setVideoFailed(true);
+              console.warn(`[IDEMO Onboarding] Media format unsupported (${errName}): ${errMsg}`);
+            } else if (errName === 'AbortError') {
+              console.debug(`[IDEMO Onboarding] Autoplay superseded (${errName}): ${errMsg}`);
+            } else {
+              console.warn(`[IDEMO Onboarding] Autoplay failed (${errName}): ${errMsg}`);
+            }
+            if (vid.paused) {
+              setIsPlaying(false);
+            }
+          });
+      }
+    } catch (err: any) {
+      const errName = err?.name || 'AutoplayError';
+      const errMsg = err?.message || String(err || 'Unknown');
+      recordDiagEvent('autoplay_threw', `${errName}: ${errMsg}`, `threw:${errName}`);
+    }
+  }, [recordDiagEvent, shouldReduceMotion]);
+
+  const handleTogglePlayPause = useCallback((e?: React.SyntheticEvent) => {
+    if (e) e.stopPropagation();
     triggerHaptic(5);
+    const vid = videoRef.current;
+    if (!vid) return;
+    if (!vid.paused && !vid.ended && !videoFailed) {
+      userPausedRef.current = true;
+      setHasUserPaused(true);
+      recordDiagEvent('user_pause');
+      pauseCurrentVideo(false);
+    } else {
+      playFromUserGesture(false);
+    }
+  }, [pauseCurrentVideo, playFromUserGesture, recordDiagEvent, videoFailed]);
+
+  const handleReplay = useCallback((e?: React.SyntheticEvent) => {
+    if (e) e.stopPropagation();
+    triggerHaptic(5);
+    playFromUserGesture(true);
+  }, [playFromUserGesture]);
+
+  const handleNext = useCallback(() => {
+    triggerHaptic(5);
+    pauseCurrentVideo(true);
     if (cardIndex < 2) {
+      hasSwitchedCardRef.current = true;
       setDirection(1);
-      setCardIndex(cardIndex + 1);
+      setCardIndex((prev) => prev + 1);
     } else {
       onClose();
     }
-  };
+  }, [cardIndex, onClose, pauseCurrentVideo]);
 
   const handleBack = useCallback(() => {
     triggerHaptic(5);
+    pauseCurrentVideo(true);
     if (cardIndex > 0) {
+      hasSwitchedCardRef.current = true;
       setDirection(-1);
-      setCardIndex(prev => prev - 1);
+      setCardIndex((prev) => prev - 1);
       return true;
     } else if (onBackToLanding) {
       onBackToLanding();
       return true;
     }
     return false;
-  }, [cardIndex, onBackToLanding]);
+  }, [cardIndex, onBackToLanding, pauseCurrentVideo]);
 
+  const handleGoTo = useCallback((idx: number) => {
+    if (idx === cardIndex || idx < 0 || idx > 2) return;
+    triggerHaptic(5);
+    pauseCurrentVideo(true);
+    hasSwitchedCardRef.current = true;
+    setDirection(idx > cardIndex ? 1 : -1);
+    setCardIndex(idx);
+  }, [cardIndex, pauseCurrentVideo]);
+
+  const handleDismiss = useCallback(() => {
+    triggerHaptic(5);
+    pauseCurrentVideo(true);
+    onClose();
+  }, [onClose, pauseCurrentVideo]);
+
+  // Register device/hardware back button handler
   useEffect(() => {
     if (onRegisterBackHandler) {
-      onRegisterBackHandler(() => {
-        return handleBack();
-      });
+      onRegisterBackHandler(() => handleBack());
     }
     return () => {
       if (onRegisterBackHandler) {
@@ -683,801 +739,574 @@ export function OnboardingOverlay({
     };
   }, [handleBack, onRegisterBackHandler]);
 
-  // Continuous 1 -> 2 -> 3 loop engine across all onboarding cards
+  // Mount/unmount cleanup (reset isMountedRef cleanly for React StrictMode & revoke any local blob URLs)
   useEffect(() => {
-    if (shouldReduceMotion) {
+    isMountedRef.current = true;
+    const blobCache = blobUrlCacheRef.current;
+    return () => {
+      isMountedRef.current = false;
+      const vid = videoRef.current;
+      if (vid) {
+        try {
+          vid.pause();
+        } catch {
+          // Ignore unmount pause errors
+        }
+      }
+      blobCache.forEach((blobUrl) => {
+        try {
+          if (blobUrl.startsWith('blob:')) {
+            URL.revokeObjectURL(blobUrl);
+          }
+        } catch {
+          // Ignore revoke errors
+        }
+      });
+      blobCache.clear();
+    };
+  }, []);
+
+  // Load same-origin local MP4 into an in-memory Blob URL when running inside a cross-site iframe
+  // (e.g. authenticated Google AI Studio preview on iOS Safari where mediaserverd drops iframe cookies)
+  // or after a direct <video> error fallback. Fetches only the active card's local asset.
+  useEffect(() => {
+    if (!shouldUseBlobTransport) return;
+    const existing = blobUrlCacheRef.current.get(media.videoSrc);
+    if (existing) {
+      setResolvedSrcByAsset((prev) => (prev[media.videoSrc] === existing ? prev : { ...prev, [media.videoSrc]: existing }));
       return;
     }
-    if (pauseAutoCycle) {
-      const pauseTimer = setTimeout(() => {
-        setPauseAutoCycle(false);
-        setActiveStepAnim(prev => (prev >= 3 ? 1 : prev + 1));
-      }, 4000);
-      return () => clearTimeout(pauseTimer);
-    }
 
-    const stepDuration = cardIndex === 0 
-      ? (activeStepAnim === 1 ? 6200 : activeStepAnim === 2 ? 4500 : 4500)
-      : 3200;
+    const controller = new AbortController();
+    recordDiagEvent('iframe_blob_fetch_start');
 
-    const nextStepTimer = setTimeout(() => {
-      setActiveStepAnim(prev => (prev >= 3 ? 1 : prev + 1));
-    }, stepDuration);
-
-    return () => clearTimeout(nextStepTimer);
-  }, [cardIndex, activeStepAnim, pauseAutoCycle, shouldReduceMotion]);
-
-  // Card 1 sub-step calibration updates for Coordinates, Archetype, Budget (€100 -> €500 -> €250) and Time (4h -> 8h -> 24h -> 72h -> 36h)
-  useEffect(() => {
-    if (cardIndex !== 0 || shouldReduceMotion) {
-      setCard1X(0.5);
-      setCard1Y(0.5);
-      setCard1Budget(250);
-      setCard1Time(24);
-      setCard1QuadrantKey('balanced');
-      return;
-    }
-
-    const subTimers: ReturnType<typeof setTimeout>[] = [];
-
-    if (activeStepAnim === 1) {
-      setCard1Budget(250);
-      setCard1Time(24);
-      setCard1X(0.5);
-      setCard1Y(0.5);
-      setCard1QuadrantKey('balanced');
-
-      // Cultural (Adventurer + Urban)
-      subTimers.push(setTimeout(() => {
-        setCard1X(0.68);
-        setCard1Y(0.32);
-        setCard1QuadrantKey('cultural');
-      }, 850));
-
-      // Wild (Adventurer + Nature)
-      subTimers.push(setTimeout(() => {
-        setCard1X(0.68);
-        setCard1Y(0.68);
-        setCard1QuadrantKey('wild');
-      }, 2050));
-
-      // Wellness (Hedonist + Nature)
-      subTimers.push(setTimeout(() => {
-        setCard1X(0.32);
-        setCard1Y(0.68);
-        setCard1QuadrantKey('wellness');
-      }, 3250));
-
-      // Metropolis (Hedonist + Urban)
-      subTimers.push(setTimeout(() => {
-        setCard1X(0.32);
-        setCard1Y(0.32);
-        setCard1QuadrantKey('metropolis');
-      }, 4450));
-
-      // Balanced (Center)
-      subTimers.push(setTimeout(() => {
-        setCard1X(0.5);
-        setCard1Y(0.5);
-        setCard1QuadrantKey('balanced');
-      }, 5650));
-    } else if (activeStepAnim === 2) {
-      setCard1X(0.5);
-      setCard1Y(0.5);
-      setCard1Time(24);
-      setCard1QuadrantKey('balanced');
-      setCard1Budget(250);
-
-      subTimers.push(setTimeout(() => setCard1Budget(100), 700));
-      subTimers.push(setTimeout(() => setCard1Budget(500), 2000));
-      subTimers.push(setTimeout(() => setCard1Budget(250), 3300));
-    } else if (activeStepAnim === 3) {
-      setCard1X(0.5);
-      setCard1Y(0.5);
-      setCard1Budget(250);
-      setCard1QuadrantKey('balanced');
-      setCard1Time(4);
-
-      subTimers.push(setTimeout(() => setCard1Time(8), 900));
-      subTimers.push(setTimeout(() => setCard1Time(24), 1900));
-      subTimers.push(setTimeout(() => setCard1Time(72), 2900));
-      subTimers.push(setTimeout(() => setCard1Time(36), 3900));
-    }
+    loadLocalMp4BlobUrl(media.videoSrc, controller.signal)
+      .then((blobUrl) => {
+        if (!isMountedRef.current || controller.signal.aborted) {
+          if (blobUrl) URL.revokeObjectURL(blobUrl);
+          return;
+        }
+        const finalUrl = blobUrl || media.videoSrc;
+        blobUrlCacheRef.current.set(media.videoSrc, finalUrl);
+        recordDiagEvent('iframe_blob_ready', 'none');
+        setVideoFailed(false);
+        setResolvedSrcByAsset((prev) => ({ ...prev, [media.videoSrc]: finalUrl }));
+      })
+      .catch((err: any) => {
+        if (!isMountedRef.current || controller.signal.aborted) return;
+        const msg = err?.message || String(err || 'Blob fetch failed');
+        recordDiagEvent('iframe_blob_fallback_direct', `blob:${msg}`);
+        console.warn(`[IDEMO Onboarding] Local blob load failed (${msg}); falling back to direct src.`);
+        blobUrlCacheRef.current.set(media.videoSrc, media.videoSrc);
+        setResolvedSrcByAsset((prev) => ({ ...prev, [media.videoSrc]: media.videoSrc }));
+      });
 
     return () => {
-      subTimers.forEach(clearTimeout);
+      controller.abort();
     };
-  }, [cardIndex, activeStepAnim, shouldReduceMotion]);
+  }, [media.videoSrc, shouldUseBlobTransport, recordDiagEvent]);
 
+  // Sync media state on active card switch and initiate one clean silent autoplay attempt
   useEffect(() => {
-    setActiveStepAnim(1);
-    setPauseAutoCycle(false);
+    userPausedRef.current = false;
+    autoplayAttemptedRef.current = false;
+    autoplayBlockedRef.current = false;
+    setHasUserPaused(false);
+    setAutoplayBlocked(Boolean(shouldReduceMotion));
+    setVideoFailed(false);
+    setHasStartedPlaying(false);
+    recordDiagEvent(
+      `card_${cardIndex + 1}_mount`,
+      'none',
+      shouldReduceMotion ? 'skipped_reduced_motion' : activeVideoSrc ? 'idle' : 'loading_blob'
+    );
+
+    if (!activeVideoSrc) return;
+
+    const vid = videoRef.current;
+    if (vid) {
+      vid.setAttribute('muted', '');
+      vid.setAttribute('playsinline', '');
+      vid.setAttribute('webkit-playsinline', 'true');
+      vid.muted = true;
+      vid.defaultMuted = true;
+      vid.playsInline = true;
+      const currentlyPlaying = !vid.paused && !vid.ended;
+      setIsPlaying(currentlyPlaying);
+      if (currentlyPlaying) {
+        setHasStartedPlaying(true);
+      }
+    }
+
+    if (!shouldReduceMotion && typeof document !== 'undefined' && document.visibilityState !== 'hidden') {
+      const playTimer = window.setTimeout(() => {
+        if (!userPausedRef.current && videoRef.current?.paused) {
+          attemptAutoplay();
+        }
+      }, 240);
+
+      // If browser silently deferred autoplay (e.g. Low Power Mode), reveal discreet Play icon
+      const fallbackPlayBadgeTimer = window.setTimeout(() => {
+        const v = videoRef.current;
+        if (isMountedRef.current && v && v.paused && !userPausedRef.current) {
+          autoplayBlockedRef.current = true;
+          setAutoplayBlocked(true);
+        }
+      }, 850);
+
+      return () => {
+        window.clearTimeout(playTimer);
+        window.clearTimeout(fallbackPlayBadgeTimer);
+      };
+    }
+  }, [cardIndex, activeVideoSrc, shouldReduceMotion, attemptAutoplay, recordDiagEvent]);
+
+  // Diagnostics polling (strictly local, only when ?onboardingDiag=1 on dev/preview host)
+  useEffect(() => {
+    if (!diagEnabled) return;
+    const updateDiag = () => {
+      const vid = videoRef.current;
+      let opacity = 'n/a';
+      if (vid && typeof window !== 'undefined') {
+        try {
+          opacity = window.getComputedStyle(vid).opacity || '1';
+        } catch {}
+      }
+      setDiagInfo({
+        playbackState: vid ? (!vid.paused && !vid.ended ? 'playing' : vid.ended ? 'ended' : 'paused') : 'no_ref',
+        currentTime: vid ? vid.currentTime.toFixed(2) : '0.00',
+        duration: vid && Number.isFinite(vid.duration) ? vid.duration.toFixed(2) : '0.00',
+        readyState: vid?.readyState ?? -1,
+        networkState: vid?.networkState ?? -1,
+        opacity,
+        visibility: typeof document !== 'undefined' ? document.visibilityState : 'unknown',
+        inIframe,
+        reducedMotion: Boolean(shouldReduceMotion),
+        lastEvent: lastMediaEventRef.current,
+        lastError: vid?.error ? `code=${vid.error.code} ${vid.error.message || ''}`.trim() : lastPlaybackErrorRef.current,
+        lastPlayResult: lastPlayResultRef.current,
+      });
+    };
+    updateDiag();
+    const id = window.setInterval(updateDiag, 300);
+    return () => window.clearInterval(id);
+  }, [diagEnabled, cardIndex, shouldReduceMotion]);
+
+  // Pause playback strictly when tab/app becomes hidden or unloaded (never on iframe blur)
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        pauseCurrentVideo(false);
+      }
+    };
+    const handlePageHide = () => pauseCurrentVideo(false);
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', handlePageHide);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', handlePageHide);
+    };
+  }, [pauseCurrentVideo]);
+
+  // Keyboard navigation support
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowRight') {
+        if (cardIndex < 2) handleGoTo(cardIndex + 1);
+      } else if (e.key === 'ArrowLeft') {
+        if (cardIndex > 0) handleGoTo(cardIndex - 1);
+      } else if (e.key === 'Escape') {
+        handleDismiss();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [cardIndex, handleDismiss, handleGoTo]);
+
+  // Preload lightweight WebP poster of the next card only
+  useEffect(() => {
+    if (cardIndex < ONBOARDING_MEDIA_ASSETS.length - 1 && typeof Image !== 'undefined') {
+      const nextPoster = new Image();
+      nextPoster.src = ONBOARDING_MEDIA_ASSETS[cardIndex + 1].posterSrc;
+    }
   }, [cardIndex]);
 
-  const renderActionIcon = (iconName: string, className = "text-brand-charcoal stroke-[1.8]") => {
-    switch (iconName) {
-      case 'Move': return <Move size={18} className={className} />;
-      case 'Maximize2': return <Maximize2 size={18} className={className} />;
-      case 'RotateCw': return <RotateCw size={18} className={className} />;
-      case 'Bookmark': return <Bookmark size={18} className={className} />;
-      case 'Calendar': return <CalendarIcon size={18} className={className} />;
-      case 'Send': return <Send size={18} className={className} />;
-      case 'FileText': return <FileText size={18} className={className} />;
-      case 'CheckCircle': return <CheckCircle size={18} className={className} />;
-      case 'User': return <User size={18} className={className} />;
-      default: return <Sparkles size={18} className={className} />;
-    }
-  };
-
-  const handleGoTo = (idx: number) => {
-    if (idx === cardIndex) return;
-    triggerHaptic(5);
-    setDirection(idx > cardIndex ? 1 : -1);
-    setCardIndex(idx);
-  };
-
-  const handleDismiss = () => {
-    triggerHaptic(5);
-    onClose();
-  };
-
-  const cardVariants = {
-    enter: (dir: number) => ({
-      x: dir > 0 ? 32 : -32,
-      opacity: 0,
-    }),
-    center: {
-      x: 0,
-      opacity: 1,
-      transition: {
-        x: { type: "spring" as const, stiffness: 320, damping: 32 },
-        opacity: { duration: 0.22, ease: "easeOut" as const }
+  const cardVariants = shouldReduceMotion
+    ? {
+        enter: { opacity: 1, x: 0 },
+        center: { opacity: 1, x: 0, transition: { duration: 0.01 } },
+        exit: { opacity: 1, x: 0, transition: { duration: 0.01 } },
       }
-    },
-    exit: (dir: number) => ({
-      x: dir > 0 ? -32 : 32,
-      opacity: 0,
-      transition: {
-        x: { type: "spring" as const, stiffness: 320, damping: 32 },
-        opacity: { duration: 0.18, ease: "easeIn" as const }
-      }
-    })
-  };
+    : {
+        enter: (dir: number) => ({
+          x: dir > 0 ? 18 : -18,
+          opacity: 1,
+        }),
+        center: {
+          x: 0,
+          opacity: 1,
+          transition: {
+            x: { duration: 0.2, ease: [0.22, 1, 0.36, 1] as const },
+          },
+        },
+        exit: (dir: number) => ({
+          x: dir > 0 ? -18 : 18,
+          opacity: 0,
+          transition: {
+            x: { duration: 0.16, ease: 'easeIn' as const },
+            opacity: { duration: 0.16, ease: 'easeIn' as const },
+          },
+        }),
+      };
 
-  const SNAP_TIMES = [4, 8, 12, 24, 36, 72];
-  const SNAP_ANGLES = [0, 60, 120, 180, 240, 300];
+  const stepAriaLabel = (t.step_of || 'Step {current} of {total}')
+    .replace('{current}', String(cardIndex + 1))
+    .replace('{total}', '3');
 
-  const computeAngleFromTime = (time: number) => {
-    for (let i = 0; i < SNAP_TIMES.length - 1; i++) {
-      if (time >= SNAP_TIMES[i] && time <= SNAP_TIMES[i + 1]) {
-        const ratio = (time - SNAP_TIMES[i]) / (SNAP_TIMES[i + 1] - SNAP_TIMES[i]);
-        return SNAP_ANGLES[i] + ratio * (SNAP_ANGLES[i + 1] - SNAP_ANGLES[i]);
-      }
-    }
-    return 180;
-  };
-
-  const visualAngle = computeAngleFromTime(card1Time);
-
-  const orbDiameter = useMemo(() => {
-    const ratio = (card1Budget - 100) / 400;
-    return Math.round(58 + ratio * 32); // Scaled proportionally for refined luxury 2D field: 58px at €100, 70px at €250, 90px at €500
-  }, [card1Budget]);
-
-  const outerBezelWidth = useMemo(() => {
-    const ratio = (card1Budget - 100) / 400;
-    return Math.round(5 + ratio * 3);
-  }, [card1Budget]);
+  const showCenterPlayBadge = !isPlaying && (autoplayBlocked || shouldReduceMotion || hasUserPaused || videoFailed);
 
   return (
-    <motion.div 
-      initial={{ opacity: 0 }}
+    <motion.div
+      role="dialog"
+      aria-modal="true"
+      aria-label={current.title}
+      initial={false}
       animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="fixed inset-0 bg-[#FAF9F5] z-[110] flex flex-col justify-between p-4 sm:p-6 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] select-none overflow-hidden h-[100dvh] w-full"
+      exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0 }}
+      transition={{ duration: shouldReduceMotion ? 0.01 : 0.18 }}
+      onTouchStart={(e) => {
+        if (e.touches.length === 1) {
+          touchStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        }
+      }}
+      onTouchEnd={(e) => {
+        if (!touchStartRef.current || e.changedTouches.length !== 1) return;
+        const dx = e.changedTouches[0].clientX - touchStartRef.current.x;
+        const dy = e.changedTouches[0].clientY - touchStartRef.current.y;
+        touchStartRef.current = null;
+        if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.35) {
+          if (dx < 0 && cardIndex < 2) {
+            handleGoTo(cardIndex + 1);
+          } else if (dx > 0 && cardIndex > 0) {
+            handleGoTo(cardIndex - 1);
+          }
+        }
+      }}
+      className="fixed inset-0 bg-[#FAF9F5] text-[#2D3025] z-[110] flex flex-col px-3.5 sm:px-5 pt-[max(0.2rem,env(safe-area-inset-top))] pb-[max(0.35rem,env(safe-area-inset-bottom))] select-none overflow-hidden w-full"
     >
-      {/* Dynamic Background Scenic Image Layer Matching Guiding Directive Image */}
-      <div className="absolute inset-0 pointer-events-none z-0 overflow-hidden">
-        <AnimatePresence mode="sync">
-          <motion.img 
-            key={cardIndex}
-            src={CARD_BACKGROUND_IMAGES[cardIndex] || CARD_BACKGROUND_IMAGES[0]} 
-            alt="Scenic Background" 
-            initial={{ opacity: 0, scale: 1.04 }}
-            animate={{ opacity: 0.82, scale: 1.01 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.6, ease: "easeOut" }}
-            className="absolute inset-0 w-full h-full object-cover filter brightness-[0.94] contrast-[1.05]"
-            referrerPolicy="no-referrer"
-            onError={(e) => {
-              const target = e.currentTarget;
-              if (!target.dataset.fallbackTried) {
-                target.dataset.fallbackTried = 'true';
-                target.src = '/assets/images/uvac_meanders_1778841048759.webp';
-              }
-            }}
-          />
-        </AnimatePresence>
-        {/* Soft warm luxury gradient overlay preserving text legibility & card contrast */}
-        <div className="absolute inset-0 bg-gradient-to-b from-[#FAF9F5]/92 via-[#FAF9F5]/65 to-[#FAF9F5]/96 pointer-events-none" />
-      </div>
-
-      {/* TOP: Back Button, Step Indicator (1 / 3) & Skip */}
-      <div className="relative z-10 flex-shrink-0 w-full max-w-md mx-auto flex justify-between items-center text-[12px] font-sans text-brand-charcoal/70">
-        <div className="flex items-center gap-2">
-          {cardIndex > 0 ? (
+      {/* 1. COMPACT IDEMO HEADER */}
+      <header className="relative z-10 flex-shrink-0 w-full max-w-lg mx-auto flex justify-between items-center font-sans text-[#2D3025] min-h-[44px]">
+        <div className="flex items-center min-w-[44px]">
+          {cardIndex > 0 || onBackToLanding ? (
             <button
+              type="button"
+              data-testid="onboarding-header-back"
               onClick={handleBack}
-              aria-label="Go back"
-              className="hover:text-brand-charcoal transition-colors cursor-pointer py-1 px-2 -ml-2 flex items-center gap-1 font-medium min-h-[44px]"
+              aria-label={t.back || 'Back'}
+              className="hover:text-[#800020] transition-colors cursor-pointer px-2 -ml-2 flex items-center gap-1 font-medium min-h-[44px] min-w-[44px]"
             >
-              <ArrowLeft size={18} className="stroke-[2]" />
-            </button>
-          ) : onBackToLanding ? (
-            <button
-              onClick={handleBack}
-              aria-label="Back to landing"
-              className="hover:text-brand-charcoal transition-colors cursor-pointer py-1 px-2 -ml-2 flex items-center gap-1 font-medium min-h-[44px]"
-            >
-              <ArrowLeft size={18} className="stroke-[2]" />
+              <ArrowLeft size={19} className="stroke-[2]" />
+              <span className="sr-only sm:not-sr-only sm:text-[13px]">{t.back}</span>
             </button>
           ) : (
-            <div className="w-6" />
+            <div className="min-w-[44px]" aria-hidden="true" />
           )}
         </div>
 
-        {/* Numeric Step Indicator matching design mockup (1 / 3) */}
-        <span className="font-serif text-[14px] font-medium tracking-widest text-brand-charcoal/80">
-          {cardIndex + 1} / 3
-        </span>
+        <div className="flex items-center gap-2" aria-label={stepAriaLabel}>
+          <span className="font-serif text-[13px] font-bold tracking-[0.2em] text-[#800020] uppercase">
+            IDEMO
+          </span>
+          <span className="text-[#2D3025]/30" aria-hidden="true">·</span>
+          <span className="font-serif text-[14px] font-medium tracking-[0.12em] text-[#2D3025]/85 tabular-nums">
+            {cardIndex + 1} / 3
+          </span>
+        </div>
 
-        <button 
+        <button
+          type="button"
+          data-testid="onboarding-skip-cta"
           onClick={handleDismiss}
-          className="hover:text-brand-charcoal transition-colors cursor-pointer py-1 px-2 -mr-2 font-normal text-[13px] text-brand-charcoal/70 min-h-[44px] flex items-center"
+          className="hover:text-[#800020] transition-colors cursor-pointer px-2 -mr-2 font-medium text-[13.5px] text-[#2D3025]/80 min-h-[44px] min-w-[44px] flex items-center justify-end whitespace-nowrap"
         >
           {t.skip}
         </button>
-      </div>
+      </header>
 
-      {/* Animated Card Body Container */}
-      <div className="relative z-10 flex-1 flex flex-col justify-between overflow-y-auto scrollbar-none min-h-0 my-1 max-w-md mx-auto w-full">
-        <AnimatePresence mode="wait" custom={direction}>
-          <motion.div
-            key={cardIndex}
-            custom={direction}
-            variants={cardVariants}
-            initial="enter"
-            animate="center"
-            exit="exit"
-            className="flex-1 flex flex-col justify-between space-y-2 min-h-0"
-          >
-            {/* ========================================================================= */}
-            {/* 1. EDITORIAL HEADLINE & SUBTITLE                                         */}
-            {/* ========================================================================= */}
-            <div className="w-full text-center space-y-1 px-2 pt-1 flex-shrink-0">
-              <h2 className="text-[25px] xs:text-[28px] sm:text-[31px] font-serif font-normal tracking-tight text-[#1A1A18] leading-[1.15]">
-                {current.title}
-              </h2>
-              <p className="text-[12.5px] xs:text-[13px] font-sans text-[#2D3025]/80 max-w-xs mx-auto leading-snug">
-                {current.description}
-              </p>
-            </div>
-
-            {/* ========================================================================= */}
-            {/* 2. HERO VISUAL AREA (~35-40% Height)                                     */}
-            {/* ========================================================================= */}
-
-            {/* CARD 1 HERO VISUAL: Approved Horological Orb Instrument over Compass Axes */}
-            {cardIndex === 0 && (
-              <div className="flex-1 min-h-0 w-full flex flex-col items-center justify-center my-0.5 py-1">
-                {/* Dynamic Live Profile-Name Label */}
-                <div 
-                  id="intro-live-profile-label"
-                  className="w-full text-center px-4 min-h-[30px] flex items-center justify-center flex-shrink-0 mb-0.5"
-                >
-                  <span className="font-sans text-[15px] xs:text-[16px] font-bold text-[#800020] text-center leading-snug break-words">
-                    {liveArchetype.name[language] || liveArchetype.name.en}
-                  </span>
-                </div>
-
-                <div 
-                  id="intro-card-1-2d-field"
-                  style={{ aspectRatio: '1 / 1' }}
-                  className="w-full max-w-[210px] xs:max-w-[230px] sm:max-w-[250px] max-h-[27vh] aspect-square relative bg-white/85 backdrop-blur-md border border-[#E2DFC2]/90 rounded-[24px] overflow-hidden select-none shadow-sm mx-auto flex items-center justify-center p-2.5 cursor-pointer shrink-0"
-                  onPointerDown={(e) => {
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    const x = Math.max(0.08, Math.min(0.92, (e.clientX - rect.left) / rect.width));
-                    const y = Math.max(0.08, Math.min(0.92, (e.clientY - rect.top) / rect.height));
-                    if (activeStepAnim === 3) {
-                      const idx = SNAP_TIMES.indexOf(card1Time);
-                      const next = idx >= 0 && idx < SNAP_TIMES.length - 1 ? SNAP_TIMES[idx + 1] : SNAP_TIMES[0];
-                      setCard1Time(next);
-                      triggerHaptic(8);
-                      setPauseAutoCycle(true);
-                    } else if (activeStepAnim === 2) {
-                      const budgets = [100, 250, 500];
-                      const bIdx = budgets.indexOf(card1Budget);
-                      const nextB = bIdx >= 0 && bIdx < budgets.length - 1 ? budgets[bIdx + 1] : budgets[0];
-                      setCard1Budget(nextB);
-                      triggerHaptic(8);
-                      setPauseAutoCycle(true);
-                    } else {
-                      setCard1X(x);
-                      setCard1Y(y);
-                      triggerHaptic(6);
-                      setPauseAutoCycle(true);
-                    }
-                  }}
-                  onPointerMove={(e) => {
-                    if (e.buttons > 0 && activeStepAnim === 1) {
-                      const rect = e.currentTarget.getBoundingClientRect();
-                      const x = Math.max(0.08, Math.min(0.92, (e.clientX - rect.left) / rect.width));
-                      const y = Math.max(0.08, Math.min(0.92, (e.clientY - rect.top) / rect.height));
-                      setCard1X(x);
-                      setCard1Y(y);
-                      setPauseAutoCycle(true);
-                    }
-                  }}
-                >
-                  
-                  {/* Subtle Grid Reticles */}
-                  <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                    <div className="w-full h-[1px] bg-[#D5D3C8]/40" />
-                    <div className="absolute h-full w-[1px] bg-[#D5D3C8]/40" />
-                  </div>
-
-                  {/* Compass Axis 1: URBAN (Top) */}
-                  <div className="absolute top-2 left-1/2 -translate-x-1/2 flex flex-col items-center text-[9px] font-mono font-bold uppercase tracking-widest text-[#23251E] pointer-events-none z-10">
-                    <Building2 size={12} className="text-[#23251E] mb-0.5" />
-                    <span>{current.axis_urban}</span>
-                  </div>
-
-                  {/* Compass Axis 2: NATURE (Bottom) */}
-                  <div className="absolute bottom-2 left-1/2 -translate-x-1/2 flex flex-col items-center text-[9px] font-mono font-bold uppercase tracking-widest text-[#23251E] pointer-events-none z-10">
-                    <TreePine size={12} className="text-[#23251E] mb-0.5" />
-                    <span>{current.axis_nature}</span>
-                  </div>
-
-                  {/* Compass Axis 3: HEDONIST (Left) */}
-                  <div className="absolute left-2 top-1/2 -translate-y-1/2 flex flex-col items-center text-[9px] font-mono font-bold uppercase tracking-widest text-[#23251E] pointer-events-none z-10">
-                    <Wine size={12} className="text-[#23251E] mb-0.5" />
-                    <span>{current.axis_hedonist}</span>
-                  </div>
-
-                  {/* Compass Axis 4: ADVENTURER (Right) */}
-                  <div className="absolute right-2 top-1/2 -translate-y-1/2 flex flex-col items-center text-[9px] font-mono font-bold uppercase tracking-widest text-[#23251E] pointer-events-none z-10">
-                    <Footprints size={12} className="text-[#23251E] mb-0.5" />
-                    <span>{current.axis_adventurer}</span>
-                  </div>
-
-                  {/* Canonical Horological Orb Instrument */}
-                  <motion.div
-                    style={{
-                      position: 'absolute',
-                      left: `${card1X * 100}%`,
-                      top: `${card1Y * 100}%`,
-                      transform: 'translate(-50%, -50%)',
-                      width: `${orbDiameter}px`,
-                      height: `${orbDiameter}px`,
-                    }}
-                    transition={{
-                      left: { type: "spring", stiffness: 180, damping: 22 },
-                      top: { type: "spring", stiffness: 180, damping: 22 },
-                      width: { type: "spring", stiffness: 220, damping: 24 },
-                      height: { type: "spring", stiffness: 220, damping: 24 }
-                    }}
-                    className="z-20 cursor-pointer pointer-events-auto filter drop-shadow-md flex items-center justify-center"
-                  >
-                    <svg viewBox="-100 -100 200 200" className="w-full h-full select-none pointer-events-none overflow-visible">
-                      <defs>
-                        {/* Metallic Titanium Outer Ring Bezel */}
-                        <linearGradient id="onboardingOrbBezel" x1="0" y1="0" x2="1" y2="1">
-                          <stop offset="0%" stopColor="#FFFFFF" />
-                          <stop offset="20%" stopColor="#F4F4F5" />
-                          <stop offset="40%" stopColor="#D4D4D8" />
-                          <stop offset="50%" stopColor="#A1A1AA" />
-                          <stop offset="60%" stopColor="#E4E4E7" />
-                          <stop offset="80%" stopColor="#71717A" />
-                          <stop offset="90%" stopColor="#3F3F46" />
-                          <stop offset="100%" stopColor="#18181B" />
-                        </linearGradient>
-
-                        {/* Slate Navy Time Segment */}
-                        <linearGradient id="onboardingOrbTime" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="#1E293B" />
-                          <stop offset="100%" stopColor="#0F172A" />
-                        </linearGradient>
-
-                        {/* IDEMO Oxblood Red Budget Segment */}
-                        <linearGradient id="onboardingOrbBudget" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor={card1Budget >= 300 ? "#9E2A2A" : "#800020"} />
-                          <stop offset="100%" stopColor={card1Budget >= 300 ? "#6B001B" : "#500014"} />
-                        </linearGradient>
-
-                        {/* Precision Crown Steel Bezel */}
-                        <linearGradient id="onboardingOrbCrown" x1="0" y1="0" x2="1" y2="1">
-                          <stop offset="0%" stopColor="#FFFFFF" />
-                          <stop offset="25%" stopColor="#D4D4D8" />
-                          <stop offset="50%" stopColor="#71717A" />
-                          <stop offset="75%" stopColor="#D4D4D8" />
-                          <stop offset="100%" stopColor="#18181B" />
-                        </linearGradient>
-
-                        {/* Glass Convex Reflection */}
-                        <radialGradient id="onboardingOrbReflection" cx="30%" cy="30%" r="70%">
-                          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.45" />
-                          <stop offset="50%" stopColor="#FFFFFF" stopOpacity="0.08" />
-                          <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
-                        </radialGradient>
-
-                        {/* Sapphire glass AR Sheen */}
-                        <linearGradient id="onboardingOrbSapphire" x1="0" y1="0" x2="1" y2="1">
-                          <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.12" />
-                          <stop offset="30%" stopColor="#818CF8" stopOpacity="0.04" />
-                          <stop offset="70%" stopColor="#C084FC" stopOpacity="0" />
-                          <stop offset="100%" stopColor="#38BDF8" stopOpacity="0.06" />
-                        </linearGradient>
-
-                        {/* Luminous paint gradient */}
-                        <linearGradient id="onboardingOrbLume" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="#E0F2FE" />
-                          <stop offset="60%" stopColor="#00F0FF" />
-                          <stop offset="100%" stopColor="#0284C7" />
-                        </linearGradient>
-
-                        <style>{`
-                          @keyframes onboardingSecondHandSweep {
-                            0% { transform: rotate(0deg); }
-                            100% { transform: rotate(360deg); }
-                          }
-                          .onboarding-second-hand-sweep {
-                            transform-origin: 0px 0px;
-                            animation: onboardingSecondHandSweep 60s linear infinite;
-                          }
-                        `}</style>
-                      </defs>
-
-                      {/* Time Segment base layer */}
-                      <circle r="98" fill="url(#onboardingOrbTime)" stroke="#334155" strokeWidth="1" />
-
-                      {/* Budget segment overlaid */}
-                      <path 
-                        d="M -90,0 C -45,12 45,-12 90,0 A 90,90 0 0,0 -90,0 Z" 
-                        fill="url(#onboardingOrbBudget)" 
-                        transform={`rotate(${visualAngle})`}
-                      />
-
-                      {/* Beveled Seam Divider */}
-                      <path 
-                        d="M -90,0 C -45,12 45,-12 90,0" 
-                        fill="none" 
-                        stroke="#0F172A" 
-                        strokeWidth="2" 
-                        className="opacity-45 pointer-events-none"
-                        transform={`rotate(${visualAngle})`}
-                      />
-                      <path 
-                        d="M -90,0 C -45,12 45,-12 90,0" 
-                        fill="none" 
-                        stroke="#E2E8F0" 
-                        strokeWidth="0.75" 
-                        className="opacity-90 pointer-events-none"
-                        transform={`rotate(${visualAngle})`}
-                      />
-
-                      {/* Time text indicator in dial */}
-                      <text 
-                        x="0" 
-                        y="-30" 
-                        textAnchor="middle" 
-                        fill="#FFFFFF" 
-                        fontSize="20" 
-                        fontWeight="bold" 
-                        fontFamily="sans-serif"
-                        className="select-none pointer-events-none"
-                      >
-                        {card1Time}h
-                      </text>
-
-                      {/* Budget text indicator in dial */}
-                      <text 
-                        x="0" 
-                        y="44" 
-                        textAnchor="middle" 
-                        fill="#FFFFFF" 
-                        fontSize="20" 
-                        fontWeight="bold" 
-                        fontFamily="sans-serif"
-                        className="select-none pointer-events-none"
-                      >
-                        €{card1Budget}
-                      </text>
-
-                      {/* Center Compass Needle */}
-                      <g className="pointer-events-none">
-                        <polygon points="0,-22 5,0 0,6 -5,0" fill="#FFFFFF" />
-                        <polygon points="0,22 5,0 0,6 -5,0" fill="#94A3B8" />
-                        <circle r="3" fill="#800020" />
-                      </g>
-
-                      {/* Bezel Ring */}
-                      <circle r={98 - outerBezelWidth / 2} fill="none" stroke="url(#onboardingOrbBezel)" strokeWidth={outerBezelWidth} className="opacity-85 pointer-events-none" />
-
-                      {/* Sapphire glass and reflection */}
-                      <circle r="96" fill="url(#onboardingOrbReflection)" className="pointer-events-none mix-blend-overlay" />
-                      <circle r="96" fill="url(#onboardingOrbSapphire)" className="pointer-events-none mix-blend-screen" />
-                    </svg>
-                  </motion.div>
-                </div>
+      {/* 2. CONTAINER-MEASURED RESPONSIVE STAGE (prevents Safari iframe 100dvh mismatch & headline clipping) */}
+      <div className="relative z-10 flex-1 min-h-0 w-full max-w-lg mx-auto [container-type:size]">
+        <div className="absolute inset-0 overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <AnimatePresence mode="wait" custom={direction} initial={false}>
+            <motion.div
+              key={cardIndex}
+              custom={direction}
+              variants={cardVariants}
+              initial="enter"
+              animate="center"
+              exit="exit"
+              className="min-h-full flex flex-col items-center justify-start gap-2 pt-0.5 pb-1.5"
+            >
+              {/* LOCALIZED HEADLINE (Playfair Display, balanced, never clipped) */}
+              <div className="w-full text-center px-2 flex-shrink-0">
+                <h2 className="text-[22px] xs:text-[24px] sm:text-[26px] font-serif font-medium tracking-[-0.015em] text-[#2D3025] leading-[1.16] [text-wrap:balance]">
+                  {current.title}
+                </h2>
               </div>
-            )}
 
-            {/* CARD 2 HERO VISUAL: Curated Card for Uvac Meanders */}
-            {cardIndex === 1 && (
-              <div className="flex-1 min-h-0 w-full flex flex-col items-center justify-center my-1">
-                <div className="w-full h-[190px] xs:h-[210px] sm:h-[230px] max-h-[30vh] rounded-[22px] bg-white border border-[#E2DFC2]/80 relative overflow-hidden flex flex-col justify-between p-3 select-none shadow-md">
-                  {/* Background Image */}
-                  <div className="absolute inset-0 z-0">
-                    <img 
-                      src={uvacImage} 
-                      alt="Uvac" 
-                      className="w-full h-full object-cover"
-                      referrerPolicy="no-referrer"
-                      onError={(e) => {
-                        const target = e.currentTarget;
-                        if (!target.dataset.fallbackTried) {
-                          target.dataset.fallbackTried = 'true';
-                          target.src = '/assets/images/uvac_meanders_1778841048759.webp';
-                        }
-                      }}
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#23251E]/90 via-[#23251E]/30 to-transparent" />
-                  </div>
+              {/* HERO EDGE-TO-EDGE MODERN SMARTPHONE DEVICE WINDOW (512:988 preserved, pure CSS bezel) */}
+              <div className="w-full flex flex-col items-center justify-center flex-shrink-0 py-0.5">
+                <div
+                  data-testid="onboarding-device-frame"
+                  className="relative flex-shrink-0 rounded-[34px] p-[2px] bg-gradient-to-b from-[#CFC7BC] via-[#9D958A] to-[#BFB6AA] shadow-[0_18px_40px_-14px_rgba(45,48,37,0.28),0_4px_12px_-3px_rgba(45,48,37,0.12)]"
+                >
+                  {/* Restrained metallic side hardware accents (decorative, non-intrusive) */}
+                  <span aria-hidden="true" className="pointer-events-none absolute -left-[2px] top-[14%] w-[2px] h-4 rounded-l-full bg-[#B5ADA2]" />
+                  <span aria-hidden="true" className="pointer-events-none absolute -left-[2px] top-[22%] w-[2px] h-7 rounded-l-full bg-[#B5ADA2]" />
+                  <span aria-hidden="true" className="pointer-events-none absolute -left-[2px] top-[31%] w-[2px] h-7 rounded-l-full bg-[#B5ADA2]" />
+                  <span aria-hidden="true" className="pointer-events-none absolute -right-[2px] top-[24%] w-[2px] h-10 rounded-r-full bg-[#B5ADA2]" />
 
-                  {/* Top Badges inside Card 2 Image */}
-                  <div className="relative z-10 flex justify-between items-center w-full">
-                    <span className="px-2.5 py-1 rounded-full bg-white/90 backdrop-blur-xs text-[9.5px] font-mono font-bold uppercase tracking-wider text-brand-charcoal flex items-center gap-1 shadow-xs">
-                      <TreePine size={11} className="text-[#800020]" />
-                      {current.dest_badge}
-                    </span>
-                    <motion.div 
-                      animate={{ scale: activeStepAnim === 1 ? [1, 1.25, 1] : 1 }}
-                      transition={{ duration: 0.5 }}
-                      className={`p-2 rounded-full backdrop-blur-xs transition-colors shadow-xs ${
-                        activeStepAnim === 1 ? 'bg-[#800020] text-white' : 'bg-white/80 text-[#800020]'
-                      }`}
+                  {/* Ultra-thin charcoal/graphite bezel */}
+                  <div className="rounded-[32px] p-[4px] bg-[#1D1E1C] ring-1 ring-inset ring-white/10">
+                    {/* Edge-to-edge internal display window (exact 512:988 aspect ratio, zero crop) */}
+                    <div
+                      onClick={handleTogglePlayPause}
+                      className="relative w-[clamp(176px,min(68vw,calc((100cqh-196px)*512/988)),266px)] aspect-[512/988] rounded-[28px] overflow-hidden bg-[#FAF9F5] cursor-pointer"
                     >
-                      <Heart size={14} className={activeStepAnim === 1 ? 'fill-current' : ''} />
-                    </motion.div>
-                  </div>
+                      {/* WebP Poster Retained Only Until Active Video Playback Begins (or on Failure) */}
+                      {(!hasStartedPlaying || videoFailed) && (
+                        <img
+                          src={media.posterSrc}
+                          alt={current.media_alt}
+                          width={media.width}
+                          height={media.height}
+                          className="absolute inset-0 w-full h-full object-contain select-none pointer-events-none z-0"
+                          draggable={false}
+                        />
+                      )}
 
-                  {/* Card 2 Bottom Overlay */}
-                  <div className="relative z-10 w-full space-y-1 text-white">
-                    {activeStepAnim < 3 ? (
-                      <div>
-                        <h4 className="text-[17px] xs:text-[19px] font-serif font-normal tracking-wide leading-tight drop-shadow-xs">
-                          {current.dest_title}
-                        </h4>
-                        <p className="text-[11px] font-sans text-white/80 flex items-center gap-1">
-                          <span>📍</span> {current.dest_subtitle}
-                        </p>
-                        {activeStepAnim === 2 && (
-                          <motion.div 
-                            initial={{ opacity: 0, y: 6 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            className="mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#FAF9F5] text-brand-charcoal text-[10px] font-mono font-bold"
-                          >
-                            <CalendarIcon size={12} className="text-[#800020]" />
-                            <span>18 MAY • PROPOSED DATE</span>
-                          </motion.div>
-                        )}
-                      </div>
-                    ) : (
-                      <motion.div 
-                        initial={{ opacity: 0, scale: 0.95 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        className="bg-[#FAF9F5]/95 backdrop-blur-xs p-2.5 rounded-xl text-brand-charcoal border border-white/60 shadow-md space-y-1.5"
+                      {/* Single Active HTML5 Video Stream (Kept mounted whenever activeVideoSrc is ready; uses Blob URL inside iframes) */}
+                      {activeVideoSrc && (
+                        <video
+                          key={activeVideoSrc}
+                          ref={setVideoRef}
+                          src={activeVideoSrc}
+                          poster={media.posterSrc}
+                          autoPlay={!shouldReduceMotion}
+                          muted
+                          playsInline
+                          loop
+                          preload="auto"
+                          aria-label={current.media_alt}
+                          onLoadedMetadata={() => recordDiagEvent('loadedmetadata')}
+                          onLoadedData={() => {
+                            recordDiagEvent('loadeddata');
+                            if (!shouldReduceMotion && !userPausedRef.current && !autoplayBlockedRef.current && videoRef.current?.paused) {
+                              attemptAutoplay();
+                            }
+                          }}
+                          onCanPlay={() => {
+                            recordDiagEvent('canplay');
+                            if (!shouldReduceMotion && !userPausedRef.current && !autoplayBlockedRef.current && videoRef.current?.paused) {
+                              attemptAutoplay();
+                            }
+                          }}
+                          onPlaying={() => {
+                            recordDiagEvent('playing', 'none');
+                            setVideoFailed(false);
+                            setAutoplayBlocked(false);
+                            setHasStartedPlaying(true);
+                            setIsPlaying(true);
+                          }}
+                          onWaiting={() => recordDiagEvent('waiting')}
+                          onStalled={() => recordDiagEvent('stalled')}
+                          onPause={() => {
+                            recordDiagEvent('pause');
+                            setIsPlaying(false);
+                          }}
+                          onError={(e) => {
+                            const err = e.currentTarget.error;
+                            const codeNames: Record<number, string> = {
+                              1: 'MEDIA_ERR_ABORTED',
+                              2: 'MEDIA_ERR_NETWORK',
+                              3: 'MEDIA_ERR_DECODE',
+                              4: 'MEDIA_ERR_SRC_NOT_SUPPORTED',
+                            };
+                            const errLabel = `${codeNames[err?.code || 0] || 'UNKNOWN'}: ${err?.message || activeVideoSrc}`;
+                            recordDiagEvent('error', errLabel);
+                            console.warn(`[IDEMO Onboarding] MediaElement error (${errLabel})`);
+                            // One-time automatic fallback to same-origin Blob transport if direct streaming failed
+                            if (!activeVideoSrc.startsWith('blob:') && !blobFallbackTriedRef.current.has(media.videoSrc)) {
+                              blobFallbackTriedRef.current.add(media.videoSrc);
+                              setForceBlobFallbackFor(media.videoSrc);
+                              return;
+                            }
+                            setVideoFailed(true);
+                            setHasStartedPlaying(false);
+                            setIsPlaying(false);
+                          }}
+                          className="relative z-10 w-full h-full object-contain opacity-100 bg-transparent"
+                        />
+                      )}
+
+                      {/* Subtle lower-edge legibility scrim behind compact controls only */}
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-x-0 bottom-0 h-11 z-[15] bg-gradient-to-t from-[#1D1E1C]/32 via-[#1D1E1C]/8 to-transparent"
+                      />
+
+                      {/* Discreet Centered Play Icon When Autoplay Is Blocked / Paused Before Play */}
+                      {showCenterPlayBadge && (
+                        <button
+                          type="button"
+                          data-testid="onboarding-center-play"
+                          onClick={handleTogglePlayPause}
+                          aria-label={t.play}
+                          className="absolute inset-0 m-auto z-20 w-[52px] h-[52px] rounded-full bg-[#FAF9F5]/92 backdrop-blur-sm border border-[#2D3025]/15 text-[#800020] shadow-[0_6px_18px_rgba(29,30,28,0.22)] flex items-center justify-center cursor-pointer transition-transform active:scale-95"
+                        >
+                          <Play size={22} className="translate-x-[1px] fill-current" />
+                        </button>
+                      )}
+
+                      {/* Compact Integrated Device Controls (>= 44x44 touch targets, unobtrusive bottom corners) */}
+                      <button
+                        type="button"
+                        data-testid="onboarding-play-toggle"
+                        onClick={handleTogglePlayPause}
+                        aria-label={isPlaying ? t.pause : t.play}
+                        aria-pressed={isPlaying}
+                        className="absolute bottom-0.5 left-0.5 z-20 min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer"
                       >
-                        <div className="flex justify-between items-center border-b border-brand-charcoal/10 pb-1">
-                          <span className="text-[9px] font-mono font-bold uppercase tracking-wider text-[#800020]">
-                            {current.req_title}
-                          </span>
-                          <span className="text-[9px] font-mono text-brand-charcoal/70">
-                            {current.req_date}
-                          </span>
-                        </div>
-                        <div className="grid grid-cols-2 gap-2 text-[10px] font-sans">
-                          <div>
-                            <span className="text-[8.5px] font-mono text-brand-charcoal/50 uppercase block">{current.req_party_label}</span>
-                            <span className="font-bold text-brand-charcoal">{current.req_party}</span>
-                          </div>
-                          <div>
-                            <span className="text-[8.5px] font-mono text-brand-charcoal/50 uppercase block">{current.req_note_label}</span>
-                            <span className="font-bold text-brand-charcoal">{current.req_note}</span>
-                          </div>
-                        </div>
-                        <div className="pt-0.5 flex items-center gap-1.5 text-[8.5px] font-mono font-bold text-[#800020] uppercase tracking-wider animate-pulse">
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#800020]" />
-                          <span>{current.matching_text}</span>
-                        </div>
-                      </motion.div>
-                    )}
+                        <span className="w-8 h-8 rounded-full bg-[#FAF9F5]/92 backdrop-blur-sm border border-[#2D3025]/12 text-[#2D3025] shadow-[0_2px_8px_rgba(29,30,28,0.20)] flex items-center justify-center hover:bg-[#FAF9F5] transition-colors">
+                          {isPlaying ? <Pause size={13} className="stroke-[2.2]" /> : <Play size={13} className="translate-x-[0.5px] stroke-[2.2]" />}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        data-testid="onboarding-replay-btn"
+                        onClick={handleReplay}
+                        aria-label={t.replay}
+                        className="absolute bottom-0.5 right-0.5 z-20 min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer"
+                      >
+                        <span className="w-8 h-8 rounded-full bg-[#FAF9F5]/92 backdrop-blur-sm border border-[#2D3025]/12 text-[#2D3025] shadow-[0_2px_8px_rgba(29,30,28,0.20)] flex items-center justify-center hover:bg-[#FAF9F5] transition-colors">
+                          <RotateCcw size={13} className="stroke-[2.2]" />
+                        </span>
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>
-            )}
 
-            {/* CARD 3 HERO VISUAL: Verified Partner Proposal */}
-            {cardIndex === 2 && (
-              <div className="flex-1 min-h-0 w-full flex flex-col items-center justify-center space-y-2 my-1">
-                {/* Proposal Card */}
-                <div className="w-full rounded-[20px] bg-white/90 backdrop-blur-md border border-[#E2DFC2]/90 p-3 shadow-sm space-y-2">
-                  <div className="flex justify-between items-center">
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#FAF9F5] border border-[#E2DFC2] text-[9px] font-mono font-bold uppercase tracking-wider text-[#800020] flex items-center gap-1">
-                      <ShieldCheck size={12} className="text-[#800020]" />
-                      {current.partner_badge}
-                    </span>
-                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-mono font-bold text-[8.5px] uppercase tracking-wider border border-emerald-200 flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                      {current.available_badge}
-                    </span>
-                  </div>
-
-                  <div className="flex justify-between items-start pt-1 gap-2">
-                    <div className="flex-1">
-                      <h4 className="text-[14px] font-serif font-normal text-brand-charcoal">
-                        {current.partner_title}
-                      </h4>
-                      <p className="text-[10px] font-sans text-brand-charcoal/70">
-                        {current.partner_sub}
-                      </p>
-                      <div className="flex items-center gap-1 text-[9.5px] font-mono text-brand-charcoal/60 mt-0.5">
-                        <Clock size={10} />
-                        <span>{current.partner_schedule}</span>
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <span className="text-[15px] font-mono font-bold text-[#800020] block leading-none">
-                        {current.partner_price}
-                      </span>
-                      <span className="text-[8.5px] font-sans text-brand-charcoal/60 block">
-                        {current.partner_price_sub}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="bg-[#FAF9F5] p-2 rounded-lg border border-[#E2DFC2]/60 text-[10.5px] font-sans text-brand-charcoal/80 italic flex items-center gap-2">
-                    <div className="w-6 h-6 rounded-full bg-[#800020]/10 text-[#800020] font-mono font-bold text-[10px] flex items-center justify-center shrink-0">
-                      U
-                    </div>
-                    <span>{current.partner_quote}</span>
-                  </div>
+              {/* COMPACT EDITORIAL SUPPORTING MESSAGE & SHARED DISCLOSURES */}
+              <div className="w-full max-w-[360px] mx-auto text-center px-2 space-y-1 flex-shrink-0">
+                <p className="font-sans text-[11px] font-bold uppercase tracking-[0.11em] text-[#800020] leading-tight">
+                  {current.core_message}
+                </p>
+                <p className="font-sans text-[13.5px] font-normal text-[#2D3025] leading-[1.32]">
+                  {current.description}
+                </p>
+                <div className="flex items-start justify-center gap-1.5 pt-0.5 max-w-[336px] mx-auto text-left">
+                  <Info size={13} className="text-[#2D3025]/55 shrink-0 mt-[1.5px]" aria-hidden="true" />
+                  <p className="font-sans text-[10.5px] text-[#2D3025]/72 leading-[1.28]">
+                    {current.service_note}
+                  </p>
                 </div>
-
-                {/* Commercial Boundary Box */}
-                {current.commercial_boundary && (
-                  <div className="w-full bg-[#23251E]/5 rounded-xl p-2.5 border border-[#23251E]/10 text-center">
-                    <span className="text-[9px] font-mono font-bold uppercase tracking-wider text-brand-charcoal block">
-                      {current.commercial_boundary.title}
-                    </span>
-                    <span className="text-[9.5px] font-sans text-brand-charcoal/70 block mt-0.5">
-                      {current.commercial_boundary.text}
-                    </span>
-                  </div>
-                )}
               </div>
-            )}
 
-            {/* ========================================================================= */}
-            {/* 3. 3-ACTION SELECTOR CARDS (Oxblood Red Active State)                    */}
-            {/* ========================================================================= */}
-            <div className="grid grid-cols-3 gap-2 w-full flex-shrink-0">
-              {current.actions.map((act: any, aIdx: number) => {
-                const stepNum = aIdx + 1;
-                const isActive = activeStepAnim === stepNum;
-                return (
-                  <button
-                    key={aIdx}
-                    onClick={() => handleStepClick(stepNum)}
-                    className={`flex flex-col items-center justify-center p-2.5 rounded-2xl border transition-all cursor-pointer min-h-[62px] ${
-                      isActive 
-                        ? 'bg-[#800020] text-white border-[#800020] shadow-md' 
-                        : 'bg-white/90 backdrop-blur-xs text-brand-charcoal border-[#E2DFC2]/80 hover:bg-white'
-                    }`}
-                  >
-                    <div className="mb-1">
-                      {renderActionIcon(act.icon, isActive ? 'text-white stroke-[2]' : 'text-brand-charcoal stroke-[1.8]')}
-                    </div>
-                    <div className="flex items-center gap-1 leading-none">
-                      <span className={`text-[9px] font-mono font-bold ${isActive ? 'text-white/80' : 'text-[#800020]'}`}>
-                        {act.num}
-                      </span>
-                      <span className="text-[10px] font-mono font-bold uppercase tracking-wider">
-                        {act.verb}
-                      </span>
-                    </div>
-                    <span className={`text-[8.5px] font-sans truncate w-full text-center mt-0.5 ${isActive ? 'text-white/80' : 'text-brand-charcoal/60'}`}>
-                      {act.label}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+              <div className="w-full max-w-[360px] mx-auto px-2 text-center space-y-0.5 flex-shrink-0">
+                <div className="flex items-center justify-center gap-1 text-[10.5px] font-medium text-[#2D3025]/85 leading-[1.25]">
+                  <Lock size={10} className="text-[#800020] stroke-[2.2] shrink-0" aria-hidden="true" />
+                  <span>{t.trust_line}</span>
+                </div>
+                <p className="font-sans text-[9.5px] text-[#2D3025]/60 leading-[1.24]">
+                  {t.demo_disclosure} {t.expo_disclosure}
+                </p>
+              </div>
 
-            {/* ========================================================================= */}
-            {/* 4. DYNAMIC GUIDANCE TEXT BELOW CARDS                                       */}
-            {/* ========================================================================= */}
-            <div className="w-full text-center px-2 py-1 min-h-[44px] flex items-center justify-center flex-shrink-0">
-              <p className="text-[17px] font-medium text-[#1A1A18] leading-[1.4] text-center">
-                {current.guidance[activeStepAnim - 1]}
-              </p>
-            </div>
-          </motion.div>
-        </AnimatePresence>
+              {/* EXPLICITLY GATED DEV/PREVIEW DIAGNOSTICS (?onboardingDiag=1) */}
+              {diagEnabled && (
+                <div
+                  data-testid="onboarding-diag-panel"
+                  className="w-full max-w-[360px] mx-auto mt-1 p-2.5 rounded-xl border border-[#800020]/30 bg-white text-left font-mono text-[10px] leading-snug text-[#2D3025] space-y-1 select-text"
+                >
+                  <div className="flex items-center justify-between font-bold text-[#800020]">
+                    <span>ONBOARDING MEDIA DIAG (CARD {cardIndex + 1})</span>
+                    <button
+                      type="button"
+                      onClick={() => setShowRawNativeTest((prev) => !prev)}
+                      className="underline cursor-pointer"
+                    >
+                      {showRawNativeTest ? 'Hide Native' : 'Test Native <video>'}
+                    </button>
+                  </div>
+                  <div>src: {media.videoSrc} ({activeVideoSrc?.startsWith('blob:') ? 'blob-mem' : activeVideoSrc ? 'direct' : 'loading'})</div>
+                  <div>state: {diagInfo.playbackState} | time: {diagInfo.currentTime}s / {diagInfo.duration}s</div>
+                  <div>readyState: {diagInfo.readyState} | networkState: {diagInfo.networkState}</div>
+                  <div>opacity: {diagInfo.opacity} | vis: {diagInfo.visibility} | iframe: {String(diagInfo.inIframe)} | rm: {String(diagInfo.reducedMotion)}</div>
+                  <div>lastEvent: {diagInfo.lastEvent} | play(): {diagInfo.lastPlayResult}</div>
+                  <div className="break-all">lastError: {diagInfo.lastError}</div>
+                  {showRawNativeTest && activeVideoSrc && (
+                    <div className="pt-1.5 border-t border-[#2D3025]/10">
+                      <video
+                        src={activeVideoSrc}
+                        poster={media.posterSrc}
+                        controls
+                        muted
+                        playsInline
+                        preload="metadata"
+                        className="w-[140px] aspect-[512/988] mx-auto rounded-lg border border-[#2D3025]/20"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+            </motion.div>
+          </AnimatePresence>
+        </div>
       </div>
 
-      {/* ========================================================================= */}
-      {/* BOTTOM FOOTER: PRIVACY + PAGINATION DOTS + CTA BUTTON                     */}
-      {/* ========================================================================= */}
-      <div className="relative z-10 flex-shrink-0 w-full max-w-md mx-auto pt-1 space-y-2">
-        {/* Bottom Privacy Guarantee - Applied consistently across all 3 cards */}
-        <div className="flex items-center justify-center gap-1.5 text-[15px] font-medium text-[#1A1A18] leading-[1.35] text-center px-2">
-          <Lock size={16} className="text-[#1A1A18] stroke-[2.2] shrink-0" />
-          <span>{t.trust_line}</span>
+      {/* 3. COMPACT ACCESSIBLE FOOTER (Progress indicator + Full-width Oxblood CTA, no duplicate Back button) */}
+      <footer className="relative z-10 flex-shrink-0 w-full max-w-lg mx-auto pt-1 border-t border-[#2D3025]/8 bg-[#FAF9F5]">
+        <div className="flex items-center justify-center gap-0.5 -my-2.5" role="tablist" aria-label={t.step_label}>
+          {[0, 1, 2].map((idx) => {
+            const isCurrent = cardIndex === idx;
+            const dotLabel = (t.go_to_card || 'Go to card {index}').replace('{index}', String(idx + 1));
+            return (
+              <button
+                key={idx}
+                type="button"
+                role="tab"
+                aria-selected={isCurrent}
+                aria-label={dotLabel}
+                onClick={() => handleGoTo(idx)}
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer"
+              >
+                <span
+                  className={`h-[7px] rounded-full transition-all duration-200 block ${
+                    isCurrent
+                      ? 'w-5 bg-[#800020]'
+                      : 'w-[7px] bg-[#2D3025]/22 hover:bg-[#2D3025]/40'
+                  }`}
+                />
+              </button>
+            );
+          })}
         </div>
 
-        {cardIndex < 2 ? (
-          <div className="flex items-center justify-between gap-2 min-h-[44px]">
-            {/* Center Page Dots */}
-            <div className="flex gap-1.5 items-center px-2">
-              {[0, 1, 2].map(idx => (
-                <button
-                  key={idx}
-                  onClick={() => handleGoTo(idx)}
-                  aria-label={`Go to card ${idx + 1}`}
-                  className={`w-2 h-2 rounded-full transition-all cursor-pointer ${
-                    cardIndex === idx ? 'bg-[#800020] scale-110' : 'bg-[#23251E]/20 hover:bg-[#23251E]/40'
-                  }`}
-                />
-              ))}
-            </div>
-
-            {/* Right Circular CTA Button */}
-            <button
-              onClick={handleNext}
-              aria-label="Next step"
-              className="w-11 h-11 rounded-full bg-[#23251E] hover:bg-black text-white flex items-center justify-center transition-all active:scale-95 shadow-md cursor-pointer shrink-0"
-            >
-              <ArrowRight size={18} />
-            </button>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {/* Page Dots for Card 3 */}
-            <div className="flex justify-center gap-1.5 items-center">
-              {[0, 1, 2].map(idx => (
-                <button
-                  key={idx}
-                  onClick={() => handleGoTo(idx)}
-                  aria-label={`Go to card ${idx + 1}`}
-                  className={`w-2 h-2 rounded-full transition-all cursor-pointer ${
-                    cardIndex === idx ? 'bg-[#800020] scale-110' : 'bg-[#23251E]/20 hover:bg-[#23251E]/40'
-                  }`}
-                />
-              ))}
-            </div>
-
-            {/* Full-width Final CTA Button */}
-            <button
-              onClick={handleNext}
-              className="w-full py-3 px-4 rounded-full bg-[#800020] hover:bg-[#660019] text-white font-sans font-bold text-[12px] uppercase tracking-[0.14em] shadow-md transition-all active:scale-[0.99] cursor-pointer min-h-[48px] flex items-center justify-center gap-2"
-            >
-              <span>{t.start}</span>
-              <ArrowRight size={16} />
-            </button>
-          </div>
-        )}
-      </div>
+        <div className="pt-1">
+          <button
+            type="button"
+            data-testid="onboarding-next-cta"
+            onClick={handleNext}
+            className="w-full min-h-[46px] py-2.5 px-5 rounded-full bg-[#800020] hover:bg-[#660019] text-[#FAF9F5] font-sans font-bold text-[12.5px] uppercase tracking-[0.14em] shadow-[0_4px_14px_rgba(128,0,32,0.22)] transition-all active:scale-[0.99] cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap"
+          >
+            <span>{cardIndex === 2 ? t.start : t.next}</span>
+            <ArrowRight size={16} />
+          </button>
+        </div>
+      </footer>
     </motion.div>
   );
 }
