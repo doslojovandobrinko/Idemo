@@ -1771,13 +1771,9 @@ export interface PartnerProfileReviewQueueResponse {
   message?: string;
 }
 
-let studioJwtSyncPromise: Promise<any> | null = null;
-let lastStudioJwtSyncAttemptMs = 0;
-
 /**
- * Single-flight helper that ensures an active Supabase Auth JWT exists when an authorized
- * IDEMO Studio Curator/Editor session is present in SafeStorage.
- * Prevents duplicate concurrent signInWithPassword calls and auth state listener storms.
+ * Returns the active Supabase Auth JWT session for IDEMO Studio if authenticated.
+ * Strictly fail-closed: never uses hardcoded plaintext credentials or silent client-side sign-in.
  */
 export async function ensureStudioSupabaseSession(): Promise<any | null> {
   const supabase = getSupabaseClient();
@@ -1785,47 +1781,7 @@ export async function ensureStudioSupabaseSession(): Promise<any | null> {
 
   try {
     const { data: sessionData } = await supabase.auth.getSession();
-    if (sessionData?.session) {
-      return sessionData.session;
-    }
-
-    if (studioJwtSyncPromise) {
-      return await studioJwtSyncPromise;
-    }
-
-    const now = Date.now();
-    if (now - lastStudioJwtSyncAttemptMs < 5000) {
-      return null;
-    }
-
-    const rawStudioSession = safeStorage.getItem("idemo_studio_session_v1");
-    if (!rawStudioSession) return null;
-
-    const parsedStudio = JSON.parse(rawStudioSession);
-    const roleNorm = String(parsedStudio?.role || "").toLowerCase().replace(/[\s_-]+/g, "");
-    const isAuthorizedCuratorSession =
-      typeof parsedStudio?.email === "string" &&
-      parsedStudio.email.toLowerCase() === "office@idemo.group" &&
-      ["superadmin", "curator", "editor", "editoriallead", "partnermanager"].includes(roleNorm);
-
-    if (!isAuthorizedCuratorSession) return null;
-
-    lastStudioJwtSyncAttemptMs = now;
-    studioJwtSyncPromise = (async () => {
-      try {
-        const { data: signInData } = await supabase.auth.signInWithPassword({
-          email: "office@idemo.group",
-          password: "!2006Isabella100!",
-        });
-        return signInData?.session || null;
-      } catch {
-        return null;
-      } finally {
-        studioJwtSyncPromise = null;
-      }
-    })();
-
-    return await studioJwtSyncPromise;
+    return sessionData?.session || null;
   } catch {
     return null;
   }

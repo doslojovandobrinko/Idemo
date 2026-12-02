@@ -1907,10 +1907,14 @@ export default function App() {
   }, [actionToast]);
 
   const [pendingExternalLink, setPendingExternalLink] = useState<string | null>(null);
+  const [pendingExternalLinkLabel, setPendingExternalLinkLabel] = useState<string | null>(null);
+  const [externalLinkLaunched, setExternalLinkLaunched] = useState<boolean>(false);
   pendingExternalLinkRef.current = pendingExternalLink;
 
-  const handleOpenPendingExternalLink = useCallback((url: string) => {
+  const handleOpenPendingExternalLink = useCallback((url: string, label?: string) => {
     setPendingExternalLink(url);
+    setPendingExternalLinkLabel(label || null);
+    setExternalLinkLaunched(false);
     if (!isPoppingStateRef.current) {
       const currentDepth = typeof window.history.state?.depth === 'number' ? window.history.state.depth : 0;
       window.history.pushState({
@@ -1923,12 +1927,44 @@ export default function App() {
   }, []);
 
   const handleClosePendingExternalLink = useCallback(() => {
+    pendingExternalLinkRef.current = null;
+    setPendingExternalLink(null);
+    setPendingExternalLinkLabel(null);
+    setExternalLinkLaunched(false);
     if (window.history.state?.modal === 'externalLink') {
-      window.history.back();
-    } else {
-      setPendingExternalLink(null);
+      try {
+        const prevDepth = typeof window.history.state?.depth === 'number' ? Math.max(0, window.history.state.depth - 1) : 0;
+        window.history.replaceState({
+          screen: currentScreenRef.current,
+          recId: selectedRecIdRef.current,
+          depth: prevDepth
+        } as NavigationHistoryEntry, document.title);
+      } catch {}
     }
   }, []);
+
+  // Detect return to IDEMO tab/app after opening an external link
+  useEffect(() => {
+    if (!externalLinkLaunched || !pendingExternalLink) return;
+    const handleReturnToIdemo = () => {
+      if (document.visibilityState === 'visible') {
+        const msg =
+          language === 'sr' ? 'Dobro došli nazad u IDEMO' :
+          language === 'es' ? 'De vuelta en IDEMO' :
+          language === 'de' ? 'Zurück bei IDEMO' :
+          language === 'ru' ? 'С возвращением в IDEMO' :
+          language === 'zh' ? '欢迎回到 IDEMO' :
+          'Welcome back to IDEMO';
+        setToastMessage(msg);
+      }
+    };
+    document.addEventListener('visibilitychange', handleReturnToIdemo);
+    window.addEventListener('focus', handleReturnToIdemo);
+    return () => {
+      document.removeEventListener('visibilitychange', handleReturnToIdemo);
+      window.removeEventListener('focus', handleReturnToIdemo);
+    };
+  }, [externalLinkLaunched, pendingExternalLink, language]);
 
   useEffect(() => {
     if (networkToast) {
@@ -2014,12 +2050,15 @@ export default function App() {
       let target = e.target as HTMLElement | null;
       while (target && target !== document.body) {
         if (target.tagName === 'A') {
+          if (target.getAttribute('data-idemo-direct-outbound') === 'true') {
+            return;
+          }
           const href = target.getAttribute('href');
           if (href) {
             if ((href.startsWith('http://') || href.startsWith('https://')) && !href.includes(window.location.host)) {
               e.preventDefault();
               e.stopPropagation();
-              routeOutboundAction({ url: href, type: 'WEB', onToast: setToastMessage });
+              handleOpenPendingExternalLink(href, target.textContent?.trim() || undefined);
               return;
             } else if (href.startsWith('tel:') || href.startsWith('sms:') || href.startsWith('mailto:') || href.startsWith('maps:') || href.startsWith('viber:')) {
               e.preventDefault();
@@ -2334,18 +2373,21 @@ export default function App() {
         }
       }
 
-      // 2. Nested modal inside DetailsScreen (Partner modal, concierge, driver card, etc.)
-      if (detailNestedModalCloseRef.current) {
-        const closeFn = detailNestedModalCloseRef.current;
-        detailNestedModalCloseRef.current = null;
-        closeFn();
+      // 2. Pending external link modal (z-[150], sits above nested modals)
+      if (pendingExternalLinkRef.current) {
+        pendingExternalLinkRef.current = null;
+        setPendingExternalLink(null);
+        setPendingExternalLinkLabel(null);
+        setExternalLinkLaunched(false);
         setTimeout(() => { isPoppingStateRef.current = false; }, 50);
         return;
       }
 
-      // 3. Pending external link modal
-      if (pendingExternalLinkRef.current) {
-        setPendingExternalLink(null);
+      // 3. Nested modal inside DetailsScreen (Partner modal, concierge, driver card, etc.)
+      if (detailNestedModalCloseRef.current) {
+        const closeFn = detailNestedModalCloseRef.current;
+        detailNestedModalCloseRef.current = null;
+        closeFn();
         setTimeout(() => { isPoppingStateRef.current = false; }, 50);
         return;
       }
@@ -2900,6 +2942,7 @@ export default function App() {
             lowSignalMode={lowSignalMode}
             onToggleLowSignal={toggleLowSignalMode}
             onEmblemTap={handleStudioEmblemTap}
+            onOpenExternalLink={handleOpenPendingExternalLink}
             triggerHaptic={triggerHaptic}
             budget={budget}
             time={time}
@@ -3716,101 +3759,266 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {/* External Link Safety Departure Interceptor (Proposal 1 / Rule 10) */}
+      {/* External Link Safety Handoff & Return-to-IDEMO Sheet */}
       <AnimatePresence>
-        {pendingExternalLink && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="absolute inset-0 bg-black/45 backdrop-blur-md z-[150] flex items-center justify-center p-6"
-            onClick={handleClosePendingExternalLink}
-          >
+        {pendingExternalLink && (() => {
+          let displayHost = pendingExternalLink;
+          try {
+            displayHost = new URL(pendingExternalLink).hostname.replace(/^www\./, '');
+          } catch {}
+
+          const copy = {
+            en: {
+              leavingTitle: 'Leaving IDEMO Guide',
+              returnedTitle: 'External Site Opened',
+              leavingDesc: 'This verified external site opens in a separate browser tab so IDEMO stays open right here.',
+              returnedDesc: 'Finished viewing the external site? Tap below to continue right where you left off in IDEMO.',
+              returnHint: 'Close that browser tab or switch back here anytime to return to IDEMO.',
+              offlineWarn: 'You are currently offline. External pages require an active internet connection.',
+              stayBtn: 'Back to IDEMO',
+              returnBtn: 'Return to IDEMO',
+              copyBtn: 'Copy Link',
+              openBtn: 'Open Site',
+              openAgainBtn: 'Open Again',
+              copiedToast: 'Link copied to clipboard',
+            },
+            sr: {
+              leavingTitle: 'Otvaranje spoljnog sajta',
+              returnedTitle: 'Spoljni sajt je otvoren',
+              leavingDesc: 'Ovaj provereni spoljni sajt se otvara u novoj kartici pregledača, dok IDEMO ostaje otvoren ovde.',
+              returnedDesc: 'Završili ste pregled spoljnog sajta? Dodirnite ispod da nastavite tačno gde ste stali u IDEMO aplikaciji.',
+              returnHint: 'Zatvorite novu karticu ili se vratite ovde u bilo kom trenutku da nastavite u IDEMO aplikaciji.',
+              offlineWarn: 'Trenutno ste oflajn. Spoljne stranice zahtevaju aktivnu internet vezu.',
+              stayBtn: 'Nazad u IDEMO',
+              returnBtn: 'Vrati se u IDEMO',
+              copyBtn: 'Kopiraj link',
+              openBtn: 'Otvori sajt',
+              openAgainBtn: 'Otvori ponovo',
+              copiedToast: 'Link kopiran u međuspremnik',
+            },
+            es: {
+              leavingTitle: 'Abriendo sitio externo',
+              returnedTitle: 'Sitio externo abierto',
+              leavingDesc: 'Este sitio verificado se abre en otra pestaña para que IDEMO permanezca abierto aquí.',
+              returnedDesc: '¿Terminaste de consultarlo? Toca abajo para volver exactamente donde estabas en IDEMO.',
+              returnHint: 'Cierra esa pestaña o vuelve aquí en cualquier momento para regresar a IDEMO.',
+              offlineWarn: 'Estás sin conexión. Las páginas externas requieren acceso a internet.',
+              stayBtn: 'Volver a IDEMO',
+              returnBtn: 'Volver a IDEMO',
+              copyBtn: 'Copiar enlace',
+              openBtn: 'Abrir sitio',
+              openAgainBtn: 'Abrir de nuevo',
+              copiedToast: 'Enlace copiado al portapapeles',
+            },
+            de: {
+              leavingTitle: 'Externe Website öffnen',
+              returnedTitle: 'Externe Seite geöffnet',
+              leavingDesc: 'Diese geprüfte externe Seite öffnet sich in einem neuen Tab, damit IDEMO hier geöffnet bleibt.',
+              returnedDesc: 'Fertig gelesen? Tippen Sie unten, um direkt an dieser Stelle in IDEMO weiterzumachen.',
+              returnHint: 'Schließen Sie den neuen Tab oder wechseln Sie jederzeit zurück zu IDEMO.',
+              offlineWarn: 'Sie sind offline. Externe Seiten erfordern eine aktive Internetverbindung.',
+              stayBtn: 'Zurück zu IDEMO',
+              returnBtn: 'Zurück zu IDEMO',
+              copyBtn: 'Link kopieren',
+              openBtn: 'Seite öffnen',
+              openAgainBtn: 'Erneut öffnen',
+              copiedToast: 'Link in die Zwischenablage kopiert',
+            },
+            ru: {
+              leavingTitle: 'Переход на внешний сайт',
+              returnedTitle: 'Внешний сайт открыт',
+              leavingDesc: 'Проверенный внешний сайт откроется в новой вкладке, а IDEMO останется открытым здесь.',
+              returnedDesc: 'Закончили просмотр? Нажмите ниже, чтобы вернуться точно на то же место в IDEMO.',
+              returnHint: 'Просто закройте новую вкладку или вернитесь сюда, чтобы продолжить в IDEMO.',
+              offlineWarn: 'Вы сейчас офлайн. Для внешних страниц требуется подключение к интернету.',
+              stayBtn: 'Назад в IDEMO',
+              returnBtn: 'Вернуться в IDEMO',
+              copyBtn: 'Копировать',
+              openBtn: 'Открыть сайт',
+              openAgainBtn: 'Открыть снова',
+              copiedToast: 'Ссылка скопирована',
+            },
+            zh: {
+              leavingTitle: '打开外部网站',
+              returnedTitle: '已打开外部网站',
+              leavingDesc: '此经核验的外部网站将在新标签页打开，IDEMO 将保持在此处运行。',
+              returnedDesc: '浏览完成后，点击下方即可直接回到刚才所在的 IDEMO 页面。',
+              returnHint: '关闭新标签页或切换回此页面即可随时返回 IDEMO。',
+              offlineWarn: '当前处于离线状态，外部网页需要联网访问。',
+              stayBtn: '返回 IDEMO',
+              returnBtn: '返回 IDEMO',
+              copyBtn: '复制链接',
+              openBtn: '打开网站',
+              openAgainBtn: '再次打开',
+              copiedToast: '链接已复制到剪贴板',
+            },
+          }[language as 'en' | 'sr' | 'es' | 'de' | 'ru' | 'zh'] || {
+            leavingTitle: 'Leaving IDEMO Guide',
+            returnedTitle: 'External Site Opened',
+            leavingDesc: 'This verified external site opens in a separate browser tab so IDEMO stays open right here.',
+            returnedDesc: 'Finished viewing the external site? Tap below to continue right where you left off in IDEMO.',
+            returnHint: 'Close that browser tab or switch back here anytime to return to IDEMO.',
+            offlineWarn: 'You are currently offline. External pages require an active internet connection.',
+            stayBtn: 'Back to IDEMO',
+            returnBtn: 'Return to IDEMO',
+            copyBtn: 'Copy Link',
+            openBtn: 'Open Site',
+            openAgainBtn: 'Open Again',
+            copiedToast: 'Link copied to clipboard',
+          };
+
+          const handleDirectExternalLaunch = (e: React.MouseEvent<HTMLAnchorElement>) => {
+            triggerHaptic(8);
+            // If running inside a native iOS/Android shell, prefer native in-app browser (SFSafariViewController / Chrome Custom Tabs) which includes a native Done/Back bar
+            if (typeof window !== 'undefined' && (window.IDEMONative?.openInAppBrowser || window.FlutterInAppBrowser?.postMessage)) {
+              e.preventDefault();
+              routeOutboundAction({ url: pendingExternalLink, type: 'WEB', onToast: setToastMessage });
+            }
+            // Otherwise let the native <a target="_blank" rel="noopener noreferrer"> open without popup blocking, and keep IDEMO in Return-to-IDEMO state
+            setExternalLinkLaunched(true);
+          };
+
+          return (
             <motion.div
-              initial={{ scale: 0.95, y: 15 }}
-              animate={{ scale: 1, y: 0 }}
-              exit={{ scale: 0.95, y: 15 }}
-              onClick={(e) => e.stopPropagation()}
-              className="bg-[#FAF9F5] border-2 border-[#E7E4DB] rounded-[32px] p-7 max-w-[340px] w-full text-center shadow-[0_30px_70px_rgba(0,0,0,0.25)] flex flex-col relative font-sans"
+              data-testid="external-handoff-modal"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 bg-black/45 backdrop-blur-md z-[150] flex items-center justify-center p-5"
+              onClick={handleClosePendingExternalLink}
             >
-              <div className="w-12 h-12 rounded-2xl bg-brand-charcoal text-white flex items-center justify-center mx-auto mb-4 border border-[#E7E4DB] shadow-sm">
-                <ExternalLink size={20} className="text-emerald-400" />
-              </div>
-              
-              <h3 className="font-serif text-[18px] font-bold text-brand-charcoal leading-snug mb-2">
-                {language === 'sr' ? 'Napuštanje aplikacije' : language === 'zh' ? '您正在离开应用' : 'Leaving IDEMO Guide'}
-              </h3>
-              
-              <p className="text-[12px] text-brand-charcoal/65 leading-relaxed mb-1">
-                {language === 'sr' 
-                  ? 'Bićete preusmereni na spoljni resurs koji ne pripada našem nezavisnom vodiču:' 
-                  : language === 'zh'
-                  ? '您即将访问独立导览范围外的外部第三方资源：'
-                  : 'You are transferring to an external resource beyond our independent private guide:'}
-              </p>
-              
-              <div className="bg-[#EAE8DF]/40 p-2.5 rounded-xl text-center border border-border-main/20 text-[10px] font-mono tracking-tight text-brand-charcoal/85 break-all mb-4 select-all">
-                {pendingExternalLink}
-              </div>
-
-              {!isOnline && (
-                <div className="p-3 bg-amber-50/50 border border-amber-200/30 rounded-xl mb-4 text-left">
-                  <p className="text-[10px] text-amber-800 leading-normal font-medium">
-                    ⚠️ {language === 'sr' 
-                      ? 'Trenutno ste ofline. Spoljne stranice se možda neće učitati bez aktivne internet veze.' 
-                      : language === 'zh'
-                      ? '当前您处于离线状态。打开此链接可能需要活跃的网络连接本地缓存除外。'
-                      : 'You are currently offline. This external resource may fail to load.'}
-                  </p>
+              <motion.div
+                initial={{ scale: 0.95, y: 15 }}
+                animate={{ scale: 1, y: 0 }}
+                exit={{ scale: 0.95, y: 15 }}
+                onClick={(e) => e.stopPropagation()}
+                className="bg-[#FAF9F5] border-2 border-[#E7E4DB] rounded-[28px] p-6 max-w-[360px] w-full text-center shadow-[0_24px_60px_rgba(0,0,0,0.24)] flex flex-col relative font-sans"
+              >
+                <div className={`w-12 h-12 rounded-2xl flex items-center justify-center mx-auto mb-3.5 border shadow-sm ${
+                  externalLinkLaunched
+                    ? 'bg-[#800020] text-[#FAF9F5] border-[#800020]'
+                    : 'bg-brand-charcoal text-white border-[#E7E4DB]'
+                }`}>
+                  {externalLinkLaunched ? <ArrowLeft size={20} /> : <ExternalLink size={20} className="text-[#FAF9F5]" />}
                 </div>
-              )}
 
-              <p className="text-[10px] text-brand-charcoal/70 font-medium leading-relaxed mb-3">
-                {language === 'sr' 
-                  ? 'IDEMO ostaje otvoren u pozadini — jednostavno se vratite u aplikaciju kada završite.' 
-                  : language === 'zh'
-                  ? 'IDEMO 将在后台保持运行 — 完成访问后直接返回即可。'
-                  : 'IDEMO remains active in the background — simply return to this app when finished.'}
-              </p>
+                {pendingExternalLinkLabel && (
+                  <p className="text-[10.5px] uppercase tracking-[0.16em] font-bold text-[#800020] mb-1">
+                    {pendingExternalLinkLabel}
+                  </p>
+                )}
 
-              <p className="text-[9.5px] text-brand-charcoal/40 italic leading-snug mb-5">
-                "{branding.notAffiliatedDisclaimer}"
-              </p>
+                <h3 className="font-serif text-[19px] font-bold text-brand-charcoal leading-snug mb-1.5">
+                  {externalLinkLaunched ? copy.returnedTitle : copy.leavingTitle}
+                </h3>
 
-              <div className="flex flex-col sm:flex-row gap-2">
-                <button
-                  onClick={handleClosePendingExternalLink}
-                  className="flex-1 py-3 text-[11px] uppercase tracking-wider font-extrabold text-brand-charcoal bg-white hover:bg-[#EAE8DF]/40 border border-[#D5D3C8] rounded-xl active:scale-[0.98] transition-all cursor-pointer select-none"
-                >
-                  {language === 'sr' ? 'Nazad' : language === 'zh' ? '取消' : 'Cancel'}
-                </button>
-                <button
-                  onClick={() => {
-                    if (pendingExternalLink) {
-                      copyToClipboardSafely(pendingExternalLink).then(() => {
-                        setToastMessage(language === 'sr' ? 'Poveznica kopirana u međuspremnik' : 'Link copied to clipboard');
-                      });
-                    }
-                  }}
-                  className="flex-1 py-3 text-[11px] uppercase tracking-wider font-extrabold text-brand-charcoal bg-[#F3F1ED] hover:bg-[#EAE8DF] border border-[#D5D3C8] rounded-xl active:scale-[0.98] transition-all cursor-pointer select-none"
-                >
-                  {language === 'sr' ? 'Kopiraj link' : language === 'zh' ? '复制链接' : 'Copy Link'}
-                </button>
-                <button
-                  onClick={() => {
-                    if (pendingExternalLink) {
-                      routeOutboundAction({ url: pendingExternalLink, type: 'WEB', onToast: setToastMessage });
-                    }
-                    handleClosePendingExternalLink();
-                  }}
-                  className="flex-1 py-3 text-[11px] uppercase tracking-wider font-extrabold text-white bg-[#1E2E20] hover:bg-[#152016] border border-transparent rounded-xl active:scale-[0.98] transition-all cursor-pointer select-none"
-                >
-                  {language === 'sr' ? 'Potvrdi' : language === 'zh' ? '继续访问' : 'Confirm'}
-                </button>
-              </div>
+                <p className="text-[12.5px] text-brand-charcoal/75 leading-relaxed mb-3">
+                  {externalLinkLaunched ? copy.returnedDesc : copy.leavingDesc}
+                </p>
+
+                <div className="bg-[#EAE8DF]/50 px-3 py-2.5 rounded-xl text-center border border-border-main/25 mb-3 select-all">
+                  <div className="text-[12px] font-bold text-brand-charcoal">{displayHost}</div>
+                  <div className="text-[10px] font-mono tracking-tight text-brand-charcoal/65 break-all mt-0.5">
+                    {pendingExternalLink}
+                  </div>
+                </div>
+
+                {!isOnline && (
+                  <div className="p-2.5 bg-amber-50/70 border border-amber-200/50 rounded-xl mb-3 text-left">
+                    <p className="text-[10.5px] text-amber-900 leading-normal font-medium">
+                      {copy.offlineWarn}
+                    </p>
+                  </div>
+                )}
+
+                {!externalLinkLaunched && (
+                  <p className="text-[11px] text-brand-charcoal/70 font-medium leading-relaxed mb-3">
+                    {copy.returnHint}
+                  </p>
+                )}
+
+                <p className="text-[9.5px] text-brand-charcoal/45 italic leading-snug mb-4">
+                  "{branding.notAffiliatedDisclaimer}"
+                </p>
+
+                {externalLinkLaunched ? (
+                  <div className="space-y-2">
+                    <button
+                      type="button"
+                      data-testid="external-return-to-idemo-btn"
+                      onClick={handleClosePendingExternalLink}
+                      className="w-full min-h-[46px] py-3 px-4 rounded-full bg-[#800020] hover:bg-[#660019] text-[#FAF9F5] text-[12px] uppercase tracking-[0.14em] font-bold active:scale-[0.98] transition-all cursor-pointer flex items-center justify-center gap-2 shadow-sm"
+                    >
+                      <ArrowLeft size={15} />
+                      <span>{copy.returnBtn}</span>
+                    </button>
+                    <div className="flex gap-2">
+                      <a
+                        data-idemo-direct-outbound="true"
+                        data-testid="external-open-again-link"
+                        href={pendingExternalLink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={handleDirectExternalLaunch}
+                        className="flex-1 min-h-[44px] py-2.5 px-3 rounded-xl bg-white hover:bg-[#EAE8DF]/50 border border-[#D5D3C8] text-brand-charcoal text-[11px] uppercase tracking-wider font-bold flex items-center justify-center gap-1.5 transition-all"
+                      >
+                        <span>{copy.openAgainBtn}</span>
+                        <ExternalLink size={12} />
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          copyToClipboardSafely(pendingExternalLink).then(() => {
+                            setToastMessage(copy.copiedToast);
+                          });
+                        }}
+                        className="flex-1 min-h-[44px] py-2.5 px-3 rounded-xl bg-[#F3F1ED] hover:bg-[#EAE8DF] border border-[#D5D3C8] text-brand-charcoal text-[11px] uppercase tracking-wider font-bold transition-all cursor-pointer"
+                      >
+                        {copy.copyBtn}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <a
+                      data-idemo-direct-outbound="true"
+                      data-testid="external-open-link"
+                      href={pendingExternalLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={handleDirectExternalLaunch}
+                      className="w-full min-h-[46px] py-3 px-4 rounded-full bg-[#800020] hover:bg-[#660019] text-[#FAF9F5] text-[12px] uppercase tracking-[0.14em] font-bold active:scale-[0.98] transition-all cursor-pointer flex items-center justify-center gap-2 shadow-sm"
+                    >
+                      <span>{copy.openBtn}</span>
+                      <ExternalLink size={14} />
+                    </a>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        data-testid="external-stay-in-idemo-btn"
+                        onClick={handleClosePendingExternalLink}
+                        className="flex-1 min-h-[44px] py-2.5 px-3 text-[11px] uppercase tracking-wider font-bold text-brand-charcoal bg-white hover:bg-[#EAE8DF]/40 border border-[#D5D3C8] rounded-xl active:scale-[0.98] transition-all cursor-pointer"
+                      >
+                        {copy.stayBtn}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          copyToClipboardSafely(pendingExternalLink).then(() => {
+                            setToastMessage(copy.copiedToast);
+                          });
+                        }}
+                        className="flex-1 min-h-[44px] py-2.5 px-3 text-[11px] uppercase tracking-wider font-bold text-brand-charcoal bg-[#F3F1ED] hover:bg-[#EAE8DF] border border-[#D5D3C8] rounded-xl active:scale-[0.98] transition-all cursor-pointer"
+                      >
+                        {copy.copyBtn}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </motion.div>
             </motion.div>
-          </motion.div>
-        )}
+          );
+        })()}
       </AnimatePresence>
     </div>
 
@@ -4695,7 +4903,7 @@ function PulsatingProfileButton({
   );
 }
 
-function HomeScreen({ likedIds, onSelectRec, language, recommendations, allRecommendations, onNavigateToProfile, seasonalTips, vibeSettings, ratings, lowSignalMode, onToggleLowSignal, onEmblemTap, triggerHaptic: propHaptic, budget, time, onBackToLanding }: any) {
+function HomeScreen({ likedIds, onSelectRec, language, recommendations, allRecommendations, onNavigateToProfile, seasonalTips, vibeSettings, ratings, lowSignalMode, onToggleLowSignal, onEmblemTap, onOpenExternalLink, triggerHaptic: propHaptic, budget, time, onBackToLanding }: any) {
   const triggerHaptic = (pattern: number | number[] = 10) => {
     try {
       if (typeof propHaptic === 'function') propHaptic(pattern);
@@ -5186,7 +5394,7 @@ function HomeScreen({ likedIds, onSelectRec, language, recommendations, allRecom
 
                 {(selectedTip.link || selectedTip.androidLink || selectedTip.iosLink) && (
                   <div className="pt-4 border-t border-border-main/20 flex flex-wrap gap-2 items-center justify-end w-full">
-                    {selectedTip.id === 'belgrade-parking' ? (
+                    {(selectedTip.id === '11' || selectedTip.id === 'belgrade-parking') ? (
                       <div className="flex flex-col sm:flex-row gap-2.5 w-full justify-between items-center">
                         <button
                           onClick={(e) => {
@@ -5207,7 +5415,11 @@ function HomeScreen({ likedIds, onSelectRec, language, recommendations, allRecom
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
-                              routeOutboundAction({ url: selectedTip.link, type: 'WEB' });
+                              if (onOpenExternalLink) {
+                                onOpenExternalLink(selectedTip.link, getLocalizedValue(selectedTip, 'title', language));
+                              } else {
+                                routeOutboundAction({ url: selectedTip.link, type: 'WEB' });
+                              }
                             }}
                             className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-wider font-bold text-brand-charcoal/70 hover:underline cursor-pointer py-1"
                           >
@@ -5221,11 +5433,15 @@ function HomeScreen({ likedIds, onSelectRec, language, recommendations, allRecom
                           <button 
                             onClick={(e) => {
                               e.stopPropagation();
-                              routeOutboundAction({ 
-                                url: selectedTip.androidLink, 
-                                type: 'EXTERNAL_INTENT', 
-                                fallbackData: { fallbackUrl: selectedTip.link }
-                              });
+                              if (onOpenExternalLink) {
+                                onOpenExternalLink(selectedTip.androidLink, `${getLocalizedValue(selectedTip, 'title', language)} — Android`);
+                              } else {
+                                routeOutboundAction({ 
+                                  url: selectedTip.androidLink, 
+                                  type: 'EXTERNAL_INTENT', 
+                                  fallbackData: { fallbackUrl: selectedTip.link }
+                                });
+                              }
                             }} 
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[10px] font-bold uppercase tracking-wider bg-brand-charcoal text-[#FAF9F5] hover:bg-brand-charcoal/95 transition-all active:scale-95 cursor-pointer"
                           >
@@ -5236,11 +5452,15 @@ function HomeScreen({ likedIds, onSelectRec, language, recommendations, allRecom
                           <button 
                             onClick={(e) => {
                               e.stopPropagation();
-                              routeOutboundAction({ 
-                                url: selectedTip.iosLink, 
-                                type: 'EXTERNAL_INTENT', 
-                                fallbackData: { fallbackUrl: selectedTip.link }
-                              });
+                              if (onOpenExternalLink) {
+                                onOpenExternalLink(selectedTip.iosLink, `${getLocalizedValue(selectedTip, 'title', language)} — iOS`);
+                              } else {
+                                routeOutboundAction({ 
+                                  url: selectedTip.iosLink, 
+                                  type: 'EXTERNAL_INTENT', 
+                                  fallbackData: { fallbackUrl: selectedTip.link }
+                                });
+                              }
                             }} 
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[10px] font-bold uppercase tracking-wider bg-brand-charcoal text-[#FAF9F5] hover:bg-brand-charcoal/95 transition-all active:scale-95 cursor-pointer"
                           >
@@ -5251,7 +5471,11 @@ function HomeScreen({ likedIds, onSelectRec, language, recommendations, allRecom
                           <button 
                             onClick={(e) => {
                               e.stopPropagation();
-                              routeOutboundAction({ url: selectedTip.link, type: 'WEB' });
+                              if (onOpenExternalLink) {
+                                onOpenExternalLink(selectedTip.link, getLocalizedValue(selectedTip, 'title', language));
+                              } else {
+                                routeOutboundAction({ url: selectedTip.link, type: 'WEB' });
+                              }
                             }} 
                             className="inline-flex items-center gap-1.5 text-[13.5px] uppercase tracking-widest font-bold text-accent-red hover:underline cursor-pointer"
                           >
@@ -5407,7 +5631,7 @@ function HomeScreen({ likedIds, onSelectRec, language, recommendations, allRecom
                         </span>
                         {(tip.link || tip.androidLink || tip.iosLink) && (
                           <div className="flex flex-wrap gap-2 items-center" onClick={(e) => e.stopPropagation()}>
-                            {tip.id === 'belgrade-parking' ? (
+                            {(tip.id === '11' || tip.id === 'belgrade-parking') ? (
                               <button
                                 onClick={() => {
                                   routeOutboundAction({
@@ -5426,11 +5650,15 @@ function HomeScreen({ likedIds, onSelectRec, language, recommendations, allRecom
                                 {tip.androidLink && (
                                   <button 
                                     onClick={() => {
-                                      routeOutboundAction({ 
-                                        url: tip.androidLink, 
-                                        type: 'EXTERNAL_INTENT', 
-                                        fallbackData: { fallbackUrl: tip.link }
-                                      });
+                                      if (onOpenExternalLink) {
+                                        onOpenExternalLink(tip.androidLink, `${getLocalizedValue(tip, 'title', language)} — Android`);
+                                      } else {
+                                        routeOutboundAction({ 
+                                          url: tip.androidLink, 
+                                          type: 'EXTERNAL_INTENT', 
+                                          fallbackData: { fallbackUrl: tip.link }
+                                        });
+                                      }
                                     }} 
                                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[10px] font-bold uppercase tracking-wider bg-brand-charcoal text-[#FAF9F5] hover:bg-brand-charcoal/95 transition-all active:scale-95 cursor-pointer"
                                   >
@@ -5440,11 +5668,15 @@ function HomeScreen({ likedIds, onSelectRec, language, recommendations, allRecom
                                 {tip.iosLink && (
                                   <button 
                                     onClick={() => {
-                                      routeOutboundAction({ 
-                                        url: tip.iosLink, 
-                                        type: 'EXTERNAL_INTENT', 
-                                        fallbackData: { fallbackUrl: tip.link }
-                                      });
+                                      if (onOpenExternalLink) {
+                                        onOpenExternalLink(tip.iosLink, `${getLocalizedValue(tip, 'title', language)} — iOS`);
+                                      } else {
+                                        routeOutboundAction({ 
+                                          url: tip.iosLink, 
+                                          type: 'EXTERNAL_INTENT', 
+                                          fallbackData: { fallbackUrl: tip.link }
+                                        });
+                                      }
                                     }} 
                                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[10px] font-bold uppercase tracking-wider bg-brand-charcoal text-[#FAF9F5] hover:bg-brand-charcoal/95 transition-all active:scale-95 cursor-pointer"
                                   >
@@ -5454,7 +5686,11 @@ function HomeScreen({ likedIds, onSelectRec, language, recommendations, allRecom
                                 {tip.link && !tip.androidLink && !tip.iosLink && (
                                   <button 
                                     onClick={() => {
-                                      routeOutboundAction({ url: tip.link, type: 'WEB' });
+                                      if (onOpenExternalLink) {
+                                        onOpenExternalLink(tip.link, getLocalizedValue(tip, 'title', language));
+                                      } else {
+                                        routeOutboundAction({ url: tip.link, type: 'WEB' });
+                                      }
                                     }} 
                                     className="flex items-center gap-1.5 text-[13.5px] uppercase tracking-widest font-bold text-accent-red hover:underline cursor-pointer"
                                   >

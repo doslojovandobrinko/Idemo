@@ -166,6 +166,73 @@ serve(async (req: Request) => {
       );
     }
 
+    // 1B2. ROUTE: POST /proposals/submit (Authenticated Partner Recommendation / Package Proposal Submission)
+    if (pathname.endsWith("/proposals/submit") && req.method === "POST") {
+      const rawPartnerToken = req.headers.get("x-partner-session");
+      if (!rawPartnerToken || !rawPartnerToken.trim()) {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            error: "UNAUTHORIZED",
+            message: "Missing x-partner-session header credential.",
+          }),
+          { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      const tokenHash = await sha256Hex(rawPartnerToken.trim());
+      const { data: sessionData, error: sessionErr } = await supabase.rpc("validate_partner_session", {
+        p_token_hash: tokenHash,
+      });
+
+      if (sessionErr || !sessionData || !sessionData.valid) {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            error: sessionData?.error_code || "UNAUTHORIZED",
+            message: sessionData?.message || "Invalid or expired partner session.",
+          }),
+          { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      // Server-derived authenticated partner ID (any client-supplied partner_id is strictly ignored)
+      const partnerId = sessionData.partner_id;
+      const body = await req.json().catch(() => ({}));
+      const {
+        proposal_type = "NEW_RECOMMENDATION",
+        proposed_rec_payload = null,
+        rationale = null,
+      } = body;
+
+      const { data, error } = await supabase.rpc("submit_partner_recommendation_proposal_secure", {
+        p_partner_id: partnerId,
+        p_proposal_type: proposal_type,
+        p_proposed_payload: proposed_rec_payload,
+        p_rationale: rationale,
+      });
+
+      if (error) {
+        return new Response(
+          JSON.stringify({ success: false, error: "DATABASE_ERROR", message: error.message }),
+          { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      const status = data?.success
+        ? 200
+        : data?.error === "RATE_LIMIT_EXCEEDED"
+        ? 429
+        : data?.error === "UNAUTHORIZED"
+        ? 401
+        : 400;
+
+      return new Response(
+        JSON.stringify(data),
+        { status, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
     // 1C. ROUTES: POST /recommendations/* (WP-14B3 Recommendation Workflow Submissions)
     if (pathname.includes("/recommendations/")) {
       const authHeader = req.headers.get("Authorization") || "";
@@ -1114,6 +1181,77 @@ serve(async (req: Request) => {
           } else {
             status = 400;
           }
+        }
+
+        return new Response(
+          JSON.stringify(data),
+          { status, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      // ROUTE: GET /admin/proposals (Authoritative Partner Proposals Queue)
+      if (pathname.endsWith("/admin/proposals") && req.method === "GET") {
+        const review_state = url.searchParams.get("review_state") || "all";
+        const limit = parseInt(url.searchParams.get("limit") || "100", 10);
+
+        const { data, error } = await supabase.rpc("fetch_authoritative_partner_proposals_secure", {
+          p_review_state: review_state,
+          p_limit: Number.isFinite(limit) ? limit : 100,
+        });
+
+        if (error) {
+          return new Response(
+            JSON.stringify({ success: false, error: "DATABASE_ERROR", message: error.message }),
+            { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+
+        return new Response(
+          JSON.stringify(data),
+          { status: data?.success ? 200 : 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      // ROUTE: POST /admin/proposals/decide (Creator / Curator Atomic Proposal Decision)
+      if (pathname.endsWith("/admin/proposals/decide") && req.method === "POST") {
+        const body = await req.json().catch(() => ({}));
+        const {
+          proposal_id,
+          decision,
+          note = null,
+          expected_revision = 1,
+          approved_image_url = null,
+        } = body;
+
+        if (!proposal_id || !decision) {
+          return new Response(
+            JSON.stringify({ success: false, error: "INVALID_REQUEST", message: "proposal_id and decision are required." }),
+            { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+
+        const { data, error } = await supabase.rpc("curator_decide_proposal_secure", {
+          p_proposal_id: proposal_id,
+          p_decision: decision,
+          p_note: note,
+          p_expected_revision: expected_revision,
+          p_approved_image_url: approved_image_url,
+          p_actor_id: user.id,
+        });
+
+        if (error) {
+          return new Response(
+            JSON.stringify({ success: false, error: "DATABASE_ERROR", message: error.message }),
+            { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+
+        let status = 200;
+        if (!data?.success) {
+          if (data?.error === "CONCURRENCY_CONFLICT") status = 409;
+          else if (data?.error === "NOT_FOUND") status = 404;
+          else if (data?.error === "FORBIDDEN") status = 403;
+          else status = 400;
         }
 
         return new Response(

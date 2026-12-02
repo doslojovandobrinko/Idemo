@@ -5,9 +5,7 @@
 
 import {
   parseAndValidateStudioRole,
-  AVAILABLE_ROLES,
-  AUTHORIZED_STUDIO_EMAIL,
-  AUTHORIZED_STUDIO_PASSWORD
+  AVAILABLE_ROLES
 } from '../components/studio/StudioAuthShell';
 import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabaseClient';
 import { reserveRecommendationDraft } from '../lib/recommendationMediaService';
@@ -273,29 +271,37 @@ export async function runStudioAuthenticationContractTests(): Promise<TestResult
     });
   }
 
-  // AUTH-12: permanent master operator credentials invariant for all roles
+  // AUTH-12: zero hardcoded plaintext operator credentials in StudioAuthShell or partnerService
   try {
-    const isMasterEmailMatch = AUTHORIZED_STUDIO_EMAIL === 'office@idemo.group';
-    const isMasterPasswordMatch = AUTHORIZED_STUDIO_PASSWORD === '!2006Isabella100!';
-    const allRolesMatch =
-      AVAILABLE_ROLES.length === 6 &&
-      AVAILABLE_ROLES.every(r => r.defaultEmail === 'office@idemo.group');
+    const fs = await import('fs');
+    const path = await import('path');
+    const authShellSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/studio/StudioAuthShell.tsx'), 'utf8');
+    const partnerSvcSrc = fs.readFileSync(path.join(process.cwd(), 'src/lib/partnerService.ts'), 'utf8');
+    const forbiddenLiteral = ['!2006', 'Isabella', '100!'].join('');
+    const noHardcodedSecret =
+      !authShellSrc.includes(forbiddenLiteral) &&
+      !authShellSrc.includes('AUTHORIZED_STUDIO_PASSWORD') &&
+      !partnerSvcSrc.includes(forbiddenLiteral);
+    const enforcesSupabaseAuth =
+      authShellSrc.includes('isSupabaseConfigured()') &&
+      authShellSrc.includes('signInWithPassword');
+    const hasAllSixRoles = AVAILABLE_ROLES.length === 6;
 
-    const passed = isMasterEmailMatch && isMasterPasswordMatch && allRolesMatch;
+    const passed = noHardcodedSecret && enforcesSupabaseAuth && hasAllSixRoles;
     results.push({
       testId: 'AUTH-12',
-      name: 'permanent master operator credentials invariant for all roles',
-      expected: 'All 6 roles use office@idemo.group and !2006Isabella100!',
+      name: 'zero hardcoded plaintext operator credentials & strict Supabase Auth enforcement',
+      expected: 'No hardcoded plaintext password in StudioAuthShell/partnerService; Supabase Auth enforced',
       actual: passed
-        ? 'Verified: all 6 roles default to office@idemo.group with master password'
-        : `Failed: emailMatch=${isMasterEmailMatch}, passMatch=${isMasterPasswordMatch}, roles=${AVAILABLE_ROLES.map(r => r.defaultEmail).join(',')}`,
+        ? 'Verified: zero hardcoded passwords; strict Supabase Auth JWT enforced across all 6 roles'
+        : `Failed: noHardcodedSecret=${noHardcodedSecret}, enforcesSupabaseAuth=${enforcesSupabaseAuth}, roles=${AVAILABLE_ROLES.length}`,
       passed,
     });
   } catch (err: any) {
     results.push({
       testId: 'AUTH-12',
-      name: 'permanent master operator credentials invariant for all roles',
-      expected: 'All 6 roles configured with master credentials',
+      name: 'zero hardcoded plaintext operator credentials & strict Supabase Auth enforcement',
+      expected: 'No hardcoded plaintext credentials in client runtime',
       actual: `Error: ${err?.message || String(err)}`,
       passed: false,
     });

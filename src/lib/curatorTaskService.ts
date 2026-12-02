@@ -5,7 +5,7 @@
 
 import { Recommendation } from '../types';
 import { PartnerProfileQueueItem } from './partnerService';
-import { PartnerRecommendationProposal } from './partnerProposalService';
+import { PartnerRecommendationProposal, evaluateProposalCreatorReadiness } from './partnerProposalService';
 import { validateCanonicalRecommendationForPublication } from './idemo007v2/publicationGate';
 import { CanonicalRecommendation } from '../types/idemo007v2';
 import { StudioTab } from '../components/studio/types';
@@ -13,6 +13,7 @@ import { StudioTab } from '../components/studio/types';
 export type TaskAgingTier = 'TIER_1_FRESH' | 'TIER_2_AGING' | 'TIER_3_BOTTLENECK';
 
 export type TaskIssueType = 
+  | 'READY_FOR_CREATOR'
   | 'GATE_BLOCKER' 
   | 'PARTNER_VERIFICATION' 
   | 'PARTNER_PROPOSAL'
@@ -36,6 +37,7 @@ export interface CuratorTask {
   recommendedAction: string;
   actionTab: StudioTab;
   createdAt: string;
+  isCreatorReady?: boolean;
 }
 
 /**
@@ -152,7 +154,7 @@ export function aggregateCuratorTasks(params: {
       const validation = validateCanonicalRecommendationForPublication(rec as CanonicalRecommendation);
       const aging = calculateTaskAging((rec as any).createdAt || (rec as any).updatedAt); // defaults gracefully
 
-      if (!validation.isPublishable) {
+      if (!validation.publishable) {
         const topReason = validation.blockingReasons[0] || 'MISSING_REQUIRED_EDITORIAL_CONTENT';
         let summary = 'Publication gate requirements unfulfilled.';
         let issueType: TaskIssueType = 'GATE_BLOCKER';
@@ -183,7 +185,27 @@ export function aggregateCuratorTasks(params: {
           issueSummary: summary,
           recommendedAction: 'Resolve Blocker',
           actionTab: 'editorial-review',
-          createdAt: new Date().toISOString()
+          createdAt: new Date().toISOString(),
+          isCreatorReady: false,
+        });
+      } else {
+        tasks.push({
+          id: `task-ready-rec-${rec.id}`,
+          title: rec.title,
+          entityType: 'recommendation',
+          targetId: rec.id,
+          category: typeof rec.category === 'string' ? rec.category : (rec.category as any)?.name || 'Editorial',
+          urgency: 'ROUTINE',
+          agingHours: aging.hours,
+          agingTier: aging.tier,
+          agingLabel: aging.label,
+          issueType: 'READY_FOR_CREATOR',
+          issueTypeLabel: 'Ready for Creator',
+          issueSummary: 'All automated publication gates passed. Ready for 1-tap Creator sign-off.',
+          recommendedAction: '1-Tap Review',
+          actionTab: 'editorial-review',
+          createdAt: (rec as any).createdAt || new Date().toISOString(),
+          isCreatorReady: true,
         });
       }
     }
@@ -202,6 +224,7 @@ export function aggregateCuratorTasks(params: {
       const submittedAt = prop.submittedAt || (prop as any).createdAt;
       const aging = calculateTaskAging(submittedAt);
       const isPackage = prop.proposalType === 'PACKAGE' || (prop.proposalType as string) === 'PACKAGE_TOUR';
+      const readiness = evaluateProposalCreatorReadiness(prop);
 
       tasks.push({
         id: `task-prop-${prop.id}`,
@@ -214,11 +237,16 @@ export function aggregateCuratorTasks(params: {
         agingTier: aging.tier,
         agingLabel: aging.label,
         issueType: 'PARTNER_PROPOSAL',
-        issueTypeLabel: isPackage ? 'Partner Package Proposal' : 'Partner Spot Proposal',
-        issueSummary: `Submitted by ${prop.partnerName || prop.partnerCode || prop.partnerId}: Curation team review required in Destinations (Curated spots).`,
-        recommendedAction: 'Review Proposal',
-        actionTab: 'recommendations',
-        createdAt: submittedAt || new Date().toISOString()
+        issueTypeLabel: readiness.isCreatorReady
+          ? (isPackage ? 'Ready Package Proposal' : 'Ready Spot Proposal')
+          : (isPackage ? 'Partner Package Proposal' : 'Partner Spot Proposal'),
+        issueSummary: readiness.isCreatorReady
+          ? `Submitted by ${prop.partnerName || prop.partnerCode || prop.partnerId}: All ${readiness.totalCount}/${readiness.totalCount} checks passed — ready for Creator 1-tap decision.`
+          : `Submitted by ${prop.partnerName || prop.partnerCode || prop.partnerId}: ${readiness.passedCount}/${readiness.totalCount} checks passed; editorial prep needed.`,
+        recommendedAction: readiness.isCreatorReady ? '1-Tap Decision' : 'Review Proposal',
+        actionTab: 'editorial-review',
+        createdAt: submittedAt || new Date().toISOString(),
+        isCreatorReady: readiness.isCreatorReady,
       });
     }
   }

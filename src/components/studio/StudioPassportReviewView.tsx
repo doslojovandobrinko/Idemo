@@ -39,11 +39,14 @@ import {
   CANONICAL_REGIONS
 } from '../../lib/partnerService';
 import { 
-  getPartnerRecommendationProposals, 
-  curatorApproveProposal, 
-  curatorRejectProposal,
+  fetchAuthoritativeProposals,
+  adaptPersistentProposalToUi,
+  curatorDecideProposalAction,
+  evaluateProposalCreatorReadiness,
+  CreatorProposalDecision,
   PartnerRecommendationProposal 
 } from '../../lib/partnerProposalService';
+import { CreatorDecisionCard } from './CreatorDecisionCard';
 import { getSupabaseClient } from '../../lib/supabaseClient';
 import { safeStorage } from '../../lib/safeStorage';
 import { loadRecommendations } from '../../lib/recommendationsLoader';
@@ -57,12 +60,14 @@ export function StudioPassportReviewView({ session }: StudioPassportReviewViewPr
   const [statusFilter, setStatusFilter] = useState<PartnerProfileReviewStatusFilter>('pending_review');
   const [queue, setQueue] = useState<PartnerProfileQueueItem[]>([]);
   const [proposals, setProposals] = useState<PartnerRecommendationProposal[]>([]);
-  const [proposalFeedback, setProposalFeedback] = useState<{ id: string; msg: string } | null>(null);
+  const [proposalFilter, setProposalFilter] = useState<'ready' | 'pending' | 'approved' | 'all'>('ready');
+  const [proposalsSource, setProposalsSource] = useState<'supabase' | 'local_cache'>('local_cache');
+  const [decidingProposalId, setDecidingProposalId] = useState<string | null>(null);
+  const [proposalFeedback, setProposalFeedback] = useState<{ id: string; type: 'success' | 'error'; msg: string } | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<{ code: string; message: string } | null>(null);
   const [selectedPartnerId, setSelectedPartnerId] = useState<string | null>(null);
-  const [selectedImageOverride, setSelectedImageOverride] = useState<Record<string, string>>({});
   const [availableRecs, setAvailableRecs] = useState<Array<{ id: string; title: string; category: string; location?: string }>>([]);
   const [recAssignFeedback, setRecAssignFeedback] = useState<string | null>(null);
   const [selectedRecIds, setSelectedRecIds] = useState<Set<string>>(new Set());
@@ -78,13 +83,64 @@ export function StudioPassportReviewView({ session }: StudioPassportReviewViewPr
   const roleStr = String(session?.role || '').toLowerCase().replace(/[\s_-]+/g, '');
   const isAuthorized = roleStr === 'editor' || roleStr === 'editoriallead' || roleStr === 'superadmin';
 
-  const loadProposals = () => {
-    const list = getPartnerRecommendationProposals();
-    setProposals(list);
+  const loadProposals = async () => {
+    const token = await getStudioAccessToken();
+    const res = await fetchAuthoritativeProposals('all', token);
+    if (res.success) {
+      setProposalsSource(res.source);
+      setProposals(res.proposals.map(adaptPersistentProposalToUi));
+    } else if (res.error) {
+      setProposalFeedback({ id: 'load', type: 'error', msg: res.error });
+    }
   };
 
+  const handleCreatorProposalDecision = async (
+    prop: PartnerRecommendationProposal,
+    decision: CreatorProposalDecision,
+    options: { note?: string; approvedImageUrl?: string }
+  ) => {
+    setDecidingProposalId(prop.id);
+    setProposalFeedback(null);
+    try {
+      const token = await getStudioAccessToken();
+      const res = await curatorDecideProposalAction(
+        prop.id,
+        decision,
+        prop.revision || 1,
+        options.note,
+        options.approvedImageUrl,
+        token
+      );
+      setProposalFeedback({
+        id: prop.id,
+        type: res.success ? 'success' : 'error',
+        msg: res.message,
+      });
+      if (res.success) {
+        await loadProposals();
+      }
+    } finally {
+      setDecidingProposalId(null);
+    }
+  };
+
+  const filteredProposals = useMemo(() => {
+    return proposals.filter((p) => {
+      const isPending =
+        p.status === 'AGENT_007_PENDING' ||
+        p.status === 'AGENT_007_RECOMMENDED' ||
+        p.status === 'RECONSIDERATION_REQUESTED';
+      if (proposalFilter === 'ready') {
+        return isPending && evaluateProposalCreatorReadiness(p).isCreatorReady;
+      }
+      if (proposalFilter === 'pending') return isPending;
+      if (proposalFilter === 'approved') return p.status === 'CURATOR_APPROVED';
+      return true;
+    });
+  }, [proposals, proposalFilter]);
+
   useEffect(() => {
-    loadProposals();
+    void loadProposals();
     loadRecommendations().then(res => {
       if (res && res.data) {
         setAvailableRecs(res.data.map(r => ({
@@ -447,235 +503,99 @@ export function StudioPassportReviewView({ session }: StudioPassportReviewViewPr
       </div>
 
       {activeTab === 'proposals' ? (
-        /* PROPOSALS DESK */
+        /* CREATOR DECISION PROPOSALS DESK */
         <div className="space-y-4">
-          <div className="bg-white border border-[#E5E3DB] rounded-2xl p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="bg-white border border-[#E5E3DB] rounded-2xl p-4 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div>
               <h3 className="font-serif text-base font-bold text-[#1E2E20] flex items-center gap-2">
                 <Compass size={18} className="text-[#C5A059]" />
-                <span>Partner Proposed Recommendation Candidates</span>
+                <span>Creator Decision Queue — Partner Proposals</span>
+                <span className="px-2 py-0.5 rounded-md text-[9.5px] font-mono uppercase font-bold bg-[#FAF9F5] border border-[#E5E3DB] text-[#5C5A4D]">
+                  {proposalsSource === 'supabase' ? 'Supabase SSOT' : 'Local Preview'}
+                </span>
               </h3>
               <p className="text-xs font-sans text-[#8C8A7D] mt-0.5">
-                Proposals submitted by partners for new spots, hidden gems, or underrepresented areas in Serbia, pre-evaluated by Agent 007.
+                1-tap Creator review: green-checked Partner spots & packages with human media selection and governed draft enqueue.
               </p>
             </div>
-            <button
-              onClick={loadProposals}
-              className="p-2 rounded-xl bg-[#FAF9F5] border border-[#E5E3DB] text-[#1E2E20] hover:bg-[#E5E3DB]/30 transition-all cursor-pointer self-start sm:self-auto"
-              title="Refresh Proposals"
-            >
-              <RefreshCw size={15} />
-            </button>
+            <div className="flex items-center gap-2 flex-wrap">
+              <div className="flex items-center gap-1 font-mono text-[11px] bg-[#FAF9F5] p-1 rounded-xl border border-[#E5E3DB]">
+                {(
+                  [
+                    { id: 'ready', label: 'Ready for Creator' },
+                    { id: 'pending', label: 'All Pending' },
+                    { id: 'approved', label: 'Approved' },
+                    { id: 'all', label: 'All' },
+                  ] as const
+                ).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setProposalFilter(f.id)}
+                    className={`px-2.5 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
+                      proposalFilter === f.id
+                        ? 'bg-[#23251E] text-white shadow-xs'
+                        : 'text-[#8C8A7D] hover:text-[#1E2E20]'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => void loadProposals()}
+                className="p-2 rounded-xl bg-[#FAF9F5] border border-[#E5E3DB] text-[#1E2E20] hover:bg-[#E5E3DB]/30 transition-all cursor-pointer"
+                title="Refresh Proposals"
+              >
+                <RefreshCw size={15} />
+              </button>
+            </div>
           </div>
 
           {proposalFeedback && (
-            <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-900 text-xs font-mono flex items-center gap-2">
-              <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+            <div
+              className={`p-3.5 rounded-xl text-xs font-mono flex items-center gap-2 border ${
+                proposalFeedback.type === 'error'
+                  ? 'bg-red-50 border-red-200 text-red-900'
+                  : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+              }`}
+            >
+              {proposalFeedback.type === 'error' ? (
+                <AlertTriangle size={16} className="text-red-600 shrink-0" />
+              ) : (
+                <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+              )}
               <span>{proposalFeedback.msg}</span>
             </div>
           )}
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {proposals.map((prop) => {
-              const isApproved = prop.status === 'CURATOR_APPROVED';
-              const isPackage = prop.proposalType === 'PACKAGE';
-              return (
-                <div key={prop.id} className="p-5 bg-white border border-[#E5E3DB] rounded-2xl shadow-xs space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${
-                          isPackage ? 'bg-[#1E2E20] text-[#C5A059]' : 'bg-[#FAF9F5] border border-[#E5E3DB] text-[#C5A059]'
-                        }`}>
-                          {isPackage ? 'Option B: Package' : 'Option A: Spot'}
-                        </span>
-                        <span className="px-2 py-0.5 bg-[#FAF9F5] border border-[#E5E3DB] rounded text-[10px] font-mono font-bold text-stone-700">
-                          {prop.category}
-                        </span>
-                        <span className="text-[10px] font-mono text-[#8C8A7D]">
-                          By {prop.partnerCode} ({prop.partnerName})
-                        </span>
-                      </div>
-                      <h4 className="font-serif text-base font-bold text-[#1E2E20] mt-1">
-                        {prop.title}
-                      </h4>
-                      <p className="text-xs font-mono text-[#8C8A7D] mt-0.5">
-                        📍 {prop.location}
-                      </p>
-                    </div>
-
-                    <span className={`px-2.5 py-1 rounded-full text-[9.5px] font-mono font-bold uppercase shrink-0 ${
-                      isApproved ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'
-                    }`}>
-                      {isApproved ? '✓ Approved' : 'Pending Curator'}
-                    </span>
-                  </div>
-
-                  <p className="text-xs text-[#57534E] leading-relaxed">
-                    {prop.description}
-                  </p>
-
-                  {/* Option B Package Specific Details */}
-                  {isPackage && (
-                    <div className="p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl space-y-1.5 text-[11px] font-mono">
-                      <div className="flex items-center justify-between text-neutral-800 font-bold">
-                        <span>⏱ Duration: {prop.durationBucket || 'Half-Day'}</span>
-                        {prop.targetVibe && <span className="text-neutral-500">Vibe: {prop.targetVibe}</span>}
-                      </div>
-                      {prop.routeStops && prop.routeStops.length > 0 && (
-                        <p className="text-neutral-700">
-                          <strong className="text-neutral-900">Route Stops:</strong> {prop.routeStops.join(' → ')}
-                        </p>
-                      )}
-                      {prop.includedServices && prop.includedServices.length > 0 && (
-                        <p className="text-neutral-700">
-                          <strong className="text-neutral-900">Included Services:</strong> {prop.includedServices.join(', ')}
-                        </p>
-                      )}
-                    </div>
-                  )}
-
-                  {/* CURATOR PHOTO INSPECTION & FINAL APPROVAL AUTHORITY (PRINCIPLE 40) */}
-                  {(prop.collageImageUrl || (prop.images && prop.images.length > 0) || prop.imageUrl) && (() => {
-                    const candidateImages: { label: string; url: string; isCollage: boolean }[] = [];
-                    if (prop.collageImageUrl) {
-                      candidateImages.push({ label: 'Agent 007 Collage', url: prop.collageImageUrl, isCollage: true });
-                    }
-                    if (prop.images && prop.images.length > 0) {
-                      prop.images.forEach((img, idx) => {
-                        candidateImages.push({ label: `Photo #${idx + 1}`, url: img, isCollage: false });
-                      });
-                    } else if (prop.imageUrl && !candidateImages.some(c => c.url === prop.imageUrl)) {
-                      candidateImages.push({ label: 'Attached Photo', url: prop.imageUrl, isCollage: false });
-                    }
-
-                    const activeApprovedUrl = selectedImageOverride[prop.id] ||
-                      (candidateImages[0] ? candidateImages[0].url : (prop.collageImageUrl || prop.imageUrl || ''));
-
-                    return (
-                      <div className="p-3 bg-[#FAF9F5] border border-[#E5E3DB] rounded-xl space-y-2">
-                        <div className="flex items-center justify-between text-[10.5px] font-mono">
-                          <span className="font-bold text-[#1E2E20] flex items-center gap-1.5">
-                            <ImageIcon size={13} className="text-[#C5A059]" />
-                            <span>Curator Media Inspection & Approval Authority</span>
-                          </span>
-                          <span className="text-[#8C8A7D]">
-                            {candidateImages.length} image{candidateImages.length > 1 ? 's' : ''} available
-                          </span>
-                        </div>
-
-                        {/* Active Selected Image Preview */}
-                        <div className="relative rounded-lg overflow-hidden border border-[#E5E3DB] aspect-3/2 max-h-48 bg-neutral-900 flex items-center justify-center">
-                          <img
-                            src={activeApprovedUrl}
-                            alt={prop.title}
-                            className="w-full h-full object-cover"
-                          />
-                          <span className="absolute bottom-2 left-2 bg-black/75 text-[#C5A059] px-2 py-0.5 rounded text-[9px] font-mono font-bold">
-                            ✓ Curator Approved Selection
-                          </span>
-                        </div>
-
-                        {/* Thumbnail selector if > 1 candidate */}
-                        {candidateImages.length > 1 && (
-                          <div className="space-y-1">
-                            <span className="text-[9px] font-mono text-[#8C8A7D] uppercase font-bold block">
-                              Click to select canonical approved image:
-                            </span>
-                            <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5">
-                              {candidateImages.map((c, i) => {
-                                const isSelected = activeApprovedUrl === c.url;
-                                return (
-                                  <div
-                                    key={i}
-                                    onClick={() => setSelectedImageOverride(prev => ({ ...prev, [prop.id]: c.url }))}
-                                    className={`relative cursor-pointer rounded-md overflow-hidden aspect-4/3 border-2 transition-all ${
-                                      isSelected ? 'border-[#C5A059] ring-2 ring-[#C5A059]/40' : 'border-transparent opacity-70 hover:opacity-100'
-                                    }`}
-                                    title={c.label}
-                                  >
-                                    <img src={c.url} alt={c.label} className="w-full h-full object-cover" />
-                                    <span className="absolute bottom-0 inset-x-0 bg-black/60 text-white text-[7.5px] font-mono text-center truncate px-0.5">
-                                      {c.isCollage ? 'Collage' : `#${i}`}
-                                    </span>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })()}
-
-                  {/* Agent 007 Evaluation Card */}
-                  {prop.agent007Evaluation && (
-                    <div className="p-3 bg-[#FAF9F5] border border-[#E5E3DB] rounded-xl space-y-1.5 font-mono text-[11px]">
-                      <div className="flex items-center justify-between text-[#1E2E20] font-bold">
-                        <span className="flex items-center gap-1.5">
-                          <Award size={13} className="text-[#C5A059]" />
-                          Agent 007 Evaluation Score
-                        </span>
-                        <span className="px-2 py-0.5 bg-[#1E2E20] text-[#C5A059] rounded text-[10px]">
-                          {prop.agent007Evaluation.suitabilityScore} / 100
-                        </span>
-                      </div>
-                      <p className="text-[#8C8A7D] text-[10px] leading-tight">
-                        {prop.agent007Evaluation.regionalImpact}
-                      </p>
-                      <p className="text-[#1E2E20] text-[10.5px] font-medium">
-                        "{prop.agent007Evaluation.curatorRecommendation}"
-                      </p>
-                    </div>
-                  )}
-
-                  <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-t border-[#E5E3DB]/50">
-                    <span className="text-[10px] font-mono text-[#8C8A7D]">
-                      Motivation: {String(prop.proposalReason || '').replace(/_/g, ' ')}
-                    </span>
-
-                    {!isApproved ? (
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const res = curatorRejectProposal(prop.id);
-                            if (res.success) {
-                              setProposalFeedback({ id: prop.id, msg: res.message });
-                              loadProposals();
-                            }
-                          }}
-                          className="px-2.5 py-1 text-[11px] font-mono text-stone-500 hover:text-red-700 transition-colors cursor-pointer"
-                        >
-                          Archive
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const activeApprovedUrl = selectedImageOverride[prop.id] || prop.collageImageUrl || prop.imageUrl || (prop.images && prop.images[0]);
-                            const res = curatorApproveProposal(prop.id, activeApprovedUrl);
-                            if (res.success) {
-                              setProposalFeedback({ id: prop.id, msg: res.message });
-                              loadProposals();
-                            }
-                          }}
-                          className="px-3.5 py-1.5 bg-[#1E2E20] text-[#C5A059] hover:bg-[#2A3E2D] font-mono text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center gap-1.5 shadow-xs"
-                          title="Approve candidate, create recommendation with approved media, and co-assign partner"
-                        >
-                          <PlusCircle size={14} />
-                          <span>Approve & Co-Assign Partner</span>
-                        </button>
-                      </div>
-                    ) : (
-                      <span className="text-xs font-mono font-bold text-emerald-700 flex items-center gap-1">
-                        <CheckCircle2 size={14} /> Published & Partner Co-Assigned
-                      </span>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+          {filteredProposals.length === 0 ? (
+            <div className="bg-white border border-[#E5E3DB] rounded-2xl p-8 text-center space-y-1.5">
+              <CheckCircle2 size={24} className="mx-auto text-emerald-700" />
+              <p className="font-serif text-base font-bold text-[#1E2E20]">
+                {proposalFilter === 'ready'
+                  ? 'No proposals waiting in Ready-for-Creator queue'
+                  : 'No partner proposals in this view'}
+              </p>
+              <p className="text-xs font-sans text-[#8C8A7D]">
+                {proposalFilter === 'ready'
+                  ? 'Switch to "All Pending" to inspect proposals that still need editorial preparation.'
+                  : 'New Partner proposals submitted via the Partner Portal will appear here automatically.'}
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {filteredProposals.map((prop) => (
+                <CreatorDecisionCard
+                  key={prop.id}
+                  proposal={prop}
+                  isSubmitting={decidingProposalId === prop.id}
+                  onDecide={handleCreatorProposalDecision}
+                />
+              ))}
+            </div>
+          )}
         </div>
       ) : (
         /* PASSPORTS DESK */

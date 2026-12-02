@@ -36,11 +36,12 @@ export function CuratorAttentionRadar({
   className = '',
   compactDefault = true
 }: CuratorAttentionRadarProps) {
-  const [filterType, setFilterType] = useState<'ALL' | 'CRITICAL' | 'GATE_BLOCKER' | 'PARTNER_VERIFICATION' | 'PARTNER_PROPOSAL' | 'AMBIGUITY'>('ALL');
+  const [filterType, setFilterType] = useState<'ALL' | 'READY_FOR_CREATOR' | 'CRITICAL' | 'GATE_BLOCKER' | 'PARTNER_VERIFICATION' | 'PARTNER_PROPOSAL' | 'AMBIGUITY'>('ALL');
   const [isExpanded, setIsExpanded] = useState(!compactDefault);
 
   // Fast counts for 3-second comprehension
   const counts = useMemo(() => {
+    let readyForCreator = 0;
     let critical = 0;
     let gate = 0;
     let partner = 0;
@@ -48,6 +49,7 @@ export function CuratorAttentionRadar({
     let ambiguity = 0;
 
     for (const t of tasks) {
+      if (t.isCreatorReady || t.issueType === 'READY_FOR_CREATOR') readyForCreator++;
       if (t.agingTier === 'TIER_3_BOTTLENECK' || t.urgency === 'CRITICAL') critical++;
       if (t.issueType === 'GATE_BLOCKER') gate++;
       if (t.issueType === 'PARTNER_VERIFICATION') partner++;
@@ -55,11 +57,12 @@ export function CuratorAttentionRadar({
       if (t.issueType === 'AMBIGUITY') ambiguity++;
     }
 
-    return { total: tasks.length, critical, gate, partner, proposals, ambiguity };
+    return { total: tasks.length, readyForCreator, critical, gate, partner, proposals, ambiguity };
   }, [tasks]);
 
   const filteredTasks = useMemo(() => {
     return tasks.filter(t => {
+      if (filterType === 'READY_FOR_CREATOR') return Boolean(t.isCreatorReady || t.issueType === 'READY_FOR_CREATOR');
       if (filterType === 'CRITICAL') return t.agingTier === 'TIER_3_BOTTLENECK' || t.urgency === 'CRITICAL';
       if (filterType === 'GATE_BLOCKER') return t.issueType === 'GATE_BLOCKER';
       if (filterType === 'PARTNER_VERIFICATION') return t.issueType === 'PARTNER_VERIFICATION';
@@ -98,6 +101,12 @@ export function CuratorAttentionRadar({
 
   const getIssueTypeBadge = (issueType: TaskIssueType) => {
     switch (issueType) {
+      case 'READY_FOR_CREATOR':
+        return (
+          <span className="px-1.5 py-0.5 rounded font-mono text-[8.5px] uppercase font-bold tracking-wider bg-[#E8F5E9] text-[#1B5E20] border border-[#A5D6A7]">
+            Ready for Creator
+          </span>
+        );
       case 'GATE_BLOCKER':
         return (
           <span className="px-1.5 py-0.5 rounded font-mono text-[8.5px] uppercase font-bold tracking-wider bg-[#23251E] text-white">
@@ -187,6 +196,21 @@ export function CuratorAttentionRadar({
             <span>Total</span>
             <span className="px-1.5 py-0.2 bg-white/20 rounded text-[9.5px] font-mono">{counts.total}</span>
           </button>
+
+          {counts.readyForCreator > 0 && (
+            <button
+              data-testid="radar-ready-for-creator-filter"
+              onClick={() => setFilterType('READY_FOR_CREATOR')}
+              className={`px-3 py-1.5 rounded-xl font-mono text-[11px] font-black flex items-center gap-1.5 transition-all cursor-pointer border ${
+                filterType === 'READY_FOR_CREATOR'
+                  ? 'bg-[#1B5E20] text-white border-[#1B5E20] shadow-xs'
+                  : 'bg-[#E8F5E9] hover:bg-[#C8E6C9] text-[#1B5E20] border-[#A5D6A7]'
+              }`}
+            >
+              <CheckCircle2 size={12} className={filterType === 'READY_FOR_CREATOR' ? 'text-white' : 'text-[#1B5E20]'} />
+              <span>Ready for Creator ({counts.readyForCreator})</span>
+            </button>
+          )}
 
           {counts.critical > 0 && (
             <button

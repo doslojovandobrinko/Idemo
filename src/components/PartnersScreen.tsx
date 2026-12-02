@@ -20,7 +20,7 @@ import {
 import { compilePackageCollage } from '../lib/collageCompiler';
 import { 
   getPartnerProposalsByPartnerId, 
-  savePartnerRecommendationProposal, 
+  submitPartnerRecommendationProposal,
   PartnerRecommendationProposal,
   ProposalType 
 } from '../lib/partnerProposalService';
@@ -6782,7 +6782,7 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
                               try {
                                 const resolvedPrimaryImg = propCollagePreview || (propAttachedImages.length > 0 ? propAttachedImages[0] : propImageUrl.trim() || undefined);
 
-                                const created = savePartnerRecommendationProposal({
+                                const result = await submitPartnerRecommendationProposal({
                                   partnerId: activePartnerId || 'a0000000-0000-0000-0000-000000000091',
                                   partnerCode: pCode,
                                   partnerName: pName,
@@ -6803,16 +6803,27 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
                                   targetVibe: proposalType === 'PACKAGE' && propTargetVibe.trim() ? propTargetVibe.trim() : undefined
                                 });
 
+                                if (!result.success) {
+                                  setProposalFeedbackMsg({
+                                    type: 'error',
+                                    text: result.message || (isSr ? 'Slanje predloga nije uspelo.' : 'Proposal submission failed.')
+                                  });
+                                  return;
+                                }
+
                                 // Refresh partner's list
                                 const refreshedList = getPartnerProposalsByPartnerId(activePartnerId || pCode);
                                 setPartnerProposalsList(refreshedList);
 
-                                const score = created.agent007Evaluation?.suitabilityScore || 92;
                                 setProposalFeedbackMsg({
                                   type: 'success',
-                                  text: isSr
-                                    ? `Predlog uspešno prosleđen! IDEMO Kancelarija je dodelila ocenu podobnosti ${score}/100. Predlog i priložene fotografije su upućeni IDEMO urednicima na pregled.`
-                                    : `Proposal successfully submitted! IDEMO Office evaluated suitability score at ${score}/100. Photos and details queued for IDEMO Curator review.`
+                                  text: result.syncedToSupabase
+                                    ? (isSr
+                                      ? 'Predlog je uspešno sačuvan u Supabase bazi i prosleđen IDEMO urednicima na pregled.'
+                                      : 'Proposal saved to Supabase and queued for IDEMO Editorial Review.')
+                                    : (isSr
+                                      ? 'Predlog sačuvan lokalno (Supabase nije konfigurisan u ovom pregledu).'
+                                      : result.message)
                                 });
 
                                 // Clear inputs

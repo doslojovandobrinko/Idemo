@@ -90,7 +90,7 @@ export const USEFUL_TIPS: UsefulTip[] = [
     "description": "Public transportation in Belgrade is completely FREE. For seamless navigation and transit schedules, we recommend downloading the Moovit app—the most popular navigation and public transportation app in Belgrade. It integrates buses, trams, trolleybuses, and the BG Voz commuter rail system, providing lists of real-time schedule, arrival info, and step-by-step guidance.\n\nMain Features: Trip Planner\nSimply enter your starting point and destination (or tap on the map) and Moovit will suggest the fastest routes and best combinations of transit lines.",
     "link": "https://moovitapp.com",
     "androidLink": "https://play.google.com/store/apps/details?id=com.tranzmate",
-    "iosLink": "https://apps.apple.com/app/moovit-public-transit-app/id498472935",
+    "iosLink": "https://apps.apple.com/app/moovit-bus-transit-tracker/id498477945",
     "translations": {
       "sr": {
         "title": "Gradski prevoz u Beogradu",
@@ -154,7 +154,7 @@ export const USEFUL_TIPS: UsefulTip[] = [
     "category": "Connectivity",
     "title": "Local SIM Cards",
     "description": "Prepaid SIMs are very affordable. You can get 15GB of data for ~€5-10, which is a fraction of the €30+ cost for similar tourist plans in the US or UK. Newsstands (Trafika) sell them everywhere—just bring your passport.",
-    "link": "https://www.yettel.rs/en/consumer/prepaid/prepaid-plans"
+    "link": "https://www.yettel.rs/en/consumer/offer/tariff-packages/prepaid-tariff-package/"
   },
   {
     "id": "6",
@@ -172,7 +172,7 @@ export const USEFUL_TIPS: UsefulTip[] = [
     "category": "Money",
     "title": "Exchange Rates",
     "description": "Exchange rates in Serbia are officially established and monitored by the National Bank of Serbia (NBS). Daily exchange lists can be checked directly on the official NBS English website. Local licensed exchange offices (Menjačnica) offer excellent rates with spreads often under 1% based on the official NBS middle rate, far superior to airports. Avoid hotel exchanges for the best value.",
-    "link": "https://www.nbs.rs/en/index.html",
+    "link": "https://www.nbs.rs/en/indeks/index.html",
     "translations": {
       "sr": {
         "title": "Kursna lista",
@@ -215,7 +215,7 @@ export const USEFUL_TIPS: UsefulTip[] = [
     "category": "Transport",
     "title": "Public Parking & Zones",
     "description": "Belgrade parking is color-coded: Red (1h max), Yellow (2h), Green (3h), and Blue (no limit). Pay via SMS by sending your license plate to 9111, 9112, 9113, or 9119 respectively. Rates are ~60 RSD/hr. Free after 9 PM on weekdays and after 2 PM on Saturdays.",
-    "link": "https://parking-servis.co.rs/en/"
+    "link": "https://www.parking-servis.co.rs/eng"
   },
   {
     "id": "12",
@@ -224,7 +224,7 @@ export const USEFUL_TIPS: UsefulTip[] = [
     "category": "Transport",
     "title": "Taxi Services & Fares",
     "description": "Official taxis start at ~270 RSD with a day rate of ~100 RSD/km ($0.90). Use 'Yandex Go' to avoid 'wild' taxis and ensure transparent pricing and real-time tracking.",
-    "link": "https://taxi.yandex.com"
+    "link": "https://taxi.yandex.com/en_rs/"
   },
   {
     "id": "13",

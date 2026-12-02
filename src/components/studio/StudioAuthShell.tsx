@@ -17,45 +17,42 @@ interface RoleConfig {
   defaultEmail: string;
 }
 
-export const AUTHORIZED_STUDIO_EMAIL = 'office@idemo.group';
-export const AUTHORIZED_STUDIO_PASSWORD = '!2006Isabella100!';
-
 export const AVAILABLE_ROLES: RoleConfig[] = [
   {
     role: 'Super Admin',
     description: 'Full system control, release governance & security configuration',
     heroImage: '/src/assets/images/uvac_meanders_1778841048759.png',
-    defaultEmail: AUTHORIZED_STUDIO_EMAIL
+    defaultEmail: ''
   },
   {
     role: 'Curator',
     description: 'Lead destination curation, spatial mapping & vibe calibration',
     heroImage: '/src/assets/images/ovcar_kablar_gorge_monastery_1778844065335.webp',
-    defaultEmail: AUTHORIZED_STUDIO_EMAIL
+    defaultEmail: ''
   },
   {
     role: 'Editor',
     description: 'Editorial content review, story vetting & observation inbox',
     heroImage: '/src/assets/images/golubac_fortress_danube_1778842880053.webp',
-    defaultEmail: AUTHORIZED_STUDIO_EMAIL
+    defaultEmail: ''
   },
   {
     role: 'Translator',
     description: 'Multi-language localization, Cyrillic/Latin & Chinese glossaries',
     heroImage: '/src/assets/images/manasija_monastery_1778841065960.webp',
-    defaultEmail: AUTHORIZED_STUDIO_EMAIL
+    defaultEmail: ''
   },
   {
     role: 'Partner Manager',
     description: 'Experience provider onboarding, verification & QR attribution',
     heroImage: '/src/assets/images/tara_national_park_forest_1778843961956.webp',
-    defaultEmail: AUTHORIZED_STUDIO_EMAIL
+    defaultEmail: ''
   },
   {
     role: 'Release Manager',
     description: 'Destination package generation, SHA-256 verification & rollbacks',
     heroImage: '/src/assets/images/djerdap_gorge_danube_1778842863362.webp',
-    defaultEmail: AUTHORIZED_STUDIO_EMAIL
+    defaultEmail: ''
   }
 ];
 
@@ -87,8 +84,8 @@ export function parseAndValidateStudioRole(rawRole: unknown): StudioRole | null 
 
 export function StudioAuthShell({ onLoginSuccess, onCancel }: StudioAuthShellProps) {
   const [selectedRoleIndex, setSelectedRoleIndex] = useState(0);
-  const [emailInput, setEmailInput] = useState(AUTHORIZED_STUDIO_EMAIL);
-  const [passwordInput, setPasswordInput] = useState(AUTHORIZED_STUDIO_PASSWORD);
+  const [emailInput, setEmailInput] = useState('');
+  const [passwordInput, setPasswordInput] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -96,8 +93,6 @@ export function StudioAuthShell({ onLoginSuccess, onCancel }: StudioAuthShellPro
 
   const handleSelectRole = (idx: number) => {
     setSelectedRoleIndex(idx);
-    setEmailInput(AVAILABLE_ROLES[idx].defaultEmail);
-    setPasswordInput(AUTHORIZED_STUDIO_PASSWORD);
     setErrorMsg('');
   };
 
@@ -113,58 +108,45 @@ export function StudioAuthShell({ onLoginSuccess, onCancel }: StudioAuthShellPro
       return;
     }
 
-    const isAuthorizedCredential =
-      cleanEmail.toLowerCase() === AUTHORIZED_STUDIO_EMAIL.toLowerCase() &&
-      cleanPassword === AUTHORIZED_STUDIO_PASSWORD;
+    if (!isSupabaseConfigured()) {
+      setErrorMsg('Supabase Auth is not configured in this environment. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to sign in.');
+      return;
+    }
+
+    const supabase = getSupabaseClient();
+    if (!supabase) {
+      setErrorMsg('Supabase client failed to initialize. Studio authentication cannot proceed.');
+      return;
+    }
 
     setIsSubmitting(true);
 
     try {
-      let derivedRole: StudioRole | null = null;
-      let userEmail = cleanEmail;
-      let userName = activeRoleConfig.role;
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: cleanEmail,
+        password: cleanPassword,
+      });
 
-      // 1. Attempt Supabase Auth first to establish session token in browser client if configured
-      if (isSupabaseConfigured()) {
-        const supabase = getSupabaseClient();
-        if (supabase) {
-          try {
-            const { data, error } = await supabase.auth.signInWithPassword({
-              email: cleanEmail,
-              password: cleanPassword,
-            });
-
-            if (!error && data?.user) {
-              userEmail = data.user.email || cleanEmail;
-              userName =
-                data.user.user_metadata?.name ||
-                data.user.user_metadata?.full_name ||
-                userName;
-              const remoteRole = parseAndValidateStudioRole(data.user.app_metadata?.role);
-              if (remoteRole) {
-                derivedRole = remoteRole;
-              }
-            }
-          } catch (sbErr) {
-            console.warn("Supabase authentication network or client notice:", sbErr);
-          }
-        }
+      if (error || !data?.user) {
+        setErrorMsg(error?.message || 'Authentication failed: Invalid Supabase operator credentials.');
+        setIsSubmitting(false);
+        return;
       }
 
-      // 2. Authoritative operator credentials fallback if Supabase auth was not used or did not derive remote role
-      if (!derivedRole && isAuthorizedCredential) {
-        derivedRole = activeRoleConfig.role;
-      }
-
+      const derivedRole = parseAndValidateStudioRole(data.user.app_metadata?.role);
       if (!derivedRole) {
-        setErrorMsg('Authentication failed: Invalid credentials or account lacks an authorized Studio role.');
+        await supabase.auth.signOut().catch(() => {});
+        setErrorMsg('Access denied: Your account does not have an authorized Studio role in app_metadata.');
         setIsSubmitting(false);
         return;
       }
 
       const verifiedSession: StudioUserSession = {
-        email: userEmail,
-        name: userName,
+        email: data.user.email || cleanEmail,
+        name:
+          data.user.user_metadata?.name ||
+          data.user.user_metadata?.full_name ||
+          activeRoleConfig.role,
         role: derivedRole,
         authenticatedAt: new Date().toISOString()
       };
