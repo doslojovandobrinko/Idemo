@@ -8,22 +8,23 @@
  */
 
 import { safeStorage } from './safeStorage';
+import { getOptimizedImageUrl } from '../utils/assetHelper';
 
-// Curated Local Assets
-import uvacImg from '../assets/images/uvac_meanders_1778841048759.webp';
-import kalemegdanSunsetImg from '../assets/images/kalemegdanska_terasa_sunset_1778843501085.webp';
-import golubacImg from '../assets/images/golubac_fortress_danube_1778842880053.webp';
-import silosiNightImg from '../assets/images/silosi_belgrade_industrial_night_1778842947193.webp';
-import manasijaImg from '../assets/images/manasija_monastery_1778841065960.webp';
-import salon1905Img from '../assets/images/salon_1905_interior_1778845083168.webp';
-import taraForestImg from '../assets/images/tara_forest_reset_hike_1778848171218.webp';
-import zemunKafanaImg from '../assets/images/zemun_danube_kafana_1778846414640.webp';
-import fruskaVineyardImg from '../assets/images/fruska_gora_monastery_vineyard_1778842911981.webp';
-import hypeSplavImg from '../assets/images/hype_belgrade_splav_luxury_1778844082665.webp';
-import ovcarKablarImg from '../assets/images/ovcar_kablar_gorge_monastery_1778844065335.webp';
-import rajackePimniceImg from '../assets/images/rajacke_pimnice_village_1778843436699.webp';
-import vrnjackaBanjaImg from '../assets/images/vrnjacka_banja_1778841098566.webp';
-import saintSavaInteriorImg from '../assets/images/saint_sava_temple_interior_1778845911761.webp';
+// Curated Local Assets (resolved via canonical Supabase Storage CDN)
+const uvacImg = getOptimizedImageUrl('/assets/images/uvac_meanders_1778841048759.webp');
+const kalemegdanSunsetImg = getOptimizedImageUrl('/assets/images/kalemegdanska_terasa_sunset_1778843501085.webp');
+const golubacImg = getOptimizedImageUrl('/assets/images/golubac_fortress_danube_1778842880053.webp');
+const silosiNightImg = getOptimizedImageUrl('/assets/images/silosi_belgrade_industrial_night_1778842947193.webp');
+const manasijaImg = getOptimizedImageUrl('/assets/images/manasija_monastery_1778841065960.webp');
+const salon1905Img = getOptimizedImageUrl('/assets/images/salon_1905_interior_1778845083168.webp');
+const taraForestImg = getOptimizedImageUrl('/assets/images/tara_forest_reset_hike_1778848171218.webp');
+const zemunKafanaImg = getOptimizedImageUrl('/assets/images/zemun_danube_kafana_1778846414640.webp');
+const fruskaVineyardImg = getOptimizedImageUrl('/assets/images/fruska_gora_monastery_vineyard_1778842911981.webp');
+const hypeSplavImg = getOptimizedImageUrl('/assets/images/hype_belgrade_splav_luxury_1778844082665.webp');
+const ovcarKablarImg = getOptimizedImageUrl('/assets/images/ovcar_kablar_gorge_monastery_1778844065335.webp');
+const rajackePimniceImg = getOptimizedImageUrl('/assets/images/rajacke_pimnice_village_1778843436699.webp');
+const vrnjackaBanjaImg = getOptimizedImageUrl('/assets/images/vrnjacka_banja_1778841098566.webp');
+const saintSavaInteriorImg = getOptimizedImageUrl('/assets/images/saint_sava_temple_interior_1778845911761.webp');
 
 export interface PartnerCarouselSlide {
   id: string;

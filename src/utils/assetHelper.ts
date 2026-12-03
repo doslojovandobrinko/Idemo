@@ -12,35 +12,46 @@ interface CachedSignedUrl {
 
 const signedUrlCache = new Map<string, CachedSignedUrl>();
 
-const imageMap = new Map<string, string>();
+// Canonical local assets that exist strictly as .png without a .webp sibling
+const PNG_ONLY_ASSETS = new Set<string>([
+  'serbia_bre_suitcase_1778769434178.png',
+]);
 
-try {
-  if (typeof import.meta !== 'undefined' && typeof (import.meta as any).glob === 'function') {
-    const srcImageModules = (import.meta as any).glob(
-      '/src/assets/images/*.{webp,png,jpg,jpeg}',
-      { eager: true, import: 'default' }
-    );
-    for (const [path, url] of Object.entries(srcImageModules)) {
-      if (typeof url === 'string') {
-        const filename = path.split('/').pop()?.toLowerCase() || '';
-        if (filename) {
-          imageMap.set(filename, url);
-          const base = filename.replace(/\.(webp|png|jpg|jpeg)$/i, '');
-          if (!imageMap.has(base) || filename.endsWith('.webp')) {
-            imageMap.set(base, url);
-          }
-        }
-      }
-    }
+// Verified public read-only Supabase Storage CDN bucket hosting all 153 baseline images
+const FALLBACK_SUPABASE_ORIGIN = 'https://xapjtuvhrncxdlgqhckc.supabase.co';
+const PUBLIC_ASSETS_BUCKET = 'idemo-public-assets';
+
+function getPublicAssetsCdnBase(): string {
+  const metaEnv = (import.meta as unknown as { env?: Record<string, string> }).env || {};
+  const configuredOrigin =
+    metaEnv.VITE_SUPABASE_URL ||
+    (typeof process !== 'undefined' && process.env ? process.env.VITE_SUPABASE_URL : '') ||
+    FALLBACK_SUPABASE_ORIGIN;
+  return `${configuredOrigin.replace(/\/+$/, '')}/storage/v1/object/public/${PUBLIC_ASSETS_BUCKET}`;
+}
+
+function normalizeStaticAssetFilename(rawFilename: string): string {
+  const lower = rawFilename.toLowerCase();
+  if (lower.endsWith('.png') && !PNG_ONLY_ASSETS.has(lower)) {
+    return `${rawFilename.slice(0, -4)}.webp`;
   }
-} catch {
-  // Fallback for non-Vite environments
+  return rawFilename;
+}
+
+function isLocalPartnerSubpath(pathStr: string): boolean {
+  return (
+    pathStr.startsWith('/assets/images/partners/') ||
+    pathStr.startsWith('assets/images/partners/') ||
+    pathStr.startsWith('/src/assets/images/partners/') ||
+    pathStr.startsWith('src/assets/images/partners/')
+  );
 }
 
 /**
- * Returns the unhashed canonical public static URL (/assets/images/<filename>)
- * used as a deterministic fallback if a Vite-hashed bundle URL is stale or unreachable
- * in a cached WebView/wrapper shell.
+ * Returns the canonical public URL for baseline static images:
+ * - Local partner vector assets (/assets/images/partners/*) stay bundled locally.
+ * - All 153 canonical baseline images resolve to Supabase Storage public CDN
+ *   (https://<project>.supabase.co/storage/v1/object/public/idemo-public-assets/<file>).
  */
 export function getDirectStaticImageUrl(src: string): string {
   if (!src) return '';
@@ -48,16 +59,16 @@ export function getDirectStaticImageUrl(src: string): string {
     return src;
   }
 
+  if (isLocalPartnerSubpath(src)) {
+    const cleanPartnerPath = src
+      .replace(/^\/?src\/assets\/images\/partners\//, '/assets/images/partners/')
+      .replace(/^assets\/images\/partners\//, '/assets/images/partners/');
+    return cleanPartnerPath;
+  }
+
   const parts = src.split('/');
   const rawFilename = (parts[parts.length - 1] || '').trim();
   if (!rawFilename) return '';
-
-  const lowerFilename = rawFilename.toLowerCase();
-  const baseName = lowerFilename.replace(/\.(webp|png|jpg|jpeg)$/i, '');
-
-  if (lowerFilename.endsWith('.png') && imageMap.has(`${baseName}.webp`)) {
-    return `/assets/images/${rawFilename.slice(0, -4)}.webp`;
-  }
 
   if (
     src.startsWith('/src/assets/images/') ||
@@ -65,17 +76,15 @@ export function getDirectStaticImageUrl(src: string): string {
     src.startsWith('/assets/images/') ||
     src.startsWith('assets/images/')
   ) {
-    const normalizedFile = rawFilename.endsWith('.png')
-      ? `${rawFilename.slice(0, -4)}.webp`
-      : rawFilename;
-    return `/assets/images/${normalizedFile}`;
+    const normalized = normalizeStaticAssetFilename(rawFilename);
+    return `${getPublicAssetsCdnBase()}/${encodeURIComponent(normalized)}`;
   }
 
   return '';
 }
 
 /**
- * Utility to map image assets to optimized WebP versions and Vite module URLs.
+ * Utility to map image assets to optimized WebP versions and canonical Supabase CDN URLs.
  * Provides authoritative asset resolution for the entire IDEMO platform across all deployment environments.
  */
 export function getOptimizedImageUrl(src: string): string {
@@ -83,25 +92,13 @@ export function getOptimizedImageUrl(src: string): string {
   if (src.startsWith('blob:') || src.startsWith('data:') || src.startsWith('http://') || src.startsWith('https://')) {
     return src;
   }
-  
-  // Extract base filename
-  const parts = src.split('/');
-  const rawFilename = parts[parts.length - 1].toLowerCase();
-  
-  if (rawFilename) {
-    // 1. Direct filename lookup in Vite module map
-    if (imageMap.has(rawFilename)) {
-      return imageMap.get(rawFilename)!;
-    }
-    
-    // 2. Base name lookup (extension-agnostic, resolving .png references to .webp)
-    const baseName = rawFilename.replace(/\.(webp|png|jpg|jpeg)$/i, '');
-    if (imageMap.has(baseName)) {
-      return imageMap.get(baseName)!;
-    }
+
+  const direct = getDirectStaticImageUrl(src);
+  if (direct) {
+    return direct;
   }
-  
-  // 3. Fallback: root-relative public static path (/assets/images/...)
+
+  // Fallback for root-relative or custom paths outside /assets/images/ (e.g. /idemo_hero_custom.png, /media/onboarding/*)
   let cleaned = src;
   if (cleaned.startsWith('/src/assets/images/')) {
     cleaned = cleaned.replace('/src/assets/images/', '/assets/images/');
@@ -110,11 +107,18 @@ export function getOptimizedImageUrl(src: string): string {
   } else if (cleaned.startsWith('assets/images/')) {
     cleaned = '/' + cleaned;
   }
-  
-  if (cleaned.endsWith('.png')) {
-    cleaned = cleaned.substring(0, cleaned.length - 4) + '.webp';
+
+  const parts = cleaned.split('/');
+  const rawFilename = (parts[parts.length - 1] || '').trim();
+  if (
+    cleaned.startsWith('/assets/images/') &&
+    !isLocalPartnerSubpath(cleaned) &&
+    rawFilename
+  ) {
+    const normalized = normalizeStaticAssetFilename(rawFilename);
+    return `${getPublicAssetsCdnBase()}/${encodeURIComponent(normalized)}`;
   }
-  
+
   return cleaned;
 }
 

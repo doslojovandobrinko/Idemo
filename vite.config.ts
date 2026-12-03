@@ -5,22 +5,14 @@ import { GoogleGenAI } from '@google/genai';
 import fs from 'fs';
 import path from 'path';
 
-function copyImagesPlugin() {
+function pruneAiStudioUploadsPlugin() {
   return {
-    name: 'copy-images-plugin',
+    name: 'prune-aistudio-uploads-plugin',
     closeBundle() {
-      const srcDir = path.join(process.cwd(), 'src/assets/images');
-      const distDir = path.join(process.cwd(), 'dist/assets/images');
-      if (fs.existsSync(srcDir)) {
-        fs.mkdirSync(distDir, { recursive: true });
-        const files = fs.readdirSync(srcDir);
-        files.forEach(f => {
-          const s = path.join(srcDir, f);
-          const d = path.join(distDir, f);
-          if (fs.statSync(s).isFile()) {
-            fs.copyFileSync(s, d);
-          }
-        });
+      // Never ship temporary chat attachments uploaded to public/assets/aistudio in dist/
+      const tempUploadsDir = path.join(process.cwd(), 'dist/assets/aistudio');
+      if (fs.existsSync(tempUploadsDir)) {
+        fs.rmSync(tempUploadsDir, { recursive: true, force: true });
       }
     }
   };
@@ -28,7 +20,7 @@ function copyImagesPlugin() {
 
 export default defineConfig({
   plugins: [
-    copyImagesPlugin(),
+    pruneAiStudioUploadsPlugin(),
     react(),
     tailwindcss(),
     {

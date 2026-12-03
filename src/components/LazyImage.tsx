@@ -44,21 +44,7 @@ export const LazyImage: React.FC<LazyImageProps> = ({
 
   const getResolvedFallback = () => {
     if (!fallbackSrc) return '';
-    if (fallbackSrc.startsWith('http://') || fallbackSrc.startsWith('https://') || fallbackSrc.startsWith('blob:')) {
-      return fallbackSrc;
-    }
-    let fb = fallbackSrc;
-    if (fb.startsWith('/src/assets/images/')) {
-      fb = fb.replace('/src/assets/images/', '/assets/images/');
-    } else if (fb.startsWith('src/assets/images/')) {
-      fb = fb.replace('src/assets/images/', '/assets/images/');
-    } else if (fb.startsWith('assets/images/')) {
-      fb = '/' + fb;
-    }
-    if (fb.endsWith('.png')) {
-      fb = fb.substring(0, fb.length - 4) + '.webp';
-    }
-    return fb;
+    return getOptimizedImageUrl(fallbackSrc);
   };
 
   const resolvedFallback = getResolvedFallback();

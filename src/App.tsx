@@ -71,12 +71,12 @@ import { ExploreCategoryCarousel } from './components/ExploreCategoryCarousel';
 import { isExploreCategoryCarouselEnabled } from './lib/featureFlags';
 import { NEARBY_TRAILS_BY_REC_ID } from './data/nearbyTrails';
 import { NearbyTrailsSection } from './components/NearbyTrailsSection';
-import uvacHeroImg from './assets/images/uvac_meanders_1778841048759.webp';
-import golubacHeroImg from './assets/images/golubac_fortress_danube_1778842880053.webp';
-import manasijaHeroImg from './assets/images/manasija_monastery_1778841065960.webp';
-import banjskaHeroImg from './assets/images/banjska_stena_outlook_1778841232535.webp';
-import splavoviHeroImg from './assets/images/belgrade_splavovi_1778841081901.webp';
-import sremskiHeroImg from './assets/images/sremski_karlovci_town_1778841131222.webp';
+const uvacHeroImg = getOptimizedImageUrl('/assets/images/uvac_meanders_1778841048759.webp');
+const golubacHeroImg = getOptimizedImageUrl('/assets/images/golubac_fortress_danube_1778842880053.webp');
+const manasijaHeroImg = getOptimizedImageUrl('/assets/images/manasija_monastery_1778841065960.webp');
+const banjskaHeroImg = getOptimizedImageUrl('/assets/images/banjska_stena_outlook_1778841232535.webp');
+const splavoviHeroImg = getOptimizedImageUrl('/assets/images/belgrade_splavovi_1778841081901.webp');
+const sremskiHeroImg = getOptimizedImageUrl('/assets/images/sremski_karlovci_town_1778841131222.webp');
 
 export interface DailyHeroCard {
   dayIndex: number;

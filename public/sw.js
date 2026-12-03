@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v7';
+const CACHE_VERSION = 'v8';
 const STATIC_CACHE = `idemo-static-${CACHE_VERSION}`;
 const IMAGE_CACHE = `idemo-images-${CACHE_VERSION}`;
 const FONT_CACHE = `idemo-fonts-${CACHE_VERSION}`;
@@ -46,7 +46,15 @@ const isImageRequest = (url, request) => {
   return (
     request.destination === 'image' ||
     url.pathname.includes('/assets/images/') ||
+    url.pathname.includes('/storage/v1/object/public/idemo-public-assets/') ||
     url.pathname.match(/\.(png|jpg|jpeg|gif|svg|webp|ico)$/i)
+  );
+};
+
+const isSupabasePublicAssetRequest = (url) => {
+  return (
+    url.origin !== self.location.origin &&
+    url.pathname.includes('/storage/v1/object/public/idemo-public-assets/')
   );
 };
 
@@ -219,30 +227,40 @@ self.addEventListener('fetch', (event) => {
 
   // 2. IMAGES: Cache-First with Content-Type guard and Stale-while-revalidate
   if (isImageRequest(requestUrl, event.request)) {
+    const useCorsFetch = isSupabasePublicAssetRequest(requestUrl);
+    const cacheKey = useCorsFetch ? requestUrl.href : event.request;
+    const buildFetchRequest = () =>
+      useCorsFetch
+        ? new Request(requestUrl.href, { mode: 'cors', credentials: 'omit' })
+        : event.request;
+
     event.respondWith(
       caches.open(IMAGE_CACHE).then((cache) => {
-        return cache.match(event.request).then((cachedResponse) => {
+        return cache.match(cacheKey).then((cachedResponse) => {
           if (cachedResponse && isValidImageResponse(cachedResponse)) {
-            // Asynchronously fetch fresh copy in background to keep cache healthy
-            fetch(event.request)
-              .then((networkResponse) => {
-                if (isValidImageResponse(networkResponse)) {
-                  cache.put(event.request, networkResponse);
-                }
-              })
-              .catch(() => { /* Silent fallback when offline */ });
+            // For immutable CDN assets, serve directly from cache without redundant network churn;
+            // for same-origin images, revalidate quietly in background.
+            if (!useCorsFetch) {
+              fetch(buildFetchRequest())
+                .then((networkResponse) => {
+                  if (isValidImageResponse(networkResponse)) {
+                    cache.put(cacheKey, networkResponse);
+                  }
+                })
+                .catch(() => { /* Silent fallback when offline */ });
+            }
             return cachedResponse;
           }
 
           if (cachedResponse) {
             // Evict poisoned non-image response (e.g. cached SPA index.html fallback)
-            cache.delete(event.request).catch(() => {});
+            cache.delete(cacheKey).catch(() => {});
           }
 
           // Fetch from network and cache only verified image responses
-          return fetch(event.request).then((networkResponse) => {
+          return fetch(buildFetchRequest()).then((networkResponse) => {
             if (isValidImageResponse(networkResponse)) {
-              cache.put(event.request, networkResponse.clone());
+              cache.put(cacheKey, networkResponse.clone());
             }
             return networkResponse;
           }).catch(() => {

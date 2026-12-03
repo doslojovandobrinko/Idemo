@@ -1,0 +1,16 @@
+# Cloud Run / Cloud Build ignore rules
+node_modules/
+dist/
+.git/
+.github/
+.aistudio/
+public/assets/aistudio/
+app/
+docs/
+governance/
+scripts/
+supabase/
+.env*
+!.env.example
+*.log
+*.zip
