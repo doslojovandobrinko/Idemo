@@ -443,7 +443,7 @@ export const gastronomyRecommendations: Recommendation[] = [
     "title": "Pirot Gastronomy",
     "category": "Gastronomy",
     "shortDescription": "Deeply authentic mountain culinary traditions from Southeastern Serbia. Famous for aged cheeses, slow-cooked lamb, and the iconic Pirot Kilim culture.",
-    "longDescription": "Pirot is home to the UNESCO-nominated \"Pirot Kilim\" (Pirotski ćilim), a geometric weaving tradition that has survived since the 16th century. The region’s gastronomy is equally legendary, defined by \"Ironed Sausage\" (Peglana kobasica) and \"Kačkavalj\" cheese, both protected by geographical origin labels. This pastoral culture is a pinnacle of \"Balkan Terroir,\" where slow-produced ingredients and symbolic weaving patterns create a deeply consistent cultural identity. It is a must-visit for the \"Educated Consumer\" who values artisanal integrity and historical depth over mass production.",
+    "longDescription": "Pirot is home to the UNESCO-inscribed \"Pirot Kilim\" (Pirotski ćilim), a geometric weaving tradition that has survived since the 16th century. The region’s gastronomy is equally legendary, defined by \"Ironed Sausage\" (Peglana kobasica) and \"Kačkavalj\" cheese, both protected by geographical origin labels. This pastoral culture is a pinnacle of \"Balkan Terroir,\" where slow-produced ingredients and symbolic weaving patterns create a deeply consistent cultural identity. It is a must-visit for the \"Educated Consumer\" who values artisanal integrity and historical depth over mass production.",
     "image": "/src/assets/images/pirot_gastronomy_cheese_1778845871088.webp",
     "duration": "1 - 3 days",
     "travelTime": "3.5 hours",

@@ -177,6 +177,7 @@ export default function ProfileScreen({
   const [supportOpen, setSupportOpen] = useState(false);
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [copiedAppShare, setCopiedAppShare] = useState(false);
+  const [shareChannelNotice, setShareChannelNotice] = useState<string | null>(null);
   const [activeTooltip, setActiveTooltip] = useState<'share' | 'pass' | null>(null);
   const [passExplainerOpen, setPassExplainerOpen] = useState(false);
 
@@ -370,9 +371,51 @@ export default function ProfileScreen({
     return { appUrl, shareTitle, shareText };
   };
 
-  const handleNativeShareApp = async () => {
+  const isIosDeviceOrWebView = () => {
+    if (typeof navigator === 'undefined') return { isIOS: false, isIOSWebView: false };
+    const ua = navigator.userAgent || '';
+    const isIOS =
+      /iPad|iPhone|iPod/i.test(ua) ||
+      (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
+    const hasWebkitBridge =
+      typeof window !== 'undefined' && Boolean((window as any).webkit?.messageHandlers);
+    const isIOSWebView =
+      isIOS && (!/Safari/i.test(ua) || /WKWebView|AppMyWeb|FBAN|FBAV|Instagram|Line/i.test(ua) || hasWebkitBridge);
+    return { isIOS, isIOSWebView };
+  };
+
+  const showShareNotice = (msg: string) => {
+    setShareChannelNotice(msg);
+    setTimeout(() => {
+      setShareChannelNotice((prev) => (prev === msg ? null : prev));
+    }, 4000);
+  };
+
+  const openExternalShareUrlSafely = (url: string) => {
+    const a = document.createElement('a');
+    a.href = url;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  };
+
+  const copyAppInviteWithNotice = (channelLabel?: string) => {
+    handleCopyAppShare();
+    if (channelLabel) {
+      const msg = isSr
+        ? `Pozivnica kopirana — otvorite ${channelLabel} i nalepite link.`
+        : isZh
+        ? `邀请链接已复制 — 请打开 ${channelLabel} 粘贴发送。`
+        : `Invite copied — open ${channelLabel} and paste to share.`;
+      showShareNotice(msg);
+    }
+  };
+
+  const shareViaNativeOrFallback = async (channelLabel?: string): Promise<boolean> => {
     const { appUrl, shareTitle, shareText } = getAppSharePayload();
-    if (typeof navigator !== 'undefined' && navigator.share) {
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({
           title: shareTitle,
@@ -380,12 +423,21 @@ export default function ProfileScreen({
           url: appUrl
         });
         playHaptic(30);
-      } catch (e) {
-        console.log('Share dismissed or not completed', e);
+        return true;
+      } catch (e: any) {
+        // User explicitly dismissed the OS share sheet — stay cleanly on the modal
+        if (e?.name === 'AbortError') {
+          return true;
+        }
+        console.log('Native share unavailable in this container, falling back to copy', e);
       }
-    } else {
-      handleCopyAppShare();
     }
+    copyAppInviteWithNotice(channelLabel);
+    return false;
+  };
+
+  const handleNativeShareApp = async () => {
+    await shareViaNativeOrFallback(isSr ? 'željenu aplikaciju' : isZh ? '聊天应用' : 'your messaging app');
   };
 
   const handleCopyAppShare = () => {
@@ -416,25 +468,47 @@ export default function ProfileScreen({
     setTimeout(() => setCopiedAppShare(false), 2500);
   };
 
-  const handleShareWhatsApp = () => {
+  const handleShareWhatsApp = async () => {
+    const { isIOSWebView } = isIosDeviceOrWebView();
+    if (isIOSWebView) {
+      await shareViaNativeOrFallback('WhatsApp');
+      return;
+    }
     const { appUrl, shareText } = getAppSharePayload();
     const message = encodeURIComponent(`${shareText}\n${appUrl}`);
-    window.open(`https://api.whatsapp.com/send?text=${message}`, '_blank', 'noopener,noreferrer');
+    openExternalShareUrlSafely(`https://wa.me/?text=${message}`);
     playHaptic(15);
   };
 
-  const handleShareTelegram = () => {
+  const handleShareTelegram = async () => {
+    const { isIOSWebView } = isIosDeviceOrWebView();
+    if (isIOSWebView) {
+      await shareViaNativeOrFallback('Telegram');
+      return;
+    }
     const { appUrl, shareText } = getAppSharePayload();
     const url = encodeURIComponent(appUrl);
     const text = encodeURIComponent(shareText);
-    window.open(`https://t.me/share/url?url=${url}&text=${text}`, '_blank', 'noopener,noreferrer');
+    openExternalShareUrlSafely(`https://t.me/share/url?url=${url}&text=${text}`);
     playHaptic(15);
   };
 
-  const handleShareViber = () => {
+  const handleShareViber = async () => {
+    // Custom viber:// scheme fails inside iOS WKWebView (AppMyWeb) with "Content temporarily unavailable."
+    // Always use OS Native Share Sheet (where Viber is natively available) or clipboard copy on iOS.
+    const { isIOS, isIOSWebView } = isIosDeviceOrWebView();
+    if (isIOS || isIOSWebView) {
+      await shareViaNativeOrFallback('Viber');
+      return;
+    }
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      await shareViaNativeOrFallback('Viber');
+      return;
+    }
+    copyAppInviteWithNotice('Viber');
     const { appUrl, shareText } = getAppSharePayload();
     const text = encodeURIComponent(`${shareText} ${appUrl}`);
-    window.open(`viber://forward?text=${text}`, '_blank', 'noopener,noreferrer');
+    openExternalShareUrlSafely(`viber://forward?text=${text}`);
     playHaptic(15);
   };
 
@@ -1526,6 +1600,7 @@ export default function ProfileScreen({
                 type="button"
                 onClick={() => {
                   setShareModalOpen(false);
+                  setShareChannelNotice(null);
                   playHaptic(6);
                 }}
                 className="w-8 h-8 rounded-full bg-white border border-[#2D3025]/10 flex items-center justify-center text-brand-charcoal hover:bg-[#F0EEE6] cursor-pointer transition-colors shrink-0 -mt-1 -mr-1"
@@ -1584,6 +1659,15 @@ export default function ProfileScreen({
                   <span>Viber</span>
                 </button>
               </div>
+              {shareChannelNotice && (
+                <div
+                  role="status"
+                  className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-[11.5px] font-medium text-emerald-900 flex items-center gap-2"
+                >
+                  <Check size={13} className="text-emerald-700 shrink-0" />
+                  <span>{shareChannelNotice}</span>
+                </div>
+              )}
             </div>
 
             {/* Direct Link One-Tap Copy */}

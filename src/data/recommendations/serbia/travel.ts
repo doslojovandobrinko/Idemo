@@ -815,7 +815,7 @@ export const travelRecommendations: Recommendation[] = [
     "coordinateY": -3.0,
     "title": "Pirot Kilim Weaving & Stara Planina Wilderness",
     "category": "Travel, Heritage",
-    "shortDescription": "Discover centuries-old UNESCO-candidate Pirot kilim hand-weaving traditions in the shadow of Stara Planinaâ€™s dramatic alpine peaks, waterfalls, and traditional stone villages.",
+    "shortDescription": "Discover centuries-old UNESCO-inscribed Pirot kilim hand-weaving traditions in the shadow of Stara Planinaâ€™s dramatic alpine peaks, waterfalls, and traditional stone villages.",
     "longDescription": "Pirot is Serbiaâ€™s capital of carpet-weaving, famous for flat-woven kilims created on vertical looms using dense local sheep wool and natural dye recipes guarded for centuries. The geometric patterns and spiritual symbols reflect Balkan and Ottoman influences. Towering above the city, Stara Planina (Balkan Mountains) offers wild alpine pastures, red rock gorges, and pristine waterfalls. Exploring Pirotâ€™s weaving ateliers alongside Stara Planinaâ€™s mountain villages presents an authentic encounter with ancient mountain culture and living folk art.",
     "image": "/src/assets/images/pirot_kilim_weaving_craft_1778847353764.webp",
     "duration": "Full day to weekend",
