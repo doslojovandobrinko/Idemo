@@ -50,6 +50,8 @@ export interface PersistentPartnerProposal {
   curator_decision?: CuratorDecisionDetail;
   revision: number;
   curator_locked: boolean;
+  linked_work_item_id?: string | null;
+  linked_recommendation_id?: string | null;
   created_at: string;
   updated_at: string;
 }

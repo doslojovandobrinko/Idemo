@@ -167,9 +167,20 @@ export const CreatorDecisionCard: React.FC<CreatorDecisionCardProps> = ({
 
         {/* 2. Compact Body + Verification Strip */}
         <div className="p-4 space-y-3">
-          <div className="flex items-center justify-between text-[11px] font-mono text-[#8C8A7D]">
-            <span>
-              By <strong className="text-[#23251E]">{proposal.partnerCode}</strong> ({proposal.partnerName})
+          <div className="flex items-center justify-between gap-2 flex-wrap text-[11px] font-mono text-[#8C8A7D]">
+            <span className="inline-flex items-center gap-1.5 flex-wrap">
+              <span>
+                By <strong className="text-[#23251E]">{proposal.partnerCode}</strong> ({proposal.partnerName})
+              </span>
+              {proposal.proposalType !== 'ASSIGNMENT' && (
+                <span
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-900 text-[10px] font-bold"
+                  title="Approving automatically links and strictly locks this proprietary recommendation/package to the proposing partner only."
+                >
+                  <Lock size={10} />
+                  <span>Exclusive to {proposal.partnerCode}</span>
+                </span>
+              )}
             </span>
             {proposal.agent007Evaluation?.suitabilityScore !== undefined && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#FAF9F5] border border-[#E5E3DB] text-[#23251E] font-bold">
@@ -331,14 +342,16 @@ export const CreatorDecisionCard: React.FC<CreatorDecisionCardProps> = ({
             )}
           </>
         ) : (
-          <div className="flex items-center justify-between text-[11px] font-mono">
+          <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
             <span className={isApproved ? 'text-emerald-800 font-bold' : 'text-[#800020] font-bold'}>
               {isApproved
-                ? 'Approved — queued as governed editorial draft (awaiting explicit publication)'
+                ? `Approved — draft created & strictly locked to ${proposal.partnerCode} only (awaiting publication)`
                 : 'Rejected & locked against AI re-proposal'}
             </span>
-            {proposal.linkedWorkItemId && (
-              <span className="text-[10px] text-[#8C8A7D]">Draft: {proposal.linkedWorkItemId.slice(0, 8)}</span>
+            {(proposal.linkedRecommendationId || proposal.linkedWorkItemId) && (
+              <span className="text-[10px] text-[#8C8A7D] shrink-0">
+                Draft: {(proposal.linkedRecommendationId || proposal.linkedWorkItemId || '').slice(0, 8)}
+              </span>
             )}
           </div>
         )}

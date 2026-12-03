@@ -28,6 +28,10 @@ import { PARTNERS } from '../data/partners';
 import { fetchPublicApprovedPartnersDirectory } from '../lib/partnerLifecycleService';
 import { Partner } from '../types';
 import { safeStorage } from '../lib/safeStorage';
+import {
+  canPartnerApplyToRecommendation,
+  isPartnerExclusiveOwner,
+} from '../lib/partnerExclusivity';
 import IdemoLogo from './IdemoLogo';
 import { routeOutboundAction } from '../lib/outboundRouter';
 import { 
@@ -57,8 +61,42 @@ import {
   getPartnerCoverageQuota,
   getPartnerCoveragePriorityRank,
   resolveDeterministicPartnerPriorityRanks,
-  parseStructuredInquiryNotes
+  parseStructuredInquiryNotes,
+  CANONICAL_REGIONS,
+  fetchRecommendationSlotAvailability,
+  reserveRecommendationSlot,
+  releaseRecommendationSlot,
+  sanitizeAppliedRecRanks,
+  type SlotAvailabilityMap,
+  type SlotPriorityRank,
 } from '../lib/partnerService';
+import {
+  areAllSlotsTakenByOthers,
+  canPartnerReserveSlot,
+  computeMySlotQuotaCounts,
+  getMySlotForRecommendation,
+  getSlotState,
+  isSlotUnavailableToPartner,
+  SLOT_PRIORITY_RANKS,
+} from '../lib/recommendationSlotReservation';
+import {
+  CANONICAL_REGION_IDS,
+  TRANSPORT_CAPACITY_CATEGORIES,
+  TransportArrangement,
+  TransportCapacityCategory,
+  ServiceCoverageScope,
+  CanonicalRegionId,
+  sanitizeTransportArrangement,
+  sanitizeTransportCapacities,
+  sanitizeServiceCoverageScope,
+  sanitizeServiceCoverageRegions,
+  resolveEffectiveTransportCapacities,
+  shouldShowTransportCapacityField,
+  validateAndNormalizePassportTransportAndCoverage,
+  evaluateServiceCoverageMatch,
+  offersTransport,
+} from '../lib/partnerPassportConfig';
+import { TRANSLATIONS } from '../constants';
 import { partnerSessionStorage } from '../lib/partnerSessionStorage';
 import { loadAuthoritativeCommunityEvents } from '../lib/communityFeedService';
 import { 
@@ -839,6 +877,29 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
   const isSr = portalLang === 'sr';
   const isZh = portalLang === 'zh';
 
+  const activePassportLang = useMemo(() => {
+    const p = (portalLang || '').toLowerCase();
+    const appL = (language || '').toLowerCase();
+    if (appL && appL !== 'sr' && appL !== 'en' && TRANSLATIONS[appL]) return appL;
+    if (p && TRANSLATIONS[p]) return p;
+    if (appL && TRANSLATIONS[appL]) return appL;
+    return 'sr';
+  }, [portalLang, language]);
+
+  const tPassport = (key: string): string => {
+    const val = TRANSLATIONS[activePassportLang]?.[key] ?? TRANSLATIONS.en?.[key];
+    return typeof val === 'string' ? val : key;
+  };
+
+  const getRegionLabel = (regionId: string): string => {
+    const key = `partner_passport_region_${regionId.replace(/-/g, '_')}`;
+    const translated = tPassport(key);
+    if (translated !== key) return translated;
+    return isSr
+      ? (CANONICAL_REGIONS[regionId]?.nameSr || regionId)
+      : (CANONICAL_REGIONS[regionId]?.nameEn || regionId);
+  };
+
   // Level 0 Card Language Translations (Always strictly uses partner portal language, defaulting to Serbian)
   const tL0 = (key: string) => {
     const code = (portalLang || 'sr').toLowerCase();
@@ -1443,18 +1504,165 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
   const [passportPib, setPassportPib] = useState<string>('');
   const [passportLanguages, setPassportLanguages] = useState<string[]>([]);
   const [passportTransportCapacity, setPassportTransportCapacity] = useState<string>('none');
+  const [passportTransportArrangement, setPassportTransportArrangement] = useState<TransportArrangement | null>(null);
+  const [passportTransportCapacities, setPassportTransportCapacities] = useState<TransportCapacityCategory[] | null>(null);
   const [passportNoticeWindow, setPassportNoticeWindow] = useState<string>('24h');
 
-  // Applied Expertise for Existing Recommendations
+  // Applied Expertise for Existing Recommendations (with atomic 1st / 2nd / 3rd slot reservations)
   const [appliedRecs, setAppliedRecs] = useState<string[]>([]);
+  const [appliedRecRanks, setAppliedRecRanks] = useState<Record<string, SlotPriorityRank>>({});
+  const [slotAvailabilityMap, setSlotAvailabilityMap] = useState<SlotAvailabilityMap>({});
+  const [slotActionBusyKey, setSlotActionBusyKey] = useState<string | null>(null);
   const [appliedRecsNote, setAppliedRecsNote] = useState<string>('');
   const [canonicalRegion, setCanonicalRegion] = useState<string>('sa-belgrade-001');
+  const [serviceCoverageScope, setServiceCoverageScope] = useState<ServiceCoverageScope | null>(null);
+  const [serviceCoverageRegions, setServiceCoverageRegions] = useState<CanonicalRegionId[] | null>(null);
+  const [passportValidationError, setPassportValidationError] = useState<string | null>(null);
   const [recLimitMessage, setRecLimitMessage] = useState<string | null>(null);
   const [filterByMyRegionOnly, setFilterByMyRegionOnly] = useState<boolean>(false);
   const [recSearchQuery, setRecSearchQuery] = useState<string>('');
   const [recDropdownOpen, setRecDropdownOpen] = useState<boolean>(false);
   const recDropdownRef = useRef<HTMLDivElement>(null);
-  const [dynamicCatalogRecs, setDynamicCatalogRecs] = useState<Array<{ id: string; title: string; titleSr?: string; category: string; location?: string }>>([]);
+
+  const refreshSlotAvailability = React.useCallback(async () => {
+    const res = await fetchRecommendationSlotAvailability();
+    if (res.success) {
+      setSlotAvailabilityMap(res.availability);
+      // Sync any authoritative server-side slots held by this partner into appliedRecRanks
+      const serverRanks: Record<string, SlotPriorityRank> = {};
+      for (const [recId, rankStates] of Object.entries(res.availability)) {
+        for (const rank of SLOT_PRIORITY_RANKS) {
+          const st = rankStates?.[rank];
+          if (st === 'mine_reserved' || st === 'mine_approved') {
+            serverRanks[recId] = rank;
+          }
+        }
+      }
+      if (Object.keys(serverRanks).length > 0) {
+        setAppliedRecRanks((prev) => ({ ...prev, ...serverRanks }));
+      }
+    }
+  }, []);
+
+  const handleToggleRecommendationSlot = async (recId: string, rank: SlotPriorityRank) => {
+    triggerHaptic(8);
+    const existingMine = getMySlotForRecommendation(slotAvailabilityMap, recId);
+    const localRank = appliedRecRanks[recId];
+
+    // Prevent modifying a permanently Curator-approved slot from the partner UI
+    if (existingMine?.state === 'mine_approved') {
+      setRecLimitMessage(tPassport('partner_passport_slot_permanent_locked'));
+      return;
+    }
+
+    // Re-clicking the currently reserved rank releases it immediately back to the availability pool
+    if (existingMine?.rank === rank || (!existingMine && appliedRecs.includes(recId) && localRank === rank)) {
+      await handleReleaseRecommendationSlot(recId);
+      return;
+    }
+
+    // Pre-check availability and 12-total / 4-per-tier quotas
+    const precheck = canPartnerReserveSlot({
+      recommendationId: recId,
+      targetRank: rank,
+      availabilityMap: slotAvailabilityMap,
+      appliedRecs,
+      appliedRecRanks,
+    });
+    if (!precheck.allowed) {
+      if (precheck.errorCode === 'SLOT_ALREADY_TAKEN') {
+        setRecLimitMessage(tPassport('partner_passport_slot_conflict_error'));
+      } else if (precheck.errorCode === 'QUOTA_EXCEEDED_TIER') {
+        setRecLimitMessage(tPassport('partner_passport_slot_tier_limit_error'));
+      } else if (precheck.errorCode === 'SLOT_PERMANENTLY_APPROVED') {
+        setRecLimitMessage(tPassport('partner_passport_slot_permanent_locked'));
+      } else {
+        setRecLimitMessage(
+          isSr
+            ? '(Ovo je limit: možete rezervisati najviše 12 preporuka — po 4 za 1., 2. i 3. poziciju)'
+            : '(Limit reached: you can reserve at most 12 recommendations — max 4 as 1st, 4 as 2nd, 4 as 3rd)'
+        );
+      }
+      return;
+    }
+
+    const busyKey = `${recId}:${rank}`;
+    setSlotActionBusyKey(busyKey);
+    setRecLimitMessage(null);
+    try {
+      const res = await reserveRecommendationSlot(recId, rank);
+      if (!res.success) {
+        if (res.error === 'SLOT_ALREADY_TAKEN') {
+          setRecLimitMessage(tPassport('partner_passport_slot_conflict_error'));
+        } else if (res.error === 'QUOTA_EXCEEDED_TIER') {
+          setRecLimitMessage(tPassport('partner_passport_slot_tier_limit_error'));
+        } else if (res.error === 'SLOT_PERMANENTLY_APPROVED') {
+          setRecLimitMessage(tPassport('partner_passport_slot_permanent_locked'));
+        } else {
+          setRecLimitMessage(res.message || tPassport('partner_passport_slot_conflict_error'));
+        }
+        await refreshSlotAvailability();
+        return;
+      }
+
+      setAppliedRecs((prev) => (prev.includes(recId) ? prev : [...prev, recId]));
+      setAppliedRecRanks((prev) => ({ ...prev, [recId]: rank }));
+      setSlotAvailabilityMap((prev) => {
+        const nextRec: Partial<Record<SlotPriorityRank, any>> = { ...(prev[recId] || {}) };
+        for (const r of SLOT_PRIORITY_RANKS) {
+          if (nextRec[r] === 'mine_reserved') delete nextRec[r];
+        }
+        nextRec[rank] = 'mine_reserved';
+        return { ...prev, [recId]: nextRec };
+      });
+      setPassportModified(true);
+      await refreshSlotAvailability();
+    } finally {
+      setSlotActionBusyKey(null);
+    }
+  };
+
+  const handleReleaseRecommendationSlot = async (recId: string) => {
+    const existingMine = getMySlotForRecommendation(slotAvailabilityMap, recId);
+    if (existingMine?.state === 'mine_approved') {
+      setRecLimitMessage(tPassport('partner_passport_slot_permanent_locked'));
+      return;
+    }
+    triggerHaptic(6);
+    setSlotActionBusyKey(`${recId}:release`);
+    setRecLimitMessage(null);
+    try {
+      const res = await releaseRecommendationSlot(recId);
+      if (res.success) {
+        setAppliedRecs((prev) => prev.filter((id) => id !== recId));
+        setAppliedRecRanks((prev) => {
+          const next = { ...prev };
+          delete next[recId];
+          return next;
+        });
+        setSlotAvailabilityMap((prev) => {
+          const nextRec = { ...(prev[recId] || {}) };
+          for (const r of SLOT_PRIORITY_RANKS) {
+            if (nextRec[r] === 'mine_reserved') delete nextRec[r];
+          }
+          return { ...prev, [recId]: nextRec };
+        });
+        setPassportModified(true);
+        await refreshSlotAvailability();
+      }
+    } finally {
+      setSlotActionBusyKey(null);
+    }
+  };
+  const [dynamicCatalogRecs, setDynamicCatalogRecs] = useState<Array<{
+    id: string;
+    title: string;
+    titleSr?: string;
+    category: string;
+    location?: string;
+    exclusivePartnerId?: string | null;
+    isPartnerProprietary?: boolean;
+  }>>([]);
 
   // Partner Recommendation & Package Proposal states (Option A & Option B for IDEMO Office)
   const [proposalSectionExpanded, setProposalSectionExpanded] = useState<boolean>(false);
@@ -1510,7 +1718,9 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
           title: r.title,
           titleSr: (r as any).titleSr || (r as any).title_sr || r.title,
           category: typeof r.category === 'string' ? r.category : (r.category as any)?.name || 'General',
-          location: r.location || ''
+          location: r.location || '',
+          exclusivePartnerId: r.exclusivePartnerId ?? null,
+          isPartnerProprietary: Boolean(r.isPartnerProprietary || r.exclusivePartnerId),
         }));
         setDynamicCatalogRecs(mapped);
       } else {
@@ -1524,25 +1734,27 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
 
   const filteredCatalogRecs = useMemo(() => {
     const query = recSearchQuery.trim().toLowerCase();
-    let list = dynamicCatalogRecs.length > 0 ? dynamicCatalogRecs : RECOMMENDATIONS_LOOKUP;
+    const baseList = dynamicCatalogRecs.length > 0 ? dynamicCatalogRecs : RECOMMENDATIONS_LOOKUP;
+    // Proprietary partner exclusivity: hide recommendations/packages exclusively owned by OTHER partners
+    let list = baseList.filter((r) =>
+      canPartnerApplyToRecommendation(r, {
+        partnerId: activePartnerId,
+        partnerCode: partnerProfile?.public_code || partnerCodeInput,
+      })
+    );
 
     if (filterByMyRegionOnly) {
-      const regKeywords: Record<string, string[]> = {
-        'sa-belgrade-001': ['belgrade', 'beograd', 'zemun', 'avala'],
-        'sa-novisad-002': ['novi sad', 'vojvodina', 'fruška', 'fruska', 'subotica', 'sombor', 'sremski'],
-        'sa-west-003': ['zlatibor', 'tara', 'uvac', 'drina', 'mokra gora', 'zapadna', 'podrinje', 'valjevo', 'loznica', 'bajina'],
-        'sa-sumadija-004': ['šumadija', 'sumadija', 'kragujevac', 'topola', 'aranđelovac', 'arandjelovac', 'central'],
-        'sa-east-005': ['đerdap', 'djerdap', 'golubac', 'istočna', 'istocna', 'danube', 'dunav', 'kladovo', 'homolje', 'srebrno'],
-        'sa-south-006': ['niš', 'nis', 'južna', 'juzna', 'south', 'vlasina', 'đavolja', 'djavolja', 'pirot', 'leskovac', 'stara planina']
-      };
-      const keywords = regKeywords[canonicalRegion] || [];
-      if (keywords.length > 0) {
-        list = list.filter(r => {
-          const loc = (r.location || '').toLowerCase();
-          const title = (r.title || '').toLowerCase();
-          return keywords.some(k => loc.includes(k) || title.includes(k));
-        });
-      }
+      list = list.filter((r) =>
+        evaluateServiceCoverageMatch(
+          { title: r.title, location: r.location },
+          {
+            canonicalRegion,
+            serviceCoverageScope,
+            serviceCoverageRegions,
+          },
+          CANONICAL_REGIONS
+        ).matched
+      );
     }
 
     if (!query) return list;
@@ -1552,7 +1764,7 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
       const locMatch = r.location && r.location.toLowerCase().includes(query);
       return titleMatch || catMatch || locMatch;
     });
-  }, [dynamicCatalogRecs, recSearchQuery, filterByMyRegionOnly, canonicalRegion]);
+  }, [dynamicCatalogRecs, activePartnerId, partnerProfile?.public_code, partnerCodeInput, recSearchQuery, filterByMyRegionOnly, canonicalRegion, serviceCoverageScope, serviceCoverageRegions]);
 
   // Derived approved assignments with their 1st, 2nd, 3rd priority ranks for display in passport
   const approvedAssignments = useMemo(() => {
@@ -1581,7 +1793,11 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
       activePartnerId,
       orderedRecIds,
       allRecsList,
-      canonicalRegion
+      canonicalRegion,
+      {
+        scope: serviceCoverageScope,
+        regions: serviceCoverageRegions,
+      }
     );
 
     return items
@@ -1606,7 +1822,7 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
         };
       })
       .sort((a, b) => (a.priorityRank || 99) - (b.priorityRank || 99));
-  }, [activePartnerId, serverAssignedRecs, assignedRecsFetchError, dynamicCatalogRecs, appliedRecs, canonicalRegion, isSr]);
+  }, [activePartnerId, serverAssignedRecs, assignedRecsFetchError, dynamicCatalogRecs, appliedRecs, canonicalRegion, serviceCoverageScope, serviceCoverageRegions, isSr]);
 
   // Handle click outside & escape key to dismiss recommendations dropdown
   useEffect(() => {
@@ -1965,6 +2181,8 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
       setProfContactSaving(false);
       setProfContactMsg(null);
       setAppliedRecs([]);
+      setAppliedRecRanks({});
+      setSlotAvailabilityMap({});
       setAppliedRecsNote('');
       setPassportPartnerType('Individual');
       setPassportWebsite('');
@@ -1972,6 +2190,11 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
       setPassportPib('');
       setPassportLanguages(['Serbian', 'English']);
       setPassportTransportCapacity('none');
+      setPassportTransportArrangement(null);
+      setPassportTransportCapacities(null);
+      setServiceCoverageScope(null);
+      setServiceCoverageRegions(null);
+      setPassportValidationError(null);
       setPassportNoticeWindow('24h');
     }
 
@@ -2012,6 +2235,7 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
           } else {
             setAppliedRecs([]);
           }
+          setAppliedRecRanks(sanitizeAppliedRecRanks(parsed.applied_rec_ranks));
           if (parsed.applied_recs_note) {
             setAppliedRecsNote(parsed.applied_recs_note);
           } else {
@@ -2020,6 +2244,12 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
           if (parsed.canonical_region) {
             setCanonicalRegion(parsed.canonical_region);
           }
+          setServiceCoverageScope(sanitizeServiceCoverageScope(parsed.service_coverage_scope));
+          setServiceCoverageRegions(
+            Array.isArray(parsed.service_coverage_regions)
+              ? sanitizeServiceCoverageRegions(parsed.service_coverage_regions)
+              : null
+          );
           if (parsed.partner_type) {
             setPassportPartnerType(parsed.partner_type === 'Organisation' ? 'Organisation' : 'Individual');
           }
@@ -2037,10 +2267,19 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
           }
           if (parsed.transport_capacity) {
             setPassportTransportCapacity(parsed.transport_capacity);
+          } else {
+            setPassportTransportCapacity('none');
           }
+          setPassportTransportArrangement(sanitizeTransportArrangement(parsed.transport_arrangement));
+          setPassportTransportCapacities(
+            Array.isArray(parsed.transport_capacities)
+              ? sanitizeTransportCapacities(parsed.transport_capacities)
+              : null
+          );
           if (parsed.notice_window) {
             setPassportNoticeWindow(parsed.notice_window);
           }
+          setPassportValidationError(null);
           setPassportModified(false);
           return;
         } catch (e) {
@@ -2134,19 +2373,36 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
           }
           if (res.content.transport_capacity) {
             setPassportTransportCapacity(res.content.transport_capacity);
+          } else {
+            setPassportTransportCapacity('none');
           }
+          setPassportTransportArrangement(sanitizeTransportArrangement(res.content.transport_arrangement));
+          setPassportTransportCapacities(
+            Array.isArray(res.content.transport_capacities)
+              ? sanitizeTransportCapacities(res.content.transport_capacities)
+              : null
+          );
           if (res.content.notice_window) {
             setPassportNoticeWindow(res.content.notice_window);
           }
           if (Array.isArray((res.content as any).applied_recs)) {
             setAppliedRecs((res.content as any).applied_recs.map(String));
           }
+          setAppliedRecRanks(sanitizeAppliedRecRanks((res.content as any).applied_rec_ranks));
           if ((res.content as any).applied_recs_note !== undefined) {
             setAppliedRecsNote((res.content as any).applied_recs_note || '');
           }
+          refreshSlotAvailability();
           if ((res.content as any).canonical_region) {
             setCanonicalRegion((res.content as any).canonical_region);
           }
+          setServiceCoverageScope(sanitizeServiceCoverageScope(res.content.service_coverage_scope));
+          setServiceCoverageRegions(
+            Array.isArray(res.content.service_coverage_regions)
+              ? sanitizeServiceCoverageRegions(res.content.service_coverage_regions)
+              : null
+          );
+          setPassportValidationError(null);
           setPassportModified(false);
 
           try {
@@ -5653,31 +5909,115 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
                         )}
                       </div>
 
-                      {/* MOBILITY & PASSENGER TRANSPORT CAPACITY */}
-                      <div className="p-3 bg-[#FAF8F5] border border-[#2D3025]/10 rounded-xl space-y-2">
-                        <div className="flex items-center justify-between">
-                          <label className="text-[9.5px] font-mono uppercase font-bold text-brand-charcoal">
-                            {isSr ? 'Licencirani prevoz putnika & Kapacitet' : 'Licensed Passenger Transport & Vehicle Capacity'}
-                          </label>
-                          <span className="text-[8.5px] font-mono text-brand-charcoal/50">
-                            {isSr ? 'Za Agent 007 filtriranje grupa' : 'Used by Agent for group sizing'}
-                          </span>
-                        </div>
-                        <select
-                          value={passportTransportCapacity}
-                          onChange={(e) => {
-                            setPassportTransportCapacity(e.target.value);
-                            setPassportModified(true);
-                          }}
-                          className="w-full px-3 py-1.5 bg-white border border-[#2D3025]/15 rounded-lg text-xs text-brand-charcoal font-medium focus:ring-1 focus:ring-[#8A1F1F] focus:outline-none cursor-pointer"
-                        >
-                          <option value="none">{isSr ? 'Nema prevoza (Pešačke ture / Dolazak posetioca)' : 'No transport offered (Walking tours / Visitor vehicle)'}</option>
-                          <option value="1-4">{isSr ? '1–4 putnika (Licencirani automobil / Transfer)' : '1–4 passengers (Licensed car / Sedan transfer)'}</option>
-                          <option value="5-8">{isSr ? '5–8 putnika (Licencirani minivan / Kombi)' : '5–8 passengers (Licensed minivan)'}</option>
-                          <option value="9-19">{isSr ? '9–19 putnika (Minibus)' : '9–19 passengers (Minibus)'}</option>
-                          <option value="20+">{isSr ? '20+ putnika (Autobus / Velike grupe)' : '20+ passengers (Coach / Large groups)'}</option>
-                        </select>
-                      </div>
+                      {/* MOBILITY, TRANSPORT ARRANGEMENT & GROUP SIZES */}
+                      {(() => {
+                        const effectiveCapacities = resolveEffectiveTransportCapacities(
+                          passportTransportCapacities,
+                          passportTransportCapacity,
+                          passportTransportArrangement
+                        );
+                        const showGroupSizes = shouldShowTransportCapacityField(
+                          passportTransportArrangement,
+                          effectiveCapacities
+                        );
+                        const capacityLabelMap: Record<TransportCapacityCategory, string> = {
+                          '1-4': tPassport('partner_passport_capacity_1_4'),
+                          '5-8': tPassport('partner_passport_capacity_5_8'),
+                          '9-19': tPassport('partner_passport_capacity_9_19'),
+                          '20+': tPassport('partner_passport_capacity_20_plus'),
+                        };
+                        return (
+                          <div className="p-3 bg-[#FAF8F5] border border-[#2D3025]/10 rounded-xl space-y-2.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <label className="text-[9.5px] font-mono uppercase font-bold text-brand-charcoal">
+                                {tPassport('partner_passport_transport_title')}
+                              </label>
+                            </div>
+                            <div className="space-y-1">
+                              <label className="block text-[9.5px] font-mono text-brand-charcoal/70 font-medium">
+                                {tPassport('partner_passport_transport_arrangement_label')}
+                              </label>
+                              <select
+                                aria-label={tPassport('partner_passport_transport_arrangement_label')}
+                                value={passportTransportArrangement ?? ''}
+                                onChange={(e) => {
+                                  const rawVal = e.target.value;
+                                  const nextArr = sanitizeTransportArrangement(rawVal);
+                                  setPassportTransportArrangement(nextArr);
+                                  setPassportValidationError(null);
+                                  if (nextArr === 'none') {
+                                    setPassportTransportCapacities([]);
+                                    setPassportTransportCapacity('none');
+                                  } else if (offersTransport(nextArr)) {
+                                    const seeded = resolveEffectiveTransportCapacities(
+                                      passportTransportCapacities,
+                                      passportTransportCapacity,
+                                      nextArr
+                                    );
+                                    setPassportTransportCapacities(seeded);
+                                  }
+                                  setPassportModified(true);
+                                }}
+                                className="w-full min-h-[44px] px-3 py-2 bg-white border border-[#2D3025]/15 rounded-lg text-xs text-brand-charcoal font-medium focus:ring-1 focus:ring-[#8A1F1F] focus:outline-none cursor-pointer"
+                              >
+                                <option value="">{tPassport('partner_passport_transport_unspecified')}</option>
+                                <option value="own_fleet">{tPassport('partner_passport_transport_own_fleet')}</option>
+                                <option value="licensed_carriers">{tPassport('partner_passport_transport_licensed_carriers')}</option>
+                                <option value="own_and_licensed">{tPassport('partner_passport_transport_own_and_licensed')}</option>
+                                <option value="none">{tPassport('partner_passport_transport_none')}</option>
+                              </select>
+                            </div>
+
+                            {passportTransportArrangement === null && effectiveCapacities.length > 0 && (
+                              <p className="text-[10.5px] text-brand-charcoal/65 leading-relaxed">
+                                {tPassport('partner_passport_transport_legacy_note')}
+                              </p>
+                            )}
+
+                            {showGroupSizes && (
+                              <div className="space-y-1.5 pt-1 border-t border-[#2D3025]/10">
+                                <span className="block text-[9.5px] font-mono text-brand-charcoal/75 font-bold">
+                                  {tPassport('partner_passport_group_sizes_label')}
+                                </span>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                  {TRANSPORT_CAPACITY_CATEGORIES.map((cat) => {
+                                    const isSelected = effectiveCapacities.includes(cat);
+                                    return (
+                                      <button
+                                        key={cat}
+                                        type="button"
+                                        aria-pressed={isSelected}
+                                        onClick={() => {
+                                          const current = resolveEffectiveTransportCapacities(
+                                            passportTransportCapacities,
+                                            passportTransportCapacity,
+                                            passportTransportArrangement
+                                          );
+                                          const next = isSelected
+                                            ? current.filter((c) => c !== cat)
+                                            : sanitizeTransportCapacities([...current, cat]);
+                                          setPassportTransportCapacities(next);
+                                          setPassportTransportCapacity(next.length > 0 ? next[next.length - 1] : 'none');
+                                          setPassportValidationError(null);
+                                          setPassportModified(true);
+                                        }}
+                                        className={`min-h-[44px] px-3 py-2 rounded-lg text-xs font-mono font-medium text-left transition-all cursor-pointer border flex items-center justify-between gap-2 ${
+                                          isSelected
+                                            ? 'bg-[#1E2E20] text-white border-[#1E2E20]'
+                                            : 'bg-white text-brand-charcoal/80 border-[#2D3025]/15 hover:bg-neutral-100'
+                                        }`}
+                                      >
+                                        <span>{capacityLabelMap[cat]}</span>
+                                        {isSelected && <Check size={14} className="shrink-0 text-[#C5A059]" />}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
 
                       {/* ADVANCE BOOKING NOTICE WINDOW */}
                       <div className="p-3 bg-[#FAF8F5] border border-[#2D3025]/10 rounded-xl space-y-2">
@@ -5811,34 +6151,127 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
                       </div>
                     </div>
 
-                    {/* CANONICAL REGION / PRIMARY SERVICE AREA */}
-                    <div className="p-3.5 bg-white border border-[#2D3025]/10 rounded-xl space-y-2">
-                      <div className="flex items-center gap-1.5 border-b border-[#2D3025]/5 pb-1.5">
-                        <MapPin size={14} className="text-[#8A1F1F]" />
-                        <span className="text-[10px] font-mono uppercase font-bold text-brand-charcoal">
-                          {isSr ? 'Matični kanonski region (Oblast delovanja)' : 'Canonical Service Region (Operational Focus)'}
-                        </span>
+                    {/* PARTNER BASE & SERVICE COVERAGE */}
+                    <div className="p-3.5 bg-white border border-[#2D3025]/10 rounded-xl space-y-3">
+                      {/* 1. Partner Base (Sedište partnera) */}
+                      <div className="space-y-1.5">
+                        <div className="flex items-center gap-1.5 border-b border-[#2D3025]/5 pb-1.5">
+                          <MapPin size={14} className="text-[#8A1F1F]" />
+                          <span className="text-[10px] font-mono uppercase font-bold text-brand-charcoal">
+                            {tPassport('partner_passport_base_label')}
+                          </span>
+                        </div>
+                        <p className="text-[10.5px] text-brand-charcoal/70 leading-relaxed">
+                          {tPassport('partner_passport_base_help')}
+                        </p>
+                        <select
+                          aria-label={tPassport('partner_passport_base_label')}
+                          value={canonicalRegion}
+                          onChange={(e) => {
+                            setCanonicalRegion(e.target.value);
+                            setPassportModified(true);
+                          }}
+                          className="w-full min-h-[44px] px-3 py-2 bg-[#FAF9F5] border border-[#2D3025]/15 focus:border-[#8A1F1F] rounded-xl text-xs font-serif font-bold text-brand-charcoal outline-none transition-colors cursor-pointer"
+                        >
+                          {CANONICAL_REGION_IDS.map((regionId) => (
+                            <option key={regionId} value={regionId}>
+                              {getRegionLabel(regionId)}
+                            </option>
+                          ))}
+                        </select>
                       </div>
-                      <p className="text-[10.5px] text-brand-charcoal/70 leading-relaxed">
-                        {isSr
-                          ? 'Izaberite vašu primarnu kanonsku oblast kako bi IDEMO sistem i urednički agent automatski analizirali geografsku usklađenost i predložili optimalni prioritet u matrici za odobrenje urednika.'
-                          : 'Select your primary canonical region so IDEMO AI and Editorial Agents can evaluate best geographic fit and propose optimal matrix priority slots for Curator review.'}
-                      </p>
-                      <select
-                        value={canonicalRegion}
-                        onChange={(e) => {
-                          setCanonicalRegion(e.target.value);
-                          setPassportModified(true);
-                        }}
-                        className="w-full px-3 py-2 bg-[#FAF9F5] border border-[#2D3025]/15 focus:border-[#8A1F1F] rounded-xl text-xs font-serif font-bold text-brand-charcoal outline-none transition-colors"
-                      >
-                        <option value="sa-belgrade-001">{isSr ? 'Beogradska mitropolitanska oblast (Belgrade Metropolitan Area)' : 'Belgrade Metropolitan Area'}</option>
-                        <option value="sa-novisad-002">{isSr ? 'Novi Sad i Vojvodina (Novi Sad & Vojvodina)' : 'Novi Sad & Vojvodina'}</option>
-                        <option value="sa-west-003">{isSr ? 'Zapadna Srbija i Podrinje (Western Serbia & Podrinje: Zlatibor, Tara, Uvac, Drina)' : 'Western Serbia & Podrinje (Zlatibor, Tara, Uvac, Drina)'}</option>
-                        <option value="sa-sumadija-004">{isSr ? 'Šumadija i Centralna Srbija (Šumadija & Central Serbia)' : 'Šumadija & Central Serbia'}</option>
-                        <option value="sa-east-005">{isSr ? 'Istočna Srbija i Donje Podunavlje (Eastern Serbia & Lower Danube)' : 'Eastern Serbia & Lower Danube'}</option>
-                        <option value="sa-south-006">{isSr ? 'Niš i Južna Srbija (Niš & Southern Serbia)' : 'Niš & Southern Serbia'}</option>
-                      </select>
+
+                      {/* 2. Service Coverage (Gde pružate usluge?) */}
+                      <div className="space-y-2 pt-2.5 border-t border-[#2D3025]/10">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-mono uppercase font-bold text-brand-charcoal flex items-center gap-1.5">
+                            <Globe size={13} className="text-[#8A1F1F]" />
+                            <span>{tPassport('partner_passport_coverage_label')}</span>
+                          </span>
+                        </div>
+
+                        {/* Exclusive "Cela Srbija" (All of Serbia) option */}
+                        <button
+                          type="button"
+                          aria-pressed={serviceCoverageScope === 'nationwide'}
+                          onClick={() => {
+                            if (serviceCoverageScope === 'nationwide') {
+                              setServiceCoverageScope(null);
+                              setServiceCoverageRegions(null);
+                            } else {
+                              setServiceCoverageScope('nationwide');
+                              setServiceCoverageRegions([]);
+                            }
+                            setPassportValidationError(null);
+                            setPassportModified(true);
+                          }}
+                          className={`w-full min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-mono font-bold border transition-all cursor-pointer flex items-center justify-between ${
+                            serviceCoverageScope === 'nationwide'
+                              ? 'bg-[#1E2E20] text-[#C5A059] border-[#1E2E20] shadow-xs'
+                              : 'bg-[#FAF9F5] text-brand-charcoal border-[#2D3025]/20 hover:bg-neutral-100'
+                          }`}
+                        >
+                          <span>{tPassport('partner_passport_coverage_nationwide')}</span>
+                          {serviceCoverageScope === 'nationwide' && <Check size={15} className="shrink-0" />}
+                        </button>
+
+                        {/* Multi-select canonical Serbian regions */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                          {CANONICAL_REGION_IDS.map((regionId) => {
+                            const isNationwide = serviceCoverageScope === 'nationwide';
+                            const isSelected =
+                              !isNationwide &&
+                              serviceCoverageScope === 'regional' &&
+                              Array.isArray(serviceCoverageRegions) &&
+                              serviceCoverageRegions.includes(regionId);
+                            return (
+                              <button
+                                key={regionId}
+                                type="button"
+                                aria-pressed={isSelected}
+                                onClick={() => {
+                                  const currentRegions =
+                                    serviceCoverageScope === 'regional' && Array.isArray(serviceCoverageRegions)
+                                      ? serviceCoverageRegions
+                                      : [];
+                                  const nextRegions = isSelected
+                                    ? currentRegions.filter((r) => r !== regionId)
+                                    : sanitizeServiceCoverageRegions([...currentRegions, regionId]);
+                                  if (nextRegions.length > 0) {
+                                    setServiceCoverageScope('regional');
+                                    setServiceCoverageRegions(nextRegions);
+                                  } else {
+                                    setServiceCoverageScope(null);
+                                    setServiceCoverageRegions(null);
+                                  }
+                                  setPassportValidationError(null);
+                                  setPassportModified(true);
+                                }}
+                                className={`min-h-[44px] px-3 py-2 rounded-lg text-[11px] font-medium text-left border transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                                  isSelected
+                                    ? 'bg-[#1E2E20] text-white border-[#1E2E20]'
+                                    : isNationwide
+                                      ? 'bg-neutral-50 text-brand-charcoal/55 border-[#2D3025]/10 hover:bg-neutral-100 hover:text-brand-charcoal'
+                                      : 'bg-[#FAF9F5] text-brand-charcoal/85 border-[#2D3025]/15 hover:bg-neutral-100'
+                                }`}
+                              >
+                                <span className="leading-snug">{getRegionLabel(regionId)}</span>
+                                {isSelected && <Check size={14} className="shrink-0 text-[#C5A059]" />}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <p className="text-[10.5px] text-brand-charcoal/70 leading-relaxed">
+                          {tPassport('partner_passport_coverage_help')}
+                        </p>
+
+                        {serviceCoverageScope === null && (
+                          <p className="text-[10px] text-brand-charcoal/55 italic leading-relaxed">
+                            {tPassport('partner_passport_coverage_legacy_note')}
+                          </p>
+                        )}
+                      </div>
                     </div>
 
                     {/* APPLIED EXPERTISE FOR EXISTING RECOMMENDATIONS */}
@@ -5858,19 +6291,35 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
                       </div>
 
                       <p className="text-[10.5px] text-brand-charcoal/70 leading-relaxed">
-                        {isSr
-                          ? 'Predložite do najviše 12 postojećih IDEMO preporuka (do 4 za 1. prioritet, 4 za 2. prioritet i 4 za 3. prioritet po proceni urednika). Nakon verifikacije, vaš raspored prioriteta biće aktiviran.'
-                          : 'Propose up to 12 curated IDEMO recommendations max (up to 4 as 1st, 4 as 2nd, and 4 as 3rd priority by curator fit). Editorial Curators will verify and allocate your direct routing slots.'}
+                        {tPassport('partner_passport_slot_help')}
                       </p>
 
-                      {/* Limit warning banner */}
+                      {/* Per-tier reservation quota summary (max 4 per position, 12 total) */}
+                      {(() => {
+                        const myCounts = computeMySlotQuotaCounts(appliedRecs, appliedRecRanks);
+                        return (
+                          <div className="flex flex-wrap items-center gap-1.5 text-[9.5px] font-mono">
+                            <span className={`px-2 py-0.5 rounded border font-bold ${myCounts.rank1 >= 4 ? 'bg-[#8A1F1F]/10 text-[#8A1F1F] border-[#8A1F1F]/30' : 'bg-[#FAF9F5] text-brand-charcoal/80 border-[#2D3025]/15'}`}>
+                              {tPassport('partner_passport_slot_1st')}: {myCounts.rank1}/4
+                            </span>
+                            <span className={`px-2 py-0.5 rounded border font-bold ${myCounts.rank2 >= 4 ? 'bg-[#8A1F1F]/10 text-[#8A1F1F] border-[#8A1F1F]/30' : 'bg-[#FAF9F5] text-brand-charcoal/80 border-[#2D3025]/15'}`}>
+                              {tPassport('partner_passport_slot_2nd')}: {myCounts.rank2}/4
+                            </span>
+                            <span className={`px-2 py-0.5 rounded border font-bold ${myCounts.rank3 >= 4 ? 'bg-[#8A1F1F]/10 text-[#8A1F1F] border-[#8A1F1F]/30' : 'bg-[#FAF9F5] text-brand-charcoal/80 border-[#2D3025]/15'}`}>
+                              {tPassport('partner_passport_slot_3rd')}: {myCounts.rank3}/4
+                            </span>
+                          </div>
+                        );
+                      })()}
+
+                      {/* Limit / conflict warning banner */}
                       {recLimitMessage && (
-                        <div className="p-2.5 bg-[#8A1F1F]/10 border border-[#8A1F1F]/30 rounded-xl text-xs font-mono font-bold text-[#8A1F1F] flex items-center justify-between">
-                          <span>⚠️ {recLimitMessage}</span>
+                        <div className="p-2.5 bg-[#8A1F1F]/10 border border-[#8A1F1F]/30 rounded-xl text-xs font-mono font-bold text-[#8A1F1F] flex items-center justify-between gap-2">
+                          <span>{recLimitMessage}</span>
                           <button
                             type="button"
                             onClick={() => setRecLimitMessage(null)}
-                            className="text-xs hover:underline cursor-pointer px-1"
+                            className="text-xs hover:underline cursor-pointer px-1 shrink-0"
                           >
                             ✕
                           </button>
@@ -5878,26 +6327,36 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
                       )}
 
                       {/* Regional Quick-Filter Toggle */}
-                      <div className="flex items-center justify-between gap-2 pb-1">
-                        <button
-                          type="button"
-                          onClick={() => setFilterByMyRegionOnly(!filterByMyRegionOnly)}
-                          className={`px-2.5 py-1 text-[10px] font-mono font-bold rounded-lg border transition-colors cursor-pointer flex items-center gap-1.5 ${
-                            filterByMyRegionOnly
-                              ? 'bg-[#8A1F1F] text-white border-[#8A1F1F]'
-                              : 'bg-neutral-50 text-brand-charcoal/80 border-[#2D3025]/20 hover:bg-neutral-100'
-                          }`}
-                        >
-                          <MapPin size={11} />
-                          <span>{filterByMyRegionOnly ? (isSr ? 'Prikaz: Samo u mojoj oblasti ✓' : 'Showing: Only in my region ✓') : (isSr ? 'Filtriraj: Samo u mojoj oblasti' : 'Filter: Only in my region')}</span>
-                        </button>
+                      <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
+                        {serviceCoverageScope === 'nationwide' ? (
+                          <span className="text-[10px] font-mono font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
+                            {tPassport('partner_passport_filter_nationwide_note')}
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setFilterByMyRegionOnly(!filterByMyRegionOnly)}
+                            className={`min-h-[36px] px-2.5 py-1 text-[10px] font-mono font-bold rounded-lg border transition-colors cursor-pointer flex items-center gap-1.5 ${
+                              filterByMyRegionOnly
+                                ? 'bg-[#8A1F1F] text-white border-[#8A1F1F]'
+                                : 'bg-neutral-50 text-brand-charcoal/80 border-[#2D3025]/20 hover:bg-neutral-100'
+                            }`}
+                          >
+                            <MapPin size={11} />
+                            <span>
+                              {filterByMyRegionOnly
+                                ? tPassport('partner_passport_filter_coverage_on')
+                                : tPassport('partner_passport_filter_coverage_off')}
+                            </span>
+                          </button>
+                        )}
 
                         <span className="text-[9.5px] font-mono text-brand-charcoal/50">
                           {isSr ? 'Maksimalno 12 preporuka' : '12 recommendations max'}
                         </span>
                       </div>
 
-                      {/* Searchable Multi-Select Component */}
+                      {/* Searchable Multi-Select Component with Atomic 1st / 2nd / 3rd Slot Reservation */}
                       <div className="space-y-2">
                         <div ref={recDropdownRef} className="relative">
                           <div className="relative">
@@ -5908,10 +6367,16 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
                               value={recSearchQuery}
                               onChange={(e) => {
                                 setRecSearchQuery(e.target.value);
-                                if (!recDropdownOpen) setRecDropdownOpen(true);
+                                if (!recDropdownOpen) {
+                                  setRecDropdownOpen(true);
+                                  refreshSlotAvailability();
+                                }
                               }}
-                              onFocus={() => setRecDropdownOpen(true)}
-                              className="w-full pl-8 pr-8 py-2 bg-[#FAF9F5] border border-[#2D3025]/15 focus:border-[#8A1F1F] rounded-xl text-xs font-sans text-brand-charcoal outline-none transition-colors"
+                              onFocus={() => {
+                                setRecDropdownOpen(true);
+                                refreshSlotAvailability();
+                              }}
+                              className="w-full min-h-[44px] pl-8 pr-8 py-2 bg-[#FAF9F5] border border-[#2D3025]/15 focus:border-[#8A1F1F] rounded-xl text-xs font-sans text-brand-charcoal outline-none transition-colors"
                             />
                             {recSearchQuery && (
                               <button
@@ -5924,7 +6389,7 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
                             )}
                           </div>
 
-                          {/* Dropdown Options */}
+                          {/* Dropdown Options with 1st / 2nd / 3rd Slot Reservation Controls */}
                           {recDropdownOpen && (
                             <>
                               <div
@@ -5932,7 +6397,7 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
                                 onClick={() => setRecDropdownOpen(false)}
                                 aria-hidden="true"
                               />
-                              <div className="absolute z-30 left-0 right-0 top-full mt-1 bg-white border border-[#2D3025]/15 rounded-xl shadow-lg max-h-56 overflow-y-auto divide-y divide-[#2D3025]/5">
+                              <div className="absolute z-30 left-0 right-0 top-full mt-1 bg-white border border-[#2D3025]/15 rounded-xl shadow-lg max-h-72 overflow-y-auto divide-y divide-[#2D3025]/5">
                               <div className="p-2 bg-[#FAF9F5] border-b border-[#2D3025]/5 flex items-center justify-between text-[10px] font-mono text-brand-charcoal/60 sticky top-0 z-10 backdrop-blur-sm">
                                 <span>{isSr ? 'Aktivni IDEMO katalog' : 'Active IDEMO Catalog'} ({filteredCatalogRecs.length})</span>
                                 <button
@@ -5949,56 +6414,112 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
                                 </div>
                               ) : (
                                 filteredCatalogRecs.map((rec) => {
-                                  const isSelected = appliedRecs.includes(rec.id);
-                                  const isAlreadyAssigned = (currentSimulatedPartner?.assignedRecs || []).includes(rec.id);
+                                  const mySlot = getMySlotForRecommendation(slotAvailabilityMap, rec.id);
+                                  const localRank = appliedRecRanks[rec.id];
+                                  const effectiveMyRank = mySlot?.rank || (appliedRecs.includes(rec.id) ? localRank : undefined);
+                                  const isSelected = Boolean(mySlot) || appliedRecs.includes(rec.id);
+                                  const isAllTaken = areAllSlotsTakenByOthers(slotAvailabilityMap, rec.id);
+                                  const isAlreadyAssigned =
+                                    mySlot?.state === 'mine_approved' ||
+                                    (currentSimulatedPartner?.assignedRecs || []).includes(rec.id);
                                   const displayTitle = isSr ? (rec.titleSr || rec.title) : rec.title;
+                                  const rankLabels: Record<SlotPriorityRank, string> = {
+                                    1: tPassport('partner_passport_slot_1st'),
+                                    2: tPassport('partner_passport_slot_2nd'),
+                                    3: tPassport('partner_passport_slot_3rd'),
+                                  };
                                   return (
                                     <div
                                       key={rec.id}
-                                      onClick={() => {
-                                        triggerHaptic(6);
-                                        if (!isSelected && appliedRecs.length >= 12) {
-                                          setRecLimitMessage(isSr ? '(Ovo je limit: možete predložiti najviše 12 preporuka)' : '( this is the limit : you can propose at most 12 recommendations)');
-                                          triggerHaptic(10);
-                                          return;
-                                        }
-                                        setPassportModified(true);
-                                        if (isSelected) {
-                                          setRecLimitMessage(null);
-                                          setAppliedRecs(prev => prev.filter(id => id !== rec.id));
-                                        } else {
-                                          if (appliedRecs.length === 11) {
-                                            setRecLimitMessage(isSr ? '(Ovo je limit: izabrali ste 12 preporuka — najviše 4 za 1., 4 za 2. i 4 za 3. prioritet po proceni urednika)' : '( this is the limit : you reached 12 recommendations — max 4 as 1st, 4 as 2nd, 4 as 3rd priority)');
-                                          } else {
-                                            setRecLimitMessage(null);
-                                          }
-                                          setAppliedRecs(prev => [...prev, rec.id]);
-                                        }
-                                      }}
-                                      className={`p-2.5 flex items-center justify-between gap-2 hover:bg-[#FAF9F5] cursor-pointer transition-colors ${
-                                        isSelected ? 'bg-[#8A1F1F]/5' : ''
+                                      className={`p-2.5 flex flex-col gap-2 transition-colors ${
+                                        isAllTaken
+                                          ? 'bg-neutral-50/90 opacity-75'
+                                          : isSelected
+                                            ? 'bg-[#8A1F1F]/5'
+                                            : 'hover:bg-[#FAF9F5]'
                                       }`}
                                     >
-                                      <div className="flex items-center gap-2 min-w-0">
-                                        <div className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
-                                          isSelected ? 'bg-[#8A1F1F] border-[#8A1F1F] text-white' : 'border-[#2D3025]/30'
-                                        }`}>
-                                          {isSelected && <Check size={11} strokeWidth={3} />}
-                                        </div>
-                                        <div className="truncate">
+                                      <div className="flex items-start justify-between gap-2">
+                                        <div className="min-w-0">
                                           <span className="text-xs font-serif font-bold text-brand-charcoal block truncate">
                                             {displayTitle}
                                           </span>
-                                          <span className="text-[10px] font-mono text-brand-charcoal/50 block truncate">
+                                          <span className="text-[10px] font-mono text-brand-charcoal/55 block truncate">
                                             {rec.category} {rec.location ? `• ${rec.location}` : ''}
                                           </span>
                                         </div>
+                                        <div className="flex items-center gap-1.5 shrink-0">
+                                          {isAllTaken && (
+                                            <span className="text-[9px] font-mono font-bold text-stone-700 bg-stone-200/80 border border-stone-300 px-1.5 py-0.5 rounded shrink-0">
+                                              {tPassport('partner_passport_slot_all_taken')}
+                                            </span>
+                                          )}
+                                          {isPartnerExclusiveOwner(rec, {
+                                            partnerId: activePartnerId,
+                                            partnerCode: partnerProfile?.public_code || partnerCodeInput,
+                                          }) && (
+                                            <span className="text-[9px] font-mono font-bold text-[#1E2E20] bg-[#C5A059]/20 border border-[#C5A059]/40 px-1.5 py-0.5 rounded shrink-0">
+                                              {isSr ? 'Ekskluzivno vaš' : 'Exclusive'}
+                                            </span>
+                                          )}
+                                          {isAlreadyAssigned && (
+                                            <span className="text-[9px] font-mono font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded shrink-0">
+                                              {tPassport('partner_passport_slot_confirmed_mine')}
+                                            </span>
+                                          )}
+                                        </div>
                                       </div>
-                                      {isAlreadyAssigned && (
-                                        <span className="text-[9px] font-mono font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded shrink-0">
-                                          {isSr ? 'Već aktivno' : 'Active'}
-                                        </span>
-                                      )}
+
+                                      {/* 1st / 2nd / 3rd Slot Buttons */}
+                                      <div className="grid grid-cols-3 gap-1.5">
+                                        {SLOT_PRIORITY_RANKS.map((rank) => {
+                                          const st = getSlotState(slotAvailabilityMap, rec.id, rank);
+                                          const unavailable = isSlotUnavailableToPartner(st);
+                                          const isMineApproved = st === 'mine_approved';
+                                          const isMineReserved =
+                                            st === 'mine_reserved' ||
+                                            (!mySlot && effectiveMyRank === rank);
+                                          const isBusy =
+                                            slotActionBusyKey === `${rec.id}:${rank}` ||
+                                            slotActionBusyKey === `${rec.id}:release`;
+                                          const isDisabled = unavailable || isMineApproved || isBusy;
+
+                                          return (
+                                            <button
+                                              key={rank}
+                                              type="button"
+                                              disabled={isDisabled}
+                                              aria-pressed={isMineReserved || isMineApproved}
+                                              onClick={() => handleToggleRecommendationSlot(rec.id, rank)}
+                                              className={`min-h-[36px] px-2 py-1 rounded-lg text-[10px] font-mono font-bold border transition-all flex items-center justify-center gap-1 ${
+                                                unavailable
+                                                  ? 'bg-stone-100 text-stone-500 border-stone-200 cursor-not-allowed'
+                                                  : isMineApproved
+                                                    ? 'bg-emerald-700 text-white border-emerald-700 cursor-default'
+                                                    : isMineReserved
+                                                      ? 'bg-[#1E2E20] text-[#C5A059] border-[#1E2E20] cursor-pointer shadow-xs'
+                                                      : 'bg-white text-brand-charcoal border-[#2D3025]/20 hover:border-[#8A1F1F] hover:text-[#8A1F1F] cursor-pointer'
+                                              }`}
+                                            >
+                                              {unavailable ? (
+                                                <span className="truncate">
+                                                  {rankLabels[rank]} · {tPassport('partner_passport_slot_already_taken')}
+                                                </span>
+                                              ) : isMineApproved ? (
+                                                <span className="truncate">
+                                                  {rankLabels[rank]} · {tPassport('partner_passport_slot_confirmed_mine')}
+                                                </span>
+                                              ) : isMineReserved ? (
+                                                <span className="truncate">
+                                                  {rankLabels[rank]} · {tPassport('partner_passport_slot_reserved_mine')}
+                                                </span>
+                                              ) : (
+                                                <span>{rankLabels[rank]}</span>
+                                              )}
+                                            </button>
+                                          );
+                                        })}
+                                      </div>
                                     </div>
                                   );
                                 })
@@ -6021,29 +6542,52 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
                         )}
                       </div>
 
-                        {/* Selected Chips */}
+                        {/* Selected Chips with Reserved / Confirmed Slot Badge */}
                         {appliedRecs.length > 0 && (
                           <div className="flex flex-wrap gap-1.5 pt-1">
                             {appliedRecs.map((recId) => {
                               const matched = dynamicCatalogRecs.find(r => r.id === recId) || RECOMMENDATIONS_LOOKUP.find(r => r.id === recId);
                               const title = matched ? (isSr ? (matched.titleSr || matched.title) : matched.title) : `Spot #${recId}`;
+                              const mySlot = getMySlotForRecommendation(slotAvailabilityMap, recId);
+                              const chipRank = mySlot?.rank || appliedRecRanks[recId];
+                              const isPermanent = mySlot?.state === 'mine_approved';
+                              const rankShort =
+                                chipRank === 1
+                                  ? tPassport('partner_passport_slot_1st')
+                                  : chipRank === 2
+                                    ? tPassport('partner_passport_slot_2nd')
+                                    : chipRank === 3
+                                      ? tPassport('partner_passport_slot_3rd')
+                                      : null;
                               return (
                                 <span
                                   key={recId}
-                                  className="inline-flex items-center gap-1.5 bg-[#FAF9F5] border border-[#2D3025]/15 text-brand-charcoal px-2.5 py-1 rounded-lg text-xs font-serif"
+                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-serif border ${
+                                    isPermanent
+                                      ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
+                                      : 'bg-[#FAF9F5] border-[#2D3025]/15 text-brand-charcoal'
+                                  }`}
                                 >
-                                  <span className="font-medium truncate max-w-[170px]">{title}</span>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      triggerHaptic(6);
-                                      setPassportModified(true);
-                                      setAppliedRecs(prev => prev.filter(id => id !== recId));
-                                    }}
-                                    className="text-brand-charcoal/40 hover:text-[#8A1F1F] cursor-pointer"
-                                  >
-                                    <X size={12} />
-                                  </button>
+                                  {rankShort && (
+                                    <span className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded ${
+                                      isPermanent
+                                        ? 'bg-emerald-700 text-white'
+                                        : 'bg-[#1E2E20] text-[#C5A059]'
+                                    }`}>
+                                      {rankShort} · {isPermanent ? tPassport('partner_passport_slot_confirmed_mine') : tPassport('partner_passport_slot_reserved_mine')}
+                                    </span>
+                                  )}
+                                  <span className="font-medium truncate max-w-[160px]">{title}</span>
+                                  {!isPermanent && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleReleaseRecommendationSlot(recId)}
+                                      className="text-brand-charcoal/40 hover:text-[#8A1F1F] cursor-pointer"
+                                      title={isSr ? 'Oslobodi rezervisano mesto' : 'Release reserved slot'}
+                                    >
+                                      <X size={12} />
+                                    </button>
+                                  )}
                                 </span>
                               );
                             })}
@@ -6069,6 +6613,13 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
                       </div>
                     </div>
 
+                    {/* Validation feedback */}
+                    {passportValidationError && (
+                      <div className="p-2.5 bg-[#8A1F1F]/10 border border-[#8A1F1F]/30 rounded-xl text-xs font-mono font-bold text-[#8A1F1F]">
+                        {passportValidationError}
+                      </div>
+                    )}
+
                     {/* Actions */}
                     <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#2D3025]/5">
                       <button
@@ -6076,8 +6627,27 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
                         disabled={passportSaving}
                         onClick={async () => {
                           const targetId = activePartnerId;
+                          const validation = validateAndNormalizePassportTransportAndCoverage({
+                            canonicalRegion,
+                            transportArrangement: passportTransportArrangement,
+                            transportCapacities: passportTransportCapacities,
+                            legacyTransportCapacity: passportTransportCapacity,
+                            serviceCoverageScope,
+                            serviceCoverageRegions,
+                          });
+                          if (!validation.valid) {
+                            const errMsg =
+                              validation.errorCode === 'TRANSPORT_CAPACITY_REQUIRED'
+                                ? tPassport('partner_passport_transport_capacity_required')
+                                : tPassport('partner_passport_coverage_regions_required');
+                            setPassportValidationError(errMsg);
+                            setPassportMsg({ type: 'error', text: errMsg });
+                            return;
+                          }
+                          setPassportValidationError(null);
                           setPassportSaving(true);
                           setPassportMsg(null);
+                          const norm = validation.normalized;
                           const res = await savePartnerProfileDraft(
                             passportIntroDraft,
                             passportPhotoPath,
@@ -6088,15 +6658,20 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
                             undefined,
                             appliedRecs,
                             appliedRecsNote || null,
-                            canonicalRegion,
+                            norm.canonical_region,
                             {
                               partnerType: passportPartnerType,
                               website: passportWebsite || null,
                               guideLicence: passportGuideLicence || null,
                               pib: passportPib || null,
                               languages: passportLanguages,
-                              transportCapacity: passportTransportCapacity,
+                              transportCapacity: norm.transport_capacity,
+                              transportArrangement: norm.transport_arrangement,
+                              transportCapacities: norm.transport_capacities,
+                              serviceCoverageScope: norm.service_coverage_scope,
+                              serviceCoverageRegions: norm.service_coverage_regions,
                               noticeWindow: passportNoticeWindow,
+                              appliedRecRanks,
                             }
                           );
                           if (activePartnerId !== targetId) {
@@ -6130,11 +6705,16 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
                                 guide_licence: passportGuideLicence || null,
                                 pib: passportPib || null,
                                 languages: passportLanguages,
-                                transport_capacity: passportTransportCapacity,
+                                transport_capacity: norm.transport_capacity,
+                                transport_arrangement: norm.transport_arrangement,
+                                transport_capacities: norm.transport_capacities,
                                 notice_window: passportNoticeWindow,
                                 applied_recs: appliedRecs,
+                                applied_rec_ranks: appliedRecRanks,
                                 applied_recs_note: appliedRecsNote || null,
-                                canonical_region: canonicalRegion,
+                                canonical_region: norm.canonical_region,
+                                service_coverage_scope: norm.service_coverage_scope,
+                                service_coverage_regions: norm.service_coverage_regions,
                                 updated_at: new Date().toISOString(),
                               }));
                             } catch (err) {
@@ -6167,7 +6747,7 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
                             });
                           }
                         }}
-                        className="px-3.5 py-2 bg-white border border-[#2D3025]/20 hover:bg-neutral-50 text-brand-charcoal text-[10px] font-mono font-bold uppercase rounded-xl transition-colors cursor-pointer"
+                        className="min-h-[44px] px-3.5 py-2 bg-white border border-[#2D3025]/20 hover:bg-neutral-50 text-brand-charcoal text-[10px] font-mono font-bold uppercase rounded-xl transition-colors cursor-pointer"
                       >
                         {isSr ? 'Sačuvaj nacrt' : 'Save Draft'}
                       </button>
@@ -6177,8 +6757,27 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
                         disabled={passportSaving || (passportIntroDraft.trim() ? passportIntroDraft.trim().split(/\s+/).length : 0) > 200}
                         onClick={async () => {
                           const targetId = activePartnerId;
+                          const validation = validateAndNormalizePassportTransportAndCoverage({
+                            canonicalRegion,
+                            transportArrangement: passportTransportArrangement,
+                            transportCapacities: passportTransportCapacities,
+                            legacyTransportCapacity: passportTransportCapacity,
+                            serviceCoverageScope,
+                            serviceCoverageRegions,
+                          });
+                          if (!validation.valid) {
+                            const errMsg =
+                              validation.errorCode === 'TRANSPORT_CAPACITY_REQUIRED'
+                                ? tPassport('partner_passport_transport_capacity_required')
+                                : tPassport('partner_passport_coverage_regions_required');
+                            setPassportValidationError(errMsg);
+                            setPassportMsg({ type: 'error', text: errMsg });
+                            return;
+                          }
+                          setPassportValidationError(null);
                           setPassportSaving(true);
                           setPassportMsg(null);
+                          const norm = validation.normalized;
                           // First save draft
                           const draftRes = await savePartnerProfileDraft(
                             passportIntroDraft,
@@ -6190,15 +6789,20 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
                             undefined,
                             appliedRecs,
                             appliedRecsNote || null,
-                            canonicalRegion,
+                            norm.canonical_region,
                             {
                               partnerType: passportPartnerType,
                               website: passportWebsite || null,
                               guideLicence: passportGuideLicence || null,
                               pib: passportPib || null,
                               languages: passportLanguages,
-                              transportCapacity: passportTransportCapacity,
+                              transportCapacity: norm.transport_capacity,
+                              transportArrangement: norm.transport_arrangement,
+                              transportCapacities: norm.transport_capacities,
+                              serviceCoverageScope: norm.service_coverage_scope,
+                              serviceCoverageRegions: norm.service_coverage_regions,
                               noticeWindow: passportNoticeWindow,
+                              appliedRecRanks,
                             }
                           );
                           if (activePartnerId !== targetId) {
@@ -6244,11 +6848,16 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
                                 guide_licence: passportGuideLicence || null,
                                 pib: passportPib || null,
                                 languages: passportLanguages,
-                                transport_capacity: passportTransportCapacity,
+                                transport_capacity: norm.transport_capacity,
+                                transport_arrangement: norm.transport_arrangement,
+                                transport_capacities: norm.transport_capacities,
                                 notice_window: passportNoticeWindow,
                                 applied_recs: appliedRecs,
+                                applied_rec_ranks: appliedRecRanks,
                                 applied_recs_note: appliedRecsNote || null,
-                                canonical_region: canonicalRegion,
+                                canonical_region: norm.canonical_region,
+                                service_coverage_scope: norm.service_coverage_scope,
+                                service_coverage_regions: norm.service_coverage_regions,
                                 updated_at: new Date().toISOString(),
                               }));
                             } catch (err) {

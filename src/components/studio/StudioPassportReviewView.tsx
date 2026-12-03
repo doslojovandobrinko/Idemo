@@ -36,8 +36,22 @@ import {
   getPartnerCoverageQuota,
   getPartnerFitAnalysis,
   resolveDeterministicPartnerPriorityRanks,
+  adminApprovePartnerSlotReservations,
+  adminReleasePartnerSlotReservation,
   CANONICAL_REGIONS
 } from '../../lib/partnerService';
+import {
+  sanitizeAppliedRecRanks,
+  sanitizeSlotPriorityRank,
+  type SlotPriorityRank,
+} from '../../lib/recommendationSlotReservation';
+import {
+  resolveEffectiveTransportCapacities,
+  sanitizeServiceCoverageScope,
+  sanitizeServiceCoverageRegions,
+  sanitizeTransportArrangement,
+} from '../../lib/partnerPassportConfig';
+import { canAssignPartnerToRecommendation } from '../../lib/partnerExclusivity';
 import { 
   fetchAuthoritativeProposals,
   adaptPersistentProposalToUi,
@@ -68,11 +82,19 @@ export function StudioPassportReviewView({ session }: StudioPassportReviewViewPr
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<{ code: string; message: string } | null>(null);
   const [selectedPartnerId, setSelectedPartnerId] = useState<string | null>(null);
-  const [availableRecs, setAvailableRecs] = useState<Array<{ id: string; title: string; category: string; location?: string }>>([]);
+  const [availableRecs, setAvailableRecs] = useState<Array<{
+    id: string;
+    title: string;
+    category: string;
+    location?: string;
+    exclusivePartnerId?: string | null;
+    isPartnerProprietary?: boolean;
+  }>>([]);
   const [recAssignFeedback, setRecAssignFeedback] = useState<string | null>(null);
   const [selectedRecIds, setSelectedRecIds] = useState<Set<string>>(new Set());
   const [coverageRanks, setCoverageRanks] = useState<Record<string, number>>({});
   const [updatingRankRecId, setUpdatingRankRecId] = useState<string | null>(null);
+  const [releasingSlotRecId, setReleasingSlotRecId] = useState<string | null>(null);
   
   // Review Action Form State
   const [reviewNote, setReviewNote] = useState<string>('');
@@ -147,7 +169,9 @@ export function StudioPassportReviewView({ session }: StudioPassportReviewViewPr
           id: r.id,
           title: r.title,
           category: typeof r.category === 'string' ? r.category : (r.category as any)?.name || 'General',
-          location: r.location || ''
+          location: r.location || '',
+          exclusivePartnerId: r.exclusivePartnerId ?? null,
+          isPartnerProprietary: Boolean(r.isPartnerProprietary || r.exclusivePartnerId),
         })));
       }
     }).catch(() => {});
@@ -219,15 +243,23 @@ export function StudioPassportReviewView({ session }: StudioPassportReviewViewPr
     setPhotoRenderState('loading');
     if (selectedProfile && Array.isArray(selectedProfile.applied_recs)) {
       setSelectedRecIds(new Set(selectedProfile.applied_recs));
+      const partnerReservedRanks = sanitizeAppliedRecRanks(selectedProfile.applied_rec_ranks);
       const resolvedRanks = resolveDeterministicPartnerPriorityRanks(
         selectedProfile.partner_id,
         selectedProfile.applied_recs,
         availableRecs,
-        selectedProfile.canonical_region
+        selectedProfile.canonical_region,
+        {
+          scope: selectedProfile.service_coverage_scope ?? null,
+          regions: selectedProfile.service_coverage_regions ?? null,
+        }
       );
       const initialRanks: Record<string, number> = {};
       selectedProfile.applied_recs.forEach((recId) => {
-        const r = getPartnerCoveragePriorityRank(recId, selectedProfile.partner_id) || resolvedRanks[recId];
+        const r =
+          getPartnerCoveragePriorityRank(recId, selectedProfile.partner_id) ||
+          partnerReservedRanks[recId] ||
+          resolvedRanks[recId];
         if (r) initialRanks[recId] = r;
       });
       setCoverageRanks(initialRanks);
@@ -235,7 +267,7 @@ export function StudioPassportReviewView({ session }: StudioPassportReviewViewPr
       setSelectedRecIds(new Set());
       setCoverageRanks({});
     }
-  }, [selectedPartnerId, selectedProfile?.photo_url, selectedProfile?.applied_recs, availableRecs]);
+  }, [selectedPartnerId, selectedProfile?.photo_url, selectedProfile?.applied_recs, selectedProfile?.applied_rec_ranks, availableRecs]);
 
   // Handler: 1-Action change of inquiry priority rank (1st = 1, 2nd = 2, 3rd = 3)
   const handleUpdateRank = async (recId: string, newRank: number, recTitle: string) => {
@@ -272,7 +304,16 @@ export function StudioPassportReviewView({ session }: StudioPassportReviewViewPr
         return {
           recId,
           title: matched?.title || recId,
-          fit: getPartnerFitAnalysis(selectedProfile.partner_id, recId, matched, selectedProfile.canonical_region)
+          fit: getPartnerFitAnalysis(
+            selectedProfile.partner_id,
+            recId,
+            matched,
+            selectedProfile.canonical_region,
+            {
+              scope: selectedProfile.service_coverage_scope ?? null,
+              regions: selectedProfile.service_coverage_regions ?? null,
+            }
+          )
         };
       }).sort((a, b) => b.fit.fitScore - a.fit.fitScore);
 
@@ -329,14 +370,94 @@ export function StudioPassportReviewView({ session }: StudioPassportReviewViewPr
         partnerId,
         recIds,
         availableRecs,
-        selectedProfile?.canonical_region
+        selectedProfile?.canonical_region,
+        {
+          scope: selectedProfile?.service_coverage_scope ?? null,
+          regions: selectedProfile?.service_coverage_regions ?? null,
+        }
       );
 
-      // 1. Authoritative assignment in Supabase recommendation_partner_eligibility + priority rank persistence
+      // Enforce proprietary partner exclusivity before assigning any recommendation
+      const allowedRecIds: string[] = [];
+      const blockedTitles: string[] = [];
       for (const rid of recIds) {
-        await selectAndReleasePartnerCoverage(rid, partnerId, contactEmail, contactPhone);
-        const explicitRank = coverageRanks[rid] || getPartnerCoveragePriorityRank(rid, partnerId) || fallbackRanks[rid] || 1;
+        const matchedRec = availableRecs.find((r) => r.id === rid);
+        const check = canAssignPartnerToRecommendation(matchedRec, {
+          partnerId,
+          partnerCode,
+        });
+        if (!check.allowed) {
+          blockedTitles.push(matchedRec?.title || rid);
+        } else {
+          allowedRecIds.push(rid);
+        }
+      }
+
+      if (blockedTitles.length > 0) {
+        setActionFeedback({
+          type: 'error',
+          message: `Skipped proprietary recommendation(s) exclusively locked to their proposing partner: ${blockedTitles.join(', ')}.`,
+        });
+        if (allowedRecIds.length === 0) return;
+      }
+
+      // 1. Authoritative assignment in Supabase recommendation_partner_eligibility + priority rank persistence
+      const partnerReservedRanks = sanitizeAppliedRecRanks(selectedProfile?.applied_rec_ranks);
+      const succeededRecIds: string[] = [];
+      const approvedItems: Array<{ recommendation_id: string; priority_rank: SlotPriorityRank }> = [];
+      for (const rid of allowedRecIds) {
+        const assignRes = await selectAndReleasePartnerCoverage(rid, partnerId, contactEmail, contactPhone);
+        if (assignRes && assignRes.success === false) {
+          setActionFeedback({
+            type: 'error',
+            message: assignRes.message || assignRes.error || `Could not assign ${rid}.`,
+          });
+          continue;
+        }
+        succeededRecIds.push(rid);
+        const rawRank =
+          coverageRanks[rid] ||
+          getPartnerCoveragePriorityRank(rid, partnerId) ||
+          partnerReservedRanks[rid] ||
+          fallbackRanks[rid] ||
+          1;
+        const explicitRank: SlotPriorityRank = sanitizeSlotPriorityRank(rawRank) || 1;
         await setPartnerCoveragePriorityRank(rid, partnerId, explicitRank);
+        approvedItems.push({ recommendation_id: rid, priority_rank: explicitRank });
+      }
+
+      if (succeededRecIds.length === 0) return;
+
+      // 1b. Promote approved reservations to permanent status and release any unselected reserved slots
+      const studioToken = await getStudioAccessToken();
+      const promoteRes = await adminApprovePartnerSlotReservations(
+        partnerId,
+        approvedItems,
+        studioToken || undefined
+      );
+      if (!promoteRes.success) {
+        setActionFeedback({
+          type: 'error',
+          message:
+            promoteRes.message ||
+            'Coverage assigned, but promoting reserved slots to permanent status failed.',
+        });
+      } else {
+        const nextAppliedRanks: Record<string, SlotPriorityRank> = {};
+        approvedItems.forEach((item) => {
+          nextAppliedRanks[item.recommendation_id] = item.priority_rank;
+        });
+        setQueue((prev) =>
+          prev.map((item) =>
+            item.partner_id === partnerId
+              ? {
+                  ...item,
+                  applied_recs: succeededRecIds,
+                  applied_rec_ranks: nextAppliedRanks,
+                }
+              : item
+          )
+        );
       }
 
       // 2. Local SafeStorage snapshot update for portal partners
@@ -347,7 +468,7 @@ export function StudioPassportReviewView({ session }: StudioPassportReviewViewPr
         if (p.id === partnerId || (p.publicCode && p.publicCode.toUpperCase() === partnerCode.toUpperCase()) || (p.pin && p.pin === partnerCode)) {
           found = true;
           const currentRecs = Array.isArray(p.assignedRecs) ? p.assignedRecs : [];
-          const combined = Array.from(new Set([...currentRecs, ...recIds])).slice(0, 12);
+          const combined = Array.from(new Set([...currentRecs, ...succeededRecIds])).slice(0, 12);
           return { ...p, status: 'Active', eligibility: true, assignedRecs: combined };
         }
         return p;
@@ -366,8 +487,8 @@ export function StudioPassportReviewView({ session }: StudioPassportReviewViewPr
           channels: ['WhatsApp'],
           contactPhone: selectedProfile?.published_contact_phone || selectedProfile?.draft_contact_phone || '',
           instagram: `@${partnerCode.toLowerCase()}`,
-          assignedRecs: recIds.slice(0, 12),
-          contributions: Math.min(recIds.length, 12),
+          assignedRecs: succeededRecIds.slice(0, 12),
+          contributions: Math.min(succeededRecIds.length, 12),
           reliability: 100,
           eligibility: true
         });
@@ -383,7 +504,7 @@ export function StudioPassportReviewView({ session }: StudioPassportReviewViewPr
           safeStorage.setItem(passKey, JSON.stringify({
             ...parsedPass,
             review_status: 'approved',
-            approved_recs: recIds.slice(0, 12),
+            approved_recs: succeededRecIds.slice(0, 12),
             updated_at: new Date().toISOString()
           }));
         }
@@ -392,14 +513,68 @@ export function StudioPassportReviewView({ session }: StudioPassportReviewViewPr
       }
 
       const displayName = partnerName || partnerCode;
-      setRecAssignFeedback(`Successfully assigned ${recIds.length} recommendation(s) with priority ranks to ${displayName}!`);
-      setTimeout(() => setRecAssignFeedback(null), 5000);
+      setRecAssignFeedback(
+        `Approved & permanently locked ${succeededRecIds.length} recommendation slot(s) for ${displayName}. Any unselected reserved slots were returned to the availability pool.`
+      );
+      setTimeout(() => setRecAssignFeedback(null), 6000);
     } catch (err: any) {
       console.warn('Failed assigning recommendations in studio:', err);
     }
   };
 
-  const handleReviewAction = async (action: 'approve' | 'request_changes') => {
+  const handleRejectSingleSlot = async (recId: string, recTitle: string) => {
+    if (!selectedProfile || !isAuthorized) return;
+    setReleasingSlotRecId(recId);
+    setActionFeedback(null);
+    try {
+      const token = await getStudioAccessToken();
+      const res = await adminReleasePartnerSlotReservation(
+        selectedProfile.partner_id,
+        recId,
+        'curator_rejected_slot',
+        token || undefined
+      );
+      if (!res.success) {
+        setActionFeedback({
+          type: 'error',
+          message: res.message || res.error || `Could not reject reserved slot for "${recTitle}".`,
+        });
+        return;
+      }
+
+      setSelectedRecIds((prev) => {
+        const next = new Set(prev);
+        next.delete(recId);
+        return next;
+      });
+      setCoverageRanks((prev) => {
+        const next = { ...prev };
+        delete next[recId];
+        return next;
+      });
+      setQueue((prev) =>
+        prev.map((item) => {
+          if (item.partner_id !== selectedProfile.partner_id) return item;
+          const nextApplied = (item.applied_recs || []).filter((id) => id !== recId);
+          const nextRanks = { ...sanitizeAppliedRecRanks(item.applied_rec_ranks) };
+          delete nextRanks[recId];
+          return {
+            ...item,
+            applied_recs: nextApplied,
+            applied_rec_ranks: nextRanks,
+          };
+        })
+      );
+      setRecAssignFeedback(
+        `Rejected reserved slot for "${recTitle}" — returned immediately to the availability pool.`
+      );
+      setTimeout(() => setRecAssignFeedback(null), 6000);
+    } finally {
+      setReleasingSlotRecId(null);
+    }
+  };
+
+  const handleReviewAction = async (action: 'approve' | 'request_changes' | 'reject') => {
     if (!selectedProfile) return;
 
     if (!isAuthorized) {
@@ -416,11 +591,14 @@ export function StudioPassportReviewView({ session }: StudioPassportReviewViewPr
     const token = await getStudioAccessToken();
 
     const trimmedNote = reviewNote.trim();
-    if (action === 'request_changes' && !trimmedNote) {
+    if ((action === 'request_changes' || action === 'reject') && !trimmedNote) {
       setActionLoading(false);
       setActionFeedback({
         type: 'error',
-        message: 'A review note explaining requested changes is required when requesting changes.'
+        message:
+          action === 'reject'
+            ? 'A review note explaining the rejection reason is required before rejecting and releasing reserved slots.'
+            : 'A review note explaining requested changes is required when requesting changes.'
       });
       return;
     }
@@ -433,33 +611,71 @@ export function StudioPassportReviewView({ session }: StudioPassportReviewViewPr
       selectedProfile
     );
 
-    setActionLoading(false);
-
     if (!res.success) {
+      setActionLoading(false);
       setActionFeedback({
         type: 'error',
         message: res.message || res.error || `Failed to perform ${action} on partner profile.`
       });
-    } else {
-      if (action === 'approve') {
-        const recsToAssign = selectedRecIds.size > 0 ? Array.from(selectedRecIds) : (selectedProfile.applied_recs || []);
-        if (recsToAssign.length > 0) {
-          handleAssignAppliedRecs(selectedProfile.partner_id, selectedProfile.partner_code, recsToAssign, selectedProfile.partner_name);
-        }
-        if (typeof window !== 'undefined') {
-          window.dispatchEvent(new CustomEvent('idemo_partners_updated'));
-        }
-      }
-      setActionFeedback({
-        type: 'success',
-        message: action === 'approve'
-          ? `Partner Passport for ${selectedProfile.partner_name} (${selectedProfile.partner_code}) successfully approved, published, and migrated to Partner Directory as Approved!`
-          : `Partner Passport submission for ${selectedProfile.partner_name} (${selectedProfile.partner_code}) successfully returned for changes.`
-      });
-      setReviewNote('');
-      // Refresh queue after action
-      await loadQueue(statusFilter, true);
+      return;
     }
+
+    if (action === 'approve') {
+      const recsToAssign = selectedRecIds.size > 0 ? Array.from(selectedRecIds) : (selectedProfile.applied_recs || []);
+      if (recsToAssign.length > 0) {
+        await handleAssignAppliedRecs(selectedProfile.partner_id, selectedProfile.partner_code, recsToAssign, selectedProfile.partner_name);
+      } else {
+        await adminApprovePartnerSlotReservations(selectedProfile.partner_id, [], token || undefined);
+      }
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('idemo_partners_updated'));
+      }
+      setQueue((prev) =>
+        prev.map((item) =>
+          item.partner_id === selectedProfile.partner_id
+            ? { ...item, review_status: 'approved' }
+            : item
+        )
+      );
+    } else if (action === 'reject') {
+      await adminReleasePartnerSlotReservation(
+        selectedProfile.partner_id,
+        null,
+        'curator_rejected',
+        token || undefined
+      );
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('idemo_partners_updated'));
+      }
+      setSelectedRecIds(new Set());
+      setCoverageRanks({});
+      setQueue((prev) =>
+        prev.map((item) =>
+          item.partner_id === selectedProfile.partner_id
+            ? {
+                ...item,
+                review_status: 'rejected',
+                applied_recs: [],
+                applied_rec_ranks: {},
+              }
+            : item
+        )
+      );
+    }
+
+    setActionLoading(false);
+    setActionFeedback({
+      type: 'success',
+      message:
+        action === 'approve'
+          ? `Partner Passport for ${selectedProfile.partner_name} (${selectedProfile.partner_code}) approved, published, and reserved slots locked permanently.`
+          : action === 'reject'
+            ? `Partner Passport for ${selectedProfile.partner_name} (${selectedProfile.partner_code}) rejected. All reserved recommendation slots have been returned to the availability pool.`
+            : `Partner Passport submission for ${selectedProfile.partner_name} (${selectedProfile.partner_code}) successfully returned for changes.`
+    });
+    setReviewNote('');
+    // Refresh queue after action
+    await loadQueue(statusFilter, true);
   };
 
   return (
@@ -624,6 +840,7 @@ export function StudioPassportReviewView({ session }: StudioPassportReviewViewPr
                 { id: 'pending_review', label: 'Pending' },
                 { id: 'changes_requested', label: 'Changes Req.' },
                 { id: 'approved', label: 'Approved' },
+                { id: 'rejected', label: 'Rejected' },
                 { id: 'all', label: 'All' },
               ] as const
             ).map((f) => (
@@ -721,6 +938,8 @@ export function StudioPassportReviewView({ session }: StudioPassportReviewViewPr
                       className={`text-[9px] font-mono px-2 py-0.5 rounded-full uppercase font-bold tracking-wider border shrink-0 ${
                         isApprovedStatus
                           ? 'bg-[#E8F5E9] text-[#2E7D32] border-[#C8E6C9]'
+                          : item.review_status === 'rejected'
+                          ? 'bg-red-50 text-red-800 border-red-200'
                           : isPending
                           ? 'bg-amber-50 text-amber-800 border-amber-200'
                           : 'bg-purple-50 text-purple-800 border-purple-200'
@@ -796,6 +1015,8 @@ export function StudioPassportReviewView({ session }: StudioPassportReviewViewPr
                   <span className={`text-[10px] font-mono px-2.5 py-1 rounded-full font-bold uppercase tracking-wider border ${
                     selectedProfile.review_status === 'approved'
                       ? 'bg-[#E8F5E9] text-[#2E7D32] border-[#C8E6C9]'
+                      : selectedProfile.review_status === 'rejected'
+                      ? 'bg-red-50 text-red-800 border-red-200'
                       : selectedProfile.review_status === 'pending_review'
                       ? 'bg-amber-50 text-amber-800 border-amber-200'
                       : 'bg-purple-50 text-purple-800 border-purple-200'
@@ -814,7 +1035,7 @@ export function StudioPassportReviewView({ session }: StudioPassportReviewViewPr
                   </span>
                 </div>
                 <div>
-                  <span className="text-[#8C8A7D] block text-[10px] uppercase font-bold">Canonical Region</span>
+                  <span className="text-[#8C8A7D] block text-[10px] uppercase font-bold">Partner Base</span>
                   <span className="text-[#1E2E20] font-semibold flex items-center gap-1 truncate" title={CANONICAL_REGIONS[selectedProfile.canonical_region || '']?.nameEn || selectedProfile.canonical_region || 'Belgrade Metropolitan Area'}>
                     <MapPin size={12} className="text-[#8A1F1F] shrink-0" />
                     <span className="truncate">{CANONICAL_REGIONS[selectedProfile.canonical_region || '']?.nameEn || selectedProfile.canonical_region || 'Belgrade Metropolitan Area'}</span>
@@ -913,16 +1134,87 @@ export function StudioPassportReviewView({ session }: StudioPassportReviewViewPr
                     </div>
                   )}
 
-                  {/* Transport vehicle capacity */}
+                  {/* Transport arrangement & passenger capacities */}
                   <div>
                     <span className="text-[#8C8A7D] block text-[10px] uppercase font-bold">Passenger Transport</span>
-                    <span className="font-semibold text-[#1E2E20]">
-                      {selectedProfile.transport_capacity === '1-4' ? '🚗 Car (1–4 pax)' :
-                       selectedProfile.transport_capacity === '5-8' ? '🚐 Minivan (5–8 pax)' :
-                       selectedProfile.transport_capacity === '9-19' ? '🚌 Minibus (9–19 pax)' :
-                       selectedProfile.transport_capacity === '20+' ? '🚍 Coach (20+ pax)' :
-                       '🚶 No transport (Walking/On-site)'}
-                    </span>
+                    {(() => {
+                      const arr = sanitizeTransportArrangement(selectedProfile.transport_arrangement);
+                      const caps = resolveEffectiveTransportCapacities(
+                        selectedProfile.transport_capacities,
+                        selectedProfile.transport_capacity,
+                        arr
+                      );
+                      const arrLabel =
+                        arr === 'own_fleet'
+                          ? 'We operate transport'
+                          : arr === 'licensed_carriers'
+                            ? 'Arranged via licensed carriers'
+                            : arr === 'own_and_licensed'
+                              ? 'Operate & arrange transport'
+                              : arr === 'none'
+                                ? 'No transport offered'
+                                : caps.length > 0
+                                  ? 'Arrangement unspecified (legacy)'
+                                  : 'No transport (legacy / unspecified)';
+                      const capLabels: Record<string, string> = {
+                        '1-4': '1–4 pax',
+                        '5-8': '5–8 pax',
+                        '9-19': '9–19 pax',
+                        '20+': '20+ pax',
+                      };
+                      return (
+                        <div className="space-y-1 mt-0.5">
+                          <span className="font-semibold text-[#1E2E20] block">{arrLabel}</span>
+                          {caps.length > 0 && (
+                            <div className="flex flex-wrap gap-1">
+                              {caps.map((cap) => (
+                                <span
+                                  key={cap}
+                                  className="px-1.5 py-0.5 rounded bg-white border border-[#E5E3DB] text-[9.5px] font-bold text-[#1E2E20]"
+                                >
+                                  {capLabels[cap] || cap}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
+                  </div>
+
+                  {/* Service Coverage */}
+                  <div>
+                    <span className="text-[#8C8A7D] block text-[10px] uppercase font-bold">Service Coverage</span>
+                    {(() => {
+                      const scope = sanitizeServiceCoverageScope(selectedProfile.service_coverage_scope);
+                      const regions = sanitizeServiceCoverageRegions(selectedProfile.service_coverage_regions ?? []);
+                      if (scope === 'nationwide') {
+                        return (
+                          <span className="inline-block mt-0.5 px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-[10px]">
+                            All of Serbia (Nationwide)
+                          </span>
+                        );
+                      }
+                      if (scope === 'regional' && regions.length > 0) {
+                        return (
+                          <div className="flex flex-wrap gap-1 mt-0.5">
+                            {regions.map((rid) => (
+                              <span
+                                key={rid}
+                                className="px-1.5 py-0.5 rounded bg-white border border-[#E5E3DB] text-[9.5px] font-bold text-[#1E2E20]"
+                              >
+                                {CANONICAL_REGIONS[rid]?.nameEn || rid}
+                              </span>
+                            ))}
+                          </div>
+                        );
+                      }
+                      return (
+                        <span className="text-[#8C8A7D] italic block mt-0.5">
+                          Unconfirmed (using base: {CANONICAL_REGIONS[selectedProfile.canonical_region || '']?.nameEn || 'Belgrade Metropolitan Area'})
+                        </span>
+                      );
+                    })()}
                   </div>
 
                   {/* Advance booking notice */}
@@ -1111,7 +1403,15 @@ export function StudioPassportReviewView({ session }: StudioPassportReviewViewPr
                         <span>Agent Fit Analysis & Proposition</span>
                       </div>
                       <p className="text-[11px] text-[#8C8A7D] leading-relaxed">
-                        Evaluated against canonical region <strong className="text-[#1E2E20] font-mono">{CANONICAL_REGIONS[selectedProfile.canonical_region || '']?.nameEn || 'Belgrade Metropolitan Area'}</strong>. Optimal fit recommendations are proposed into available 1st, 2nd, and 3rd slots (max 4 per tier, 12 total).
+                        Evaluated against{' '}
+                        <strong className="text-[#1E2E20] font-mono">
+                          {selectedProfile.service_coverage_scope === 'nationwide'
+                            ? 'All of Serbia (Nationwide)'
+                            : selectedProfile.service_coverage_scope === 'regional' && Array.isArray(selectedProfile.service_coverage_regions) && selectedProfile.service_coverage_regions.length > 0
+                              ? selectedProfile.service_coverage_regions.map((rid) => CANONICAL_REGIONS[rid]?.nameEn || rid).join(', ')
+                              : `${CANONICAL_REGIONS[selectedProfile.canonical_region || '']?.nameEn || 'Belgrade Metropolitan Area'} (base fallback)`}
+                        </strong>
+                        . Optimal fit recommendations are proposed into available 1st, 2nd, and 3rd slots (max 4 per tier, 12 total).
                       </p>
                     </div>
                     <button
@@ -1138,9 +1438,25 @@ export function StudioPassportReviewView({ session }: StudioPassportReviewViewPr
                       const title = matched?.title || `Recommendation #${recId}`;
                       const category = matched?.category || 'General';
                       const isChecked = selectedRecIds.has(recId);
-                      const currentRank = coverageRanks[recId] || getPartnerCoveragePriorityRank(recId, selectedProfile.partner_id) || 1;
+                      const partnerReservedRank = sanitizeAppliedRecRanks(selectedProfile.applied_rec_ranks)[recId] || null;
+                      const currentRank =
+                        coverageRanks[recId] ||
+                        getPartnerCoveragePriorityRank(recId, selectedProfile.partner_id) ||
+                        partnerReservedRank ||
+                        1;
                       const isUpdatingThis = updatingRankRecId === recId;
-                      const fit = getPartnerFitAnalysis(selectedProfile.partner_id, recId, matched, selectedProfile.canonical_region);
+                      const isReleasingThis = releasingSlotRecId === recId;
+                      const isAlreadyApproved = String(selectedProfile.review_status || '').toLowerCase() === 'approved';
+                      const fit = getPartnerFitAnalysis(
+                        selectedProfile.partner_id,
+                        recId,
+                        matched,
+                        selectedProfile.canonical_region,
+                        {
+                          scope: selectedProfile.service_coverage_scope ?? null,
+                          regions: selectedProfile.service_coverage_regions ?? null,
+                        }
+                      );
                       return (
                         <div
                           key={recId}
@@ -1173,6 +1489,14 @@ export function StudioPassportReviewView({ session }: StudioPassportReviewViewPr
                                 <span className="text-[10px] font-mono text-[#8C8A7D] block">
                                   {category} • ID: {recId}
                                 </span>
+                                {partnerReservedRank && (
+                                  <span className="inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded bg-amber-50 text-amber-900 border border-amber-200 text-[9px] font-mono font-bold">
+                                    <Lock size={9} />
+                                    {isAlreadyApproved
+                                      ? `Permanent: ${partnerReservedRank === 1 ? '1st' : partnerReservedRank === 2 ? '2nd' : '3rd'}`
+                                      : `Reserved: ${partnerReservedRank === 1 ? '1st' : partnerReservedRank === 2 ? '2nd' : '3rd'}`}
+                                  </span>
+                                )}
                               </div>
                             </div>
 
@@ -1202,10 +1526,10 @@ export function StudioPassportReviewView({ session }: StudioPassportReviewViewPr
                             )}
                           </div>
 
-                          {/* 1-Action Inquiry Queue Switcher */}
-                          <div className="pt-2 border-t border-[#E5E3DB] flex items-center justify-between gap-1.5">
+                          {/* 1-Action Inquiry Queue Switcher & Single-Slot Reject */}
+                          <div className="pt-2 border-t border-[#E5E3DB] flex flex-wrap items-center justify-between gap-1.5">
                             <span className="text-[9.5px] font-mono text-[#8C8A7D] uppercase font-semibold">Queue Position:</span>
-                            <div className="flex items-center gap-1">
+                            <div className="flex items-center gap-1 flex-wrap">
                               {([
                                 { rank: 1, label: '1st (0m)', title: '1st in line — Instant offer (0 min)' },
                                 { rank: 2, label: '2nd (+30m)', title: '2nd in line — Escalation offer after 30 min' },
@@ -1214,7 +1538,7 @@ export function StudioPassportReviewView({ session }: StudioPassportReviewViewPr
                                 <button
                                   key={r.rank}
                                   type="button"
-                                  disabled={currentRank === r.rank || isUpdatingThis}
+                                  disabled={currentRank === r.rank || isUpdatingThis || isReleasingThis}
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     handleUpdateRank(recId, r.rank, title);
@@ -1229,6 +1553,20 @@ export function StudioPassportReviewView({ session }: StudioPassportReviewViewPr
                                   {r.label}
                                 </button>
                               ))}
+                              {!isAlreadyApproved && (
+                                <button
+                                  type="button"
+                                  disabled={!isAuthorized || isReleasingThis || isUpdatingThis}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    void handleRejectSingleSlot(recId, title);
+                                  }}
+                                  title="Reject this reserved slot and return it immediately to the availability pool"
+                                  className="px-2 py-0.5 rounded font-mono text-[9px] font-bold uppercase border border-red-200 bg-red-50 text-red-800 hover:bg-red-100 transition-all cursor-pointer disabled:opacity-50"
+                                >
+                                  {isReleasingThis ? 'Releasing...' : 'Reject Slot'}
+                                </button>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -1275,12 +1613,12 @@ export function StudioPassportReviewView({ session }: StudioPassportReviewViewPr
               <div className="pt-4 border-t border-[#E5E3DB] space-y-4">
                 <div>
                   <label className="block text-xs font-mono font-bold text-[#1E2E20] mb-1">
-                    Review Note / Feedback (Optional for Approval, Required for Requesting Changes):
+                    Review Note / Feedback (Optional for Approval, Required for Requesting Changes or Rejection):
                   </label>
                   <textarea
                     value={reviewNote}
                     onChange={(e) => setReviewNote(e.target.value)}
-                    placeholder="Enter notes or explanation for requested changes..."
+                    placeholder="Enter notes or explanation for requested changes or rejection..."
                     rows={3}
                     disabled={actionLoading || !isAuthorized}
                     className="w-full p-3 bg-[#FAF9F5] border border-[#E5E3DB] rounded-xl text-xs font-mono text-[#1E2E20] outline-none focus:border-[#23251E] disabled:opacity-50"
@@ -1289,22 +1627,51 @@ export function StudioPassportReviewView({ session }: StudioPassportReviewViewPr
 
                 <div className="flex flex-wrap items-center justify-end gap-3 font-mono text-xs">
                   <button
+                    type="button"
+                    onClick={() => handleReviewAction('reject')}
+                    disabled={
+                      actionLoading ||
+                      !isAuthorized ||
+                      String(selectedProfile.review_status || '').toLowerCase() === 'rejected'
+                    }
+                    className="px-4 py-2.5 rounded-xl border border-red-300 bg-red-50 hover:bg-red-100 text-red-900 font-bold flex items-center gap-2 cursor-pointer transition-all disabled:opacity-50 active:scale-95"
+                  >
+                    <XCircle size={15} className="text-red-700" />
+                    <span>Reject &amp; Release Slots</span>
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => handleReviewAction('request_changes')}
                     disabled={actionLoading || !isAuthorized}
                     className="px-4 py-2.5 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold flex items-center gap-2 cursor-pointer transition-all disabled:opacity-50 active:scale-95"
                   >
-                    <XCircle size={15} className="text-amber-700" />
+                    <AlertTriangle size={15} className="text-amber-700" />
                     <span>Request Changes</span>
                   </button>
 
-                  <button
-                    onClick={() => handleReviewAction('approve')}
-                    disabled={actionLoading || !isAuthorized}
-                    className="px-5 py-2.5 rounded-xl bg-[#23251E] hover:bg-[#32352B] text-white font-bold flex items-center gap-2 cursor-pointer transition-all disabled:opacity-50 active:scale-95 shadow-xs"
-                  >
-                    <CheckCircle2 size={15} className="text-[#C5A059]" />
-                    <span>Approve & Publish Passport</span>
-                  </button>
+                  {(() => {
+                    const isSelectedApproved =
+                      String(selectedProfile.review_status || '').toLowerCase() === 'approved';
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => handleReviewAction('approve')}
+                        disabled={actionLoading || !isAuthorized || isSelectedApproved}
+                        className={
+                          isSelectedApproved
+                            ? 'px-5 py-2.5 rounded-xl bg-emerald-700 text-white font-bold flex items-center gap-2 cursor-default transition-all shadow-xs'
+                            : 'px-5 py-2.5 rounded-xl bg-[#23251E] hover:bg-[#32352B] text-white font-bold flex items-center gap-2 cursor-pointer transition-all disabled:opacity-50 active:scale-95 shadow-xs'
+                        }
+                      >
+                        <CheckCircle2
+                          size={15}
+                          className={isSelectedApproved ? 'text-white' : 'text-[#C5A059]'}
+                        />
+                        <span>{isSelectedApproved ? 'Approved' : 'Approve & Publish Passport'}</span>
+                      </button>
+                    );
+                  })()}
                 </div>
               </div>
             </div>

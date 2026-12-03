@@ -122,6 +122,9 @@ export interface Recommendation {
   proposedByPartnerCode?: string;
   proposedByPartnerName?: string;
   proposalType?: 'RECOMMENDATION' | 'PACKAGE';
+  exclusivePartnerId?: string | null;
+  isPartnerProprietary?: boolean;
+  sourceProposalId?: string | null;
 }
 
 export interface Partner {
@@ -169,6 +172,11 @@ export interface Partner {
   pib?: string;
   languages?: string[];
   transportCapacity?: 'none' | '1-4' | '5-8' | '9-19' | '20+' | string;
+  transportArrangement?: 'own_fleet' | 'licensed_carriers' | 'own_and_licensed' | 'none' | null;
+  transportCapacities?: string[] | null;
+  canonicalRegion?: string | null;
+  serviceCoverageScope?: 'regional' | 'nationwide' | null;
+  serviceCoverageRegions?: string[] | null;
   noticeWindow?: 'same_day' | '24h' | '48h' | string;
   stage?: 'Candidate' | 'Verification' | 'Approved' | 'Active' | 'Suspended' | 'Archived' | string;
   status?: 'invited' | 'active' | 'paused' | 'suspended' | 'closed' | string;

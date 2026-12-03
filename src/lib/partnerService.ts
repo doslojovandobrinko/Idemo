@@ -10,6 +10,33 @@ import { getSupabaseClient, isSupabaseConfigured } from './supabaseClient';
 import { PartnerCoverageRecord, QualificationState, ParticipationState, PassportVerificationState, RoutingPoolState } from '../components/studio/types';
 import { safeStorage } from './safeStorage';
 import { getAllPartners, syncApprovedPassportsToDirectory } from './partnerLifecycleService';
+import {
+  evaluateServiceCoverageMatch,
+  type CanonicalRegionId,
+  type ServiceCoverageScope,
+  type TransportArrangement,
+  type TransportCapacityCategory,
+} from './partnerPassportConfig';
+import {
+  buildSlotAvailabilityMap,
+  sanitizeAppliedRecRanks,
+  type RecommendationSlotEntry,
+  type SlotAvailabilityMap,
+  type SlotPriorityRank,
+} from './recommendationSlotReservation';
+
+export {
+  evaluateServiceCoverageMatch,
+  buildSlotAvailabilityMap,
+  sanitizeAppliedRecRanks,
+  type CanonicalRegionId,
+  type ServiceCoverageScope,
+  type TransportArrangement,
+  type TransportCapacityCategory,
+  type RecommendationSlotEntry,
+  type SlotAvailabilityMap,
+  type SlotPriorityRank,
+};
 
 export interface OpportunityItem {
   match_id: string;
@@ -97,16 +124,21 @@ export interface PartnerProfileContent {
   proposed_rec_location?: string | null;
   proposed_rec_rationale?: string | null;
   applied_recs?: string[] | null;
+  applied_rec_ranks?: Record<string, SlotPriorityRank> | null;
   applied_recs_note?: string | null;
   canonical_region?: string | null;
+  service_coverage_scope?: ServiceCoverageScope | null;
+  service_coverage_regions?: CanonicalRegionId[] | string[] | null;
   partner_type?: 'Individual' | 'Organisation' | string | null;
   website?: string | null;
   guide_licence?: string | null;
   pib?: string | null;
   languages?: string[] | null;
   transport_capacity?: string | null;
+  transport_arrangement?: TransportArrangement | null;
+  transport_capacities?: TransportCapacityCategory[] | string[] | null;
   notice_window?: string | null;
-  review_status: 'draft' | 'pending_review' | 'approved' | 'changes_requested' | 'withdrawn';
+  review_status: 'draft' | 'pending_review' | 'approved' | 'changes_requested' | 'rejected' | 'withdrawn';
   photo_consent_given: boolean;
   photo_consent_at: string | null;
   photo_consent_withdrawn_at: string | null;
@@ -1107,7 +1139,12 @@ export interface PartnerPassportProposal2Details {
   pib?: string | null;
   languages?: string[] | null;
   transportCapacity?: string | null;
+  transportArrangement?: TransportArrangement | null;
+  transportCapacities?: TransportCapacityCategory[] | string[] | null;
+  serviceCoverageScope?: ServiceCoverageScope | null;
+  serviceCoverageRegions?: CanonicalRegionId[] | string[] | null;
   noticeWindow?: string | null;
+  appliedRecRanks?: Record<string, SlotPriorityRank> | null;
 }
 
 export async function savePartnerProfileDraft(
@@ -1159,8 +1196,27 @@ export async function savePartnerProfileDraft(
     if (extraDetails?.transportCapacity !== undefined) {
       nextLocalRecord.transport_capacity = extraDetails.transportCapacity || 'none';
     }
+    if (extraDetails?.transportArrangement !== undefined) {
+      nextLocalRecord.transport_arrangement = extraDetails.transportArrangement ?? null;
+    }
+    if (extraDetails?.transportCapacities !== undefined) {
+      nextLocalRecord.transport_capacities = Array.isArray(extraDetails.transportCapacities)
+        ? extraDetails.transportCapacities
+        : null;
+    }
+    if (extraDetails?.serviceCoverageScope !== undefined) {
+      nextLocalRecord.service_coverage_scope = extraDetails.serviceCoverageScope ?? null;
+    }
+    if (extraDetails?.serviceCoverageRegions !== undefined) {
+      nextLocalRecord.service_coverage_regions = Array.isArray(extraDetails.serviceCoverageRegions)
+        ? extraDetails.serviceCoverageRegions
+        : null;
+    }
     if (extraDetails?.noticeWindow !== undefined) {
       nextLocalRecord.notice_window = extraDetails.noticeWindow || '24h';
+    }
+    if (extraDetails?.appliedRecRanks !== undefined) {
+      nextLocalRecord.applied_rec_ranks = sanitizeAppliedRecRanks(extraDetails.appliedRecRanks);
     }
     safeStorage.setItem(targetKey, JSON.stringify(nextLocalRecord));
   } catch (err) {
@@ -1201,6 +1257,7 @@ export async function savePartnerProfileDraft(
         ...(proposal?.location !== undefined ? { proposed_rec_location: proposal.location || null } : {}),
         ...(proposal?.rationale !== undefined ? { proposed_rec_rationale: proposal.rationale || null } : {}),
         ...(appliedRecs !== undefined ? { applied_recs: appliedRecs } : {}),
+        ...(extraDetails?.appliedRecRanks !== undefined ? { applied_rec_ranks: sanitizeAppliedRecRanks(extraDetails.appliedRecRanks) } : {}),
         ...(appliedRecsNote !== undefined ? { applied_recs_note: appliedRecsNote || null } : {}),
         ...(canonicalRegion !== undefined ? { canonical_region: canonicalRegion || null } : {}),
         ...(extraDetails?.partnerType !== undefined ? { partner_type: extraDetails.partnerType || 'Individual' } : {}),
@@ -1209,6 +1266,10 @@ export async function savePartnerProfileDraft(
         ...(extraDetails?.pib !== undefined ? { pib: extraDetails.pib || null } : {}),
         ...(extraDetails?.languages !== undefined ? { languages: Array.isArray(extraDetails.languages) ? extraDetails.languages : [] } : {}),
         ...(extraDetails?.transportCapacity !== undefined ? { transport_capacity: extraDetails.transportCapacity || 'none' } : {}),
+        ...(extraDetails?.transportArrangement !== undefined ? { transport_arrangement: extraDetails.transportArrangement ?? null } : {}),
+        ...(extraDetails?.transportCapacities !== undefined ? { transport_capacities: Array.isArray(extraDetails.transportCapacities) ? extraDetails.transportCapacities : null } : {}),
+        ...(extraDetails?.serviceCoverageScope !== undefined ? { service_coverage_scope: extraDetails.serviceCoverageScope ?? null } : {}),
+        ...(extraDetails?.serviceCoverageRegions !== undefined ? { service_coverage_regions: Array.isArray(extraDetails.serviceCoverageRegions) ? extraDetails.serviceCoverageRegions : null } : {}),
         ...(extraDetails?.noticeWindow !== undefined ? { notice_window: extraDetails.noticeWindow || '24h' } : {}),
       }),
     });
@@ -1315,14 +1376,15 @@ export async function adminReviewPartnerProfile(
   // Signature A: (targetPartnerId, action, reviewNote?, studioToken?, profileSnapshot?)
   // Signature B: (studioToken, targetPartnerId, action, reviewNote?, profileSnapshot?)
   let targetPartnerId = targetPartnerIdOrToken;
-  let action: 'approve' | 'request_changes' | 'unpublish' = 'approve';
+  let action: 'approve' | 'request_changes' | 'reject' | 'unpublish' = 'approve';
   let reviewNote: string | undefined = undefined;
   let studioToken: string | undefined = undefined;
 
-  const normalizeAction = (act?: string): 'approve' | 'request_changes' | 'unpublish' | null => {
+  const normalizeAction = (act?: string): 'approve' | 'request_changes' | 'reject' | 'unpublish' | null => {
     const a = (act || '').toLowerCase();
     if (a === 'approve' || a === 'approved') return 'approve';
     if (a === 'request_changes' || a === 'changes_requested') return 'request_changes';
+    if (a === 'reject' || a === 'rejected') return 'reject';
     if (a === 'unpublish' || a === 'withdrawn') return 'unpublish';
     return null;
   };
@@ -1466,7 +1528,18 @@ export async function adminReviewPartnerProfile(
         const parsed = JSON.parse(raw);
         if (profileSnapshot?.partner_name) parsed.partner_name = profileSnapshot.partner_name;
         if (profileSnapshot?.partner_code) parsed.partner_code = profileSnapshot.partner_code;
-        parsed.review_status = action === 'approve' ? 'approved' : action === 'unpublish' ? 'withdrawn' : 'changes_requested';
+        parsed.review_status =
+          action === 'approve'
+            ? 'approved'
+            : action === 'reject'
+              ? 'rejected'
+              : action === 'unpublish'
+                ? 'withdrawn'
+                : 'changes_requested';
+        if (action === 'reject') {
+          parsed.applied_recs = [];
+          parsed.applied_rec_ranks = {};
+        }
         if (action === 'approve') {
           parsed.intro_published = parsed.intro_draft || profileSnapshot?.introduction_draft || profileSnapshot?.introduction_published || parsed.intro_published;
           parsed.published_photo_path = parsed.draft_photo_path || parsed.photo_url;
@@ -1506,9 +1579,13 @@ export async function adminReviewPartnerProfile(
         pib: profileSnapshot?.pib || null,
         languages: profileSnapshot?.languages || ['English', 'Serbian'],
         transport_capacity: profileSnapshot?.transport_capacity || 'none',
+        transport_arrangement: profileSnapshot?.transport_arrangement ?? null,
+        transport_capacities: Array.isArray(profileSnapshot?.transport_capacities) ? profileSnapshot?.transport_capacities : null,
         notice_window: profileSnapshot?.notice_window || '24h',
         applied_recs: profileSnapshot?.applied_recs || null,
         canonical_region: profileSnapshot?.canonical_region || null,
+        service_coverage_scope: profileSnapshot?.service_coverage_scope ?? null,
+        service_coverage_regions: Array.isArray(profileSnapshot?.service_coverage_regions) ? profileSnapshot?.service_coverage_regions : null,
         reviewed_at: new Date().toISOString(),
         review_note: reviewNote || null,
       }));
@@ -1727,7 +1804,7 @@ export interface PartnerProfileQueueItem {
   studio_verification_details?: string | null;
   studio_last_verified?: string | null;
   studio_profile_overrides?: Record<string, any> | null;
-  review_status: 'pending_review' | 'changes_requested' | 'approved';
+  review_status: 'pending_review' | 'changes_requested' | 'approved' | 'rejected';
   introduction_draft: string | null;
   introduction_published: string | null;
   introduction_word_count: number;
@@ -1744,14 +1821,19 @@ export interface PartnerProfileQueueItem {
   proposed_rec_location?: string | null;
   proposed_rec_rationale?: string | null;
   applied_recs?: string[] | null;
+  applied_rec_ranks?: Record<string, SlotPriorityRank> | null;
   applied_recs_note?: string | null;
   canonical_region?: string | null;
+  service_coverage_scope?: ServiceCoverageScope | null;
+  service_coverage_regions?: CanonicalRegionId[] | string[] | null;
   partner_type?: 'Individual' | 'Organisation' | string;
   website?: string | null;
   guide_licence?: string | null;
   pib?: string | null;
   languages?: string[] | null;
   transport_capacity?: string | null;
+  transport_arrangement?: TransportArrangement | null;
+  transport_capacities?: TransportCapacityCategory[] | string[] | null;
   notice_window?: string | null;
   submitted_at: string | null;
   reviewed_at: string | null;
@@ -1760,7 +1842,7 @@ export interface PartnerProfileQueueItem {
   updated_at: string | null;
 }
 
-export type PartnerProfileReviewStatusFilter = 'pending_review' | 'changes_requested' | 'approved' | 'all';
+export type PartnerProfileReviewStatusFilter = 'pending_review' | 'changes_requested' | 'approved' | 'rejected' | 'all';
 
 export interface PartnerProfileReviewQueueResponse {
   success: boolean;
@@ -1985,9 +2067,13 @@ export async function fetchPartnerProfileReviewQueue(
             pib: prof.pib ?? existingObj.pib ?? null,
             languages: Array.isArray(prof.languages) && prof.languages.length > 0 ? prof.languages : (existingObj.languages || ["English", "Serbian"]),
             transport_capacity: prof.transport_capacity || existingObj.transport_capacity || "none",
+            transport_arrangement: prof.transport_arrangement !== undefined ? prof.transport_arrangement : (existingObj.transport_arrangement ?? null),
+            transport_capacities: prof.transport_capacities !== undefined ? prof.transport_capacities : (existingObj.transport_capacities ?? null),
             notice_window: prof.notice_window || existingObj.notice_window || "24h",
             applied_recs: prof.applied_recs || existingObj.applied_recs || null,
             canonical_region: prof.canonical_region || existingObj.canonical_region || null,
+            service_coverage_scope: prof.service_coverage_scope !== undefined ? prof.service_coverage_scope : (existingObj.service_coverage_scope ?? null),
+            service_coverage_regions: prof.service_coverage_regions !== undefined ? prof.service_coverage_regions : (existingObj.service_coverage_regions ?? null),
             reviewed_at: prof.reviewed_at || existingObj.reviewed_at || new Date().toISOString(),
             review_note: prof.reviewer_note ?? existingObj.review_note ?? null,
           };
@@ -2082,6 +2168,21 @@ export async function fetchPartnerProfileReviewQueue(
           if (!mergedProfiles[idx].canonical_region && data.canonical_region) {
             mergedProfiles[idx].canonical_region = data.canonical_region;
           }
+          if (mergedProfiles[idx].service_coverage_scope === undefined && data.service_coverage_scope !== undefined) {
+            mergedProfiles[idx].service_coverage_scope = data.service_coverage_scope;
+          }
+          if (mergedProfiles[idx].service_coverage_regions === undefined && data.service_coverage_regions !== undefined) {
+            mergedProfiles[idx].service_coverage_regions = data.service_coverage_regions;
+          }
+          if (mergedProfiles[idx].transport_arrangement === undefined && data.transport_arrangement !== undefined) {
+            mergedProfiles[idx].transport_arrangement = data.transport_arrangement;
+          }
+          if (!mergedProfiles[idx].applied_rec_ranks && data.applied_rec_ranks) {
+            mergedProfiles[idx].applied_rec_ranks = sanitizeAppliedRecRanks(data.applied_rec_ranks);
+          }
+          if (mergedProfiles[idx].transport_capacities === undefined && data.transport_capacities !== undefined) {
+            mergedProfiles[idx].transport_capacities = data.transport_capacities;
+          }
         }
         continue;
       }
@@ -2120,14 +2221,19 @@ export async function fetchPartnerProfileReviewQueue(
         published_contact_phone: data.published_contact_phone || data.contact_phone || null,
         published_contact_email: data.published_contact_email || data.contact_email || null,
         applied_recs: data.applied_recs || null,
+        applied_rec_ranks: sanitizeAppliedRecRanks(data.applied_rec_ranks),
         applied_recs_note: data.applied_recs_note || null,
         canonical_region: data.canonical_region || null,
+        service_coverage_scope: data.service_coverage_scope ?? null,
+        service_coverage_regions: Array.isArray(data.service_coverage_regions) ? data.service_coverage_regions : null,
         partner_type: data.partner_type || "Individual",
         website: data.website || null,
         guide_licence: data.guide_licence || null,
         pib: data.pib || null,
         languages: Array.isArray(data.languages) ? data.languages : [],
         transport_capacity: data.transport_capacity || "none",
+        transport_arrangement: data.transport_arrangement ?? null,
+        transport_capacities: Array.isArray(data.transport_capacities) ? data.transport_capacities : null,
         notice_window: data.notice_window || "24h",
         submitted_at: data.submitted_at || data.updated_at || new Date().toISOString(),
         reviewed_at: data.reviewed_at || null,
@@ -2633,7 +2739,8 @@ export function resolveDeterministicPartnerPriorityRanks(
   partnerId: string,
   recIds: string[],
   catalogRecs: Array<{ id: string; title?: string; location?: string; category?: string }>,
-  canonicalRegion?: string | null
+  canonicalRegion?: string | null,
+  serviceCoverage?: { scope?: ServiceCoverageScope | string | null; regions?: string[] | null }
 ): Record<string, 1 | 2 | 3> {
   const result: Record<string, 1 | 2 | 3> = {};
   if (!recIds || recIds.length === 0) return result;
@@ -2663,18 +2770,40 @@ export function resolveDeterministicPartnerPriorityRanks(
 
   if (remaining.length === 0) return result;
 
-  // 2. Score remaining recommendations by geographic & category fit
+  // 2. Score remaining recommendations by confirmed coverage (or legacy base region fallback) & category fit
+  let resolvedScope = serviceCoverage?.scope ?? null;
+  let resolvedRegions = serviceCoverage?.regions ?? null;
+  if (serviceCoverage === undefined) {
+    try {
+      const pRaw =
+        safeStorage.getItem(`idemo_partner_passport_${(partnerId || '').toUpperCase()}`) ||
+        safeStorage.getItem(`idemo_partner_passport_${(partnerId || '').toLowerCase()}`);
+      if (pRaw) {
+        const parsed = JSON.parse(pRaw);
+        if (parsed.service_coverage_scope) resolvedScope = parsed.service_coverage_scope;
+        if (Array.isArray(parsed.service_coverage_regions)) resolvedRegions = parsed.service_coverage_regions;
+      }
+    } catch {
+      // ignore
+    }
+  }
+
   const regId = canonicalRegion && CANONICAL_REGIONS[canonicalRegion] ? canonicalRegion : 'sa-novisad-002';
-  const regionDef = CANONICAL_REGIONS[regId] || CANONICAL_REGIONS['sa-belgrade-001'];
 
   const scored = remaining.map((rid, idx) => {
     const matched = catalogRecs.find(r => String(r.id) === rid);
-    const title = (matched?.title || '').toLowerCase();
-    const loc = (matched?.location || '').toLowerCase();
     const cat = (matched?.category || '').toLowerCase();
-    const isGeoMatch = regionDef.keywords.some(k => title.includes(k) || loc.includes(k));
+    const coverageEval = evaluateServiceCoverageMatch(
+      matched,
+      {
+        canonicalRegion: regId,
+        serviceCoverageScope: resolvedScope,
+        serviceCoverageRegions: resolvedRegions,
+      },
+      CANONICAL_REGIONS
+    );
     let score = 25;
-    if (isGeoMatch) score += 55;
+    if (coverageEval.matched) score += 55;
     if (cat.includes('heritage') || cat.includes('cultural') || cat.includes('history') || cat.includes('monastery') || cat.includes('nature') || cat.includes('dining')) {
       score += 15;
     }
@@ -2820,6 +2949,7 @@ export interface PartnerFitAnalysisResult {
   fitScore: number;
   fitTier: 'HIGH' | 'MEDIUM' | 'MODERATE';
   regionMatch: boolean;
+  coverageMode?: 'nationwide' | 'regional' | 'legacy_base';
   canonicalRegionId: string;
   canonicalRegionName: string;
   proposedRank: 1 | 2 | 3 | null;
@@ -2835,45 +2965,62 @@ export interface PartnerFitAnalysisResult {
 
 /**
  * Intelligent Fit Analysis & Proposition for Curator Approval:
- * Evaluates geographic match between partner's canonical region and recommendation,
- * assesses partner capabilities, and proposes the optimal priority slot (1, 2, or 3)
- * strictly constrained by the 4/4/4 quota invariant (max 12 total).
+ * Evaluates geographic match using confirmed service coverage when present
+ * (nationwide accepts any Serbian region; regional checks all selected coverage regions)
+ * and retains exact canonical_region behavior for legacy profiles with unconfirmed coverage.
+ * Strictly constrained by the 4/4/4 quota invariant (max 12 total).
  */
 export function getPartnerFitAnalysis(
   partnerId: string,
   recId: string,
   recDetails?: { title?: string; location?: string; category?: string },
-  forcedCanonicalRegion?: string | null
+  forcedCanonicalRegion?: string | null,
+  forcedServiceCoverage?: { scope?: ServiceCoverageScope | string | null; regions?: string[] | null }
 ): PartnerFitAnalysisResult {
   const quota = getPartnerCoverageQuota(partnerId);
 
-  // 1. Resolve canonical region from parameter, stored passport, or portal partner
+  // 1. Resolve base region and confirmed coverage from parameters or stored passport
   let regId = forcedCanonicalRegion || '';
-  if (!regId) {
+  let coverageScope: ServiceCoverageScope | string | null = forcedServiceCoverage?.scope ?? null;
+  let coverageRegions: string[] | null = forcedServiceCoverage?.regions ?? null;
+
+  if (!regId || forcedServiceCoverage === undefined) {
     try {
-      const pRaw = safeStorage.getItem(`idemo_partner_passport_${(partnerId || '').toUpperCase()}`) ||
-                    safeStorage.getItem(`idemo_partner_passport_${(partnerId || '').toLowerCase()}`);
+      const pRaw =
+        safeStorage.getItem(`idemo_partner_passport_${(partnerId || '').toUpperCase()}`) ||
+        safeStorage.getItem(`idemo_partner_passport_${(partnerId || '').toLowerCase()}`);
       if (pRaw) {
         const parsed = JSON.parse(pRaw);
-        if (parsed.canonical_region) regId = parsed.canonical_region;
+        if (!regId && parsed.canonical_region) regId = parsed.canonical_region;
+        if (forcedServiceCoverage === undefined) {
+          if (parsed.service_coverage_scope) coverageScope = parsed.service_coverage_scope;
+          if (Array.isArray(parsed.service_coverage_regions)) coverageRegions = parsed.service_coverage_regions;
+        }
       }
     } catch {
       // ignore
     }
   }
 
-  // Default fallback if unset
+  // Default fallback if base unset
   if (!regId || !CANONICAL_REGIONS[regId]) {
     regId = 'sa-belgrade-001';
   }
 
   const regionDef = CANONICAL_REGIONS[regId] || CANONICAL_REGIONS['sa-belgrade-001'];
-  const title = (recDetails?.title || '').toLowerCase();
-  const loc = (recDetails?.location || '').toLowerCase();
   const cat = (recDetails?.category || '').toLowerCase();
 
-  // 2. Geographic Match calculation
-  const isGeoMatch = regionDef.keywords.some(k => title.includes(k) || loc.includes(k));
+  // 2. Geographic Match calculation respecting confirmed service coverage
+  const coverageEval = evaluateServiceCoverageMatch(
+    recDetails,
+    {
+      canonicalRegion: regId,
+      serviceCoverageScope: coverageScope,
+      serviceCoverageRegions: coverageRegions,
+    },
+    CANONICAL_REGIONS
+  );
+  const isGeoMatch = coverageEval.matched;
 
   // 3. Category & Guide capability heuristic
   let score = 25; // baseline readiness
@@ -2903,9 +3050,21 @@ export function getPartnerFitAnalysis(
     }
   }
 
-  const rationale = isGeoMatch
-    ? `Strong canonical alignment with ${regionDef.nameEn}. Geographic keywords match spot location.`
-    : `Secondary operational scope outside primary ${regionDef.nameEn} territory.`;
+  let rationale: string;
+  if (coverageEval.mode === 'nationwide') {
+    rationale = `Confirmed nationwide Serbia coverage (base: ${regionDef.nameEn}). Regional fit accepts all Serbian destinations.`;
+  } else if (coverageEval.mode === 'regional') {
+    const selectedNames = coverageEval.evaluatedRegionIds
+      .map((id) => CANONICAL_REGIONS[id]?.nameEn || id)
+      .join(', ');
+    rationale = isGeoMatch
+      ? `Matches confirmed service coverage (${selectedNames}).`
+      : `Outside confirmed service coverage (${selectedNames}).`;
+  } else {
+    rationale = isGeoMatch
+      ? `Strong canonical alignment with ${regionDef.nameEn}. Geographic keywords match spot location.`
+      : `Secondary operational scope outside primary ${regionDef.nameEn} territory.`;
+  }
 
   return {
     partnerId,
@@ -2913,6 +3072,7 @@ export function getPartnerFitAnalysis(
     fitScore: score,
     fitTier,
     regionMatch: isGeoMatch,
+    coverageMode: coverageEval.mode,
     canonicalRegionId: regionDef.id,
     canonicalRegionName: regionDef.nameEn,
     proposedRank,
@@ -3153,6 +3313,442 @@ export async function fetchAdminInquiryDispatchMonitor(options?: {
     items: [],
   };
 }
+
+// ============================================================================
+// RECOMMENDATION SLOT RESERVATIONS (1st / 2nd / 3rd Priority)
+// ============================================================================
+
+const LOCAL_SLOT_RESERVATIONS_KEY = 'idemo_local_slot_reservations_v1';
+
+interface LocalSlotReservationRecord {
+  recommendation_id: string;
+  priority_rank: SlotPriorityRank;
+  partner_id: string;
+  status: 'reserved' | 'approved';
+}
+
+function readLocalSlotReservations(): LocalSlotReservationRecord[] {
+  try {
+    const raw = safeStorage.getItem(LOCAL_SLOT_RESERVATIONS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalSlotReservations(records: LocalSlotReservationRecord[]): void {
+  try {
+    safeStorage.setItem(LOCAL_SLOT_RESERVATIONS_KEY, JSON.stringify(records));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function buildLocalAvailabilityForPartner(partnerId: string): SlotAvailabilityMap {
+  const entries: RecommendationSlotEntry[] = [];
+  const normSelf = String(partnerId || '').trim().toLowerCase();
+
+  // 1. Include local coverage priority ranks (permanent Studio assignments in local mirror)
+  const localRecords = readLocalSlotReservations();
+  for (const r of localRecords) {
+    const isMine = normSelf !== '' && r.partner_id.trim().toLowerCase() === normSelf;
+    entries.push({
+      recommendation_id: r.recommendation_id,
+      priority_rank: r.priority_rank,
+      state: isMine
+        ? r.status === 'approved'
+          ? 'mine_approved'
+          : 'mine_reserved'
+        : r.status === 'approved'
+          ? 'taken'
+          : 'reserved_by_other',
+    });
+  }
+
+  return buildSlotAvailabilityMap(entries);
+}
+
+export interface FetchSlotAvailabilityResult {
+  success: boolean;
+  availability: SlotAvailabilityMap;
+  slots: RecommendationSlotEntry[];
+  source: 'server' | 'local';
+  error?: string;
+}
+
+/**
+ * Fetches privacy-safe 1st/2nd/3rd slot availability across all recommendations
+ * for the currently authenticated partner. Never exposes competitor partner IDs or names.
+ */
+export async function fetchRecommendationSlotAvailability(): Promise<FetchSlotAvailabilityResult> {
+  const session = partnerSessionStorage.getPartnerSession();
+  if (!session) {
+    return {
+      success: false,
+      availability: {},
+      slots: [],
+      source: 'local',
+      error: 'UNAUTHORIZED',
+    };
+  }
+
+  if (isSupabaseConfigured()) {
+    try {
+      const url = getFunctionUrl('slot-reservations/availability');
+      const anonKey = getAnonKey();
+      const res = await fetch(url, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': anonKey,
+          'Authorization': `Bearer ${anonKey}`,
+          'x-partner-session': session.sessionToken,
+        },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success && Array.isArray(data.slots)) {
+        const slots = data.slots as RecommendationSlotEntry[];
+        return {
+          success: true,
+          availability: buildSlotAvailabilityMap(slots),
+          slots,
+          source: 'server',
+        };
+      }
+      // If backend endpoint/migration is not yet deployed (404 / function missing), fall back cleanly to local mirror
+      if (res.status !== 404 && !String(data?.error || '').includes('FUNCTION_NOT_FOUND')) {
+        return {
+          success: false,
+          availability: buildLocalAvailabilityForPartner(session.partnerId),
+          slots: [],
+          source: 'local',
+          error: data.error || `HTTP_${res.status}`,
+        };
+      }
+    } catch {
+      // Offline fallback below
+    }
+  }
+
+  const localAvail = buildLocalAvailabilityForPartner(session.partnerId);
+  return {
+    success: true,
+    availability: localAvail,
+    slots: [],
+    source: 'local',
+  };
+}
+
+export interface SlotReservationActionResult {
+  success: boolean;
+  recommendation_id?: string;
+  priority_rank?: SlotPriorityRank;
+  status?: 'reserved' | 'approved' | 'released';
+  released_count?: number;
+  error?: string;
+  message?: string;
+  source?: 'server' | 'local';
+}
+
+/**
+ * Immediately reserves a (recommendationId, priorityRank) slot for the authenticated partner.
+ * Enforces atomic mutual exclusion on the server so subsequent partners see "Already Taken".
+ */
+export async function reserveRecommendationSlot(
+  recommendationId: string,
+  priorityRank: SlotPriorityRank
+): Promise<SlotReservationActionResult> {
+  const session = partnerSessionStorage.getPartnerSession();
+  if (!session) {
+    return { success: false, error: 'UNAUTHORIZED', message: 'Partner session required.' };
+  }
+
+  const cleanRecId = String(recommendationId || '').trim();
+  if (!cleanRecId) {
+    return { success: false, error: 'MISSING_REC_ID', message: 'Recommendation ID is required.' };
+  }
+
+  let serverHandled = false;
+
+  if (isSupabaseConfigured()) {
+    try {
+      const url = getFunctionUrl('slot-reservations/reserve');
+      const anonKey = getAnonKey();
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': anonKey,
+          'Authorization': `Bearer ${anonKey}`,
+          'x-partner-session': session.sessionToken,
+        },
+        body: JSON.stringify({
+          recommendation_id: cleanRecId,
+          priority_rank: priorityRank,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        serverHandled = true;
+      } else if (res.status !== 404 && !String(data?.message || '').includes('Could not find the function')) {
+        return {
+          success: false,
+          error: data.error || `HTTP_${res.status}`,
+          message: data.message || 'Could not reserve this slot.',
+          source: 'server',
+        };
+      }
+    } catch {
+      // Fall through to offline mirror only when network is unreachable
+    }
+  }
+
+  // Keep local SafeStorage mirror synchronized (and enforce local mutual exclusion in offline mode)
+  const records = readLocalSlotReservations();
+  const conflict = records.find(
+    (r) =>
+      r.recommendation_id === cleanRecId &&
+      r.priority_rank === priorityRank &&
+      r.partner_id.toLowerCase() !== session.partnerId.toLowerCase()
+  );
+  if (!serverHandled && conflict) {
+    return {
+      success: false,
+      error: 'SLOT_ALREADY_TAKEN',
+      message: 'This slot is already taken.',
+      source: 'local',
+    };
+  }
+
+  const filtered = records.filter(
+    (r) =>
+      !(
+        r.recommendation_id === cleanRecId &&
+        r.partner_id.toLowerCase() === session.partnerId.toLowerCase() &&
+        r.status === 'reserved'
+      )
+  );
+  filtered.push({
+    recommendation_id: cleanRecId,
+    priority_rank: priorityRank,
+    partner_id: session.partnerId,
+    status: 'reserved',
+  });
+  writeLocalSlotReservations(filtered);
+
+  return {
+    success: true,
+    recommendation_id: cleanRecId,
+    priority_rank: priorityRank,
+    status: 'reserved',
+    source: serverHandled ? 'server' : 'local',
+  };
+}
+
+/**
+ * Releases a partner's own reserved slot back to the availability pool.
+ */
+export async function releaseRecommendationSlot(
+  recommendationId: string
+): Promise<SlotReservationActionResult> {
+  const session = partnerSessionStorage.getPartnerSession();
+  if (!session) {
+    return { success: false, error: 'UNAUTHORIZED', message: 'Partner session required.' };
+  }
+
+  const cleanRecId = String(recommendationId || '').trim();
+  if (!cleanRecId) {
+    return { success: false, error: 'MISSING_REC_ID', message: 'Recommendation ID is required.' };
+  }
+
+  let serverHandled = false;
+
+  if (isSupabaseConfigured()) {
+    try {
+      const url = getFunctionUrl('slot-reservations/release');
+      const anonKey = getAnonKey();
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': anonKey,
+          'Authorization': `Bearer ${anonKey}`,
+          'x-partner-session': session.sessionToken,
+        },
+        body: JSON.stringify({ recommendation_id: cleanRecId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        serverHandled = true;
+      } else if (res.status !== 404 && !String(data?.message || '').includes('Could not find the function')) {
+        return {
+          success: false,
+          error: data.error || `HTTP_${res.status}`,
+          message: data.message || 'Could not release this slot.',
+          source: 'server',
+        };
+      }
+    } catch {
+      // Offline mirror fallback
+    }
+  }
+
+  const records = readLocalSlotReservations().filter(
+    (r) =>
+      !(
+        r.recommendation_id === cleanRecId &&
+        r.partner_id.toLowerCase() === session.partnerId.toLowerCase() &&
+        r.status === 'reserved'
+      )
+  );
+  writeLocalSlotReservations(records);
+
+  return {
+    success: true,
+    recommendation_id: cleanRecId,
+    status: 'released',
+    source: serverHandled ? 'server' : 'local',
+  };
+}
+
+/**
+ * Studio Admin: Promotes approved recommendation slots to permanent status and releases
+ * any unselected reserved slots for that partner back to the availability pool.
+ */
+export async function adminApprovePartnerSlotReservations(
+  partnerId: string,
+  approvedItems: Array<{ recommendation_id: string; priority_rank: SlotPriorityRank }>,
+  studioToken?: string
+): Promise<SlotReservationActionResult> {
+  let serverHandled = false;
+  const authToken = studioToken?.trim() || (await ensureStudioSupabaseSession())?.access_token;
+
+  if (isSupabaseConfigured() && authToken) {
+    try {
+      const url = getFunctionUrl('admin/slot-reservations/approve');
+      const anonKey = getAnonKey();
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': anonKey,
+          'Authorization': `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({
+          partner_id: partnerId,
+          approved_items: approvedItems,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        serverHandled = true;
+      } else if (res.status !== 404 && !String(data?.message || '').includes('Could not find the function')) {
+        return {
+          success: false,
+          error: data.error || `HTTP_${res.status}`,
+          message: data.message || 'Could not approve reserved slots on server.',
+          source: 'server',
+        };
+      }
+    } catch {
+      // Sync local mirror below
+    }
+  }
+
+  // Update local mirror: mark approved items as 'approved' & release unselected reserved items
+  const approvedSet = new Set(approvedItems.map((i) => i.recommendation_id));
+  const records = readLocalSlotReservations().filter(
+    (r) => !(r.partner_id.toLowerCase() === partnerId.toLowerCase() && r.status === 'reserved' && !approvedSet.has(r.recommendation_id))
+  );
+  for (const item of approvedItems) {
+    const idx = records.findIndex(
+      (r) => r.partner_id.toLowerCase() === partnerId.toLowerCase() && r.recommendation_id === item.recommendation_id
+    );
+    if (idx >= 0) {
+      records[idx] = { ...records[idx], priority_rank: item.priority_rank, status: 'approved' };
+    } else {
+      records.push({
+        recommendation_id: item.recommendation_id,
+        priority_rank: item.priority_rank,
+        partner_id: partnerId,
+        status: 'approved',
+      });
+    }
+  }
+  writeLocalSlotReservations(records);
+
+  return {
+    success: true,
+    status: 'approved',
+    source: serverHandled ? 'server' : 'local',
+  };
+}
+
+/**
+ * Studio Admin: Rejects/releases one reserved slot (or all reserved slots when recommendationId is null)
+ * for a partner, returning them immediately to the availability pool.
+ */
+export async function adminReleasePartnerSlotReservation(
+  partnerId: string,
+  recommendationId: string | null,
+  reason = 'curator_rejected',
+  studioToken?: string
+): Promise<SlotReservationActionResult> {
+  let serverHandled = false;
+  const authToken = studioToken?.trim() || (await ensureStudioSupabaseSession())?.access_token;
+
+  if (isSupabaseConfigured() && authToken) {
+    try {
+      const url = getFunctionUrl('admin/slot-reservations/release');
+      const anonKey = getAnonKey();
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': anonKey,
+          'Authorization': `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({
+          partner_id: partnerId,
+          recommendation_id: recommendationId,
+          reason,
+          allow_approved: false,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        serverHandled = true;
+      } else if (res.status !== 404 && !String(data?.message || '').includes('Could not find the function')) {
+        return {
+          success: false,
+          error: data.error || `HTTP_${res.status}`,
+          message: data.message || 'Could not release reserved slot on server.',
+          source: 'server',
+        };
+      }
+    } catch {
+      // Sync local mirror below
+    }
+  }
+
+  const records = readLocalSlotReservations().filter((r) => {
+    if (r.partner_id.toLowerCase() !== partnerId.toLowerCase()) return true;
+    if (r.status !== 'reserved') return true;
+    if (recommendationId && r.recommendation_id !== recommendationId) return true;
+    return false;
+  });
+  writeLocalSlotReservations(records);
+
+  return {
+    success: true,
+    recommendation_id: recommendationId || undefined,
+    status: 'released',
+    source: serverHandled ? 'server' : 'local',
+  };
+}
+
 
 
 

@@ -46,6 +46,9 @@ export interface SupabaseRecommendationRow {
   moods?: string[] | null;
   ranking_score?: number | null;
   is_published?: boolean;
+  exclusive_partner_id?: string | null;
+  is_partner_proprietary?: boolean | null;
+  source_proposal_id?: string | null;
 }
 
 export function deriveCategoryFallbackCoordinates(category?: string): { x: number; y: number } {
@@ -84,9 +87,7 @@ export const loadRecommendations = async (): Promise<LoadRecommendationsResult> 
 
 
   try {
-    const { data, error } = await supabase
-      .from('recommendations')
-      .select(`
+    const baseSelectColumns = `
         id,
         source_id,
         title_en,
@@ -113,8 +114,22 @@ export const loadRecommendations = async (): Promise<LoadRecommendationsResult> 
         moods,
         ranking_score,
         is_published
-      `)
+      `;
+
+    let { data, error } = await supabase
+      .from('recommendations')
+      .select(`${baseSelectColumns}, exclusive_partner_id, is_partner_proprietary, source_proposal_id`)
       .eq('is_published', true);
+
+    // Backward-compatible fallback if migration 20261203030000 has not yet been applied on live Supabase
+    if (error && /exclusive_partner_id|is_partner_proprietary|source_proposal_id|42703/i.test(error.message || '')) {
+      const retry = await supabase
+        .from('recommendations')
+        .select(baseSelectColumns)
+        .eq('is_published', true);
+      data = retry.data as any;
+      error = retry.error;
+    }
 
     if (error || !data || data.length === 0) {
       const pkg = await getActiveDestinationPackage();
@@ -204,6 +219,9 @@ export const loadRecommendations = async (): Promise<LoadRecommendationsResult> 
           row.latitude != null && row.longitude != null
             ? { lat: Number(row.latitude), lng: Number(row.longitude) }
             : staticMatch?.coordinates,
+        exclusivePartnerId: row.exclusive_partner_id ?? null,
+        isPartnerProprietary: Boolean(row.is_partner_proprietary || row.exclusive_partner_id),
+        sourceProposalId: row.source_proposal_id ?? null,
         translations: {
           sr: {
             title: row.title_sr || staticMatch?.translations?.sr?.title,

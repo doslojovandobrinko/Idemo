@@ -249,12 +249,19 @@ export function StudioRecommendations({
       console.warn('[StudioRecommendations] Failed to save local draft:', err);
     }
 
-    // If candidate was proposed by a partner and Curator approves it, co-assign proposing partner
+    // If candidate was proposed by a partner and Curator approves it, strictly lock & co-assign proposing partner only
     if (status === 'APPROVED') {
-      const pId = (savedRec as any).proposedByPartnerId;
+      const pId = (savedRec as any).proposedByPartnerId || savedRec.exclusivePartnerId;
       const pCode = (savedRec as any).proposedByPartnerCode;
       const pName = (savedRec as any).proposedByPartnerName;
       if (pId || pCode || pName) {
+        savedRec.exclusivePartnerId = pId || savedRec.exclusivePartnerId || null;
+        savedRec.isPartnerProprietary = true;
+        try {
+          saveLocalStudioDraft(savedRec);
+        } catch {
+          // ignore
+        }
         try {
           const rawPartners = safeStorage.getItem('idemo_portal_partners');
           if (rawPartners) {

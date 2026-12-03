@@ -65,6 +65,7 @@ export interface PartnerRecommendationProposal {
   curatorLocked?: boolean;
   curatorNote?: string;
   linkedWorkItemId?: string | null;
+  linkedRecommendationId?: string | null;
   syncedToSupabase?: boolean;
   status:
     | 'AGENT_007_PENDING'
@@ -226,7 +227,8 @@ export function adaptPersistentProposalToUi(p: PersistentPartnerProposal): Partn
     revision: p.revision,
     curatorLocked: p.curator_locked,
     curatorNote: p.curator_decision?.note,
-    linkedWorkItemId: (p as any).linked_work_item_id || null,
+    linkedWorkItemId: p.linked_work_item_id || null,
+    linkedRecommendationId: p.linked_recommendation_id || null,
     syncedToSupabase: true,
     status: statusMap[p.review_state] || 'AGENT_007_RECOMMENDED',
   };
@@ -471,7 +473,13 @@ export function curatorApproveProposal(
     highlights: proposal.highlights || ['Authentic Serbian Experience'],
     imageUrl: resolvedImage,
     image: resolvedImage,
-    curatorNotes: `Proposed by Partner ${proposal.partnerCode} (${proposal.partnerName}). Approved by IDEMO Curator.`,
+    curatorNotes: `Proposed by Partner ${proposal.partnerCode} (${proposal.partnerName}). Approved by IDEMO Curator (exclusively locked to proposing partner).`,
+    proposedByPartnerId: proposal.partnerId,
+    proposedByPartnerCode: proposal.partnerCode,
+    proposedByPartnerName: proposal.partnerName,
+    exclusivePartnerId: proposal.partnerId,
+    isPartnerProprietary: true,
+    sourceProposalId: proposal.id,
     status: 'APPROVED',
     completenessScore: 95
   } as unknown as Recommendation;
@@ -488,7 +496,7 @@ export function curatorApproveProposal(
   return {
     success: true,
     recommendation: newRec,
-    message: `Proposal "${proposal.title}" approved and queued for governed editorial publication.`
+    message: `Proposal "${proposal.title}" approved, queued as governed editorial draft, and strictly locked to ${proposal.partnerCode} only.`
   };
 }
 
@@ -661,6 +669,7 @@ export async function curatorDecideProposalAction(
   error?: string;
   revision?: number;
   linkedWorkItemId?: string | null;
+  linkedRecommendationId?: string | null;
 }> {
   if (isSupabaseConfigured()) {
     const { url, anonKey } = getSupabaseEnv();
@@ -694,6 +703,7 @@ export async function curatorDecideProposalAction(
           success: true,
           revision: data.revision,
           linkedWorkItemId: data.linked_work_item_id || null,
+          linkedRecommendationId: data.linked_recommendation_id || null,
           message: data.message,
         };
       } catch (err: any) {
@@ -730,6 +740,7 @@ export async function curatorDecideProposalAction(
         success: true,
         revision: data.revision,
         linkedWorkItemId: data.linked_work_item_id || null,
+        linkedRecommendationId: data.linked_recommendation_id || null,
         message: data.message
       };
     } catch (err: any) {

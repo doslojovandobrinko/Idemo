@@ -218,6 +218,87 @@ serve(async (req: Request) => {
       });
     }
 
+    // 2a-slot. STUDIO / ADMIN ENDPOINT: /admin/slot-reservations/approve (POST)
+    if (pathname.endsWith("/admin/slot-reservations/approve") && req.method === "POST") {
+      if (req.headers.has("x-partner-session") && !req.headers.has("authorization")) {
+        return jsonResponse({
+          success: false,
+          error: "UNAUTHORIZED",
+          message: "Partner sessions are not authorized to approve slot reservations.",
+        }, 403);
+      }
+
+      const authHeader = req.headers.get("Authorization");
+      if (!authHeader || !authHeader.startsWith("Bearer ")) {
+        return jsonResponse({ success: false, error: "UNAUTHORIZED", message: "Studio authentication required." }, 401);
+      }
+
+      const token = authHeader.substring(7).trim();
+      const { data: { user }, error: authErr } = await supabase.auth.getUser(token);
+      if (authErr || !user) {
+        return jsonResponse({ success: false, error: "UNAUTHORIZED", message: "Invalid or expired Studio session." }, 401);
+      }
+      if (!hasAllowedStudioRole(user)) {
+        return jsonResponse({ success: false, error: "FORBIDDEN", message: "Studio editorial authorization required." }, 403);
+      }
+
+      const body = await req.json().catch(() => ({}));
+      const { partner_id, approved_items } = body;
+      if (!partner_id || !Array.isArray(approved_items)) {
+        return jsonResponse({ success: false, error: "MISSING_FIELDS", message: "partner_id and approved_items array are required." }, 400);
+      }
+
+      const sanitizedItems = approved_items
+        .map((item: any) => ({
+          recommendation_id: String(item?.recommendation_id || "").trim(),
+          priority_rank: Number(item?.priority_rank),
+        }))
+        .filter((item: any) => item.recommendation_id && [1, 2, 3].includes(item.priority_rank));
+
+      return invokeRpc(supabase, "approve_partner_slot_reservations_secure", {
+        p_partner_id: partner_id,
+        p_approved_items: sanitizedItems,
+      });
+    }
+
+    // 2a-slot2. STUDIO / ADMIN ENDPOINT: /admin/slot-reservations/release (POST)
+    if (pathname.endsWith("/admin/slot-reservations/release") && req.method === "POST") {
+      if (req.headers.has("x-partner-session") && !req.headers.has("authorization")) {
+        return jsonResponse({
+          success: false,
+          error: "UNAUTHORIZED",
+          message: "Partner sessions are not authorized to release another partner's slot reservations.",
+        }, 403);
+      }
+
+      const authHeader = req.headers.get("Authorization");
+      if (!authHeader || !authHeader.startsWith("Bearer ")) {
+        return jsonResponse({ success: false, error: "UNAUTHORIZED", message: "Studio authentication required." }, 401);
+      }
+
+      const token = authHeader.substring(7).trim();
+      const { data: { user }, error: authErr } = await supabase.auth.getUser(token);
+      if (authErr || !user) {
+        return jsonResponse({ success: false, error: "UNAUTHORIZED", message: "Invalid or expired Studio session." }, 401);
+      }
+      if (!hasAllowedStudioRole(user)) {
+        return jsonResponse({ success: false, error: "FORBIDDEN", message: "Studio editorial authorization required." }, 403);
+      }
+
+      const body = await req.json().catch(() => ({}));
+      const { partner_id, recommendation_id, reason, allow_approved } = body;
+      if (!partner_id) {
+        return jsonResponse({ success: false, error: "MISSING_FIELDS", message: "partner_id is required." }, 400);
+      }
+
+      return invokeRpc(supabase, "release_recommendation_slot_secure", {
+        p_partner_id: partner_id,
+        p_recommendation_id: recommendation_id ? String(recommendation_id).trim() : null,
+        p_reason: reason ? String(reason).trim() : "curator_rejected",
+        p_allow_approved: Boolean(allow_approved),
+      });
+    }
+
     // 2a. STUDIO / ADMIN ENDPOINT: /admin/partner-lifecycle (POST)
     if (pathname.endsWith("/admin/partner-lifecycle") && req.method === "POST") {
       if (req.headers.has("x-partner-session") && !req.headers.has("authorization")) {
@@ -382,14 +463,14 @@ serve(async (req: Request) => {
           photo_consent_at, photo_consent_withdrawn_at, submitted_at, reviewed_at, reviewed_by,
           review_note, content_version, created_at, updated_at,
           draft_contact_phone, draft_contact_email, published_contact_phone, published_contact_email,
-          canonical_region, applied_recs, applied_recs_note,
+          canonical_region, service_coverage_scope, service_coverage_regions, applied_recs, applied_rec_ranks, applied_recs_note,
           proposed_rec_title, proposed_rec_category, proposed_rec_location, proposed_rec_rationale,
-          partner_type, website, guide_licence, pib, languages, transport_capacity, notice_window,
+          partner_type, website, guide_licence, pib, languages, transport_capacity, transport_arrangement, transport_capacities, notice_window,
           partners!inner ( id, public_code, name, status, studio_lifecycle_stage, studio_verification_status, concierge_routing_eligible, studio_verification_details, studio_last_verified, studio_profile_overrides )
         `);
 
       if (statusParam === "all") {
-        query = query.in("review_status", ["pending_review", "changes_requested", "approved"]);
+        query = query.in("review_status", ["pending_review", "changes_requested", "approved", "rejected"]);
       } else {
         query = query.eq("review_status", statusParam);
       }
@@ -399,7 +480,7 @@ serve(async (req: Request) => {
         return jsonResponse({ success: false, error: "DATABASE_ERROR", message: "Failed to fetch partner profile review queue." }, 500);
       }
 
-      const statusPriority: Record<string, number> = { pending_review: 1, changes_requested: 2, approved: 3 };
+      const statusPriority: Record<string, number> = { pending_review: 1, changes_requested: 2, approved: 3, rejected: 4 };
 
       const profiles = await Promise.all(
         (records || []).map(async (row: any) => {
@@ -465,6 +546,8 @@ serve(async (req: Request) => {
             pib: row.pib || null,
             languages: Array.isArray(row.languages) ? row.languages : [],
             transport_capacity: row.transport_capacity || "none",
+            transport_arrangement: row.transport_arrangement ?? null,
+            transport_capacities: Array.isArray(row.transport_capacities) ? row.transport_capacities : null,
             notice_window: row.notice_window || "24h",
             review_status: row.review_status,
             introduction_draft: row.intro_draft || null,
@@ -479,7 +562,13 @@ serve(async (req: Request) => {
             published_contact_phone: row.published_contact_phone || null,
             published_contact_email: row.published_contact_email || null,
             canonical_region: row.canonical_region || null,
+            service_coverage_scope: row.service_coverage_scope ?? null,
+            service_coverage_regions: Array.isArray(row.service_coverage_regions) ? row.service_coverage_regions : null,
             applied_recs: row.applied_recs || null,
+            applied_rec_ranks:
+              row.applied_rec_ranks && typeof row.applied_rec_ranks === "object" && !Array.isArray(row.applied_rec_ranks)
+                ? row.applied_rec_ranks
+                : {},
             applied_recs_note: row.applied_recs_note || null,
             proposed_rec_title: row.proposed_rec_title || null,
             proposed_rec_category: row.proposed_rec_category || null,
@@ -762,7 +851,10 @@ serve(async (req: Request) => {
           published_contact_phone: null,
           published_contact_email: null,
           canonical_region: null,
+          service_coverage_scope: null,
+          service_coverage_regions: null,
           applied_recs: null,
+          applied_rec_ranks: {},
           applied_recs_note: null,
           partner_type: "Individual",
           website: null,
@@ -770,6 +862,8 @@ serve(async (req: Request) => {
           pib: null,
           languages: [],
           transport_capacity: "none",
+          transport_arrangement: null,
+          transport_capacities: null,
           notice_window: "24h",
           content_version: 1,
         };
@@ -779,6 +873,20 @@ serve(async (req: Request) => {
               ...defaultContent,
               ...profileContent,
               languages: Array.isArray(profileContent.languages) ? profileContent.languages : [],
+              transport_arrangement: profileContent.transport_arrangement ?? null,
+              transport_capacities: Array.isArray(profileContent.transport_capacities)
+                ? profileContent.transport_capacities
+                : null,
+              service_coverage_scope: profileContent.service_coverage_scope ?? null,
+              service_coverage_regions: Array.isArray(profileContent.service_coverage_regions)
+                ? profileContent.service_coverage_regions
+                : null,
+              applied_rec_ranks:
+                profileContent.applied_rec_ranks &&
+                typeof profileContent.applied_rec_ranks === "object" &&
+                !Array.isArray(profileContent.applied_rec_ranks)
+                  ? profileContent.applied_rec_ranks
+                  : {},
             }
           : defaultContent;
 
@@ -872,14 +980,19 @@ serve(async (req: Request) => {
         proposed_rec_location,
         proposed_rec_rationale,
         applied_recs,
+        applied_rec_ranks,
         applied_recs_note,
         canonical_region,
+        service_coverage_scope,
+        service_coverage_regions,
         partner_type,
         website,
         guide_licence,
         pib,
         languages,
         transport_capacity,
+        transport_arrangement,
+        transport_capacities,
         notice_window,
       } = body;
 
@@ -947,9 +1060,52 @@ serve(async (req: Request) => {
         upsertPayload.proposed_rec_rationale = proposed_rec_rationale !== null ? String(proposed_rec_rationale).trim() || null : null;
       }
       if (applied_recs !== undefined) {
-        upsertPayload.applied_recs = Array.isArray(applied_recs)
+        const cleanedAppliedRecs = Array.isArray(applied_recs)
           ? applied_recs.map((r: unknown) => String(r).trim()).filter(Boolean)
           : null;
+
+        if (cleanedAppliedRecs && cleanedAppliedRecs.length > 0) {
+          const { data: exclusiveRows, error: exclErr } = await supabase
+            .from("recommendations")
+            .select("id, source_id, exclusive_partner_id, is_partner_proprietary")
+            .not("exclusive_partner_id", "is", null);
+
+          if (!exclErr && Array.isArray(exclusiveRows) && exclusiveRows.length > 0) {
+            const blockedIds = cleanedAppliedRecs.filter((requestedId: string) =>
+              exclusiveRows.some(
+                (row: any) =>
+                  (row.source_id === requestedId || String(row.id) === requestedId) &&
+                  row.exclusive_partner_id &&
+                  String(row.exclusive_partner_id) !== String(partnerId)
+              )
+            );
+            if (blockedIds.length > 0) {
+              return jsonResponse({
+                success: false,
+                error: "PROPRIETARY_RECOMMENDATION_LOCKED",
+                message: "One or more selected recommendations are proprietary to their proposing partner and cannot be requested by another partner.",
+                blocked_ids: blockedIds,
+              }, 400);
+            }
+          }
+        }
+
+        upsertPayload.applied_recs = cleanedAppliedRecs;
+      }
+      if (applied_rec_ranks !== undefined) {
+        if (applied_rec_ranks && typeof applied_rec_ranks === "object" && !Array.isArray(applied_rec_ranks)) {
+          const sanitizedRanks: Record<string, number> = {};
+          for (const [k, v] of Object.entries(applied_rec_ranks as Record<string, unknown>)) {
+            const recKey = String(k).trim();
+            const rankNum = Number(v);
+            if (recKey && [1, 2, 3].includes(rankNum)) {
+              sanitizedRanks[recKey] = rankNum;
+            }
+          }
+          upsertPayload.applied_rec_ranks = sanitizedRanks;
+        } else if (applied_rec_ranks === null) {
+          upsertPayload.applied_rec_ranks = {};
+        }
       }
       if (applied_recs_note !== undefined) {
         upsertPayload.applied_recs_note = applied_recs_note !== null ? String(applied_recs_note).trim() || null : null;
@@ -977,12 +1133,155 @@ serve(async (req: Request) => {
           ? languages.map((l: unknown) => String(l).trim()).filter(Boolean)
           : [];
       }
-      if (transport_capacity !== undefined) {
+      const allowedArrangements = ["own_fleet", "licensed_carriers", "own_and_licensed", "none"];
+      const allowedCapacityCategories = ["1-4", "5-8", "9-19", "20+"];
+      const allowedCoverageScopes = ["regional", "nationwide"];
+      const allowedCanonicalRegions = [
+        "sa-belgrade-001",
+        "sa-novisad-002",
+        "sa-west-003",
+        "sa-sumadija-004",
+        "sa-east-005",
+        "sa-south-006",
+      ];
+
+      let normalizedArrangement: string | null | undefined = undefined;
+      if (transport_arrangement !== undefined) {
+        if (transport_arrangement === null || String(transport_arrangement).trim() === "") {
+          normalizedArrangement = null;
+        } else {
+          const cleanArr = String(transport_arrangement).trim();
+          if (!allowedArrangements.includes(cleanArr)) {
+            return jsonResponse({
+              success: false,
+              error: "INVALID_TRANSPORT_ARRANGEMENT",
+              message: `transport_arrangement must be one of: ${allowedArrangements.join(", ")}`,
+            }, 400);
+          }
+          normalizedArrangement = cleanArr;
+        }
+        upsertPayload.transport_arrangement = normalizedArrangement;
+      }
+
+      if (transport_capacities !== undefined || normalizedArrangement === "none") {
+        if (normalizedArrangement === "none") {
+          upsertPayload.transport_capacities = [];
+          upsertPayload.transport_capacity = "none";
+        } else if (transport_capacities === null) {
+          if (normalizedArrangement && normalizedArrangement !== "none") {
+            return jsonResponse({
+              success: false,
+              error: "TRANSPORT_CAPACITY_REQUIRED",
+              message: "At least one transport capacity category is required when transport is offered.",
+            }, 400);
+          }
+          upsertPayload.transport_capacities = null;
+        } else if (Array.isArray(transport_capacities)) {
+          const seen = new Set<string>();
+          for (const rawCap of transport_capacities) {
+            const c = String(rawCap).trim();
+            if (!allowedCapacityCategories.includes(c)) {
+              return jsonResponse({
+                success: false,
+                error: "INVALID_TRANSPORT_CAPACITY",
+                message: `Unsupported transport capacity category: ${c}`,
+              }, 400);
+            }
+            seen.add(c);
+          }
+          const orderedCaps = allowedCapacityCategories.filter((c) => seen.has(c));
+          if (normalizedArrangement && normalizedArrangement !== "none" && orderedCaps.length === 0) {
+            return jsonResponse({
+              success: false,
+              error: "TRANSPORT_CAPACITY_REQUIRED",
+              message: "At least one transport capacity category is required when transport is offered.",
+            }, 400);
+          }
+          upsertPayload.transport_capacities = orderedCaps;
+          if (orderedCaps.length > 0) {
+            upsertPayload.transport_capacity = orderedCaps[orderedCaps.length - 1];
+          } else if (transport_capacity === undefined) {
+            upsertPayload.transport_capacity = "none";
+          }
+        } else {
+          return jsonResponse({
+            success: false,
+            error: "INVALID_TRANSPORT_CAPACITIES",
+            message: "transport_capacities must be an array or null.",
+          }, 400);
+        }
+      }
+
+      if (transport_capacity !== undefined && upsertPayload.transport_capacity === undefined) {
         upsertPayload.transport_capacity =
           transport_capacity !== null && String(transport_capacity).trim() !== ""
             ? String(transport_capacity).trim()
             : "none";
       }
+
+      let normalizedCoverageScope: string | null | undefined = undefined;
+      if (service_coverage_scope !== undefined) {
+        if (service_coverage_scope === null || String(service_coverage_scope).trim() === "") {
+          normalizedCoverageScope = null;
+        } else {
+          const cleanScope = String(service_coverage_scope).trim();
+          if (!allowedCoverageScopes.includes(cleanScope)) {
+            return jsonResponse({
+              success: false,
+              error: "INVALID_SERVICE_COVERAGE_SCOPE",
+              message: `service_coverage_scope must be one of: ${allowedCoverageScopes.join(", ")}`,
+            }, 400);
+          }
+          normalizedCoverageScope = cleanScope;
+        }
+        upsertPayload.service_coverage_scope = normalizedCoverageScope;
+      }
+
+      if (service_coverage_regions !== undefined || normalizedCoverageScope !== undefined) {
+        if (normalizedCoverageScope === "nationwide") {
+          upsertPayload.service_coverage_regions = [];
+        } else if (normalizedCoverageScope === null && (service_coverage_regions === undefined || service_coverage_regions === null)) {
+          upsertPayload.service_coverage_regions = null;
+        } else if (service_coverage_regions === null) {
+          if (normalizedCoverageScope === "regional") {
+            return jsonResponse({
+              success: false,
+              error: "SERVICE_COVERAGE_REGIONS_REQUIRED",
+              message: "At least one service coverage region is required when regional coverage is selected.",
+            }, 400);
+          }
+          upsertPayload.service_coverage_regions = null;
+        } else if (Array.isArray(service_coverage_regions)) {
+          const seenReg = new Set<string>();
+          for (const rawReg of service_coverage_regions) {
+            const r = String(rawReg).trim();
+            if (!allowedCanonicalRegions.includes(r)) {
+              return jsonResponse({
+                success: false,
+                error: "INVALID_SERVICE_COVERAGE_REGION",
+                message: `Unsupported service coverage region: ${r}`,
+              }, 400);
+            }
+            seenReg.add(r);
+          }
+          const orderedRegs = allowedCanonicalRegions.filter((r) => seenReg.has(r));
+          if (normalizedCoverageScope === "regional" && orderedRegs.length === 0) {
+            return jsonResponse({
+              success: false,
+              error: "SERVICE_COVERAGE_REGIONS_REQUIRED",
+              message: "At least one service coverage region is required when regional coverage is selected.",
+            }, 400);
+          }
+          upsertPayload.service_coverage_regions = orderedRegs;
+        } else {
+          return jsonResponse({
+            success: false,
+            error: "INVALID_SERVICE_COVERAGE_REGIONS",
+            message: "service_coverage_regions must be an array or null.",
+          }, 400);
+        }
+      }
+
       if (notice_window !== undefined) {
         upsertPayload.notice_window =
           notice_window !== null && String(notice_window).trim() !== ""
@@ -1019,6 +1318,48 @@ serve(async (req: Request) => {
       return invokeRpc(supabase, "withdraw_partner_profile_v2_secure", {
         p_partner_id: partnerId,
         p_scope: scope,
+      });
+    }
+
+    // ENDPOINT: /slot-reservations/availability (GET)
+    if (pathname.endsWith("/slot-reservations/availability") && req.method === "GET") {
+      return invokeRpc(supabase, "fetch_recommendation_slot_availability_secure", {
+        p_partner_id: partnerId,
+      });
+    }
+
+    // ENDPOINT: /slot-reservations/reserve (POST)
+    if (pathname.endsWith("/slot-reservations/reserve") && req.method === "POST") {
+      const body = await req.json().catch(() => ({}));
+      const recId = String(body?.recommendation_id || "").trim();
+      const rank = Number(body?.priority_rank);
+      if (!recId) {
+        return jsonResponse({ success: false, error: "MISSING_REC_ID", message: "recommendation_id is required." }, 400);
+      }
+      if (![1, 2, 3].includes(rank)) {
+        return jsonResponse({ success: false, error: "INVALID_RANK", message: "priority_rank must be 1, 2, or 3." }, 400);
+      }
+
+      return invokeRpc(supabase, "reserve_recommendation_slot_secure", {
+        p_partner_id: partnerId,
+        p_recommendation_id: recId,
+        p_priority_rank: rank,
+      });
+    }
+
+    // ENDPOINT: /slot-reservations/release (POST)
+    if (pathname.endsWith("/slot-reservations/release") && req.method === "POST") {
+      const body = await req.json().catch(() => ({}));
+      const recId = String(body?.recommendation_id || "").trim();
+      if (!recId) {
+        return jsonResponse({ success: false, error: "MISSING_REC_ID", message: "recommendation_id is required." }, 400);
+      }
+
+      return invokeRpc(supabase, "release_recommendation_slot_secure", {
+        p_partner_id: partnerId,
+        p_recommendation_id: recId,
+        p_reason: "partner_unselected",
+        p_allow_approved: false,
       });
     }
 
