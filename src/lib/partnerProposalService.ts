@@ -372,6 +372,7 @@ export async function submitPartnerRecommendationProposal(
         headers: {
           'Content-Type': 'application/json',
           apikey: anonKey,
+          Authorization: `Bearer ${anonKey}`,
           'x-partner-session': token,
         },
         body: JSON.stringify({

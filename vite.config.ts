@@ -5,6 +5,8 @@ import { GoogleGenAI } from '@google/genai';
 import fs from 'fs';
 import path from 'path';
 
+import crypto from 'crypto';
+
 function pruneAiStudioUploadsPlugin() {
   return {
     name: 'prune-aistudio-uploads-plugin',
@@ -18,9 +20,59 @@ function pruneAiStudioUploadsPlugin() {
   };
 }
 
+function injectSwPrecacheManifestPlugin() {
+  return {
+    name: 'inject-sw-precache-manifest-plugin',
+    closeBundle() {
+      const distDir = path.join(process.cwd(), 'dist');
+      const swPath = path.join(distDir, 'sw.js');
+      if (!fs.existsSync(swPath)) return;
+
+      const precacheUrls = new Set<string>([
+        '/',
+        '/index.html',
+        '/manifest.json',
+        '/idemo_app_store_icon.svg',
+      ]);
+
+      // Include protected hero emblem if present so landing screen renders immediately offline
+      if (fs.existsSync(path.join(distDir, 'idemo_hero_custom.png'))) {
+        precacheUrls.add('/idemo_hero_custom.png');
+        precacheUrls.add('/idemo_hero_custom.png?v=2');
+      }
+
+      // Scan built Vite JS & CSS bundles (including lazy chunks like PlanCard)
+      const assetsDir = path.join(distDir, 'assets');
+      if (fs.existsSync(assetsDir)) {
+        const entries = fs.readdirSync(assetsDir, { withFileTypes: true });
+        for (const entry of entries) {
+          if (entry.isFile() && /\.(js|css)$/i.test(entry.name)) {
+            precacheUrls.add(`/assets/${entry.name}`);
+          }
+        }
+      }
+
+      const sortedAssets = Array.from(precacheUrls).sort();
+      const buildHash = crypto
+        .createHash('sha256')
+        .update(sortedAssets.join('|'))
+        .digest('hex')
+        .slice(0, 10);
+
+      const originalSw = fs.readFileSync(swPath, 'utf8');
+      const updatedSw = originalSw
+        .replace(/'__IDEMO_BUILD_HASH__'/g, JSON.stringify(buildHash))
+        .replace(/'__IDEMO_PRECACHE_ASSETS__'/g, JSON.stringify(sortedAssets));
+
+      fs.writeFileSync(swPath, updatedSw, 'utf8');
+    }
+  };
+}
+
 export default defineConfig({
   plugins: [
     pruneAiStudioUploadsPlugin(),
+    injectSwPrecacheManifestPlugin(),
     react(),
     tailwindcss(),
     {

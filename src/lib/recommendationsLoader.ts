@@ -9,14 +9,97 @@ import { INITIAL_RECOMMENDATIONS } from '../data/recommendations/serbia';
 import { getActiveDestinationPackage } from './destinationPackageManager';
 import { getApprovedPrimaryMedia } from './recommendationMediaService';
 import { isSerbiaDestinationRecord } from './destinationIsolation';
+import { safeStorage } from './safeStorage';
 
 const staticRecsMap = new Map(INITIAL_RECOMMENDATIONS.map(r => [r.id, r]));
+
+export const LAST_KNOWN_RECOMMENDATIONS_STORAGE_KEY = 'idemo_last_known_live_recs_v1';
 
 export interface LoadRecommendationsResult {
   data: Recommendation[] | null;
   error: string | null;
   isLive: boolean;
   packageVersion?: string;
+  fromLocalCache?: boolean;
+}
+
+interface CachedRecommendationsEnvelope {
+  savedAt: string;
+  recommendations: Recommendation[];
+}
+
+export function readCachedRecommendationsSnapshot(): Recommendation[] | null {
+  try {
+    const raw = safeStorage.getItem(LAST_KNOWN_RECOMMENDATIONS_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CachedRecommendationsEnvelope | Recommendation[];
+    const items = Array.isArray(parsed) ? parsed : parsed?.recommendations;
+    if (!Array.isArray(items) || items.length === 0) return null;
+
+    const validItems: Recommendation[] = [];
+    for (const item of items) {
+      if (!item || typeof item !== 'object' || !item.id || !item.title || !item.category) {
+        continue;
+      }
+      if (item.id === 'G-09') continue;
+      const staticMatch = staticRecsMap.get(item.id);
+      if (
+        !isSerbiaDestinationRecord(item as unknown as Record<string, any>, {
+          isKnownCanonicalSerbiaRecord: Boolean(staticMatch),
+          idCandidates: [item.id],
+          textCandidates: [item.location, item.translations?.sr?.location],
+        })
+      ) {
+        continue;
+      }
+      validItems.push({
+        ...item,
+        image: getApprovedPrimaryMedia(item.id, item.image),
+      });
+    }
+
+    return validItems.length > 0 ? validItems : null;
+  } catch {
+    return null;
+  }
+}
+
+export function persistCachedRecommendationsSnapshot(recommendations: Recommendation[]): boolean {
+  if (!Array.isArray(recommendations) || recommendations.length === 0) {
+    return false;
+  }
+  try {
+    const payload: CachedRecommendationsEnvelope = {
+      savedAt: new Date().toISOString(),
+      recommendations,
+    };
+    safeStorage.setItem(LAST_KNOWN_RECOMMENDATIONS_STORAGE_KEY, JSON.stringify(payload));
+    return true;
+  } catch (err) {
+    console.warn('[IDEMO Recommendations Loader] Could not persist offline snapshot:', err);
+    return false;
+  }
+}
+
+async function resolveLocalFallbackRecommendations(errorMessage: string | null = null): Promise<LoadRecommendationsResult> {
+  const cachedSnapshot = readCachedRecommendationsSnapshot();
+  if (cachedSnapshot && cachedSnapshot.length > 0) {
+    return {
+      data: cachedSnapshot,
+      error: errorMessage,
+      isLive: false,
+      fromLocalCache: true,
+    };
+  }
+
+  const pkg = await getActiveDestinationPackage();
+  return {
+    data: pkg.recommendations,
+    error: errorMessage,
+    isLive: false,
+    packageVersion: pkg.manifest.packageVersion,
+    fromLocalCache: false,
+  };
 }
 
 export interface SupabaseRecommendationRow {
@@ -64,27 +147,19 @@ export function deriveCategoryFallbackCoordinates(category?: string): { x: numbe
 }
 
 export const loadRecommendations = async (): Promise<LoadRecommendationsResult> => {
+  // Fast offline short-circuit: never block cold offline startup on a remote network call
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return resolveLocalFallbackRecommendations(null);
+  }
+
   if (!isSupabaseConfigured()) {
-    const pkg = await getActiveDestinationPackage();
-    return {
-      data: pkg.recommendations,
-      error: null,
-      isLive: false,
-      packageVersion: pkg.manifest.packageVersion,
-    };
+    return resolveLocalFallbackRecommendations(null);
   }
 
   const supabase = getSupabaseClient();
   if (!supabase) {
-    const pkg = await getActiveDestinationPackage();
-    return {
-      data: pkg.recommendations,
-      error: null,
-      isLive: false,
-      packageVersion: pkg.manifest.packageVersion,
-    };
+    return resolveLocalFallbackRecommendations(null);
   }
-
 
   try {
     const baseSelectColumns = `
@@ -132,13 +207,9 @@ export const loadRecommendations = async (): Promise<LoadRecommendationsResult> 
     }
 
     if (error || !data || data.length === 0) {
-      const pkg = await getActiveDestinationPackage();
-      return {
-        data: pkg.recommendations,
-        error: error ? `FALLBACK_TO_PACKAGE: Database error (${error.message}). Loaded package v${pkg.manifest.packageVersion}.` : null,
-        isLive: false,
-        packageVersion: pkg.manifest.packageVersion,
-      };
+      return resolveLocalFallbackRecommendations(
+        error ? `FALLBACK_TO_LOCAL: Database error (${error.message}). Preserved local recommendations.` : null
+      );
     }
 
     const mappedRecommendations: Recommendation[] = [];
@@ -234,14 +305,12 @@ export const loadRecommendations = async (): Promise<LoadRecommendationsResult> 
     }
 
     if (mappedRecommendations.length === 0) {
-      const pkg = await getActiveDestinationPackage();
-      return {
-        data: pkg.recommendations,
-        error: `MAPPER_REJECTION: ${data.length} database row(s) returned, but none matched Serbia validation (${rejectedRowCount} row(s) rejected). Loaded package v${pkg.manifest.packageVersion}.`,
-        isLive: false,
-        packageVersion: pkg.manifest.packageVersion,
-      };
+      return resolveLocalFallbackRecommendations(
+        `MAPPER_REJECTION: ${data.length} database row(s) returned, but none matched Serbia validation (${rejectedRowCount} row(s) rejected). Preserved local recommendations.`
+      );
     }
+
+    persistCachedRecommendationsSnapshot(mappedRecommendations);
 
     return {
       data: mappedRecommendations,
@@ -249,11 +318,9 @@ export const loadRecommendations = async (): Promise<LoadRecommendationsResult> 
       isLive: true,
     };
   } catch (err: any) {
-    return {
-      data: null,
-      error: `UNEXPECTED_EXCEPTION: ${err?.message || String(err)}`,
-      isLive: false,
-    };
+    return resolveLocalFallbackRecommendations(
+      `OFFLINE_OR_NETWORK_EXCEPTION: ${err?.message || String(err)}`
+    );
   }
 };
 

@@ -61,7 +61,7 @@ import {
   USEFUL_TIPS,
   DID_YOU_KNOW
 } from './constants';
-import { loadRecommendations } from './lib/recommendationsLoader';
+import { loadRecommendations, readCachedRecommendationsSnapshot } from './lib/recommendationsLoader';
 import { getApprovedPrimaryMedia } from './lib/recommendationMediaService';
 import { getOptimizedImageUrl, resolveMediaDisplayUrl } from './utils/assetHelper';
 import PremiumCarousel from './components/PremiumCarousel';
@@ -1292,18 +1292,20 @@ export default function App() {
     return initial;
   });
 
-  const [liveRecommendations, setLiveRecommendations] = useState<Recommendation[] | null>(null);
+  const [liveRecommendations, setLiveRecommendations] = useState<Recommendation[] | null>(() => readCachedRecommendationsSnapshot());
 
   useEffect(() => {
     let isMounted = true;
     loadRecommendations().then((res) => {
       if (isMounted) {
         if (res.data && res.data.length > 0) {
-          setLiveRecommendations(res.data);
+          setLiveRecommendations((prev) => (res.isLive || !prev || prev.length === 0 ? res.data : prev));
         } else if (res.error) {
           console.info('[IDEMO Recommendations Loader]', res.error);
         }
       }
+    }).catch((err) => {
+      console.info('[IDEMO Recommendations Loader] Offline fallback preserved:', err);
     });
     return () => {
       isMounted = false;
@@ -2043,6 +2045,14 @@ export default function App() {
       } else {
         setLowSignalMode(false);
       }
+      // Safe background refresh when connectivity returns; never wipe last working local data or saved plans on failure
+      loadRecommendations()
+        .then((res) => {
+          if (res.isLive && res.data && res.data.length > 0) {
+            setLiveRecommendations(res.data);
+          }
+        })
+        .catch(() => { /* Keep existing working local data intact */ });
     };
 
     // Centralized global interceptor for external link routing across IDEMO
@@ -3737,6 +3747,30 @@ export default function App() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* First-Ever Launch Offline Guard (only shown if zero local recommendations exist while offline) */}
+      {!isOnline && allRecommendations.length === 0 && (
+        <div className="fixed inset-0 z-[120] bg-[#F5F4EE] flex items-center justify-center p-6 text-center">
+          <div className="max-w-xs w-full bg-white rounded-3xl p-7 shadow-xl border border-brand-charcoal/10 space-y-4">
+            <div className="text-[10px] font-black tracking-[0.2em] uppercase text-[#800020]">
+              IDEMO SERBIA
+            </div>
+            <h2 className="text-lg font-serif font-bold text-brand-charcoal leading-snug">
+              Connect once to get IDEMO ready for offline use.
+            </h2>
+            <p className="text-xs text-brand-charcoal/70 leading-relaxed">
+              Once loaded online, your Serbia recommendations and saved plans remain available without internet.
+            </p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="w-full min-h-[44px] rounded-xl bg-[#800020] text-white text-xs font-bold uppercase tracking-widest active:scale-[0.98] transition-transform cursor-pointer"
+            >
+              Try Again
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Onboarding Overlay Flow */}
       <AnimatePresence>

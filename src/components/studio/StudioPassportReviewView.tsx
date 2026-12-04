@@ -1332,6 +1332,37 @@ export function StudioPassportReviewView({ session }: StudioPassportReviewViewPr
                 )}
               </div>
 
+              {/* Legacy Passport-Attached Recommendation Suggestion (if saved on partner_profile_content) */}
+              {selectedProfile.proposed_rec_title && (
+                <div className="space-y-2 p-4 bg-amber-50/70 rounded-2xl border border-amber-200">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="font-serif text-sm font-bold text-[#1E2E20] flex items-center gap-2">
+                      <Compass size={15} className="text-[#8A1F1F]" />
+                      <span>Passport Recommendation Suggestion</span>
+                    </h4>
+                    {selectedProfile.proposed_rec_category && (
+                      <span className="px-2 py-0.5 rounded bg-white border border-amber-200 text-[10px] font-mono font-bold text-[#1E2E20]">
+                        {selectedProfile.proposed_rec_category}
+                      </span>
+                    )}
+                  </div>
+                  <p className="font-serif text-sm font-bold text-[#1E2E20]">
+                    {selectedProfile.proposed_rec_title}
+                  </p>
+                  {selectedProfile.proposed_rec_location && (
+                    <p className="text-[11px] font-mono text-[#5C5A4D] flex items-center gap-1">
+                      <MapPin size={11} className="text-[#8A1F1F]" />
+                      <span>{selectedProfile.proposed_rec_location}</span>
+                    </p>
+                  )}
+                  {selectedProfile.proposed_rec_rationale && (
+                    <p className="text-xs font-sans text-[#1E2E20] leading-relaxed whitespace-pre-wrap bg-white p-3 rounded-xl border border-amber-200/70">
+                      {selectedProfile.proposed_rec_rationale}
+                    </p>
+                  )}
+                </div>
+              )}
+
               {/* Applied Recommendations for Verified Expertise */}
               {selectedProfile.applied_recs && selectedProfile.applied_recs.length > 0 && (
                 <div className="space-y-3 p-4 bg-[#FAF9F5] rounded-2xl border border-[#E5E3DB]">

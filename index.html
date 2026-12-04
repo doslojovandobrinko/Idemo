@@ -40,8 +40,13 @@
         </div>
         <div style="font-size:18px;font-weight:900;letter-spacing:3px;color:#23251E;margin-bottom:6px;">IDEMO</div>
         <div style="font-size:9.5px;font-weight:800;letter-spacing:2.5px;color:#800020;text-transform:uppercase;margin-bottom:24px;">SERBIA CONCIERGE</div>
-        <div style="width:48px;height:2.5px;background:#E2DFC2;border-radius:3px;overflow:hidden;position:relative;">
+        <div id="idemo-splash-loader" style="width:48px;height:2.5px;background:#E2DFC2;border-radius:3px;overflow:hidden;position:relative;">
           <div style="width:24px;height:100%;background:#800020;position:absolute;animation:idemo-pulse 1.2s infinite ease-in-out;"></div>
+        </div>
+        <div id="idemo-offline-boot-notice" style="display:none;max-width:300px;margin-top:6px;">
+          <p style="font-size:15px;font-weight:700;line-height:1.45;color:#23251E;margin:0 0 10px;">Connect once to get IDEMO ready for offline use.</p>
+          <p style="font-size:12.5px;line-height:1.5;color:#55574E;margin:0 0 18px;">Once opened online, your Serbia recommendations and saved plans remain available without internet.</p>
+          <button type="button" onclick="window.location.reload()" style="background:#800020;color:#FFF;border:none;padding:11px 22px;border-radius:12px;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;cursor:pointer;">Try Again</button>
         </div>
         <style>
           @keyframes idemo-pulse {
@@ -52,6 +57,22 @@
         </style>
       </div>
     </div>
-    <script type="module" src="/src/main.tsx"></script>
+    <script>
+      (function () {
+        function showOfflineSetupIfStillBooting() {
+          var splash = document.getElementById('idemo-initial-splash');
+          if (!splash) return;
+          if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            var loader = document.getElementById('idemo-splash-loader');
+            var notice = document.getElementById('idemo-offline-boot-notice');
+            if (loader) loader.style.display = 'none';
+            if (notice) notice.style.display = 'block';
+          }
+        }
+        window.addEventListener('offline', showOfflineSetupIfStillBooting);
+        setTimeout(showOfflineSetupIfStillBooting, 3500);
+      })();
+    </script>
+    <script type="module" src="/src/main.tsx" onerror="(function(){var l=document.getElementById('idemo-splash-loader');var n=document.getElementById('idemo-offline-boot-notice');if(l)l.style.display='none';if(n)n.style.display='block';})()"></script>
   </body>
 </html>

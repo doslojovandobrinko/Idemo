@@ -1,7 +1,8 @@
-const CACHE_VERSION = 'v8';
+const BUILD_HASH = '__IDEMO_BUILD_HASH__';
+const CACHE_VERSION = BUILD_HASH.startsWith('__') ? 'v9-dev' : `v9-${BUILD_HASH}`;
 const STATIC_CACHE = `idemo-static-${CACHE_VERSION}`;
-const IMAGE_CACHE = `idemo-images-${CACHE_VERSION}`;
-const FONT_CACHE = `idemo-fonts-${CACHE_VERSION}`;
+const IMAGE_CACHE = 'idemo-images-v9';
+const FONT_CACHE = 'idemo-fonts-v9';
 const ONBOARDING_MEDIA_CACHE_VERSION = 'v1';
 const ONBOARDING_MEDIA_CACHE = `idemo-onboarding-media-${ONBOARDING_MEDIA_CACHE_VERSION}`;
 
@@ -11,13 +12,18 @@ const IS_DEV_OR_PREVIEW =
   self.location.hostname.includes('ais-dev-') ||
   self.location.hostname.includes('ais-pre-');
 
-// Shell assets to cache immediately upon installation
-const PRECACHE_ASSETS = [
-  './',
-  'index.html',
-  'manifest.json',
-  'idemo_app_store_icon.svg'
-];
+// Shell & Vite bundle assets injected at build time for single-visit offline cold launch
+const INJECTED_PRECACHE_ASSETS = '__IDEMO_PRECACHE_ASSETS__';
+const PRECACHE_ASSETS = Array.isArray(INJECTED_PRECACHE_ASSETS)
+  ? INJECTED_PRECACHE_ASSETS
+  : [
+      '/',
+      '/index.html',
+      '/manifest.json',
+      '/idemo_app_store_icon.svg',
+      '/idemo_hero_custom.png',
+      '/idemo_hero_custom.png?v=2'
+    ];
 
 // Lightweight WebP onboarding posters (~86 KB combined) for instant offline fallback
 const ONBOARDING_POSTER_ASSETS = [
@@ -27,6 +33,8 @@ const ONBOARDING_POSTER_ASSETS = [
 ];
 
 const inFlightVideoCaches = new Set();
+
+const OFFLINE_SETUP_HTML = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IDEMO Offline Setup</title><style>body{background:#F5F4EE;color:#23251E;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;text-align:center}.box{max-width:340px;padding:32px 24px;border-radius:20px;background:#FFFFFF;box-shadow:0 12px 30px rgba(0,0,0,0.06);border:1px solid rgba(35,37,30,0.08)}.tag{font-size:10px;font-weight:900;letter-spacing:2px;color:#800020;text-transform:uppercase;margin-bottom:10px}.title{font-size:19px;font-weight:800;line-height:1.35;margin:0 0 12px;color:#23251E}.desc{font-size:13.5px;line-height:1.55;color:#55574E;margin:0 0 22px}.btn{display:inline-block;background:#800020;color:#FFF;padding:12px 24px;border-radius:12px;text-decoration:none;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase}</style></head><body><div class="box"><div class="tag">IDEMO SERBIA</div><h1 class="title">Connect once to get IDEMO ready for offline use.</h1><p class="desc">Once loaded online, your saved plans and Serbia recommendations stay available without internet.</p><a href="/" class="btn" onclick="window.location.reload();return false;">Try Again</a></div></body></html>`;
 
 // Helper to determine if a request qualifies for the font cache
 const isFontRequest = (url, request) => {
@@ -67,12 +75,16 @@ const isValidImageResponse = (response) => {
 
 // Helper to check if asset name contains a build hash (Vite base64url / alphanumeric hashes)
 const isImmutableAsset = (url) => {
-  return url.pathname.match(/-[a-zA-Z0-9_-]{8,}\.(js|css|woff2|png|jpg|jpeg|webp)$/i);
+  return (
+    url.origin === self.location.origin &&
+    (url.pathname.startsWith('/assets/') ||
+      Boolean(url.pathname.match(/-[a-zA-Z0-9_-]{8,}\.(js|css|woff2|png|jpg|jpeg|webp)$/i)))
+  );
 };
 
 // Helper to determine if a request targets local onboarding MP4 video assets
 const isOnboardingVideoRequest = (url) => {
-  return url.pathname.startsWith('/media/onboarding/') && url.pathname.endsWith('.mp4');
+  return url.origin === self.location.origin && url.pathname.startsWith('/media/onboarding/') && url.pathname.endsWith('.mp4');
 };
 
 // Verify that a response contains valid MP4/video bytes
@@ -135,6 +147,40 @@ const buildVideoRangeResponse = async (fullResponse, rangeHeader) => {
   });
 };
 
+// Resilient per-URL precaching so a single non-critical asset failure never aborts shell precaching
+const precacheUrlList = async (cacheName, urls) => {
+  const cache = await caches.open(cacheName);
+  await Promise.allSettled(
+    urls.map(async (url) => {
+      try {
+        const req = new Request(url, { cache: 'reload' });
+        const res = await fetch(req);
+        if (res && res.ok) {
+          await cache.put(url, res.clone());
+        }
+      } catch (err) {
+        console.debug('[IDEMO Service Worker] Optional precache skipped for:', url, err);
+      }
+    })
+  );
+};
+
+// Network fetch with bounded timeout so slow/dead cellular connections fall back immediately to cached shell
+const fetchWithTimeout = (request, timeoutMs) => {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('SW_NETWORK_TIMEOUT')), timeoutMs);
+    fetch(request)
+      .then((res) => {
+        clearTimeout(timer);
+        resolve(res);
+      })
+      .catch((err) => {
+        clearTimeout(timer);
+        reject(err);
+      });
+  });
+};
+
 // Install Event
 self.addEventListener('install', (event) => {
   if (IS_DEV_OR_PREVIEW) {
@@ -143,20 +189,13 @@ self.addEventListener('install', (event) => {
   }
   event.waitUntil(
     Promise.all([
-      caches.open(STATIC_CACHE).then((cache) => {
-        console.log('[IDEMO Service Worker] Pre-caching core application shell...');
-        return cache.addAll(PRECACHE_ASSETS)
-          .catch(err => console.error('[IDEMO Service Worker] Core precache failed:', err));
-      }),
-      caches.open(IMAGE_CACHE).then((cache) => {
-        return cache.addAll(ONBOARDING_POSTER_ASSETS)
-          .catch(err => console.debug('[IDEMO Service Worker] Onboarding poster precache skipped:', err));
-      })
+      precacheUrlList(STATIC_CACHE, PRECACHE_ASSETS),
+      precacheUrlList(IMAGE_CACHE, ONBOARDING_POSTER_ASSETS)
     ]).then(() => self.skipWaiting())
   );
 });
 
-// Activate Event: Clean up old caches from older versions
+// Activate Event: Clean up obsolete caches from older versions
 self.addEventListener('activate', (event) => {
   if (IS_DEV_OR_PREVIEW) {
     event.waitUntil(
@@ -193,12 +232,13 @@ self.addEventListener('fetch', (event) => {
   // Bypass chrome-extension or other non-http schemes
   if (!requestUrl.protocol.startsWith('http')) return;
 
-  // Bypass Vite dev paths, auth endpoints, and cross-origin API calls
+  // Bypass Vite dev paths and dynamic same-origin backend API endpoints
   if (
     requestUrl.pathname.startsWith('/src/') ||
     requestUrl.pathname.startsWith('/@') ||
     requestUrl.pathname.startsWith('/node_modules/') ||
-    requestUrl.pathname.startsWith('/__')
+    requestUrl.pathname.startsWith('/__') ||
+    (requestUrl.origin === self.location.origin && requestUrl.pathname.startsWith('/api/'))
   ) {
     return;
   }
@@ -238,8 +278,6 @@ self.addEventListener('fetch', (event) => {
       caches.open(IMAGE_CACHE).then((cache) => {
         return cache.match(cacheKey).then((cachedResponse) => {
           if (cachedResponse && isValidImageResponse(cachedResponse)) {
-            // For immutable CDN assets, serve directly from cache without redundant network churn;
-            // for same-origin images, revalidate quietly in background.
             if (!useCorsFetch) {
               fetch(buildFetchRequest())
                 .then((networkResponse) => {
@@ -253,18 +291,15 @@ self.addEventListener('fetch', (event) => {
           }
 
           if (cachedResponse) {
-            // Evict poisoned non-image response (e.g. cached SPA index.html fallback)
             cache.delete(cacheKey).catch(() => {});
           }
 
-          // Fetch from network and cache only verified image responses
           return fetch(buildFetchRequest()).then((networkResponse) => {
             if (isValidImageResponse(networkResponse)) {
               cache.put(cacheKey, networkResponse.clone());
             }
             return networkResponse;
           }).catch(() => {
-            // Fallback vector for missing offline image
             return new Response(
               '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><rect width="100%" height="100%" fill="#F6F5F2"/><text x="50%" y="50%" font-family="system-ui" font-size="8" fill="#8C8A7D" dominant-baseline="middle" text-anchor="middle">Media Offline</text></svg>',
               { headers: { 'Content-Type': 'image/svg+xml' } }
@@ -273,6 +308,12 @@ self.addEventListener('fetch', (event) => {
         });
       })
     );
+    return;
+  }
+
+  // Bypass all remaining cross-origin requests (e.g. Supabase REST, Auth, Edge Functions)
+  // so API requests fail fast cleanly to application offline handlers instead of being cached or trapped.
+  if (requestUrl.origin !== self.location.origin) {
     return;
   }
 
@@ -325,27 +366,69 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3. IMMUTABLE BUNDLED ASSETS (Vite bundles with hash in the filename): Cache-first
+  // 3. IMMUTABLE BUNDLED ASSETS (Vite JS/CSS bundles in /assets/ or hashed files): Cache-First
   if (isImmutableAsset(requestUrl)) {
     event.respondWith(
       caches.match(event.request).then((cachedResponse) => {
         if (cachedResponse) return cachedResponse;
 
-        return fetch(event.request).then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
-            const cacheCopy = networkResponse.clone();
-            caches.open(STATIC_CACHE).then((cache) => {
-              cache.put(event.request, cacheCopy);
-            });
-          }
-          return networkResponse;
-        });
+        return fetch(event.request)
+          .then((networkResponse) => {
+            if (networkResponse && networkResponse.status === 200) {
+              const cacheCopy = networkResponse.clone();
+              caches.open(STATIC_CACHE).then((cache) => {
+                cache.put(event.request, cacheCopy);
+              });
+            }
+            return networkResponse;
+          })
+          .catch(() => {
+            return new Response('', { status: 503, statusText: 'Asset unavailable offline' });
+          });
       })
     );
     return;
   }
 
-  // 4. MAIN NAVIGATION / SHELL (index.html, /): Network-First, Falling back to Cache
+  // 4. MAIN NAVIGATION / SHELL (index.html, /, SPA routes): Network-First with fast cached shell fallback
+  if (event.request.mode === 'navigate' || requestUrl.pathname === '/' || requestUrl.pathname.endsWith('.html')) {
+    event.respondWith(
+      (async () => {
+        const staticCache = await caches.open(STATIC_CACHE);
+        const cachedShell =
+          (await staticCache.match('/index.html')) ||
+          (await staticCache.match('/')) ||
+          (await caches.match(event.request, { ignoreSearch: true })) ||
+          (await caches.match('/index.html')) ||
+          (await caches.match('/'));
+
+        try {
+          const networkResponse = cachedShell
+            ? await fetchWithTimeout(event.request, 4000)
+            : await fetch(event.request);
+
+          if (networkResponse && networkResponse.status === 200) {
+            const contentType = (networkResponse.headers.get('content-type') || '').toLowerCase();
+            if (contentType.includes('text/html')) {
+              staticCache.put('/index.html', networkResponse.clone()).catch(() => {});
+              staticCache.put('/', networkResponse.clone()).catch(() => {});
+            }
+          }
+          return networkResponse;
+        } catch {
+          if (cachedShell) return cachedShell;
+
+          return new Response(OFFLINE_SETUP_HTML, {
+            status: 200,
+            headers: { 'Content-Type': 'text/html; charset=utf-8' }
+          });
+        }
+      })()
+    );
+    return;
+  }
+
+  // 5. OTHER SAME-ORIGIN STATIC FILES (manifest.json, etc.): Network-First, falling back to Cache
   event.respondWith(
     fetch(event.request)
       .then((networkResponse) => {
@@ -361,24 +444,7 @@ self.addEventListener('fetch', (event) => {
         const cachedResponse = await caches.match(event.request);
         if (cachedResponse) return cachedResponse;
 
-        if (event.request.mode === 'navigate' || requestUrl.pathname === '/' || requestUrl.pathname.endsWith('.html')) {
-          const shellFallback = 
-            (await caches.match('/')) || 
-            (await caches.match('index.html')) || 
-            (await caches.match('./')) || 
-            (await caches.match('/index.html'));
-          if (shellFallback) return shellFallback;
-
-          return new Response(
-            `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IDEMO Offline</title><style>body{background:#F5F4EE;color:#23251E;font-family:-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;padding:24px;text-align:center}.box{max-width:320px;padding:32px 24px;border-radius:20px;background:#FFFFFF;box-shadow:0 12px 30px rgba(0,0,0,0.06)}.tag{font-size:10px;font-weight:900;letter-spacing:2px;color:#800020;text-transform:uppercase;margin-bottom:8px}.title{font-size:20px;font-weight:800;margin:0 0 10px}.desc{font-size:13px;line-height:1.5;color:#666;margin:0 0 20px}.btn{display:inline-block;background:#800020;color:#FFF;padding:10px 24px;border-radius:12px;text-decoration:none;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase}</style></head><body><div class="box"><div class="tag">IDEMO CONCIERGE</div><h1 class="title">Connection Paused</h1><p class="desc">Please check your internet or cellular signal to resume discovering Serbia.</p><a href="/" class="btn" onclick="window.location.reload();return false;">Retry Connection</a></div></body></html>`,
-            {
-              status: 200,
-              headers: { 'Content-Type': 'text/html; charset=utf-8' }
-            }
-          );
-        }
-
-        return new Response('Internet connection lost. Offline fallback active.', {
+        return new Response('Offline resource unavailable.', {
           status: 503,
           headers: { 'Content-Type': 'text/plain' }
         });
@@ -386,7 +452,7 @@ self.addEventListener('fetch', (event) => {
   );
 });
 
-// 5. WEB APP BADGING API & NOTIFICATIONS SUPPORT
+// 6. WEB APP BADGING API & NOTIFICATIONS SUPPORT
 self.addEventListener('message', (event) => {
   if (!event.data) return;
   if (event.data.type === 'SET_BADGE') {
@@ -417,10 +483,9 @@ self.addEventListener('push', (event) => {
         self.navigator.clearAppBadge().catch(() => {});
       }
     }
-  } catch (err) {
+  } catch {
     if ('setAppBadge' in self.navigator) {
       self.navigator.setAppBadge(1).catch(() => {});
     }
   }
 });
-

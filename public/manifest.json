@@ -1,8 +1,10 @@
 {
-  "name": "IDEMO — Premium Belgrade Concierge",
+  "id": "/",
+  "name": "IDEMO — Serbia Concierge & Planner",
   "short_name": "IDEMO",
-  "description": "IDEMO is a premium, privacy-first Belgrade concierge app created for international visitors during EXPO 2027.",
+  "description": "IDEMO is a premium, privacy-first Serbia concierge app created for international visitors during EXPO 2027.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#F6F5F2",
   "theme_color": "#F6F5F2",
@@ -12,14 +14,8 @@
   "icons": [
     {
       "src": "/idemo_app_store_icon.svg",
-      "sizes": "512x512",
+      "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/assets/images/serbia_bre_suitcase_1778769434178.png",
-      "sizes": "512x512",
-      "type": "image/png",
       "purpose": "any maskable"
     }
   ]
