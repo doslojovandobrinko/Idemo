@@ -21,13 +21,40 @@ const PNG_ONLY_ASSETS = new Set<string>([
 const FALLBACK_SUPABASE_ORIGIN = 'https://xapjtuvhrncxdlgqhckc.supabase.co';
 const PUBLIC_ASSETS_BUCKET = 'idemo-public-assets';
 
-function getPublicAssetsCdnBase(): string {
+const ONBOARDING_VIDEOS_BUCKET = 'onboarding';
+
+function getConfiguredSupabaseOrigin(): string {
   const metaEnv = (import.meta as unknown as { env?: Record<string, string> }).env || {};
   const configuredOrigin =
     metaEnv.VITE_SUPABASE_URL ||
     (typeof process !== 'undefined' && process.env ? process.env.VITE_SUPABASE_URL : '') ||
     FALLBACK_SUPABASE_ORIGIN;
-  return `${configuredOrigin.replace(/\/+$/, '')}/storage/v1/object/public/${PUBLIC_ASSETS_BUCKET}`;
+  return configuredOrigin.replace(/\/+$/, '');
+}
+
+function getPublicAssetsCdnBase(): string {
+  return `${getConfiguredSupabaseOrigin()}/storage/v1/object/public/${PUBLIC_ASSETS_BUCKET}`;
+}
+
+/**
+ * Resolves the canonical Supabase Storage CDN URL for onboarding preview MP4 videos
+ * hosted in the public read-only `onboarding` bucket.
+ */
+export function getOnboardingVideoCdnUrl(filename: string): string {
+  const cleanName = filename.trim().replace(/^\/+/, '').replace(/^onboarding\//, '');
+  if (!cleanName) return '';
+  return `${getConfiguredSupabaseOrigin()}/storage/v1/object/public/${ONBOARDING_VIDEOS_BUCKET}/${encodeURIComponent(cleanName)}`;
+}
+
+/**
+ * Validates that an onboarding MP4 asset URL is either a same-origin onboarding path
+ * or IDEMO's official Supabase Storage `onboarding` bucket URL.
+ */
+export function isTrustedOnboardingVideoUrl(assetUrl: string): boolean {
+  if (!assetUrl) return false;
+  if (assetUrl.startsWith('/media/onboarding/')) return true;
+  const supabaseOnboardingPrefix = `${getConfiguredSupabaseOrigin()}/storage/v1/object/public/${ONBOARDING_VIDEOS_BUCKET}/`;
+  return assetUrl.startsWith(supabaseOnboardingPrefix);
 }
 
 function normalizeStaticAssetFilename(rawFilename: string): string {

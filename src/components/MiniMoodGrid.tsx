@@ -4,7 +4,7 @@
  */
 
 import React, { useId } from 'react';
-import { TRANSLATIONS } from '../data/translations';
+import { UI_TRANSLATIONS as TRANSLATIONS } from '../data/translations/loader';
 
 export interface MiniMoodGridPoint {
   xVal: number;

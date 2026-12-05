@@ -472,7 +472,8 @@ export function PartnerCard({ language }: PartnerCardProps) {
                             triggerHaptic(8);
                             routeOutboundAction({
                               url: activePartner.website,
-                              type: 'WEB'
+                              type: 'WEB',
+                              title: portalLang === 'sr' ? activePartner.nameSr : portalLang === 'zh' ? activePartner.nameZh : activePartner.nameEn
                             });
                           }}
                           className="h-10 bg-white hover:bg-[#FAF9F5] border border-[#2D3025]/10 rounded-xl text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 text-brand-charcoal transition-colors cursor-pointer"

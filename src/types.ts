@@ -117,6 +117,17 @@ export interface Recommendation {
   publicationValidation?: any;
   curatorOverride?: any;
   finalPublicationDecision?: any;
+  truthCuration?: {
+    desiredOutcome?: Record<string, string>;
+    whyItsWorthYourTime?: Record<string, string>;
+    unlearn?: Record<string, string[]>;
+    worthKnowing?: Record<string, string[]>;
+    idealFor?: Record<string, string>;
+    notIdealFor?: Record<string, string>;
+    whyRecommended?: Record<string, string>;
+    whatMakesItSpecial?: Record<string, string>;
+    coreValue?: Record<string, string>;
+  } | null;
   source?: string;
   proposedByPartnerId?: string;
   proposedByPartnerCode?: string;

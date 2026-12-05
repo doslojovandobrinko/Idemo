@@ -29,6 +29,26 @@ export interface OutboundRequest {
   fallbackData?: OutboundFallbackData;
   onInternalAction?: () => void;
   onToast?: (message: string) => void;
+  /** Internal flag used by the handoff sheet itself to avoid recursive handoff */
+  bypassHandoff?: boolean;
+}
+
+export type WebHandoffHandler = (url: string, label?: string) => void;
+
+let activeWebHandoffHandler: WebHandoffHandler | null = null;
+
+/**
+ * Registers the app-level External Link Handoff & Return-to-IDEMO handler so every
+ * WEB outbound request across IDEMO preserves a clear Return-to-IDEMO pathway.
+ */
+export function registerWebHandoffHandler(handler: WebHandoffHandler): void {
+  activeWebHandoffHandler = handler;
+}
+
+export function unregisterWebHandoffHandler(handler: WebHandoffHandler): void {
+  if (activeWebHandoffHandler === handler) {
+    activeWebHandoffHandler = null;
+  }
 }
 
 declare global {
@@ -128,6 +148,12 @@ export async function routeOutboundAction(req: OutboundRequest): Promise<void> {
         } catch (e) {
           console.warn('[outboundRouter] Flutter bridge error:', e);
         }
+      }
+
+      // Tier 1.2: Unified IDEMO External Link Handoff & Return-to-IDEMO sheet
+      if (!req.bypassHandoff && activeWebHandoffHandler) {
+        activeWebHandoffHandler(targetUrl, req.title);
+        return;
       }
 
       // Tier 1.5: Explicit Native External Browser Bridge if available

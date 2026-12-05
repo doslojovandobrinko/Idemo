@@ -5,31 +5,78 @@
 
 import { EditorialCollection, LoadEditorialCollectionsResult, SupabaseEditorialCollectionRow } from '../types';
 import { getSupabaseClient, isSupabaseConfigured } from './supabaseClient';
-import { INITIAL_EDITORIAL_COLLECTIONS } from '../data/editorialCollections';
 import { isSerbiaDestinationRecord } from './destinationIsolation';
+import { safeStorage } from './safeStorage';
 
-const staticCollectionsMap = new Map(INITIAL_EDITORIAL_COLLECTIONS.map(c => [c.id, c]));
+const LAST_KNOWN_COLLECTIONS_STORAGE_KEY = 'idemo_last_known_live_collections_v1';
+const CANONICAL_SERBIA_COLLECTION_IDS = new Set(['EC-001', 'EC-002', 'EC-003', 'EC-004', 'EC-005']);
+
+let lazyStaticCollectionsPromise: Promise<EditorialCollection[]> | null = null;
+
+async function getStaticEditorialCollections(): Promise<EditorialCollection[]> {
+  if (!lazyStaticCollectionsPromise) {
+    lazyStaticCollectionsPromise = import('../data/editorialCollections')
+      .then((mod) => mod.INITIAL_EDITORIAL_COLLECTIONS)
+      .catch(() => []);
+  }
+  return lazyStaticCollectionsPromise;
+}
+
+function readCachedEditorialCollections(): EditorialCollection[] | null {
+  try {
+    const raw = safeStorage.getItem(LAST_KNOWN_COLLECTIONS_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const items = Array.isArray(parsed) ? parsed : parsed?.collections;
+    return Array.isArray(items) && items.length > 0 ? items : null;
+  } catch {
+    return null;
+  }
+}
+
+function persistCachedEditorialCollections(collections: EditorialCollection[]): void {
+  if (!Array.isArray(collections) || collections.length === 0) return;
+  try {
+    safeStorage.setItem(
+      LAST_KNOWN_COLLECTIONS_STORAGE_KEY,
+      JSON.stringify({ savedAt: new Date().toISOString(), collections })
+    );
+  } catch {
+    // Non-fatal offline cache write error
+  }
+}
+
+async function resolveFallbackCollections(error: string | null, isLive = false): Promise<LoadEditorialCollectionsResult> {
+  const cached = readCachedEditorialCollections();
+  if (cached && cached.length > 0) {
+    return { data: cached, error, isLive };
+  }
+  const staticFallback = await getStaticEditorialCollections();
+  return { data: staticFallback, error, isLive };
+}
 
 /**
  * Loads Editorial Collections from Supabase backend if available,
- * falling back gracefully to static initial collections for offline-first support.
+ * falling back gracefully to cached snapshot or lazy static collections for offline-first support.
  */
 export const loadEditorialCollections = async (): Promise<LoadEditorialCollectionsResult> => {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return resolveFallbackCollections(null, false);
+  }
+
   if (!isSupabaseConfigured()) {
-    return {
-      data: INITIAL_EDITORIAL_COLLECTIONS,
-      error: 'MISSING_CONFIG: Supabase environment variables not set. Using local static baseline.',
-      isLive: false,
-    };
+    return resolveFallbackCollections(
+      'MISSING_CONFIG: Supabase environment variables not set. Using local static baseline.',
+      false
+    );
   }
 
   const supabase = getSupabaseClient();
   if (!supabase) {
-    return {
-      data: INITIAL_EDITORIAL_COLLECTIONS,
-      error: 'CLIENT_INIT_FAILED: Unable to initialize Supabase client instance. Using local static baseline.',
-      isLive: false,
-    };
+    return resolveFallbackCollections(
+      'CLIENT_INIT_FAILED: Unable to initialize Supabase client instance. Using local static baseline.',
+      false
+    );
   }
 
   try {
@@ -65,24 +112,27 @@ export const loadEditorialCollections = async (): Promise<LoadEditorialCollectio
       .eq('is_published', true);
 
     if (error) {
-      return {
-        data: INITIAL_EDITORIAL_COLLECTIONS,
-        error: `QUERY_FAILED: ${error.message} (code: ${error.code || 'N/A'}). Using local static baseline.`,
-        isLive: false,
-      };
+      return resolveFallbackCollections(
+        `QUERY_FAILED: ${error.message} (code: ${error.code || 'N/A'}). Using local static baseline.`,
+        false
+      );
     }
 
     if (!data || data.length === 0) {
-      return {
-        data: INITIAL_EDITORIAL_COLLECTIONS,
-        error: null,
-        isLive: true,
-      };
+      return resolveFallbackCollections(null, true);
     }
+
+    const rows = data as SupabaseEditorialCollectionRow[];
+    const needsStaticHydration = rows.some(
+      (row) => !row.title_en || !row.subtitle_en || !row.introduction_en || !row.hero_image
+    );
+    const staticCollectionsMap = needsStaticHydration
+      ? new Map((await getStaticEditorialCollections()).map((c) => [c.id, c]))
+      : new Map<string, EditorialCollection>();
 
     const mappedCollections: EditorialCollection[] = [];
 
-    for (const row of data as SupabaseEditorialCollectionRow[]) {
+    for (const row of rows) {
       const collectionId = row.source_id || row.id;
       const staticMatch = staticCollectionsMap.get(collectionId);
 
@@ -90,7 +140,7 @@ export const loadEditorialCollections = async (): Promise<LoadEditorialCollectio
       // Strictly exclude Montenegro, Croatia, North Macedonia, Bulgaria, and any other non-Serbia collections
       if (
         !isSerbiaDestinationRecord(row as Record<string, any>, {
-          isKnownCanonicalSerbiaRecord: Boolean(staticMatch),
+          isKnownCanonicalSerbiaRecord: CANONICAL_SERBIA_COLLECTION_IDS.has(collectionId) || Boolean(staticMatch),
           idCandidates: [collectionId],
           textCandidates: [
             row.geographic_scope,
@@ -149,12 +199,10 @@ export const loadEditorialCollections = async (): Promise<LoadEditorialCollectio
     }
 
     if (mappedCollections.length === 0) {
-      return {
-        data: INITIAL_EDITORIAL_COLLECTIONS,
-        error: null,
-        isLive: true,
-      };
+      return resolveFallbackCollections(null, true);
     }
+
+    persistCachedEditorialCollections(mappedCollections);
 
     return {
       data: mappedCollections,
@@ -162,10 +210,9 @@ export const loadEditorialCollections = async (): Promise<LoadEditorialCollectio
       isLive: true,
     };
   } catch (err: any) {
-    return {
-      data: INITIAL_EDITORIAL_COLLECTIONS,
-      error: `UNEXPECTED_EXCEPTION: ${err?.message || String(err)}. Using local static baseline.`,
-      isLive: false,
-    };
+    return resolveFallbackCollections(
+      `UNEXPECTED_EXCEPTION: ${err?.message || String(err)}. Using local static baseline.`,
+      false
+    );
   }
 };

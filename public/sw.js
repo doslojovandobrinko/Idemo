@@ -48,7 +48,13 @@ const isFontRequest = (url, request) => {
 
 // Helper to determine if a request qualifies for the image cache
 const isImageRequest = (url, request) => {
-  if (url.searchParams.has('import') || request.destination === 'script' || url.pathname.startsWith('/src/')) {
+  if (
+    url.searchParams.has('import') ||
+    request.destination === 'script' ||
+    request.destination === 'video' ||
+    url.pathname.startsWith('/src/') ||
+    url.pathname.toLowerCase().endsWith('.mp4')
+  ) {
     return false;
   }
   return (
@@ -62,7 +68,8 @@ const isImageRequest = (url, request) => {
 const isSupabasePublicAssetRequest = (url) => {
   return (
     url.origin !== self.location.origin &&
-    url.pathname.includes('/storage/v1/object/public/idemo-public-assets/')
+    (url.pathname.includes('/storage/v1/object/public/idemo-public-assets/') ||
+      url.pathname.includes('/storage/v1/object/public/onboarding/'))
   );
 };
 
@@ -82,9 +89,17 @@ const isImmutableAsset = (url) => {
   );
 };
 
-// Helper to determine if a request targets local onboarding MP4 video assets
+// Helper to determine if a request targets local or Supabase CDN onboarding MP4 video assets
 const isOnboardingVideoRequest = (url) => {
-  return url.origin === self.location.origin && url.pathname.startsWith('/media/onboarding/') && url.pathname.endsWith('.mp4');
+  const isLocalOnboardingMp4 =
+    url.origin === self.location.origin &&
+    url.pathname.startsWith('/media/onboarding/') &&
+    url.pathname.endsWith('.mp4');
+  const isSupabaseOnboardingMp4 =
+    (url.pathname.includes('/storage/v1/object/public/onboarding/') ||
+      url.pathname.includes('/storage/v1/object/public/idemo-public-assets/onboarding/')) &&
+    url.pathname.endsWith('.mp4');
+  return isLocalOnboardingMp4 || isSupabaseOnboardingMp4;
 };
 
 // Verify that a response contains valid MP4/video bytes
@@ -311,16 +326,19 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Bypass all remaining cross-origin requests (e.g. Supabase REST, Auth, Edge Functions)
-  // so API requests fail fast cleanly to application offline handlers instead of being cached or trapped.
-  if (requestUrl.origin !== self.location.origin) {
-    return;
-  }
-
-  // 2B. ONBOARDING MP4 VIDEOS: Conservative Cache-First with HTTP 206 Range Support
+  // 2B. ONBOARDING MP4 VIDEOS (local or Supabase public CDN): Conservative Cache-First with HTTP 206 Range Support
   if (isOnboardingVideoRequest(requestUrl)) {
+    const useCorsFetch = isSupabasePublicAssetRequest(requestUrl);
     const cacheKey = requestUrl.origin + requestUrl.pathname + requestUrl.search;
     const rangeHeader = event.request.headers.get('range');
+    const buildVideoFetch = (targetUrl, req) =>
+      useCorsFetch
+        ? new Request(targetUrl, {
+            mode: 'cors',
+            credentials: 'omit',
+            headers: rangeHeader ? { Range: rangeHeader } : undefined
+          })
+        : req;
 
     event.respondWith(
       caches.open(ONBOARDING_MEDIA_CACHE).then(async (cache) => {
@@ -333,7 +351,7 @@ self.addEventListener('fetch', (event) => {
         }
 
         try {
-          const networkResponse = await fetch(event.request);
+          const networkResponse = await fetch(buildVideoFetch(cacheKey, event.request));
           if (isValidVideoResponse(networkResponse)) {
             cache.put(cacheKey, networkResponse.clone()).catch(() => {});
           } else if (
@@ -345,24 +363,30 @@ self.addEventListener('fetch', (event) => {
             const saveData = conn && (conn.saveData || conn.effectiveType === '2g' || conn.effectiveType === 'slow-2g');
             if (!saveData) {
               inFlightVideoCaches.add(cacheKey);
-              fetch(cacheKey)
+              fetch(useCorsFetch ? new Request(cacheKey, { mode: 'cors', credentials: 'omit' }) : cacheKey)
                 .then((fullRes) => {
                   if (isValidVideoResponse(fullRes)) {
                     return cache.put(cacheKey, fullRes);
                   }
                 })
-                .catch(() => {})
+                .catch(() => { /* Non-fatal background cache skip */ })
                 .finally(() => {
                   inFlightVideoCaches.delete(cacheKey);
                 });
             }
           }
           return networkResponse;
-        } catch {
-          return new Response('', { status: 503, statusText: 'Onboarding video offline' });
+        } catch (err) {
+          return new Response('', { status: 504, statusText: 'Onboarding video offline' });
         }
       })
     );
+    return;
+  }
+
+  // Bypass all remaining cross-origin requests (e.g. Supabase REST, Auth, Edge Functions)
+  // so API requests fail fast cleanly to application offline handlers instead of being cached or trapped.
+  if (requestUrl.origin !== self.location.origin) {
     return;
   }
 

@@ -21,41 +21,39 @@ function runTests() {
   const root = process.cwd();
   const mediaDir = path.join(root, 'public/media/onboarding');
 
-  // 1. Verify all local MP4 and WebP poster assets exist
-  const expectedFiles = [
-    '01-discover.mp4',
+  // 1. Verify all local WebP poster assets exist and bulky MP4s are offloaded to Supabase Storage
+  const expectedPosters = [
     '01-discover-poster.webp',
-    '02-plan.mp4',
     '02-plan-poster.webp',
-    '03-connect.mp4',
     '03-connect-poster.webp',
   ];
+  const offloadedMp4s = [
+    '01-discover.mp4',
+    '02-plan.mp4',
+    '03-connect.mp4',
+  ];
 
-  let totalMp4Bytes = 0;
-  for (const filename of expectedFiles) {
+  for (const filename of expectedPosters) {
     const filePath = path.join(mediaDir, filename);
-    assert.ok(fs.existsSync(filePath), `Missing expected media asset: ${filename}`);
+    assert.ok(fs.existsSync(filePath), `Missing expected local poster asset: ${filename}`);
     const stat = fs.statSync(filePath);
-    assert.ok(stat.size > 1000, `Media asset appears empty or corrupt: ${filename}`);
-    if (filename.endsWith('.mp4')) {
-      totalMp4Bytes += stat.size;
-    }
+    assert.ok(stat.size > 1000, `Poster asset appears empty or corrupt: ${filename}`);
+  }
+  for (const filename of offloadedMp4s) {
+    const filePath = path.join(mediaDir, filename);
+    assert.ok(!fs.existsSync(filePath), `Onboarding MP4 should be offloaded to Supabase Storage (not bundled locally): ${filename}`);
   }
 
-  const totalMp4Mb = totalMp4Bytes / (1024 * 1024);
-  assert.ok(
-    totalMp4Mb > 1.8 && totalMp4Mb < 3.2,
-    `Unexpected combined MP4 size: ${totalMp4Mb.toFixed(2)} MB`
-  );
-
-  // 2. Verify ONBOARDING_MEDIA_ASSETS contract
+  // 2. Verify ONBOARDING_MEDIA_ASSETS contract (MP4 on Supabase CDN, WebP poster local)
   assert.equal(ONBOARDING_MEDIA_ASSETS.length, 3);
   for (const asset of ONBOARDING_MEDIA_ASSETS) {
     assert.equal(asset.width, 512);
     assert.equal(asset.height, 988);
-    assert.ok(asset.videoSrc.startsWith('/media/onboarding/'));
+    assert.ok(
+      asset.videoSrc.includes('/storage/v1/object/public/onboarding/') && asset.videoSrc.endsWith('.mp4'),
+      `Expected Supabase Storage onboarding CDN URL, got: ${asset.videoSrc}`
+    );
     assert.ok(asset.posterSrc.startsWith('/media/onboarding/'));
-    assert.ok(!asset.videoSrc.startsWith('http'));
   }
 
   // 3. Verify 6-language completeness & MoodOrbit / ProfileScreen compatibility
@@ -103,11 +101,11 @@ function runTests() {
   assert.match(componentSrc, /\[container-type:size\]/);
   assert.match(componentSrc, /isRunningInIframe/);
   assert.match(componentSrc, /loadLocalMp4BlobUrl/);
-  assert.match(componentSrc, /!assetUrl\.startsWith\('\/media\/onboarding\/'\)/);
+  assert.match(componentSrc, /!isTrustedOnboardingVideoUrl\(assetUrl\)/);
   assert.match(componentSrc, /boxType !== 'ftyp'/);
   assert.match(componentSrc, /URL\.revokeObjectURL/);
   assert.doesNotMatch(componentSrc, /opacity-0/, 'Video element must remain opacity-100 so mobile GPUs never defer decoding');
-  assert.doesNotMatch(componentSrc, /https?:\/\//i, 'No external media or tracking URLs allowed in OnboardingOverlay');
+  assert.doesNotMatch(componentSrc, /https?:\/\//i, 'No hardcoded external media or tracking URLs allowed in OnboardingOverlay');
   assert.doesNotMatch(componentSrc, /@google\/genai|\/api\//i, 'No runtime AI or backend API calls allowed in OnboardingOverlay');
 
   // Verify Section 7 & 8 master English copy and Edge-to-Edge Device Window invariants
@@ -130,7 +128,7 @@ function runTests() {
   assert.match(swSrc, /Accept-Ranges/);
   assert.match(swSrc, /allowedCaches = \[STATIC_CACHE, IMAGE_CACHE, FONT_CACHE, ONBOARDING_MEDIA_CACHE\]/);
   // Ensure PRECACHE_ASSETS does not bulk-download MP4s
-  const precacheMatch = swSrc.match(/const PRECACHE_ASSETS = \[([\s\S]*?)\];/);
+  const precacheMatch = swSrc.match(/const PRECACHE_ASSETS =[\s\S]*?\[([\s\S]*?)\];/);
   assert.ok(precacheMatch && !precacheMatch[1].includes('.mp4'), 'PRECACHE_ASSETS must not prefetch MP4 videos');
 
   // 6. Verify restored intro card usage schedule (1st, 2nd, and 4th usage only, after selecting landing card)
@@ -141,7 +139,7 @@ function runTests() {
   assert.doesNotMatch(appSrc, /videoDiag/);
   assert.doesNotMatch(appSrc, /openCount === 1 \|\| openCount === 3 \|\| openCount === 7/);
 
-  console.log(`VIDEO_ONBOARDING_CHECKS_PASSED (combined MP4: ${totalMp4Mb.toFixed(2)} MB)`);
+  console.log('VIDEO_ONBOARDING_CHECKS_PASSED (MP4s offloaded to Supabase Storage CDN; local WebP posters preserved)');
 }
 
 runTests();

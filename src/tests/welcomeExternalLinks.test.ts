@@ -110,6 +110,29 @@ function runTests() {
     appSource.includes('visibilitychange') && appSource.includes('externalLinkLaunched'),
     'App.tsx must detect tab return after launching an external link'
   );
+  assert.ok(
+    appSource.includes('registerWebHandoffHandler(handleOpenPendingExternalLink)'),
+    'App.tsx must register handleOpenPendingExternalLink with outboundRouter so all WEB actions use the Return-to-IDEMO handoff'
+  );
+  assert.ok(
+    appSource.includes('data-testid="external-top-back-btn"'),
+    'App.tsx must render a persistent top Back-to-IDEMO button inside external-handoff-modal'
+  );
+  passed++;
+
+  // 3. Verify outboundRouter.ts and PlanCard.tsx preserve unified WEB handoff
+  const outboundSource = fs.readFileSync(path.join(REPO_ROOT, 'src', 'lib', 'outboundRouter.ts'), 'utf8');
+  assert.ok(
+    outboundSource.includes('export function registerWebHandoffHandler') &&
+      outboundSource.includes('if (!req.bypassHandoff && activeWebHandoffHandler)'),
+    'outboundRouter.ts must route WEB links through activeWebHandoffHandler when registered'
+  );
+
+  const planCardSource = fs.readFileSync(path.join(REPO_ROOT, 'src', 'components', 'PlanCard.tsx'), 'utf8');
+  assert.ok(
+    !planCardSource.includes("url: item.practicalInfo!.website!,\n                                type: 'EXTERNAL_INTENT'"),
+    'PlanCard.tsx must route practicalInfo.website through WEB handoff rather than bypassing it'
+  );
   passed++;
 
   console.log(`PASS: welcomeExternalLinks.test.ts (${passed} suites, ${collectedUrls.length} verified URLs)`);

@@ -166,7 +166,7 @@ export default function PrivacyPolicyContent({ language }: PrivacyPolicyContentP
               Email: <button type="button" onClick={() => routeOutboundAction({ url: "mailto:idemoconsierge@gmail.com", type: 'EXTERNAL_INTENT', fallbackData: { copyText: "idemoconsierge@gmail.com" } })} className="text-[#1B6B68] hover:underline font-bold cursor-pointer bg-transparent border-none p-0 inline">idemoconsierge@gmail.com</button>
             </p>
             <p className="text-[#23251E] font-medium">
-              Sajt: <button type="button" onClick={() => routeOutboundAction({ url: "https://www.2027expo.com", type: 'WEB' })} className="text-[#1B6B68] hover:underline font-bold cursor-pointer bg-transparent border-none p-0 inline">https://www.2027expo.com</button>
+              Sajt: <button type="button" onClick={() => routeOutboundAction({ url: "https://www.2027expo.com", type: 'WEB', title: "EXPO 2027 Belgrade" })} className="text-[#1B6B68] hover:underline font-bold cursor-pointer bg-transparent border-none p-0 inline">https://www.2027expo.com</button>
             </p>
           </div>
 
@@ -335,7 +335,7 @@ export default function PrivacyPolicyContent({ language }: PrivacyPolicyContentP
               电子邮件：<button type="button" onClick={() => routeOutboundAction({ url: "mailto:idemoconsierge@gmail.com", type: 'EXTERNAL_INTENT', fallbackData: { copyText: "idemoconsierge@gmail.com" } })} className="text-[#1B6B68] hover:underline font-bold cursor-pointer bg-transparent border-none p-0 inline">idemoconsierge@gmail.com</button>
             </p>
             <p className="text-[#23251E] font-medium">
-              官方网站：<button type="button" onClick={() => routeOutboundAction({ url: "https://www.2027expo.com", type: 'WEB' })} className="text-[#1B6B68] hover:underline font-bold cursor-pointer bg-transparent border-none p-0 inline">https://www.2027expo.com</button>
+              官方网站：<button type="button" onClick={() => routeOutboundAction({ url: "https://www.2027expo.com", type: 'WEB', title: "EXPO 2027 Belgrade" })} className="text-[#1B6B68] hover:underline font-bold cursor-pointer bg-transparent border-none p-0 inline">https://www.2027expo.com</button>
             </p>
           </div>
 
@@ -504,7 +504,7 @@ export default function PrivacyPolicyContent({ language }: PrivacyPolicyContentP
             Email: <button type="button" onClick={() => routeOutboundAction({ url: "mailto:idemoconsierge@gmail.com", type: 'EXTERNAL_INTENT', fallbackData: { copyText: "idemoconsierge@gmail.com" } })} className="text-[#1B6B68] hover:underline font-bold cursor-pointer bg-transparent border-none p-0 inline">idemoconsierge@gmail.com</button>
           </p>
           <p className="text-[#23251E] font-medium">
-            Website: <button type="button" onClick={() => routeOutboundAction({ url: "https://www.2027expo.com", type: 'WEB' })} className="text-[#1B6B68] hover:underline font-bold cursor-pointer bg-transparent border-none p-0 inline">https://www.2027expo.com</button>
+            Website: <button type="button" onClick={() => routeOutboundAction({ url: "https://www.2027expo.com", type: 'WEB', title: "EXPO 2027 Belgrade" })} className="text-[#1B6B68] hover:underline font-bold cursor-pointer bg-transparent border-none p-0 inline">https://www.2027expo.com</button>
           </p>
         </div>
 

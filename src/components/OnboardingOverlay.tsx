@@ -10,6 +10,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { Recommendation } from '../types';
+import { getOnboardingVideoCdnUrl, isTrustedOnboardingVideoUrl } from '../utils/assetHelper';
 
 export const triggerHaptic = (pattern: number | number[] = 10) => {
   if (typeof window !== 'undefined' && 'navigator' in window && 'vibrate' in navigator) {
@@ -70,11 +71,13 @@ export function isOnboardingDiagEnabled(): boolean {
 }
 
 async function loadLocalMp4BlobUrl(assetUrl: string, signal?: AbortSignal): Promise<string | null> {
-  if (typeof window === 'undefined' || !assetUrl.startsWith('/media/onboarding/')) {
+  if (typeof window === 'undefined' || !isTrustedOnboardingVideoUrl(assetUrl)) {
     return null;
   }
+  const isCrossOrigin = !assetUrl.startsWith('/');
   const res = await window.fetch(assetUrl, {
-    credentials: 'same-origin',
+    mode: isCrossOrigin ? 'cors' : 'same-origin',
+    credentials: isCrossOrigin ? 'omit' : 'same-origin',
     signal,
   });
   if (!res.ok) {
@@ -96,21 +99,21 @@ async function loadLocalMp4BlobUrl(assetUrl: string, signal?: AbortSignal): Prom
 export const ONBOARDING_MEDIA_ASSETS: readonly OnboardingCardMedia[] = [
   {
     id: 'discover',
-    videoSrc: resolveOnboardingAssetUrl('media/onboarding/01-discover.mp4?v=2'),
+    videoSrc: getOnboardingVideoCdnUrl('01-discover.mp4'),
     posterSrc: resolveOnboardingAssetUrl('media/onboarding/01-discover-poster.webp?v=1'),
     width: 512,
     height: 988,
   },
   {
     id: 'plan',
-    videoSrc: resolveOnboardingAssetUrl('media/onboarding/02-plan.mp4?v=1'),
+    videoSrc: getOnboardingVideoCdnUrl('02-plan.mp4'),
     posterSrc: resolveOnboardingAssetUrl('media/onboarding/02-plan-poster.webp?v=1'),
     width: 512,
     height: 988,
   },
   {
     id: 'connect',
-    videoSrc: resolveOnboardingAssetUrl('media/onboarding/03-connect.mp4?v=1'),
+    videoSrc: getOnboardingVideoCdnUrl('03-connect.mp4'),
     posterSrc: resolveOnboardingAssetUrl('media/onboarding/03-connect-poster.webp?v=1'),
     width: 512,
     height: 988,
@@ -1093,6 +1096,7 @@ export function OnboardingOverlay({
                           ref={setVideoRef}
                           src={activeVideoSrc}
                           poster={media.posterSrc}
+                          crossOrigin="anonymous"
                           autoPlay={!shouldReduceMotion}
                           muted
                           playsInline

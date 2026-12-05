@@ -7,7 +7,7 @@ import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Calendar, Trash2, MapPin, Clock, Car, Euro, Globe, Phone, Zap, ChevronLeft, ChevronRight, X, Mail, MessageSquare, ExternalLink, CheckCircle2, User } from 'lucide-react';
 import { Recommendation, ConfirmedArrangementRecord } from '../types';
-import { TRANSLATIONS } from '../constants';
+import { UI_TRANSLATIONS as TRANSLATIONS } from '../data/translations/loader';
 import { getLocalizedValue, formatCategory, formatCurrencyByLanguage } from '../lib/utils';
 import { triggerHaptic, CONCIERGE_T } from '../App';
 import { LazyImage } from './LazyImage';
@@ -1630,7 +1630,8 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
                   onClick={() => {
                     routeOutboundAction({
                       url: item.website!,
-                      type: 'WEB'
+                      type: 'WEB',
+                      title: getLocalizedValue(item, 'title', language)
                     });
                   }}
                   className="flex items-center gap-1 text-[#2E7D32] hover:underline font-semibold cursor-pointer bg-transparent border-none p-0 text-left"
@@ -2424,7 +2425,8 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
                             onClick={() => {
                               routeOutboundAction({
                                 url: item.practicalInfo!.website!,
-                                type: 'EXTERNAL_INTENT',
+                                type: 'WEB',
+                                title: getLocalizedValue(item, 'title', language),
                                 fallbackData: { copyText: item.practicalInfo?.website }
                               });
                             }}

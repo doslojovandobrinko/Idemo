@@ -22,7 +22,7 @@ export interface TruthCurationResult {
 }
 
 // 1. SPECIFIC TRUTH DATA FOR OVERRIDES
-const SPECIFIC_TRUTH_DATA: Record<string, {
+export const SPECIFIC_TRUTH_DATA: Record<string, {
   desiredOutcome: Record<string, string>;
   whyItsWorthYourTime: Record<string, string>;
   unlearn: Record<string, string[]>;
@@ -792,23 +792,26 @@ export function getTruthCurationForRecommendation(item: Recommendation, lang: st
     }
   }
 
-  // 1. Direct Item Matching
-  if (SPECIFIC_TRUTH_DATA[itemId]) {
-    const d = SPECIFIC_TRUTH_DATA[itemId];
+  // 1. Direct Item Matching (Supabase SSOT truthCuration takes precedence, fallback to static SPECIFIC_TRUTH_DATA)
+  const directOverride = item.truthCuration || SPECIFIC_TRUTH_DATA[itemId];
+  if (directOverride && (directOverride.whyItsWorthYourTime || directOverride.desiredOutcome || directOverride.unlearn)) {
+    const d = directOverride;
+    const pickText = (map?: Record<string, string>, fallback?: string) => (map?.[l] || map?.en || fallback || '');
+    const pickList = (map?: Record<string, string[]>, fallback?: string[]) => (map?.[l] || map?.en || fallback || []);
     return {
-      whyRecommended: d.whyRecommended[l] || d.whyRecommended.en,
-      whatMakesItSpecial: d.whatMakesItSpecial[l] || d.whatMakesItSpecial.en,
-      whoWillEnjoy: d.idealFor[l] || d.idealFor.en,
-      antiAdvice: d.worthKnowing[l] || d.worthKnowing.en,
-      coreValue: d.coreValue[l] || d.coreValue.en,
-      desiredOutcome: d.desiredOutcome[l] || d.desiredOutcome.en,
-      outcomeProtection: d.worthKnowing[l] || d.worthKnowing.en,
-      idealFor: d.idealFor[l] || d.idealFor.en,
-      notIdealFor: d.notIdealFor[l] || d.notIdealFor.en,
-      unlearn: d.unlearn[l] || d.unlearn.en,
-      worthKnowing: d.worthKnowing[l] || d.worthKnowing.en,
+      whyRecommended: pickText(d.whyRecommended, DEFAULT_TRUTH_DATA.whyRecommended[l] || DEFAULT_TRUTH_DATA.whyRecommended.en),
+      whatMakesItSpecial: pickText(d.whatMakesItSpecial, DEFAULT_TRUTH_DATA.whatMakesItSpecial[l] || DEFAULT_TRUTH_DATA.whatMakesItSpecial.en),
+      whoWillEnjoy: pickText(d.idealFor, DEFAULT_TRUTH_DATA.whoWillEnjoy[l] || DEFAULT_TRUTH_DATA.whoWillEnjoy.en),
+      antiAdvice: pickList(d.worthKnowing, DEFAULT_TRUTH_DATA.worthKnowing[l] || DEFAULT_TRUTH_DATA.worthKnowing.en),
+      coreValue: pickText(d.coreValue, DEFAULT_TRUTH_DATA.coreValue[l] || DEFAULT_TRUTH_DATA.coreValue.en),
+      desiredOutcome: pickText(d.desiredOutcome, DEFAULT_TRUTH_DATA.desiredOutcome[l] || DEFAULT_TRUTH_DATA.desiredOutcome.en),
+      outcomeProtection: pickList(d.worthKnowing, DEFAULT_TRUTH_DATA.worthKnowing[l] || DEFAULT_TRUTH_DATA.worthKnowing.en),
+      idealFor: pickText(d.idealFor, DEFAULT_TRUTH_DATA.whoWillEnjoy[l] || DEFAULT_TRUTH_DATA.whoWillEnjoy.en),
+      notIdealFor: pickText(d.notIdealFor, NOT_IDEAL_PROFILES.default[l] || NOT_IDEAL_PROFILES.default.en),
+      unlearn: pickList(d.unlearn, DEFAULT_TRUTH_DATA.unlearn[l] || DEFAULT_TRUTH_DATA.unlearn.en),
+      worthKnowing: pickList(d.worthKnowing, DEFAULT_TRUTH_DATA.worthKnowing[l] || DEFAULT_TRUTH_DATA.worthKnowing.en),
       shortRecommendation: shortRec,
-      whyItsWorthYourTime: d.whyItsWorthYourTime[l] || d.whyItsWorthYourTime.en
+      whyItsWorthYourTime: pickText(d.whyItsWorthYourTime, DEFAULT_TRUTH_DATA.whyItsWorthYourTime[l] || DEFAULT_TRUTH_DATA.whyItsWorthYourTime.en)
     };
   }
 

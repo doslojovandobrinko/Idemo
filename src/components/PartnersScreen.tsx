@@ -96,7 +96,11 @@ import {
   evaluateServiceCoverageMatch,
   offersTransport,
 } from '../lib/partnerPassportConfig';
-import { TRANSLATIONS } from '../constants';
+import {
+  UI_TRANSLATIONS as TRANSLATIONS,
+  ensureUiTranslationLoaded,
+  subscribeUiTranslations,
+} from '../data/translations/loader';
 import { partnerSessionStorage } from '../lib/partnerSessionStorage';
 import { loadAuthoritativeCommunityEvents } from '../lib/communityFeedService';
 import { 
@@ -877,14 +881,25 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
   const isSr = portalLang === 'sr';
   const isZh = portalLang === 'zh';
 
+  const [portalLocaleTick, setPortalLocaleTick] = useState(0);
+
+  useEffect(() => {
+    return subscribeUiTranslations(() => setPortalLocaleTick((n) => n + 1));
+  }, []);
+
+  useEffect(() => {
+    void ensureUiTranslationLoaded(portalLang);
+    void ensureUiTranslationLoaded(language);
+  }, [portalLang, language]);
+
   const activePassportLang = useMemo(() => {
     const p = (portalLang || '').toLowerCase();
     const appL = (language || '').toLowerCase();
     if (appL && appL !== 'sr' && appL !== 'en' && TRANSLATIONS[appL]) return appL;
     if (p && TRANSLATIONS[p]) return p;
     if (appL && TRANSLATIONS[appL]) return appL;
-    return 'sr';
-  }, [portalLang, language]);
+    return 'en';
+  }, [portalLang, language, portalLocaleTick]);
 
   const tPassport = (key: string): string => {
     const val = TRANSLATIONS[activePassportLang]?.[key] ?? TRANSLATIONS.en?.[key];

@@ -27,7 +27,7 @@ import {
   X
 } from 'lucide-react';
 import { Category, Recommendation } from '../types';
-import { TRANSLATIONS } from '../constants';
+import { UI_TRANSLATIONS as TRANSLATIONS } from '../data/translations/loader';
 import { VibeSettings, DEFAULT_VIBE_SETTINGS, calculateVibeMatch } from './VibeCalibration';
 import MoodOrbit from './MoodOrbit';
 import PrivacyPolicyContent from './PrivacyPolicyContent';

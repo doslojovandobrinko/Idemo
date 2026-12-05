@@ -5,13 +5,22 @@
 
 import { Recommendation } from '../types';
 import { getSupabaseClient, isSupabaseConfigured } from './supabaseClient';
-import { INITIAL_RECOMMENDATIONS } from '../data/recommendations/serbia';
+import { CANONICAL_PRIMARY_MEDIA_MAP } from '../data/canonicalPrimaryMediaMap';
 import { getActiveDestinationPackage } from './destinationPackageManager';
 import { getApprovedPrimaryMedia } from './recommendationMediaService';
 import { isSerbiaDestinationRecord } from './destinationIsolation';
 import { safeStorage } from './safeStorage';
 
-const staticRecsMap = new Map(INITIAL_RECOMMENDATIONS.map(r => [r.id, r]));
+let lazyStaticRecsMapPromise: Promise<Map<string, Recommendation>> | null = null;
+
+async function getStaticFallbackRecommendationsMap(): Promise<Map<string, Recommendation>> {
+  if (!lazyStaticRecsMapPromise) {
+    lazyStaticRecsMapPromise = import('../data/recommendations/serbia')
+      .then((mod) => new Map(mod.INITIAL_RECOMMENDATIONS.map((r) => [r.id, r])))
+      .catch(() => new Map<string, Recommendation>());
+  }
+  return lazyStaticRecsMapPromise;
+}
 
 export const LAST_KNOWN_RECOMMENDATIONS_STORAGE_KEY = 'idemo_last_known_live_recs_v1';
 
@@ -42,10 +51,9 @@ export function readCachedRecommendationsSnapshot(): Recommendation[] | null {
         continue;
       }
       if (item.id === 'G-09') continue;
-      const staticMatch = staticRecsMap.get(item.id);
       if (
         !isSerbiaDestinationRecord(item as unknown as Record<string, any>, {
-          isKnownCanonicalSerbiaRecord: Boolean(staticMatch),
+          isKnownCanonicalSerbiaRecord: Boolean(CANONICAL_PRIMARY_MEDIA_MAP[item.id]),
           idCandidates: [item.id],
           textCandidates: [item.location, item.translations?.sr?.location],
         })
@@ -134,6 +142,9 @@ export interface SupabaseRecommendationRow {
   exclusive_partner_id?: string | null;
   is_partner_proprietary?: boolean | null;
   source_proposal_id?: string | null;
+  metadata?: Record<string, any> | null;
+  translations?: Record<string, any> | null;
+  truth_curation?: Record<string, any> | null;
 }
 
 export function deriveCategoryFallbackCoordinates(category?: string): { x: number; y: number } {
@@ -146,6 +157,65 @@ export function deriveCategoryFallbackCoordinates(category?: string): { x: numbe
   if (cat.includes('travel')) return { x: 2.0, y: -1.5 };
   if (cat.includes('medical')) return { x: -3.5, y: 1.0 };
   return { x: 1.5, y: -1.5 };
+}
+
+function hasPopulatedObject(val: unknown): val is Record<string, any> {
+  return Boolean(val && typeof val === 'object' && !Array.isArray(val) && Object.keys(val as Record<string, any>).length > 0);
+}
+
+/**
+ * Determines whether live Supabase rows still need one-time static hydration
+ * (only true if <80% of canonical Serbia rows have metadata or translations populated).
+ */
+export function shouldHydrateFromStaticFallback(rows: SupabaseRecommendationRow[]): boolean {
+  let canonicalCount = 0;
+  let withMetadata = 0;
+  let withTranslations = 0;
+
+  for (const row of rows) {
+    const recId = row.source_id;
+    if (!recId || !CANONICAL_PRIMARY_MEDIA_MAP[recId]) continue;
+    canonicalCount++;
+    if (hasPopulatedObject(row.metadata)) withMetadata++;
+    if (hasPopulatedObject(row.translations)) withTranslations++;
+  }
+
+  if (canonicalCount === 0) return false;
+  return withMetadata / canonicalCount < 0.8 || withTranslations / canonicalCount < 0.8;
+}
+
+function mergeRecommendationTranslations(
+  row: SupabaseRecommendationRow,
+  staticTranslations?: Recommendation['translations']
+): Recommendation['translations'] {
+  const merged: Record<string, any> = {};
+
+  if (staticTranslations && typeof staticTranslations === 'object') {
+    for (const [lang, entry] of Object.entries(staticTranslations)) {
+      if (entry && typeof entry === 'object') {
+        merged[lang] = { ...entry };
+      }
+    }
+  }
+
+  if (row.translations && typeof row.translations === 'object' && !Array.isArray(row.translations)) {
+    for (const [lang, entry] of Object.entries(row.translations)) {
+      if (entry && typeof entry === 'object') {
+        merged[lang] = { ...(merged[lang] || {}), ...entry };
+      }
+    }
+  }
+
+  const existingSr = merged.sr || {};
+  merged.sr = {
+    ...existingSr,
+    title: row.title_sr || existingSr.title,
+    shortDescription: row.short_description_sr || existingSr.shortDescription,
+    longDescription: row.long_description_sr || existingSr.longDescription,
+    location: row.location_sr || existingSr.location,
+  };
+
+  return merged as Recommendation['translations'];
 }
 
 export const loadRecommendations = async (): Promise<LoadRecommendationsResult> => {
@@ -195,14 +265,24 @@ export const loadRecommendations = async (): Promise<LoadRecommendationsResult> 
 
     const moodCoordColumns = 'coordinate_x, coordinate_y';
     const proprietaryColumns = 'exclusive_partner_id, is_partner_proprietary, source_proposal_id';
+    const ssotJsonColumns = 'metadata, translations, truth_curation';
 
     let { data, error } = await supabase
       .from('recommendations')
-      .select(`${baseSelectColumns}, ${moodCoordColumns}, ${proprietaryColumns}`)
+      .select(`${baseSelectColumns}, ${moodCoordColumns}, ${proprietaryColumns}, ${ssotJsonColumns}`)
       .eq('is_published', true);
 
-    // Backward-compatible progressive fallback if migrations 20261203030000 or 20261205050000
-    // have not yet been applied on live Supabase.
+    // Backward-compatible progressive fallback if Phase 2 SSOT columns (metadata/translations/truth_curation)
+    // or earlier migrations have not yet been applied on live Supabase.
+    if (error && /metadata|translations|truth_curation|42703/i.test(error.message || '')) {
+      const retryWithoutSsotJson = await supabase
+        .from('recommendations')
+        .select(`${baseSelectColumns}, ${moodCoordColumns}, ${proprietaryColumns}`)
+        .eq('is_published', true);
+      data = retryWithoutSsotJson.data as any;
+      error = retryWithoutSsotJson.error;
+    }
+
     if (error && /coordinate_x|coordinate_y|exclusive_partner_id|is_partner_proprietary|source_proposal_id|42703/i.test(error.message || '')) {
       const missingMoodCols = /coordinate_x|coordinate_y/i.test(error.message || '');
       const intermediateColumns = missingMoodCols
@@ -232,10 +312,21 @@ export const loadRecommendations = async (): Promise<LoadRecommendationsResult> 
       );
     }
 
+    const rows = data as SupabaseRecommendationRow[];
+
+    // Only dynamically import the 512 KB static Serbia baseline if live Supabase rows are largely
+    // unmigrated (<80% canonical metadata or translation coverage). Individual items that genuinely
+    // have no extra metadata (e.g., PKG-028) or newly created live rows must NOT trigger this chunk.
+    const needsStaticHydration = shouldHydrateFromStaticFallback(rows);
+
+    const staticRecsMap = needsStaticHydration
+      ? await getStaticFallbackRecommendationsMap()
+      : new Map<string, Recommendation>();
+
     const mappedRecommendations: Recommendation[] = [];
     let rejectedRowCount = 0;
 
-    for (const row of data as SupabaseRecommendationRow[]) {
+    for (const row of rows) {
       if (!row.source_id || !row.title_en || !row.category || !row.short_description_en) {
         rejectedRowCount++;
         continue;
@@ -246,12 +337,13 @@ export const loadRecommendations = async (): Promise<LoadRecommendationsResult> 
         continue;
       }
       const staticMatch = staticRecsMap.get(recId);
+      const isKnownCanonical = Boolean(CANONICAL_PRIMARY_MEDIA_MAP[recId] || staticMatch);
 
       // Multi-Country Destination Isolation Guard:
       // Strictly exclude Montenegro, Croatia, North Macedonia, Bulgaria, and any other non-Serbia rows
       if (
         !isSerbiaDestinationRecord(row as Record<string, any>, {
-          isKnownCanonicalSerbiaRecord: Boolean(staticMatch),
+          isKnownCanonicalSerbiaRecord: isKnownCanonical,
           idCandidates: [recId],
           textCandidates: [row.location_en, row.location_sr],
         })
@@ -279,7 +371,12 @@ export const loadRecommendations = async (): Promise<LoadRecommendationsResult> 
         parseMoodCoord(staticMatch?.coordinateY) ??
         fallbackCoords.y;
 
-      const candidateImage = row.image_url || staticMatch?.image || '/src/assets/images/uvac_meanders_1778841048759.png';
+      const meta = hasPopulatedObject(row.metadata) ? row.metadata : {};
+      const candidateImage =
+        row.image_url ||
+        CANONICAL_PRIMARY_MEDIA_MAP[recId] ||
+        staticMatch?.image ||
+        '/src/assets/images/uvac_meanders_1778841048759.png';
       const approvedImage = getApprovedPrimaryMedia(recId, candidateImage);
 
       mappedRecommendations.push({
@@ -298,24 +395,24 @@ export const loadRecommendations = async (): Promise<LoadRecommendationsResult> 
         preferredTransport: row.preferred_transport || staticMatch?.preferredTransport || 'Car',
         coordinateX: coordX,
         coordinateY: coordY,
-        badge: staticMatch?.badge,
-        equivalents: staticMatch?.equivalents,
-        radius: staticMatch?.radius,
-        energy: staticMatch?.energy,
-        social: staticMatch?.social,
-        luxury: staticMatch?.luxury,
-        urbanity: staticMatch?.urbanity,
-        nature: staticMatch?.nature,
-        weatherDependency: staticMatch?.weatherDependency,
-        seasonality: staticMatch?.seasonality,
-        familySuitability: staticMatch?.familySuitability,
-        accessibility: staticMatch?.accessibility,
-        premiumLevel: staticMatch?.premiumLevel,
-        budgetLevel: staticMatch?.budgetLevel,
-        recommendedVisitDuration: staticMatch?.recommendedVisitDuration,
-        website: staticMatch?.website,
-        phone: staticMatch?.phone,
-        conciergePhone: staticMatch?.conciergePhone,
+        badge: meta.badge ?? staticMatch?.badge,
+        equivalents: meta.equivalents ?? staticMatch?.equivalents,
+        radius: meta.radius ?? staticMatch?.radius,
+        energy: meta.energy ?? staticMatch?.energy,
+        social: meta.social ?? staticMatch?.social,
+        luxury: meta.luxury ?? staticMatch?.luxury,
+        urbanity: meta.urbanity ?? staticMatch?.urbanity,
+        nature: meta.nature ?? staticMatch?.nature,
+        weatherDependency: meta.weatherDependency ?? staticMatch?.weatherDependency,
+        seasonality: meta.seasonality ?? staticMatch?.seasonality,
+        familySuitability: meta.familySuitability ?? staticMatch?.familySuitability,
+        accessibility: meta.accessibility ?? staticMatch?.accessibility,
+        premiumLevel: meta.premiumLevel ?? staticMatch?.premiumLevel,
+        budgetLevel: meta.budgetLevel ?? staticMatch?.budgetLevel,
+        recommendedVisitDuration: meta.recommendedVisitDuration ?? staticMatch?.recommendedVisitDuration,
+        website: meta.website ?? staticMatch?.website,
+        phone: meta.phone ?? staticMatch?.phone,
+        conciergePhone: meta.conciergePhone ?? staticMatch?.conciergePhone,
         coordinates:
           row.latitude != null && row.longitude != null
             ? { lat: Number(row.latitude), lng: Number(row.longitude) }
@@ -323,20 +420,14 @@ export const loadRecommendations = async (): Promise<LoadRecommendationsResult> 
         exclusivePartnerId: row.exclusive_partner_id ?? null,
         isPartnerProprietary: Boolean(row.is_partner_proprietary || row.exclusive_partner_id),
         sourceProposalId: row.source_proposal_id ?? null,
-        translations: {
-          sr: {
-            title: row.title_sr || staticMatch?.translations?.sr?.title,
-            shortDescription: row.short_description_sr || staticMatch?.translations?.sr?.shortDescription,
-            longDescription: row.long_description_sr || staticMatch?.translations?.sr?.longDescription,
-            location: row.location_sr || staticMatch?.translations?.sr?.location,
-          },
-        },
+        truthCuration: hasPopulatedObject(row.truth_curation) ? row.truth_curation : staticMatch?.truthCuration,
+        translations: mergeRecommendationTranslations(row, staticMatch?.translations),
       });
     }
 
     if (mappedRecommendations.length === 0) {
       return resolveLocalFallbackRecommendations(
-        `MAPPER_REJECTION: ${data.length} database row(s) returned, but none matched Serbia validation (${rejectedRowCount} row(s) rejected). Preserved local recommendations.`
+        `MAPPER_REJECTION: ${rows.length} database row(s) returned, but none matched Serbia validation (${rejectedRowCount} row(s) rejected). Preserved local recommendations.`
       );
     }
 

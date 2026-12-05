@@ -54,13 +54,16 @@ import {
   Recommendation, 
   Category 
 } from './types';
-import { 
-  INITIAL_RECOMMENDATIONS, 
+import {
   LANGUAGES,
-  TRANSLATIONS,
   USEFUL_TIPS,
   DID_YOU_KNOW
-} from './constants';
+} from './data/constants';
+import {
+  UI_TRANSLATIONS as TRANSLATIONS,
+  ensureUiTranslationLoaded,
+  subscribeUiTranslations
+} from './data/translations/loader';
 import { loadRecommendations, readCachedRecommendationsSnapshot } from './lib/recommendationsLoader';
 import { getApprovedPrimaryMedia } from './lib/recommendationMediaService';
 import { getOptimizedImageUrl, resolveMediaDisplayUrl } from './utils/assetHelper';
@@ -307,10 +310,8 @@ export const HERO_DAILY_COLLECTION: DailyHeroCard[] = [
     src: sremskiHeroImg,
   },
 ];
-import { ContextEnginePanel } from './components/ContextEnginePanel';
-import { getTruthCurationForRecommendation } from './lib/antiAdviceEngine';
-import { ConciergeSOSHub } from './components/ConciergeSOSHub';
-import { routeOutboundAction, copyToClipboardSafely } from './lib/outboundRouter';
+const ContextEnginePanel = React.lazy(() => import('./components/ContextEnginePanel').then(m => ({ default: m.ContextEnginePanel })));
+import { routeOutboundAction, copyToClipboardSafely, registerWebHandoffHandler, unregisterWebHandoffHandler } from './lib/outboundRouter';
 import { VibeSettings, DEFAULT_VIBE_SETTINGS, calculateVibeMatch, VibeCalibrationDashboard } from './components/VibeCalibration';
 import { REGIONS, isLocationInRegion, calculateDistance, BASE_HUBS, getTaxiEstimation } from './lib/areaAndTransitHelper';
 import { locationService, LocationState, LocationHubId } from './lib/locationService';
@@ -329,9 +330,8 @@ import {
   EditorialStoriesCustomsIcon,
   EditorialLocalWisdomIcon,
 } from './components/IdemoEditorialIcons';
-import MoodOrbGridAnalyzer from './components/MoodOrbGridAnalyzer';
 import MiniMoodGrid from './components/MiniMoodGrid';
-import PrivacyPolicyContent from './components/PrivacyPolicyContent';
+const PrivacyPolicyContent = React.lazy(() => import('./components/PrivacyPolicyContent'));
 import { ARCHETYPES, deriveArchetype } from './lib/archetypeHelper';
 
 // Code-split heavy secondary screens & modals to minimize initial startup bundle and eliminate blank screens on iOS
@@ -386,7 +386,6 @@ const AdminAccessDialog = (typeof import.meta !== 'undefined' && import.meta?.en
   : (() => null) as unknown as React.ComponentType<any>;
 
 const IdemoStudio = React.lazy(() => import('./components/IdemoStudio').then(m => ({ default: m.default || m.IdemoStudio })));
-import { draftExpansionPool } from './data/recommendations/serbia/draft_expansion';
 import IdemoLogo from './components/IdemoLogo';
 // Feature Flag: Set to false to instantly revert to canonical SVG plaque
 const USE_CUSTOM_HERO_IMAGE = true;
@@ -1279,25 +1278,11 @@ export default function App() {
       }
     } catch {}
 
-    const initial: Record<string, 'CANDIDATE' | 'NEEDS RESEARCH' | 'APPROVED' | 'MERGE CANDIDATE' | 'RETIRED'> = {};
-    INITIAL_RECOMMENDATIONS.forEach(r => {
-      if (r.publicationStatus === 'CANONICAL' || r.publicationStatus === 'PUBLISHED') {
-        initial[r.id] = 'APPROVED';
-      } else if (r.publicationStatus === 'NEEDS_ADDITIONAL_RESEARCH') {
-        initial[r.id] = 'NEEDS RESEARCH';
-      } else {
-        initial[r.id] = 'CANDIDATE';
-      }
-    });
-    draftExpansionPool.forEach(r => {
-      if (!initial[r.id]) {
-        initial[r.id] = 'CANDIDATE';
-      }
-    });
-    return initial;
+    return {};
   });
 
   const [liveRecommendations, setLiveRecommendations] = useState<Recommendation[] | null>(() => readCachedRecommendationsSnapshot());
+  const [lazyDraftExpansionPool, setLazyDraftExpansionPool] = useState<Recommendation[]>([]);
 
   useEffect(() => {
     let isMounted = true;
@@ -1317,7 +1302,30 @@ export default function App() {
     };
   }, []);
 
-  const baseRecommendationsList = liveRecommendations ?? INITIAL_RECOMMENDATIONS;
+  const hasSavedDraftApproval = useMemo(
+    () => Object.entries(editorialStatuses).some(([id, status]) => status === 'APPROVED' && id.startsWith('rec-draft-')),
+    [editorialStatuses]
+  );
+
+  useEffect(() => {
+    const needsDraftPool = (import.meta.env.DEV && isAdmin) || hasSavedDraftApproval;
+    if (!needsDraftPool || lazyDraftExpansionPool.length > 0) return;
+    let cancelled = false;
+    import('./data/recommendations/serbia/draft_expansion')
+      .then((mod) => {
+        if (!cancelled && Array.isArray(mod.draftExpansionPool)) {
+          setLazyDraftExpansionPool(mod.draftExpansionPool);
+        }
+      })
+      .catch((err) => {
+        console.warn('[IDEMO] Could not lazily load draft expansion pool:', err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isAdmin, hasSavedDraftApproval, lazyDraftExpansionPool.length]);
+
+  const baseRecommendationsList = liveRecommendations ?? [];
 
   const liveIdsSet = useMemo(() => {
     if (!liveRecommendations) return null;
@@ -1337,7 +1345,7 @@ export default function App() {
     const deletedSet = new Set(deletedRecommendationIds);
     
     // Only include base recommendations and any draft candidate explicitly APPROVED
-    const approvedDrafts = draftExpansionPool.filter(r => editorialStatuses[r.id] === 'APPROVED');
+    const approvedDrafts = lazyDraftExpansionPool.filter(r => editorialStatuses[r.id] === 'APPROVED');
     
     const baseItems = [...baseRecommendationsList, ...approvedDrafts].map(item => {
       let merged = item;
@@ -1370,13 +1378,13 @@ export default function App() {
     });
 
     return Array.from(uniqueMap.values());
-  }, [baseRecommendationsList, customRecommendations, modifiedRecommendations, deletedRecommendationIds, editorialStatuses]);
+  }, [baseRecommendationsList, lazyDraftExpansionPool, customRecommendations, modifiedRecommendations, deletedRecommendationIds, editorialStatuses]);
 
   const adminAllRecommendations = useMemo(() => {
     const deletedSet = new Set(deletedRecommendationIds);
     
     // Include BOTH base recommendations and draftExpansionPool for admin review desk
-    const baseItems = [...baseRecommendationsList, ...draftExpansionPool].map(item => {
+    const baseItems = [...baseRecommendationsList, ...lazyDraftExpansionPool].map(item => {
       let merged = item;
       if (modifiedRecommendations[item.id]) {
         merged = { ...item, ...modifiedRecommendations[item.id] };
@@ -1406,7 +1414,7 @@ export default function App() {
     });
 
     return Array.from(uniqueMap.values());
-  }, [baseRecommendationsList, customRecommendations, modifiedRecommendations, deletedRecommendationIds]);
+  }, [baseRecommendationsList, lazyDraftExpansionPool, customRecommendations, modifiedRecommendations, deletedRecommendationIds]);
 
   const appStartTimeRef = React.useRef(Date.now());
   const [likedIds, setLikedIds] = useState<Set<string>>(() => getInitialFavorites());
@@ -1415,6 +1423,16 @@ export default function App() {
   const [scheduledItems, setScheduledItems] = useState<Recommendation[]>(() => getInitialSchedule());
   const [language, setLanguage] = useState('en');
   const [translationNonce, setTranslationNonce] = useState(0);
+
+  useEffect(() => {
+    return subscribeUiTranslations(() => {
+      setTranslationNonce((n) => n + 1);
+    });
+  }, []);
+
+  useEffect(() => {
+    void ensureUiTranslationLoaded(language);
+  }, [language]);
 
   const [confirmedAccuracyRecs, setConfirmedAccuracyRecs] = useState<Record<string, { timestamp: string, result: string, categories?: string[], note?: string }>>(() => {
     try {
@@ -1949,6 +1967,14 @@ export default function App() {
       } catch {}
     }
   }, []);
+
+  // Register unified app-level WEB handoff handler so every external website link preserves Return-to-IDEMO
+  useEffect(() => {
+    registerWebHandoffHandler(handleOpenPendingExternalLink);
+    return () => {
+      unregisterWebHandoffHandler(handleOpenPendingExternalLink);
+    };
+  }, [handleOpenPendingExternalLink]);
 
   // Detect return to IDEMO tab/app after opening an external link
   useEffect(() => {
@@ -3865,7 +3891,7 @@ export default function App() {
               returnedTitle: 'External Site Opened',
               leavingDesc: 'This verified external site opens in a separate browser tab so IDEMO stays open right here.',
               returnedDesc: 'Finished viewing the external site? Tap below to continue right where you left off in IDEMO.',
-              returnHint: 'Close that browser tab or switch back here anytime to return to IDEMO.',
+              returnHint: 'To get back to IDEMO from the external site, tap Done / Back or close that tab — IDEMO stays open right underneath.',
               offlineWarn: 'You are currently offline. External pages require an active internet connection.',
               stayBtn: 'Back to IDEMO',
               returnBtn: 'Return to IDEMO',
@@ -3879,7 +3905,7 @@ export default function App() {
               returnedTitle: 'Spoljni sajt je otvoren',
               leavingDesc: 'Ovaj provereni spoljni sajt se otvara u novoj kartici pregledača, dok IDEMO ostaje otvoren ovde.',
               returnedDesc: 'Završili ste pregled spoljnog sajta? Dodirnite ispod da nastavite tačno gde ste stali u IDEMO aplikaciji.',
-              returnHint: 'Zatvorite novu karticu ili se vratite ovde u bilo kom trenutku da nastavite u IDEMO aplikaciji.',
+              returnHint: 'Za povratak u IDEMO sa spoljnog sajta, dodirnite Gotovo / Nazad ili zatvorite tu karticu — IDEMO ostaje otvoren u pozadini.',
               offlineWarn: 'Trenutno ste oflajn. Spoljne stranice zahtevaju aktivnu internet vezu.',
               stayBtn: 'Nazad u IDEMO',
               returnBtn: 'Vrati se u IDEMO',
@@ -3893,7 +3919,7 @@ export default function App() {
               returnedTitle: 'Sitio externo abierto',
               leavingDesc: 'Este sitio verificado se abre en otra pestaña para que IDEMO permanezca abierto aquí.',
               returnedDesc: '¿Terminaste de consultarlo? Toca abajo para volver exactamente donde estabas en IDEMO.',
-              returnHint: 'Cierra esa pestaña o vuelve aquí en cualquier momento para regresar a IDEMO.',
+              returnHint: 'Para volver a IDEMO desde el sitio externo, toca Listo / Atrás o cierra esa pestaña — IDEMO sigue abierto detrás.',
               offlineWarn: 'Estás sin conexión. Las páginas externas requieren acceso a internet.',
               stayBtn: 'Volver a IDEMO',
               returnBtn: 'Volver a IDEMO',
@@ -3907,7 +3933,7 @@ export default function App() {
               returnedTitle: 'Externe Seite geöffnet',
               leavingDesc: 'Diese geprüfte externe Seite öffnet sich in einem neuen Tab, damit IDEMO hier geöffnet bleibt.',
               returnedDesc: 'Fertig gelesen? Tippen Sie unten, um direkt an dieser Stelle in IDEMO weiterzumachen.',
-              returnHint: 'Schließen Sie den neuen Tab oder wechseln Sie jederzeit zurück zu IDEMO.',
+              returnHint: 'Um von der externen Seite zu IDEMO zurückzukehren, tippen Sie auf Fertig / Zurück oder schließen Sie den Tab — IDEMO bleibt dahinter geöffnet.',
               offlineWarn: 'Sie sind offline. Externe Seiten erfordern eine aktive Internetverbindung.',
               stayBtn: 'Zurück zu IDEMO',
               returnBtn: 'Zurück zu IDEMO',
@@ -3921,7 +3947,7 @@ export default function App() {
               returnedTitle: 'Внешний сайт открыт',
               leavingDesc: 'Проверенный внешний сайт откроется в новой вкладке, а IDEMO останется открытым здесь.',
               returnedDesc: 'Закончили просмотр? Нажмите ниже, чтобы вернуться точно на то же место в IDEMO.',
-              returnHint: 'Просто закройте новую вкладку или вернитесь сюда, чтобы продолжить в IDEMO.',
+              returnHint: 'Чтобы вернуться в IDEMO с внешнего сайта, нажмите Готово / Назад или закройте вкладку — IDEMO остаётся открытым здесь.',
               offlineWarn: 'Вы сейчас офлайн. Для внешних страниц требуется подключение к интернету.',
               stayBtn: 'Назад в IDEMO',
               returnBtn: 'Вернуться в IDEMO',
@@ -3935,7 +3961,7 @@ export default function App() {
               returnedTitle: '已打开外部网站',
               leavingDesc: '此经核验的外部网站将在新标签页打开，IDEMO 将保持在此处运行。',
               returnedDesc: '浏览完成后，点击下方即可直接回到刚才所在的 IDEMO 页面。',
-              returnHint: '关闭新标签页或切换回此页面即可随时返回 IDEMO。',
+              returnHint: '从外部网站返回 IDEMO 时，请点击“完成/返回”或关闭该标签页，IDEMO 始终保持在后台打开。',
               offlineWarn: '当前处于离线状态，外部网页需要联网访问。',
               stayBtn: '返回 IDEMO',
               returnBtn: '返回 IDEMO',
@@ -3949,7 +3975,7 @@ export default function App() {
             returnedTitle: 'External Site Opened',
             leavingDesc: 'This verified external site opens in a separate browser tab so IDEMO stays open right here.',
             returnedDesc: 'Finished viewing the external site? Tap below to continue right where you left off in IDEMO.',
-            returnHint: 'Close that browser tab or switch back here anytime to return to IDEMO.',
+            returnHint: 'To get back to IDEMO from the external site, tap Done / Back or close that tab — IDEMO stays open right underneath.',
             offlineWarn: 'You are currently offline. External pages require an active internet connection.',
             stayBtn: 'Back to IDEMO',
             returnBtn: 'Return to IDEMO',
@@ -3964,7 +3990,7 @@ export default function App() {
             // If running inside a native iOS/Android shell, prefer native in-app browser (SFSafariViewController / Chrome Custom Tabs) which includes a native Done/Back bar
             if (typeof window !== 'undefined' && (window.IDEMONative?.openInAppBrowser || window.FlutterInAppBrowser?.postMessage)) {
               e.preventDefault();
-              routeOutboundAction({ url: pendingExternalLink, type: 'WEB', onToast: setToastMessage });
+              routeOutboundAction({ url: pendingExternalLink, type: 'WEB', bypassHandoff: true, onToast: setToastMessage });
             }
             // Otherwise let the native <a target="_blank" rel="noopener noreferrer"> open without popup blocking, and keep IDEMO in Return-to-IDEMO state
             setExternalLinkLaunched(true);
@@ -3986,6 +4012,22 @@ export default function App() {
                 onClick={(e) => e.stopPropagation()}
                 className="bg-[#FAF9F5] border-2 border-[#E7E4DB] rounded-[28px] p-6 max-w-[360px] w-full text-center shadow-[0_24px_60px_rgba(0,0,0,0.24)] flex flex-col relative font-sans"
               >
+                {/* Persistent top Back-to-IDEMO bar */}
+                <div className="flex items-center justify-between -mt-1 mb-3 pb-2.5 border-b border-[#E7E4DB]">
+                  <button
+                    type="button"
+                    data-testid="external-top-back-btn"
+                    onClick={handleClosePendingExternalLink}
+                    className="min-h-[44px] -ml-1.5 px-2.5 py-2 rounded-xl inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-[0.14em] text-[#800020] hover:bg-[#800020]/5 active:scale-[0.98] transition-all cursor-pointer"
+                  >
+                    <ArrowLeft size={15} />
+                    <span>{externalLinkLaunched ? copy.returnBtn : copy.stayBtn}</span>
+                  </button>
+                  <span className="text-[10px] font-mono uppercase tracking-[0.16em] font-bold text-brand-charcoal/45">
+                    IDEMO
+                  </span>
+                </div>
+
                 <div className={`w-12 h-12 rounded-2xl flex items-center justify-center mx-auto mb-3.5 border shadow-sm ${
                   externalLinkLaunched
                     ? 'bg-[#800020] text-[#FAF9F5] border-[#800020]'
@@ -4750,7 +4792,9 @@ function LandingScreen({ onStart, onExploreOffline, language, setLanguage, landi
                 </button>
               </div>
               <div className="flex-1 overflow-y-auto py-4 space-y-4 text-left pb-6">
-                <PrivacyPolicyContent language={language} />
+                <React.Suspense fallback={<div className="py-12 text-center font-mono text-xs text-brand-charcoal/50 animate-pulse">Loading...</div>}>
+                  <PrivacyPolicyContent language={language} />
+                </React.Suspense>
               </div>
               <button
                 onClick={() => setShowPrivacy(false)}
@@ -5545,10 +5589,10 @@ function HomeScreen({ likedIds, onSelectRec, language, recommendations, allRecom
                               if (onOpenExternalLink) {
                                 onOpenExternalLink(selectedTip.link, getLocalizedValue(selectedTip, 'title', language));
                               } else {
-                                routeOutboundAction({ url: selectedTip.link, type: 'WEB' });
+                                routeOutboundAction({ url: selectedTip.link, type: 'WEB', title: getLocalizedValue(selectedTip, 'title', language) });
                               }
                             }}
-                            className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-wider font-bold text-brand-charcoal/70 hover:underline cursor-pointer py-1"
+                            className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 rounded-xl text-[11px] uppercase tracking-wider font-bold text-brand-charcoal/80 hover:underline cursor-pointer"
                           >
                             {language === 'sr' ? 'Zvanični sajt (Parking Servis)' : language === 'zh' ? '官方网站' : 'Official Site'} <ExternalLink size={11} />
                           </button>
@@ -5570,9 +5614,9 @@ function HomeScreen({ likedIds, onSelectRec, language, recommendations, allRecom
                                 });
                               }
                             }} 
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[10px] font-bold uppercase tracking-wider bg-brand-charcoal text-[#FAF9F5] hover:bg-brand-charcoal/95 transition-all active:scale-95 cursor-pointer"
+                            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl text-[11px] font-bold uppercase tracking-wider bg-brand-charcoal text-[#FAF9F5] hover:bg-brand-charcoal/95 transition-all active:scale-95 cursor-pointer"
                           >
-                            Android <ExternalLink size={10} />
+                            Android <ExternalLink size={11} />
                           </button>
                         )}
                         {selectedTip.iosLink && (
@@ -5589,9 +5633,9 @@ function HomeScreen({ likedIds, onSelectRec, language, recommendations, allRecom
                                 });
                               }
                             }} 
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[10px] font-bold uppercase tracking-wider bg-brand-charcoal text-[#FAF9F5] hover:bg-brand-charcoal/95 transition-all active:scale-95 cursor-pointer"
+                            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl text-[11px] font-bold uppercase tracking-wider bg-brand-charcoal text-[#FAF9F5] hover:bg-brand-charcoal/95 transition-all active:scale-95 cursor-pointer"
                           >
-                            iOS App <ExternalLink size={10} />
+                            iOS App <ExternalLink size={11} />
                           </button>
                         )}
                         {selectedTip.link && !selectedTip.androidLink && !selectedTip.iosLink && (
@@ -5601,10 +5645,10 @@ function HomeScreen({ likedIds, onSelectRec, language, recommendations, allRecom
                               if (onOpenExternalLink) {
                                 onOpenExternalLink(selectedTip.link, getLocalizedValue(selectedTip, 'title', language));
                               } else {
-                                routeOutboundAction({ url: selectedTip.link, type: 'WEB' });
+                                routeOutboundAction({ url: selectedTip.link, type: 'WEB', title: getLocalizedValue(selectedTip, 'title', language) });
                               }
                             }} 
-                            className="inline-flex items-center gap-1.5 text-[13.5px] uppercase tracking-widest font-bold text-accent-red hover:underline cursor-pointer"
+                            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 py-2 text-[13.5px] uppercase tracking-widest font-bold text-accent-red hover:underline cursor-pointer"
                           >
                             {t.action_link || 'Learn More'} <ExternalLink size={12} />
                           </button>
@@ -5848,7 +5892,7 @@ function HomeScreen({ likedIds, onSelectRec, language, recommendations, allRecom
               <React.Suspense fallback={<div className="min-h-[220px] flex items-center justify-center font-mono text-xs text-brand-charcoal/40 animate-pulse">Loading Quiz...</div>}>
                 <CulturalQuiz
                   language={language}
-                  allRecommendations={allRecommendations || recommendations || INITIAL_RECOMMENDATIONS}
+                  allRecommendations={allRecommendations || recommendations || []}
                   onSelectRec={onSelectRec}
                   triggerHaptic={triggerHaptic}
                 />
@@ -9243,7 +9287,7 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
   };
 
   const resolveCanonicalItemMedia = (recItem: any): { primaryMediaUrl: string; fallbackMediaUrl: string } => {
-    const canonicalRec = (allRecommendations || INITIAL_RECOMMENDATIONS || []).find(
+    const canonicalRec = (allRecommendations || []).find(
       (r: any) => String(r.id) === String(recItem.id)
     );
     const fallbackMediaUrl = canonicalRec?.image || recItem.image || '';
@@ -9273,6 +9317,7 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
 
     // Use English fallback for Chinese Mandarin and Russian Cyrillic since jsPDF Helvetica doesn't support Chinese or Cyrillic fonts.
     const pdfLang = (language === 'zh' || language === 'ru') ? 'en' : language;
+    await ensureUiTranslationLoaded(pdfLang);
     const activeT = TRANSLATIONS[pdfLang] || TRANSLATIONS['en'];
     const pL = pdfLabels[pdfLang] || pdfLabels['en'];
 
@@ -12425,24 +12470,26 @@ function ExploreScreen({
 
       {/* ContextEnginePanel UI hidden on lean Explore; silent context prefs continue ranking recommendations */}
       {SHOW_EXPLORE_INTERNAL_PANELS && (
-        <ContextEnginePanel
-          language={language}
-          currentWeather={currentWeather}
-          setCurrentWeather={setCurrentWeather}
-          currentDayOfWeek={currentDayOfWeek}
-          setCurrentDayOfWeek={setCurrentDayOfWeek}
-          currentTimeMinutes={currentTimeMinutes}
-          setCurrentTimeMinutes={setCurrentTimeMinutes}
-          proximityReference={proximityReference}
-          setProximityReference={setProximityReference}
-          maxWalkingDistanceKm={maxWalkingDistanceKm}
-          setMaxWalkingDistanceKm={setMaxWalkingDistanceKm}
-          showEverything={showEverything}
-          setShowEverything={setShowEverything}
-          totalRecommendationsCount={allRecommendationsLength}
-          filteredCount={searchFilteredRecs.length}
-          triggerHaptic={triggerHaptic}
-        />
+        <React.Suspense fallback={null}>
+          <ContextEnginePanel
+            language={language}
+            currentWeather={currentWeather}
+            setCurrentWeather={setCurrentWeather}
+            currentDayOfWeek={currentDayOfWeek}
+            setCurrentDayOfWeek={setCurrentDayOfWeek}
+            currentTimeMinutes={currentTimeMinutes}
+            setCurrentTimeMinutes={setCurrentTimeMinutes}
+            proximityReference={proximityReference}
+            setProximityReference={setProximityReference}
+            maxWalkingDistanceKm={maxWalkingDistanceKm}
+            setMaxWalkingDistanceKm={setMaxWalkingDistanceKm}
+            showEverything={showEverything}
+            setShowEverything={setShowEverything}
+            totalRecommendationsCount={allRecommendationsLength}
+            filteredCount={searchFilteredRecs.length}
+            triggerHaptic={triggerHaptic}
+          />
+        </React.Suspense>
       )}
 
       {selectedCategory === null && selectedAreaId === null && !showEverything && !isSearchActive && (

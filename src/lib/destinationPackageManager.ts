@@ -14,9 +14,7 @@
 import { DestinationPackage, DestinationManifest, SyncStatus, Recommendation, EditorialCollection, Partner, PublicationWorkflowStage } from '../types';
 import { safeStorage } from './safeStorage';
 import { getSupabaseClient, isSupabaseConfigured } from './supabaseClient';
-import { INITIAL_RECOMMENDATIONS } from '../data/recommendations/serbia';
-import { INITIAL_EDITORIAL_COLLECTIONS } from '../data/editorialCollections';
-import { PARTNERS as INITIAL_PARTNERS } from '../data/partners';
+import { CANONICAL_PRIMARY_MEDIA_MAP } from '../data/canonicalPrimaryMediaMap';
 import { validatePublicationMediaGate, getApprovedPrimaryMedia } from './recommendationMediaService';
 import { isSerbiaDestinationRecord } from './destinationIsolation';
 
@@ -66,7 +64,7 @@ export async function calculatePackageHash(data: { recommendations: Recommendati
  * Filters and returns all valid mapped recommendations in the active discovery catalogue.
  * All 192 mapped recommendations are released for the IDEMO production baseline.
  */
-export function getCanonicalRecommendations(allRecs: Recommendation[] = INITIAL_RECOMMENDATIONS): Recommendation[] {
+export function getCanonicalRecommendations(allRecs: Recommendation[] = []): Recommendation[] {
   return allRecs
     .filter(r => Boolean(r && r.id && r.id !== 'G-09' && r.title && r.publicationStatus !== 'RETIRED'))
     .map(r => ({
@@ -78,12 +76,18 @@ export function getCanonicalRecommendations(allRecs: Recommendation[] = INITIAL_
 /**
  * Builds the Canonical Serbia Baseline v2 Destination Package.
  * Used as pre-bundled offline fallback when no newer network package is available.
- * Package builder includes strictly the 135 Canonical baseline recommendations.
+ * Static datasets are loaded lazily so they stay out of the main visitor bundle during normal online visits.
  */
 export async function buildCanonicalSerbiaPackage(): Promise<DestinationPackage> {
-  const recommendations = getCanonicalRecommendations(INITIAL_RECOMMENDATIONS);
-  const collections = INITIAL_EDITORIAL_COLLECTIONS;
-  const partners = INITIAL_PARTNERS;
+  const [serbiaMod, collectionsMod, partnersMod] = await Promise.all([
+    import('../data/recommendations/serbia'),
+    import('../data/editorialCollections'),
+    import('../data/partners'),
+  ]);
+
+  const recommendations = getCanonicalRecommendations(serbiaMod.INITIAL_RECOMMENDATIONS);
+  const collections = collectionsMod.INITIAL_EDITORIAL_COLLECTIONS;
+  const partners = partnersMod.PARTNERS;
 
   const payloadHash = await calculatePackageHash({ recommendations, collections, partners });
   const rawSize = JSON.stringify({ recommendations, collections, partners }).length;
@@ -345,22 +349,22 @@ export async function checkAndSyncDestinationPackage(destinationId: string = 'se
       .eq('is_published', true);
 
     if (recRows && recRows.length > 0) {
-      const staticRecsMap = new Map(INITIAL_RECOMMENDATIONS.map(r => [r.id, r]));
       // Map recommendations (strictly filtered to Serbia destination across all country apps)
       const updatedRecs: Recommendation[] = recRows
         .filter((row: any) => {
           const recId = String(row.source_id || row.id || '');
           if (!recId || recId === 'G-09') return false;
           return isSerbiaDestinationRecord(row, {
-            isKnownCanonicalSerbiaRecord: staticRecsMap.has(recId),
+            isKnownCanonicalSerbiaRecord: Boolean(CANONICAL_PRIMARY_MEDIA_MAP[recId]),
             idCandidates: [recId],
             textCandidates: [row.location_en, row.location_sr],
           });
         })
         .map((row: any) => {
         const recId = row.source_id || row.id;
-        const staticMatch = staticRecsMap.get(recId);
-        const candidateImage = row.image_url || staticMatch?.image || '/src/assets/images/uvac_meanders_1778841048759.png';
+        const meta = row.metadata && typeof row.metadata === 'object' ? row.metadata : {};
+        const rowTranslations = row.translations && typeof row.translations === 'object' ? row.translations : {};
+        const candidateImage = row.image_url || CANONICAL_PRIMARY_MEDIA_MAP[recId] || '/src/assets/images/uvac_meanders_1778841048759.png';
         const approvedImage = getApprovedPrimaryMedia(recId, candidateImage);
         return {
           id: recId,
@@ -379,18 +383,39 @@ export async function checkAndSyncDestinationPackage(destinationId: string = 'se
           coordinateX:
             (row.coordinate_x != null && row.coordinate_x !== '' && Number.isFinite(Number(row.coordinate_x)))
               ? Number(row.coordinate_x)
-              : (staticMatch?.coordinateX ?? 1.5),
+              : 1.5,
           coordinateY:
             (row.coordinate_y != null && row.coordinate_y !== '' && Number.isFinite(Number(row.coordinate_y)))
               ? Number(row.coordinate_y)
-              : (staticMatch?.coordinateY ?? -1.5),
+              : -1.5,
+          badge: meta.badge,
+          equivalents: meta.equivalents,
+          radius: meta.radius,
+          energy: meta.energy,
+          social: meta.social,
+          luxury: meta.luxury,
+          urbanity: meta.urbanity,
+          nature: meta.nature,
+          weatherDependency: meta.weatherDependency,
+          seasonality: meta.seasonality,
+          familySuitability: meta.familySuitability,
+          accessibility: meta.accessibility,
+          premiumLevel: meta.premiumLevel,
+          budgetLevel: meta.budgetLevel,
+          recommendedVisitDuration: meta.recommendedVisitDuration,
+          website: meta.website,
+          phone: meta.phone,
+          conciergePhone: meta.conciergePhone,
           coordinates: row.latitude != null && row.longitude != null ? { lat: row.latitude, lng: row.longitude } : undefined,
+          truthCuration: row.truth_curation && typeof row.truth_curation === 'object' ? row.truth_curation : undefined,
           translations: {
+            ...rowTranslations,
             sr: {
-              title: row.title_sr,
-              shortDescription: row.short_description_sr,
-              longDescription: row.long_description_sr,
-              location: row.location_sr,
+              ...(rowTranslations.sr || {}),
+              title: row.title_sr || rowTranslations.sr?.title,
+              shortDescription: row.short_description_sr || rowTranslations.sr?.shortDescription,
+              longDescription: row.long_description_sr || rowTranslations.sr?.longDescription,
+              location: row.location_sr || rowTranslations.sr?.location,
             },
           },
         };

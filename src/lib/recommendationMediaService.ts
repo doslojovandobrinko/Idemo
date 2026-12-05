@@ -8,8 +8,7 @@
  */
 
 import { getSupabaseClient, isSupabaseConfigured } from './supabaseClient';
-import { resolveServiceAreaUuid } from './recommendationWorkflowService';
-import { INITIAL_RECOMMENDATIONS } from '../data/recommendations/serbia';
+import { CANONICAL_PRIMARY_MEDIA_MAP } from '../data/canonicalPrimaryMediaMap';
 
 export type MediaWorkflowState =
   | 'empty'
@@ -143,8 +142,7 @@ export function getApprovedPrimaryMedia(recommendationId: string, defaultImage?:
   if (defaultImage && (defaultImage.startsWith('recommendation-media/') || defaultImage.startsWith('/recommendation-media/'))) {
     return defaultImage;
   }
-  const canonicalRec = INITIAL_RECOMMENDATIONS.find(r => r.id === recommendationId);
-  const canonicalImg = canonicalRec?.image;
+  const canonicalImg = CANONICAL_PRIMARY_MEDIA_MAP[recommendationId];
   if (canonicalImg && !canonicalImg.endsWith('/.webp') && canonicalImg !== '/src/assets/images/.webp' && canonicalImg !== '/assets/images/.webp') {
     return canonicalImg;
   }
@@ -504,6 +502,7 @@ export async function reserveRecommendationDraft(
   error?: string;
   message?: string;
 }> {
+  const { resolveServiceAreaUuid } = await import('./recommendationWorkflowService');
   const destUuid = await resolveServiceAreaUuid(destinationId);
   if (!destUuid) {
     return {
@@ -563,6 +562,7 @@ export async function authorizeRecommendationMediaUpload(
 
   let destUuid = params.destination_id;
   if (destUuid) {
+    const { resolveServiceAreaUuid } = await import('./recommendationWorkflowService');
     const resolved = await resolveServiceAreaUuid(destUuid);
     if (!resolved) {
       return {
