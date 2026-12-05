@@ -46,7 +46,7 @@ const triggerHaptic = (pattern: number | number[]) => {
   }
 };
 
-import { ARCHETYPES, deriveArchetype, ARCHETYPE_INTERESTS_MAP } from '../lib/archetypeHelper';
+import { ARCHETYPES, deriveArchetype, ARCHETYPE_INTERESTS_MAP, getMoodQuadrantTheme } from '../lib/archetypeHelper';
 export { ARCHETYPES, deriveArchetype, ARCHETYPE_INTERESTS_MAP };
 
 
@@ -153,6 +153,15 @@ export default function ProfileScreen({
     );
   }, [pendingOrbit.x, pendingOrbit.y, pendingOrbit.budget, pendingOrbit.time, selectedCats]);
 
+  const pendingMoodTheme = useMemo(() => {
+    return getMoodQuadrantTheme(
+      pendingOrbit.x,
+      pendingOrbit.y,
+      pendingArchetype.axisQuadrant,
+      true
+    );
+  }, [pendingOrbit.x, pendingOrbit.y, pendingArchetype.axisQuadrant]);
+
   const handleApplyMoodOrbit = () => {
     isEditingRef.current = false;
     setHasApplied(true);
@@ -252,10 +261,10 @@ export default function ProfileScreen({
   const getVibeTag = (lang: string, cats: Category[], x: number, y: number) => {
     if (x !== undefined && y !== undefined) {
       if (x <= 0.45 && y <= 0.45) {
-        if (isSr) return "Urbani velnes";
-        if (isZh) return "都市疗愈";
-        if (isEs) return "Bienestar Urbano";
-        if (isDe) return "Urbane Wellness";
+        if (isSr) return "Gradski hedonista";
+        if (isZh) return "都市享乐派";
+        if (isEs) return "Hedonista Urbano";
+        if (isDe) return "Urbaner Hedonist";
         if (isRu) return "Урбанистический гедонизм";
         return "Metropolis Hedonist";
       } else if (x > 0.55 && y <= 0.45) {
@@ -753,15 +762,16 @@ export default function ProfileScreen({
         {/* Dynamic Live Profile-Name, 3 Characteristics, and Mood Description */}
         <div 
           id="profile-live-profile-label"
+          data-mood-color={pendingMoodTheme.colorName}
           className="w-full text-center px-4 flex flex-col items-center justify-center flex-shrink-0 space-y-1.5 mb-1"
         >
-          <span className="font-sans text-[20.5px] sm:text-[21px] font-bold text-[#800020] text-center leading-snug break-words">
+          <span className={`font-sans text-[20.5px] sm:text-[21px] font-bold ${pendingMoodTheme.titleClass} text-center leading-snug break-words transition-colors duration-200`}>
             {pendingArchetype.name[language] || pendingArchetype.name.en}
           </span>
-          <span className="font-sans text-[17px] font-normal text-brand-charcoal text-center leading-snug break-words">
+          <span className={`font-sans text-[17px] font-medium ${pendingMoodTheme.taglineClass} text-center leading-snug break-words transition-colors duration-200`}>
             {(pendingArchetype.tagline[language] || pendingArchetype.tagline.en).replace(/•/g, '·')}
           </span>
-          <p className="text-[15px] sm:text-[16px] font-sans text-brand-charcoal max-w-sm mx-auto leading-relaxed text-center pt-0.5">
+          <p className={`text-[15px] sm:text-[16px] font-sans ${pendingMoodTheme.bodyClass} max-w-sm mx-auto leading-relaxed text-center pt-0.5 transition-colors duration-200`}>
             {pendingArchetype.desc[language] || pendingArchetype.desc.en}
           </p>
         </div>
@@ -864,7 +874,7 @@ export default function ProfileScreen({
               <span className="text-[13px] uppercase tracking-wider text-brand-charcoal block font-bold">
                 {isSr ? 'TIP' : isZh ? '类型' : isEs ? 'TIPO' : isDe ? 'TYP' : isRu ? 'ТИП' : 'TYPE'}
               </span>
-              <span className="text-[16px] sm:text-[17px] font-sans font-bold text-brand-charcoal block leading-snug break-words mt-1">
+              <span className={`text-[16px] sm:text-[17px] font-sans font-bold ${pendingMoodTheme.titleClass} block leading-snug break-words mt-1 transition-colors duration-200`}>
                 {pendingArchetype.name[language] || pendingArchetype.name.en}
               </span>
             </div>

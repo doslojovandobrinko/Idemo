@@ -129,6 +129,8 @@ export interface SupabaseRecommendationRow {
   moods?: string[] | null;
   ranking_score?: number | null;
   is_published?: boolean;
+  coordinate_x?: number | null;
+  coordinate_y?: number | null;
   exclusive_partner_id?: string | null;
   is_partner_proprietary?: boolean | null;
   source_proposal_id?: string | null;
@@ -191,19 +193,37 @@ export const loadRecommendations = async (): Promise<LoadRecommendationsResult> 
         is_published
       `;
 
+    const moodCoordColumns = 'coordinate_x, coordinate_y';
+    const proprietaryColumns = 'exclusive_partner_id, is_partner_proprietary, source_proposal_id';
+
     let { data, error } = await supabase
       .from('recommendations')
-      .select(`${baseSelectColumns}, exclusive_partner_id, is_partner_proprietary, source_proposal_id`)
+      .select(`${baseSelectColumns}, ${moodCoordColumns}, ${proprietaryColumns}`)
       .eq('is_published', true);
 
-    // Backward-compatible fallback if migration 20261203030000 has not yet been applied on live Supabase
-    if (error && /exclusive_partner_id|is_partner_proprietary|source_proposal_id|42703/i.test(error.message || '')) {
-      const retry = await supabase
+    // Backward-compatible progressive fallback if migrations 20261203030000 or 20261205050000
+    // have not yet been applied on live Supabase.
+    if (error && /coordinate_x|coordinate_y|exclusive_partner_id|is_partner_proprietary|source_proposal_id|42703/i.test(error.message || '')) {
+      const missingMoodCols = /coordinate_x|coordinate_y/i.test(error.message || '');
+      const intermediateColumns = missingMoodCols
+        ? `${baseSelectColumns}, ${proprietaryColumns}`
+        : `${baseSelectColumns}, ${moodCoordColumns}`;
+
+      const retryIntermediate = await supabase
         .from('recommendations')
-        .select(baseSelectColumns)
+        .select(intermediateColumns)
         .eq('is_published', true);
-      data = retry.data as any;
-      error = retry.error;
+      data = retryIntermediate.data as any;
+      error = retryIntermediate.error;
+
+      if (error && /coordinate_x|coordinate_y|exclusive_partner_id|is_partner_proprietary|source_proposal_id|42703/i.test(error.message || '')) {
+        const retryBase = await supabase
+          .from('recommendations')
+          .select(baseSelectColumns)
+          .eq('is_published', true);
+        data = retryBase.data as any;
+        error = retryBase.error;
+      }
     }
 
     if (error || !data || data.length === 0) {
@@ -240,14 +260,24 @@ export const loadRecommendations = async (): Promise<LoadRecommendationsResult> 
       }
 
       const fallbackCoords = deriveCategoryFallbackCoordinates(row.category);
-      const rawCoordX = (row as any).coordinate_x ?? (row as any).coordinateX ?? staticMatch?.coordinateX;
-      const rawCoordY = (row as any).coordinate_y ?? (row as any).coordinateY ?? staticMatch?.coordinateY;
-      const coordX = typeof rawCoordX === 'number' && Number.isFinite(rawCoordX)
-        ? rawCoordX
-        : (typeof staticMatch?.coordinateX === 'number' && Number.isFinite(staticMatch.coordinateX) ? staticMatch.coordinateX : fallbackCoords.x);
-      const coordY = typeof rawCoordY === 'number' && Number.isFinite(rawCoordY)
-        ? rawCoordY
-        : (typeof staticMatch?.coordinateY === 'number' && Number.isFinite(staticMatch.coordinateY) ? staticMatch.coordinateY : fallbackCoords.y);
+      const parseMoodCoord = (value: unknown): number | null => {
+        if (typeof value === 'number' && Number.isFinite(value)) return value;
+        if (typeof value === 'string' && value.trim() !== '') {
+          const parsed = Number(value);
+          if (Number.isFinite(parsed)) return parsed;
+        }
+        return null;
+      };
+      const coordX =
+        parseMoodCoord(row.coordinate_x) ??
+        parseMoodCoord((row as any).coordinateX) ??
+        parseMoodCoord(staticMatch?.coordinateX) ??
+        fallbackCoords.x;
+      const coordY =
+        parseMoodCoord(row.coordinate_y) ??
+        parseMoodCoord((row as any).coordinateY) ??
+        parseMoodCoord(staticMatch?.coordinateY) ??
+        fallbackCoords.y;
 
       const candidateImage = row.image_url || staticMatch?.image || '/src/assets/images/uvac_meanders_1778841048759.png';
       const approvedImage = getApprovedPrimaryMedia(recId, candidateImage);

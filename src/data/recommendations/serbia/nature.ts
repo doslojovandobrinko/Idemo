@@ -223,8 +223,8 @@ export const natureRecommendations: Recommendation[] = [
   },
   {
     "id": "26",
-    "coordinateX": 0,
-    "coordinateY": -4,
+    "coordinateX": 3,
+    "coordinateY": -4.5,
     "title": "Stara Planina",
     "category": "Nature",
     "shortDescription": "One of Serbia’s least urbanized mountain systems, offering remote wilderness, dramatic waterfalls, and authentic shepherd traditions.",
@@ -346,8 +346,8 @@ export const natureRecommendations: Recommendation[] = [
   },
   {
     "id": "48",
-    "coordinateX": 0.5,
-    "coordinateY": -4,
+    "coordinateX": 4,
+    "coordinateY": -4.5,
     "title": "Lazarev Canyon",
     "category": "Nature",
     "shortDescription": "One of Serbia’s wildest and deepest canyons. An untamed landscape of dense forests and limestone cliffs for authentic wilderness seekers.",
@@ -670,7 +670,7 @@ export const natureRecommendations: Recommendation[] = [
   },
   {
     "id": "81",
-    "coordinateX": 1,
+    "coordinateX": 4,
     "coordinateY": -4,
     "title": "Via Ferrata Kablar — Soft Vertical Adventure",
     "category": "Nature, Travel",

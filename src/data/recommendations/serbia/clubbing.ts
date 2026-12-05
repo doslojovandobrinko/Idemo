@@ -184,8 +184,8 @@ export const clubbingRecommendations: Recommendation[] = [
   },
   {
     "id": "41",
-    "coordinateX": 0,
-    "coordinateY": 2.5,
+    "coordinateX": -3.5,
+    "coordinateY": 3,
     "title": "Humska Cigar Lounge",
     "category": "Clubbing",
     "shortDescription": "Refined urban evening culture focusing on premium whiskies and cigars. A quieter, sophisticated alternative to Belgrade’s high-energy club scene.",
@@ -264,8 +264,8 @@ export const clubbingRecommendations: Recommendation[] = [
   },
   {
     "id": "60",
-    "coordinateX": 0,
-    "coordinateY": 1.5,
+    "coordinateX": -1.5,
+    "coordinateY": 3,
     "title": "Belgrade Waterfront Rooftops",
     "category": "Clubbing, Gastronomy",
     "shortDescription": "The pinnacle of contemporary Belgrade urbanism. High-end rooftop bars and fine dining with spectacular reflections on the Sava river.",
@@ -346,8 +346,8 @@ export const clubbingRecommendations: Recommendation[] = [
   },
   {
     "id": "98",
-    "coordinateX": 0.5,
-    "coordinateY": -0.5,
+    "coordinateX": 2.5,
+    "coordinateY": 2.5,
     "title": "Arsenal Fest",
     "category": "Clubbing",
     "shortDescription": "An atmospheric music festival inside a dramatic 19th-century military-industrial complex in Kragujevac.",

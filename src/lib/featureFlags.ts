@@ -22,7 +22,14 @@ export function isDevelopmentPreviewEnvironment(): boolean {
     }
     if (typeof window !== 'undefined' && window.location?.hostname) {
       const host = window.location.hostname;
-      if (host.includes('ais-dev-')) return true;
+      if (
+        host.includes('ais-dev-') ||
+        host.includes('ais-pre-') ||
+        host === 'localhost' ||
+        host === '127.0.0.1'
+      ) {
+        return true;
+      }
     }
   } catch {
     // Fail safe to non-dev

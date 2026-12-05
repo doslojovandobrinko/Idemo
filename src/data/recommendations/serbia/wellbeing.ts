@@ -97,8 +97,8 @@ export const wellbeingRecommendations: Recommendation[] = [
   },
   {
     "id": "40",
-    "coordinateX": -2.5,
-    "coordinateY": 2,
+    "coordinateX": -3.5,
+    "coordinateY": -1.5,
     "title": "Zepter Hotel & Wellness",
     "category": "Wellbeing",
     "shortDescription": "A holistic wellness ecosystem in Vrnjačka Banja. Integrating luxury hospitality with preventive medicine, nutrition, and spa therapy.",

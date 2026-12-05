@@ -8,8 +8,8 @@ import { Recommendation } from '../../../types';
 export const medicalRecommendations: Recommendation[] = [
   {
     "id": "14",
-    "coordinateX": 1,
-    "coordinateY": 2.5,
+    "coordinateX": -3.5,
+    "coordinateY": 3,
     "title": "Dr Kozarev Dermatology Clinic (ROI ★★★★★)",
     "category": "Medical",
     "shortDescription": "Serbia’s premier dermatology center specializing in laser medicine and anti-aging with clinical credibility.",
@@ -50,7 +50,7 @@ export const medicalRecommendations: Recommendation[] = [
   },
   {
     "id": "15",
-    "coordinateX": 0,
+    "coordinateX": -2.5,
     "coordinateY": 3.5,
     "title": "Dental Clinic Dr Popović (ROI ★★★★★)",
     "category": "Medical",

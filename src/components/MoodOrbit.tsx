@@ -78,7 +78,7 @@ const MO_ARCHETYPES = [
   { id: 'cultural_strategist', name: { en: 'Cultural Strategist', sr: 'Kulturni strateg', zh: '文化思想家' }, budget: 281, time: 12 },
   { id: 'wellness_escapist', name: { en: 'Wellness Escapist', sr: 'Velnes eskapista', zh: '康养避世客' }, budget: 408, time: 18 },
   { id: 'culinary_explorer', name: { en: 'Culinary Explorer', sr: 'Kulinarski istraživač', zh: '美食品鉴家' }, budget: 218, time: 6 },
-  { id: 'active_naturalist', name: { en: 'Active Urban Naturalist', sr: 'Aktivni urbani naturalista', zh: '活力都市健行者' }, budget: 134, time: 9 },
+  { id: 'active_naturalist', name: { en: 'Active Nature Explorer', sr: 'Aktivni istraživač prirode', zh: '活力自然探险家' }, budget: 134, time: 9 },
   { id: 'legacy_family', name: { en: 'Legacy Family Traveler', sr: 'Porodični putnik', zh: '合家观光客' }, budget: 324, time: 8 }
 ];
 

@@ -9,6 +9,7 @@ import { getDirectStaticImageUrl, getOptimizedImageUrl, resolveMediaDisplayUrl }
 interface LazyImageProps extends React.ImgHTMLAttributes<HTMLImageElement> {
   src: string;
   fallbackSrc?: string;
+  fallbackNode?: React.ReactNode;
   className?: string;
   containerClassName?: string;
   isAdminPreview?: boolean;
@@ -18,6 +19,7 @@ interface LazyImageProps extends React.ImgHTMLAttributes<HTMLImageElement> {
 export const LazyImage: React.FC<LazyImageProps> = ({
   src,
   fallbackSrc = '',
+  fallbackNode,
   className = '',
   containerClassName = 'w-full h-full',
   alt = '',
@@ -174,6 +176,14 @@ export const LazyImage: React.FC<LazyImageProps> = ({
         <span className="text-neutral-500 font-mono text-[7px] tracking-wider text-center uppercase">
           Visual Identity Review Required
         </span>
+      </div>
+    );
+  }
+
+  if (hasError && fallbackNode) {
+    return (
+      <div className={`relative overflow-hidden ${containerClassName}`}>
+        {fallbackNode}
       </div>
     );
   }

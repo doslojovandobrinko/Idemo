@@ -328,8 +328,8 @@ export const historyRecommendations: Recommendation[] = [
   },
   {
     "id": "38",
-    "coordinateX": -2.5,
-    "coordinateY": -0.5,
+    "coordinateX": -1,
+    "coordinateY": -2.5,
     "title": "Ovčar-Kablar Gorge",
     "category": "History",
     "shortDescription": "The \"Serbian Mount Athos\"—a concentration of ancient monasteries tucked into a dramatic river gorge. A spiritual landscape for contemplative travel.",
@@ -410,8 +410,8 @@ export const historyRecommendations: Recommendation[] = [
   },
   {
     "id": "45",
-    "coordinateX": -2.5,
-    "coordinateY": 0,
+    "coordinateX": -1.5,
+    "coordinateY": 2.5,
     "title": "Niš Fortress",
     "category": "History, Travel",
     "shortDescription": "A legendary Ottoman fortress built on Roman foundations in the birthplace of Constantine the Great. A cultural crossroads of the southern Balkans.",
@@ -575,7 +575,7 @@ export const historyRecommendations: Recommendation[] = [
   {
     "id": "67",
     "coordinateX": -2.5,
-    "coordinateY": -3,
+    "coordinateY": 0.5,
     "title": "Pirot Kilim (Kilim) Workshop",
     "category": "History, Travel",
     "shortDescription": "Inscribed on UNESCO's Intangible Cultural Heritage of Humanity list (December 2026) — hand-woven on a vertical loom with iconic geometric symbolism.",
@@ -1056,8 +1056,8 @@ export const historyRecommendations: Recommendation[] = [
       "lat": 43.3211,
       "lng": 21.8961
     },
-    "coordinateX": -2.8,
-    "coordinateY": 0.2,
+    "coordinateX": -2.5,
+    "coordinateY": 3,
     "radius": 2.2,
     "energy": 2,
     "social": 3,

@@ -68,7 +68,12 @@ import PremiumCarousel from './components/PremiumCarousel';
 import PremiumBadge from './components/PremiumBadge';
 import { LazyImage } from './components/LazyImage';
 import { ExploreCategoryCarousel } from './components/ExploreCategoryCarousel';
+import {
+  ExploreMoodOrbitModal,
+  MoodOrbitSummaryBox
+} from './components/ExploreMoodOrbitModal';
 import { isExploreCategoryCarouselEnabled } from './lib/featureFlags';
+import { buildExploreSearchIndex, runExploreSearch } from './lib/exploreSearch';
 import { NEARBY_TRAILS_BY_REC_ID } from './data/nearbyTrails';
 import { NearbyTrailsSection } from './components/NearbyTrailsSection';
 const uvacHeroImg = getOptimizedImageUrl('/assets/images/uvac_meanders_1778841048759.webp');
@@ -2921,6 +2926,12 @@ export default function App() {
               navigateToScreen('home');
             }} 
             onEmblemTap={handleStudioEmblemTap}
+            onExploreOffline={!isOnline && userFacingRecommendations.length > 0
+              ? () => {
+                  setShowOnboarding(false);
+                  navigateToScreen('explore');
+                }
+              : undefined}
             onNavigateToProfile={() => {
               navigateToScreen('profile');
             }}
@@ -3004,6 +3015,25 @@ export default function App() {
             selectedCats={selectedCats}
             orbitX={orbitX}
             orbitY={orbitY}
+            hasAppliedMoodOrbit={customOrbit !== null}
+            onApplyMoodOrbit={(x: number, y: number, b: number, tVal: number) => {
+              setHasRecalibratedInSession(true);
+              setCustomOrbit({ orbitX: x, orbitY: y });
+              setBudget(b);
+              setTime(tVal);
+              try {
+                safeStorage.setItem('idemo_profile_applied_v1', 'true');
+                safeStorage.setItem('idemo_custom_orbit_v1', JSON.stringify({
+                  isCustom: true,
+                  orbitX: x,
+                  orbitY: y,
+                  budget: b,
+                  time: tVal
+                }));
+              } catch (err) {
+                console.warn('Failed to persist Mood Orbit from Planner:', err);
+              }
+            }}
             triggerHaptic={triggerHaptic}
           />
         )}
@@ -3015,6 +3045,7 @@ export default function App() {
             recommendations={rankedRecommendations}
             onNavigateToProfile={() => navigateToScreen('profile')}
             onSelectRec={handleSelectRec}
+            currentArchetype={currentArchetype}
             vibeSettings={currentArchetype.targetVibe}
             ratings={ratings}
             lowSignalMode={lowSignalMode}
@@ -3042,6 +3073,25 @@ export default function App() {
             selectedCats={selectedCats}
             orbitX={orbitX}
             orbitY={orbitY}
+            hasAppliedMoodOrbit={customOrbit !== null}
+            onApplyMoodOrbit={(x: number, y: number, b: number, tVal: number) => {
+              setHasRecalibratedInSession(true);
+              setCustomOrbit({ orbitX: x, orbitY: y });
+              setBudget(b);
+              setTime(tVal);
+              try {
+                safeStorage.setItem('idemo_profile_applied_v1', 'true');
+                safeStorage.setItem('idemo_custom_orbit_v1', JSON.stringify({
+                  isCustom: true,
+                  orbitX: x,
+                  orbitY: y,
+                  budget: b,
+                  time: tVal
+                }));
+              } catch (err) {
+                console.warn('Failed to persist Mood Orbit from Explore:', err);
+              }
+            }}
             triggerHaptic={triggerHaptic}
           />
         )}
@@ -3639,47 +3689,55 @@ export default function App() {
               return (
                 <div 
                   onClick={onClick}
-                  className="relative h-[480px] w-[310px] rounded-[40px] overflow-hidden shadow-2xl border border-border-main bg-brand-charcoal cursor-pointer flex-shrink-0 transition-transform duration-300 hover:scale-[1.02]"
+                  className="relative h-[480px] w-[310px] rounded-[20px] overflow-hidden shadow-2xl border border-[#E2DFD6] bg-[#EFECE3] cursor-pointer flex-shrink-0 transition-transform duration-300 hover:scale-[1.02]"
                 >
                   {lowSignalMode ? (
-                    <div className="w-full h-full bg-[#FAF9F5] border-b border-[#E5E3DB] flex flex-col items-center justify-center p-6 text-center select-none">
-                      <span className="text-[24px] mb-2 font-serif opacity-35 text-brand-charcoal/80">✦</span>
-                      <span className="text-xs uppercase tracking-[0.2em] font-black text-brand-charcoal leading-snug px-6">{getLocalizedValue(item, 'title', language)}</span>
-                      <span className="text-[12px] font-mono tracking-wider text-[#5C5A4D] uppercase mt-4 bg-[#EDEBDF] px-3.5 py-1.5 rounded-full border border-border-main/40 font-bold">Bandwidth Optimized</span>
+                    <div className="w-full h-full bg-[#EFECE3] flex flex-col items-center justify-center p-6 pb-28 text-center select-none">
+                      <span className="text-[24px] mb-2 font-serif opacity-40 text-[#2D3025]">✦</span>
+                      <span className="text-xs uppercase tracking-[0.2em] font-black text-[#2D3025] leading-snug px-6">{getLocalizedValue(item, 'title', language)}</span>
+                      <span className="text-[11px] font-mono tracking-wider text-[#5C5A4D] uppercase mt-4 bg-[#FAF9F5] px-3.5 py-1.5 rounded-full border border-[#D8D3C8] font-bold">Bandwidth Optimized</span>
                     </div>
                   ) : (
                     <LazyImage 
                       src={item.image} 
                       alt={getLocalizedValue(item, 'title', language)} 
-                      className="w-full h-full object-cover" 
+                      containerClassName="w-full h-full bg-[#EFECE3]"
+                      className="w-full h-full object-cover object-center" 
+                      fallbackNode={
+                        <div className="w-full h-full bg-[#EFECE3] flex flex-col items-center justify-center p-6 pb-28 text-center select-none text-[#6E6C60]">
+                          <span className="font-serif text-base tracking-wide opacity-70">{formatCategory(item.category, t)}</span>
+                        </div>
+                      }
                       isAdminPreview={true}
                     />
                   )}
                   
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/40 to-transparent p-6 flex flex-col justify-end text-white text-left">
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent p-5 flex flex-col justify-end text-white text-left pointer-events-none">
                     <div className="flex justify-between items-start mb-auto w-full">
                       <div className="flex flex-col items-start gap-1.5 animate-fade-in-slow">
                         <span className="text-[12px] uppercase tracking-widest text-[#FFF] bg-[#8A1F1F] px-2.5 py-1 rounded-md font-bold leading-none">{formatCategory(item.category, t)}</span>
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-[1fr_auto] gap-4 items-end w-full">
-                      <div className="min-w-0 flex flex-col justify-end">
-                        <h3 className="text-xl font-serif leading-tight line-clamp-2 text-white">{getLocalizedValue(item, 'title', language)}</h3>
-                        <div className="mt-2.5 flex items-center gap-2 opacity-85">
-                           <div className="h-[1.5px] w-4 bg-white" />
-                           <span className="text-[12px] uppercase tracking-widest truncate font-extrabold">{t.explore_narrative}</span>
-                        </div>
-                      </div>
-                      <div className="flex flex-col items-end gap-2.5 shrink-0 z-10">
-                        <MiniMoodGrid coordinateX={item.coordinateX} coordinateY={item.coordinateY} category={item.category} className="shadow-md border-white/20" />
                         {item.badge && (
-                          <div className="scale-100 origin-bottom-right">
+                          <div className="origin-top-left">
                             <PremiumBadge type={item.badge} compact />
                           </div>
                         )}
                       </div>
                     </div>
+                    <div className="min-w-0 flex flex-col justify-end pr-[72px]">
+                      <h3 className="text-xl font-serif leading-tight line-clamp-2 text-white">{getLocalizedValue(item, 'title', language)}</h3>
+                      <div className="mt-2.5 flex items-center gap-2 opacity-90">
+                         <div className="h-[1.5px] w-4 bg-white shrink-0" />
+                         <span className="text-[12px] uppercase tracking-widest truncate font-extrabold">{t.explore_narrative}</span>
+                      </div>
+                    </div>
                   </div>
+
+                  <MiniMoodGrid
+                    coordinateX={item.coordinateX}
+                    coordinateY={item.coordinateY}
+                    language={language}
+                    className="absolute bottom-3 right-3 z-20"
+                  />
                 </div>
               );
             }}
@@ -4344,7 +4402,16 @@ export default function App() {
 
 // --- SUB-COMPONENTS ---
 
-function LandingScreen({ onStart, language, setLanguage, landingImage, onEmblemTap, triggerHaptic: propHaptic, hasUnreadBadge }: any) {
+const OFFLINE_EXPLORE_LABELS: Record<string, string> = {
+  en: 'Explore offline',
+  sr: 'Istražite oflajn',
+  es: 'Explorar sin conexión',
+  de: 'Offline erkunden',
+  ru: 'Исследовать офлайн',
+  zh: '离线探索',
+};
+
+function LandingScreen({ onStart, onExploreOffline, language, setLanguage, landingImage, onEmblemTap, triggerHaptic: propHaptic, hasUnreadBadge }: any) {
   const safeHaptic = (pattern: number | number[] = 10) => {
     try {
       if (typeof propHaptic === 'function') propHaptic(pattern);
@@ -4592,6 +4659,16 @@ function LandingScreen({ onStart, language, setLanguage, landingImage, onEmblemT
           />
         )}
       </div>
+
+        {onExploreOffline && (
+          <button
+            type="button"
+            onClick={onExploreOffline}
+            className="relative z-40 min-h-[44px] max-w-full shrink-0 touch-manipulation rounded-full bg-[#800020] px-5 py-2 text-center text-xs font-bold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#800020]"
+          >
+            {OFFLINE_EXPLORE_LABELS[language] ?? OFFLINE_EXPLORE_LABELS.en}
+          </button>
+        )}
 
         {/* Language Selector (Exact match to IMG_8431.png reference) */}
         <div className="w-full max-w-[280px] px-1.5 z-50">
@@ -5038,76 +5115,91 @@ function HomeScreen({ likedIds, onSelectRec, language, recommendations, allRecom
           }}
           itemWidth={310}
           height="505px"
-          renderItem={(item, isCenter) => (
-            <div className={`relative h-[480px] rounded-[40px] overflow-hidden shadow-xl transition-all duration-300 ease-out border border-border-main cursor-pointer ${isCenter ? 'bg-brand-charcoal' : 'bg-brand-charcoal/80'}`}>
-              {lowSignalMode ? (
-                <div className="w-full h-full bg-[#FAF9F5] border-b border-[#E5E3DB] flex flex-col items-center justify-center p-6 text-center select-none">
-                  <span className="text-[24px] mb-2 font-serif opacity-35 text-brand-charcoal/80">✦</span>
-                  <span className="text-xs uppercase tracking-[0.2em] font-black text-brand-charcoal leading-snug px-6">{getLocalizedValue(item, 'title', language)}</span>
-                  <span className="text-[12px] font-mono tracking-wider text-[#5C5A4D] uppercase mt-4 bg-[#EDEBDF] px-3.5 py-1.5 rounded-full border border-border-main/40 font-bold">Bandwidth Optimized</span>
-                </div>
-              ) : (
-                <LazyImage 
-                  src={item.image} 
-                  alt={getLocalizedValue(item, 'title', language)} 
-                  loading={isCenter ? 'eager' : 'lazy'}
-                  className="w-full h-full object-cover" 
-                />
-              )}
-              
-              {/* Subtle Offline-Ready Indicator Badge removed to minimize tech noise */}
+          renderItem={(item, isCenter) => {
+            const welcomePhotoFallback = (
+              <div className="w-full h-full bg-[#EFECE3] flex flex-col items-center justify-center p-6 pb-28 text-center select-none text-[#6E6C60]">
+                <span className="text-[22px] mb-2 font-serif opacity-40 text-[#2D3025]">✦</span>
+                <span className="font-serif text-base tracking-wide opacity-75">{formatCategory(item.category, t)}</span>
+              </div>
+            );
 
-              <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/40 to-transparent p-6 flex flex-col justify-end text-white text-left">
-                <div className="flex justify-between items-start mb-auto w-full">
-                  <div className="flex flex-col items-start gap-1.5 animate-fade-in-slow">
-                    <span className="text-[12px] uppercase tracking-widest text-[#FFF] bg-[#8A1F1F] px-2.5 py-1 rounded-md font-bold leading-none">{formatCategory(item.category, t)}</span>
+            return (
+              <div
+                data-testid={`welcome-rec-card-${item.id}`}
+                className={`relative h-[480px] rounded-[20px] overflow-hidden shadow-xl transition-all duration-300 ease-out border border-[#E2DFD6] cursor-pointer ${isCenter ? 'bg-[#EFECE3]' : 'bg-[#EFECE3]/90'}`}
+              >
+                {lowSignalMode ? (
+                  <div className="w-full h-full bg-[#EFECE3] flex flex-col items-center justify-center p-6 pb-28 text-center select-none">
+                    <span className="text-[24px] mb-2 font-serif opacity-40 text-[#2D3025]">✦</span>
+                    <span className="text-xs uppercase tracking-[0.2em] font-black text-[#2D3025] leading-snug px-6">{getLocalizedValue(item, 'title', language)}</span>
+                    <span className="text-[11px] font-mono tracking-wider text-[#5C5A4D] uppercase mt-4 bg-[#FAF9F5] px-3.5 py-1.5 rounded-full border border-[#D8D3C8] font-bold">Bandwidth Optimized</span>
                   </div>
-                  <div className="flex items-center gap-2">
-                    {item.coordinates && (
-                      <a 
-                        href={getNavigationUrl(item.coordinates.lat, item.coordinates.lng, getLocalizedValue(item, 'title', language))}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                ) : (
+                  <LazyImage 
+                    src={item.image} 
+                    alt={getLocalizedValue(item, 'title', language)} 
+                    loading={isCenter ? 'eager' : 'lazy'}
+                    containerClassName="w-full h-full bg-[#EFECE3]"
+                    className="w-full h-full object-cover object-center" 
+                    fallbackNode={welcomePhotoFallback}
+                  />
+                )}
+                
+                {/* Subtle Offline-Ready Indicator Badge removed to minimize tech noise */}
+
+                <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent p-5 flex flex-col justify-end text-white text-left">
+                  <div className="flex justify-between items-start mb-auto w-full gap-2">
+                    <div className="flex flex-col items-start gap-1.5 animate-fade-in-slow min-w-0">
+                      <span className="text-[12px] uppercase tracking-widest text-[#FFF] bg-[#8A1F1F] px-2.5 py-1 rounded-md font-bold leading-none">{formatCategory(item.category, t)}</span>
+                      {item.badge && (
+                        <div className="origin-top-left">
+                          <PremiumBadge type={item.badge} compact />
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {item.coordinates && (
+                        <a 
+                          href={getNavigationUrl(item.coordinates.lat, item.coordinates.lng, getLocalizedValue(item, 'title', language))}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            triggerHaptic(10);
+                            trackMapOpenSignal(item);
+                          }}
+                          className="p-2.5 bg-white/20 backdrop-blur-md rounded-xl text-white border border-white/20 active:scale-95 transition-all min-h-[44px] min-w-[44px] flex items-center justify-center shadow-md hover:bg-white/40"
+                        >
+                          <MapPin size={16} />
+                        </a>
+                      )}
+                      <button 
                         onClick={(e) => {
                           e.stopPropagation();
-                          triggerHaptic(10);
-                          trackMapOpenSignal(item);
+                          triggerHaptic(8);
+                          setActiveTooltipId(activeTooltipId === item.id ? null : item.id);
                         }}
-                        className="p-2.5 bg-white/20 backdrop-blur-md rounded-xl text-white border border-white/20 active:scale-95 transition-all min-h-[44px] min-w-[44px] flex items-center justify-center shadow-md hover:bg-white/40"
+                        className="p-2.5 bg-white/20 backdrop-blur-md rounded-xl text-white border border-white/20 active:scale-95 transition-all hover:bg-white/40 min-h-[44px] min-w-[44px] flex items-center justify-center shadow-md"
                       >
-                        <MapPin size={16} />
-                      </a>
-                    )}
-                    <button 
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        triggerHaptic(8);
-                        setActiveTooltipId(activeTooltipId === item.id ? null : item.id);
-                      }}
-                      className="p-2.5 bg-white/20 backdrop-blur-md rounded-xl text-white border border-white/20 active:scale-95 transition-all hover:bg-white/40 min-h-[44px] min-w-[44px] flex items-center justify-center shadow-md"
-                    >
-                      <Info size={16} />
-                    </button>
+                        <Info size={16} />
+                      </button>
+                    </div>
                   </div>
-                </div>
-                <div className="grid grid-cols-[1fr_auto] gap-4 items-end w-full">
-                  <div className="min-w-0 flex flex-col justify-end">
+                  <div className="min-w-0 flex flex-col justify-end pr-[72px]">
                     <h3 className="text-xl font-serif leading-tight line-clamp-2 text-white">{getLocalizedValue(item, 'title', language)}</h3>
-                    <div className="mt-2.5 flex items-center gap-2 opacity-85">
-                       <div className="h-[1.5px] w-4 bg-white" />
+                    <div className="mt-2.5 flex items-center gap-2 opacity-90">
+                       <div className="h-[1.5px] w-4 bg-white shrink-0" />
                        <span className="text-[12px] uppercase tracking-widest truncate font-extrabold">{t.explore_narrative}</span>
                     </div>
                   </div>
-                  <div className="flex flex-col items-end gap-2.5 shrink-0 z-10">
-                    <MiniMoodGrid coordinateX={item.coordinateX} coordinateY={item.coordinateY} category={item.category} className="shadow-md border-white/20" />
-                    {item.badge && (
-                      <div className="scale-100 origin-bottom-right">
-                        <PremiumBadge type={item.badge} compact />
-                      </div>
-                    )}
-                  </div>
                 </div>
-              </div>
+
+                <MiniMoodGrid
+                  coordinateX={item.coordinateX}
+                  coordinateY={item.coordinateY}
+                  language={language}
+                  className="absolute bottom-3 right-3 z-20"
+                />
 
               {/* Tooltip Overlay */}
               <AnimatePresence>
@@ -5142,8 +5234,9 @@ function HomeScreen({ likedIds, onSelectRec, language, recommendations, allRecom
                   </motion.div>
                 )}
               </AnimatePresence>
-            </div>
-          )}
+              </div>
+            );
+          }}
         />
         <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 flex gap-1.5 z-30">
            {recommendations.map((_: any, i: number) => (
@@ -7946,7 +8039,7 @@ function DetailsScreen({ recommendation, isLiked, onToggleLike, onBack, onSchedu
   );
 }
 
-function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, language, onExplore, currentArchetype, sortedMonths, onAddBundle, lowSignalMode, allRecommendations, budget, time, days, timeOfDay, selectedCats = [], orbitX, orbitY, triggerHaptic: propHaptic }: any) {
+function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, language, onExplore, currentArchetype, sortedMonths, onAddBundle, lowSignalMode, allRecommendations, budget, time, days, timeOfDay, selectedCats = [], orbitX, orbitY, hasAppliedMoodOrbit = false, onApplyMoodOrbit, triggerHaptic: propHaptic }: any) {
   const triggerHaptic = (pattern: number | number[] = 10) => {
     try {
       if (typeof propHaptic === 'function') propHaptic(pattern);
@@ -7958,6 +8051,7 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
     return getDynamicStyle(language, selectedCats, days, budget, time);
   }, [language, selectedCats, days, budget, time]);
   const [showLivePreview, setShowLivePreview] = React.useState(false);
+  const [moodOrbitModalOpen, setMoodOrbitModalOpen] = React.useState(false);
   const [copiedToast, setCopiedToast] = React.useState(false);
   const [calendarToast, setCalendarToast] = React.useState<{ type: 'success' | 'error' | 'warning', message: string } | null>(null);
 
@@ -10055,6 +10149,24 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
         </div>
       </header>
 
+      {/* Unified Mood Orbit Summary Box (matching My Profile & Explore) */}
+      <MoodOrbitSummaryBox
+        orbitX={typeof orbitX === 'number' ? orbitX : 0.5}
+        orbitY={typeof orbitY === 'number' ? orbitY : 0.5}
+        time={typeof time === 'number' ? time : 24}
+        budget={typeof budget === 'number' ? budget : 100}
+        hasAppliedMoodOrbit={Boolean(hasAppliedMoodOrbit)}
+        language={language}
+        translations={t}
+        archetype={currentArchetype}
+        selectedCats={selectedCats}
+        testId="planner-mood-orbit-card"
+        onPress={() => {
+          triggerHaptic(8);
+          setMoodOrbitModalOpen(true);
+        }}
+      />
+
       {scheduledItems.length === 0 ? (
         <div className="py-2">
           <div className="relative overflow-hidden rounded-[28px] border border-white/15 bg-[#1C2018] p-8 sm:p-10 text-center my-2 shadow-2xl">
@@ -10730,6 +10842,23 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
            </div>
         </div>
       )}
+
+      {/* Mood Orbit Control Modal for Planner (commits only on Apply) */}
+      <ExploreMoodOrbitModal
+        isOpen={moodOrbitModalOpen}
+        onClose={() => setMoodOrbitModalOpen(false)}
+        language={language}
+        translations={t}
+        orbitX={typeof orbitX === 'number' ? orbitX : 0.5}
+        orbitY={typeof orbitY === 'number' ? orbitY : 0.5}
+        budget={typeof budget === 'number' ? budget : 100}
+        time={typeof time === 'number' ? time : 24}
+        selectedCats={selectedCats}
+        onApply={(x, y, b, tVal) => {
+          onApplyMoodOrbit?.(x, y, b, tVal);
+        }}
+        triggerHaptic={triggerHaptic}
+      />
     </motion.div>
   );
 }
@@ -10942,6 +11071,7 @@ function ExploreScreen({
   onSelectRec, 
   recommendations, 
   onNavigateToProfile, 
+  currentArchetype,
   vibeSettings, 
   ratings, 
   lowSignalMode, 
@@ -10969,6 +11099,8 @@ function ExploreScreen({
   selectedCats,
   orbitX,
   orbitY,
+  hasAppliedMoodOrbit = false,
+  onApplyMoodOrbit,
   triggerHaptic: propHaptic
 }: any) {
   const triggerHaptic = (pattern: number | number[] = 10) => {
@@ -10978,6 +11110,7 @@ function ExploreScreen({
     } catch (e) {}
   };
   const t = TRANSLATIONS[language] || TRANSLATIONS['en'];
+  const isRedesignedExplore = isExploreCategoryCarouselEnabled();
   const dynamicConciergeStyle = useMemo(() => {
     return getDynamicStyle(language, selectedCats || [], days || '1', budget || 100, time || 24);
   }, [language, selectedCats, days, budget, time]);
@@ -10993,6 +11126,8 @@ function ExploreScreen({
   const [scanOpen, setScanOpen] = useState(false);
   const [selectedVibes, setSelectedVibes] = useState<string[]>([]);
   const [vibeFilterOpen, setVibeFilterOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [moodOrbitModalOpen, setMoodOrbitModalOpen] = useState(false);
   const [sortBy, setSortBy] = useState<'featured' | 'shortest' | 'longest'>('featured');
   const [sortOpen, setSortOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -11001,10 +11136,10 @@ function ExploreScreen({
   // Hide non-actionable internal status/tuning panels on Explore while preserving background ranking intelligence
   const SHOW_EXPLORE_INTERNAL_PANELS = false;
 
-  const activeCategoryEditorial =
-    t.category_editorial?.[leadingCarouselCategoryKey] ||
-    TRANSLATIONS.en.category_editorial?.[leadingCarouselCategoryKey] ||
-    TRANSLATIONS.en.category_editorial.all;
+  const activeFiltersCount =
+    (selectedAreaId ? 1 : 0) +
+    selectedVibes.length +
+    (sortBy !== 'featured' ? 1 : 0);
 
   const isSr = language === 'sr';
   const isZh = language === 'zh';
@@ -11058,22 +11193,36 @@ function ExploreScreen({
 
   const filteredRecs = showEverything
     ? recommendations
-    : (exploreMode === 'categories'
-        ? (selectedCategory 
-            ? recommendations.filter((r: any) => {
-                if (!r.category) return false;
-                const rCats = typeof r.category === 'string'
-                  ? r.category.split(',').map((s: string) => s.trim())
-                  : [r.category];
-                return rCats.includes(selectedCategory);
-              })
-            : recommendations)
-        : (selectedAreaId
-            ? recommendations.filter((r: any) => {
-                if (!r.location) return false;
-                return isLocationInRegion(r.location, selectedAreaId);
-              })
-            : recommendations));
+    : isRedesignedExplore
+      ? recommendations.filter((r: any) => {
+          if (selectedCategory) {
+            if (!r.category) return false;
+            const rCats = typeof r.category === 'string'
+              ? r.category.split(',').map((s: string) => s.trim())
+              : [r.category];
+            if (!rCats.includes(selectedCategory)) return false;
+          }
+          if (selectedAreaId) {
+            if (!r.location || !isLocationInRegion(r.location, selectedAreaId)) return false;
+          }
+          return true;
+        })
+      : (exploreMode === 'categories'
+          ? (selectedCategory 
+              ? recommendations.filter((r: any) => {
+                  if (!r.category) return false;
+                  const rCats = typeof r.category === 'string'
+                    ? r.category.split(',').map((s: string) => s.trim())
+                    : [r.category];
+                  return rCats.includes(selectedCategory);
+                })
+              : recommendations)
+          : (selectedAreaId
+              ? recommendations.filter((r: any) => {
+                  if (!r.location) return false;
+                  return isLocationInRegion(r.location, selectedAreaId);
+                })
+              : recommendations));
 
   const finalFilteredRecs = showEverything
     ? filteredRecs
@@ -11086,14 +11235,66 @@ function ExploreScreen({
           })
         : filteredRecs);
 
-  const searchFilteredRecs = useMemo(() => {
-    if (!searchQuery || searchQuery.trim().length < 2) return finalFilteredRecs;
-    const cleanQuery = searchQuery.toLowerCase().trim();
-    return finalFilteredRecs.filter((r: any) => {
-      const searchTarget = `${getLocalizedValue(r, 'title', language)} ${getLocalizedValue(r, 'shortDescription', language)} ${getLocalizedValue(r, 'longDescription', language)} ${r.location} ${r.category}`.toLowerCase();
-      return searchTarget.includes(cleanQuery);
-    });
-  }, [finalFilteredRecs, searchQuery, language]);
+  const indexedAllRecs = useMemo(
+    () => buildExploreSearchIndex<any>(recommendations, language, t),
+    [recommendations, language, t]
+  );
+
+  const indexedFilteredRecs = useMemo(() => {
+    if (finalFilteredRecs.length === recommendations.length) return indexedAllRecs;
+    const allowedIds = new Set(finalFilteredRecs.map((r: any) => r.id));
+    return indexedAllRecs.filter((entry) => allowedIds.has(entry.item.id));
+  }, [indexedAllRecs, finalFilteredRecs, recommendations.length]);
+
+  const exploreSearchResult = useMemo(
+    () => runExploreSearch(indexedFilteredRecs, searchQuery),
+    [indexedFilteredRecs, searchQuery]
+  );
+
+  const searchFilteredRecs = exploreSearchResult.items;
+  const isSearchActive = exploreSearchResult.isQueryActive;
+  const searchSuggestion = exploreSearchResult.suggestion;
+
+  const broaderSearchFeedback = useMemo(() => {
+    if (!isSearchActive || searchFilteredRecs.length > 0) {
+      return { hasAllCategoryMatches: false, hasUnfilteredMatches: false };
+    }
+    const hasActiveScopeFilter = Boolean(selectedCategory || selectedAreaId || selectedVibes.length > 0);
+    if (!hasActiveScopeFilter) {
+      return { hasAllCategoryMatches: false, hasUnfilteredMatches: false };
+    }
+
+    let hasAllCategoryMatches = false;
+    if (selectedCategory) {
+      const areaVibeScoped = indexedAllRecs.filter((entry) => {
+        const r: any = entry.item;
+        if (selectedAreaId && (!r.location || !isLocationInRegion(r.location, selectedAreaId))) {
+          return false;
+        }
+        if (selectedVibes.length > 0) {
+          const itemVibe = ratings && ratings[r.id] ? ratings[r.id].vibe : '';
+          if (!selectedVibes.includes(itemVibe || '')) return false;
+        }
+        return true;
+      });
+      hasAllCategoryMatches = runExploreSearch(areaVibeScoped, searchQuery).items.length > 0;
+    }
+
+    const hasUnfilteredMatches = hasAllCategoryMatches
+      ? true
+      : runExploreSearch(indexedAllRecs, searchQuery).items.length > 0;
+
+    return { hasAllCategoryMatches, hasUnfilteredMatches };
+  }, [
+    isSearchActive,
+    searchFilteredRecs.length,
+    selectedCategory,
+    selectedAreaId,
+    selectedVibes,
+    indexedAllRecs,
+    ratings,
+    searchQuery,
+  ]);
 
   const getTravelMinutes = (item: any): number => {
     if (typeof item.travelTimeMinutes === 'number') {
@@ -11152,6 +11353,735 @@ function ExploreScreen({
           />
         </React.Suspense>
       </motion.div>
+    );
+  }
+
+  const getConciseExcerpt = (rawText: string): string => {
+    const text = String(rawText || '').trim();
+    if (!text) return '';
+    if (text.length <= 115) return text;
+    const sentenceMatch = text.match(/^(.{24,130}?[.!?。])(?:\s|$)/);
+    if (sentenceMatch && sentenceMatch[1]) {
+      return sentenceMatch[1].trim();
+    }
+    return text;
+  };
+
+  const renderPairingsSection = (gutterClass: string) => (
+    <section className="space-y-3 pt-2 pb-1" data-testid="explore-executive-pairings">
+      <div className="space-y-1">
+        <h3 className="text-[21px] leading-snug font-serif font-semibold text-[#2D3025] tracking-[-0.01em]">
+          {(PAIRINGS_TRANSLATIONS[language] || PAIRINGS_TRANSLATIONS['en']).title}
+        </h3>
+        <p className="text-[12px] text-[#5C5E54] leading-snug font-sans">
+          {(PAIRINGS_TRANSLATIONS[language] || PAIRINGS_TRANSLATIONS['en']).subtitle}
+        </p>
+      </div>
+
+      <div className={`flex gap-4 overflow-x-auto pb-3 ${gutterClass} no-scrollbar touch-pan-x`}>
+        {BUSINESS_PAIRINGS.map((p) => {
+          const rec1 = recommendations.find((r: any) => r.id === p.rec1Id);
+          const rec2 = recommendations.find((r: any) => r.id === p.rec2Id);
+          const pairingsLocal = PAIRINGS_TRANSLATIONS[language] || PAIRINGS_TRANSLATIONS['en'];
+          if (!rec1 || !rec2) return null;
+
+          return (
+            <div
+              key={p.id}
+              className="w-[286px] flex-shrink-0 bg-white border border-[#E2DFD6] p-4 rounded-[20px] flex flex-col justify-between"
+            >
+              <div>
+                <div className="flex justify-between items-center mb-1.5">
+                  <span className="text-[9px] uppercase font-bold tracking-[0.12em] text-[#5C5E54]">
+                    {(p.badge as Record<string, string>)[language] || p.badge['en']}
+                  </span>
+                  <span className="text-[9px] uppercase font-bold text-accent-teal flex items-center gap-1 leading-none">
+                    <Zap size={10} />
+                    {pairingsLocal.both_title}
+                  </span>
+                </div>
+                <h4 className="text-[15px] font-serif font-bold text-[#2D3025] leading-tight">
+                  {(p.title as Record<string, string>)[language] || p.title['en']}
+                </h4>
+                <p className="text-[11px] text-[#5C5E54] leading-relaxed font-sans mt-1.5 italic">
+                  {(p.description as Record<string, string>)[language] || p.description['en']}
+                </p>
+              </div>
+
+              <div className="mt-3.5 flex flex-col gap-2 bg-[#FAF9F5] p-2 rounded-xl relative border border-[#E7E4DB]">
+                <button
+                  type="button"
+                  onClick={() => onSelectRec(rec1.id)}
+                  className="w-full text-left flex gap-2 items-center bg-white hover:bg-[#FAF9F5] p-2 rounded-lg border border-[#E7E4DB] cursor-pointer active:scale-[0.98] transition-all"
+                >
+                  {lowSignalMode ? (
+                    <div className="w-8 h-8 rounded-lg bg-[#FAF9F5] border border-[#E2DFD6] flex items-center justify-center select-none text-[8px] font-mono text-[#8C8A7D] shrink-0">
+                      ✦
+                    </div>
+                  ) : (
+                    <LazyImage src={rec1.image} containerClassName="w-8 h-8 rounded-lg flex-shrink-0" className="w-8 h-8 rounded-lg object-cover bg-neutral-100" alt="" />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[8px] uppercase font-bold text-[#800020] tracking-wider leading-none">
+                      {formatCategory(rec1.category, t)}
+                    </p>
+                    <h5 className="font-serif text-[12px] font-bold text-[#2D3025] leading-tight truncate mt-0.5">
+                      {getLocalizedValue(rec1, 'title', language)}
+                    </h5>
+                    <p className="text-[9.5px] text-[#5C5A52] font-medium truncate mt-0.5 flex items-center gap-0.5">
+                      <Clock size={8} /> {rec1.travelTime}
+                    </p>
+                  </div>
+                  <ChevronRight size={14} className="text-[#800020]/70 shrink-0" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onSelectRec(rec2.id)}
+                  className="w-full text-left flex gap-2 items-center bg-white hover:bg-[#FAF9F5] p-2 rounded-lg border border-[#E7E4DB] cursor-pointer active:scale-[0.98] transition-all"
+                >
+                  {lowSignalMode ? (
+                    <div className="w-8 h-8 rounded-lg bg-[#FAF9F5] border border-[#E2DFD6] flex items-center justify-center select-none text-[8px] font-mono text-[#8C8A7D] shrink-0">
+                      ✦
+                    </div>
+                  ) : (
+                    <LazyImage src={rec2.image} containerClassName="w-8 h-8 rounded-lg flex-shrink-0" className="w-8 h-8 rounded-lg object-cover bg-neutral-100" alt="" />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[8px] uppercase font-bold text-[#800020] tracking-wider leading-none">
+                      {formatCategory(rec2.category, t)}
+                    </p>
+                    <h5 className="font-serif text-[12px] font-bold text-[#2D3025] leading-tight truncate mt-0.5">
+                      {getLocalizedValue(rec2, 'title', language)}
+                    </h5>
+                    <p className="text-[9.5px] text-[#5C5A52] font-medium truncate mt-0.5 flex items-center gap-0.5">
+                      <Clock size={8} /> {rec2.travelTime}
+                    </p>
+                  </div>
+                  <ChevronRight size={14} className="text-[#800020]/70 shrink-0" />
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+
+  const renderExploreEmptyState = () => {
+    const trimmedQuery = searchQuery.trim();
+    if (isSearchActive) {
+      const noResultsHeading = (t.search_no_results_for || 'No results for "{query}"').replace('{query}', trimmedQuery);
+      const didYouMeanTemplate = t.search_did_you_mean || 'Did you mean {suggestion}?';
+      const [beforeSuggestion, afterSuggestion] = didYouMeanTemplate.split('{suggestion}');
+
+      return (
+        <div
+          data-testid="explore-search-empty-state"
+          className="bg-white border border-[#E2DFD6] p-6 rounded-[16px] text-center space-y-3"
+        >
+          <h4 className="font-serif text-[19px] font-bold text-[#2D3025] leading-snug break-words">
+            {noResultsHeading}
+          </h4>
+
+          {searchSuggestion && (
+            <div className="pt-0.5">
+              <button
+                type="button"
+                data-testid="explore-search-suggestion-btn"
+                onClick={() => {
+                  triggerHaptic(8);
+                  setSearchQuery(searchSuggestion);
+                }}
+                className="inline-flex items-center justify-center min-h-[44px] px-4 py-2 rounded-xl border border-[#800020]/35 bg-[#800020]/[0.05] hover:bg-[#800020]/[0.09] text-[14px] text-[#2D3025] cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#800020]"
+              >
+                <span>
+                  {beforeSuggestion}
+                  <span className="font-semibold text-[#800020] underline underline-offset-2">{searchSuggestion}</span>
+                  {afterSuggestion}
+                </span>
+              </button>
+            </div>
+          )}
+
+          <p className="text-[13.5px] text-[#5C5A52] leading-relaxed max-w-[280px] mx-auto">
+            {broaderSearchFeedback.hasUnfilteredMatches
+              ? (t.search_broader_matches_hint || 'Matches are available outside your current filters.')
+              : (t.search_empty_hint || 'Try a place name, another spelling, or clear active filters.')}
+          </p>
+
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+            <button
+              type="button"
+              data-testid="explore-clear-search-btn"
+              onClick={() => {
+                setSearchQuery('');
+                triggerHaptic(8);
+              }}
+              className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-xl bg-[#800020] hover:bg-[#660019] text-white text-[13.5px] font-semibold cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#800020]"
+            >
+              {t.clear_search || 'Clear search'}
+            </button>
+
+            {broaderSearchFeedback.hasAllCategoryMatches ? (
+              <button
+                type="button"
+                data-testid="explore-search-all-categories-btn"
+                onClick={() => {
+                  setSelectedCategory(null);
+                  triggerHaptic(8);
+                }}
+                className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-xl border border-[#D8D3C8] bg-[#FAF9F5] hover:bg-[#F1EEE5] text-[#2D3025] text-[13.5px] font-semibold cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#800020]"
+              >
+                {t.search_all_categories || 'Search all categories'}
+              </button>
+            ) : broaderSearchFeedback.hasUnfilteredMatches ? (
+              <button
+                type="button"
+                data-testid="explore-reset-scope-filters-btn"
+                onClick={() => {
+                  setSelectedCategory(null);
+                  setSelectedAreaId(null);
+                  setSelectedVibes([]);
+                  triggerHaptic(8);
+                }}
+                className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-xl border border-[#D8D3C8] bg-[#FAF9F5] hover:bg-[#F1EEE5] text-[#2D3025] text-[13.5px] font-semibold cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#800020]"
+              >
+                {t.reset_filters || 'Reset'}
+              </button>
+            ) : null}
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div
+        data-testid="explore-filter-empty-state"
+        className="bg-white border border-[#E2DFD6] p-6 rounded-[16px] text-center space-y-2.5"
+      >
+        <h4 className="font-serif text-[18px] font-bold text-[#2D3025]">
+          {t.no_explore_matches || 'No experiences match these filters'}
+        </h4>
+        <p className="text-[13px] text-[#5C5A52] leading-relaxed max-w-[260px] mx-auto">
+          {t.no_explore_matches_desc || 'Try clearing a filter or broadening your search to view more curated Serbia experiences.'}
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            setSelectedCategory(null);
+            setSelectedAreaId(null);
+            setSelectedVibes([]);
+            setSortBy('featured');
+            setSearchQuery('');
+            triggerHaptic(8);
+          }}
+          className="mt-1 inline-flex items-center justify-center min-h-[44px] px-5 rounded-xl bg-[#800020] text-white text-[13px] font-semibold cursor-pointer"
+        >
+          {t.reset_filters || 'Reset'}
+        </button>
+      </div>
+    );
+  };
+
+  if (isRedesignedExplore) {
+    const showDefaultPairings =
+      selectedCategory === null &&
+      selectedAreaId === null &&
+      !showEverything &&
+      !isSearchActive &&
+      selectedVibes.length === 0;
+
+    const resultsHeading = showEverything
+      ? (language === 'sr' ? 'Sve preporuke' : (t.explore_results_heading || 'Recommended experiences'))
+      : hasAppliedMoodOrbit
+        ? (t.best_matches || 'Best matches')
+        : selectedCategory
+          ? (t['category_' + selectedCategory.toLowerCase()] || selectedCategory)
+          : selectedAreaId
+            ? (REGIONS.find(reg => reg.id === selectedAreaId)?.name[language as keyof typeof REGIONS[0]['name']] || (t.explore_results_heading || 'Recommended experiences'))
+            : (t.explore_results_heading || 'Recommended experiences');
+
+    const renderPhotoCard = (item: any) => {
+      const title = getLocalizedValue(item, 'title', language);
+      const location = getLocalizedValue(item, 'location', language);
+      const duration = item.duration || item.travelTime;
+      const cost = item.estimatedCost;
+      const metaLine = [location, duration, cost].filter(Boolean).join(' · ');
+      const excerpt = getConciseExcerpt(getLocalizedValue(item, 'shortDescription', language));
+
+      const cardImageFallback = (
+        <div className="w-full h-full bg-[#EFECE3] flex items-center justify-start px-4 pr-[78px] text-[#6E6C60] select-none">
+          <span className="font-serif text-sm tracking-wide opacity-70 truncate">{formatCategory(item.category, t)}</span>
+        </div>
+      );
+
+      return (
+        <article
+          key={item.id}
+          data-testid={`explore-rec-card-${item.id}`}
+          onClick={() => {
+            triggerHaptic(8);
+            onSelectRec(item.id);
+          }}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              triggerHaptic(8);
+              onSelectRec(item.id);
+            }
+          }}
+          className="w-full text-left bg-[#FAF9F5] rounded-[16px] overflow-hidden border border-[#E2DFD6] cursor-pointer transition-transform duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#800020]"
+        >
+          <div className={`w-full overflow-hidden relative bg-[#EFECE3] ${lowSignalMode ? 'h-[82px]' : 'h-[172px]'}`}>
+            {lowSignalMode ? (
+              cardImageFallback
+            ) : (
+              <LazyImage
+                src={item.image}
+                fallbackNode={cardImageFallback}
+                alt={title}
+                loading="lazy"
+                containerClassName="w-full h-full bg-[#EFECE3]"
+                className="w-full h-full object-cover object-center"
+              />
+            )}
+            <MiniMoodGrid
+              coordinateX={item.coordinateX}
+              coordinateY={item.coordinateY}
+              language={language}
+              className="absolute bottom-3 right-3 z-10"
+            />
+          </div>
+
+          <div className="px-4 pt-3.5 pb-4 space-y-1.5 bg-[#FAF9F5]">
+            <div className="flex items-start justify-between gap-3">
+              <h4 className="font-serif text-[22px] font-bold leading-[1.18] tracking-[-0.015em] text-[#2D3025] min-w-0 flex-1">
+                {title}
+              </h4>
+              <ChevronRight size={20} className="text-[#800020] shrink-0 mt-1" aria-hidden="true" />
+            </div>
+
+            {metaLine && (
+              <p className="font-sans text-[13.5px] font-medium leading-snug text-[#5C5A52] truncate">
+                {metaLine}
+              </p>
+            )}
+
+            {excerpt && (
+              <p className="font-serif text-[15px] leading-[1.42] text-[#2D3025] line-clamp-2 pt-0.5">
+                {excerpt}
+              </p>
+            )}
+          </div>
+        </article>
+      );
+    };
+
+    const leadingRecs = showDefaultPairings ? sortedFilteredRecs.slice(0, 4) : sortedFilteredRecs;
+    const trailingRecs = showDefaultPairings ? sortedFilteredRecs.slice(4) : [];
+
+    return (
+      <div className="flex-1 flex flex-col min-h-0 relative overflow-hidden bg-[#FAF9F5]" id="explore-screen-wrapper" data-testid="explore-screen-redesigned">
+        <motion.div
+          className="flex-1 px-4 pt-4 pb-32 overflow-y-auto overflow-x-hidden no-scrollbar space-y-3"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.18 }}
+        >
+          {/* 1. Single Serif Heading */}
+          <header className="pt-0.5">
+            <h1 className="font-serif text-[34px] font-bold leading-[1.06] tracking-[-0.02em] text-[#2D3025]">
+              {t.explore_serbia || 'Explore Serbia'}
+            </h1>
+          </header>
+
+          {/* 2. Search experiences + Filters on the same row */}
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1 min-w-0">
+              <Search
+                size={18}
+                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#2D3025]/70 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t.search_experiences || 'Search experiences'}
+                aria-label={t.search_experiences || 'Search experiences'}
+                data-testid="explore-search-input"
+                className="w-full h-[44px] pl-10 pr-8 bg-[#FAF9F5] border border-[#D8D3C8] rounded-[12px] text-[15px] font-normal placeholder-[#5C5A52] text-[#2D3025] focus:outline-none focus:border-[#800020] transition-colors"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label={t.clear_all || 'Clear'}
+                  className="absolute right-1 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] flex items-center justify-center text-[#5C5A52] hover:text-[#2D3025] text-xs font-bold cursor-pointer"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+
+            <button
+              type="button"
+              data-testid="explore-filters-button"
+              onClick={() => {
+                triggerHaptic(8);
+                setFiltersOpen(true);
+              }}
+              className={`h-[44px] px-4 rounded-[12px] border text-[15px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#800020] ${
+                activeFiltersCount > 0
+                  ? 'bg-[#800020]/[0.06] border-[#800020] text-[#800020]'
+                  : 'bg-[#FAF9F5] border-[#D8D3C8] text-[#2D3025] hover:border-[#B8B2A6]'
+              }`}
+            >
+              {t.filters_label || 'Filters'}
+              {activeFiltersCount > 0 ? ` (${activeFiltersCount})` : ''}
+            </button>
+          </div>
+
+          {/* 3. Unified Mood Orbit Summary Box (matching My Profile & Planner) */}
+          <MoodOrbitSummaryBox
+            orbitX={typeof orbitX === 'number' ? orbitX : 0.5}
+            orbitY={typeof orbitY === 'number' ? orbitY : 0.5}
+            time={typeof time === 'number' ? time : 24}
+            budget={typeof budget === 'number' ? budget : 100}
+            hasAppliedMoodOrbit={Boolean(hasAppliedMoodOrbit)}
+            language={language}
+            translations={t}
+            archetype={currentArchetype}
+            selectedCats={selectedCats}
+            testId="explore-mood-orbit-card"
+            onPress={() => {
+              triggerHaptic(8);
+              setMoodOrbitModalOpen(true);
+            }}
+          />
+
+          {/* 4. Photographic Category Carousel (Single Category Selector) */}
+          <div className="pt-0.5">
+            <ExploreCategoryCarousel
+              categories={categories}
+              selectedCategory={selectedCategory}
+              onSelectCategory={(catId) => {
+                setSelectedCategory(catId);
+                setLeadingCarouselCategoryKey(catId ?? 'all');
+                triggerHaptic(10);
+                if (catId) {
+                  if (recordCategoryViewSignal) {
+                    recordCategoryViewSignal(catId);
+                  } else {
+                    trackCategoryViewSignal(catId);
+                  }
+                }
+              }}
+              getCategoryCount={getCategoryCount}
+              translations={t}
+              recommendations={recommendations}
+              lowSignalMode={lowSignalMode}
+              onLeadingCategoryChange={setLeadingCarouselCategoryKey}
+            />
+          </div>
+
+          {/* 5. Results Section */}
+          <section className="space-y-3 pt-1" aria-label={resultsHeading}>
+            <div className="flex items-baseline justify-between gap-3">
+              <h2
+                data-testid="explore-results-heading"
+                className="font-serif text-[25px] font-bold leading-[1.15] tracking-[-0.015em] text-[#2D3025]"
+              >
+                {resultsHeading}
+              </h2>
+              {(selectedAreaId || selectedVibes.length > 0 || sortBy !== 'featured' || searchQuery.trim().length > 0) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedAreaId(null);
+                    setSelectedVibes([]);
+                    setSortBy('featured');
+                    setSearchQuery('');
+                    triggerHaptic(8);
+                  }}
+                  className="text-[12.5px] font-semibold text-[#800020] hover:underline whitespace-nowrap shrink-0 cursor-pointer min-h-[36px] flex items-center"
+                >
+                  {t.reset_filters || 'Reset'}
+                </button>
+              )}
+            </div>
+
+            {leadingRecs.length > 0 ? (
+              <div className="space-y-3.5" data-testid="explore-results-list">
+                {leadingRecs.map(renderPhotoCard)}
+
+                {showDefaultPairings && renderPairingsSection('-mx-4 px-4')}
+
+                {trailingRecs.map(renderPhotoCard)}
+              </div>
+            ) : (
+              renderExploreEmptyState()
+            )}
+          </section>
+        </motion.div>
+
+        {/* Filters Bottom Sheet (Belgrade Areas, Vibe, Sort, QR, Low Signal) */}
+        <AnimatePresence>
+          {filtersOpen && (
+            <div
+              className="fixed inset-0 z-[175] flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-xs"
+              role="dialog"
+              aria-modal="true"
+              aria-label={t.filters_label || 'Filters'}
+              data-testid="explore-filters-sheet"
+              onClick={() => setFiltersOpen(false)}
+            >
+              <motion.div
+                initial={{ opacity: 0, y: 28 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 28 }}
+                transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-[420px] max-h-[85vh] overflow-y-auto bg-[#FAF9F5] border-t sm:border border-[#E2DFD6] rounded-t-[24px] sm:rounded-[24px] px-4 pt-4 pb-6 shadow-[0_-12px_40px_rgba(0,0,0,0.16)] space-y-5"
+              >
+                <div className="flex items-center justify-between border-b border-[#E2DFD6] pb-3">
+                  <h3 className="font-serif text-[22px] font-bold text-[#2D3025]">
+                    {t.filters_label || 'Filters'}
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setFiltersOpen(false)}
+                    aria-label={t.done_label || 'Done'}
+                    className="min-w-[44px] min-h-[44px] -mr-2 rounded-full flex items-center justify-center text-[#2D3025] hover:bg-black/5 cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                {/* Belgrade Areas */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[13px] font-semibold text-[#2D3025]">
+                      {t.areas_label || 'Belgrade Areas'}
+                    </span>
+                    {selectedAreaId && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedAreaId(null);
+                          triggerHaptic(8);
+                        }}
+                        className="text-[12px] font-semibold text-[#800020] cursor-pointer"
+                      >
+                        {t.clear_all || 'Clear All'}
+                      </button>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedAreaId(null);
+                        triggerHaptic(8);
+                      }}
+                      className={`min-h-[44px] px-3 py-2 rounded-xl border text-left text-[13px] font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                        !selectedAreaId
+                          ? 'bg-[#800020] border-[#800020] text-white'
+                          : 'bg-white border-[#E2DFD6] text-[#2D3025] hover:border-[#C9C4B6]'
+                      }`}
+                    >
+                      <span className="truncate">{t.all || 'All'}</span>
+                      <span className={`text-[11px] tabular-nums shrink-0 ${!selectedAreaId ? 'text-white/85' : 'text-[#6E6C60]'}`}>
+                        {getAreaCount(null)}
+                      </span>
+                    </button>
+                    {REGIONS.map((reg) => {
+                      const isActive = selectedAreaId === reg.id;
+                      return (
+                        <button
+                          key={reg.id}
+                          type="button"
+                          data-area-id={reg.id}
+                          onClick={() => {
+                            setSelectedAreaId(isActive ? null : reg.id);
+                            triggerHaptic(8);
+                          }}
+                          className={`min-h-[44px] px-3 py-2 rounded-xl border text-left text-[13px] font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                            isActive
+                              ? 'bg-[#800020] border-[#800020] text-white'
+                              : 'bg-white border-[#E2DFD6] text-[#2D3025] hover:border-[#C9C4B6]'
+                          }`}
+                        >
+                          <span className="truncate">{reg.name[language as keyof typeof reg.name] || reg.name.en}</span>
+                          <span className={`text-[11px] tabular-nums shrink-0 ${isActive ? 'text-white/85' : 'text-[#6E6C60]'}`}>
+                            {getAreaCount(reg.id)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Vibe Filter */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[13px] font-semibold text-[#2D3025]">
+                      {t.vibe_label || 'Vibe'}
+                    </span>
+                    {selectedVibes.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedVibes([]);
+                          triggerHaptic(8);
+                        }}
+                        className="text-[12px] font-semibold text-[#800020] cursor-pointer"
+                      >
+                        {t.clear_all || 'Clear All'}
+                      </button>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {([
+                      { id: 'like', label: (FEEDBACK_TRANSLATIONS[language] || FEEDBACK_TRANSLATIONS['en']).perfect },
+                      { id: 'intrigue', label: (FEEDBACK_TRANSLATIONS[language] || FEEDBACK_TRANSLATIONS['en']).intrigue },
+                      { id: 'dislike', label: (FEEDBACK_TRANSLATIONS[language] || FEEDBACK_TRANSLATIONS['en']).skip },
+                    ] as const).map((vibeOpt) => {
+                      const active = selectedVibes.includes(vibeOpt.id);
+                      return (
+                        <button
+                          key={vibeOpt.id}
+                          type="button"
+                          onClick={() => {
+                            toggleVibeFilter(vibeOpt.id);
+                            triggerHaptic(8);
+                          }}
+                          className={`min-h-[44px] px-2 py-2 rounded-xl border text-[12.5px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-[#800020] border-[#800020] text-white'
+                              : 'bg-white border-[#E2DFD6] text-[#2D3025] hover:border-[#C9C4B6]'
+                          }`}
+                        >
+                          <Heart size={13} fill={active ? '#FFFFFF' : 'none'} className={active ? 'text-white' : 'text-[#800020]'} />
+                          <span className="truncate">{vibeOpt.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Sort */}
+                <div className="space-y-2.5">
+                  <span className="text-[13px] font-semibold text-[#2D3025] block">
+                    {(SORT_TRANSLATIONS[language] || SORT_TRANSLATIONS['en']).sort_by}
+                  </span>
+                  <div className="grid grid-cols-1 gap-2">
+                    {(['featured', 'shortest', 'longest'] as const).map((opt) => {
+                      const active = sortBy === opt;
+                      return (
+                        <button
+                          key={opt}
+                          type="button"
+                          data-sort-option={opt}
+                          onClick={() => {
+                            setSortBy(opt);
+                            triggerHaptic(8);
+                          }}
+                          className={`min-h-[44px] px-3.5 py-2 rounded-xl border text-left text-[13.5px] font-medium flex items-center justify-between cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-[#800020]/[0.06] border-[#800020] text-[#800020] font-semibold'
+                              : 'bg-white border-[#E2DFD6] text-[#2D3025] hover:border-[#C9C4B6]'
+                          }`}
+                        >
+                          <span>{(SORT_TRANSLATIONS[language] || SORT_TRANSLATIONS['en'])[opt]}</span>
+                          {active && <span className="text-xs font-bold">✓</span>}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Quick Utilities: QR Scan & Low Signal Mode */}
+                <div className="grid grid-cols-2 gap-2 pt-1 border-t border-[#E2DFD6]">
+                  <button
+                    type="button"
+                    data-testid="explore-filters-qr-btn"
+                    onClick={() => {
+                      triggerHaptic(10);
+                      setFiltersOpen(false);
+                      setScanOpen(true);
+                    }}
+                    className="min-h-[44px] px-3 py-2 rounded-xl border border-[#E2DFD6] bg-white text-[#2D3025] text-[13px] font-semibold flex items-center justify-center gap-2 cursor-pointer hover:border-[#C9C4B6]"
+                  >
+                    <QrCode size={16} className="text-[#800020] shrink-0" />
+                    <span className="truncate">{t.scan_qr || 'Scan QR Code'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid="explore-filters-low-signal-btn"
+                    onClick={() => {
+                      triggerHaptic(8);
+                      onToggleLowSignal?.();
+                    }}
+                    className={`min-h-[44px] px-3 py-2 rounded-xl border text-[13px] font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors ${
+                      lowSignalMode
+                        ? 'bg-[#800020]/[0.08] border-[#800020] text-[#800020]'
+                        : 'bg-white border-[#E2DFD6] text-[#2D3025] hover:border-[#C9C4B6]'
+                    }`}
+                  >
+                    <span className="truncate">{t.low_signal_label || 'Low Signal Mode'}</span>
+                  </button>
+                </div>
+
+                {/* Sheet Footer Actions */}
+                <div className="flex items-center gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedAreaId(null);
+                      setSelectedVibes([]);
+                      setSortBy('featured');
+                      triggerHaptic(8);
+                    }}
+                    className="min-h-[46px] px-4 rounded-xl border border-[#D8D3C8] bg-white text-[#2D3025] text-[14px] font-semibold cursor-pointer hover:bg-[#F5F4EE]"
+                  >
+                    {t.reset_filters || 'Reset'}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="explore-filters-done-btn"
+                    onClick={() => setFiltersOpen(false)}
+                    className="flex-1 min-h-[46px] px-4 rounded-xl bg-[#800020] hover:bg-[#660019] text-white text-[14px] font-bold cursor-pointer"
+                  >
+                    {t.done_label || 'Done'}
+                  </button>
+                </div>
+              </motion.div>
+            </div>
+          )}
+        </AnimatePresence>
+
+        {/* Mood Orbit Control Modal (commits only on Apply) */}
+        <ExploreMoodOrbitModal
+          isOpen={moodOrbitModalOpen}
+          onClose={() => setMoodOrbitModalOpen(false)}
+          language={language}
+          translations={t}
+          orbitX={typeof orbitX === 'number' ? orbitX : 0.5}
+          orbitY={typeof orbitY === 'number' ? orbitY : 0.5}
+          budget={typeof budget === 'number' ? budget : 100}
+          time={typeof time === 'number' ? time : 24}
+          selectedCats={selectedCats}
+          onApply={(x, y, b, tVal) => {
+            onApplyMoodOrbit?.(x, y, b, tVal);
+          }}
+          triggerHaptic={triggerHaptic}
+        />
+      </div>
     );
   }
 
@@ -11385,43 +12315,6 @@ function ExploreScreen({
       </div>
 
       {exploreMode === 'categories' ? (
-        isExploreCategoryCarouselEnabled() ? (
-          <div className="space-y-2.5">
-            <ExploreCategoryCarousel
-              categories={categories}
-              selectedCategory={selectedCategory}
-              onSelectCategory={(catId) => {
-                setSelectedCategory(catId);
-                setLeadingCarouselCategoryKey(catId ?? 'all');
-                triggerHaptic(10);
-                if (catId) {
-                  if (recordCategoryViewSignal) {
-                    recordCategoryViewSignal(catId);
-                  } else {
-                    trackCategoryViewSignal(catId);
-                  }
-                }
-              }}
-              getCategoryCount={getCategoryCount}
-              translations={t}
-              recommendations={recommendations}
-              lowSignalMode={lowSignalMode}
-              onLeadingCategoryChange={setLeadingCarouselCategoryKey}
-            />
-            <div
-              data-testid="explore-category-editorial-summary"
-              aria-live="polite"
-              className="pt-0.5 min-h-[132px]"
-            >
-              <h3 className="font-serif font-normal text-[26px] leading-[1.18] tracking-[-0.015em] text-brand-charcoal">
-                {activeCategoryEditorial.heading}
-              </h3>
-              <p className="mt-1.5 font-sans font-normal text-[16.5px] leading-[1.45] text-[#5C5E54]">
-                {activeCategoryEditorial.description}
-              </p>
-            </div>
-          </div>
-        ) : (
           <div className="relative group">
             <div className="flex gap-2.5 overflow-x-auto pb-2 pt-0.5 -mx-6 px-6 no-scrollbar touch-pan-x items-center">
               <button 
@@ -11477,7 +12370,6 @@ function ExploreScreen({
               })}
             </div>
           </div>
-        )
       ) : (
         <div className="relative group">
           <div className="flex gap-2.5 overflow-x-auto pb-2 pt-0.5 -mx-6 px-6 no-scrollbar touch-pan-x items-center">
@@ -11553,7 +12445,7 @@ function ExploreScreen({
         />
       )}
 
-      {selectedCategory === null && selectedAreaId === null && !showEverything && (
+      {selectedCategory === null && selectedAreaId === null && !showEverything && !isSearchActive && (
         <section className="space-y-3 pt-0.5 pb-1">
           <div className="space-y-1">
             <h3 className="text-[21px] leading-snug font-serif font-normal text-brand-charcoal tracking-[-0.01em]">
@@ -11663,7 +12555,7 @@ function ExploreScreen({
         </section>
       )}
 
-      {selectedCategory === null && selectedAreaId === null && !showEverything && (
+      {selectedCategory === null && selectedAreaId === null && !showEverything && !isSearchActive && (
         <div className="h-[1px] bg-border-main/60 w-full" />
       )}
 
@@ -11760,20 +12652,25 @@ function ExploreScreen({
               onClick={() => onSelectRec(item.id)}
               className="bg-white rounded-[24px] overflow-hidden border border-border-main shadow-tactile flex min-h-[106px] cursor-pointer transition-shadow duration-300 hover:shadow-md"
             >
-              <div className="w-[104px] shrink-0 overflow-hidden border-r border-border-main relative animate-fade-in flex items-center justify-center bg-neutral-100">
+              <div className="w-[118px] shrink-0 overflow-hidden border-r border-border-main relative animate-fade-in flex items-center justify-center bg-[#EFECE3]">
                 {lowSignalMode ? (
-                  <div className="w-full h-full bg-[#FAF9F5] flex flex-col items-center justify-center p-2 text-center select-none">
-                    <span className="text-xs uppercase font-serif opacity-30 text-brand-charcoal">✦</span>
-                    <span className="text-[7.5px] font-mono tracking-wider text-[#8C8A7D] uppercase mt-1">Preserved</span>
+                  <div className="w-full h-full bg-[#EFECE3] flex flex-col items-start justify-start p-2.5 text-left select-none">
+                    <span className="text-xs uppercase font-serif opacity-35 text-[#2D3025]">✦</span>
                   </div>
                 ) : (
                 <LazyImage 
                   src={item.image} 
                   alt={getLocalizedValue(item, 'title', language)} 
-                  className="w-full h-full object-cover" 
+                  containerClassName="w-full h-full bg-[#EFECE3]"
+                  className="w-full h-full object-cover object-center" 
+                  fallbackNode={
+                    <div className="w-full h-full bg-[#EFECE3] flex items-start justify-start p-2.5 select-none">
+                      <span className="text-xs uppercase font-serif opacity-35 text-[#2D3025]">✦</span>
+                    </div>
+                  }
                 />
                 )}
-                <div className="absolute top-2 left-2 flex flex-col gap-1 items-start max-w-[95%]">
+                <div className="absolute top-2 left-2 flex flex-col gap-1 items-start max-w-[90%]">
                   <div className="px-2 py-0.5 bg-white/90 backdrop-blur-md rounded-lg border border-border-main shadow-sm">
                     <p className="text-[7.5px] uppercase font-bold text-accent-red tracking-tight leading-none">
                       {formatCategory(item.category, t)}
@@ -11788,6 +12685,12 @@ function ExploreScreen({
                     </div>
                   )}
                 </div>
+                <MiniMoodGrid
+                  coordinateX={item.coordinateX}
+                  coordinateY={item.coordinateY}
+                  language={language}
+                  className="absolute bottom-2.5 right-2.5 z-10"
+                />
               </div>
               <div className="flex-1 py-2.5 px-3.5 flex flex-col justify-between min-w-0">
                 <div className="flex justify-between items-start gap-1.5">
@@ -11800,14 +12703,13 @@ function ExploreScreen({
                       <span className="truncate">{getLocalizedValue(item, 'location', language)}</span>
                     </p>
                   </div>
-                  <div className="flex flex-col items-end gap-1.5 shrink-0">
-                    {item.badge && (
+                  {item.badge && (
+                    <div className="flex flex-col items-end gap-1.5 shrink-0">
                       <div className="shrink-0 scale-90 origin-top-right">
                         <PremiumBadge type={item.badge} compact />
                       </div>
-                    )}
-                    <MiniMoodGrid coordinateX={item.coordinateX} coordinateY={item.coordinateY} category={item.category} className="scale-90 origin-top-right" />
-                  </div>
+                    </div>
+                  )}
                 </div>
                 
                 <div className="grid grid-cols-2 gap-x-2 gap-y-1 pt-1.5 border-t border-border-main/40">
@@ -11835,23 +12737,7 @@ function ExploreScreen({
           ))}
         </AnimatePresence>
 
-        {finalFilteredRecs.length === 0 && (
-          <div className="bg-[#FAF9F5]/70 border border-border-main/40 p-8 rounded-[32px] text-center space-y-3.5 shadow-sm">
-            <Heart size={36} className="mx-auto text-brand-charcoal/20" />
-            <div className="space-y-1">
-              <h4 className="font-serif text-[15px] font-bold text-brand-charcoal">
-                {language === 'sr' ? 'Nema rezultata za ovaj vajb' : language === 'zh' ? '暂无符合该氛围的推荐' : 'No Vibe Matches Found'}
-              </h4>
-              <p className="text-[10.5px] text-brand-charcoal/50 leading-relaxed font-sans max-w-[240px] mx-auto">
-                {language === 'sr' 
-                  ? 'Istražite preporuke i označite ih u detaljima da biste kalibrisali svoj vajb filter.' 
-                  : language === 'zh' 
-                  ? '去详情页给推荐打分，即可在此进行个性化推荐筛选。' 
-                  : 'Start exploring and rating recommendations in their detail cards to calibrate your personal vibe filters.'}
-              </p>
-            </div>
-          </div>
-        )}
+        {sortedFilteredRecs.length === 0 && renderExploreEmptyState()}
       </div>
     </motion.div>
 
