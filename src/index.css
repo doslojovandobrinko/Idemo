@@ -47,3 +47,632 @@
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(245, 158, 11, 0.5);
 }
+
+/* Home seasonal header greeting system (4.2s total: 0-1.2s motif, 1.2-3.8s greeting, 3.8-4.2s fade out) */
+.idemo-seasonal-slot {
+  container-type: inline-size;
+}
+
+.idemo-seasonal-motif {
+  will-change: transform, opacity;
+}
+
+/* 1. Bat flight (Halloween — shared across all 6 languages) */
+.idemo-motif-bat-flight {
+  animation: idemo-bat-flight 1200ms linear 0ms 1 forwards;
+}
+
+.idemo-bat-wing-left {
+  transform-box: fill-box;
+  transform-origin: 100% 55%;
+  animation: idemo-bat-wing-left 560ms ease-in-out 0ms 2;
+}
+
+.idemo-bat-wing-right {
+  transform-box: fill-box;
+  transform-origin: 0% 55%;
+  animation: idemo-bat-wing-right 560ms ease-in-out 0ms 2;
+}
+
+/* 2. Glide across (Deda Mraz sleigh, Santa sleigh & reindeer) */
+.idemo-motif-glide-across {
+  animation: idemo-glide-across 1200ms cubic-bezier(0.25, 0.1, 0.25, 1) 0ms 1 forwards;
+}
+
+/* 3. Badnjak oak sprig settles and catches warm glow */
+.idemo-motif-badnjak-settle {
+  animation: idemo-settle-fade 1200ms ease-out 0ms 1 forwards;
+}
+
+.idemo-badnjak-glow {
+  animation: idemo-badnjak-glow 1200ms ease-in-out 0ms 1 forwards;
+}
+
+/* 4. Serbian tricolour ribbon gently unfurls */
+.idemo-motif-ribbon-unfurl {
+  transform-origin: left center;
+  animation: idemo-ribbon-unfurl 1200ms ease-out 0ms 1 forwards;
+}
+
+/* 5. Red & decorated Easter egg rolls gently into place and settles */
+.idemo-motif-egg-roll {
+  animation: idemo-egg-roll 1200ms cubic-bezier(0.22, 1, 0.36, 1) 0ms 1 forwards;
+}
+
+/* 6. Natalijina ramonda fades in calmly and holds still (commemorative) */
+.idemo-motif-still-fade {
+  animation: idemo-still-fade 1200ms ease-in-out 0ms 1 forwards;
+}
+
+/* 7. Gold spark opens once and fades */
+.idemo-motif-spark-open {
+  animation: idemo-spark-open 1200ms ease-out 0ms 1 forwards;
+}
+
+/* 8. Hopping hare (two short hops across gap) */
+.idemo-motif-hare-hop {
+  animation: idemo-hare-hop 1200ms linear 0ms 1 forwards;
+}
+
+/* 9. US firework opens softly */
+.idemo-motif-firework-bloom {
+  animation: idemo-firework-bloom 1200ms ease-out 0ms 1 forwards;
+}
+
+/* 10. Shared container fade for compound motifs (Pilgrim hat + leaf, two lanterns, moon + cloud) */
+.idemo-motif-container-fade {
+  animation: idemo-container-fade 1200ms ease-in-out 0ms 1 forwards;
+}
+
+.idemo-pilgrim-hat {
+  transform-origin: 50% 80%;
+  animation: idemo-hat-tip 1200ms ease-in-out 0ms 1 forwards;
+}
+
+.idemo-autumn-leaf {
+  animation: idemo-leaf-drift 1200ms ease-in-out 0ms 1 forwards;
+}
+
+/* 11. Gentle single sway (twelve grapes, single red lantern) */
+.idemo-motif-sway-once {
+  transform-origin: top center;
+  animation: idemo-sway-once 1200ms ease-in-out 0ms 1 forwards;
+}
+
+/* 12. Two lanterns swaying together */
+.idemo-lantern-pair-left {
+  transform-origin: top center;
+  animation: idemo-lantern-swing-a 1200ms ease-in-out 0ms 1 forwards;
+}
+
+.idemo-lantern-pair-right {
+  transform-origin: top center;
+  animation: idemo-lantern-swing-b 1200ms ease-in-out 0ms 1 forwards;
+}
+
+/* 13. Gold star brightens once */
+.idemo-motif-star-brighten {
+  animation: idemo-star-brighten 1200ms ease-in-out 0ms 1 forwards;
+}
+
+/* 14. Evergreen sprig with oxblood berries glides in and settles */
+.idemo-motif-glide-settle {
+  animation: idemo-glide-settle 1200ms ease-out 0ms 1 forwards;
+}
+
+/* 15. Snowflake drifts diagonally and slowly turns */
+.idemo-motif-snowflake-drift {
+  animation: idemo-snowflake-drift 1200ms ease-in-out 0ms 1 forwards;
+}
+
+/* 16. Mid-Autumn moon rises behind fine cloud */
+.idemo-moon-rise {
+  animation: idemo-moon-rise 1200ms ease-out 0ms 1 forwards;
+}
+
+.idemo-moon-cloud {
+  animation: idemo-moon-cloud 1200ms ease-in-out 0ms 1 forwards;
+}
+
+/* Greeting typography & responsive container rules (max 2 centered lines inside 40px header slot) */
+.idemo-seasonal-greeting-text {
+  display: block;
+  max-width: 100%;
+  font-size: 14px;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+@container (max-width: 168px) {
+  .idemo-seasonal-greeting-text {
+    font-size: 13px;
+    line-height: 1.13;
+    white-space: normal;
+    text-wrap: balance;
+  }
+}
+
+@container (max-width: 142px) {
+  .idemo-seasonal-greeting-text {
+    font-size: 11.5px;
+    line-height: 1.11;
+    white-space: normal;
+    text-wrap: balance;
+  }
+}
+
+@container (max-width: 114px) {
+  .idemo-seasonal-greeting-text {
+    font-size: 10.5px;
+    line-height: 1.08;
+    letter-spacing: -0.015em;
+    white-space: normal;
+    text-wrap: balance;
+  }
+}
+
+.idemo-seasonal-greeting-animated {
+  opacity: 0;
+  will-change: opacity;
+  animation: idemo-seasonal-greeting 3000ms linear 1200ms 1 forwards;
+}
+
+.idemo-seasonal-greeting-static {
+  opacity: 1;
+}
+
+/* Keyframes — every motif reaches opacity 0 strictly by 100% (1.2s) */
+@keyframes idemo-bat-flight {
+  0% {
+    transform: translate3d(0px, -4px, 0) scale(0.92);
+    opacity: 0;
+  }
+  10% {
+    transform: translate3d(calc(10cqi - 2px), -5px, 0) scale(0.98);
+    opacity: 1;
+  }
+  32% {
+    transform: translate3d(calc(32cqi - 7px), -10px, 0) scale(1);
+    opacity: 1;
+  }
+  58% {
+    transform: translate3d(calc(58cqi - 14px), -9.5px, 0) scale(1);
+    opacity: 1;
+  }
+  84% {
+    transform: translate3d(calc(84cqi - 21px), -5.5px, 0) scale(0.96);
+    opacity: 1;
+  }
+  94% {
+    transform: translate3d(calc(94cqi - 24px), -4.5px, 0) scale(0.92);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(calc(100cqi - 25px), -4px, 0) scale(0.9);
+    opacity: 0;
+  }
+}
+
+@keyframes idemo-bat-wing-left {
+  0%, 100% {
+    transform: rotate(-14deg) scaleY(0.95);
+  }
+  45% {
+    transform: rotate(22deg) scaleY(0.76);
+  }
+}
+
+@keyframes idemo-bat-wing-right {
+  0%, 100% {
+    transform: rotate(14deg) scaleY(0.95);
+  }
+  45% {
+    transform: rotate(-22deg) scaleY(0.76);
+  }
+}
+
+@keyframes idemo-glide-across {
+  0% {
+    transform: translate3d(0px, -7px, 0) scale(0.94);
+    opacity: 0;
+  }
+  12% {
+    transform: translate3d(calc(12cqi - 4px), -8px, 0) scale(1);
+    opacity: 1;
+  }
+  52% {
+    transform: translate3d(calc(52cqi - 18px), -9.5px, 0) scale(1);
+    opacity: 1;
+  }
+  82% {
+    transform: translate3d(calc(82cqi - 30px), -8px, 0) scale(0.98);
+    opacity: 1;
+  }
+  94%, 100% {
+    transform: translate3d(calc(96cqi - 36px), -7px, 0) scale(0.94);
+    opacity: 0;
+  }
+}
+
+@keyframes idemo-settle-fade {
+  0% {
+    transform: translate3d(-10px, -4px, 0) rotate(-6deg) scale(0.92);
+    opacity: 0;
+  }
+  26% {
+    transform: translate3d(0px, 0px, 0) rotate(0deg) scale(1);
+    opacity: 1;
+  }
+  80% {
+    transform: translate3d(0px, 0px, 0) rotate(0deg) scale(1.02);
+    opacity: 1;
+  }
+  95%, 100% {
+    transform: translate3d(0px, 0px, 0) rotate(0deg) scale(0.98);
+    opacity: 0;
+  }
+}
+
+@keyframes idemo-badnjak-glow {
+  0%, 22% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  56% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+  82% {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+  95%, 100% {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+
+@keyframes idemo-ribbon-unfurl {
+  0% {
+    transform: scaleX(0.18) translate3d(-8px, 0, 0);
+    opacity: 0;
+  }
+  32% {
+    transform: scaleX(1.03) translate3d(0, 0, 0);
+    opacity: 1;
+  }
+  52% {
+    transform: scaleX(1) translate3d(0, 0, 0);
+    opacity: 1;
+  }
+  82% {
+    transform: scaleX(1) translate3d(0, 0, 0);
+    opacity: 1;
+  }
+  95%, 100% {
+    transform: scaleX(0.98) translate3d(2px, 0, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes idemo-egg-roll {
+  0% {
+    transform: translate3d(-24px, 1px, 0) rotate(-135deg);
+    opacity: 0;
+  }
+  14% {
+    opacity: 1;
+  }
+  58% {
+    transform: translate3d(2px, 0px, 0) rotate(12deg);
+    opacity: 1;
+  }
+  72% {
+    transform: translate3d(0px, 0px, 0) rotate(-4deg);
+    opacity: 1;
+  }
+  84% {
+    transform: translate3d(0px, 0px, 0) rotate(0deg);
+    opacity: 1;
+  }
+  95%, 100% {
+    transform: translate3d(0px, 0px, 0) rotate(0deg);
+    opacity: 0;
+  }
+}
+
+@keyframes idemo-still-fade {
+  0% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  24% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  80% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  95%, 100% {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+
+@keyframes idemo-spark-open {
+  0% {
+    transform: scale(0.28) rotate(-18deg);
+    opacity: 0;
+  }
+  36% {
+    transform: scale(1.06) rotate(4deg);
+    opacity: 1;
+  }
+  74% {
+    transform: scale(0.96) rotate(12deg);
+    opacity: 0.92;
+  }
+  95%, 100% {
+    transform: scale(0.7) rotate(18deg);
+    opacity: 0;
+  }
+}
+
+@keyframes idemo-hare-hop {
+  0% {
+    transform: translate3d(4cqi, -6px, 0) scale(0.92);
+    opacity: 0;
+  }
+  10% {
+    transform: translate3d(12cqi, -6px, 0) scale(1);
+    opacity: 1;
+  }
+  28% {
+    transform: translate3d(28cqi, -14px, 0) rotate(-6deg);
+    opacity: 1;
+  }
+  46% {
+    transform: translate3d(44cqi, -6px, 0) rotate(2deg);
+    opacity: 1;
+  }
+  64% {
+    transform: translate3d(60cqi, -14px, 0) rotate(-6deg);
+    opacity: 1;
+  }
+  82% {
+    transform: translate3d(76cqi, -6px, 0) rotate(0deg);
+    opacity: 1;
+  }
+  94%, 100% {
+    transform: translate3d(84cqi, -6px, 0) scale(0.94);
+    opacity: 0;
+  }
+}
+
+@keyframes idemo-firework-bloom {
+  0% {
+    transform: scale(0.24);
+    opacity: 0;
+  }
+  34% {
+    transform: scale(1.04);
+    opacity: 1;
+  }
+  76% {
+    transform: scale(1.1);
+    opacity: 0.88;
+  }
+  95%, 100% {
+    transform: scale(1.14);
+    opacity: 0;
+  }
+}
+
+@keyframes idemo-container-fade {
+  0% {
+    opacity: 0;
+  }
+  16% {
+    opacity: 1;
+  }
+  82% {
+    opacity: 1;
+  }
+  95%, 100% {
+    opacity: 0;
+  }
+}
+
+@keyframes idemo-hat-tip {
+  0%, 34% {
+    transform: rotate(0deg);
+  }
+  56% {
+    transform: rotate(-12deg) translateY(-1px);
+  }
+  78%, 100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes idemo-leaf-drift {
+  0% {
+    transform: translate3d(-28px, -11px, 0) rotate(-25deg);
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  55% {
+    transform: translate3d(4px, -6px, 0) rotate(18deg);
+    opacity: 1;
+  }
+  88%, 100% {
+    transform: translate3d(26px, 2px, 0) rotate(48deg);
+    opacity: 0;
+  }
+}
+
+@keyframes idemo-sway-once {
+  0% {
+    transform: rotate(-7deg) scale(0.95);
+    opacity: 0;
+  }
+  18% {
+    transform: rotate(-5deg) scale(1);
+    opacity: 1;
+  }
+  52% {
+    transform: rotate(7deg) scale(1);
+    opacity: 1;
+  }
+  80% {
+    transform: rotate(-1.5deg) scale(1);
+    opacity: 1;
+  }
+  95%, 100% {
+    transform: rotate(0deg) scale(0.96);
+    opacity: 0;
+  }
+}
+
+@keyframes idemo-lantern-swing-a {
+  0% {
+    transform: rotate(-6deg);
+  }
+  50% {
+    transform: rotate(6.5deg);
+  }
+  100% {
+    transform: rotate(-1deg);
+  }
+}
+
+@keyframes idemo-lantern-swing-b {
+  0% {
+    transform: rotate(-4deg);
+  }
+  54% {
+    transform: rotate(7deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes idemo-star-brighten {
+  0% {
+    transform: scale(0.75);
+    opacity: 0;
+    filter: brightness(0.95);
+  }
+  32% {
+    transform: scale(1.02);
+    opacity: 1;
+    filter: brightness(1.05);
+  }
+  56% {
+    transform: scale(1.12);
+    opacity: 1;
+    filter: brightness(1.25);
+  }
+  82% {
+    transform: scale(1);
+    opacity: 0.95;
+    filter: brightness(1);
+  }
+  95%, 100% {
+    transform: scale(0.9);
+    opacity: 0;
+  }
+}
+
+@keyframes idemo-glide-settle {
+  0% {
+    transform: translate3d(-22px, -2px, 0) scale(0.94);
+    opacity: 0;
+  }
+  42% {
+    transform: translate3d(1px, 0px, 0) scale(1);
+    opacity: 1;
+  }
+  80% {
+    transform: translate3d(0px, 0px, 0) scale(1);
+    opacity: 1;
+  }
+  95%, 100% {
+    transform: translate3d(0px, 0px, 0) scale(0.97);
+    opacity: 0;
+  }
+}
+
+@keyframes idemo-snowflake-drift {
+  0% {
+    transform: translate3d(-16px, -6px, 0) rotate(0deg) scale(0.9);
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  80% {
+    transform: translate3d(14px, 5px, 0) rotate(58deg) scale(1);
+    opacity: 1;
+  }
+  95%, 100% {
+    transform: translate3d(18px, 7px, 0) rotate(72deg) scale(0.92);
+    opacity: 0;
+  }
+}
+
+@keyframes idemo-moon-rise {
+  0% {
+    transform: translateY(6px);
+  }
+  65%, 100% {
+    transform: translateY(-1px);
+  }
+}
+
+@keyframes idemo-moon-cloud {
+  0% {
+    transform: translateX(-3px);
+  }
+  100% {
+    transform: translateX(3px);
+  }
+}
+
+@keyframes idemo-seasonal-greeting {
+  0% {
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  86.67% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .idemo-seasonal-motif,
+  .idemo-bat-wing-left,
+  .idemo-bat-wing-right,
+  .idemo-badnjak-glow,
+  .idemo-pilgrim-hat,
+  .idemo-autumn-leaf,
+  .idemo-lantern-pair-left,
+  .idemo-lantern-pair-right,
+  .idemo-moon-rise,
+  .idemo-moon-cloud,
+  .idemo-seasonal-greeting-animated {
+    animation: none !important;
+  }
+}
+
+

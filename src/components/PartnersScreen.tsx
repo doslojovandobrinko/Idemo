@@ -33,6 +33,11 @@ import {
   isPartnerExclusiveOwner,
 } from '../lib/partnerExclusivity';
 import IdemoLogo from './IdemoLogo';
+import { IdemoScreenMasthead } from './IdemoScreenMasthead';
+import {
+  PartnerPassportWorkspace,
+  PartnerPassportBackHeader,
+} from './PartnerPassportWorkspace';
 import { routeOutboundAction } from '../lib/outboundRouter';
 import { 
   loginPartner, 
@@ -861,21 +866,39 @@ const formatCommunityEventDate = (timestampMs: number, langCode: string): string
   return `${day}. ${month}`;
 };
 
-export default function PartnersScreen({ language, triggerHaptic, onNavigateToProfile, onSelectRec, onNavigate }: any) {
-  // Partner Portal default language: Serbian by default as the vast majority of partners are Serbian. English is secondary and manually selected.
+export default function PartnersScreen({ language, setLanguage, onEmblemTap, triggerHaptic, onNavigateToProfile, onSelectRec, onNavigate }: any) {
+  // Partner Portal language stays synchronized with the shared masthead language selector, defaulting to app language or Serbian.
   const [portalLang, setPortalLang] = useState<string>(() => {
+    if (typeof language === 'string' && language.trim()) {
+      return language.trim().toLowerCase();
+    }
     try {
       const saved = localStorage.getItem('idemo_partner_lang');
-      if (saved === 'en' || saved === 'sr') return saved;
+      if (saved) return saved.toLowerCase();
     } catch {}
     return 'sr';
   });
 
+  useEffect(() => {
+    if (typeof language === 'string' && language.trim()) {
+      const normalized = language.trim().toLowerCase();
+      setPortalLang(normalized);
+    }
+  }, [language]);
+
   const handleSetPortalLang = (lang: string) => {
-    setPortalLang(lang);
+    const normalized = (lang || 'sr').toLowerCase();
+    setPortalLang(normalized);
     try {
-      localStorage.setItem('idemo_partner_lang', lang);
+      localStorage.setItem('idemo_partner_lang', normalized);
     } catch {}
+  };
+
+  const handleMastheadLanguageChange = (code: string) => {
+    handleSetPortalLang(code);
+    if (typeof setLanguage === 'function') {
+      setLanguage(code);
+    }
   };
 
   const isSr = portalLang === 'sr';
@@ -893,9 +916,8 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
   }, [portalLang, language]);
 
   const activePassportLang = useMemo(() => {
-    const p = (portalLang || '').toLowerCase();
     const appL = (language || '').toLowerCase();
-    if (appL && appL !== 'sr' && appL !== 'en' && TRANSLATIONS[appL]) return appL;
+    const p = (portalLang || '').toLowerCase();
     if (p && TRANSLATIONS[p]) return p;
     if (appL && TRANSLATIONS[appL]) return appL;
     return 'en';
@@ -905,6 +927,8 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
     const val = TRANSLATIONS[activePassportLang]?.[key] ?? TRANSLATIONS.en?.[key];
     return typeof val === 'string' ? val : key;
   };
+
+  const mastheadT = TRANSLATIONS[activePassportLang] || TRANSLATIONS.en || {};
 
   const getRegionLabel = (regionId: string): string => {
     const key = `partner_passport_region_${regionId.replace(/-/g, '_')}`;
@@ -1459,6 +1483,7 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
 
   // Selection state for logged-in Partner
   const [activePartnerId, setActivePartnerId] = useState<string | null>(null);
+  const [partnerCodeInput, setPartnerCodeInput] = useState('');
   const [serverAssignedRecs, setServerAssignedRecs] = useState<Array<{ recId: string; priorityRank?: number; qualificationState?: string; participationState?: string; routingState?: string }>>([]);
   const [assignedRecsFetchError, setAssignedRecsFetchError] = useState<string | null>(null);
 
@@ -1538,6 +1563,17 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
   const [recSearchQuery, setRecSearchQuery] = useState<string>('');
   const [recDropdownOpen, setRecDropdownOpen] = useState<boolean>(false);
   const recDropdownRef = useRef<HTMLDivElement>(null);
+  const [passportSection, setPassportSection] = useState<
+    | 'overview'
+    | 'intro_photo'
+    | 'contact_licence'
+    | 'transport_languages'
+    | 'service_area'
+    | 'expertise_existing'
+    | 'propose_new'
+    | 'approved_recs'
+  >('overview');
+  const [accountSettingsExpanded, setAccountSettingsExpanded] = useState<boolean>(false);
 
   const refreshSlotAvailability = React.useCallback(async () => {
     const res = await fetchRecommendationSlotAvailability();
@@ -1754,7 +1790,7 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
     let list = baseList.filter((r) =>
       canPartnerApplyToRecommendation(r, {
         partnerId: activePartnerId,
-        partnerCode: partnerProfile?.public_code || partnerCodeInput,
+        partnerCode: authenticatedPartnerProfile?.public_code || partnerCodeInput,
       })
     );
 
@@ -1779,7 +1815,7 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
       const locMatch = r.location && r.location.toLowerCase().includes(query);
       return titleMatch || catMatch || locMatch;
     });
-  }, [dynamicCatalogRecs, activePartnerId, partnerProfile?.public_code, partnerCodeInput, recSearchQuery, filterByMyRegionOnly, canonicalRegion, serviceCoverageScope, serviceCoverageRegions]);
+  }, [dynamicCatalogRecs, activePartnerId, authenticatedPartnerProfile?.public_code, partnerCodeInput, recSearchQuery, filterByMyRegionOnly, canonicalRegion, serviceCoverageScope, serviceCoverageRegions]);
 
   // Derived approved assignments with their 1st, 2nd, 3rd priority ranks for display in passport
   const approvedAssignments = useMemo(() => {
@@ -2211,6 +2247,7 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
       setServiceCoverageRegions(null);
       setPassportValidationError(null);
       setPassportNoticeWindow('24h');
+      setPassportSection('overview');
     }
 
     const loadStoredOrCanonical = () => {
@@ -2615,7 +2652,6 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [unlockedPins, setUnlockedPins] = useState<string[]>([]);
   const [activePrivilegePartnerId, setActivePrivilegePartnerId] = useState<string | null>(null);
-  const [partnerCodeInput, setPartnerCodeInput] = useState('');
   const [pinInput, setPinInput] = useState('');
   const [pinTargetPartner, setPinTargetPartner] = useState<Partner | null>(null);
   const [pinError, setPinError] = useState('');
@@ -3836,6 +3872,416 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
     return currentSimulatedPartner?.photoUrl || '/assets/images/partners/uno_portrait.svg';
   }, [passportPhotoPreview, passportPhotoPath, currentSimulatedPartner, activePartnerId]);
 
+  const persistPassportSnapshotLocally = (
+    targetId: string | null,
+    snapshotFields: Record<string, any>
+  ) => {
+    const keysToWrite = new Set<string>();
+    if (targetId) keysToWrite.add(`idemo_partner_passport_${targetId.toUpperCase()}`);
+    if (authenticatedPartnerProfile?.public_code) {
+      keysToWrite.add(`idemo_partner_passport_${authenticatedPartnerProfile.public_code.toUpperCase()}`);
+    }
+    keysToWrite.forEach((key) => {
+      try {
+        const existing = safeStorage.getItem(key);
+        const parsed = existing ? JSON.parse(existing) : {};
+        safeStorage.setItem(
+          key,
+          JSON.stringify({
+            ...parsed,
+            partner_name: authenticatedPartnerProfile?.name || parsed.partner_name,
+            partner_code: authenticatedPartnerProfile?.public_code || parsed.partner_code,
+            ...snapshotFields,
+            updated_at: new Date().toISOString(),
+          })
+        );
+      } catch (err) {
+        console.warn('Storage sync error:', err);
+      }
+    });
+  };
+
+  const handlePassportPhotoUpload = async (file: File) => {
+    if (file.size > 5 * 1024 * 1024) {
+      setPassportMsg({
+        type: 'error',
+        text: isSr ? 'Fotografija ne sme biti veća od 5 MB.' : 'Photo size must not exceed 5 MB.',
+      });
+      return;
+    }
+
+    const dataUrl = await new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.readAsDataURL(file);
+    });
+
+    if (dataUrl) {
+      setPassportPhotoPreview(dataUrl);
+      setPhotoLoadError(false);
+    }
+
+    setPassportPhotoConsent(true);
+    const targetId = activePartnerId;
+    setPassportSaving(true);
+    setPassportMsg(null);
+
+    try {
+      const authRes = await authorizePhotoUpload(file.name, file.type, file.size);
+      if (activePartnerId !== targetId) {
+        setPassportSaving(false);
+        return;
+      }
+
+      if (authRes.success && authRes.upload_url && authRes.path) {
+        const uploadRes = await uploadPhotoToSignedUrl(authRes.upload_url, file);
+        if (activePartnerId !== targetId) {
+          setPassportSaving(false);
+          return;
+        }
+        if (uploadRes.success) {
+          setPassportPhotoPath(authRes.path);
+          setPassportPhotoMime(authRes.mime_type || file.type);
+          setPassportModified(true);
+          setPassportMsg({
+            type: 'success',
+            text: isSr ? 'Fotografija uspešno otpremljena.' : 'Photo uploaded successfully.',
+          });
+          persistPassportSnapshotLocally(targetId, {
+            photo_url: dataUrl || authRes.path,
+            photo_preview_url: dataUrl || authRes.path,
+            draft_photo_path: authRes.path,
+            published_photo_path: authRes.path,
+            photo_consent_given: true,
+          });
+        } else {
+          setPassportMsg({
+            type: 'error',
+            text: uploadRes.error || (isSr ? 'Otpremanje fotografije nije uspelo.' : 'Failed to upload photo.'),
+          });
+        }
+      } else if (dataUrl) {
+        setPassportPhotoPath(dataUrl);
+        setPassportPhotoMime(file.type);
+        setPassportPhotoPreview(dataUrl);
+        setPassportModified(true);
+        setPassportMsg({
+          type: 'success',
+          text: isSr ? 'Fotografija ažurirana (lokalni pregled).' : 'Photo updated (local preview).',
+        });
+        persistPassportSnapshotLocally(targetId, {
+          photo_url: dataUrl,
+          photo_preview_url: dataUrl,
+          draft_photo_path: dataUrl,
+          photo_consent_given: true,
+        });
+      }
+    } finally {
+      setPassportSaving(false);
+    }
+  };
+
+  const handlePassportPhotoRemove = () => {
+    triggerHaptic(10);
+    setPassportPhotoPath(null);
+    setPassportPhotoPreview(null);
+    setPhotoLoadError(false);
+    setPassportModified(true);
+    setPassportMsg({
+      type: 'info',
+      text: isSr ? 'Fotografija uklonjena iz pasoša.' : 'Photo removed from passport.',
+    });
+    const keysToClear = new Set<string>();
+    if (activePartnerId) keysToClear.add(`idemo_partner_passport_${activePartnerId.toUpperCase()}`);
+    if (authenticatedPartnerProfile?.public_code) {
+      keysToClear.add(`idemo_partner_passport_${authenticatedPartnerProfile.public_code.toUpperCase()}`);
+    }
+    keysToClear.forEach((key) => {
+      try {
+        const existing = safeStorage.getItem(key);
+        if (existing) {
+          const parsed = JSON.parse(existing);
+          delete parsed.photo_url;
+          delete parsed.photo_preview_url;
+          delete parsed.draft_photo_path;
+          delete parsed.published_photo_path;
+          safeStorage.setItem(key, JSON.stringify(parsed));
+        }
+      } catch (err) {
+        console.warn('Storage clear error:', err);
+      }
+    });
+  };
+
+  const handleSavePassportDraft = async (options?: {
+    successMessage?: string;
+    includeContactApi?: boolean;
+    markEditorialDraft?: boolean;
+  }) => {
+    if (passportSaving) return;
+    const targetId = activePartnerId;
+    const validation = validateAndNormalizePassportTransportAndCoverage({
+      canonicalRegion,
+      transportArrangement: passportTransportArrangement,
+      transportCapacities: passportTransportCapacities,
+      legacyTransportCapacity: passportTransportCapacity,
+      serviceCoverageScope,
+      serviceCoverageRegions,
+    });
+    if (!validation.valid) {
+      const errMsg =
+        validation.errorCode === 'TRANSPORT_CAPACITY_REQUIRED'
+          ? tPassport('partner_passport_transport_capacity_required')
+          : tPassport('partner_passport_coverage_regions_required');
+      setPassportValidationError(errMsg);
+      setPassportMsg({ type: 'error', text: errMsg });
+      return;
+    }
+
+    setPassportValidationError(null);
+    setPassportSaving(true);
+    setPassportMsg(null);
+    if (options?.includeContactApi) {
+      setProfContactSaving(true);
+      setProfContactMsg(null);
+    }
+
+    const norm = validation.normalized;
+
+    try {
+      if (options?.includeContactApi) {
+        await updatePartnerProfessionalContact(profContactPhone || null, profContactEmail || null);
+      }
+
+      const res = await savePartnerProfileDraft(
+        passportIntroDraft,
+        passportPhotoPath,
+        passportPhotoMime,
+        passportPhotoConsent,
+        profContactPhone || null,
+        profContactEmail || null,
+        undefined,
+        appliedRecs,
+        appliedRecsNote || null,
+        norm.canonical_region,
+        {
+          partnerType: passportPartnerType,
+          website: passportWebsite || null,
+          guideLicence: passportGuideLicence || null,
+          pib: passportPib || null,
+          languages: passportLanguages,
+          transportCapacity: norm.transport_capacity,
+          transportArrangement: norm.transport_arrangement,
+          transportCapacities: norm.transport_capacities,
+          serviceCoverageScope: norm.service_coverage_scope,
+          serviceCoverageRegions: norm.service_coverage_regions,
+          noticeWindow: passportNoticeWindow,
+          appliedRecRanks,
+        }
+      );
+
+      if (activePartnerId !== targetId) return;
+
+      const snapshotPayload = {
+        intro_draft: passportIntroDraft,
+        photo_url: passportPhotoPreview || activePhotoUrl,
+        photo_preview_url: passportPhotoPreview || activePhotoUrl,
+        draft_photo_path: passportPhotoPath,
+        published_photo_path: passportPhotoPath,
+        photo_consent_given: passportPhotoConsent,
+        review_status: passportReviewStatus === 'approved' ? 'approved' : 'draft',
+        draft_contact_phone: profContactPhone || null,
+        draft_contact_email: profContactEmail || null,
+        contact_phone: profContactPhone || null,
+        contact_email: profContactEmail || null,
+        partner_type: passportPartnerType,
+        website: passportWebsite || null,
+        guide_licence: passportGuideLicence || null,
+        pib: passportPib || null,
+        languages: passportLanguages,
+        transport_capacity: norm.transport_capacity,
+        transport_arrangement: norm.transport_arrangement,
+        transport_capacities: norm.transport_capacities,
+        notice_window: passportNoticeWindow,
+        applied_recs: appliedRecs,
+        applied_rec_ranks: appliedRecRanks,
+        applied_recs_note: appliedRecsNote || null,
+        canonical_region: norm.canonical_region,
+        service_coverage_scope: norm.service_coverage_scope,
+        service_coverage_regions: norm.service_coverage_regions,
+      };
+
+      const nextReviewStatus =
+        options?.markEditorialDraft
+          ? 'draft'
+          : (passportReviewStatus || 'draft');
+
+      if (res.success) {
+        persistPassportSnapshotLocally(targetId, {
+          ...snapshotPayload,
+          review_status: nextReviewStatus,
+        });
+        setPassportReviewStatus(nextReviewStatus);
+        setPassportModified(false);
+        setPassportMsg({
+          type: 'success',
+          text: options?.successMessage || tPassport('partner_passport_saved_draft'),
+        });
+      } else if (res.error && res.error.includes('BACKEND_UNAVAILABLE')) {
+        persistPassportSnapshotLocally(targetId, snapshotPayload);
+        setPassportModified(false);
+        setPassportMsg({
+          type: 'info',
+          text: options?.successMessage
+            ? `${options.successMessage} (${tPassport('partner_passport_saved_local')})`
+            : tPassport('partner_passport_saved_local'),
+        });
+      } else {
+        setPassportMsg({
+          type: 'error',
+          text: isSr
+            ? `Čuvanje na serveru nije uspelo (${res.error || 'greška servera'}). Vaš izbor je zadržan — pokušajte ponovo.`
+            : `Save failed (${res.error || 'server error'}). Your selections are retained — please retry.`,
+        });
+      }
+    } finally {
+      setPassportSaving(false);
+      if (options?.includeContactApi) {
+        setProfContactSaving(false);
+      }
+    }
+  };
+
+  const handleSubmitPassportForReview = async () => {
+    if (passportSaving) return;
+    const targetId = activePartnerId;
+    const validation = validateAndNormalizePassportTransportAndCoverage({
+      canonicalRegion,
+      transportArrangement: passportTransportArrangement,
+      transportCapacities: passportTransportCapacities,
+      legacyTransportCapacity: passportTransportCapacity,
+      serviceCoverageScope,
+      serviceCoverageRegions,
+    });
+    if (!validation.valid) {
+      const errMsg =
+        validation.errorCode === 'TRANSPORT_CAPACITY_REQUIRED'
+          ? tPassport('partner_passport_transport_capacity_required')
+          : tPassport('partner_passport_coverage_regions_required');
+      setPassportValidationError(errMsg);
+      setPassportMsg({ type: 'error', text: errMsg });
+      return;
+    }
+
+    setPassportValidationError(null);
+    setPassportSaving(true);
+    setPassportMsg(null);
+    const norm = validation.normalized;
+
+    try {
+      const draftRes = await savePartnerProfileDraft(
+        passportIntroDraft,
+        passportPhotoPath,
+        passportPhotoMime,
+        passportPhotoConsent,
+        profContactPhone || null,
+        profContactEmail || null,
+        undefined,
+        appliedRecs,
+        appliedRecsNote || null,
+        norm.canonical_region,
+        {
+          partnerType: passportPartnerType,
+          website: passportWebsite || null,
+          guideLicence: passportGuideLicence || null,
+          pib: passportPib || null,
+          languages: passportLanguages,
+          transportCapacity: norm.transport_capacity,
+          transportArrangement: norm.transport_arrangement,
+          transportCapacities: norm.transport_capacities,
+          serviceCoverageScope: norm.service_coverage_scope,
+          serviceCoverageRegions: norm.service_coverage_regions,
+          noticeWindow: passportNoticeWindow,
+          appliedRecRanks,
+        }
+      );
+
+      if (activePartnerId !== targetId) return;
+
+      if (!draftRes.success && !draftRes.error?.includes('BACKEND_UNAVAILABLE')) {
+        setPassportMsg({
+          type: 'error',
+          text: isSr
+            ? `Slanje na pregled nije uspelo (${draftRes.error || 'greška servera'}). Pokušajte ponovo.`
+            : `Submission failed (${draftRes.error || 'server error'}). Please retry.`,
+        });
+        return;
+      }
+
+      const subRes = await submitPartnerProfile();
+      if (activePartnerId !== targetId) return;
+
+      const snapshotPayload = {
+        intro_draft: passportIntroDraft,
+        photo_url: passportPhotoPreview || activePhotoUrl,
+        photo_preview_url: passportPhotoPreview || activePhotoUrl,
+        draft_photo_path: passportPhotoPath,
+        published_photo_path: passportPhotoPath,
+        photo_consent_given: passportPhotoConsent,
+        review_status: 'pending_review',
+        draft_contact_phone: profContactPhone || null,
+        draft_contact_email: profContactEmail || null,
+        contact_phone: profContactPhone || null,
+        contact_email: profContactEmail || null,
+        partner_type: passportPartnerType,
+        website: passportWebsite || null,
+        guide_licence: passportGuideLicence || null,
+        pib: passportPib || null,
+        languages: passportLanguages,
+        transport_capacity: norm.transport_capacity,
+        transport_arrangement: norm.transport_arrangement,
+        transport_capacities: norm.transport_capacities,
+        notice_window: passportNoticeWindow,
+        applied_recs: appliedRecs,
+        applied_rec_ranks: appliedRecRanks,
+        applied_recs_note: appliedRecsNote || null,
+        canonical_region: norm.canonical_region,
+        service_coverage_scope: norm.service_coverage_scope,
+        service_coverage_regions: norm.service_coverage_regions,
+      };
+
+      if (subRes.success && draftRes.success) {
+        persistPassportSnapshotLocally(targetId, snapshotPayload);
+        setPassportReviewStatus('pending_review');
+        setPassportModified(false);
+        setPassportMsg({
+          type: 'success',
+          text: tPassport('partner_passport_submitted_review'),
+        });
+      } else if (
+        (subRes.error && subRes.error.includes('BACKEND_UNAVAILABLE')) ||
+        (draftRes.error && draftRes.error.includes('BACKEND_UNAVAILABLE'))
+      ) {
+        persistPassportSnapshotLocally(targetId, snapshotPayload);
+        setPassportReviewStatus('pending_review');
+        setPassportModified(false);
+        setPassportMsg({
+          type: 'info',
+          text: `${tPassport('partner_passport_submitted_review')} (${tPassport('partner_passport_saved_local')})`,
+        });
+      } else {
+        setPassportMsg({
+          type: 'error',
+          text: isSr
+            ? `Slanje na pregled nije uspelo (${subRes.error || 'greška servera'}). Pokušajte ponovo.`
+            : `Submission failed (${subRes.error || 'server error'}). Please retry.`,
+        });
+      }
+    } finally {
+      setPassportSaving(false);
+    }
+  };
+
   // Filtered inquiries for partner active views
   const newInquiries = useMemo(() => {
     if (!currentSimulatedPartner) return [];
@@ -3972,31 +4418,21 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
   }, [searchQuery, selectedCategory, unlockedPins, showOnlyUnlocked]);
 
   return (
-    <div className="w-full min-h-screen bg-brand-bg pt-6 pb-28 px-4 font-sans select-none overflow-x-hidden text-brand-charcoal">
+    <div className="w-full min-h-screen bg-[#FAF9F5] pb-28 font-sans select-none overflow-x-hidden text-[#2D3025]">
       {/* ================= PARTNER PORTAL VIEW (THREE ROLE CORES) ================= */}
-      <div className="max-w-[480px] mx-auto space-y-6">
-        {/* Top Language Toggle: Defaults to Serbian, English is secondary and manually selected */}
-        <div className="flex justify-end pr-2">
-          <div className="flex items-center gap-1 bg-[#2D3025]/5 p-1 rounded-xl text-[10px] font-mono font-bold border border-[#2D3025]/5">
-            <button 
-              type="button"
-              onClick={() => { handleSetPortalLang('sr'); triggerHaptic(5); }}
-              className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${isSr ? 'bg-brand-charcoal text-white shadow-xs font-black' : 'text-brand-charcoal/60 hover:text-brand-charcoal'}`}
-            >
-              SR
-            </button>
-            <button 
-              type="button"
-              onClick={() => { handleSetPortalLang('en'); triggerHaptic(5); }}
-              className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${!isSr ? 'bg-brand-charcoal text-white shadow-xs font-black' : 'text-brand-charcoal/60 hover:text-brand-charcoal'}`}
-            >
-              EN
-            </button>
-          </div>
-        </div>
-          
-        {/* MEDICAL SAFETY DISCLAIMER BOUNDARY (STRICT PROTOCOL) */}
-        {portalRole !== 'guest' && (
+      <div className="max-w-[440px] mx-auto px-5 pt-3 space-y-3.5">
+        {/* Shared Home Masthead (official logo, language selector, thin charcoal rule — no seasonal greeting) */}
+        <IdemoScreenMasthead
+          language={language || portalLang}
+          setLanguage={handleMastheadLanguageChange}
+          onEmblemTap={onEmblemTap}
+          triggerHaptic={triggerHaptic}
+          t={mastheadT}
+          testIdPrefix="partners"
+        />
+
+        {/* MEDICAL SAFETY DISCLAIMER BOUNDARY (for non-partner admin/concierge roles) */}
+        {portalRole !== 'guest' && portalRole !== 'partner' && (
           <div className="bg-amber-50 border border-amber-500/20 rounded-2xl p-3.5 space-y-1.5 text-left">
             <div className="flex items-center gap-1.5 text-amber-800">
               <AlertCircle size={13} className="shrink-0" />
@@ -5236,161 +5672,205 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
             const showSubmittedGreen = isPassportSubmitted && !passportModified;
 
             return (
-              <div className="space-y-6 animate-fade-in max-w-xl mx-auto pb-12">
-                {/* HEADER */}
-                <div className="flex justify-between items-center bg-brand-charcoal px-6 py-4 rounded-[24px] text-white">
-                  <div className="space-y-0.5 text-left">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-[8px] uppercase tracking-widest font-mono text-amber-400 font-bold block">
-                        {isSr ? 'RADNI PROSTOR PASOŠA PARTNERA' : 'PARTNER PASSPORT WORKSPACE'}
-                      </span>
-                      {(currentSimulatedPartner.isDemo || currentSimulatedPartner.id === 'UNO1' || currentSimulatedPartner.id === 'UNO2') && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[8.5px] font-mono tracking-wider font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                          <Sparkles className="w-2.5 h-2.5 shrink-0" />
-                          {isSr ? 'DEMO NALOG' : 'DEMONSTRATION ACCOUNT'}
-                        </span>
+              <div className="space-y-3.5 animate-fade-in pb-10">
+                {/* TOP HEADING & 3-SEGMENT WORKSPACE SWITCHER (hidden inside Passport sub-editors) */}
+                {(partnerWorkspaceTab !== 'profile' || passportSection === 'overview') && (
+                  <div className="space-y-3 text-left pt-0.5">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <h1 className="font-serif text-[32px] leading-[1.12] font-bold tracking-[-0.015em] text-[#2D3025]">
+                        {partnerWorkspaceTab === 'profile'
+                          ? tPassport('partner_passport_title')
+                          : partnerWorkspaceTab === 'opportunities'
+                            ? tPassport('partner_tab_inquiries')
+                            : tPassport('partner_tab_messages')}
+                      </h1>
+                      {partnerWorkspaceTab !== 'profile' && (
+                        <button
+                          type="button"
+                          onClick={handlePartnerLogout}
+                          className="min-h-[36px] text-[13px] font-medium text-[#2D3025]/70 hover:text-[#800020] transition-colors cursor-pointer shrink-0"
+                        >
+                          {tPassport('partner_passport_exit_session')}
+                        </button>
                       )}
                     </div>
-                    <h2 className="text-sm font-serif font-black">{currentSimulatedPartner.name}</h2>
+
+                    <div
+                      data-testid="partner-workspace-switcher"
+                      className="grid grid-cols-[minmax(0,0.82fr)_minmax(0,1.42fr)_minmax(0,0.98fr)] gap-1.5 min-[360px]:gap-2"
+                    >
+                      <button
+                        type="button"
+                        id="tab-partner-opportunities"
+                        onClick={() => {
+                          setPartnerWorkspaceTab('opportunities');
+                          markPartnerInquiriesAsSeen(nonConfirmedInquiryIds);
+                          if (typeof window !== 'undefined') {
+                            window.dispatchEvent(new Event('idemo_partner_badge_change'));
+                          }
+                          triggerHaptic(8);
+                        }}
+                        className={`min-h-[40px] py-2 px-1.5 min-[360px]:px-2.5 rounded-[10px] text-[12.5px] min-[360px]:text-[13.5px] font-medium transition-colors flex items-center justify-center gap-1 cursor-pointer relative ${
+                          partnerWorkspaceTab === 'opportunities'
+                            ? 'bg-[#800020] text-white font-semibold'
+                            : 'bg-[#ECE8DE] text-[#2D3025] hover:bg-[#E2DDD0]'
+                        }`}
+                      >
+                        <span className="truncate">{tPassport('partner_tab_inquiries')}</span>
+                        {hasUnseenInquiries && (
+                          <span
+                            className="w-2 h-2 rounded-full bg-[#D92D20] animate-pulse shrink-0"
+                            title={isSr ? 'Novi upit' : 'Unseen guest inquiry'}
+                          />
+                        )}
+                        {activeInquiries.length > 0 && (
+                          <span
+                            className={`px-1.5 py-0.2 rounded-full text-[11px] font-semibold leading-tight shrink-0 ${
+                              partnerWorkspaceTab === 'opportunities'
+                                ? 'bg-white/20 text-white'
+                                : 'bg-[#800020]/12 text-[#800020]'
+                            }`}
+                          >
+                            {activeInquiries.length}
+                          </span>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        id="tab-partner-profile"
+                        onClick={() => {
+                          setPartnerWorkspaceTab('profile');
+                          setPassportSection('overview');
+                          triggerHaptic(8);
+                        }}
+                        className={`min-h-[40px] py-2 px-1.5 min-[360px]:px-2.5 rounded-[10px] text-[12.5px] min-[360px]:text-[13.5px] font-medium transition-colors flex items-center justify-center gap-1 cursor-pointer ${
+                          partnerWorkspaceTab === 'profile'
+                            ? 'bg-[#800020] text-white font-semibold'
+                            : 'bg-[#ECE8DE] text-[#2D3025] hover:bg-[#E2DDD0]'
+                        }`}
+                      >
+                        <span className="truncate">{tPassport('partner_tab_profile_passport')}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        id="tab-partner-messages"
+                        onClick={() => {
+                          setPartnerWorkspaceTab('messages');
+                          markPartnerMessagesAsSeen(currentSimulatedPartner.id, currentMessages.length);
+                          if (typeof window !== 'undefined') {
+                            window.dispatchEvent(new Event('idemo_partner_badge_change'));
+                          }
+                          triggerHaptic(8);
+                        }}
+                        className={`min-h-[40px] py-2 px-1.5 min-[360px]:px-2.5 rounded-[10px] text-[12.5px] min-[360px]:text-[13.5px] font-medium transition-colors flex items-center justify-center gap-1 cursor-pointer relative ${
+                          partnerWorkspaceTab === 'messages'
+                            ? 'bg-[#800020] text-white font-semibold'
+                            : 'bg-[#ECE8DE] text-[#2D3025] hover:bg-[#E2DDD0]'
+                        }`}
+                      >
+                        <span className="truncate">{tPassport('partner_tab_messages')}</span>
+                        {hasUnseenMessages && (
+                          <span
+                            className="w-2 h-2 rounded-full bg-[#D92D20] animate-pulse shrink-0"
+                            title={isSr ? 'Nova poruka' : 'Unseen message'}
+                          />
+                        )}
+                      </button>
+                    </div>
                   </div>
-                  <button 
-                    onClick={handlePartnerLogout} 
-                    className="px-3.5 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-xl text-[9px] font-black uppercase tracking-wider cursor-pointer transition-colors shrink-0"
-                  >
-                    {isSr ? 'Završi sesiju' : 'Exit Session'}
-                  </button>
-                </div>
+                )}
 
-                {/* ZERO-SCROLL WORKSPACE SEGMENTED VIEW SWITCHER */}
-                <div className="flex items-center bg-[#2D3025]/5 p-1.5 rounded-2xl gap-1 border border-[#2D3025]/10">
-                  <button
-                    type="button"
-                    id="tab-partner-opportunities"
-                    onClick={() => {
-                      setPartnerWorkspaceTab('opportunities');
-                      markPartnerInquiriesAsSeen(nonConfirmedInquiryIds);
-                      if (typeof window !== 'undefined') {
-                        window.dispatchEvent(new Event('idemo_partner_badge_change'));
-                      }
-                      triggerHaptic(8);
-                    }}
-                    className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer relative ${
-                      partnerWorkspaceTab === 'opportunities'
-                        ? 'bg-brand-charcoal text-white shadow-xs'
-                        : 'text-brand-charcoal/70 hover:text-brand-charcoal hover:bg-black/5'
-                    }`}
-                  >
-                    <Zap size={14} className={partnerWorkspaceTab === 'opportunities' ? 'text-amber-400' : 'text-brand-charcoal/50'} />
-                    <span className="relative flex items-center gap-1">
-                      <span>{isSr ? 'Prilike i upiti' : 'Opportunities'}</span>
-                      {hasUnseenInquiries && (
-                        <span className="w-2 h-2 rounded-full bg-accent-red animate-pulse shrink-0 shadow-xs" title={isSr ? 'Novi upit' : 'Unseen guest inquiry'} />
-                      )}
-                    </span>
-                    {activeInquiries.length > 0 && (
-                      <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-mono font-bold ${
-                        partnerWorkspaceTab === 'opportunities'
-                          ? 'bg-amber-400 text-brand-charcoal'
-                          : 'bg-amber-500/20 text-amber-900 border border-amber-500/30'
-                      }`}>
-                        {activeInquiries.length}
-                      </span>
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    id="tab-partner-profile"
-                    onClick={() => {
-                      setPartnerWorkspaceTab('profile');
-                      triggerHaptic(8);
-                    }}
-                    className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                      partnerWorkspaceTab === 'profile'
-                        ? 'bg-brand-charcoal text-white shadow-xs'
-                        : 'text-brand-charcoal/70 hover:text-brand-charcoal hover:bg-black/5'
-                    }`}
-                  >
-                    <UserCheck size={14} className={partnerWorkspaceTab === 'profile' ? 'text-amber-400' : 'text-brand-charcoal/50'} />
-                    <span>{isSr ? 'Profil i Pasoš' : 'Profile & Passport'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    id="tab-partner-messages"
-                    onClick={() => {
-                      setPartnerWorkspaceTab('messages');
-                      markPartnerMessagesAsSeen(currentSimulatedPartner.id, currentMessages.length);
-                      if (typeof window !== 'undefined') {
-                        window.dispatchEvent(new Event('idemo_partner_badge_change'));
-                      }
-                      triggerHaptic(8);
-                    }}
-                    className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer relative ${
-                      partnerWorkspaceTab === 'messages'
-                        ? 'bg-brand-charcoal text-white shadow-xs'
-                        : 'text-brand-charcoal/70 hover:text-brand-charcoal hover:bg-black/5'
-                    }`}
-                  >
-                    <MessageSquare size={14} className={partnerWorkspaceTab === 'messages' ? 'text-amber-400' : 'text-brand-charcoal/50'} />
-                    <span className="relative flex items-center gap-1">
-                      <span>{isSr ? 'Poruke' : 'Messages'}</span>
-                      {hasUnseenMessages && (
-                        <span className="w-2 h-2 rounded-full bg-accent-red animate-pulse shrink-0 shadow-xs" title={isSr ? 'Nova poruka' : 'Unseen message'} />
-                      )}
-                    </span>
-                    {currentMessages.length > 0 && (
-                      <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-mono font-bold ${
-                        partnerWorkspaceTab === 'messages'
-                          ? 'bg-amber-400 text-brand-charcoal'
-                          : 'bg-brand-charcoal/10 text-brand-charcoal/70'
-                      }`}>
-                        {currentMessages.length}
-                      </span>
-                    )}
-                  </button>
-                </div>
-
-                {/* CARD 1: MY PARTNER PROFILE */}
+                {/* CARD 1: MY PARTNER PROFILE & PASSPORT */}
                 {partnerWorkspaceTab === 'profile' && (
-                <div className="bg-white border border-[#2D3025]/10 rounded-[32px] p-6 shadow-sm text-left space-y-5">
-                  <div className="flex items-center gap-2 border-b border-[#2D3025]/5 pb-3">
-                    <span className="p-1.5 rounded-lg bg-[#8A1F1F]/5 text-[#8A1F1F]">
-                      <ShieldCheck size={14} />
-                    </span>
-                    <div className="space-y-0.5">
-                      <span className="text-[8px] uppercase tracking-widest font-mono text-brand-charcoal/40 font-bold block">
-                        {isSr ? 'EKOSISTEM PORTFOLIO' : 'Ecosystem Portfolio'}
-                      </span>
-                      <h3 className="text-xs uppercase tracking-wide font-black text-brand-charcoal">
-                        {isSr ? 'MOJ PARTNERSKI PROFIL' : 'MY PARTNER PROFILE'}
-                      </h3>
-                    </div>
-                  </div>
+                <div className="space-y-5 text-left">
+                  <PartnerPassportWorkspace
+                    section={passportSection}
+                    onSelectSection={setPassportSection}
+                    activePassportLang={activePassportLang}
+                    isSr={isSr}
+                    tPassport={tPassport}
+                    getRegionLabel={getRegionLabel}
+                    triggerHaptic={triggerHaptic}
+                    partnerName={currentSimulatedPartner.name}
+                    isDemoPartner={Boolean(
+                      currentSimulatedPartner.isDemo ||
+                        currentSimulatedPartner.id === 'UNO1' ||
+                        currentSimulatedPartner.id === 'UNO2'
+                    )}
+                    onLogout={handlePartnerLogout}
+                    passportPartnerType={passportPartnerType}
+                    setPassportPartnerType={setPassportPartnerType}
+                    passportIntroDraft={passportIntroDraft}
+                    setPassportIntroDraft={setPassportIntroDraft}
+                    activePhotoUrl={activePhotoUrl}
+                    photoLoadError={photoLoadError}
+                    setPhotoLoadError={setPhotoLoadError}
+                    passportPhotoConsent={passportPhotoConsent}
+                    setPassportPhotoConsent={setPassportPhotoConsent}
+                    onPhotoFileSelected={handlePassportPhotoUpload}
+                    onRemovePhoto={handlePassportPhotoRemove}
+                    passportReviewStatus={passportReviewStatus}
+                    passportReviewNote={passportReviewNote}
+                    passportModified={passportModified}
+                    setPassportModified={setPassportModified}
+                    profContactPhone={profContactPhone}
+                    setProfContactPhone={setProfContactPhone}
+                    profContactEmail={profContactEmail}
+                    setProfContactEmail={setProfContactEmail}
+                    passportGuideLicence={passportGuideLicence}
+                    setPassportGuideLicence={setPassportGuideLicence}
+                    passportWebsite={passportWebsite}
+                    setPassportWebsite={setPassportWebsite}
+                    passportPib={passportPib}
+                    setPassportPib={setPassportPib}
+                    profContactSaving={profContactSaving}
+                    profContactMsg={profContactMsg}
+                    passportTransportArrangement={passportTransportArrangement}
+                    setPassportTransportArrangement={setPassportTransportArrangement}
+                    passportTransportCapacities={passportTransportCapacities}
+                    setPassportTransportCapacities={setPassportTransportCapacities}
+                    passportTransportCapacity={passportTransportCapacity}
+                    setPassportTransportCapacity={setPassportTransportCapacity}
+                    passportNoticeWindow={passportNoticeWindow}
+                    setPassportNoticeWindow={setPassportNoticeWindow}
+                    passportLanguages={passportLanguages}
+                    setPassportLanguages={setPassportLanguages}
+                    canonicalRegion={canonicalRegion}
+                    setCanonicalRegion={setCanonicalRegion}
+                    serviceCoverageScope={serviceCoverageScope}
+                    setServiceCoverageScope={setServiceCoverageScope}
+                    serviceCoverageRegions={serviceCoverageRegions}
+                    setServiceCoverageRegions={setServiceCoverageRegions}
+                    appliedRecsCount={appliedRecs.length}
+                    proposalsCount={partnerProposalsList.length}
+                    approvedAssignmentsCount={approvedAssignments.length}
+                    portfolioCompletenessPercentage={portfolioMetrics.completenessPercentage}
+                    portfolioCompletenessSegments={portfolioMetrics.completenessSegments}
+                    accountSettingsExpanded={accountSettingsExpanded}
+                    setAccountSettingsExpanded={setAccountSettingsExpanded}
+                    passportSaving={passportSaving}
+                    passportValidationError={passportValidationError}
+                    setPassportValidationError={setPassportValidationError}
+                    passportMsg={passportMsg}
+                    setPassportMsg={setPassportMsg}
+                    showSubmittedGreen={showSubmittedGreen}
+                    onSaveDraft={handleSavePassportDraft}
+                    onSubmitForReview={handleSubmitPassportForReview}
+                  />
 
-                  {/* Progress Bar & Completeness */}
-                  <div className="space-y-2 bg-[#FAF9F5] border border-[#2D3025]/5 p-4 rounded-2xl">
-                    <div className="flex justify-between items-center">
-                      <span className="text-[9.5px] uppercase font-mono tracking-wider font-bold text-brand-charcoal/50">
-                        {isSr ? 'Popunjenost portfolija' : 'Portfolio Completeness'}
-                      </span>
-                      <span className="text-xs font-mono font-black text-[#8A1F1F]">{portfolioMetrics.completenessPercentage}%</span>
-                    </div>
-                    {/* Progress Grid Segment (10 segments) */}
-                    <div className="grid grid-cols-10 gap-1 h-2">
-                      {Array.from({ length: 10 }).map((_, i) => (
-                        <div 
-                          key={i} 
-                          className={`h-full rounded-sm transition-all duration-500 ${
-                            i < portfolioMetrics.completenessSegments ? 'bg-[#8A1F1F]' : 'bg-[#2D3025]/5'
-                          }`}
-                        />
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* APPROVED RECOMMENDATIONS & CONCIERGE PRIORITIES */}
-                  {passportReviewStatus === 'approved' && (
+                  {/* SUBVIEW: APPROVED RECOMMENDATIONS & CONCIERGE PRIORITIES */}
+                  {passportSection === 'approved_recs' && (
+                    <div className="space-y-5 animate-fade-in" data-testid="partner-approved-recs-view">
+                      <PartnerPassportBackHeader
+                        title={tPassport('partner_passport_approved_recs_link')}
+                        backLabel={tPassport('partner_passport_back')}
+                        onBack={() => {
+                          triggerHaptic(6);
+                          setPassportSection('overview');
+                        }}
+                      />
                     <div className="border border-emerald-300 rounded-2xl p-4 bg-emerald-50/60 space-y-3">
                       <div className="flex items-center justify-between border-b border-emerald-200 pb-2">
                         <div className="flex items-center gap-2">
@@ -5470,827 +5950,21 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
                         </div>
                       )}
                     </div>
+                    </div>
                   )}
 
-                  {/* PARTNER PASSPORT INTRODUCTION & PHOTO EDITOR */}
-                  <div className="border border-[#2D3025]/10 rounded-2xl p-4 bg-[#FAF9F5]/80 space-y-4">
-                    <div className="flex items-center justify-between border-b border-[#2D3025]/5 pb-2.5">
-                      <div className="flex items-center gap-2">
-                        <Sparkles className="w-4 h-4 text-[#8A1F1F]" />
-                        <h4 className="text-xs uppercase font-mono font-black tracking-wider text-brand-charcoal">
-                          {isSr ? 'Profesionalno predstavljanje i fotografija pasoša' : 'Professional Introduction & Passport Photo'}
-                        </h4>
-                      </div>
-                      <span className={`text-[8.5px] font-mono font-bold uppercase px-2 py-0.5 rounded ${
-                        passportReviewStatus === 'approved' ? 'bg-emerald-100 text-emerald-800' :
-                        passportReviewStatus === 'pending_review' ? 'bg-amber-100 text-amber-800' :
-                        passportReviewStatus === 'changes_requested' ? 'bg-red-100 text-red-800' :
-                        passportReviewStatus === 'withdrawn' ? 'bg-neutral-300 text-neutral-800' : 'bg-neutral-200 text-neutral-700'
-                      }`}>
-                        {passportReviewStatus === 'approved' ? (isSr ? 'Odobreno & Aktivno' : 'Approved & Live') :
-                         passportReviewStatus === 'pending_review' ? (isSr ? 'Na pregledu' : 'Under Review') :
-                         passportReviewStatus === 'changes_requested' ? (isSr ? 'Zatražene izmene' : 'Changes Requested') :
-                         passportReviewStatus === 'withdrawn' ? (isSr ? 'Povučeno' : 'Withdrawn') : (isSr ? 'U pripremi' : 'Draft')}
-                      </span>
-                    </div>
-
-                    <p className="text-[11px] text-brand-charcoal/70 leading-relaxed">
-                      {isSr
-                        ? 'Unesite osnovne podatke za pasoš partnera. Nakon uredničkog odobrenja, ovo omogućava raspodelu upita posetilaca i direktno usklađivanje.'
-                        : 'Provide your verified partner passport details. Once approved by IDEMO editorial review, this enables inquiry dispatch and direct matching.'}
-                    </p>
-
-                    {/* PARTNER IDENTITY TYPE SEGMENT SELECTOR */}
-                    <div className="space-y-1.5 p-3 bg-white border border-[#2D3025]/10 rounded-xl">
-                      <label className="block text-[9.5px] font-mono uppercase font-bold text-brand-charcoal/70">
-                        {isSr ? 'Tip partnera / entiteta' : 'Partner Identity Type'}
-                      </label>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPassportPartnerType('Individual');
-                            setPassportModified(true);
-                          }}
-                          className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${
-                            passportPartnerType === 'Individual'
-                              ? 'bg-[#1E2E20] text-white border-[#1E2E20] shadow-xs'
-                              : 'bg-[#FAF9F5] text-brand-charcoal/80 border-[#2D3025]/15 hover:bg-neutral-100'
-                          }`}
-                        >
-                          <User size={16} className={passportPartnerType === 'Individual' ? 'text-[#C5A059]' : 'text-brand-charcoal/60'} />
-                          <div>
-                            <div className="text-xs font-bold font-serif leading-none">
-                              {isSr ? 'Fizičko lice (Vodič)' : 'Individual Specialist'}
-                            </div>
-                            <div className={`text-[9px] font-mono mt-0.5 ${passportPartnerType === 'Individual' ? 'text-white/70' : 'text-brand-charcoal/50'}`}>
-                              {isSr ? 'Licencirani turistički vodič / ekspert' : 'Licensed tourist guide / specialist'}
-                            </div>
-                          </div>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPassportPartnerType('Organisation');
-                            setPassportModified(true);
-                          }}
-                          className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${
-                            passportPartnerType === 'Organisation'
-                              ? 'bg-[#1E2E20] text-white border-[#1E2E20] shadow-xs'
-                              : 'bg-[#FAF9F5] text-brand-charcoal/80 border-[#2D3025]/15 hover:bg-neutral-100'
-                          }`}
-                        >
-                          <Building2 size={16} className={passportPartnerType === 'Organisation' ? 'text-[#C5A059]' : 'text-brand-charcoal/60'} />
-                          <div>
-                            <div className="text-xs font-bold font-serif leading-none">
-                              {isSr ? 'Agencija / Organizacija' : 'Agency / Organisation'}
-                            </div>
-                            <div className={`text-[9px] font-mono mt-0.5 ${passportPartnerType === 'Organisation' ? 'text-white/70' : 'text-brand-charcoal/50'}`}>
-                              {isSr ? 'Registrovana agencija / prevoznik' : 'Registered agency / transport fleet'}
-                            </div>
-                          </div>
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Word Counter & Textarea */}
-                    <div className="space-y-1.5">
-                      <div className="flex justify-between items-center text-[9px] font-mono text-brand-charcoal/50">
-                        <label className="uppercase font-bold">
-                          {isSr ? 'Tekst predstavljanja (isključivo tekst)' : 'Introduction Text (Plain Text Only)'}
-                        </label>
-                        <span className={`font-bold ${
-                          (passportIntroDraft.trim() ? passportIntroDraft.trim().split(/\s+/).length : 0) > 200 ? 'text-red-600' : 'text-brand-charcoal'
-                        }`}>
-                          {passportIntroDraft.trim() ? passportIntroDraft.trim().split(/\s+/).length : 0} / 200 {isSr ? 'reči' : 'words'}
-                        </span>
-                      </div>
-                      <textarea
-                        rows={4}
-                        placeholder={isSr 
-                          ? 'npr. Licencirani profesionalni vodič sa preko 10 godina iskustva u kulturnom nasleđu Srbije, prirodnim meandrima i gastronomskim turama po Beogradu...'
-                          : 'e.g. Licensed professional guide with over 10 years of experience in Serbia\'s cultural heritage, natural meanders, and bespoke gastronomy tours across Belgrade...'}
-                        value={passportIntroDraft}
-                        onChange={(e) => {
-                          setPassportIntroDraft(e.target.value);
-                          setPassportModified(true);
+                  {/* SUBVIEW: APPLY EXPERTISE FOR EXISTING RECOMMENDATIONS */}
+                  {passportSection === 'expertise_existing' && (
+                    <div className="space-y-5 animate-fade-in" data-testid="partner-expertise-existing-view">
+                      <PartnerPassportBackHeader
+                        title={tPassport('partner_passport_row_apply_expertise')}
+                        backLabel={tPassport('partner_passport_back')}
+                        onBack={() => {
+                          triggerHaptic(6);
+                          setPassportSection('overview');
                         }}
-                        className="w-full p-3 bg-white border border-[#2D3025]/15 rounded-xl text-xs text-brand-charcoal focus:ring-1 focus:ring-[#8A1F1F] focus:outline-none"
                       />
-                    </div>
-
-                    {/* Photo Preview, Consent & Selector */}
-                    <div className="p-3 bg-[#FAF8F5] border border-[#2D3025]/10 rounded-xl space-y-3">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-mono uppercase tracking-wider font-bold text-brand-charcoal/70">
-                          {isSr ? 'Fotografija profila (Pasoš partnera)' : 'Professional Portrait (Passport Photo)'}
-                        </span>
-                        {activePhotoUrl ? (
-                          <span className="inline-flex items-center gap-1 text-[9px] font-mono font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
-                            <CheckCircle2 size={11} />
-                            {isSr ? 'Fotografija aktivna' : 'Photo Attached & Active'}
-                          </span>
-                        ) : (
-                          <span className="text-[9px] font-mono font-bold text-brand-charcoal/50 bg-neutral-100 px-2 py-0.5 rounded-md border border-neutral-200">
-                            {isSr ? 'Nema fotografije' : 'No photo attached'}
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Photo Visual Card */}
-                      <div className="flex items-center gap-3.5">
-                        <div className="relative w-16 h-16 rounded-full overflow-hidden border-2 border-[#C5A059] shadow-sm bg-neutral-100 flex items-center justify-center shrink-0">
-                          {activePhotoUrl && !photoLoadError ? (
-                            <img
-                              src={activePhotoUrl}
-                              alt={currentSimulatedPartner?.name || 'Partner portrait'}
-                              referrerPolicy="no-referrer"
-                              onError={() => setPhotoLoadError(true)}
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            <div className="w-full h-full flex flex-col items-center justify-center bg-[#1A2E26]/5 text-brand-charcoal/40">
-                              <Camera size={20} className="text-brand-charcoal/50" />
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="flex-1 space-y-1.5">
-                          <p className="text-[11px] leading-snug text-brand-charcoal/80 font-sans">
-                            {isSr
-                              ? 'Ova fotografija se prikazuje posetiocu u sekciji „Dozvolite da se predstavim“ nakon prihvatanja upita.'
-                              : 'This portrait is displayed to travelers in the “Let me introduce myself” card alongside your intro text once an inquiry is confirmed.'}
-                          </p>
-                          <div className="flex items-center gap-2 pt-0.5">
-                            <input
-                              type="file"
-                              accept="image/jpeg,image/png,image/webp"
-                              id="passport-photo-input"
-                              className="hidden"
-                              onChange={async (e) => {
-                                const file = e.target.files?.[0];
-                                if (!file) return;
-                                if (file.size > 5 * 1024 * 1024) {
-                                  setPassportMsg({ type: 'error', text: isSr ? 'Fotografija ne sme biti veća od 5 MB.' : 'Photo size must not exceed 5 MB.' });
-                                  return;
-                                }
-
-                                // Instant visual preview
-                                const reader = new FileReader();
-                                reader.onload = () => {
-                                  const dataUrl = reader.result as string;
-                                  setPassportPhotoPreview(dataUrl);
-                                  setPhotoLoadError(false);
-                                };
-                                reader.readAsDataURL(file);
-
-                                setPassportPhotoConsent(true);
-                                const targetId = activePartnerId;
-                                setPassportSaving(true);
-                                setPassportMsg(null);
-
-                                // 1. Request upload authorization
-                                const authRes = await authorizePhotoUpload(file.name, file.type, file.size);
-                                if (activePartnerId !== targetId) {
-                                  setPassportSaving(false);
-                                  return;
-                                }
-
-                                if (authRes.success && authRes.upload_url && authRes.path) {
-                                  // 2. Execute binary upload to storage
-                                  const uploadRes = await uploadPhotoToSignedUrl(authRes.upload_url, file);
-                                  if (activePartnerId !== targetId) {
-                                    setPassportSaving(false);
-                                    return;
-                                  }
-
-                                  if (uploadRes.success) {
-                                    setPassportPhotoPath(authRes.path);
-                                    setPassportPhotoMime(authRes.mime_type || file.type);
-                                    setPassportModified(true);
-                                    setPassportMsg({ type: 'success', text: isSr ? 'Fotografija uspešno otpremljena.' : 'Photo uploaded successfully to partner storage.' });
-                                    // Cache locally as well
-                                    if (targetId) {
-                                      try {
-                                        const key = `idemo_partner_passport_${targetId.toUpperCase()}`;
-                                        const existing = safeStorage.getItem(key);
-                                        const parsed = existing ? JSON.parse(existing) : {};
-                                        safeStorage.setItem(key, JSON.stringify({
-                                          ...parsed,
-                                          partner_name: authenticatedPartnerProfile?.name || parsed.partner_name,
-                                          partner_code: authenticatedPartnerProfile?.public_code || parsed.partner_code,
-                                          photo_url: passportPhotoPreview || authRes.path,
-                                          photo_preview_url: passportPhotoPreview || authRes.path,
-                                          draft_photo_path: authRes.path,
-                                          published_photo_path: authRes.path,
-                                          photo_consent_given: true,
-                                        }));
-                                      } catch (err) {
-                                        console.warn('Storage sync error:', err);
-                                      }
-                                    }
-                                  } else {
-                                    setPassportMsg({ type: 'error', text: uploadRes.error || 'Failed to upload photo to storage.' });
-                                  }
-                                } else {
-                                  // Offline / demo fallback with data URL
-                                  reader.onload = () => {
-                                    const dataUrl = reader.result as string;
-                                    setPassportPhotoPath(dataUrl);
-                                    setPassportPhotoMime(file.type);
-                                    setPassportPhotoPreview(dataUrl);
-                                    setPassportModified(true);
-                                    setPassportMsg({
-                                      type: 'success',
-                                      text: isSr ? 'Fotografija uspešno ažurirana (lokalni pregled).' : 'Photo updated successfully (local preview).'
-                                    });
-                                    if (targetId) {
-                                      try {
-                                        const key = `idemo_partner_passport_${targetId.toUpperCase()}`;
-                                        const existing = safeStorage.getItem(key);
-                                        const parsed = existing ? JSON.parse(existing) : {};
-                                        safeStorage.setItem(key, JSON.stringify({
-                                          ...parsed,
-                                          partner_name: authenticatedPartnerProfile?.name || parsed.partner_name,
-                                          partner_code: authenticatedPartnerProfile?.public_code || parsed.partner_code,
-                                          photo_url: dataUrl,
-                                          photo_preview_url: dataUrl,
-                                          draft_photo_path: dataUrl,
-                                          photo_consent_given: true,
-                                        }));
-                                      } catch (err) {
-                                        console.warn('Storage sync error:', err);
-                                      }
-                                    }
-                                  };
-                                }
-                                setPassportSaving(false);
-                              }}
-                            />
-                            <label
-                              htmlFor="passport-photo-input"
-                              className="px-3 py-1.5 bg-white border border-[#2D3025]/20 rounded-lg text-[10px] font-mono font-bold uppercase text-brand-charcoal hover:bg-neutral-50 cursor-pointer transition-colors shadow-xs"
-                            >
-                              {activePhotoUrl ? (isSr ? 'Promeni fotografiju' : 'Change Photo') : (isSr ? 'Izaberi fotografiju' : 'Select Photo')}
-                            </label>
-
-                            {activePhotoUrl && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  triggerHaptic(10);
-                                  setPassportPhotoPath(null);
-                                  setPassportPhotoPreview(null);
-                                  setPhotoLoadError(false);
-                                  setPassportModified(true);
-                                  setPassportMsg({
-                                    type: 'info',
-                                    text: isSr ? 'Fotografija uklonjena iz pasoša.' : 'Photo removed from passport.'
-                                  });
-                                  if (activePartnerId) {
-                                    try {
-                                      const key = `idemo_partner_passport_${activePartnerId.toUpperCase()}`;
-                                      const existing = safeStorage.getItem(key);
-                                      if (existing) {
-                                        const parsed = JSON.parse(existing);
-                                        delete parsed.photo_url;
-                                        delete parsed.draft_photo_path;
-                                        delete parsed.published_photo_path;
-                                        safeStorage.setItem(key, JSON.stringify(parsed));
-                                      }
-                                    } catch (err) {
-                                      console.warn('Storage clear error:', err);
-                                    }
-                                  }
-                                }}
-                                className="px-2.5 py-1.5 text-[10px] font-mono font-bold text-red-600 hover:text-red-800 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
-                              >
-                                {isSr ? 'Ukloni' : 'Remove'}
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Consent Checkbox */}
-                      <label className="flex items-start gap-2 text-xs text-brand-charcoal/80 cursor-pointer pt-1 border-t border-[#2D3025]/5">
-                        <input
-                          type="checkbox"
-                          checked={passportPhotoConsent}
-                          onChange={(e) => {
-                            setPassportPhotoConsent(e.target.checked);
-                            setPassportModified(true);
-                          }}
-                          className="mt-0.5 rounded border-[#2D3025]/20 text-[#8A1F1F] focus:ring-[#8A1F1F]"
-                        />
-                        <span className="text-[10px] leading-snug">
-                          {isSr
-                            ? 'Dajem saglasnost da IDEMO obradi i prikaže moju profesionalnu profilnu fotografiju verifikovanim posetiocima nakon prihvatanja upita.'
-                            : 'I consent to IDEMO processing and displaying my professional profile photo for verified visitor introductions upon inquiry acceptance.'}
-                        </span>
-                      </label>
-                    </div>
-
-                    {passportMsg && (
-                      <div className={`p-2.5 rounded-lg text-xs font-mono font-medium ${
-                        passportMsg.type === 'success' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' :
-                        passportMsg.type === 'error' ? 'bg-red-50 text-red-800 border border-red-200' : 'bg-blue-50 text-blue-800'
-                      }`}>
-                        {passportMsg.text}
-                      </div>
-                    )}
-
-                    {passportReviewNote && (
-                      <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs font-mono text-amber-900">
-                        <strong>{isSr ? 'Napomena urednika:' : 'Editorial Reviewer Note:'}</strong> {passportReviewNote}
-                      </div>
-                    )}
-
-                    {/* GOVERNED PROFESSIONAL CONTACT DETAILS */}
-                    <div className="border-t border-[#2D3025]/10 pt-3 space-y-3">
-                      <div className="flex items-center gap-2">
-                        <Phone className="w-3.5 h-3.5 text-[#8A1F1F]" />
-                        <h5 className="text-[10px] uppercase font-mono font-bold text-brand-charcoal">
-                          {isSr ? 'Zvanični profesionalni kontakt podaci' : 'Governed Professional Contact Information'}
-                        </h5>
-                      </div>
-                      <p className="text-[10.5px] text-brand-charcoal/70 leading-relaxed">
-                        {isSr
-                          ? 'Opcioni direktni profesionalni kontakt podaci koji se čuvaju kao nacrt za IDEMO pregled pre nego što se prikažu posetiocima u planu putovanja.'
-                          : 'Optional direct professional contact details saved as draft for IDEMO review before visitor disclosure in My Travel Plan.'}
-                      </p>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                          <label className="block text-[9px] font-mono uppercase font-bold text-brand-charcoal/60 mb-1">
-                            {isSr ? 'Broj telefona' : 'Professional Phone Number'}
-                          </label>
-                          <input
-                            type="text"
-                            placeholder="e.g. +381 64 1234567"
-                            value={profContactPhone}
-                            onChange={(e) => {
-                              setProfContactPhone(e.target.value);
-                              setPassportModified(true);
-                            }}
-                            className="w-full px-3 py-1.5 bg-white border border-[#2D3025]/15 rounded-lg text-xs text-brand-charcoal focus:ring-1 focus:ring-[#8A1F1F] focus:outline-none"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[9px] font-mono uppercase font-bold text-brand-charcoal/60 mb-1">
-                            {isSr ? 'Email adresa' : 'Professional Email Address'}
-                          </label>
-                          <input
-                            type="email"
-                            placeholder="e.g. contact@serbiaguide.rs"
-                            value={profContactEmail}
-                            onChange={(e) => {
-                              setProfContactEmail(e.target.value);
-                              setPassportModified(true);
-                            }}
-                            className="w-full px-3 py-1.5 bg-white border border-[#2D3025]/15 rounded-lg text-xs text-brand-charcoal focus:ring-1 focus:ring-[#8A1F1F] focus:outline-none"
-                          />
-                        </div>
-
-                        {/* ORGANISATION SPECIFIC: Website & PIB */}
-                        {passportPartnerType === 'Organisation' && (
-                          <>
-                            <div>
-                              <div className="flex items-center justify-between mb-1">
-                                <label className="block text-[9px] font-mono uppercase font-bold text-brand-charcoal/60">
-                                  {isSr ? 'Zvanični vebsajt agencije' : 'Agency / Operator Website'}
-                                </label>
-                                <span className="text-[8.5px] font-mono text-[#8A1F1F]">
-                                  {isSr ? 'Deli se u potvrdi upita' : 'Shared in inquiry confirmation'}
-                                </span>
-                              </div>
-                              <input
-                                type="url"
-                                placeholder="https://example.rs"
-                                value={passportWebsite}
-                                onChange={(e) => {
-                                  setPassportWebsite(e.target.value);
-                                  setPassportModified(true);
-                                }}
-                                className="w-full px-3 py-1.5 bg-white border border-[#2D3025]/15 rounded-lg text-xs text-brand-charcoal focus:ring-1 focus:ring-[#8A1F1F] focus:outline-none"
-                              />
-                            </div>
-
-                            <div>
-                              <div className="flex items-center justify-between mb-1">
-                                <label className="block text-[9px] font-mono uppercase font-bold text-brand-charcoal/60">
-                                  {isSr ? 'PIB (Poreski Identifikacioni Broj)' : 'PIB / Tax Registration No.'}
-                                </label>
-                                {passportPib.trim() && (
-                                  <span className={`text-[8.5px] font-mono font-bold flex items-center gap-0.5 ${
-                                    /^\d{9}$/.test(passportPib.trim()) ? 'text-emerald-700' : 'text-amber-700'
-                                  }`}>
-                                    {/^\d{9}$/.test(passportPib.trim()) ? (isSr ? '✓ Validan format (9 cifara)' : '✓ Valid Format (9 digits)') : (isSr ? '⚠️ Potrebno 9 cifara' : '⚠️ 9 digits required')}
-                                  </span>
-                                )}
-                              </div>
-                              <input
-                                type="text"
-                                maxLength={9}
-                                placeholder="e.g. 101234567"
-                                value={passportPib}
-                                onChange={(e) => {
-                                  setPassportPib(e.target.value.replace(/\D/g, ''));
-                                  setPassportModified(true);
-                                }}
-                                className="w-full px-3 py-1.5 bg-white border border-[#2D3025]/15 rounded-lg text-xs font-mono text-brand-charcoal focus:ring-1 focus:ring-[#8A1F1F] focus:outline-none"
-                              />
-                            </div>
-                          </>
-                        )}
-
-                        {/* INDIVIDUAL SPECIFIC: Guide Licence */}
-                        {passportPartnerType === 'Individual' && (
-                          <div className="sm:col-span-2">
-                            <label className="block text-[9px] font-mono uppercase font-bold text-brand-charcoal/60 mb-1">
-                              {isSr ? 'Broj legitimacije / licence turističkog vodiča' : 'Tourist Guide Official Licence ID'}
-                            </label>
-                            <input
-                              type="text"
-                              placeholder="e.g. RS-VOD-0129"
-                              value={passportGuideLicence}
-                              onChange={(e) => {
-                                setPassportGuideLicence(e.target.value);
-                                setPassportModified(true);
-                              }}
-                              className="w-full px-3 py-1.5 bg-white border border-[#2D3025]/15 rounded-lg text-xs font-mono text-brand-charcoal focus:ring-1 focus:ring-[#8A1F1F] focus:outline-none"
-                            />
-                          </div>
-                        )}
-                      </div>
-
-                      {/* MOBILITY, TRANSPORT ARRANGEMENT & GROUP SIZES */}
-                      {(() => {
-                        const effectiveCapacities = resolveEffectiveTransportCapacities(
-                          passportTransportCapacities,
-                          passportTransportCapacity,
-                          passportTransportArrangement
-                        );
-                        const showGroupSizes = shouldShowTransportCapacityField(
-                          passportTransportArrangement,
-                          effectiveCapacities
-                        );
-                        const capacityLabelMap: Record<TransportCapacityCategory, string> = {
-                          '1-4': tPassport('partner_passport_capacity_1_4'),
-                          '5-8': tPassport('partner_passport_capacity_5_8'),
-                          '9-19': tPassport('partner_passport_capacity_9_19'),
-                          '20+': tPassport('partner_passport_capacity_20_plus'),
-                        };
-                        return (
-                          <div className="p-3 bg-[#FAF8F5] border border-[#2D3025]/10 rounded-xl space-y-2.5">
-                            <div className="flex items-center justify-between gap-2">
-                              <label className="text-[9.5px] font-mono uppercase font-bold text-brand-charcoal">
-                                {tPassport('partner_passport_transport_title')}
-                              </label>
-                            </div>
-                            <div className="space-y-1">
-                              <label className="block text-[9.5px] font-mono text-brand-charcoal/70 font-medium">
-                                {tPassport('partner_passport_transport_arrangement_label')}
-                              </label>
-                              <select
-                                aria-label={tPassport('partner_passport_transport_arrangement_label')}
-                                value={passportTransportArrangement ?? ''}
-                                onChange={(e) => {
-                                  const rawVal = e.target.value;
-                                  const nextArr = sanitizeTransportArrangement(rawVal);
-                                  setPassportTransportArrangement(nextArr);
-                                  setPassportValidationError(null);
-                                  if (nextArr === 'none') {
-                                    setPassportTransportCapacities([]);
-                                    setPassportTransportCapacity('none');
-                                  } else if (offersTransport(nextArr)) {
-                                    const seeded = resolveEffectiveTransportCapacities(
-                                      passportTransportCapacities,
-                                      passportTransportCapacity,
-                                      nextArr
-                                    );
-                                    setPassportTransportCapacities(seeded);
-                                  }
-                                  setPassportModified(true);
-                                }}
-                                className="w-full min-h-[44px] px-3 py-2 bg-white border border-[#2D3025]/15 rounded-lg text-xs text-brand-charcoal font-medium focus:ring-1 focus:ring-[#8A1F1F] focus:outline-none cursor-pointer"
-                              >
-                                <option value="">{tPassport('partner_passport_transport_unspecified')}</option>
-                                <option value="own_fleet">{tPassport('partner_passport_transport_own_fleet')}</option>
-                                <option value="licensed_carriers">{tPassport('partner_passport_transport_licensed_carriers')}</option>
-                                <option value="own_and_licensed">{tPassport('partner_passport_transport_own_and_licensed')}</option>
-                                <option value="none">{tPassport('partner_passport_transport_none')}</option>
-                              </select>
-                            </div>
-
-                            {passportTransportArrangement === null && effectiveCapacities.length > 0 && (
-                              <p className="text-[10.5px] text-brand-charcoal/65 leading-relaxed">
-                                {tPassport('partner_passport_transport_legacy_note')}
-                              </p>
-                            )}
-
-                            {showGroupSizes && (
-                              <div className="space-y-1.5 pt-1 border-t border-[#2D3025]/10">
-                                <span className="block text-[9.5px] font-mono text-brand-charcoal/75 font-bold">
-                                  {tPassport('partner_passport_group_sizes_label')}
-                                </span>
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                  {TRANSPORT_CAPACITY_CATEGORIES.map((cat) => {
-                                    const isSelected = effectiveCapacities.includes(cat);
-                                    return (
-                                      <button
-                                        key={cat}
-                                        type="button"
-                                        aria-pressed={isSelected}
-                                        onClick={() => {
-                                          const current = resolveEffectiveTransportCapacities(
-                                            passportTransportCapacities,
-                                            passportTransportCapacity,
-                                            passportTransportArrangement
-                                          );
-                                          const next = isSelected
-                                            ? current.filter((c) => c !== cat)
-                                            : sanitizeTransportCapacities([...current, cat]);
-                                          setPassportTransportCapacities(next);
-                                          setPassportTransportCapacity(next.length > 0 ? next[next.length - 1] : 'none');
-                                          setPassportValidationError(null);
-                                          setPassportModified(true);
-                                        }}
-                                        className={`min-h-[44px] px-3 py-2 rounded-lg text-xs font-mono font-medium text-left transition-all cursor-pointer border flex items-center justify-between gap-2 ${
-                                          isSelected
-                                            ? 'bg-[#1E2E20] text-white border-[#1E2E20]'
-                                            : 'bg-white text-brand-charcoal/80 border-[#2D3025]/15 hover:bg-neutral-100'
-                                        }`}
-                                      >
-                                        <span>{capacityLabelMap[cat]}</span>
-                                        {isSelected && <Check size={14} className="shrink-0 text-[#C5A059]" />}
-                                      </button>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })()}
-
-                      {/* ADVANCE BOOKING NOTICE WINDOW */}
-                      <div className="p-3 bg-[#FAF8F5] border border-[#2D3025]/10 rounded-xl space-y-2">
-                        <div className="flex items-center justify-between">
-                          <label className="text-[9.5px] font-mono uppercase font-bold text-brand-charcoal">
-                            {isSr ? 'Minimalni rok najave (Advance Notice)' : 'Minimum Advance Booking Notice'}
-                          </label>
-                          <span className="text-[8.5px] font-mono text-brand-charcoal/50">
-                            {isSr ? 'Za automatsko usklađivanje u 12:00 / 18:00' : 'For 12 AM / 6 PM Agent matching'}
-                          </span>
-                        </div>
-                        <div className="grid grid-cols-3 gap-2">
-                          {[
-                            { value: 'same_day', labelSr: 'Isti dan', labelEn: 'Same Day' },
-                            { value: '24h', labelSr: '24 sata', labelEn: '24 Hours' },
-                            { value: '48h', labelSr: '48+ sati', labelEn: '48+ Hours' }
-                          ].map((opt) => (
-                            <button
-                              key={opt.value}
-                              type="button"
-                              onClick={() => {
-                                setPassportNoticeWindow(opt.value);
-                                setPassportModified(true);
-                              }}
-                              className={`py-1.5 px-2 rounded-lg text-xs font-mono font-bold border transition-all cursor-pointer ${
-                                passportNoticeWindow === opt.value
-                                  ? 'bg-[#1E2E20] text-[#C5A059] border-[#1E2E20]'
-                                  : 'bg-white text-brand-charcoal/70 border-[#2D3025]/15 hover:bg-neutral-100'
-                              }`}
-                            >
-                              {isSr ? opt.labelSr : opt.labelEn}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* OPERATIONAL LANGUAGES */}
-                      <div className="p-3 bg-[#FAF8F5] border border-[#2D3025]/10 rounded-xl space-y-2">
-                        <label className="block text-[9.5px] font-mono uppercase font-bold text-brand-charcoal">
-                          {isSr ? 'Jezici vođenja i komunikacije' : 'Operational Tour & Service Languages'}
-                        </label>
-                        <div className="flex flex-wrap gap-1.5">
-                          {['Serbian', 'English', 'German', 'Russian', 'Italian', 'French', 'Spanish', 'Chinese'].map((lang) => {
-                            const isSelected = passportLanguages.includes(lang);
-                            return (
-                              <button
-                                key={lang}
-                                type="button"
-                                onClick={() => {
-                                  if (isSelected) {
-                                    if (passportLanguages.length > 1) {
-                                      setPassportLanguages(passportLanguages.filter(l => l !== lang));
-                                      setPassportModified(true);
-                                    }
-                                  } else {
-                                    setPassportLanguages([...passportLanguages, lang]);
-                                    setPassportModified(true);
-                                  }
-                                }}
-                                className={`px-2.5 py-1 rounded-lg text-xs font-mono font-medium transition-all cursor-pointer border ${
-                                  isSelected
-                                    ? 'bg-[#1E2E20] text-white border-[#1E2E20]'
-                                    : 'bg-white text-brand-charcoal/70 border-[#2D3025]/15 hover:bg-neutral-100'
-                                }`}
-                              >
-                                {isSelected ? '✓ ' : ''}{lang}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                      <div className="flex items-center justify-between pt-1">
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            const targetId = activePartnerId;
-                            setProfContactSaving(true);
-                            setProfContactMsg(null);
-                            const res = await updatePartnerProfessionalContact(profContactPhone || null, profContactEmail || null);
-                            if (activePartnerId !== targetId) {
-                              setProfContactSaving(false);
-                              return;
-                            }
-                            // Always synchronize to SafeStorage first for offline-first data protection
-                            if (targetId) {
-                              try {
-                                const key = `idemo_partner_passport_${targetId.toUpperCase()}`;
-                                const existing = safeStorage.getItem(key);
-                                const parsed = existing ? JSON.parse(existing) : {};
-                                safeStorage.setItem(key, JSON.stringify({
-                                  ...parsed,
-                                  draft_contact_phone: profContactPhone || null,
-                                  draft_contact_email: profContactEmail || null,
-                                  contact_phone: profContactPhone || parsed.contact_phone || null,
-                                  contact_email: profContactEmail || parsed.contact_email || null,
-                                  updated_at: new Date().toISOString(),
-                                }));
-                              } catch (err) {
-                                console.warn('Storage sync error:', err);
-                              }
-                            }
-
-                            if (res.success) {
-                              setProfContactMsg({ type: 'success', text: res.message || (isSr ? 'Kontakt podaci uspešno ažurirani.' : 'Professional contact details updated.') });
-                            } else if (
-                              res.error?.includes('disabled on this database version') ||
-                              res.error?.includes('ENDPOINT_DISABLED') ||
-                              res.message?.includes('disabled on this database version')
-                            ) {
-                              setProfContactMsg({
-                                type: 'warning',
-                                text: isSr ? 'Sačuvano lokalno u SafeStorage. Čeka se Supabase sinhronizacija.' : 'Saved locally in SafeStorage. Remote Supabase Edge Function deployment pending.',
-                              });
-                            } else {
-                              setProfContactMsg({ type: 'error', text: res.error || (isSr ? 'Greška pri ažuriranju kontakta.' : 'Failed to update contact info.') });
-                            }
-                            setProfContactSaving(false);
-                          }}
-                          disabled={profContactSaving}
-                          className="px-3 py-1.5 bg-[#2D3025] text-white rounded-lg text-[10px] font-mono font-bold uppercase hover:bg-black transition-colors disabled:opacity-50 cursor-pointer"
-                        >
-                          {profContactSaving 
-                            ? (isSr ? 'Čuvanje...' : 'Saving...') 
-                            : (isSr ? 'Sačuvaj kontakt podatke' : 'Save Professional Contact Info')}
-                        </button>
-                        {profContactMsg && (
-                          <p className={`text-[10px] font-mono ${profContactMsg.type === 'success' ? 'text-emerald-700' : profContactMsg.type === 'warning' ? 'text-amber-700' : 'text-red-600'}`}>
-                            {profContactMsg.text}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* PARTNER BASE & SERVICE COVERAGE */}
-                    <div className="p-3.5 bg-white border border-[#2D3025]/10 rounded-xl space-y-3">
-                      {/* 1. Partner Base (Sedište partnera) */}
-                      <div className="space-y-1.5">
-                        <div className="flex items-center gap-1.5 border-b border-[#2D3025]/5 pb-1.5">
-                          <MapPin size={14} className="text-[#8A1F1F]" />
-                          <span className="text-[10px] font-mono uppercase font-bold text-brand-charcoal">
-                            {tPassport('partner_passport_base_label')}
-                          </span>
-                        </div>
-                        <p className="text-[10.5px] text-brand-charcoal/70 leading-relaxed">
-                          {tPassport('partner_passport_base_help')}
-                        </p>
-                        <select
-                          aria-label={tPassport('partner_passport_base_label')}
-                          value={canonicalRegion}
-                          onChange={(e) => {
-                            setCanonicalRegion(e.target.value);
-                            setPassportModified(true);
-                          }}
-                          className="w-full min-h-[44px] px-3 py-2 bg-[#FAF9F5] border border-[#2D3025]/15 focus:border-[#8A1F1F] rounded-xl text-xs font-serif font-bold text-brand-charcoal outline-none transition-colors cursor-pointer"
-                        >
-                          {CANONICAL_REGION_IDS.map((regionId) => (
-                            <option key={regionId} value={regionId}>
-                              {getRegionLabel(regionId)}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      {/* 2. Service Coverage (Gde pružate usluge?) */}
-                      <div className="space-y-2 pt-2.5 border-t border-[#2D3025]/10">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[10px] font-mono uppercase font-bold text-brand-charcoal flex items-center gap-1.5">
-                            <Globe size={13} className="text-[#8A1F1F]" />
-                            <span>{tPassport('partner_passport_coverage_label')}</span>
-                          </span>
-                        </div>
-
-                        {/* Exclusive "Cela Srbija" (All of Serbia) option */}
-                        <button
-                          type="button"
-                          aria-pressed={serviceCoverageScope === 'nationwide'}
-                          onClick={() => {
-                            if (serviceCoverageScope === 'nationwide') {
-                              setServiceCoverageScope(null);
-                              setServiceCoverageRegions(null);
-                            } else {
-                              setServiceCoverageScope('nationwide');
-                              setServiceCoverageRegions([]);
-                            }
-                            setPassportValidationError(null);
-                            setPassportModified(true);
-                          }}
-                          className={`w-full min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-mono font-bold border transition-all cursor-pointer flex items-center justify-between ${
-                            serviceCoverageScope === 'nationwide'
-                              ? 'bg-[#1E2E20] text-[#C5A059] border-[#1E2E20] shadow-xs'
-                              : 'bg-[#FAF9F5] text-brand-charcoal border-[#2D3025]/20 hover:bg-neutral-100'
-                          }`}
-                        >
-                          <span>{tPassport('partner_passport_coverage_nationwide')}</span>
-                          {serviceCoverageScope === 'nationwide' && <Check size={15} className="shrink-0" />}
-                        </button>
-
-                        {/* Multi-select canonical Serbian regions */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                          {CANONICAL_REGION_IDS.map((regionId) => {
-                            const isNationwide = serviceCoverageScope === 'nationwide';
-                            const isSelected =
-                              !isNationwide &&
-                              serviceCoverageScope === 'regional' &&
-                              Array.isArray(serviceCoverageRegions) &&
-                              serviceCoverageRegions.includes(regionId);
-                            return (
-                              <button
-                                key={regionId}
-                                type="button"
-                                aria-pressed={isSelected}
-                                onClick={() => {
-                                  const currentRegions =
-                                    serviceCoverageScope === 'regional' && Array.isArray(serviceCoverageRegions)
-                                      ? serviceCoverageRegions
-                                      : [];
-                                  const nextRegions = isSelected
-                                    ? currentRegions.filter((r) => r !== regionId)
-                                    : sanitizeServiceCoverageRegions([...currentRegions, regionId]);
-                                  if (nextRegions.length > 0) {
-                                    setServiceCoverageScope('regional');
-                                    setServiceCoverageRegions(nextRegions);
-                                  } else {
-                                    setServiceCoverageScope(null);
-                                    setServiceCoverageRegions(null);
-                                  }
-                                  setPassportValidationError(null);
-                                  setPassportModified(true);
-                                }}
-                                className={`min-h-[44px] px-3 py-2 rounded-lg text-[11px] font-medium text-left border transition-all cursor-pointer flex items-center justify-between gap-2 ${
-                                  isSelected
-                                    ? 'bg-[#1E2E20] text-white border-[#1E2E20]'
-                                    : isNationwide
-                                      ? 'bg-neutral-50 text-brand-charcoal/55 border-[#2D3025]/10 hover:bg-neutral-100 hover:text-brand-charcoal'
-                                      : 'bg-[#FAF9F5] text-brand-charcoal/85 border-[#2D3025]/15 hover:bg-neutral-100'
-                                }`}
-                              >
-                                <span className="leading-snug">{getRegionLabel(regionId)}</span>
-                                {isSelected && <Check size={14} className="shrink-0 text-[#C5A059]" />}
-                              </button>
-                            );
-                          })}
-                        </div>
-
-                        <p className="text-[10.5px] text-brand-charcoal/70 leading-relaxed">
-                          {tPassport('partner_passport_coverage_help')}
-                        </p>
-
-                        {serviceCoverageScope === null && (
-                          <p className="text-[10px] text-brand-charcoal/55 italic leading-relaxed">
-                            {tPassport('partner_passport_coverage_legacy_note')}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* APPLIED EXPERTISE FOR EXISTING RECOMMENDATIONS */}
-                    <div className="p-3.5 bg-white border border-[#2D3025]/10 rounded-xl space-y-3">
+                    <div className="p-4 bg-[#FAF9F5] border border-[#2D3025]/18 rounded-[14px] space-y-3.5">
                       <div className="flex items-center justify-between border-b border-[#2D3025]/5 pb-2">
                         <div className="flex items-center gap-1.5">
                           <Sparkles size={14} className="text-[#8A1F1F]" />
@@ -6471,7 +6145,7 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
                                           )}
                                           {isPartnerExclusiveOwner(rec, {
                                             partnerId: activePartnerId,
-                                            partnerCode: partnerProfile?.public_code || partnerCodeInput,
+                                            partnerCode: authenticatedPartnerProfile?.public_code || partnerCodeInput,
                                           }) && (
                                             <span className="text-[9px] font-mono font-bold text-[#1E2E20] bg-[#C5A059]/20 border border-[#C5A059]/40 px-1.5 py-0.5 rounded shrink-0">
                                               {isSr ? 'Ekskluzivno vaš' : 'Exclusive'}
@@ -6628,336 +6302,72 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
                       </div>
                     </div>
 
-                    {/* Validation feedback */}
+                    {/* Validation & Save Feedback */}
                     {passportValidationError && (
-                      <div className="p-2.5 bg-[#8A1F1F]/10 border border-[#8A1F1F]/30 rounded-xl text-xs font-mono font-bold text-[#8A1F1F]">
+                      <div role="alert" className="p-3 bg-[#800020]/8 border border-[#800020]/30 rounded-[10px] text-[13px] font-medium text-[#800020]">
                         {passportValidationError}
                       </div>
                     )}
-
-                    {/* Actions */}
-                    <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#2D3025]/5">
-                      <button
-                        type="button"
-                        disabled={passportSaving}
-                        onClick={async () => {
-                          const targetId = activePartnerId;
-                          const validation = validateAndNormalizePassportTransportAndCoverage({
-                            canonicalRegion,
-                            transportArrangement: passportTransportArrangement,
-                            transportCapacities: passportTransportCapacities,
-                            legacyTransportCapacity: passportTransportCapacity,
-                            serviceCoverageScope,
-                            serviceCoverageRegions,
-                          });
-                          if (!validation.valid) {
-                            const errMsg =
-                              validation.errorCode === 'TRANSPORT_CAPACITY_REQUIRED'
-                                ? tPassport('partner_passport_transport_capacity_required')
-                                : tPassport('partner_passport_coverage_regions_required');
-                            setPassportValidationError(errMsg);
-                            setPassportMsg({ type: 'error', text: errMsg });
-                            return;
-                          }
-                          setPassportValidationError(null);
-                          setPassportSaving(true);
-                          setPassportMsg(null);
-                          const norm = validation.normalized;
-                          const res = await savePartnerProfileDraft(
-                            passportIntroDraft,
-                            passportPhotoPath,
-                            passportPhotoMime,
-                            passportPhotoConsent,
-                            profContactPhone || null,
-                            profContactEmail || null,
-                            undefined,
-                            appliedRecs,
-                            appliedRecsNote || null,
-                            norm.canonical_region,
-                            {
-                              partnerType: passportPartnerType,
-                              website: passportWebsite || null,
-                              guideLicence: passportGuideLicence || null,
-                              pib: passportPib || null,
-                              languages: passportLanguages,
-                              transportCapacity: norm.transport_capacity,
-                              transportArrangement: norm.transport_arrangement,
-                              transportCapacities: norm.transport_capacities,
-                              serviceCoverageScope: norm.service_coverage_scope,
-                              serviceCoverageRegions: norm.service_coverage_regions,
-                              noticeWindow: passportNoticeWindow,
-                              appliedRecRanks,
-                            }
-                          );
-                          if (activePartnerId !== targetId) {
-                            setPassportSaving(false);
-                            return;
-                          }
-
-                          // Resilient local snapshot sync
-                          if (targetId) {
-                            try {
-                              const key = `idemo_partner_passport_${targetId.toUpperCase()}`;
-                              const existing = safeStorage.getItem(key);
-                              const parsed = existing ? JSON.parse(existing) : {};
-                              safeStorage.setItem(key, JSON.stringify({
-                                ...parsed,
-                                partner_name: authenticatedPartnerProfile?.name || parsed.partner_name,
-                                partner_code: authenticatedPartnerProfile?.public_code || parsed.partner_code,
-                                intro_draft: passportIntroDraft,
-                                photo_url: passportPhotoPreview || activePhotoUrl,
-                                photo_preview_url: passportPhotoPreview || activePhotoUrl,
-                                draft_photo_path: passportPhotoPath,
-                                published_photo_path: passportPhotoPath,
-                                photo_consent_given: passportPhotoConsent,
-                                review_status: passportReviewStatus === 'approved' ? 'approved' : 'draft',
-                                draft_contact_phone: profContactPhone || null,
-                                draft_contact_email: profContactEmail || null,
-                                contact_phone: profContactPhone || parsed.contact_phone || null,
-                                contact_email: profContactEmail || parsed.contact_email || null,
-                                partner_type: passportPartnerType,
-                                website: passportWebsite || null,
-                                guide_licence: passportGuideLicence || null,
-                                pib: passportPib || null,
-                                languages: passportLanguages,
-                                transport_capacity: norm.transport_capacity,
-                                transport_arrangement: norm.transport_arrangement,
-                                transport_capacities: norm.transport_capacities,
-                                notice_window: passportNoticeWindow,
-                                applied_recs: appliedRecs,
-                                applied_rec_ranks: appliedRecRanks,
-                                applied_recs_note: appliedRecsNote || null,
-                                canonical_region: norm.canonical_region,
-                                service_coverage_scope: norm.service_coverage_scope,
-                                service_coverage_regions: norm.service_coverage_regions,
-                                updated_at: new Date().toISOString(),
-                              }));
-                            } catch (err) {
-                              console.warn('Storage sync error:', err);
-                            }
-                          }
-
-                          setPassportSaving(false);
-                          if (res.success) {
-                            setPassportReviewStatus('draft');
-                            setPassportModified(false);
-                            setPassportMsg({
-                              type: 'success',
-                              text: isSr ? 'Nacrt pasoša uspešno sačuvan na serveru.' : 'Passport draft saved to server.',
-                            });
-                          } else if (res.error && res.error.includes('BACKEND_UNAVAILABLE')) {
-                            setPassportReviewStatus('draft');
-                            setPassportMsg({
-                              type: 'info',
-                              text: isSr
-                                ? 'Sačuvano samo lokalno u pregledaču (udaljeni server nije dostupan u demo režimu).'
-                                : 'Saved locally in browser only (remote server persistence unavailable in demo mode).',
-                            });
-                          } else {
-                            setPassportMsg({
-                              type: 'error',
-                              text: isSr
-                                ? `Udaljeno čuvanje nije uspelo (${res.error || 'greška servera'}). Izmena je sačuvana samo lokalno.`
-                                : `Remote save failed (${res.error || 'server error'}). Changes were saved locally only.`,
-                            });
-                          }
-                        }}
-                        className="min-h-[44px] px-3.5 py-2 bg-white border border-[#2D3025]/20 hover:bg-neutral-50 text-brand-charcoal text-[10px] font-mono font-bold uppercase rounded-xl transition-colors cursor-pointer"
-                      >
-                        {isSr ? 'Sačuvaj nacrt' : 'Save Draft'}
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={passportSaving || (passportIntroDraft.trim() ? passportIntroDraft.trim().split(/\s+/).length : 0) > 200}
-                        onClick={async () => {
-                          const targetId = activePartnerId;
-                          const validation = validateAndNormalizePassportTransportAndCoverage({
-                            canonicalRegion,
-                            transportArrangement: passportTransportArrangement,
-                            transportCapacities: passportTransportCapacities,
-                            legacyTransportCapacity: passportTransportCapacity,
-                            serviceCoverageScope,
-                            serviceCoverageRegions,
-                          });
-                          if (!validation.valid) {
-                            const errMsg =
-                              validation.errorCode === 'TRANSPORT_CAPACITY_REQUIRED'
-                                ? tPassport('partner_passport_transport_capacity_required')
-                                : tPassport('partner_passport_coverage_regions_required');
-                            setPassportValidationError(errMsg);
-                            setPassportMsg({ type: 'error', text: errMsg });
-                            return;
-                          }
-                          setPassportValidationError(null);
-                          setPassportSaving(true);
-                          setPassportMsg(null);
-                          const norm = validation.normalized;
-                          // First save draft
-                          const draftRes = await savePartnerProfileDraft(
-                            passportIntroDraft,
-                            passportPhotoPath,
-                            passportPhotoMime,
-                            passportPhotoConsent,
-                            profContactPhone || null,
-                            profContactEmail || null,
-                            undefined,
-                            appliedRecs,
-                            appliedRecsNote || null,
-                            norm.canonical_region,
-                            {
-                              partnerType: passportPartnerType,
-                              website: passportWebsite || null,
-                              guideLicence: passportGuideLicence || null,
-                              pib: passportPib || null,
-                              languages: passportLanguages,
-                              transportCapacity: norm.transport_capacity,
-                              transportArrangement: norm.transport_arrangement,
-                              transportCapacities: norm.transport_capacities,
-                              serviceCoverageScope: norm.service_coverage_scope,
-                              serviceCoverageRegions: norm.service_coverage_regions,
-                              noticeWindow: passportNoticeWindow,
-                              appliedRecRanks,
-                            }
-                          );
-                          if (activePartnerId !== targetId) {
-                            setPassportSaving(false);
-                            return;
-                          }
-                          if (!draftRes.success && !draftRes.error?.includes('BACKEND_UNAVAILABLE')) {
-                            setPassportSaving(false);
-                            setPassportMsg({
-                              type: 'error',
-                              text: isSr
-                                ? `Udaljeno čuvanje nacrta nije uspelo (${draftRes.error || 'greška servera'}). Podaci su sačuvani samo lokalno i nisu podneti na server.`
-                                : `Remote draft save failed (${draftRes.error || 'server error'}). Changes were saved locally only and not submitted to server.`,
-                            });
-                            return;
-                          }
-                          // Submit
-                          const subRes = await submitPartnerProfile();
-                          if (activePartnerId !== targetId) {
-                            setPassportSaving(false);
-                            return;
-                          }
-
-                          // Resilient local snapshot sync
-                          if (targetId) {
-                            try {
-                              const key = `idemo_partner_passport_${targetId.toUpperCase()}`;
-                              const existing = safeStorage.getItem(key);
-                              const parsed = existing ? JSON.parse(existing) : {};
-                              safeStorage.setItem(key, JSON.stringify({
-                                ...parsed,
-                                partner_name: authenticatedPartnerProfile?.name || parsed.partner_name,
-                                partner_code: authenticatedPartnerProfile?.public_code || parsed.partner_code,
-                                intro_draft: passportIntroDraft,
-                                photo_url: passportPhotoPreview || activePhotoUrl,
-                                photo_preview_url: passportPhotoPreview || activePhotoUrl,
-                                draft_photo_path: passportPhotoPath,
-                                published_photo_path: passportPhotoPath,
-                                photo_consent_given: passportPhotoConsent,
-                                review_status: 'pending_review',
-                                partner_type: passportPartnerType,
-                                website: passportWebsite || null,
-                                guide_licence: passportGuideLicence || null,
-                                pib: passportPib || null,
-                                languages: passportLanguages,
-                                transport_capacity: norm.transport_capacity,
-                                transport_arrangement: norm.transport_arrangement,
-                                transport_capacities: norm.transport_capacities,
-                                notice_window: passportNoticeWindow,
-                                applied_recs: appliedRecs,
-                                applied_rec_ranks: appliedRecRanks,
-                                applied_recs_note: appliedRecsNote || null,
-                                canonical_region: norm.canonical_region,
-                                service_coverage_scope: norm.service_coverage_scope,
-                                service_coverage_regions: norm.service_coverage_regions,
-                                updated_at: new Date().toISOString(),
-                              }));
-                            } catch (err) {
-                              console.warn('Storage sync error:', err);
-                            }
-                          }
-
-                          setPassportSaving(false);
-                          if (subRes.success && draftRes.success) {
-                            setPassportReviewStatus('pending_review');
-                            setPassportModified(false);
-                            setPassportMsg(null);
-                          } else if (
-                            (subRes.error && subRes.error.includes('BACKEND_UNAVAILABLE')) ||
-                            (draftRes.error && draftRes.error.includes('BACKEND_UNAVAILABLE'))
-                          ) {
-                            setPassportReviewStatus('pending_review');
-                            setPassportModified(false);
-                            setPassportMsg({
-                              type: 'info',
-                              text: isSr
-                                ? 'Podneto samo u lokalnom demo pregledaču (udaljeni server nije dostupan).'
-                                : 'Submitted in local browser cache only (remote server persistence unavailable in demo mode).',
-                            });
-                          } else {
-                            setPassportMsg({
-                              type: 'error',
-                              text: isSr
-                                ? `Udaljeno podnošenje nije uspelo (${subRes.error || 'greška servera'}). Izmena je sačuvana samo lokalno.`
-                                : `Remote submission failed (${subRes.error || 'server error'}). Changes were saved locally only.`,
-                            });
-                          }
-                        }}
-                        className={`px-3.5 py-2 text-[10px] font-mono font-bold uppercase rounded-xl transition-all cursor-pointer shadow-xs ${
-                          showSubmittedGreen
-                            ? 'bg-emerald-700 hover:bg-emerald-800 text-white border border-emerald-600/40'
-                            : 'bg-[#8A1F1F] hover:bg-[#8A1F1F]/90 text-white'
+                    {passportMsg && (
+                      <div
+                        role="status"
+                        data-testid="expertise-save-feedback"
+                        className={`p-3 rounded-[10px] text-[13.5px] border ${
+                          passportMsg.type === 'success'
+                            ? 'bg-[#EDF5EF] border-[#2E6B42]/25 text-[#1F4E2F]'
+                            : passportMsg.type === 'error'
+                              ? 'bg-[#800020]/8 border-[#800020]/30 text-[#800020]'
+                              : 'bg-[#F2EFE7] border-[#2D3025]/15 text-[#2D3025]'
                         }`}
                       >
-                        {passportSaving ? (
-                          <span>{isSr ? 'Podnošenje na pregled...' : 'Submitting for review...'}</span>
-                        ) : showSubmittedGreen ? (
-                          <span className="flex items-center gap-1.5">
-                            <span>✓</span>
-                            <span>{isSr ? 'PODNETO na IDEMO pregled' : 'SUBMITTED For IDEMO Review'}</span>
-                          </span>
-                        ) : (
-                          <span>{isSr ? 'Podnesi na IDEMO pregled' : 'Submit For IDEMO Review'}</span>
-                        )}
+                        {passportMsg.text}
+                      </div>
+                    )}
+
+                    {/* Expertise Actions */}
+                    <div className="space-y-2.5 pt-1">
+                      <button
+                        type="button"
+                        data-testid="expertise-save-draft-btn"
+                        disabled={passportSaving}
+                        onClick={() => handleSavePassportDraft({ successMessage: tPassport('partner_passport_saved_draft') })}
+                        className="w-full min-h-[50px] px-5 py-3 rounded-[12px] bg-[#800020] hover:bg-[#6A001A] text-white text-[15.5px] font-semibold transition-colors cursor-pointer disabled:opacity-55"
+                      >
+                        {passportSaving ? tPassport('partner_passport_saving') : tPassport('partner_passport_save_draft')}
+                      </button>
+
+                      <button
+                        type="button"
+                        data-testid="expertise-submit-review-btn"
+                        disabled={passportSaving}
+                        onClick={handleSubmitPassportForReview}
+                        className={`w-full min-h-[48px] px-5 py-2.5 rounded-[12px] border text-[15px] font-semibold transition-colors cursor-pointer disabled:opacity-55 ${
+                          showSubmittedGreen
+                            ? 'bg-[#EDF5EF] border-[#2E6B42]/40 text-[#1F4E2F]'
+                            : 'bg-[#FAF9F5] border-[#800020] text-[#800020] hover:bg-[#800020]/5'
+                        }`}
+                      >
+                        {showSubmittedGreen
+                          ? `✓ ${tPassport('partner_passport_submitted_review')}`
+                          : tPassport('partner_passport_submit_review')}
                       </button>
                     </div>
-                  </div>
-
-                  {/* PARTNER PROPOSAL DESK: OPTION A (RECOMMENDATION) & OPTION B (EXPERIENCE PACKAGE) */}
-                  <div className="border border-[#2D3025]/10 rounded-2xl p-4 bg-[#FAF9F5]/90 space-y-4">
-                    <div 
-                      onClick={() => {
-                        triggerHaptic(8);
-                        setProposalSectionExpanded(prev => !prev);
-                      }}
-                      className="flex items-center justify-between cursor-pointer select-none border-b border-[#2D3025]/5 pb-2.5"
-                    >
-                      <div className="flex items-center gap-2">
-                        <Compass className="w-4 h-4 text-[#8A1F1F]" />
-                        <div>
-                          <h4 className="text-xs uppercase font-mono font-black tracking-wider text-brand-charcoal">
-                            {isSr ? 'Predloži novu IDEMO ponudu (IDEMO Kancelarija)' : 'Propose New IDEMO Offer (IDEMO Office)'}
-                          </h4>
-                          <p className="text-[10px] text-brand-charcoal/60 font-sans mt-0.5">
-                            {isSr 
-                              ? 'Opcija A (Preporuka) ili Opcija B (Paket tura) na bazi vaše lokalne ekspertize'
-                              : 'Option A (Spot / Recommendation) or Option B (Signature Package) based on your expertise'}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-[9px] font-mono font-bold bg-[#8A1F1F]/10 text-[#8A1F1F] px-2 py-0.5 rounded-full">
-                          {partnerProposalsList.length} {isSr ? 'predloga' : 'proposals'}
-                        </span>
-                        <ChevronRight size={14} className={`text-brand-charcoal/40 transition-transform ${proposalSectionExpanded ? 'rotate-90' : ''}`} />
-                      </div>
                     </div>
+                  )}
 
-                    {proposalSectionExpanded ? (
-                      <div className="space-y-4 pt-1 animate-fade-in">
+                  {/* SUBVIEW: PROPOSE NEW OFFER (OPTION A & OPTION B) */}
+                  {passportSection === 'propose_new' && (
+                    <div className="space-y-5 animate-fade-in" data-testid="partner-propose-new-view">
+                      <PartnerPassportBackHeader
+                        title={tPassport('partner_passport_row_propose_offer')}
+                        backLabel={tPassport('partner_passport_back')}
+                        onBack={() => {
+                          triggerHaptic(6);
+                          setPassportSection('overview');
+                        }}
+                      />
+                  <div className="border border-[#2D3025]/18 rounded-[14px] p-4 bg-[#FAF9F5] space-y-4">
+                    <div className="space-y-4 animate-fade-in">
                         {/* Option Selector Tabs */}
                         <div className="grid grid-cols-2 gap-2 p-1 bg-white border border-[#2D3025]/10 rounded-xl">
                           <button
@@ -7525,16 +6935,12 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
                           </div>
                         )}
                       </div>
-                    ) : (
-                      <p className="text-[11px] text-brand-charcoal/60 leading-relaxed cursor-pointer" onClick={() => setProposalSectionExpanded(true)}>
-                        {isSr
-                          ? 'Kliknite ovde da predložite novo mesto (Opcija A) ili vaš paket tura (Opcija B) za obradu IDEMO Kancelariji i odobrenje urednika.'
-                          : 'Click here to propose a new spot (Option A) or your curated package (Option B) for IDEMO Office fact-checking and Curator approval.'}
-                      </p>
-                    )}
                   </div>
+                  </div>
+                  )}
 
-                  {/* Five Collapsible Cards */}
+                  {/* Five Collapsible Capability Cards (shown under Approved Recommendations) */}
+                  {passportSection === 'approved_recs' && (
                   <div className="space-y-3 pt-1">
                     {capabilityCards.map(card => {
                       const isExpanded = expandedCards[card.key];
@@ -7616,6 +7022,7 @@ export default function PartnersScreen({ language, triggerHaptic, onNavigateToPr
                       );
                     })}
                   </div>
+                  )}
                 </div>
                 )}
 

@@ -1,0 +1,162 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useEffect, useRef, useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { ChevronDown } from 'lucide-react';
+import IdemoLogo from './IdemoLogo';
+
+export interface IdemoMastheadLanguageOption {
+  code: string;
+  label: string;
+}
+
+const MASTHEAD_LANGUAGES: IdemoMastheadLanguageOption[] = [
+  { code: 'sr', label: 'Srpski' },
+  { code: 'en', label: 'English' },
+  { code: 'es', label: 'Español' },
+  { code: 'de', label: 'Deutsch' },
+  { code: 'ru', label: 'Русский' },
+  { code: 'zh', label: '中文' },
+];
+
+export interface IdemoScreenMastheadProps {
+  language: string;
+  setLanguage?: (code: string) => void;
+  onEmblemTap?: () => void;
+  triggerHaptic?: (pattern?: number | number[]) => void;
+  t?: Record<string, string>;
+  /**
+   * Optional center slot rendered between the official logo and the language dropdown.
+   * Used strictly on HomeScreen for seasonal holiday greetings.
+   */
+  centerSlot?: React.ReactNode;
+  /**
+   * Prefix for data-testid attributes (defaults to 'home' for backward compatibility).
+   */
+  testIdPrefix?: string;
+}
+
+export const IdemoScreenMasthead: React.FC<IdemoScreenMastheadProps> = ({
+  language,
+  setLanguage,
+  onEmblemTap,
+  triggerHaptic,
+  t,
+  centerSlot,
+  testIdPrefix = 'home',
+}) => {
+  const [showLangMenu, setShowLangMenu] = useState(false);
+  const langMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!showLangMenu) return;
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (langMenuRef.current && !langMenuRef.current.contains(event.target as Node)) {
+        setShowLangMenu(false);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setShowLangMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [showLangMenu]);
+
+  return (
+    <header className="relative" data-testid={`${testIdPrefix}-masthead`}>
+      <div className="flex items-center justify-between gap-1 min-h-[42px]">
+        <button
+          type="button"
+          data-testid={`${testIdPrefix}-logo-btn`}
+          onClick={onEmblemTap}
+          aria-label="IDEMO"
+          className="p-0 min-h-[40px] shrink-0 flex items-center cursor-pointer select-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#800020]"
+        >
+          <IdemoLogo showBg={false} tight className="w-[126px] h-[35px]" />
+        </button>
+
+        {centerSlot ?? null}
+
+        <div ref={langMenuRef} className="relative shrink-0">
+          <button
+            type="button"
+            data-testid={`${testIdPrefix}-lang-trigger`}
+            aria-haspopup="listbox"
+            aria-expanded={showLangMenu}
+            aria-label={t?.language || 'Language'}
+            onClick={() => {
+              triggerHaptic?.(6);
+              setShowLangMenu((prev) => !prev);
+            }}
+            className="min-h-[40px] pl-3 pr-0 inline-flex items-center gap-1 text-[15px] font-sans font-medium tracking-[0.04em] text-[#1D1F19] hover:text-[#800020] transition-colors cursor-pointer select-none"
+          >
+            <span>{String(language || 'en').toUpperCase()}</span>
+            <ChevronDown
+              size={15}
+              className={`stroke-[1.9] transition-transform duration-150 ${showLangMenu ? 'rotate-180' : ''}`}
+            />
+          </button>
+
+          <AnimatePresence>
+            {showLangMenu && (
+              <motion.div
+                initial={{ opacity: 0, y: -4, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                transition={{ duration: 0.14 }}
+                role="listbox"
+                data-testid={`${testIdPrefix}-lang-menu`}
+                className="absolute right-0 top-[42px] z-[130] w-[164px] rounded-[12px] bg-[#FAF9F5] border border-[#23251E]/25 shadow-[0_12px_32px_rgba(29,31,25,0.14)] py-1.5 overflow-hidden"
+              >
+                {MASTHEAD_LANGUAGES.map((lang) => {
+                  const active = language === lang.code;
+                  return (
+                    <button
+                      key={lang.code}
+                      type="button"
+                      role="option"
+                      aria-selected={active}
+                      data-testid={`${testIdPrefix}-lang-option-${lang.code}`}
+                      onClick={() => {
+                        triggerHaptic?.(8);
+                        if (typeof setLanguage === 'function') {
+                          setLanguage(lang.code);
+                        }
+                        setShowLangMenu(false);
+                      }}
+                      className={`w-full px-3.5 py-2.5 flex items-center justify-between text-left text-[13.5px] font-sans transition-colors cursor-pointer min-h-[40px] ${
+                        active
+                          ? 'bg-[#800020]/10 text-[#800020] font-bold'
+                          : 'text-[#1D1F19] hover:bg-[#23251E]/5 font-medium'
+                      }`}
+                    >
+                      <span>{lang.label}</span>
+                      <span className="text-[11px] font-mono tracking-wider opacity-75">
+                        {lang.code.toUpperCase()}
+                      </span>
+                    </button>
+                  );
+                })}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      </div>
+
+      <div
+        data-testid={`${testIdPrefix}-masthead-rule`}
+        className="h-[1px] w-full bg-[#23251E]/80 mt-1"
+        aria-hidden="true"
+      />
+    </header>
+  );
+};

@@ -53,6 +53,10 @@ export interface MoodOrbitProps {
    * Optional callback to open exact fine-tuning sliders section.
    */
   onOpenFineTuning?: () => void;
+  /**
+   * Visual presentation variant: 'default' (Explore modal) or 'editorial' (My Profile screen).
+   */
+  variant?: 'default' | 'editorial';
 }
 
 // Fixed Travel Duration Snaps (Magnetic Detents)
@@ -93,7 +97,8 @@ export default function MoodOrbit({
   language = 'en',
   conciergeStyleName,
   onSelectConcierge,
-  onOpenFineTuning
+  onOpenFineTuning,
+  variant = 'default'
 }: MoodOrbitProps) {
   // Local state representing coordinates, budget and time
   const [localX, setLocalX] = useState(propX);
@@ -137,6 +142,15 @@ export default function MoodOrbit({
       }
     };
   }, [activeGesture]);
+
+  // Cancel any in-progress gesture immediately when switching active mode
+  useEffect(() => {
+    setActiveGesture(null);
+    if (longPressTimeout.current) {
+      clearTimeout(longPressTimeout.current);
+      longPressTimeout.current = null;
+    }
+  }, [activeMode]);
 
   // Handle external prop changes while completely ignoring self-induced drag feedback
   useEffect(() => {
@@ -392,28 +406,42 @@ export default function MoodOrbit({
     return Math.round((8 + ratio * 4) * 0.8);
   }, [localBudget]);
 
-  // Measure field width for safe visual boundary clamping without mutating normalized mood coordinates
-  const [fieldWidth, setFieldWidth] = useState(272);
+  // Measure field dimensions for safe visual boundary clamping without mutating normalized mood coordinates
+  const [fieldSize, setFieldSize] = useState({ width: 272, height: 272 });
   useEffect(() => {
-    if (!fieldRef.current) return;
-    const updateWidth = () => {
-      if (fieldRef.current) {
-        const w = fieldRef.current.getBoundingClientRect().width;
-        if (w > 0) setFieldWidth(w);
+    const el = fieldRef.current;
+    if (!el) return;
+    const updateSize = () => {
+      if (!fieldRef.current) return;
+      const rect = fieldRef.current.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setFieldSize({ width: rect.width, height: rect.height });
       }
     };
-    updateWidth();
-    window.addEventListener('resize', updateWidth);
-    return () => window.removeEventListener('resize', updateWidth);
+    updateSize();
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(updateSize);
+      observer.observe(el);
+    }
+    window.addEventListener('resize', updateSize);
+    return () => {
+      window.removeEventListener('resize', updateSize);
+      if (observer) observer.disconnect();
+    };
   }, []);
 
   // Visual boundary handling: keep the orb strictly within the field at every permitted size and position,
   // without mutating the underlying normalized mood coordinates (localX, localY).
-  const visualMargin = (orbDiameter / 2 + 2) / (fieldWidth || 340);
-  const visualMin = Math.min(0.5, visualMargin);
-  const visualMax = Math.max(0.5, 1 - visualMargin);
-  const visualX = Math.max(visualMin, Math.min(visualMax, localX));
-  const visualY = Math.max(visualMin, Math.min(visualMax, localY));
+  const isEditorial = variant === 'editorial';
+  const visualMarginX = (orbDiameter / 2 + (isEditorial ? 4 : 2)) / (fieldSize.width || 340);
+  const visualMarginY = (orbDiameter / 2 + (isEditorial ? 4 : 2)) / (fieldSize.height || 272);
+  const visualMinX = Math.min(0.5, visualMarginX);
+  const visualMaxX = Math.max(0.5, 1 - visualMarginX);
+  const visualMinY = Math.min(0.5, visualMarginY);
+  const visualMaxY = Math.max(0.5, 1 - visualMarginY);
+  const visualX = Math.max(visualMinX, Math.min(visualMaxX, localX));
+  const visualY = Math.max(visualMinY, Math.min(visualMaxY, localY));
 
   // Synchronize time value directly to polar angle coordinates
   const computeAngleFromTime = (time: number) => {
@@ -538,8 +566,9 @@ export default function MoodOrbit({
     return activeTag.toLowerCase().includes('cultural') || activeTag.toLowerCase().includes('kulturn');
   }, [conciergeStyleName, liveInterpretation.tag]);
 
-  // Pointer interaction down handlers for multi-gestures
+  // Pointer interaction down handlers for multi-gestures (strictly gated by activeMode when set)
   const handlePositionStart = (e: React.PointerEvent) => {
+    if (activeMode && activeMode !== 'move') return;
     e.stopPropagation();
     e.preventDefault();
     if (!fieldRef.current) return;
@@ -564,6 +593,7 @@ export default function MoodOrbit({
   };
 
   const handleBudgetStart = (e: React.PointerEvent) => {
+    if (activeMode && activeMode !== 'resize') return;
     e.stopPropagation();
     e.preventDefault();
     if (!orbRef.current) return;
@@ -572,8 +602,7 @@ export default function MoodOrbit({
     const orbCenterX = rect.left + rect.width / 2;
     const orbCenterY = rect.top + rect.height / 2;
 
-    const initialDistance = Math.hypot(e.clientX - orbCenterX, e.clientY - orbCenterY);
-    if (initialDistance === 0) return;
+    const initialDistance = Math.max(1, Math.hypot(e.clientX - orbCenterX, e.clientY - orbCenterY));
 
     setActiveGesture('budget');
     triggerHapticProxy(14);
@@ -588,6 +617,7 @@ export default function MoodOrbit({
   };
 
   const handleTimeStart = (e: React.PointerEvent) => {
+    if (activeMode && activeMode !== 'rotate') return;
     e.stopPropagation();
     e.preventDefault();
     if (!orbRef.current) return;
@@ -624,7 +654,7 @@ export default function MoodOrbit({
         }
       }
 
-      if (activeGesture === 'position' && fieldRef.current) {
+      if (activeGesture === 'position' && (!activeMode || activeMode === 'move') && fieldRef.current) {
         const rect = fieldRef.current.getBoundingClientRect();
         const dx = e.clientX - gestureState.current.startX;
         const dy = e.clientY - gestureState.current.startY;
@@ -668,7 +698,7 @@ export default function MoodOrbit({
         if (onChange) onChange(triggerX, triggerY, localBudget, localTime);
       }
 
-      else if (activeGesture === 'budget' && orbRef.current) {
+      else if (activeGesture === 'budget' && (!activeMode || activeMode === 'resize') && orbRef.current) {
         const rect = orbRef.current.getBoundingClientRect();
         const orbCenterX = rect.left + rect.width / 2;
         const orbCenterY = rect.top + rect.height / 2;
@@ -690,7 +720,7 @@ export default function MoodOrbit({
         }
       }
 
-      else if (activeGesture === 'time' && orbRef.current) {
+      else if (activeGesture === 'time' && (!activeMode || activeMode === 'rotate') && orbRef.current) {
         const rect = orbRef.current.getBoundingClientRect();
         const orbCenterX = rect.left + rect.width / 2;
         const orbCenterY = rect.top + rect.height / 2;
@@ -721,25 +751,28 @@ export default function MoodOrbit({
       if (longPressTimeout.current) clearTimeout(longPressTimeout.current);
 
       if (activeGesture) {
+        const endedGesture = activeGesture;
         setActiveGesture(null);
         triggerHapticProxy(15); // soft release haptic
 
-        // Release spring elastic boundaries back onto resting limits
-        let restingX = localX;
-        let restingY = localY;
-        let didSpring = false;
+        // Release spring elastic boundaries back onto resting limits only when ending a position drag
+        if (endedGesture === 'position' && (!activeMode || activeMode === 'move')) {
+          let restingX = localX;
+          let restingY = localY;
+          let didSpring = false;
 
-        if (localX < 0.08) { restingX = 0.08; didSpring = true; }
-        else if (localX > 0.92) { restingX = 0.92; didSpring = true; }
+          if (localX < 0.08) { restingX = 0.08; didSpring = true; }
+          else if (localX > 0.92) { restingX = 0.92; didSpring = true; }
 
-        if (localY < 0.08) { restingY = 0.08; didSpring = true; }
-        else if (localY > 0.92) { restingY = 0.92; didSpring = true; }
+          if (localY < 0.08) { restingY = 0.08; didSpring = true; }
+          else if (localY > 0.92) { restingY = 0.92; didSpring = true; }
 
-        if (didSpring) {
-          setLocalX(restingX);
-          setLocalY(restingY);
-          triggerHapticProxy(18); // boundary snap pulse
-          if (onChange) onChange(restingX, restingY, localBudget, localTime);
+          if (didSpring) {
+            setLocalX(restingX);
+            setLocalY(restingY);
+            triggerHapticProxy(18); // boundary snap pulse
+            if (onChange) onChange(restingX, restingY, localBudget, localTime);
+          }
         }
       }
     };
@@ -751,7 +784,7 @@ export default function MoodOrbit({
       window.removeEventListener('pointermove', handleGlobalMove);
       window.removeEventListener('pointerup', handleGlobalUp);
     };
-  }, [activeGesture, localX, localY, localBudget, localTime, onChange]);
+  }, [activeGesture, activeMode, localX, localY, localBudget, localTime, onChange]);
 
   // Handle accessibility stepper changes
   const adjustBudgetStep = (direction: 'up' | 'down') => {
@@ -805,28 +838,37 @@ export default function MoodOrbit({
       <div 
         ref={fieldRef}
         onPointerDown={(e) => {
-          if (e.target === fieldRef.current) {
-            const rect = fieldRef.current.getBoundingClientRect();
-            const clickX = Math.max(0.08, Math.min(0.92, (e.clientX - rect.left) / rect.width));
-            const clickY = Math.max(0.08, Math.min(0.92, (e.clientY - rect.top) / rect.height));
-            
-            setLocalX(clickX);
-            setLocalY(clickY);
-            if (onChange) onChange(clickX, clickY, localBudget, localTime);
-            
-            setActiveGesture('position');
-            triggerHapticProxy(12);
-            gestureState.current = {
-              ...gestureState.current,
-              startX: e.clientX,
-              startY: e.clientY,
-              startOrbX: clickX,
-              startOrbY: clickY
-            };
+          if (e.target !== fieldRef.current) return;
+          // Strictly honor activeMode: only move orb when MOVE is depressed (or no mode lock passed)
+          if (activeMode === 'resize') {
+            handleBudgetStart(e);
+            return;
           }
+          if (activeMode === 'rotate') {
+            handleTimeStart(e);
+            return;
+          }
+          const rect = fieldRef.current.getBoundingClientRect();
+          const clickX = Math.max(0.08, Math.min(0.92, (e.clientX - rect.left) / rect.width));
+          const clickY = Math.max(0.08, Math.min(0.92, (e.clientY - rect.top) / rect.height));
+          
+          setLocalX(clickX);
+          setLocalY(clickY);
+          if (onChange) onChange(clickX, clickY, localBudget, localTime);
+          
+          setActiveGesture('position');
+          triggerHapticProxy(12);
+          gestureState.current = {
+            ...gestureState.current,
+            startX: e.clientX,
+            startY: e.clientY,
+            startOrbX: clickX,
+            startOrbY: clickY
+          };
         }}
         onDoubleClick={(e) => {
-          // Double-click background resets the tracker precisely to center (0.5, 0.5)
+          // Double-click background resets the tracker to center ONLY when MOVE mode is active
+          if (activeMode && activeMode !== 'move') return;
           if (e.target === fieldRef.current) {
             setLocalX(0.5);
             setLocalY(0.5);
@@ -834,43 +876,97 @@ export default function MoodOrbit({
             triggerHapticProxy(25);
           }
         }}
-        className={`w-[80%] aspect-square max-w-[336px] relative bg-white/80 backdrop-blur-md border border-[#E2DFC2]/80 rounded-[28px] overflow-hidden select-none touch-none shadow-sm mx-auto flex items-center justify-center p-2 cursor-pointer z-10 transition-all duration-300 ${
-          activeGesture === 'position' ? 'shadow-inner bg-[#FAF9F5]/40 border-[#800020]/35' : 'hover:border-[#BEBBB2]'
-        }`}
+        data-testid="mood-orbit-field"
+        data-active-mode={activeMode || 'free'}
+        className={
+          isEditorial
+            ? `w-full h-[296px] sm:h-[312px] relative bg-[#FAF9F5]/45 border rounded-[24px] overflow-hidden select-none touch-none mx-auto flex items-center justify-center p-2 z-10 transition-colors duration-200 ${
+                activeMode === 'resize'
+                  ? 'cursor-nesw-resize'
+                  : activeMode === 'rotate'
+                    ? 'cursor-grab'
+                    : 'cursor-move'
+              } ${
+                activeGesture
+                  ? 'bg-[#FAF9F5]/80 border-[#800020]/55'
+                  : 'border-[#23251E]/65 hover:border-[#23251E]/85'
+              }`
+            : `w-[80%] aspect-square max-w-[336px] relative bg-white/80 backdrop-blur-md border border-[#E2DFC2]/80 rounded-[28px] overflow-hidden select-none touch-none shadow-sm mx-auto flex items-center justify-center p-2 z-10 transition-all duration-300 ${
+                activeMode === 'resize'
+                  ? 'cursor-nesw-resize'
+                  : activeMode === 'rotate'
+                    ? 'cursor-grab'
+                    : 'cursor-move'
+              } ${
+                activeGesture ? 'shadow-inner bg-[#FAF9F5]/40 border-[#800020]/35' : 'hover:border-[#BEBBB2]'
+              }`
+        }
       >
         {/* Subtle Grid Reticles */}
-        <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-          <div className="w-full h-[1px] bg-[#D5D3C8]/40" />
-          <div className="absolute h-full w-[1px] bg-[#D5D3C8]/40" />
-        </div>
+        {isEditorial ? (
+          <div className="absolute inset-0 pointer-events-none">
+            <div className="absolute top-1/2 left-[94px] right-[94px] h-[1px] -translate-y-1/2 bg-[#23251E]/45" />
+            <div className="absolute left-1/2 top-[54px] bottom-[54px] w-[1px] -translate-x-1/2 bg-[#23251E]/45" />
+          </div>
+        ) : (
+          <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+            <div className="w-full h-[1px] bg-[#D5D3C8]/40" />
+            <div className="absolute h-full w-[1px] bg-[#D5D3C8]/40" />
+          </div>
+        )}
 
         {/* Compass Axis 1: URBAN (Top) */}
-        <div className="absolute top-2 left-1/2 -translate-x-1/2 flex flex-col items-center text-[9px] font-mono font-bold uppercase tracking-widest text-[#23251E] pointer-events-none z-10">
-          <Building2 size={13} className="text-[#23251E] mb-0.5" />
+        <div
+          className={
+            isEditorial
+              ? 'absolute top-2.5 left-1/2 -translate-x-1/2 flex flex-col items-center text-[11px] font-sans font-bold uppercase tracking-[0.06em] text-[#1D1F19] pointer-events-none z-10'
+              : 'absolute top-2 left-1/2 -translate-x-1/2 flex flex-col items-center text-[9px] font-mono font-bold uppercase tracking-widest text-[#23251E] pointer-events-none z-10'
+          }
+        >
+          <Building2 size={isEditorial ? 16 : 13} className="text-[#1D1F19] mb-0.5 stroke-[1.75]" />
           <span>{onboardingCard0.axis_urban}</span>
         </div>
 
         {/* Compass Axis 2: NATURE (Bottom) */}
-        <div className="absolute bottom-2 left-1/2 -translate-x-1/2 flex flex-col items-center text-[9px] font-mono font-bold uppercase tracking-widest text-[#23251E] pointer-events-none z-10">
-          <TreePine size={13} className="text-[#23251E] mb-0.5" />
+        <div
+          className={
+            isEditorial
+              ? 'absolute bottom-2.5 left-1/2 -translate-x-1/2 flex flex-col items-center text-[11px] font-sans font-bold uppercase tracking-[0.06em] text-[#1D1F19] pointer-events-none z-10'
+              : 'absolute bottom-2 left-1/2 -translate-x-1/2 flex flex-col items-center text-[9px] font-mono font-bold uppercase tracking-widest text-[#23251E] pointer-events-none z-10'
+          }
+        >
+          <TreePine size={isEditorial ? 16 : 13} className="text-[#1D1F19] mb-0.5 stroke-[1.75]" />
           <span>{onboardingCard0.axis_nature}</span>
         </div>
 
         {/* Compass Axis 3: HEDONIST (Left) */}
-        <div className="absolute left-2 top-1/2 -translate-y-1/2 flex flex-col items-center text-[9px] font-mono font-bold uppercase tracking-widest text-[#23251E] pointer-events-none z-10">
-          <Wine size={13} className="text-[#23251E] mb-0.5" />
+        <div
+          className={
+            isEditorial
+              ? 'absolute left-3 top-1/2 -translate-y-1/2 flex flex-col items-center text-[11px] font-sans font-bold uppercase tracking-[0.06em] text-[#1D1F19] pointer-events-none z-10'
+              : 'absolute left-2 top-1/2 -translate-y-1/2 flex flex-col items-center text-[9px] font-mono font-bold uppercase tracking-widest text-[#23251E] pointer-events-none z-10'
+          }
+        >
+          <Wine size={isEditorial ? 16 : 13} className="text-[#1D1F19] mb-0.5 stroke-[1.75]" />
           <span>{onboardingCard0.axis_hedonist}</span>
         </div>
 
         {/* Compass Axis 4: ADVENTURER (Right) */}
-        <div className="absolute right-2 top-1/2 -translate-y-1/2 flex flex-col items-center text-[9px] font-mono font-bold uppercase tracking-widest text-[#23251E] pointer-events-none z-10">
-          <Footprints size={13} className="text-[#23251E] mb-0.5" />
+        <div
+          className={
+            isEditorial
+              ? 'absolute right-3 top-1/2 -translate-y-1/2 flex flex-col items-center text-[11px] font-sans font-bold uppercase tracking-[0.06em] text-[#1D1F19] pointer-events-none z-10'
+              : 'absolute right-2 top-1/2 -translate-y-1/2 flex flex-col items-center text-[9px] font-mono font-bold uppercase tracking-widest text-[#23251E] pointer-events-none z-10'
+          }
+        >
+          <Footprints size={isEditorial ? 16 : 13} className="text-[#1D1F19] mb-0.5 stroke-[1.75]" />
           <span>{onboardingCard0.axis_adventurer}</span>
         </div>
 
         {/* Precision Instrument Center Orb */}
         <motion.div
           ref={orbRef}
+          data-testid="mood-orbit-orb"
           animate={{
             left: `${visualX * 100}%`,
             top: `${visualY * 100}%`,

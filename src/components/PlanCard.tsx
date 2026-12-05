@@ -20,6 +20,12 @@ import { routeOutboundAction } from '../lib/outboundRouter';
 import { ensureEnglishSync } from '../lib/inquiryTranslation';
 import { badgingService } from '../lib/badgingService';
 import { unmarkPartnerInquiriesAsSeen } from '../lib/partnerBadgeStorage';
+import {
+  formatLocalCalendarDateIso,
+  formatPlannerDisplayDate,
+  parseLocalCalendarDate,
+} from '../lib/plannerDates';
+import { extractSingleEditorialSentence } from './HomeRecommendationCard';
 
 function getPartnerMonogram(name?: string): string {
   if (!name) return 'PTR';
@@ -276,20 +282,22 @@ interface PlanCardProps {
   onSelectRec?: (id: string) => void;
   orbTime?: number;
   orbBudget?: number;
+  lowSignalMode?: boolean;
 }
 
 const LANGUAGE_REQ_OPTIONS = ['English', 'Serbian', 'German', 'French', 'Russian', 'Spanish', 'Chinese'];
 const PARTY_SIZE_OPTIONS = ['1', '2', '3', '4', '5-7', '8+'];
 const QUICK_TIME_SLOTS = ['09:00', '11:00', '14:00', '18:00'];
 
-export default function PlanCard({ item, language, onRemove, onUpdateDate, onSelectRec, orbTime, orbBudget }: PlanCardProps) {
+export default function PlanCard({ item, language, onRemove, onUpdateDate, onSelectRec, orbTime, orbBudget, lowSignalMode = false }: PlanCardProps) {
   if (!item || !item.id) return null;
 
   const t = TRANSLATIONS[language] || TRANSLATIONS['en'];
 
   const [isExpanded, setIsExpanded] = React.useState(false);
   const [startDateInput, setStartDateInput] = React.useState<string>(() => {
-    return item.scheduledDate ? item.scheduledDate.split('T')[0] : new Date().toISOString().split('T')[0];
+    const parsed = parseLocalCalendarDate(item.scheduledDate);
+    return parsed ? formatLocalCalendarDateIso(parsed) : formatLocalCalendarDateIso(new Date());
   });
   const [preferredTime, setPreferredTime] = React.useState('10:00');
   const [dateFlexibility, setDateFlexibility] = React.useState<'exact' | 'flexible'>('flexible');
@@ -1402,19 +1410,19 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
   
   const [showCalendar, setShowCalendar] = React.useState(false);
   const [selectedDate, setSelectedDate] = React.useState<Date>(() => {
-    return item.scheduledDate ? new Date(item.scheduledDate) : new Date();
+    return parseLocalCalendarDate(item.scheduledDate) ?? new Date();
   });
   
   const [viewYear, setViewYear] = React.useState(() => selectedDate.getFullYear());
   const [viewMonth, setViewMonth] = React.useState(() => selectedDate.getMonth()); // 0-11
 
-  // Synchronize when item's scheduledDate changes
+  // Synchronize when item's scheduledDate changes using strict local calendar parsing
   React.useEffect(() => {
-    if (item.scheduledDate) {
-      const d = new Date(item.scheduledDate);
-      setSelectedDate(d);
-      setViewYear(d.getFullYear());
-      setViewMonth(d.getMonth());
+    const parsed = parseLocalCalendarDate(item.scheduledDate);
+    if (parsed) {
+      setSelectedDate(parsed);
+      setViewYear(parsed.getFullYear());
+      setViewMonth(parsed.getMonth());
     }
   }, [item.scheduledDate]);
 
@@ -1431,6 +1439,11 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
 
   const handleRescheduleClick = () => {
     triggerHaptic(10);
+    const parsed = parseLocalCalendarDate(item.scheduledDate);
+    const target = parsed ?? new Date();
+    setSelectedDate(target);
+    setViewYear(target.getFullYear());
+    setViewMonth(target.getMonth());
     setShowCalendar(true);
   };
 
@@ -1464,10 +1477,7 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
 
   const handleSaveDate = () => {
     triggerHaptic(15);
-    const yyyy = selectedDate.getFullYear();
-    const mm = String(selectedDate.getMonth() + 1).padStart(2, '0');
-    const dd = String(selectedDate.getDate()).padStart(2, '0');
-    const formatted = `${yyyy}-${mm}-${dd}`;
+    const formatted = formatLocalCalendarDateIso(selectedDate);
     onUpdateDate(item.id, formatted);
     setShowCalendar(false);
   };
@@ -1475,7 +1485,11 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
   const handleExportSingleEvent = async (e: React.MouseEvent) => {
     e.stopPropagation();
     triggerHaptic(8);
-    const startDate = item.scheduledDate ? new Date(item.scheduledDate) : new Date();
+    if (!item.scheduledDate) {
+      handleRescheduleClick();
+      return;
+    }
+    const startDate = parseLocalCalendarDate(item.scheduledDate) ?? new Date();
     const startYear = startDate.getFullYear();
     const startMonth = String(startDate.getMonth() + 1).padStart(2, '0');
     const startDay = String(startDate.getDate()).padStart(2, '0');
@@ -1488,9 +1502,9 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
     const endDay = String(endDate.getDate()).padStart(2, '0');
     const endDateStr = `${endYear}${endMonth}${endDay}`;
 
-    const itemTitle = item.title || 'IDEMO Experience';
-    const itemLocation = item.location || 'Serbia';
-    const itemDesc = item.shortDescription || item.longDescription || '';
+    const itemTitle = getLocalizedValue(item, 'title', language) || item.title || 'IDEMO Experience';
+    const itemLocation = getLocalizedValue(item, 'location', language) || item.location || 'Serbia';
+    const itemDesc = getLocalizedValue(item, 'shortDescription', language) || item.shortDescription || item.longDescription || '';
 
     const icsLines = [
       'BEGIN:VCALENDAR',
@@ -1542,148 +1556,231 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
   };
 
   const getDisplayDate = (dateStr: string | undefined) => {
-    if (!dateStr) return '';
-    const parts = dateStr.split('T')[0].split('-');
-    const localeMap: Record<string, string> = {
-      sr: 'sr-RS',
-      ru: 'ru-RU',
-      es: 'es-ES',
-      de: 'de-DE',
-      zh: 'zh-CN',
-      en: 'en-US'
-    };
-    const currentLocale = localeMap[language] || 'en-US';
-    if (parts.length === 3) {
-      const d = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
-      return d.toLocaleDateString(currentLocale, { weekday: 'long', month: 'short', day: 'numeric' });
+    return formatPlannerDisplayDate(dateStr, language);
+  };
+
+  const localizedTitle = getLocalizedValue(item, 'title', language) || item.title || '';
+  const localizedLocation = getLocalizedValue(item, 'location', language) || item.location || '';
+  const localizedCategory = formatCategory(item.category, t);
+  const localizedEditorialLine = extractSingleEditorialSentence(
+    getLocalizedValue(item, 'shortDescription', language) ||
+    getLocalizedValue(item, 'description', language) ||
+    item.shortDescription ||
+    ''
+  );
+  const formattedDisplayDate = getDisplayDate(item.scheduledDate);
+  const hasSavedDate = Boolean(formattedDisplayDate);
+
+  const handleOpenDetail = () => {
+    if (item.isAvailable !== false && onSelectRec) {
+      triggerHaptic(8);
+      onSelectRec(item.id);
     }
-    return new Date(dateStr).toLocaleDateString(currentLocale, { weekday: 'long', month: 'short', day: 'numeric' });
+  };
+
+  const handleGuideButtonClick = () => {
+    if (item.isAvailable === false) return;
+    triggerHaptic(10);
+    if (inquiry) {
+      // Inquiry/Proposal/Confirmed block is already visible below; toggle extra info if needed
+      setIsExpanded((prev) => !prev);
+      return;
+    }
+    setIsExpanded((prev) => !prev);
   };
 
   return (
     <>
       <motion.div 
         layout
-        initial={{ opacity: 0, y: 20 }}
+        initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, x: -50 }}
-        className="bg-white rounded-2xl p-4 shadow-tactile border border-border-main flex flex-col gap-3"
+        exit={{ opacity: 0, x: -40 }}
+        data-testid={`plan-card-${item.id}`}
+        className="bg-[#FAF9F5] rounded-[16px] p-4 border border-[#D8D3C7] flex flex-col gap-3"
       >
-      <div className="flex items-start gap-4">
-        <LazyImage 
-          src={item.image} 
-          alt={getLocalizedValue(item, 'title', language)} 
-          containerClassName="w-[51px] h-[51px] rounded-xl self-start"
-          className="w-[51px] h-[51px] rounded-xl object-cover" 
-        />
-        <div className="flex-1 min-w-0">
+      {/* 1. Top Row: Thumbnail + Category + Title + Remove */}
+      <div className="flex items-start gap-3.5">
+        {lowSignalMode || !item.image ? (
+          <div className="w-[66px] h-[66px] rounded-[12px] bg-[#ECE8DD] border border-[#DCD6C8] shrink-0 flex items-center justify-center text-[#6E6C60] font-serif text-lg select-none">
+            ✦
+          </div>
+        ) : (
+          <LazyImage 
+            src={item.image} 
+            alt={localizedTitle} 
+            containerClassName="w-[66px] h-[66px] rounded-[12px] self-start shrink-0 overflow-hidden bg-[#ECE8DD]"
+            className="w-[66px] h-[66px] rounded-[12px] object-cover" 
+          />
+        )}
+
+        <div className="flex-1 min-w-0 pt-0.5">
           {item.isAvailable === false && (
-            <span className="text-[8px] uppercase tracking-widest font-black text-[#B45309] bg-[#FEF3C7] border border-[#F59E0B]/30 px-2 py-0.5 rounded-full inline-block mb-1">
+            <span className="text-[9.5px] uppercase tracking-wider font-bold text-[#B45309] bg-[#FEF3C7] border border-[#F59E0B]/30 px-2 py-0.5 rounded-full inline-block mb-1">
               {language === 'sr' ? 'Arhivirano / Nije dostupno' : 'Unavailable / Archived'}
             </span>
           )}
-          <span className="text-[8px] uppercase tracking-widest text-[#2E7D32] font-black block mb-0.5">
-            {formatCategory(item.category, t)}
-          </span>
+          {localizedCategory && (
+            <span className="text-[11px] uppercase tracking-[0.12em] text-[#2F6A3B] font-sans font-bold block leading-snug">
+              {localizedCategory}
+            </span>
+          )}
           <h4 
-            onClick={() => {
-              if (item.isAvailable !== false && onSelectRec) {
-                onSelectRec(item.id);
-              }
-            }}
-            className={`font-serif text-lg leading-tight text-brand-charcoal font-bold ${item.isAvailable !== false && onSelectRec ? 'cursor-pointer hover:underline' : ''}`}
+            onClick={handleOpenDetail}
+            className={`font-serif text-[22px] leading-[1.12] tracking-[-0.015em] text-[#1D1F19] font-bold mt-0.5 break-words ${item.isAvailable !== false && onSelectRec ? 'cursor-pointer hover:text-[#800020] transition-colors' : ''}`}
           >
-            {getLocalizedValue(item, 'title', language)}
+            {localizedTitle}
           </h4>
-          
-          {(isExpanded || inquiry) && (
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1.5">
-              <span className="flex items-center gap-1 text-[9px] text-brand-charcoal/70 font-medium bg-[#F3F1ED] px-2 py-0.5 rounded leading-none select-none">
-                <Clock size={9} className="text-[#2E7D32]" /> {item.duration}
-              </span>
-              {item.travelTime && (
-                <span className="flex items-center gap-1 text-[9px] text-brand-charcoal/70 font-medium bg-[#F3F1ED] px-2 py-0.5 rounded leading-none select-none">
-                  <Zap size={9} className="text-[#2E7D32]" /> {item.travelTime}
-                </span>
-              )}
-              <span className="flex items-center gap-1 text-[9px] text-brand-charcoal/70 font-medium bg-[#F3F1ED] px-2 py-0.5 rounded leading-none select-none">
-                <MapPin size={9} className="text-[#2E7D32]" /> {getLocalizedValue(item, 'location', language)}
-              </span>
-              {item.preferredTransport && (
-                <span className="flex items-center gap-1 text-[9px] text-brand-charcoal/70 font-medium bg-[#F3F1ED] px-2 py-0.5 rounded leading-none select-none">
-                  <Car size={9} className="text-[#2E7D32]" /> {item.preferredTransport}
-                </span>
-              )}
-              {item.estimatedCost && (
-                <span className="flex items-center gap-1 text-[9px] text-brand-charcoal/70 font-medium bg-[#F3F1ED] px-2 py-0.5 rounded leading-none select-none">
-                  <Euro size={9} className="text-[#2E7D32]" /> {formatCurrencyByLanguage(item.estimatedCost, language)}
-                </span>
-              )}
-            </div>
-          )}
-
-          {(isExpanded || inquiry) && (item.website || item.phone) && (
-            <div className="flex flex-wrap gap-x-3 gap-y-1 mt-2.5 pt-2 border-t border-dashed border-brand-charcoal/10 text-[9px] text-brand-charcoal/80">
-              {item.website && (
-                <button 
-                  type="button"
-                  onClick={() => {
-                    routeOutboundAction({
-                      url: item.website!,
-                      type: 'WEB',
-                      title: getLocalizedValue(item, 'title', language)
-                    });
-                  }}
-                  className="flex items-center gap-1 text-[#2E7D32] hover:underline font-semibold cursor-pointer bg-transparent border-none p-0 text-left"
-                >
-                  <Globe size={9} /> {t.visit_website || 'Visit Website'}
-                </button>
-              )}
-              {item.phone && (
-                <span className="flex items-center gap-1 text-brand-charcoal/60">
-                  <Phone size={9} /> {item.phone}
-                </span>
-              )}
-            </div>
-          )}
         </div>
+
         <button 
-          onClick={() => onRemove(item.id)}
-          className="p-1 text-brand-charcoal/20 hover:text-red-500 transition-colors"
+          type="button"
+          data-testid={`plan-card-remove-${item.id}`}
+          onClick={() => {
+            triggerHaptic(8);
+            onRemove(item.id);
+          }}
+          aria-label={t.planner_remove_place || 'Remove place'}
+          className="min-w-[44px] min-h-[44px] -mt-2 -mr-2.5 flex items-center justify-center text-[#949086] hover:text-[#800020] transition-colors cursor-pointer shrink-0 rounded-full"
         >
-          <Trash2 size={16} />
+          <Trash2 size={18} strokeWidth={1.7} />
         </button>
       </div>
 
-      {/* Date Row and Set Date Button */}
-      <div className="flex items-center justify-between py-2.5 border-y border-brand-charcoal/10">
-        <div className="flex items-center gap-2">
-           <Calendar size={14} className="text-[#3E5037]" />
-           <span className="text-xs text-[#3C3A2E] font-bold select-none">
-             {item.scheduledDate ? getDisplayDate(item.scheduledDate) : (PLAN_CARD_TR[language] || PLAN_CARD_TR['en']).set_date}
-           </span>
-        </div>
-        
-        <div className="flex items-center gap-2">
-          {item.scheduledDate && (
-            <button 
+      {/* 2. Location, Short Approved Description, and View Recommendation Link */}
+      <div className="space-y-1.5">
+        {localizedLocation && (
+          <div className="flex items-center gap-1.5 text-[14.5px] font-sans font-semibold text-[#1D1F19] leading-snug">
+            <MapPin size={15} className="text-[#1D1F19] shrink-0 stroke-[1.8]" aria-hidden="true" />
+            <span className="min-w-0 break-words">{localizedLocation}</span>
+          </div>
+        )}
+
+        {localizedEditorialLine && (
+          <p className="text-[14px] leading-[1.42] text-[#2E3028] font-sans line-clamp-2">
+            {localizedEditorialLine}
+          </p>
+        )}
+
+        {item.isAvailable !== false && onSelectRec && (
+          <div className="pt-0.5">
+            <button
               type="button"
-              onClick={handleExportSingleEvent}
-              title={(PLAN_CARD_TR[language] || PLAN_CARD_TR['en']).add_to_calendar}
-              className="text-[11px] font-mono font-bold text-[#3E5037] hover:text-[#1E2E20] border border-[#3E5037]/30 hover:border-[#3E5037] px-2.5 py-1 rounded-full cursor-pointer transition-colors active:scale-95 flex items-center gap-1 bg-white/60"
+              data-testid={`plan-card-view-${item.id}`}
+              onClick={handleOpenDetail}
+              className="min-h-[44px] -my-2 -ml-1 px-1 inline-flex items-center gap-1.5 text-[14.5px] font-sans font-semibold text-[#800020] hover:text-[#5E0017] active:opacity-75 transition-opacity cursor-pointer"
             >
-              <Calendar size={12} className="text-[#3E5037]" />
-              <span>{(PLAN_CARD_TR[language] || PLAN_CARD_TR['en']).add_to_calendar}</span>
+              <span>{t.planner_view_recommendation || 'View recommendation'}</span>
+              <span aria-hidden="true" className="text-[15px] leading-none">→</span>
             </button>
-          )}
-          <button 
-            type="button"
-            onClick={handleRescheduleClick}
-            className="text-[12px] uppercase tracking-widest text-[#3E5037] font-black border border-brand-sage px-3 py-1.5 rounded-full cursor-pointer hover:bg-brand-sage/10 transition-colors active:scale-95"
+          </div>
+        )}
+
+        {(isExpanded || inquiry) && (
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1">
+            {item.duration && (
+              <span className="flex items-center gap-1 text-[10px] text-brand-charcoal/75 font-medium bg-[#F1EFE8] px-2 py-0.5 rounded leading-none select-none">
+                <Clock size={10} className="text-[#2E7D32]" /> {item.duration}
+              </span>
+            )}
+            {item.travelTime && (
+              <span className="flex items-center gap-1 text-[10px] text-brand-charcoal/75 font-medium bg-[#F1EFE8] px-2 py-0.5 rounded leading-none select-none">
+                <Zap size={10} className="text-[#2E7D32]" /> {item.travelTime}
+              </span>
+            )}
+            {item.preferredTransport && (
+              <span className="flex items-center gap-1 text-[10px] text-brand-charcoal/75 font-medium bg-[#F1EFE8] px-2 py-0.5 rounded leading-none select-none">
+                <Car size={10} className="text-[#2E7D32]" /> {item.preferredTransport}
+              </span>
+            )}
+            {item.estimatedCost && (
+              <span className="flex items-center gap-1 text-[10px] text-brand-charcoal/75 font-medium bg-[#F1EFE8] px-2 py-0.5 rounded leading-none select-none">
+                <Euro size={10} className="text-[#2E7D32]" /> {formatCurrencyByLanguage(item.estimatedCost, language)}
+              </span>
+            )}
+          </div>
+        )}
+
+        {(isExpanded || inquiry) && (item.website || item.phone) && (
+          <div className="flex flex-wrap gap-x-3 gap-y-1 pt-2 border-t border-dashed border-brand-charcoal/10 text-[11px] text-brand-charcoal/80">
+            {item.website && (
+              <button 
+                type="button"
+                onClick={() => {
+                  routeOutboundAction({
+                    url: item.website!,
+                    type: 'WEB',
+                    title: localizedTitle
+                  });
+                }}
+                className="flex items-center gap-1 text-[#2E7D32] hover:underline font-semibold cursor-pointer bg-transparent border-none p-0 text-left"
+              >
+                <Globe size={11} /> {t.visit_website || 'Visit Website'}
+              </button>
+            )}
+            {item.phone && (
+              <span className="flex items-center gap-1 text-brand-charcoal/65">
+                <Phone size={11} /> {item.phone}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* 3. Separate Prominent Date Row */}
+      <div className="pt-3 border-t border-[#E4DFD4] flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+        <div className="flex items-center gap-2 min-w-0">
+          <Calendar size={17} className="text-[#1D1F19] shrink-0 stroke-[1.8]" aria-hidden="true" />
+          <span
+            data-testid={`plan-card-date-text-${item.id}`}
+            className={`text-[15px] font-sans leading-snug ${
+              hasSavedDate ? 'font-bold text-[#1D1F19]' : 'font-medium text-[#6B695E]'
+            }`}
           >
-             {(PLAN_CARD_TR[language] || PLAN_CARD_TR['en']).reschedule}
-          </button>
+            {hasSavedDate ? formattedDisplayDate : (t.planner_no_date_set || 'No date set')}
+          </span>
         </div>
+
+        <button 
+          type="button"
+          data-testid={`plan-card-date-btn-${item.id}`}
+          onClick={handleRescheduleClick}
+          className="ml-auto min-h-[44px] -my-2 -mr-1.5 px-2 text-[14.5px] font-sans font-semibold text-[#800020] hover:text-[#5E0017] active:opacity-75 transition-opacity cursor-pointer whitespace-nowrap shrink-0"
+        >
+          {hasSavedDate ? (t.planner_edit_date || 'Edit date') : (t.planner_set_date || 'Set date')}
+        </button>
+      </div>
+
+      {/* 4. Per-Place Calendar Export & Local Guide Request Buttons (wrap gracefully on 320px / long labels) */}
+      <div className="flex flex-wrap gap-2 pt-0.5">
+        <button
+          type="button"
+          data-testid={`plan-card-ics-${item.id}`}
+          onClick={handleExportSingleEvent}
+          title={hasSavedDate ? (t.planner_add_to_calendar || 'Add to calendar') : (t.planner_set_date_for_calendar || 'Set a date to add to calendar')}
+          className="flex-[1_1_122px] min-h-[44px] px-3 py-2 rounded-full border border-[#6E6C60]/75 bg-transparent hover:bg-[#1D1F19]/[0.04] text-[#1D1F19] text-[13px] font-sans font-medium leading-tight text-center transition-colors active:scale-[0.98] cursor-pointer"
+        >
+          {t.planner_add_to_calendar || 'Add to calendar'}
+        </button>
+
+        {item.isAvailable !== false && (
+          <button
+            type="button"
+            data-testid={`plan-card-guide-${item.id}`}
+            onClick={handleGuideButtonClick}
+            className={`flex-[1.22_1_152px] min-h-[44px] px-3 py-2 rounded-full border text-[13px] font-sans font-medium leading-tight text-center transition-colors active:scale-[0.98] cursor-pointer ${
+              isExpanded || inquiry
+                ? 'bg-[#800020]/[0.08] border-[#800020] text-[#800020] font-semibold'
+                : 'bg-transparent border-[#800020] text-[#800020] hover:bg-[#800020]/[0.05]'
+            }`}
+          >
+            {inquiry
+              ? (t.planner_guide_request_active || 'Guide request active')
+              : isExpanded
+                ? (t.planner_hide_guide_request || 'Hide guide request')
+                : (t.planner_request_local_guide || 'Request a local guide')}
+          </button>
+        )}
       </div>
 
       {/* Localized Seasonal weather forecast modeling */}
@@ -1711,8 +1808,8 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
         })();
 
         // Compile micro-climate calculations deterministically based on date, geography and language
-        const dateObj = new Date(item.scheduledDate);
-        if (isNaN(dateObj.getTime())) return null;
+        const dateObj = parseLocalCalendarDate(item.scheduledDate);
+        if (!dateObj || isNaN(dateObj.getTime())) return null;
         
         const month = dateObj.getMonth();
         const locLow = (item.location || '').toLowerCase();
@@ -2881,27 +2978,14 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
       )}
 
 
-      {/* Default Arrange This entry CTA triggers */}
-      {item.isAvailable === false ? (
-        <div className="mt-1 pt-1">
-          <div className="p-3 bg-[#FEF3C7]/40 border border-[#F59E0B]/30 rounded-xl text-center text-[10px] font-bold text-[#B45309]">
+      {/* Archived recommendation notice (guide entry action now lives in the compact card button row above) */}
+      {item.isAvailable === false && (
+        <div className="pt-0.5">
+          <div className="p-3 bg-[#FEF3C7]/40 border border-[#F59E0B]/30 rounded-xl text-center text-[11px] font-bold text-[#B45309]">
             {language === 'sr' ? 'Arhivirana lokacija — slanje upita onemogućeno.' : 'Archived recommendation — assistance request is disabled.'}
           </div>
         </div>
-      ) : (!inquiry && !isExpanded && (
-        <div className="mt-1 pt-1">
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic(10);
-              setIsExpanded(true);
-            }}
-            className="w-full min-h-[48px] bg-[#800020] hover:bg-[#660019] text-white font-black uppercase text-xs tracking-widest rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2 shadow-md border border-[#660019]/40 active:scale-[0.98]"
-          >
-            <span>{ARRANGE_TR[language]?.arrange_this || ARRANGE_TR['en'].arrange_this}</span>
-          </button>
-        </div>
-      ))}
+      )}
     </motion.div>
 
     <AnimatePresence>
@@ -2910,6 +2994,7 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
+          data-testid={`plan-date-modal-${item.id}`}
           className="fixed inset-0 bg-black/60 backdrop-blur-xs z-[250] flex items-center justify-center p-4"
           onClick={() => setShowCalendar(false)}
         >
@@ -2939,15 +3024,19 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
             {/* Month Selector */}
             <div className="flex items-center justify-between bg-white/50 border border-brand-charcoal/5 px-3 py-2 rounded-xl">
               <button 
+                type="button"
+                data-testid="plan-date-prev-month"
                 onClick={handlePrevMonth}
                 className="p-1.5 rounded-lg hover:bg-brand-charcoal/5 cursor-pointer transition-colors"
               >
                 <ChevronLeft size={16} />
               </button>
-              <span className="font-serif font-bold text-sm select-none">
+              <span data-testid="plan-date-month-label" className="font-serif font-bold text-sm select-none">
                 {(MONTH_NAMES[language] || MONTH_NAMES['en'])[viewMonth]} {viewYear}
               </span>
               <button 
+                type="button"
+                data-testid="plan-date-next-month"
                 onClick={handleNextMonth}
                 className="p-1.5 rounded-lg hover:bg-brand-charcoal/5 cursor-pointer transition-colors"
               >
@@ -2976,10 +3065,12 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
                 return (
                   <button
                     key={`day-${dayNum}`}
+                    type="button"
+                    data-testid={`plan-date-day-${dayNum}`}
                     onClick={() => handleDaySelect(dayNum)}
-                    className={`p-2 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer flex items-center justify-center h-8 w-8 mx-auto ${
+                    className={`p-2 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer flex items-center justify-center h-9 w-9 mx-auto ${
                       isSelected 
-                        ? 'bg-[#3E5037] text-white shadow-md font-black scale-105' 
+                        ? 'bg-[#800020] text-white shadow-md font-black scale-105' 
                         : 'hover:bg-brand-charcoal/5 text-brand-charcoal'
                     }`}
                   >
@@ -2992,14 +3083,18 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
             {/* Actions */}
             <div className="grid grid-cols-2 gap-3 pt-2 border-t border-brand-charcoal/10">
               <button
+                type="button"
+                data-testid="plan-date-cancel-btn"
                 onClick={() => { triggerHaptic(5); setShowCalendar(false); }}
-                className="h-10 rounded-xl border border-brand-charcoal/20 text-xs uppercase tracking-wider font-bold hover:bg-brand-charcoal/5 cursor-pointer transition-colors"
+                className="min-h-[44px] rounded-xl border border-brand-charcoal/20 text-xs uppercase tracking-wider font-bold hover:bg-brand-charcoal/5 cursor-pointer transition-colors"
               >
                 {(PLAN_CARD_TR[language] || PLAN_CARD_TR['en']).cancel}
               </button>
               <button
+                type="button"
+                data-testid="plan-date-save-btn"
                 onClick={handleSaveDate}
-                className="h-10 rounded-xl bg-[#3E5037] text-white text-xs uppercase tracking-wider font-bold hover:bg-[#3E5037]/90 cursor-pointer shadow-sm transition-colors"
+                className="min-h-[44px] rounded-xl bg-[#800020] text-white text-xs uppercase tracking-wider font-bold hover:bg-[#660019] cursor-pointer shadow-sm transition-colors"
               >
                 {(PLAN_CARD_TR[language] || PLAN_CARD_TR['en']).save}
               </button>

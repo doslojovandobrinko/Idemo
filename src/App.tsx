@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useMemo, useRef, useCallback, ReactNode, MouseEvent } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, ReactNode, MouseEvent } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { 
   Heart, 
@@ -47,7 +47,8 @@ import {
   Bookmark,
   MessageSquare,
   ArrowLeft,
-  ArrowRight
+  ArrowRight,
+  Plus
 } from 'lucide-react';
 import { 
   AppScreen, 
@@ -68,6 +69,8 @@ import { loadRecommendations, readCachedRecommendationsSnapshot } from './lib/re
 import { getApprovedPrimaryMedia } from './lib/recommendationMediaService';
 import { getOptimizedImageUrl, resolveMediaDisplayUrl } from './utils/assetHelper';
 import PremiumCarousel from './components/PremiumCarousel';
+import HomeRecommendationCard from './components/HomeRecommendationCard';
+import { IdemoScreenMasthead } from './components/IdemoScreenMasthead';
 import PremiumBadge from './components/PremiumBadge';
 import { LazyImage } from './components/LazyImage';
 import { ExploreCategoryCarousel } from './components/ExploreCategoryCarousel';
@@ -77,6 +80,11 @@ import {
 } from './components/ExploreMoodOrbitModal';
 import { isExploreCategoryCarouselEnabled } from './lib/featureFlags';
 import { buildExploreSearchIndex, runExploreSearch } from './lib/exploreSearch';
+import {
+  computeItineraryFingerprint,
+  formatPlannerDisplayDate,
+  parseLocalCalendarDate,
+} from './lib/plannerDates';
 import { NEARBY_TRAILS_BY_REC_ID } from './data/nearbyTrails';
 import { NearbyTrailsSection } from './components/NearbyTrailsSection';
 const uvacHeroImg = getOptimizedImageUrl('/assets/images/uvac_meanders_1778841048759.webp');
@@ -331,6 +339,19 @@ import {
   EditorialLocalWisdomIcon,
 } from './components/IdemoEditorialIcons';
 import MiniMoodGrid from './components/MiniMoodGrid';
+import HomeSeasonalGreeting, { HomeSeasonalPreviewConfig } from './components/HomeSeasonalGreeting';
+import {
+  SeasonalHeaderHolidayId,
+  getDevSeasonalDateOverride,
+  getDevSeasonalHolidayOverride,
+  isDevSeasonalPreviewQueryEnabled,
+  parseIsoCalendarDate,
+  resetSeasonalGreetingSessionForTests,
+} from './lib/seasonalHeaderGreeting';
+import { formatIsoCalendarDate } from './lib/seasonalHolidayDates';
+const DevSeasonalPreviewDrawer = import.meta.env.DEV
+  ? React.lazy(() => import('./components/DevSeasonalPreviewDrawer'))
+  : null;
 const PrivacyPolicyContent = React.lazy(() => import('./components/PrivacyPolicyContent'));
 import { ARCHETYPES, deriveArchetype } from './lib/archetypeHelper';
 
@@ -2922,6 +2943,22 @@ export default function App() {
     return found || null;
   }, [selectedRecId, userFacingRecommendations, allRecommendations, isPreviewMode, isAdmin, currentScreen]);
 
+  const exploreViewStateRef = useRef<{
+    searchQuery: string;
+    selectedCategory: string | null;
+    selectedAreaId: string | null;
+    selectedVibes: string[];
+    sortBy: 'featured' | 'shortest' | 'longest';
+    scrollTop: number;
+  }>({
+    searchQuery: '',
+    selectedCategory: null,
+    selectedAreaId: null,
+    selectedVibes: [],
+    sortBy: 'featured',
+    scrollTop: 0,
+  });
+
   const isAfterSunset = React.useMemo(() => {
     try {
       const h = new Date().getHours();
@@ -2975,6 +3012,7 @@ export default function App() {
             key="home"
             likedIds={likedIds}
             language={language}
+            setLanguage={setLanguage}
             recommendations={welcomeCarouselRecommendations}
             allRecommendations={allRecommendations}
             onNavigateToProfile={() => navigateToScreen('profile')}
@@ -2985,6 +3023,9 @@ export default function App() {
             seasonalTips={SEASONAL_TIPS}
             onSelectRec={handleSelectRec}
             vibeSettings={currentArchetype.targetVibe}
+            orbitX={orbitX}
+            orbitY={orbitY}
+            isCustomOrbit={customOrbit !== null}
             ratings={ratings}
             lowSignalMode={lowSignalMode}
             onToggleLowSignal={toggleLowSignalMode}
@@ -2993,6 +3034,7 @@ export default function App() {
             triggerHaptic={triggerHaptic}
             budget={budget}
             time={time}
+            isSeasonalGreetingReady={!showOnboarding}
           />
         )}
 
@@ -3025,12 +3067,14 @@ export default function App() {
             key="plan"
             scheduledItems={resolvedScheduledItems}
             language={language}
+            setLanguage={setLanguage}
+            onEmblemTap={handleStudioEmblemTap}
             currentArchetype={currentArchetype}
             sortedMonths={sortedMonths}
             onSelectRec={handleSelectRec}
             onUpdateDate={updateScheduledDate}
             onRemove={removeScheduledItem}
-            onExplore={() => { triggerHaptic(8); navigateToScreen('home'); }}
+            onExplore={() => { triggerHaptic(8); navigateToScreen('explore'); }}
             onAddBundle={addBundleToPlan}
             lowSignalMode={lowSignalMode}
             allRecommendations={userFacingRecommendations}
@@ -3068,6 +3112,12 @@ export default function App() {
           <ExploreScreen 
             key="explore"
             language={language}
+            setLanguage={setLanguage}
+            onEmblemTap={handleStudioEmblemTap}
+            persistedState={exploreViewStateRef.current}
+            onPersistState={(nextState: any) => {
+              exploreViewStateRef.current = nextState;
+            }}
             recommendations={rankedRecommendations}
             onNavigateToProfile={() => navigateToScreen('profile')}
             onSelectRec={handleSelectRec}
@@ -3127,6 +3177,8 @@ export default function App() {
             <PartnersScreen 
               key="partners"
               language={language}
+              setLanguage={setLanguage}
+              onEmblemTap={handleStudioEmblemTap}
               triggerHaptic={triggerHaptic}
               onNavigateToProfile={() => navigateToScreen('profile')}
               onSelectRec={handleSelectRec}
@@ -3140,6 +3192,7 @@ export default function App() {
             <ProfileScreen 
               key="profile"
               language={language}
+              setLanguage={setLanguage}
               budget={budget} setBudget={(b: number) => { setHasRecalibratedInSession(true); setBudget(b); }}
               time={time} setTime={(tVal: number) => { setHasRecalibratedInSession(true); setTime(tVal); }}
               days={days} setDays={setDays}
@@ -5058,7 +5111,7 @@ function PulsatingProfileButton({
   );
 }
 
-function HomeScreen({ likedIds, onSelectRec, language, recommendations, allRecommendations, onNavigateToProfile, seasonalTips, vibeSettings, ratings, lowSignalMode, onToggleLowSignal, onEmblemTap, onOpenExternalLink, triggerHaptic: propHaptic, budget, time, onBackToLanding }: any) {
+function HomeScreen({ likedIds, onSelectRec, language, setLanguage, recommendations, allRecommendations, onNavigateToProfile, seasonalTips, vibeSettings, orbitX, orbitY, isCustomOrbit, ratings, lowSignalMode, onToggleLowSignal, onEmblemTap, onOpenExternalLink, triggerHaptic: propHaptic, budget, time, onBackToLanding, isSeasonalGreetingReady = true }: any) {
   const triggerHaptic = (pattern: number | number[] = 10) => {
     try {
       if (typeof propHaptic === 'function') propHaptic(pattern);
@@ -5080,6 +5133,45 @@ function HomeScreen({ likedIds, onSelectRec, language, recommendations, allRecom
       return true;
     }
   });
+
+  // Strictly development-only seasonal greeting preview state (inert in production builds)
+  const [devPreviewOpen, setDevPreviewOpen] = useState<boolean>(() =>
+    import.meta.env.DEV ? isDevSeasonalPreviewQueryEnabled(true) : false
+  );
+  const [devSimulatedDateIso, setDevSimulatedDateIso] = useState<string>(() => {
+    if (!import.meta.env.DEV) return '';
+    const override = getDevSeasonalDateOverride(true);
+    return override ? formatIsoCalendarDate(override) : '2027-10-31';
+  });
+  const [devPreviewHolidayId, setDevPreviewHolidayId] = useState<SeasonalHeaderHolidayId | null>(() => {
+    if (!import.meta.env.DEV) return null;
+    return getDevSeasonalHolidayOverride(true) as SeasonalHeaderHolidayId | null;
+  });
+  const [devReplayToken, setDevReplayToken] = useState<number>(0);
+
+  useEffect(() => {
+    if (!import.meta.env.DEV) return undefined;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === 'h') {
+        event.preventDefault();
+        setDevPreviewOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const devSeasonalPreviewConfig: HomeSeasonalPreviewConfig | null = import.meta.env.DEV
+    ? devPreviewOpen || Boolean(devPreviewHolidayId)
+      ? {
+          active: true,
+          includeUnenabled: true,
+          simulatedDate: parseIsoCalendarDate(devSimulatedDateIso),
+          previewHolidayId: devPreviewHolidayId,
+          replayToken: devReplayToken,
+        }
+      : null
+    : null;
 
   const handleDismissDiscovery = () => {
     triggerHaptic(5);
@@ -5104,267 +5196,226 @@ function HomeScreen({ likedIds, onSelectRec, language, recommendations, allRecom
     }) || recommendations[0];
   };
 
+  // Format visitor's live Mood · Time · Budget summary for the compact preferences row
+  const preferencesSummaryText = (() => {
+    let moodSummary = t.home_mood_short || 'Mood';
+    if (isCustomOrbit && typeof orbitX === 'number' && typeof orbitY === 'number') {
+      const xAxis = orbitX <= 0.44 ? (t.mood_axis_hedonist || 'Hedonist') : orbitX >= 0.56 ? (t.mood_axis_adventurer || 'Adventurer') : null;
+      const yAxis = orbitY <= 0.44 ? (t.mood_axis_urban || 'Urban') : orbitY >= 0.56 ? (t.mood_axis_nature || 'Nature') : null;
+      if (xAxis && yAxis) moodSummary = `${xAxis} / ${yAxis}`;
+      else if (xAxis) moodSummary = xAxis;
+      else if (yAxis) moodSummary = yAxis;
+      else moodSummary = t.mood_balanced || 'Balanced';
+    }
+    const safeHours = Math.max(1, Math.round(typeof time === 'number' && Number.isFinite(time) ? time : 24));
+    const hourUnit = language === 'ru' ? 'ч' : language === 'zh' ? '小时' : 'h';
+    const safeBudget = Math.max(0, Math.round(typeof budget === 'number' && Number.isFinite(budget) ? budget : 100));
+    return `${moodSummary} · ${safeHours} ${hourUnit} · €${safeBudget}`;
+  })();
+
+  const kafanaDiscoveryThumb = getOptimizedImageUrl('/assets/images/zemun_danube_kafana_1778846414640.webp');
+
   return (
     <motion.div 
-      className="flex-1 p-6 pt-10 space-y-8 overflow-y-auto overflow-x-hidden pb-32 no-scrollbar"
+      className="flex-1 px-5 pt-3 space-y-7 overflow-y-auto overflow-x-hidden pb-32 no-scrollbar"
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -20 }}
     >
-      <header className="flex justify-between items-start">
-        <div className="flex flex-col">
-          {onBackToLanding && (
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                triggerHaptic(8);
-                onBackToLanding();
-              }}
-              aria-label={t.language || "Back to Language & Intro"}
-              className="w-11 h-11 -ml-2 -mt-2 mb-1 flex items-center justify-center text-brand-charcoal/70 hover:text-brand-charcoal active:scale-90 transition-all cursor-pointer group"
-              title={t.language || "Back"}
-            >
-              <ArrowLeft size={22} className="stroke-[1.8] group-hover:-translate-x-0.5 transition-transform" />
-            </button>
-          )}
-          <div className="space-y-1 cursor-pointer select-none" onClick={onEmblemTap}>
-            <h2 className="text-4xl font-serif text-brand-charcoal tracking-tighter">{t.welcome}</h2>
-            <p className="text-[13px] text-accent-red font-bold flex items-center gap-2 tracking-normal leading-tight">
-              <span className="w-1.5 h-1.5 bg-accent-red rounded-full animate-pulse flex-shrink-0" />
-              <span className="max-w-[220px] sm:max-w-md">{t.curated_for_you}</span>
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2.5 pt-1">
-          <PulsatingProfileButton 
-            onClick={onNavigateToProfile}
-            language={language}
-            size={52}
-            iconSize={22}
-            budget={budget}
-            time={time}
-          />
-        </div>
-      </header>
-
-  
- 
-      <section id="recommendations-section" className="relative -mx-6">
-        <PremiumCarousel 
-          items={recommendations} 
-          onSelect={onSelectRec}
-          onIndexChange={(idx) => {
-            setActiveRecIndex(idx);
-            setActiveTooltipId(null);
-          }}
-          itemWidth={310}
-          height="505px"
-          renderItem={(item, isCenter) => {
-            const welcomePhotoFallback = (
-              <div className="w-full h-full bg-[#EFECE3] flex flex-col items-center justify-center p-6 pb-28 text-center select-none text-[#6E6C60]">
-                <span className="text-[22px] mb-2 font-serif opacity-40 text-[#2D3025]">✦</span>
-                <span className="font-serif text-base tracking-wide opacity-75">{formatCategory(item.category, t)}</span>
-              </div>
-            );
-
-            return (
-              <div
-                data-testid={`welcome-rec-card-${item.id}`}
-                className={`relative h-[480px] rounded-[20px] overflow-hidden shadow-xl transition-all duration-300 ease-out border border-[#E2DFD6] cursor-pointer ${isCenter ? 'bg-[#EFECE3]' : 'bg-[#EFECE3]/90'}`}
-              >
-                {lowSignalMode ? (
-                  <div className="w-full h-full bg-[#EFECE3] flex flex-col items-center justify-center p-6 pb-28 text-center select-none">
-                    <span className="text-[24px] mb-2 font-serif opacity-40 text-[#2D3025]">✦</span>
-                    <span className="text-xs uppercase tracking-[0.2em] font-black text-[#2D3025] leading-snug px-6">{getLocalizedValue(item, 'title', language)}</span>
-                    <span className="text-[11px] font-mono tracking-wider text-[#5C5A4D] uppercase mt-4 bg-[#FAF9F5] px-3.5 py-1.5 rounded-full border border-[#D8D3C8] font-bold">Bandwidth Optimized</span>
-                  </div>
-                ) : (
-                  <LazyImage 
-                    src={item.image} 
-                    alt={getLocalizedValue(item, 'title', language)} 
-                    loading={isCenter ? 'eager' : 'lazy'}
-                    containerClassName="w-full h-full bg-[#EFECE3]"
-                    className="w-full h-full object-cover object-center" 
-                    fallbackNode={welcomePhotoFallback}
-                  />
-                )}
-                
-                {/* Subtle Offline-Ready Indicator Badge removed to minimize tech noise */}
-
-                <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent p-5 flex flex-col justify-end text-white text-left">
-                  <div className="flex justify-between items-start mb-auto w-full gap-2">
-                    <div className="flex flex-col items-start gap-1.5 animate-fade-in-slow min-w-0">
-                      <span className="text-[12px] uppercase tracking-widest text-[#FFF] bg-[#8A1F1F] px-2.5 py-1 rounded-md font-bold leading-none">{formatCategory(item.category, t)}</span>
-                      {item.badge && (
-                        <div className="origin-top-left">
-                          <PremiumBadge type={item.badge} compact />
-                        </div>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      {item.coordinates && (
-                        <a 
-                          href={getNavigationUrl(item.coordinates.lat, item.coordinates.lng, getLocalizedValue(item, 'title', language))}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            triggerHaptic(10);
-                            trackMapOpenSignal(item);
-                          }}
-                          className="p-2.5 bg-white/20 backdrop-blur-md rounded-xl text-white border border-white/20 active:scale-95 transition-all min-h-[44px] min-w-[44px] flex items-center justify-center shadow-md hover:bg-white/40"
-                        >
-                          <MapPin size={16} />
-                        </a>
-                      )}
-                      <button 
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          triggerHaptic(8);
-                          setActiveTooltipId(activeTooltipId === item.id ? null : item.id);
-                        }}
-                        className="p-2.5 bg-white/20 backdrop-blur-md rounded-xl text-white border border-white/20 active:scale-95 transition-all hover:bg-white/40 min-h-[44px] min-w-[44px] flex items-center justify-center shadow-md"
-                      >
-                        <Info size={16} />
-                      </button>
-                    </div>
-                  </div>
-                  <div className="min-w-0 flex flex-col justify-end pr-[72px]">
-                    <h3 className="text-xl font-serif leading-tight line-clamp-2 text-white">{getLocalizedValue(item, 'title', language)}</h3>
-                    <div className="mt-2.5 flex items-center gap-2 opacity-90">
-                       <div className="h-[1.5px] w-4 bg-white shrink-0" />
-                       <span className="text-[12px] uppercase tracking-widest truncate font-extrabold">{t.explore_narrative}</span>
-                    </div>
-                  </div>
-                </div>
-
-                <MiniMoodGrid
-                  coordinateX={item.coordinateX}
-                  coordinateY={item.coordinateY}
-                  language={language}
-                  className="absolute bottom-3 right-3 z-20"
-                />
-
-              {/* Tooltip Overlay */}
-              <AnimatePresence>
-                {activeTooltipId === item.id && (
-                  <motion.div 
-                    initial={{ opacity: 0, scale: 0.9, y: -10 }}
-                    animate={{ opacity: 1, scale: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.9, y: -10 }}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      triggerHaptic(5);
-                      setActiveTooltipId(null);
-                    }}
-                    className="absolute top-16 right-6 z-40 bg-brand-charcoal/95 border border-white/20 backdrop-blur-md text-white p-3.5 rounded-2xl shadow-xl w-[220px]"
-                  >
-                    <div className="space-y-2 text-xs">
-                      <div className="flex items-center gap-2 text-white/90">
-                        <Clock size={12} className="text-accent-red shrink-0" />
-                        <span className="truncate">
-                          <strong>{t.travel_time || "Travel Time"}:</strong> {item.travelTime}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 text-white/90">
-                        <Zap size={12} className="text-accent-red shrink-0" />
-                        <span className="truncate">
-                          <strong>{t.primary_transport || "Transport"}:</strong> {item.preferredTransport}
-                        </span>
-                      </div>
-                    </div>
-                    {/* Tiny speech-bubble pointer */}
-                    <div className="absolute top-[-5px] right-3.5 w-2.5 h-2.5 bg-brand-charcoal/95 rotate-45 border-t border-l border-white/20" />
-                  </motion.div>
-                )}
-              </AnimatePresence>
-              </div>
-            );
-          }}
+      {/* Top Viewport Editorial Composition: Masthead → Heading → Preferences → Carousel → Insider Discoveries */}
+      <div>
+        {/* 1. Shared Masthead Row: Official IDEMO Logo + Home-Scoped Seasonal Greeting + 6-Language Selector + Thin Charcoal Rule */}
+        <IdemoScreenMasthead
+          language={language}
+          setLanguage={setLanguage}
+          onEmblemTap={onEmblemTap}
+          triggerHaptic={triggerHaptic}
+          t={t}
+          testIdPrefix="home"
+          centerSlot={
+            <HomeSeasonalGreeting
+              language={language}
+              greetingText={t.seasonal_greeting_halloween}
+              isVisible={isSeasonalGreetingReady}
+              devPreview={devSeasonalPreviewConfig}
+            />
+          }
         />
-        <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 flex gap-1.5 z-30">
-           {recommendations.map((_: any, i: number) => (
-             <div key={i} className={`w-1 h-1 rounded-full transition-all duration-500 ${i === activeRecIndex ? 'bg-accent-red w-3' : 'bg-brand-charcoal/10'}`} />
-           ))}
-        </div>
-      </section>
 
-      {/* Concierge Sealed Envelopes section (Insider Discoveries) */}
-      <section className="space-y-4 pt-2 border-t border-border-main/20">
-        <div className="space-y-1">
-          <h3 className="text-xl font-serif tracking-tight text-brand-charcoal">
-            {language === 'sr' ? 'Lokalne tajne' : language === 'zh' ? '圈内探秘' : 'Insider Discoveries'}
-          </h3>
-          <p className="text-[12px] uppercase tracking-[0.2em] font-extrabold text-[#5C5A4D]">
-            {language === 'sr' ? 'ZAPEČAĆENA POŠILJKA' : language === 'zh' ? '密函推荐' : 'THE SEALED DISPATCH'}
-          </p>
-        </div>
-        
-        <div className="grid grid-cols-3 gap-3 pt-1">
-          {/* Envelope 1 */}
-          <button
-            onClick={() => {
-              triggerHaptic(15);
-              setOpenedEnvelope('sunset');
-              setEnvelopeRevealed(false);
+        {/* 2. Home Heading ("Where shall we go?") + Compact Full-Width Preferences Row */}
+        <h1
+          data-testid="home-heading"
+          className="mt-3 font-serif text-[32px] leading-[1.08] font-bold tracking-[-0.02em] text-[#1D1F19]"
+        >
+          {t.home_heading || 'Where shall we go?'}
+        </h1>
+
+        <button
+          type="button"
+          data-testid="home-preferences-row"
+          onClick={() => {
+            triggerHaptic(10);
+            onNavigateToProfile();
+          }}
+          className="mt-2.5 w-full rounded-[12px] border border-[#23251E]/75 bg-[#FAF9F5]/55 px-3.5 py-2 flex items-center gap-3 text-left min-h-[54px] hover:bg-[#FAF9F5] active:scale-[0.99] transition-all cursor-pointer"
+        >
+          {/* Compact Official Black-and-Oxblood IDEMO Orb */}
+          <span className="w-9 h-9 rounded-full shrink-0 overflow-hidden border border-[#23251E]/15 shadow-[0_1px_4px_rgba(0,0,0,0.16)] block" aria-hidden="true">
+            <svg viewBox="0 0 36 36" className="w-full h-full block">
+              <rect x="0" y="0" width="36" height="18" fill="#171B22" />
+              <rect x="0" y="18" width="36" height="18" fill="#800020" />
+              <line x1="0" y1="18" x2="36" y2="18" stroke="rgba(255,255,255,0.18)" strokeWidth="0.7" />
+            </svg>
+          </span>
+
+          <span className="min-w-0 flex-1">
+            <span className="block text-[15px] font-sans font-bold text-[#1D1F19] leading-tight truncate">
+              {t.home_set_preferences || 'Set your preferences'}
+            </span>
+            <span
+              data-testid="home-preferences-summary"
+              className="block text-[13px] font-sans text-[#43453C] leading-tight mt-0.5 truncate"
+            >
+              {preferencesSummaryText}
+            </span>
+          </span>
+
+          <ChevronRight size={19} className="text-[#23251E] shrink-0 stroke-[1.8]" aria-hidden="true" />
+        </button>
+
+        {/* 3. Prominent Destination Carousel + Tightly Grouped Pagination Dots */}
+        <section id="recommendations-section" className="relative -mx-5 mt-3.5">
+          <PremiumCarousel
+            variant="editorial"
+            items={recommendations}
+            onSelect={onSelectRec}
+            onIndexChange={(idx) => {
+              setActiveRecIndex(idx);
+              setActiveTooltipId(null);
             }}
-            className="h-[125px] bg-[#FAF9F6] border border-[#EBEBE6] rounded-[24px] flex flex-col justify-between p-4 transition-all active:scale-[0.97] duration-200 group relative overflow-hidden shadow-sm hover:shadow-md text-left cursor-pointer min-h-[48px]"
-          >
-            <div className="flex justify-between items-start w-full">
-              <EditorialSummitVapourIcon size={24} className="text-brand-charcoal" />
-              <div className="w-5 h-5 rounded-full bg-[#8A1F1F]/10 border border-[#8A1F1F]/30 flex items-center justify-center">
-                <div className="w-2 h-2 rounded-full bg-[#8A1F1F] shadow-sm" />
+            height="auto"
+            renderItem={(item, isCenter) => (
+              <HomeRecommendationCard
+                item={item}
+                isCenter={isCenter}
+                language={language}
+                t={t}
+                lowSignalMode={lowSignalMode}
+                onSelect={onSelectRec}
+              />
+            )}
+          />
+          {recommendations.length > 1 && (() => {
+            const maxDots = 7;
+            const total = recommendations.length;
+            const half = Math.floor(maxDots / 2);
+            const start = Math.max(0, Math.min(total - maxDots, activeRecIndex - half));
+            const end = Math.min(total, start + maxDots);
+            return (
+              <div className="mt-1.5 flex justify-center gap-1.5" aria-hidden="true">
+                {Array.from({ length: end - start }, (_, offset) => {
+                  const idx = start + offset;
+                  return (
+                    <div
+                      key={idx}
+                      className={`h-1 rounded-full transition-all duration-300 ${
+                        idx === activeRecIndex ? 'bg-accent-red w-3.5' : 'bg-brand-charcoal/18 w-1'
+                      }`}
+                    />
+                  );
+                })}
               </div>
-            </div>
-            <div>
-              <span className="block text-[12px] uppercase tracking-wider text-accent-red font-black mb-0.5">Summit & Vapour</span>
-              <span className="block text-[13px] font-serif text-brand-charcoal font-extrabold leading-tight">Secret Vista</span>
-            </div>
-          </button>
+            );
+          })()}
+        </section>
 
-          {/* Envelope 2 */}
+        {/* 4. Thin Divider + Insider Discoveries Section */}
+        <section
+          data-testid="home-insider-section"
+          className="mt-2.5 pt-2.5 border-t border-[#23251E]/75"
+        >
+          <h2
+            data-testid="home-insider-heading"
+            className="font-serif text-[22px] font-bold tracking-[-0.015em] text-[#1D1F19] leading-tight"
+          >
+            {t.home_insider_discoveries || 'Insider discoveries'}
+          </h2>
+
+          {/* Featured First Discovery Row (Compact Thumbnail + Title + Chevron, wired to real Kafana discovery) */}
           <button
+            type="button"
+            data-testid="home-first-discovery-row"
             onClick={() => {
               triggerHaptic(15);
               setOpenedEnvelope('gastronomy');
               setEnvelopeRevealed(false);
             }}
-            className="h-[125px] bg-[#FAF9F6] border border-[#EBEBE6] rounded-[24px] flex flex-col justify-between p-4 transition-all active:scale-[0.97] duration-200 group relative overflow-hidden shadow-sm hover:shadow-md text-left cursor-pointer min-h-[48px]"
+            className="mt-2.5 w-full rounded-[12px] border border-[#23251E]/75 bg-[#FAF9F5]/60 p-2 pr-3.5 flex items-center gap-3.5 text-left min-h-[66px] hover:bg-[#FAF9F5] active:scale-[0.99] transition-all cursor-pointer"
           >
-            <div className="flex justify-between items-start w-full">
-              <EditorialKafanaRitualIcon size={24} className="text-brand-charcoal" />
-              <div className="w-5 h-5 rounded-full bg-[#8A1F1F]/10 border border-[#8A1F1F]/30 flex items-center justify-center">
-                <div className="w-2 h-2 rounded-full bg-[#8A1F1F] shadow-sm" />
-              </div>
+            <div className="w-[78px] h-[50px] rounded-[8px] overflow-hidden shrink-0 bg-[#E6E2D6] border border-[#23251E]/10">
+              <LazyImage
+                src={kafanaDiscoveryThumb}
+                alt={t.home_discovery_kafana || 'A night in a kafana'}
+                loading="eager"
+                containerClassName="w-full h-full bg-[#E6E2D6]"
+                className="w-full h-full object-cover object-center"
+                fallbackNode={
+                  <div className="w-full h-full bg-[#EFECE3] flex items-center justify-center">
+                    <EditorialKafanaRitualIcon size={22} className="text-brand-charcoal/75" />
+                  </div>
+                }
+              />
             </div>
-            <div>
-              <span className="block text-[12px] uppercase tracking-wider text-[#5C5A4D] font-black mb-0.5">Kafana Ritual</span>
-              <span className="block text-[13px] font-serif text-brand-charcoal font-extrabold leading-tight">Curated Dining</span>
-            </div>
+            <span className="flex-1 min-w-0 text-[15.5px] font-sans font-bold text-[#1D1F19] leading-snug truncate">
+              {t.home_discovery_kafana || 'A night in a kafana'}
+            </span>
+            <ChevronRight size={19} className="text-[#23251E] shrink-0 stroke-[1.8]" aria-hidden="true" />
           </button>
 
-          {/* Envelope 3 */}
-          <button
-            onClick={() => {
-              triggerHaptic(15);
-              setOpenedEnvelope('after_hours');
-              setEnvelopeRevealed(false);
-            }}
-            className="h-[125px] bg-[#FAF9F6] border border-[#EBEBE6] rounded-[24px] flex flex-col justify-between p-4 transition-all active:scale-[0.97] duration-200 group relative overflow-hidden shadow-sm hover:shadow-md text-left cursor-pointer min-h-[48px]"
-          >
-            <div className="flex justify-between items-start w-full">
-              <EditorialAfterHoursIcon size={24} className="text-brand-charcoal" />
-              <div className="w-5 h-5 rounded-full bg-[#8A1F1F]/10 border border-[#8A1F1F]/30 flex items-center justify-center">
-                <div className="w-2 h-2 rounded-full bg-[#8A1F1F] shadow-sm" />
-              </div>
-            </div>
-            <div>
-              <span className="block text-[12px] uppercase tracking-wider text-accent-teal font-black mb-0.5">After-Hours</span>
-              <span className="block text-[13px] font-serif text-brand-charcoal font-extrabold leading-tight">Midnight Secrets</span>
-            </div>
-          </button>
-        </div>
-      </section>
+          {/* Remaining Real Insider Discoveries (Summit Vista & After-Hours) cleanly reachable on scroll */}
+          <div className="mt-12 space-y-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(15);
+                setOpenedEnvelope('sunset');
+                setEnvelopeRevealed(false);
+              }}
+              className="w-full rounded-[12px] border border-[#23251E]/35 bg-[#FAF9F5]/70 px-3.5 py-3 flex items-center justify-between gap-3 text-left min-h-[52px] hover:bg-[#FAF9F5] active:scale-[0.99] transition-all cursor-pointer"
+            >
+              <span className="flex items-center gap-3 min-w-0">
+                <span className="w-9 h-9 rounded-[8px] bg-[#EFECE3] border border-[#23251E]/10 flex items-center justify-center shrink-0">
+                  <EditorialSummitVapourIcon size={18} className="text-brand-charcoal shrink-0" />
+                </span>
+                <span className="text-[14.5px] font-sans font-semibold text-[#1D1F19] leading-tight">
+                  {t.home_discovery_vista || 'Hidden summit vista'}
+                </span>
+              </span>
+              <ChevronRight size={17} className="text-[#5A584F] shrink-0" aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(15);
+                setOpenedEnvelope('after_hours');
+                setEnvelopeRevealed(false);
+              }}
+              className="w-full rounded-[12px] border border-[#23251E]/35 bg-[#FAF9F5]/70 px-3.5 py-3 flex items-center justify-between gap-3 text-left min-h-[52px] hover:bg-[#FAF9F5] active:scale-[0.99] transition-all cursor-pointer"
+            >
+              <span className="flex items-center gap-3 min-w-0">
+                <span className="w-9 h-9 rounded-[8px] bg-[#EFECE3] border border-[#23251E]/10 flex items-center justify-center shrink-0">
+                  <EditorialAfterHoursIcon size={18} className="text-brand-charcoal shrink-0" />
+                </span>
+                <span className="text-[14.5px] font-sans font-semibold text-[#1D1F19] leading-tight">
+                  {t.home_discovery_after_hours || 'After-hours Belgrade'}
+                </span>
+              </span>
+              <ChevronRight size={17} className="text-[#5A584F] shrink-0" aria-hidden="true" />
+            </button>
+          </div>
+        </section>
+      </div>
 
       {/* Dynamic Dispatch Modal Reveal */}
       <AnimatePresence>
@@ -6030,6 +6081,29 @@ function HomeScreen({ likedIds, onSelectRec, language, recommendations, allRecom
           />
         </div>
       </section>
+
+      {import.meta.env.DEV && DevSeasonalPreviewDrawer && devPreviewOpen && (
+        <React.Suspense fallback={null}>
+          <DevSeasonalPreviewDrawer
+            isOpen={devPreviewOpen}
+            onClose={() => {
+              setDevPreviewOpen(false);
+              setDevPreviewHolidayId(null);
+            }}
+            language={language}
+            onSelectLanguage={(nextLang) => setLanguage(nextLang)}
+            selectedHolidayId={devPreviewHolidayId}
+            onSelectHolidayId={setDevPreviewHolidayId}
+            simulatedDateIso={devSimulatedDateIso}
+            onChangeSimulatedDateIso={setDevSimulatedDateIso}
+            onReplay={() => setDevReplayToken((n) => n + 1)}
+            onResetSession={() => {
+              resetSeasonalGreetingSessionForTests();
+              setDevReplayToken((n) => n + 1);
+            }}
+          />
+        </React.Suspense>
+      )}
     </motion.div>
   );
 }
@@ -8083,7 +8157,7 @@ function DetailsScreen({ recommendation, isLiked, onToggleLike, onBack, onSchedu
   );
 }
 
-function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, language, onExplore, currentArchetype, sortedMonths, onAddBundle, lowSignalMode, allRecommendations, budget, time, days, timeOfDay, selectedCats = [], orbitX, orbitY, hasAppliedMoodOrbit = false, onApplyMoodOrbit, triggerHaptic: propHaptic }: any) {
+function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, language, setLanguage, onEmblemTap, onExplore, currentArchetype, sortedMonths, onAddBundle, lowSignalMode, allRecommendations, budget, time, days, timeOfDay, selectedCats = [], orbitX, orbitY, hasAppliedMoodOrbit = false, onApplyMoodOrbit, triggerHaptic: propHaptic }: any) {
   const triggerHaptic = (pattern: number | number[] = 10) => {
     try {
       if (typeof propHaptic === 'function') propHaptic(pattern);
@@ -8095,9 +8169,55 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
     return getDynamicStyle(language, selectedCats, days, budget, time);
   }, [language, selectedCats, days, budget, time]);
   const [showLivePreview, setShowLivePreview] = React.useState(false);
+  const [showReviewModal, setShowReviewModal] = React.useState(false);
   const [moodOrbitModalOpen, setMoodOrbitModalOpen] = React.useState(false);
   const [copiedToast, setCopiedToast] = React.useState(false);
   const [calendarToast, setCalendarToast] = React.useState<{ type: 'success' | 'error' | 'warning', message: string } | null>(null);
+  const [approvedFingerprint, setApprovedFingerprint] = React.useState<string>(() => {
+    try {
+      return safeStorage.getItem('idemo_planner_approved_fingerprint_v1') || '';
+    } catch {
+      return '';
+    }
+  });
+
+  const currentItineraryFingerprint = React.useMemo(
+    () => computeItineraryFingerprint(scheduledItems),
+    [scheduledItems]
+  );
+
+  const isItineraryApproved = Boolean(
+    scheduledItems.length > 0 &&
+    currentItineraryFingerprint &&
+    approvedFingerprint === currentItineraryFingerprint
+  );
+
+  const handleApproveItinerary = () => {
+    triggerHaptic(12);
+    setApprovedFingerprint(currentItineraryFingerprint);
+    try {
+      safeStorage.setItem('idemo_planner_approved_fingerprint_v1', currentItineraryFingerprint);
+    } catch {}
+    setShowReviewModal(false);
+  };
+
+  const handleReturnToDraft = () => {
+    triggerHaptic(8);
+    setApprovedFingerprint('');
+    try {
+      safeStorage.removeItem('idemo_planner_approved_fingerprint_v1');
+    } catch {}
+    setShowReviewModal(false);
+  };
+
+  const orbSummaryLine = React.useMemo(() => {
+    const safeHours = Math.max(1, Math.round(typeof time === 'number' && Number.isFinite(time) ? time : 24));
+    const safeBudget = Math.max(0, Math.round(typeof budget === 'number' && Number.isFinite(budget) ? budget : 100));
+    const template = t.planner_orb_available_budget || '{time} h available · €{budget} budget';
+    return template
+      .replace('{time}', String(safeHours))
+      .replace('{budget}', String(safeBudget));
+  }, [time, budget, t.planner_orb_available_budget]);
 
   const shareBtnLabels: Record<string, string> = {
     en: 'SHARE EVENT PLANNER AS PDF',
@@ -8239,7 +8359,7 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
 
       scheduledItems.forEach((item: any) => {
         if (item.isAvailable === false) return;
-        const startDate = item.scheduledDate ? new Date(item.scheduledDate) : new Date();
+        const startDate = parseLocalCalendarDate(item.scheduledDate) ?? new Date();
         const startYear = startDate.getFullYear();
         const startMonth = String(startDate.getMonth() + 1).padStart(2, '0');
         const startDay = String(startDate.getDate()).padStart(2, '0');
@@ -9445,7 +9565,7 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
 
       const item = scheduledItems[idx];
       
-      const testDate = item.scheduledDate ? new Date(item.scheduledDate) : new Date(2027, 5, 15);
+      const testDate = parseLocalCalendarDate(item.scheduledDate) ?? new Date(2027, 5, 15);
       const year = testDate.getFullYear();
       const month = testDate.getMonth();
       const day = testDate.getDate();
@@ -10153,7 +10273,8 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
 
   return (
     <motion.div 
-      className="flex-1 p-6 pt-10 space-y-8 overflow-y-auto overflow-x-hidden pb-32 no-scrollbar relative"
+      data-testid="planner-screen"
+      className="flex-1 px-5 pt-3 space-y-5 overflow-y-auto overflow-x-hidden pb-32 no-scrollbar relative bg-[#FAF9F5]"
       initial={{ opacity: 0 }} animate={{ opacity: 1 }}
     >
       {/* Calendar Sync Status Toast Overlay */}
@@ -10163,7 +10284,7 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
             initial={{ opacity: 0, y: -20, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -20, scale: 0.95 }}
-            className={`fixed top-6 left-1/2 -translate-x-1/2 border text-[#FAF9F5] px-5 py-3.5 bg-opacity-95 backdrop-blur-md rounded-2xl shadow-xl z-[150] flex items-center gap-2.5 text-[9px] font-bold uppercase tracking-wider select-none max-w-[90%] md:max-w-md ${
+            className={`fixed top-6 left-1/2 -translate-x-1/2 border text-[#FAF9F5] px-5 py-3.5 bg-opacity-95 backdrop-blur-md rounded-2xl shadow-xl z-[150] flex items-center gap-2.5 text-[11px] font-bold uppercase tracking-wider select-none max-w-[90%] md:max-w-md ${
               calendarToast.type === 'success' 
                 ? 'bg-[#1E2E20] border-[#3E5037]' 
                 : calendarToast.type === 'warning'
@@ -10183,42 +10304,85 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
         )}
       </AnimatePresence>
 
-      <header className="flex justify-between items-start mb-4">
-        <div className="space-y-1">
-           <p className="text-[10px] uppercase tracking-[0.4em] text-accent-red font-black">
-             {language === 'sr' ? 'ЛИЧНИ КОНСИЈЕРЖ' : 'PERSONAL CONCIERGE'}
-           </p>
-           <h2 className="text-4xl font-serif text-brand-charcoal tracking-tighter font-extrabold">
-             {language === 'sr' ? 'Мој Планер Догађаја' : 'My Event Planner'}
-           </h2>
-        </div>
-      </header>
+      {/* 1. Shared Approved Home Masthead (No seasonal greeting on Planner) */}
+      <div>
+        <IdemoScreenMasthead
+          language={language}
+          setLanguage={setLanguage}
+          onEmblemTap={onEmblemTap}
+          triggerHaptic={triggerHaptic}
+          t={t}
+          testIdPrefix="planner"
+        />
 
-      {/* Unified Mood Orbit Summary Box (matching My Profile & Explore) */}
-      <MoodOrbitSummaryBox
-        orbitX={typeof orbitX === 'number' ? orbitX : 0.5}
-        orbitY={typeof orbitY === 'number' ? orbitY : 0.5}
-        time={typeof time === 'number' ? time : 24}
-        budget={typeof budget === 'number' ? budget : 100}
-        hasAppliedMoodOrbit={Boolean(hasAppliedMoodOrbit)}
-        language={language}
-        translations={t}
-        archetype={currentArchetype}
-        selectedCats={selectedCats}
-        testId="planner-mood-orbit-card"
-        onPress={() => {
-          triggerHaptic(8);
-          setMoodOrbitModalOpen(true);
-        }}
-      />
+        {/* 2. Your Planner Heading + Compact Orb Summary Row + Thin Charcoal Rule */}
+        <h1
+          data-testid="planner-heading"
+          className="mt-4 font-serif text-[36px] leading-[1.06] font-normal tracking-[-0.02em] text-[#1D1F19]"
+        >
+          {t.your_planner || 'Your planner'}
+        </h1>
+
+        <button
+          type="button"
+          data-testid="planner-orb-summary"
+          onClick={() => {
+            triggerHaptic(8);
+            setMoodOrbitModalOpen(true);
+          }}
+          className="mt-2.5 w-full min-h-[44px] py-1 flex items-center gap-3 text-left group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#800020] rounded-lg"
+        >
+          <span
+            className="w-[22px] h-[22px] rounded-full shrink-0 overflow-hidden border border-[#1D1F19]/15 block"
+            aria-hidden="true"
+          >
+            <svg viewBox="0 0 24 24" className="w-full h-full block">
+              <rect x="0" y="0" width="12" height="24" fill="#1D1F19" />
+              <rect x="12" y="0" width="12" height="24" fill="#800020" />
+            </svg>
+          </span>
+          <span className="text-[16px] font-sans font-normal text-[#1D1F19] group-hover:text-[#800020] transition-colors leading-snug break-words">
+            {orbSummaryLine}
+          </span>
+        </button>
+
+        <div className="h-[1px] w-full bg-[#23251E]/80 mt-2.5" aria-hidden="true" />
+      </div>
+
+      {/* 3. Your Itinerary Header + Live Status Badge */}
+      <div className="flex items-center gap-3 flex-wrap pt-0.5">
+        <h2
+          data-testid="planner-itinerary-heading"
+          className="font-serif text-[26px] leading-[1.12] font-normal tracking-[-0.015em] text-[#1D1F19]"
+        >
+          {t.your_itinerary || 'Your itinerary'}
+        </h2>
+        {scheduledItems.length > 0 && (
+          <span
+            data-testid="planner-status-badge"
+            data-status={isItineraryApproved ? 'approved' : 'draft'}
+            className={`inline-flex items-center gap-1 rounded-full px-3 py-0.5 text-[13px] font-sans font-medium leading-snug ${
+              isItineraryApproved
+                ? 'bg-[#E3EFE5] text-[#1E4620]'
+                : 'bg-[#E7E1D3] text-[#45433A]'
+            }`}
+          >
+            {isItineraryApproved && <Check size={13} className="shrink-0 stroke-[2.2]" aria-hidden="true" />}
+            <span>
+              {isItineraryApproved
+                ? (t.planner_status_approved || 'Approved')
+                : (t.planner_status_draft || 'Draft')}
+            </span>
+          </span>
+        )}
+      </div>
 
       {scheduledItems.length === 0 ? (
-        <div className="py-2">
-          <div className="relative overflow-hidden rounded-[28px] border border-white/15 bg-[#1C2018] p-8 sm:p-10 text-center my-2 shadow-2xl">
+        <div className="py-1" data-testid="planner-empty-state">
+          <div className="relative overflow-hidden rounded-[24px] border border-white/15 bg-[#1C2018] p-7 sm:p-9 text-center shadow-xl">
             {/* Minimalist Serbia Journey Route Motif (Faint decorative route line) */}
             <div className="absolute inset-0 pointer-events-none flex items-center justify-center opacity-10 select-none overflow-hidden">
               <svg width="340" height="180" viewBox="0 0 340 180" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-full h-full max-w-md">
-                {/* Smooth route path */}
                 <path 
                   d="M 30 140 C 90 140, 100 40, 170 80 C 240 120, 260 30, 310 50" 
                   stroke="#FFFFFF" 
@@ -10228,7 +10392,6 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
                   fill="none" 
                   className="opacity-60"
                 />
-                {/* Waypoints */}
                 <circle cx="30" cy="140" r="4" fill="#FFFFFF" className="opacity-80" />
                 <circle cx="30" cy="140" r="8" stroke="#FFFFFF" strokeWidth="1" fill="none" className="opacity-40" />
                 <circle cx="120" cy="60" r="3.5" fill="#FFFFFF" className="opacity-80" />
@@ -10259,8 +10422,10 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
 
               <div className="pt-2">
                 <button 
+                  type="button"
+                  data-testid="planner-empty-explore-btn"
                   onClick={onExplore}
-                  className="text-[10px] uppercase tracking-[0.25em] font-black text-white bg-transparent hover:bg-white/10 border-2 border-white/40 px-8 py-3.5 rounded-full active:scale-95 transition-all cursor-pointer inline-flex items-center gap-2"
+                  className="text-[10.5px] uppercase tracking-[0.22em] font-black text-white bg-transparent hover:bg-white/10 border-2 border-white/40 px-8 py-3.5 min-h-[46px] rounded-full active:scale-95 transition-all cursor-pointer inline-flex items-center gap-2"
                 >
                   <span>{t.start_exploring ? t.start_exploring.toUpperCase() : 'START EXPLORING'}</span>
                 </button>
@@ -10269,12 +10434,7 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
           </div>
         </div>
       ) : (
-        <div className="space-y-5">
-           <div className="flex items-center gap-2 text-accent-red">
-             <div className="w-1 h-1 rounded-full bg-accent-red" />
-             <span className="text-[9px] font-black uppercase tracking-widest">{scheduledItems.length} {t.events_scheduled}</span>
-           </div>
-           
+        <div className="space-y-4">
            <AnimatePresence mode="popLayout">
              {scheduledItems.map((item: any) => (
                <div key={item.id}>
@@ -10287,6 +10447,7 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
                      onSelectRec={onSelectRec}
                      orbTime={time}
                      orbBudget={budget}
+                     lowSignalMode={lowSignalMode}
                    />
                  </React.Suspense>
                </div>
@@ -10404,7 +10565,7 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
                         const caption2 = language === 'sr' ? 'Odredište' : language === 'de' ? 'Reiseziel' : language === 'ru' ? 'Цель' : language === 'es' ? 'Destino' : 'Destination';
 
                         return scheduledItems.map((item: any, idx: number) => {
-                          const testDate = item.scheduledDate ? new Date(item.scheduledDate) : new Date(2027, 5, 15);
+                          const testDate = parseLocalCalendarDate(item.scheduledDate) ?? new Date(2027, 5, 15);
                           const year = testDate.getFullYear();
                           const month = testDate.getMonth();
                           const day = testDate.getDate();
@@ -10864,27 +11025,187 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
                 </motion.div>
               )}
             </AnimatePresence>
-           <div className="pt-6 space-y-3">
-              <button 
-                onClick={handleSyncCalendar}
-                className="w-full h-14 bg-[#1E2E20] hover:bg-black text-[#FAF9F5] rounded-2xl flex items-center justify-center gap-3 font-bold tracking-widest uppercase text-[9px] shadow-md active:scale-95 transition-all cursor-pointer"
+            {/* Whole-Itinerary Actions Below Cards */}
+            <div className="pt-2 space-y-3">
+              <button
+                type="button"
+                data-testid="planner-add-place-btn"
+                onClick={onExplore}
+                className="w-full min-h-[50px] px-4 py-2.5 rounded-[12px] border border-[#800020] bg-[#FAF9F5] hover:bg-[#800020]/[0.05] text-[#800020] font-sans font-semibold text-[16px] flex items-center justify-center gap-2 active:scale-[0.99] transition-all cursor-pointer"
               >
-                 <ExternalLink size={16} className="text-accent-teal" />
-                 {t.sync_calendar}
+                <Plus size={18} strokeWidth={1.9} aria-hidden="true" />
+                <span>{t.planner_add_a_place || 'Add a place'}</span>
               </button>
-              <button 
-                onClick={() => setShowLivePreview(true)}
-                className="w-full h-14 bg-white border border-border-main text-brand-charcoal hover:bg-[#FAF9F5] rounded-2xl flex items-center justify-center gap-3 font-bold tracking-widest uppercase text-[9px] shadow-sm active:scale-95 transition-all cursor-pointer"
-              >
-                 <Printer size={16} className="text-[#8C8A7D]" />
-                 {shareBtnLabel}
-              </button>
-              <div className="px-6 pt-2">
-                <p className="text-[8px] text-center text-brand-charcoal/40 uppercase tracking-widest leading-loose">
+
+              {!isItineraryApproved ? (
+                <button
+                  type="button"
+                  data-testid="planner-review-itinerary-btn"
+                  onClick={() => {
+                    triggerHaptic(10);
+                    setShowReviewModal(true);
+                  }}
+                  className="w-full min-h-[52px] px-4 py-2.5 rounded-[12px] bg-[#800020] hover:bg-[#660019] text-white font-sans font-semibold text-[16px] flex items-center justify-center shadow-xs active:scale-[0.99] transition-all cursor-pointer"
+                >
+                  <span>{t.planner_review_itinerary || 'Review itinerary'}</span>
+                </button>
+              ) : (
+                <div className="space-y-2.5 pt-1" data-testid="planner-approved-export-actions">
+                  <button 
+                    type="button"
+                    data-testid="planner-sync-calendar-btn"
+                    onClick={handleSyncCalendar}
+                    className="w-full min-h-[52px] px-4 py-2.5 bg-[#800020] hover:bg-[#660019] text-white rounded-[12px] flex items-center justify-center gap-2.5 font-sans font-semibold text-[14.5px] shadow-xs active:scale-[0.99] transition-all cursor-pointer"
+                  >
+                     <ExternalLink size={16} className="shrink-0" />
+                     <span>{t.sync_calendar}</span>
+                  </button>
+                  <button 
+                    type="button"
+                    data-testid="planner-share-pdf-btn"
+                    onClick={() => setShowLivePreview(true)}
+                    className="w-full min-h-[50px] px-4 py-2.5 bg-[#FAF9F5] border border-[#23251E]/40 text-[#1D1F19] hover:bg-[#F2EFE7] rounded-[12px] flex items-center justify-center gap-2.5 font-sans font-semibold text-[14.5px] active:scale-[0.99] transition-all cursor-pointer"
+                  >
+                     <Printer size={16} className="text-[#5A584F] shrink-0" />
+                     <span>{shareBtnLabel}</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="planner-review-itinerary-btn"
+                    onClick={() => {
+                      triggerHaptic(8);
+                      setShowReviewModal(true);
+                    }}
+                    className="w-full min-h-[44px] px-4 py-2 text-[13.5px] font-sans font-semibold text-[#800020] hover:underline cursor-pointer"
+                  >
+                    {t.planner_review_itinerary || 'Review itinerary'}
+                  </button>
+                </div>
+              )}
+
+              <div className="px-3 pt-1">
+                <p className="text-[11px] text-center text-[#6B695E] leading-relaxed font-sans">
                   {t.privacy_commitment}
                 </p>
               </div>
-           </div>
+            </div>
+
+            {/* Itinerary Review & Approval Modal */}
+            <AnimatePresence>
+              {showReviewModal && (
+                <div
+                  className="fixed inset-0 bg-black/55 backdrop-blur-xs z-[220] flex items-end sm:items-center justify-center p-0 sm:p-4"
+                  role="dialog"
+                  aria-modal="true"
+                  data-testid="planner-review-modal"
+                  onClick={() => setShowReviewModal(false)}
+                >
+                  <motion.div
+                    initial={{ opacity: 0, y: 24 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 24 }}
+                    transition={{ duration: 0.18 }}
+                    onClick={(e) => e.stopPropagation()}
+                    className="w-full max-w-[420px] max-h-[85vh] overflow-y-auto bg-[#FAF9F5] border-t sm:border border-[#D8D3C7] rounded-t-[24px] sm:rounded-[24px] p-5 pb-7 shadow-2xl space-y-4 text-left"
+                  >
+                    <div className="flex items-start justify-between gap-3 border-b border-[#E3DED3] pb-3">
+                      <div className="space-y-0.5">
+                        <h3 className="font-serif text-[24px] leading-tight font-bold text-[#1D1F19]">
+                          {t.planner_review_title || 'Review your itinerary'}
+                        </h3>
+                        <p className="text-[13.5px] font-sans text-[#5A584F] leading-snug">
+                          {t.planner_review_subtitle || 'Confirm your selected places and dates before syncing or sharing the full itinerary.'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowReviewModal(false)}
+                        aria-label={t.done_label || 'Close'}
+                        className="min-w-[44px] min-h-[44px] -mt-1.5 -mr-2 rounded-full flex items-center justify-center text-[#1D1F19] hover:bg-black/5 cursor-pointer shrink-0"
+                      >
+                        <X size={18} />
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-2.5 text-[14px] font-sans text-[#1D1F19] bg-[#F2EFE7] px-3.5 py-2.5 rounded-[12px] border border-[#E3DED3]">
+                      <span className="w-[18px] h-[18px] rounded-full shrink-0 overflow-hidden block" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" className="w-full h-full block">
+                          <rect x="0" y="0" width="12" height="24" fill="#1D1F19" />
+                          <rect x="12" y="0" width="12" height="24" fill="#800020" />
+                        </svg>
+                      </span>
+                      <span>{orbSummaryLine}</span>
+                    </div>
+
+                    <ul className="space-y-2.5">
+                      {scheduledItems.map((it: any) => {
+                        const dateDisplay = formatPlannerDisplayDate(it.scheduledDate, language);
+                        return (
+                          <li
+                            key={it.id}
+                            className="p-3 rounded-[12px] bg-white border border-[#E3DED3] flex items-start justify-between gap-3"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <p className="font-serif text-[16px] font-bold text-[#1D1F19] leading-snug break-words">
+                                {getLocalizedValue(it, 'title', language) || it.title}
+                              </p>
+                              {getLocalizedValue(it, 'location', language) && (
+                                <p className="text-[12.5px] font-sans text-[#5A584F] truncate mt-0.5">
+                                  {getLocalizedValue(it, 'location', language)}
+                                </p>
+                              )}
+                            </div>
+                            <span
+                              className={`text-[12.5px] font-sans font-semibold shrink-0 pt-0.5 ${
+                                dateDisplay ? 'text-[#1D1F19]' : 'text-[#800020]'
+                              }`}
+                            >
+                              {dateDisplay || (t.planner_no_date_set || 'No date set')}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+
+                    <p className="text-[12.5px] font-sans text-[#5A584F] leading-relaxed">
+                      {isItineraryApproved
+                        ? (t.planner_approved_export_ready || 'Your itinerary is approved. Full calendar sync and PDF export are ready.')
+                        : (t.planner_review_export_note || 'Approving your itinerary unlocks full-itinerary calendar sync (iOS & Android) and PDF sharing. Editing any place or date returns it to Draft.')}
+                    </p>
+
+                    <div className="flex flex-col gap-2.5 pt-1">
+                      {!isItineraryApproved ? (
+                        <button
+                          type="button"
+                          data-testid="planner-approve-itinerary-btn"
+                          onClick={handleApproveItinerary}
+                          className="w-full min-h-[48px] px-4 rounded-[12px] bg-[#800020] hover:bg-[#660019] text-white font-sans font-semibold text-[15.5px] cursor-pointer transition-colors"
+                        >
+                          {t.planner_approve_itinerary || 'Approve itinerary'}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          data-testid="planner-return-draft-btn"
+                          onClick={handleReturnToDraft}
+                          className="w-full min-h-[46px] px-4 rounded-[12px] border border-[#800020] bg-[#FAF9F5] hover:bg-[#800020]/[0.05] text-[#800020] font-sans font-semibold text-[15px] cursor-pointer transition-colors"
+                        >
+                          {t.planner_return_to_draft || 'Return to draft'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        data-testid="planner-review-cancel-btn"
+                        onClick={() => setShowReviewModal(false)}
+                        className="w-full min-h-[44px] px-4 rounded-[12px] border border-[#D8D3C7] bg-white hover:bg-[#F4F1E8] text-[#1D1F19] font-sans font-medium text-[14.5px] cursor-pointer transition-colors"
+                      >
+                        {t.cancel_label || 'Cancel'}
+                      </button>
+                    </div>
+                  </motion.div>
+                </div>
+              )}
+            </AnimatePresence>
         </div>
       )}
 
@@ -11113,6 +11434,10 @@ const SORT_TRANSLATIONS: Record<string, any> = {
 
 function ExploreScreen({ 
   language, 
+  setLanguage,
+  onEmblemTap,
+  persistedState,
+  onPersistState,
   onSelectRec, 
   recommendations, 
   onNavigateToProfile, 
@@ -11155,39 +11480,61 @@ function ExploreScreen({
     } catch (e) {}
   };
   const t = TRANSLATIONS[language] || TRANSLATIONS['en'];
-  const isRedesignedExplore = isExploreCategoryCarouselEnabled();
-  const dynamicConciergeStyle = useMemo(() => {
-    return getDynamicStyle(language, selectedCats || [], days || '1', budget || 100, time || 24);
-  }, [language, selectedCats, days, budget, time]);
+  const useCategoryCarousel = isExploreCategoryCarouselEnabled();
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const latestScrollTopRef = useRef<number>(persistedState?.scrollTop ?? 0);
 
-  const isCultural = useMemo(() => {
-    const styleName = dynamicConciergeStyle?.styleName || '';
-    return styleName.toLowerCase().includes('cultural') || styleName.toLowerCase().includes('kulturn');
-  }, [dynamicConciergeStyle]);
-
-  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
-  const [exploreMode, setExploreMode] = useState<'categories' | 'areas'>('categories');
-  const [selectedAreaId, setSelectedAreaId] = useState<string | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(persistedState?.selectedCategory ?? null);
+  const [selectedAreaId, setSelectedAreaId] = useState<string | null>(persistedState?.selectedAreaId ?? null);
   const [scanOpen, setScanOpen] = useState(false);
-  const [selectedVibes, setSelectedVibes] = useState<string[]>([]);
-  const [vibeFilterOpen, setVibeFilterOpen] = useState(false);
+  const [selectedVibes, setSelectedVibes] = useState<string[]>(Array.isArray(persistedState?.selectedVibes) ? persistedState.selectedVibes : []);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [moodOrbitModalOpen, setMoodOrbitModalOpen] = useState(false);
-  const [sortBy, setSortBy] = useState<'featured' | 'shortest' | 'longest'>('featured');
-  const [sortOpen, setSortOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [showCorrelationModal, setShowCorrelationModal] = useState(false);
-  const [leadingCarouselCategoryKey, setLeadingCarouselCategoryKey] = useState<string>('all');
-  // Hide non-actionable internal status/tuning panels on Explore while preserving background ranking intelligence
-  const SHOW_EXPLORE_INTERNAL_PANELS = false;
+  const [sortBy, setSortBy] = useState<'featured' | 'shortest' | 'longest'>(persistedState?.sortBy ?? 'featured');
+  const [searchQuery, setSearchQuery] = useState<string>(persistedState?.searchQuery ?? '');
+  const [leadingCarouselCategoryKey, setLeadingCarouselCategoryKey] = useState<string>(persistedState?.selectedCategory ?? 'all');
+
+  useEffect(() => {
+    onPersistState?.({
+      searchQuery,
+      selectedCategory,
+      selectedAreaId,
+      selectedVibes,
+      sortBy,
+      scrollTop: latestScrollTopRef.current,
+    });
+  }, [searchQuery, selectedCategory, selectedAreaId, selectedVibes, sortBy, onPersistState]);
+
+  useLayoutEffect(() => {
+    const savedScrollTop = persistedState?.scrollTop ?? 0;
+    if (savedScrollTop <= 0) return;
+    const applyScroll = () => {
+      if (scrollContainerRef.current) {
+        scrollContainerRef.current.scrollTop = savedScrollTop;
+      }
+    };
+    applyScroll();
+    const rafId = window.requestAnimationFrame(applyScroll);
+    return () => window.cancelAnimationFrame(rafId);
+  }, []);
+
+  const handleExploreScroll = (event: React.UIEvent<HTMLDivElement>) => {
+    const nextScrollTop = event.currentTarget.scrollTop;
+    latestScrollTopRef.current = nextScrollTop;
+    onPersistState?.({
+      searchQuery,
+      selectedCategory,
+      selectedAreaId,
+      selectedVibes,
+      sortBy,
+      scrollTop: nextScrollTop,
+    });
+  };
 
   const activeFiltersCount =
     (selectedAreaId ? 1 : 0) +
     selectedVibes.length +
     (sortBy !== 'featured' ? 1 : 0);
-
-  const isSr = language === 'sr';
-  const isZh = language === 'zh';
 
   useEffect(() => {
     if (searchQuery.trim().length >= 2) {
@@ -11238,36 +11585,19 @@ function ExploreScreen({
 
   const filteredRecs = showEverything
     ? recommendations
-    : isRedesignedExplore
-      ? recommendations.filter((r: any) => {
-          if (selectedCategory) {
-            if (!r.category) return false;
-            const rCats = typeof r.category === 'string'
-              ? r.category.split(',').map((s: string) => s.trim())
-              : [r.category];
-            if (!rCats.includes(selectedCategory)) return false;
-          }
-          if (selectedAreaId) {
-            if (!r.location || !isLocationInRegion(r.location, selectedAreaId)) return false;
-          }
-          return true;
-        })
-      : (exploreMode === 'categories'
-          ? (selectedCategory 
-              ? recommendations.filter((r: any) => {
-                  if (!r.category) return false;
-                  const rCats = typeof r.category === 'string'
-                    ? r.category.split(',').map((s: string) => s.trim())
-                    : [r.category];
-                  return rCats.includes(selectedCategory);
-                })
-              : recommendations)
-          : (selectedAreaId
-              ? recommendations.filter((r: any) => {
-                  if (!r.location) return false;
-                  return isLocationInRegion(r.location, selectedAreaId);
-                })
-              : recommendations));
+    : recommendations.filter((r: any) => {
+        if (selectedCategory) {
+          if (!r.category) return false;
+          const rCats = typeof r.category === 'string'
+            ? r.category.split(',').map((s: string) => s.trim())
+            : [r.category];
+          if (!rCats.includes(selectedCategory)) return false;
+        }
+        if (selectedAreaId) {
+          if (!r.location || !isLocationInRegion(r.location, selectedAreaId)) return false;
+        }
+        return true;
+      });
 
   const finalFilteredRecs = showEverything
     ? filteredRecs
@@ -11629,202 +11959,110 @@ function ExploreScreen({
     );
   };
 
-  if (isRedesignedExplore) {
-    const showDefaultPairings =
-      selectedCategory === null &&
-      selectedAreaId === null &&
-      !showEverything &&
-      !isSearchActive &&
-      selectedVibes.length === 0;
+  const handleSelectCategoryItem = (catId: string | null) => {
+    setSelectedCategory(catId);
+    setLeadingCarouselCategoryKey(catId ?? 'all');
+    triggerHaptic(10);
+    if (catId) {
+      if (recordCategoryViewSignal) {
+        recordCategoryViewSignal(catId);
+      } else {
+        trackCategoryViewSignal(catId);
+      }
+    }
+  };
 
-    const resultsHeading = showEverything
-      ? (language === 'sr' ? 'Sve preporuke' : (t.explore_results_heading || 'Recommended experiences'))
-      : hasAppliedMoodOrbit
-        ? (t.best_matches || 'Best matches')
-        : selectedCategory
-          ? (t['category_' + selectedCategory.toLowerCase()] || selectedCategory)
-          : selectedAreaId
-            ? (REGIONS.find(reg => reg.id === selectedAreaId)?.name[language as keyof typeof REGIONS[0]['name']] || (t.explore_results_heading || 'Recommended experiences'))
-            : (t.explore_results_heading || 'Recommended experiences');
+  return (
+    <div
+      className="flex-1 flex flex-col min-h-0 relative overflow-hidden bg-[#FAF9F5]"
+      id="explore-screen-wrapper"
+      data-testid="explore-screen"
+    >
+      <motion.div
+        ref={scrollContainerRef}
+        onScroll={handleExploreScroll}
+        className="flex-1 px-5 pt-3 pb-32 overflow-y-auto overflow-x-hidden no-scrollbar space-y-4"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.18 }}
+      >
+        {/* 1. Shared Approved Home Masthead (No seasonal greeting on Explore) */}
+        <IdemoScreenMasthead
+          language={language}
+          setLanguage={setLanguage}
+          onEmblemTap={onEmblemTap}
+          triggerHaptic={triggerHaptic}
+          t={t}
+          testIdPrefix="explore"
+        />
 
-    const renderPhotoCard = (item: any) => {
-      const title = getLocalizedValue(item, 'title', language);
-      const location = getLocalizedValue(item, 'location', language);
-      const duration = item.duration || item.travelTime;
-      const cost = item.estimatedCost;
-      const metaLine = [location, duration, cost].filter(Boolean).join(' · ');
-      const excerpt = getConciseExcerpt(getLocalizedValue(item, 'shortDescription', language));
-
-      const cardImageFallback = (
-        <div className="w-full h-full bg-[#EFECE3] flex items-center justify-start px-4 pr-[78px] text-[#6E6C60] select-none">
-          <span className="font-serif text-sm tracking-wide opacity-70 truncate">{formatCategory(item.category, t)}</span>
-        </div>
-      );
-
-      return (
-        <article
-          key={item.id}
-          data-testid={`explore-rec-card-${item.id}`}
-          onClick={() => {
-            triggerHaptic(8);
-            onSelectRec(item.id);
-          }}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              triggerHaptic(8);
-              onSelectRec(item.id);
-            }
-          }}
-          className="w-full text-left bg-[#FAF9F5] rounded-[16px] overflow-hidden border border-[#E2DFD6] cursor-pointer transition-transform duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#800020]"
+        {/* 2. Explore Serbia Serif Heading */}
+        <h1
+          data-testid="explore-heading"
+          className="font-serif text-[36px] font-normal leading-[1.06] tracking-[-0.02em] text-[#1D1F19] pt-0.5"
         >
-          <div className={`w-full overflow-hidden relative bg-[#EFECE3] ${lowSignalMode ? 'h-[82px]' : 'h-[172px]'}`}>
-            {lowSignalMode ? (
-              cardImageFallback
-            ) : (
-              <LazyImage
-                src={item.image}
-                fallbackNode={cardImageFallback}
-                alt={title}
-                loading="lazy"
-                containerClassName="w-full h-full bg-[#EFECE3]"
-                className="w-full h-full object-cover object-center"
-              />
+          {t.explore_serbia || 'Explore Serbia'}
+        </h1>
+
+        {/* 3. Search Field (matching reference, with unobtrusive Filters trigger preserving all filters) */}
+        <div className="relative">
+          <Search
+            size={18}
+            className="absolute left-4 top-1/2 -translate-y-1/2 text-[#1D1F19]/80 pointer-events-none stroke-[1.8]"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={t.search_places_and_experiences || t.search_experiences || 'Search places and experiences'}
+            aria-label={t.search_places_and_experiences || t.search_experiences || 'Search places and experiences'}
+            data-testid="explore-search-input"
+            className={`w-full h-[46px] pl-10 ${searchQuery ? 'pr-[76px]' : 'pr-11'} bg-[#FAF9F5] border border-[#6E6C60]/65 rounded-[14px] text-[14.5px] font-sans font-normal placeholder-[#6E6C60] text-[#1D1F19] focus:outline-none focus:border-[#800020] transition-colors`}
+          />
+          <div className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center">
+            {searchQuery && (
+              <button
+                type="button"
+                data-testid="explore-search-clear-btn"
+                onClick={() => setSearchQuery('')}
+                aria-label={t.clear_all || 'Clear'}
+                className="min-w-[36px] min-h-[36px] flex items-center justify-center text-[#5C5A52] hover:text-[#1D1F19] text-xs font-bold cursor-pointer rounded-full"
+              >
+                ✕
+              </button>
             )}
-            <MiniMoodGrid
-              coordinateX={item.coordinateX}
-              coordinateY={item.coordinateY}
-              language={language}
-              className="absolute bottom-3 right-3 z-10"
-            />
-          </div>
-
-          <div className="px-4 pt-3.5 pb-4 space-y-1.5 bg-[#FAF9F5]">
-            <div className="flex items-start justify-between gap-3">
-              <h4 className="font-serif text-[22px] font-bold leading-[1.18] tracking-[-0.015em] text-[#2D3025] min-w-0 flex-1">
-                {title}
-              </h4>
-              <ChevronRight size={20} className="text-[#800020] shrink-0 mt-1" aria-hidden="true" />
-            </div>
-
-            {metaLine && (
-              <p className="font-sans text-[13.5px] font-medium leading-snug text-[#5C5A52] truncate">
-                {metaLine}
-              </p>
-            )}
-
-            {excerpt && (
-              <p className="font-serif text-[15px] leading-[1.42] text-[#2D3025] line-clamp-2 pt-0.5">
-                {excerpt}
-              </p>
-            )}
-          </div>
-        </article>
-      );
-    };
-
-    const leadingRecs = showDefaultPairings ? sortedFilteredRecs.slice(0, 4) : sortedFilteredRecs;
-    const trailingRecs = showDefaultPairings ? sortedFilteredRecs.slice(4) : [];
-
-    return (
-      <div className="flex-1 flex flex-col min-h-0 relative overflow-hidden bg-[#FAF9F5]" id="explore-screen-wrapper" data-testid="explore-screen-redesigned">
-        <motion.div
-          className="flex-1 px-4 pt-4 pb-32 overflow-y-auto overflow-x-hidden no-scrollbar space-y-3"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 0.18 }}
-        >
-          {/* 1. Single Serif Heading */}
-          <header className="pt-0.5">
-            <h1 className="font-serif text-[34px] font-bold leading-[1.06] tracking-[-0.02em] text-[#2D3025]">
-              {t.explore_serbia || 'Explore Serbia'}
-            </h1>
-          </header>
-
-          {/* 2. Search experiences + Filters on the same row */}
-          <div className="flex items-center gap-2">
-            <div className="relative flex-1 min-w-0">
-              <Search
-                size={18}
-                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#2D3025]/70 pointer-events-none"
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t.search_experiences || 'Search experiences'}
-                aria-label={t.search_experiences || 'Search experiences'}
-                data-testid="explore-search-input"
-                className="w-full h-[44px] pl-10 pr-8 bg-[#FAF9F5] border border-[#D8D3C8] rounded-[12px] text-[15px] font-normal placeholder-[#5C5A52] text-[#2D3025] focus:outline-none focus:border-[#800020] transition-colors"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  aria-label={t.clear_all || 'Clear'}
-                  className="absolute right-1 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] flex items-center justify-center text-[#5C5A52] hover:text-[#2D3025] text-xs font-bold cursor-pointer"
-                >
-                  ✕
-                </button>
-              )}
-            </div>
-
             <button
               type="button"
               data-testid="explore-filters-button"
+              aria-label={t.filters_label || 'Filters'}
               onClick={() => {
                 triggerHaptic(8);
                 setFiltersOpen(true);
               }}
-              className={`h-[44px] px-4 rounded-[12px] border text-[15px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#800020] ${
+              className={`min-w-[40px] min-h-[40px] px-2 flex items-center justify-center gap-1 rounded-[10px] transition-colors cursor-pointer ${
                 activeFiltersCount > 0
-                  ? 'bg-[#800020]/[0.06] border-[#800020] text-[#800020]'
-                  : 'bg-[#FAF9F5] border-[#D8D3C8] text-[#2D3025] hover:border-[#B8B2A6]'
+                  ? 'text-[#800020]'
+                  : 'text-[#5C5A52] hover:text-[#1D1F19]'
               }`}
             >
-              {t.filters_label || 'Filters'}
-              {activeFiltersCount > 0 ? ` (${activeFiltersCount})` : ''}
+              <SlidersHorizontal size={16} strokeWidth={1.8} />
+              {activeFiltersCount > 0 && (
+                <span className="text-[11px] font-sans font-bold tabular-nums leading-none">
+                  {activeFiltersCount}
+                </span>
+              )}
             </button>
           </div>
+        </div>
 
-          {/* 3. Unified Mood Orbit Summary Box (matching My Profile & Planner) */}
-          <MoodOrbitSummaryBox
-            orbitX={typeof orbitX === 'number' ? orbitX : 0.5}
-            orbitY={typeof orbitY === 'number' ? orbitY : 0.5}
-            time={typeof time === 'number' ? time : 24}
-            budget={typeof budget === 'number' ? budget : 100}
-            hasAppliedMoodOrbit={Boolean(hasAppliedMoodOrbit)}
-            language={language}
-            translations={t}
-            archetype={currentArchetype}
-            selectedCats={selectedCats}
-            testId="explore-mood-orbit-card"
-            onPress={() => {
-              triggerHaptic(8);
-              setMoodOrbitModalOpen(true);
-            }}
-          />
-
-          {/* 4. Photographic Category Carousel (Single Category Selector) */}
-          <div className="pt-0.5">
+        {/* 4. Category Selector (Respects isExploreCategoryCarouselEnabled feature flag) */}
+        {useCategoryCarousel ? (
+          <div className="-mx-1">
             <ExploreCategoryCarousel
               categories={categories}
               selectedCategory={selectedCategory}
-              onSelectCategory={(catId) => {
-                setSelectedCategory(catId);
-                setLeadingCarouselCategoryKey(catId ?? 'all');
-                triggerHaptic(10);
-                if (catId) {
-                  if (recordCategoryViewSignal) {
-                    recordCategoryViewSignal(catId);
-                  } else {
-                    trackCategoryViewSignal(catId);
-                  }
-                }
-              }}
+              onSelectCategory={handleSelectCategoryItem}
               getCategoryCount={getCategoryCount}
               translations={t}
               recommendations={recommendations}
@@ -11832,1054 +12070,351 @@ function ExploreScreen({
               onLeadingCategoryChange={setLeadingCarouselCategoryKey}
             />
           </div>
+        ) : (
+          <div
+            data-testid="explore-category-pills"
+            role="listbox"
+            aria-label={t.categories_label || 'Categories'}
+            className="flex gap-2 overflow-x-auto pb-0.5 -mx-5 px-5 no-scrollbar touch-pan-x items-center"
+          >
+            <button
+              type="button"
+              role="option"
+              aria-selected={!selectedCategory}
+              data-category-id="all"
+              onClick={() => handleSelectCategoryItem(null)}
+              className={`min-h-[40px] px-4 py-1.5 rounded-full text-[14.5px] font-sans font-medium border transition-colors whitespace-nowrap shrink-0 cursor-pointer active:scale-[0.98] ${
+                !selectedCategory
+                  ? 'bg-[#800020] text-white border-[#800020]'
+                  : 'bg-[#FAF9F5] text-[#1D1F19] border-[#737065]/65 hover:border-[#1D1F19]'
+              }`}
+            >
+              {t.all || 'All'}
+            </button>
+            {categories.map((cat) => {
+              const isActive = selectedCategory === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  role="option"
+                  aria-selected={isActive}
+                  data-category-id={cat.id}
+                  onClick={() => handleSelectCategoryItem(cat.id)}
+                  className={`min-h-[40px] px-4 py-1.5 rounded-full text-[14.5px] font-sans font-medium border transition-colors whitespace-nowrap shrink-0 cursor-pointer active:scale-[0.98] ${
+                    isActive
+                      ? 'bg-[#800020] text-white border-[#800020]'
+                      : 'bg-[#FAF9F5] text-[#1D1F19] border-[#737065]/65 hover:border-[#1D1F19]'
+                  }`}
+                >
+                  {t['category_' + cat.id.toLowerCase()] || cat.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
-          {/* 5. Results Section */}
-          <section className="space-y-3 pt-1" aria-label={resultsHeading}>
-            <div className="flex items-baseline justify-between gap-3">
-              <h2
-                data-testid="explore-results-heading"
-                className="font-serif text-[25px] font-bold leading-[1.15] tracking-[-0.015em] text-[#2D3025]"
-              >
-                {resultsHeading}
-              </h2>
-              {(selectedAreaId || selectedVibes.length > 0 || sortBy !== 'featured' || searchQuery.trim().length > 0) && (
+        {/* Active Secondary Filter Reset Bar (only shown when non-category filters are applied) */}
+        {activeFiltersCount > 0 && (
+          <div className="flex items-center justify-between gap-2 text-[13px] font-sans text-[#5A584F] -mt-1">
+            <span>
+              {t.filters_label || 'Filters'}: {activeFiltersCount}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedAreaId(null);
+                setSelectedVibes([]);
+                setSortBy('featured');
+                triggerHaptic(8);
+              }}
+              className="text-[13px] font-semibold text-[#800020] hover:underline cursor-pointer min-h-[36px] flex items-center"
+            >
+              {t.reset_filters || 'Reset'}
+            </button>
+          </div>
+        )}
+
+        {/* 5. Recommendation Results (Home Editorial Card Styling) */}
+        <section className="space-y-6 pt-0.5" aria-label={t.explore_results_heading || 'Recommended experiences'}>
+          {sortedFilteredRecs.length > 0 ? (
+            <div className="space-y-6" data-testid="explore-results-list">
+              {sortedFilteredRecs.map((item: any) => (
+                <HomeRecommendationCard
+                  key={item.id}
+                  item={item}
+                  isCenter={true}
+                  interactiveCard={true}
+                  testIdPrefix="explore"
+                  language={language}
+                  t={t}
+                  lowSignalMode={lowSignalMode}
+                  onSelect={(id) => {
+                    triggerHaptic(8);
+                    onSelectRec(id);
+                  }}
+                />
+              ))}
+            </div>
+          ) : (
+            renderExploreEmptyState()
+          )}
+        </section>
+      </motion.div>
+
+      {/* Filters Bottom Sheet (Belgrade Areas, Vibe, Sort, QR, Low Signal) */}
+      <AnimatePresence>
+        {filtersOpen && (
+          <div
+            className="fixed inset-0 z-[175] flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-xs"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t.filters_label || 'Filters'}
+            data-testid="explore-filters-sheet"
+            onClick={() => setFiltersOpen(false)}
+          >
+            <motion.div
+              initial={{ opacity: 0, y: 28 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 28 }}
+              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-[420px] max-h-[85vh] overflow-y-auto bg-[#FAF9F5] border-t sm:border border-[#E2DFD6] rounded-t-[24px] sm:rounded-[24px] px-4 pt-4 pb-6 shadow-[0_-12px_40px_rgba(0,0,0,0.16)] space-y-5"
+            >
+              <div className="flex items-center justify-between border-b border-[#E2DFD6] pb-3">
+                <h3 className="font-serif text-[22px] font-bold text-[#2D3025]">
+                  {t.filters_label || 'Filters'}
+                </h3>
                 <button
                   type="button"
-                  onClick={() => {
-                    setSelectedAreaId(null);
-                    setSelectedVibes([]);
-                    setSortBy('featured');
-                    setSearchQuery('');
-                    triggerHaptic(8);
-                  }}
-                  className="text-[12.5px] font-semibold text-[#800020] hover:underline whitespace-nowrap shrink-0 cursor-pointer min-h-[36px] flex items-center"
+                  onClick={() => setFiltersOpen(false)}
+                  aria-label={t.done_label || 'Done'}
+                  className="min-w-[44px] min-h-[44px] -mr-2 rounded-full flex items-center justify-center text-[#2D3025] hover:bg-black/5 cursor-pointer"
                 >
-                  {t.reset_filters || 'Reset'}
+                  ✕
                 </button>
-              )}
-            </div>
-
-            {leadingRecs.length > 0 ? (
-              <div className="space-y-3.5" data-testid="explore-results-list">
-                {leadingRecs.map(renderPhotoCard)}
-
-                {showDefaultPairings && renderPairingsSection('-mx-4 px-4')}
-
-                {trailingRecs.map(renderPhotoCard)}
               </div>
-            ) : (
-              renderExploreEmptyState()
-            )}
-          </section>
-        </motion.div>
 
-        {/* Filters Bottom Sheet (Belgrade Areas, Vibe, Sort, QR, Low Signal) */}
-        <AnimatePresence>
-          {filtersOpen && (
-            <div
-              className="fixed inset-0 z-[175] flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-xs"
-              role="dialog"
-              aria-modal="true"
-              aria-label={t.filters_label || 'Filters'}
-              data-testid="explore-filters-sheet"
-              onClick={() => setFiltersOpen(false)}
-            >
-              <motion.div
-                initial={{ opacity: 0, y: 28 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 28 }}
-                transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                onClick={(e) => e.stopPropagation()}
-                className="w-full max-w-[420px] max-h-[85vh] overflow-y-auto bg-[#FAF9F5] border-t sm:border border-[#E2DFD6] rounded-t-[24px] sm:rounded-[24px] px-4 pt-4 pb-6 shadow-[0_-12px_40px_rgba(0,0,0,0.16)] space-y-5"
-              >
-                <div className="flex items-center justify-between border-b border-[#E2DFD6] pb-3">
-                  <h3 className="font-serif text-[22px] font-bold text-[#2D3025]">
-                    {t.filters_label || 'Filters'}
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={() => setFiltersOpen(false)}
-                    aria-label={t.done_label || 'Done'}
-                    className="min-w-[44px] min-h-[44px] -mr-2 rounded-full flex items-center justify-center text-[#2D3025] hover:bg-black/5 cursor-pointer"
-                  >
-                    ✕
-                  </button>
-                </div>
-
-                {/* Belgrade Areas */}
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[13px] font-semibold text-[#2D3025]">
-                      {t.areas_label || 'Belgrade Areas'}
-                    </span>
-                    {selectedAreaId && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedAreaId(null);
-                          triggerHaptic(8);
-                        }}
-                        className="text-[12px] font-semibold text-[#800020] cursor-pointer"
-                      >
-                        {t.clear_all || 'Clear All'}
-                      </button>
-                    )}
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
+              {/* Belgrade Areas */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[13px] font-semibold text-[#2D3025]">
+                    {t.areas_label || 'Belgrade Areas'}
+                  </span>
+                  {selectedAreaId && (
                     <button
                       type="button"
                       onClick={() => {
                         setSelectedAreaId(null);
                         triggerHaptic(8);
                       }}
-                      className={`min-h-[44px] px-3 py-2 rounded-xl border text-left text-[13px] font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors ${
-                        !selectedAreaId
-                          ? 'bg-[#800020] border-[#800020] text-white'
-                          : 'bg-white border-[#E2DFD6] text-[#2D3025] hover:border-[#C9C4B6]'
-                      }`}
+                      className="text-[12px] font-semibold text-[#800020] cursor-pointer"
                     >
-                      <span className="truncate">{t.all || 'All'}</span>
-                      <span className={`text-[11px] tabular-nums shrink-0 ${!selectedAreaId ? 'text-white/85' : 'text-[#6E6C60]'}`}>
-                        {getAreaCount(null)}
-                      </span>
+                      {t.clear_all || 'Clear All'}
                     </button>
-                    {REGIONS.map((reg) => {
-                      const isActive = selectedAreaId === reg.id;
-                      return (
-                        <button
-                          key={reg.id}
-                          type="button"
-                          data-area-id={reg.id}
-                          onClick={() => {
-                            setSelectedAreaId(isActive ? null : reg.id);
-                            triggerHaptic(8);
-                          }}
-                          className={`min-h-[44px] px-3 py-2 rounded-xl border text-left text-[13px] font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors ${
-                            isActive
-                              ? 'bg-[#800020] border-[#800020] text-white'
-                              : 'bg-white border-[#E2DFD6] text-[#2D3025] hover:border-[#C9C4B6]'
-                          }`}
-                        >
-                          <span className="truncate">{reg.name[language as keyof typeof reg.name] || reg.name.en}</span>
-                          <span className={`text-[11px] tabular-nums shrink-0 ${isActive ? 'text-white/85' : 'text-[#6E6C60]'}`}>
-                            {getAreaCount(reg.id)}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  )}
                 </div>
-
-                {/* Vibe Filter */}
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[13px] font-semibold text-[#2D3025]">
-                      {t.vibe_label || 'Vibe'}
-                    </span>
-                    {selectedVibes.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedVibes([]);
-                          triggerHaptic(8);
-                        }}
-                        className="text-[12px] font-semibold text-[#800020] cursor-pointer"
-                      >
-                        {t.clear_all || 'Clear All'}
-                      </button>
-                    )}
-                  </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    {([
-                      { id: 'like', label: (FEEDBACK_TRANSLATIONS[language] || FEEDBACK_TRANSLATIONS['en']).perfect },
-                      { id: 'intrigue', label: (FEEDBACK_TRANSLATIONS[language] || FEEDBACK_TRANSLATIONS['en']).intrigue },
-                      { id: 'dislike', label: (FEEDBACK_TRANSLATIONS[language] || FEEDBACK_TRANSLATIONS['en']).skip },
-                    ] as const).map((vibeOpt) => {
-                      const active = selectedVibes.includes(vibeOpt.id);
-                      return (
-                        <button
-                          key={vibeOpt.id}
-                          type="button"
-                          onClick={() => {
-                            toggleVibeFilter(vibeOpt.id);
-                            triggerHaptic(8);
-                          }}
-                          className={`min-h-[44px] px-2 py-2 rounded-xl border text-[12.5px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
-                            active
-                              ? 'bg-[#800020] border-[#800020] text-white'
-                              : 'bg-white border-[#E2DFD6] text-[#2D3025] hover:border-[#C9C4B6]'
-                          }`}
-                        >
-                          <Heart size={13} fill={active ? '#FFFFFF' : 'none'} className={active ? 'text-white' : 'text-[#800020]'} />
-                          <span className="truncate">{vibeOpt.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Sort */}
-                <div className="space-y-2.5">
-                  <span className="text-[13px] font-semibold text-[#2D3025] block">
-                    {(SORT_TRANSLATIONS[language] || SORT_TRANSLATIONS['en']).sort_by}
-                  </span>
-                  <div className="grid grid-cols-1 gap-2">
-                    {(['featured', 'shortest', 'longest'] as const).map((opt) => {
-                      const active = sortBy === opt;
-                      return (
-                        <button
-                          key={opt}
-                          type="button"
-                          data-sort-option={opt}
-                          onClick={() => {
-                            setSortBy(opt);
-                            triggerHaptic(8);
-                          }}
-                          className={`min-h-[44px] px-3.5 py-2 rounded-xl border text-left text-[13.5px] font-medium flex items-center justify-between cursor-pointer transition-colors ${
-                            active
-                              ? 'bg-[#800020]/[0.06] border-[#800020] text-[#800020] font-semibold'
-                              : 'bg-white border-[#E2DFD6] text-[#2D3025] hover:border-[#C9C4B6]'
-                          }`}
-                        >
-                          <span>{(SORT_TRANSLATIONS[language] || SORT_TRANSLATIONS['en'])[opt]}</span>
-                          {active && <span className="text-xs font-bold">✓</span>}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Quick Utilities: QR Scan & Low Signal Mode */}
-                <div className="grid grid-cols-2 gap-2 pt-1 border-t border-[#E2DFD6]">
-                  <button
-                    type="button"
-                    data-testid="explore-filters-qr-btn"
-                    onClick={() => {
-                      triggerHaptic(10);
-                      setFiltersOpen(false);
-                      setScanOpen(true);
-                    }}
-                    className="min-h-[44px] px-3 py-2 rounded-xl border border-[#E2DFD6] bg-white text-[#2D3025] text-[13px] font-semibold flex items-center justify-center gap-2 cursor-pointer hover:border-[#C9C4B6]"
-                  >
-                    <QrCode size={16} className="text-[#800020] shrink-0" />
-                    <span className="truncate">{t.scan_qr || 'Scan QR Code'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    data-testid="explore-filters-low-signal-btn"
-                    onClick={() => {
-                      triggerHaptic(8);
-                      onToggleLowSignal?.();
-                    }}
-                    className={`min-h-[44px] px-3 py-2 rounded-xl border text-[13px] font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors ${
-                      lowSignalMode
-                        ? 'bg-[#800020]/[0.08] border-[#800020] text-[#800020]'
-                        : 'bg-white border-[#E2DFD6] text-[#2D3025] hover:border-[#C9C4B6]'
-                    }`}
-                  >
-                    <span className="truncate">{t.low_signal_label || 'Low Signal Mode'}</span>
-                  </button>
-                </div>
-
-                {/* Sheet Footer Actions */}
-                <div className="flex items-center gap-2.5 pt-1">
+                <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={() => {
                       setSelectedAreaId(null);
-                      setSelectedVibes([]);
-                      setSortBy('featured');
                       triggerHaptic(8);
                     }}
-                    className="min-h-[46px] px-4 rounded-xl border border-[#D8D3C8] bg-white text-[#2D3025] text-[14px] font-semibold cursor-pointer hover:bg-[#F5F4EE]"
+                    className={`min-h-[44px] px-3 py-2 rounded-xl border text-left text-[13px] font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                      !selectedAreaId
+                        ? 'bg-[#800020] border-[#800020] text-white'
+                        : 'bg-white border-[#E2DFD6] text-[#2D3025] hover:border-[#C9C4B6]'
+                    }`}
                   >
-                    {t.reset_filters || 'Reset'}
+                    <span className="truncate">{t.all || 'All'}</span>
+                    <span className={`text-[11px] tabular-nums shrink-0 ${!selectedAreaId ? 'text-white/85' : 'text-[#6E6C60]'}`}>
+                      {getAreaCount(null)}
+                    </span>
                   </button>
-                  <button
-                    type="button"
-                    data-testid="explore-filters-done-btn"
-                    onClick={() => setFiltersOpen(false)}
-                    className="flex-1 min-h-[46px] px-4 rounded-xl bg-[#800020] hover:bg-[#660019] text-white text-[14px] font-bold cursor-pointer"
-                  >
-                    {t.done_label || 'Done'}
-                  </button>
+                  {REGIONS.map((reg) => {
+                    const isActive = selectedAreaId === reg.id;
+                    return (
+                      <button
+                        key={reg.id}
+                        type="button"
+                        data-area-id={reg.id}
+                        onClick={() => {
+                          setSelectedAreaId(isActive ? null : reg.id);
+                          triggerHaptic(8);
+                        }}
+                        className={`min-h-[44px] px-3 py-2 rounded-xl border text-left text-[13px] font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                          isActive
+                            ? 'bg-[#800020] border-[#800020] text-white'
+                            : 'bg-white border-[#E2DFD6] text-[#2D3025] hover:border-[#C9C4B6]'
+                        }`}
+                      >
+                        <span className="truncate">{reg.name[language as keyof typeof reg.name] || reg.name.en}</span>
+                        <span className={`text-[11px] tabular-nums shrink-0 ${isActive ? 'text-white/85' : 'text-[#6E6C60]'}`}>
+                          {getAreaCount(reg.id)}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
-              </motion.div>
-            </div>
-          )}
-        </AnimatePresence>
-
-        {/* Mood Orbit Control Modal (commits only on Apply) */}
-        <ExploreMoodOrbitModal
-          isOpen={moodOrbitModalOpen}
-          onClose={() => setMoodOrbitModalOpen(false)}
-          language={language}
-          translations={t}
-          orbitX={typeof orbitX === 'number' ? orbitX : 0.5}
-          orbitY={typeof orbitY === 'number' ? orbitY : 0.5}
-          budget={typeof budget === 'number' ? budget : 100}
-          time={typeof time === 'number' ? time : 24}
-          selectedCats={selectedCats}
-          onApply={(x, y, b, tVal) => {
-            onApplyMoodOrbit?.(x, y, b, tVal);
-          }}
-          triggerHaptic={triggerHaptic}
-        />
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex-1 flex flex-col min-h-0 relative overflow-hidden" id="explore-screen-wrapper">
-      <motion.div 
-        className="flex-1 px-6 pt-6 space-y-5 overflow-y-auto overflow-x-hidden pb-32 no-scrollbar"
-        initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-      >
-      <header className="flex justify-between items-start gap-3">
-        <div className="space-y-1 min-w-0">
-           <p className="text-[10px] uppercase tracking-[0.28em] text-[#800020] font-semibold">{t.explore_title}</p>
-           <h2 className="text-[30px] leading-[1.08] font-serif font-normal text-brand-charcoal tracking-[-0.015em]">{t.filter_by}</h2>
-           <div className="pt-1.5 select-none">
-             <button 
-               onClick={(e) => { e.stopPropagation(); onToggleLowSignal(); }}
-               className={`px-3 py-1 rounded-full text-[9px] font-semibold uppercase tracking-wider flex items-center gap-1.5 transition-all outline-none border cursor-pointer ${
-                 lowSignalMode 
-                   ? 'bg-amber-500/15 border-amber-500/30 text-amber-700' 
-                   : 'bg-white border-border-main text-[#6E6C60] hover:bg-[#F6F5F2]'
-               }`}
-             >
-               <div className={`w-1.5 h-1.5 rounded-full ${lowSignalMode ? 'bg-amber-600 animate-pulse' : 'bg-green-600'}`} />
-               <span>{lowSignalMode ? 'Low Signal Active' : 'Connected'}</span>
-             </button>
-           </div>
-        </div>
-        <div className="flex items-center gap-6 shrink-0 pt-0.5 pr-2">
-          <button
-            onClick={() => {
-              triggerHaptic(10);
-              setScanOpen(true);
-            }}
-            className="w-11 h-11 bg-white hover:bg-brand-pearl border border-border-main rounded-full flex items-center justify-center text-brand-charcoal hover:shadow-sm active:scale-[0.95] transition-all cursor-pointer relative"
-            title={t.scan_qr || "Scan QR Code"}
-          >
-            <QrCode size={18} className="text-accent-teal" />
-            <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-accent-teal rounded-full animate-ping" />
-            <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-accent-teal rounded-full" />
-          </button>
-          <PulsatingProfileButton 
-            onClick={onNavigateToProfile}
-            language={language}
-            size={44}
-            iconSize={18}
-            budget={budget}
-            time={time}
-          />
-        </div>
-      </header>
-
-      <div className="flex flex-col gap-2.5">
-        {/* Today's Concierge Card hidden on lean Explore; underlying getDynamicStyle & Mood Orbit ranking remain active */}
-        {SHOW_EXPLORE_INTERNAL_PANELS && (
-          <div 
-            onClick={() => {
-              setShowCorrelationModal(true);
-              triggerHaptic(6);
-            }}
-            className="bg-white rounded-[24px] border border-border-main p-4.5 shadow-tactile text-left relative overflow-hidden cursor-pointer hover:border-accent-teal/30 active:scale-[0.99] transition-all group"
-          >
-            <div className="absolute -right-12 -top-12 w-28 h-28 rounded-full bg-accent-teal/5 blur-xl pointer-events-none" />
-            
-            <div className="flex justify-between items-center">
-              <div className="space-y-0.5">
-                <p className="text-[9px] uppercase tracking-[0.25em] text-accent-teal font-extrabold flex items-center gap-1">
-                  <span>{language === 'sr' ? 'DANAŠNJI KONSJERŽ' : language === 'zh' ? '今日专属管家' : language === 'es' ? 'EL CONSERJE DE HOY' : language === 'de' ? 'DER HEUTIGE CONCIERGE' : language === 'ru' ? 'СЕГОДНЯŠНИЙ КОНSJERŽ' : 'TODAY\'S CONCIERGE'}</span>
-                  <span className="text-[8px] font-sans font-bold text-accent-teal opacity-0 group-hover:opacity-100 transition-opacity">({language === 'sr' ? 'Saznaj više' : language === 'zh' ? '了解更多' : 'Learn more'})</span>
-                </p>
-                <h3 className="font-serif font-black text-lg text-brand-charcoal tracking-tight group-hover:text-accent-teal transition-colors">
-                  {dynamicConciergeStyle.styleName}
-                </h3>
               </div>
-              <span className="text-[8.5px] uppercase font-bold bg-accent-teal/10 text-accent-teal px-2.5 py-0.5 rounded-full select-none">
-                {language === 'sr' ? 'Usklađeno' : language === 'zh' ? '已校准' : language === 'es' ? 'Calibrado' : language === 'de' ? 'Kalibriert' : language === 'ru' ? 'Откалиброван' : 'Calibrated'}
-              </span>
-            </div>
-          </div>
-        )}
 
-        {/* Invisible preference-engine driven, quiet and elegant Search bar */}
-        <div className="relative">
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={language === 'sr' ? 'Pretraži iskustva...' : language === 'zh' ? '搜索体验项目...' : 'Search experiences...'}
-            className="w-full h-11 pl-11 pr-10 bg-[#FAF9F5]/85 border border-[#D5D3C8] rounded-2xl text-[13px] font-medium placeholder-brand-charcoal/45 text-brand-charcoal focus:outline-none focus:border-accent-teal/50 transition-all shadow-xs"
-          />
-          <Search size={14} className="absolute left-4 top-1/2 -translate-y-1/2 text-brand-charcoal/45" />
-          {searchQuery && (
-            <button
-              onClick={() => setSearchQuery('')}
-              className="absolute right-4 top-1/2 -translate-y-1/2 text-brand-charcoal/45 hover:text-brand-charcoal font-bold text-xs"
-            >
-              ✕
-            </button>
-          )}
-        </div>
-
-        <div className="flex gap-2 items-center">
-          <div className="flex-1 flex bg-[#EFECE3] p-1 rounded-2xl border border-[#DFDCD1] shadow-xs h-12 items-center">
-            <button
-              onClick={() => {
-                setExploreMode('categories');
-                setSelectedAreaId(null);
-                triggerHaptic(10);
-              }}
-              className={`flex-1 py-1.5 text-[11px] uppercase tracking-[0.16em] font-extrabold rounded-xl transition-all cursor-pointer h-[38px] flex items-center justify-center gap-1.5 active:scale-[0.98] ${
-                exploreMode === 'categories' ? 'bg-[#800020] text-white shadow-sm border border-[#800020]' : 'text-[#5C5A4D] hover:text-brand-charcoal hover:bg-white/40'
-              }`}
-            >
-              <span>{t.categories_label}</span>
-              <span className={`text-[9px] font-mono font-bold px-1.5 py-0.2 rounded-full ${exploreMode === 'categories' ? 'bg-white/20 text-white' : 'bg-[#E3E0D3] text-[#5C5A4D]'}`}>
-                {getCategoryCount(selectedCategory)}
-              </span>
-            </button>
-            <button
-              onClick={() => {
-                setExploreMode('areas');
-                setSelectedCategory(null);
-                triggerHaptic(10);
-              }}
-              className={`flex-1 py-1.5 text-[11px] uppercase tracking-[0.16em] font-extrabold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer h-[38px] active:scale-[0.98] ${
-                exploreMode === 'areas' ? 'bg-[#800020] text-white shadow-sm border border-[#800020]' : 'text-[#5C5A4D] hover:text-brand-charcoal hover:bg-white/40'
-              }`}
-            >
-              <Compass size={13} className={exploreMode === 'areas' ? 'text-white' : 'text-accent-teal'} />
-              <span>{t.areas_label}</span>
-              <span className={`text-[9px] font-mono font-bold px-1.5 py-0.2 rounded-full ${exploreMode === 'areas' ? 'bg-white/20 text-white' : 'bg-[#E3E0D3] text-[#5C5A4D]'}`}>
-                {getAreaCount(selectedAreaId)}
-              </span>
-            </button>
-          </div>
-
-          <button
-            onClick={() => {
-              setVibeFilterOpen(!vibeFilterOpen);
-              triggerHaptic(10);
-            }}
-            className={`h-12 px-3.5 rounded-2xl border transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs active:scale-[0.97] min-w-[50px] ${
-              vibeFilterOpen || selectedVibes.length > 0
-                ? 'bg-[#800020] border-[#800020] text-white font-extrabold'
-                : 'bg-white border-[#DCD9CC] text-brand-charcoal hover:bg-[#FAF9F5]'
-            }`}
-          >
-            <Heart size={14} fill={(vibeFilterOpen || selectedVibes.length > 0) ? '#FFFFFF' : 'none'} className={(vibeFilterOpen || selectedVibes.length > 0) ? 'text-white' : 'text-accent-red'} />
-            <span className="text-[11px] uppercase tracking-[0.14em] font-extrabold whitespace-nowrap">
-              {t.vibe_label}
-              {selectedVibes.length > 0 && ` (${selectedVibes.length})`}
-            </span>
-          </button>
-        </div>
-
-        <AnimatePresence>
-          {vibeFilterOpen && (
-            <motion.div
-              initial={{ opacity: 0, height: 0, y: -8 }}
-              animate={{ opacity: 1, height: 'auto', y: 0 }}
-              exit={{ opacity: 0, height: 0, y: -8 }}
-              className="overflow-hidden"
-            >
-              <div className="bg-[#FAF9F5]/90 border border-border-main p-3.5 rounded-2xl flex flex-col gap-2.5 shadow-sm">
-                <div className="flex justify-between items-center px-0.5">
-                  <span className="text-[12px] uppercase tracking-widest font-extrabold text-[#5C5A4D]">
-                    {t.filter_vibe_label}
+              {/* Vibe Filter */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[13px] font-semibold text-[#2D3025]">
+                    {t.vibe_label || 'Vibe'}
                   </span>
                   {selectedVibes.length > 0 && (
                     <button
+                      type="button"
                       onClick={() => {
                         setSelectedVibes([]);
-                        triggerHaptic(10);
+                        triggerHaptic(8);
                       }}
-                      className="text-[12px] uppercase tracking-wider font-extrabold text-[#800020] hover:underline cursor-pointer min-h-[36px] flex items-center"
+                      className="text-[12px] font-semibold text-[#800020] cursor-pointer"
                     >
-                      {t.clear_all}
+                      {t.clear_all || 'Clear All'}
                     </button>
                   )}
                 </div>
-                
                 <div className="grid grid-cols-3 gap-2">
-                  <button
-                    onClick={() => {
-                      toggleVibeFilter('like');
-                      triggerHaptic(10);
-                    }}
-                    className={`py-3 px-1.5 rounded-xl border text-center font-bold text-[12px] uppercase tracking-wider flex items-center justify-center gap-1.5 active:translate-y-[1px] transition-all cursor-pointer min-h-[44px] ${
-                      selectedVibes.includes('like')
-                        ? 'bg-[#800020] border-[#800020] text-white shadow-sm'
-                        : 'bg-white border-border-main text-[#5C5A4D] hover:bg-brand-pearl hover:text-[#800020]'
-                    }`}
-                  >
-                    <Heart size={13} fill={selectedVibes.includes('like') ? '#FFFFFF' : 'none'} className={selectedVibes.includes('like') ? 'text-white' : 'text-accent-red'} />
-                    <span>{(FEEDBACK_TRANSLATIONS[language] || FEEDBACK_TRANSLATIONS['en']).perfect}</span>
-                  </button>
-
-                  <button
-                    onClick={() => {
-                      toggleVibeFilter('intrigue');
-                      triggerHaptic(10);
-                    }}
-                    className={`py-3 px-1.5 rounded-xl border text-center font-bold text-[12px] uppercase tracking-wider flex items-center justify-center gap-1.5 active:translate-y-[1px] transition-all cursor-pointer min-h-[44px] ${
-                      selectedVibes.includes('intrigue')
-                        ? 'bg-[#800020] border-[#800020] text-white shadow-sm'
-                        : 'bg-white border-border-main text-[#5C5A4D] hover:bg-brand-pearl hover:text-[#800020]'
-                    }`}
-                  >
-                    <Heart size={13} fill={selectedVibes.includes('intrigue') ? '#FFFFFF' : 'none'} className={selectedVibes.includes('intrigue') ? 'text-white' : 'text-[#EAB308]'} />
-                    <span>{(FEEDBACK_TRANSLATIONS[language] || FEEDBACK_TRANSLATIONS['en']).intrigue}</span>
-                  </button>
-
-                  <button
-                    onClick={() => {
-                      toggleVibeFilter('dislike');
-                      triggerHaptic(10);
-                    }}
-                    className={`py-3 px-1.5 rounded-xl border text-center font-bold text-[12px] uppercase tracking-wider flex items-center justify-center gap-1.5 active:translate-y-[1px] transition-all cursor-pointer min-h-[44px] ${
-                      selectedVibes.includes('dislike')
-                        ? 'bg-brand-charcoal border-brand-charcoal text-white shadow-sm'
-                        : 'bg-white border-border-main text-[#5C5A4D] hover:bg-brand-pearl'
-                    }`}
-                  >
-                    <Heart size={13} fill="none" className={selectedVibes.includes('dislike') ? 'text-white' : 'text-[#5C5A4D]/70'} />
-                    <span>{(FEEDBACK_TRANSLATIONS[language] || FEEDBACK_TRANSLATIONS['en']).skip}</span>
-                  </button>
+                  {([
+                    { id: 'like', label: (FEEDBACK_TRANSLATIONS[language] || FEEDBACK_TRANSLATIONS['en']).perfect },
+                    { id: 'intrigue', label: (FEEDBACK_TRANSLATIONS[language] || FEEDBACK_TRANSLATIONS['en']).intrigue },
+                    { id: 'dislike', label: (FEEDBACK_TRANSLATIONS[language] || FEEDBACK_TRANSLATIONS['en']).skip },
+                  ] as const).map((vibeOpt) => {
+                    const active = selectedVibes.includes(vibeOpt.id);
+                    return (
+                      <button
+                        key={vibeOpt.id}
+                        type="button"
+                        onClick={() => {
+                          toggleVibeFilter(vibeOpt.id);
+                          triggerHaptic(8);
+                        }}
+                        className={`min-h-[44px] px-2 py-2 rounded-xl border text-[12.5px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                          active
+                            ? 'bg-[#800020] border-[#800020] text-white'
+                            : 'bg-white border-[#E2DFD6] text-[#2D3025] hover:border-[#C9C4B6]'
+                        }`}
+                      >
+                        <Heart size={13} fill={active ? '#FFFFFF' : 'none'} className={active ? 'text-white' : 'text-[#800020]'} />
+                        <span className="truncate">{vibeOpt.label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
 
-      {exploreMode === 'categories' ? (
-          <div className="relative group">
-            <div className="flex gap-2.5 overflow-x-auto pb-2 pt-0.5 -mx-6 px-6 no-scrollbar touch-pan-x items-center">
-              <button 
-                onClick={() => {
-                  setSelectedCategory(null);
-                  triggerHaptic(10);
-                }}
-                className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-[11px] font-extrabold uppercase tracking-[0.16em] border transition-all duration-200 whitespace-nowrap shadow-xs active:scale-[0.97] cursor-pointer min-h-[46px] ${
-                  !selectedCategory 
-                    ? 'bg-[#800020] text-white border-[#800020] shadow-sm' 
-                    : 'bg-white text-[#4A483D] border-[#E3E1D5] hover:border-[#C5C2B3] hover:bg-[#FAF9F5]'
-                }`}
-              >
-                <div className={`w-5 h-5 rounded-full flex items-center justify-center ${!selectedCategory ? 'bg-white/20 text-white' : 'bg-accent-teal/10 text-accent-teal'}`}>
-                  <Sparkles size={11} />
-                </div>
-                <span>{t.all}</span>
-                <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-mono font-bold ${!selectedCategory ? 'bg-white/20 text-white' : 'bg-[#EAE8DE] text-[#5C5A4D]'}`}>
-                  {getCategoryCount(null)}
+              {/* Sort */}
+              <div className="space-y-2.5">
+                <span className="text-[13px] font-semibold text-[#2D3025] block">
+                  {(SORT_TRANSLATIONS[language] || SORT_TRANSLATIONS['en']).sort_by}
                 </span>
-              </button>
-
-              {categories.map(cat => {
-                const isActive = selectedCategory === cat.id;
-                const count = getCategoryCount(cat.id);
-                return (
-                  <button 
-                    key={cat.id}
-                    onClick={() => {
-                      setSelectedCategory(cat.id);
-                      triggerHaptic(10);
-                      if (recordCategoryViewSignal) {
-                        recordCategoryViewSignal(cat.id);
-                      } else {
-                        trackCategoryViewSignal(cat.id);
-                      }
-                    }}
-                    className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-[11px] font-extrabold uppercase tracking-[0.16em] border transition-all duration-200 whitespace-nowrap shadow-xs active:scale-[0.97] cursor-pointer min-h-[46px] ${
-                      isActive 
-                        ? 'bg-[#800020] text-white border-[#800020] shadow-sm' 
-                        : 'bg-white text-[#4A483D] border-[#E3E1D5] hover:border-[#C5C2B3] hover:bg-[#FAF9F5]'
-                    }`}
-                  >
-                    <div className={`w-5 h-5 rounded-full flex items-center justify-center ${isActive ? 'bg-white/20 text-white' : 'bg-accent-teal/10 text-accent-teal'}`}>
-                      {cat.icon}
-                    </div>
-                    <span>{t['category_' + cat.id.toLowerCase()] || cat.label}</span>
-                    <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-mono font-bold ${isActive ? 'bg-white/20 text-white' : 'bg-[#EAE8DE] text-[#5C5A4D]'}`}>
-                      {count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-      ) : (
-        <div className="relative group">
-          <div className="flex gap-2.5 overflow-x-auto pb-2 pt-0.5 -mx-6 px-6 no-scrollbar touch-pan-x items-center">
-            <button 
-              onClick={() => {
-                setSelectedAreaId(null);
-                triggerHaptic(10);
-              }}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-[11px] font-extrabold uppercase tracking-[0.16em] border transition-all duration-200 whitespace-nowrap shadow-xs active:scale-[0.97] cursor-pointer min-h-[46px] ${
-                !selectedAreaId 
-                  ? 'bg-[#800020] text-white border-[#800020] shadow-sm' 
-                  : 'bg-white text-[#4A483D] border-[#E3E1D5] hover:border-[#C5C2B3] hover:bg-[#FAF9F5]'
-              }`}
-            >
-              <div className={`w-5 h-5 rounded-full flex items-center justify-center ${!selectedAreaId ? 'bg-white/20 text-white' : 'bg-accent-teal/10 text-accent-teal'}`}>
-                <MapPin size={11} />
+                <div className="grid grid-cols-1 gap-2">
+                  {(['featured', 'shortest', 'longest'] as const).map((opt) => {
+                    const active = sortBy === opt;
+                    return (
+                      <button
+                        key={opt}
+                        type="button"
+                        data-sort-option={opt}
+                        onClick={() => {
+                          setSortBy(opt);
+                          triggerHaptic(8);
+                        }}
+                        className={`min-h-[44px] px-3.5 py-2 rounded-xl border text-left text-[13.5px] font-medium flex items-center justify-between cursor-pointer transition-colors ${
+                          active
+                            ? 'bg-[#800020]/[0.06] border-[#800020] text-[#800020] font-semibold'
+                            : 'bg-white border-[#E2DFD6] text-[#2D3025] hover:border-[#C9C4B6]'
+                        }`}
+                      >
+                        <span>{(SORT_TRANSLATIONS[language] || SORT_TRANSLATIONS['en'])[opt]}</span>
+                        {active && <span className="text-xs font-bold">✓</span>}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-              <span>{t.all}</span>
-              <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-mono font-bold ${!selectedAreaId ? 'bg-white/20 text-white' : 'bg-[#EAE8DE] text-[#5C5A4D]'}`}>
-                {getAreaCount(null)}
-              </span>
-            </button>
 
-            {REGIONS.map(reg => {
-              const isActive = selectedAreaId === reg.id;
-              const count = getAreaCount(reg.id);
-              return (
-                <button 
-                  key={reg.id}
+              {/* Quick Utilities: QR Scan & Low Signal Mode */}
+              <div className="grid grid-cols-2 gap-2 pt-1 border-t border-[#E2DFD6]">
+                <button
+                  type="button"
+                  data-testid="explore-filters-qr-btn"
                   onClick={() => {
-                    setSelectedAreaId(reg.id);
                     triggerHaptic(10);
+                    setFiltersOpen(false);
+                    setScanOpen(true);
                   }}
-                  className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-[11px] font-extrabold uppercase tracking-[0.16em] border transition-all duration-200 whitespace-nowrap shadow-xs active:scale-[0.97] cursor-pointer min-h-[46px] ${
-                    isActive 
-                      ? 'bg-[#800020] text-white border-[#800020] shadow-sm' 
-                      : 'bg-white text-[#4A483D] border-[#E3E1D5] hover:border-[#C5C2B3] hover:bg-[#FAF9F5]'
+                  className="min-h-[44px] px-3 py-2 rounded-xl border border-[#E2DFD6] bg-white text-[#2D3025] text-[13px] font-semibold flex items-center justify-center gap-2 cursor-pointer hover:border-[#C9C4B6]"
+                >
+                  <QrCode size={16} className="text-[#800020] shrink-0" />
+                  <span className="truncate">{t.scan_qr || 'Scan QR Code'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="explore-filters-low-signal-btn"
+                  onClick={() => {
+                    triggerHaptic(8);
+                    onToggleLowSignal?.();
+                  }}
+                  className={`min-h-[44px] px-3 py-2 rounded-xl border text-[13px] font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors ${
+                    lowSignalMode
+                      ? 'bg-[#800020]/[0.08] border-[#800020] text-[#800020]'
+                      : 'bg-white border-[#E2DFD6] text-[#2D3025] hover:border-[#C9C4B6]'
                   }`}
                 >
-                  <div className={`w-5 h-5 rounded-full flex items-center justify-center ${isActive ? 'bg-white/20 text-white' : 'bg-accent-teal/10 text-accent-teal'}`}>
-                    {reg.icon}
-                  </div>
-                  <span>{reg.name[language as keyof typeof reg.name] || reg.name.en}</span>
-                  <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-mono font-bold ${isActive ? 'bg-white/20 text-white' : 'bg-[#EAE8DE] text-[#5C5A4D]'}`}>
-                    {count}
-                  </span>
+                  <span className="truncate">{t.low_signal_label || 'Low Signal Mode'}</span>
                 </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* ContextEnginePanel UI hidden on lean Explore; silent context prefs continue ranking recommendations */}
-      {SHOW_EXPLORE_INTERNAL_PANELS && (
-        <React.Suspense fallback={null}>
-          <ContextEnginePanel
-            language={language}
-            currentWeather={currentWeather}
-            setCurrentWeather={setCurrentWeather}
-            currentDayOfWeek={currentDayOfWeek}
-            setCurrentDayOfWeek={setCurrentDayOfWeek}
-            currentTimeMinutes={currentTimeMinutes}
-            setCurrentTimeMinutes={setCurrentTimeMinutes}
-            proximityReference={proximityReference}
-            setProximityReference={setProximityReference}
-            maxWalkingDistanceKm={maxWalkingDistanceKm}
-            setMaxWalkingDistanceKm={setMaxWalkingDistanceKm}
-            showEverything={showEverything}
-            setShowEverything={setShowEverything}
-            totalRecommendationsCount={allRecommendationsLength}
-            filteredCount={searchFilteredRecs.length}
-            triggerHaptic={triggerHaptic}
-          />
-        </React.Suspense>
-      )}
-
-      {selectedCategory === null && selectedAreaId === null && !showEverything && !isSearchActive && (
-        <section className="space-y-3 pt-0.5 pb-1">
-          <div className="space-y-1">
-            <h3 className="text-[21px] leading-snug font-serif font-normal text-brand-charcoal tracking-[-0.01em]">
-              {(PAIRINGS_TRANSLATIONS[language] || PAIRINGS_TRANSLATIONS['en']).title}
-            </h3>
-            <p className="text-[11.5px] text-[#5C5E54] leading-snug font-sans">
-              {(PAIRINGS_TRANSLATIONS[language] || PAIRINGS_TRANSLATIONS['en']).subtitle}
-            </p>
-          </div>
-          
-          <div className="flex gap-4 overflow-x-auto pb-4 -mx-6 px-6 no-scrollbar touch-pan-x">
-            {BUSINESS_PAIRINGS.map((p) => {
-              const rec1 = recommendations.find((r: any) => r.id === p.rec1Id);
-              const rec2 = recommendations.find((r: any) => r.id === p.rec2Id);
-              const pairingsLocal = PAIRINGS_TRANSLATIONS[language] || PAIRINGS_TRANSLATIONS['en'];
-              if (!rec1 || !rec2) return null;
-
-              return (
-                <div 
-                  key={p.id} 
-                  className="w-[290px] flex-shrink-0 bg-white border border-border-main p-4.5 rounded-[32px] shadow-tactile flex flex-col justify-between"
-                >
-                  <div>
-                    <div className="flex justify-between items-center mb-1.5">
-                      <span className="text-[7.5px] uppercase font-black tracking-[0.2em] bg-[#ECEAE2] text-[#5C5E54] border border-[#D9D7CE]/30 px-2.5 py-0.5 rounded-full leading-none">
-                        {p.badge[language] || p.badge['en']}
-                      </span>
-                      <span className="text-[8px] uppercase font-bold text-accent-teal flex items-center gap-1 leading-none">
-                        <Zap size={10} />
-                        {pairingsLocal.both_title}
-                      </span>
-                    </div>
-                    <h4 className="text-[14px] font-serif font-bold text-brand-charcoal leading-tight">
-                      {p.title[language] || p.title['en']}
-                    </h4>
-                    <p className="text-[10.5px] text-[#5C5E54]/80 leading-relaxed font-sans mt-1.5 italic">
-                      {p.description[language] || p.description['en']}
-                    </p>
-                  </div>
-                  
-                  <div className="mt-4 flex flex-col gap-2 bg-[#F6F5F2] p-2 rounded-2xl relative border border-[#ECEAE6]">
-                    {/* Option 1 */}
-                    <div 
-                      onClick={() => onSelectRec(rec1.id)}
-                      className="flex gap-2 items-center bg-white hover:bg-brand-pearl p-2 rounded-xl border border-border-main/20 cursor-pointer active:scale-[0.98] transition-all"
-                    >
-                      {lowSignalMode ? (
-                        <div className="w-8 h-8 rounded-lg bg-[#FAF9F5] border border-border-main/50 flex items-center justify-center select-none text-[8px] font-mono text-[#8C8A7D] shrink-0">
-                          ✦
-                        </div>
-                      ) : (
-                        <LazyImage src={rec1.image} containerClassName="w-8 h-8 rounded-lg flex-shrink-0" className="w-8 h-8 rounded-lg object-cover bg-neutral-100" alt="" />
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <p className="text-[7px] uppercase font-black text-accent-red tracking-wider leading-none">
-                          {formatCategory(rec1.category, t)}
-                        </p>
-                        <h5 className="font-serif text-[11px] font-bold text-brand-charcoal leading-tight truncate mt-0.5">
-                          {getLocalizedValue(rec1, 'title', language)}
-                        </h5>
-                        <p className="text-[8px] text-brand-charcoal/40 font-medium truncate mt-0.5 flex items-center gap-0.5">
-                          <Clock size={8} /> {rec1.travelTime}
-                        </p>
-                      </div>
-                      <ChevronRight size={12} className="text-brand-charcoal/30" />
-                    </div>
-
-                    {/* Aesthetic Circular Spacer & Connector */}
-                    <div className="absolute top-[48%] left-3 w-4 h-4 rounded-full bg-[#EAE8DF] flex items-center justify-center text-[#5C5E54] text-[8px] font-black border border-border-main/30 shadow-sm z-10">
-                      &
-                    </div>
-
-                    {/* Option 2 */}
-                    <div 
-                      onClick={() => onSelectRec(rec2.id)}
-                      className="flex gap-2 items-center bg-white hover:bg-brand-pearl p-2 rounded-xl border border-border-main/20 cursor-pointer active:scale-[0.98] transition-all"
-                    >
-                      {lowSignalMode ? (
-                        <div className="w-8 h-8 rounded-lg bg-[#FAF9F5] border border-border-main/50 flex items-center justify-center select-none text-[8px] font-mono text-[#8C8A7D] shrink-0">
-                          ✦
-                        </div>
-                      ) : (
-                        <LazyImage src={rec2.image} containerClassName="w-8 h-8 rounded-lg flex-shrink-0" className="w-8 h-8 rounded-lg object-cover bg-neutral-100" alt="" />
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <p className="text-[7px] uppercase font-black text-accent-red tracking-wider leading-none">
-                          {formatCategory(rec2.category, t)}
-                        </p>
-                        <h5 className="font-serif text-[11px] font-bold text-brand-charcoal leading-tight truncate mt-0.5">
-                          {getLocalizedValue(rec2, 'title', language)}
-                        </h5>
-                        <p className="text-[8px] text-brand-charcoal/40 font-medium truncate mt-0.5 flex items-center gap-0.5">
-                          <Clock size={8} /> {rec2.travelTime}
-                        </p>
-                      </div>
-                      <ChevronRight size={12} className="text-brand-charcoal/30" />
-                    </div>
-                  </div>
-                  
-                  <p className="text-[8px] font-serif text-[#8C8A7D] text-center mt-3 font-medium">
-                    {pairingsLocal.click_to_view}
-                  </p>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      {selectedCategory === null && selectedAreaId === null && !showEverything && !isSearchActive && (
-        <div className="h-[1px] bg-border-main/60 w-full" />
-      )}
-
-      <div className="flex justify-between items-center gap-4 pt-1 relative">
-        <h3 className="text-[21px] leading-snug font-serif font-normal text-brand-charcoal tracking-[-0.01em]">
-          {showEverything
-            ? (language === 'sr' ? 'Sve preporuke (Poređane po kontekstu)' : 'All Experiences (Context-Ranked)')
-            : (exploreMode === 'categories'
-                ? (selectedCategory === null 
-                    ? (PAIRINGS_TRANSLATIONS[language] || PAIRINGS_TRANSLATIONS['en']).all_discoveries 
-                    : (t['category_' + selectedCategory.toLowerCase()] || selectedCategory))
-                : (selectedAreaId === null
-                    ? (language === 'sr' ? 'Sve lokacije' : language === 'zh' ? '全部地理发现' : 'All Curated Districts')
-                    : (REGIONS.find(reg => reg.id === selectedAreaId)?.name[language as any] || 'Curated district')))}
-        </h3>
-
-        {/* Custom Premium Minimal Sort Selector */}
-        <div className="relative shrink-0 z-[60]">
-          <button
-            onClick={() => {
-              setSortOpen(!sortOpen);
-              triggerHaptic(10);
-            }}
-            className="h-9 px-3 rounded-2xl bg-white border border-[#D5D3C8] hover:bg-[#FAF9F5] flex items-center gap-1.5 shadow-sm text-[9px] font-semibold uppercase tracking-wider text-brand-charcoal active:scale-95 transition-all cursor-pointer select-none"
-          >
-            <Sliders size={11} className="text-accent-teal" />
-            <span>
-              {(SORT_TRANSLATIONS[language] || SORT_TRANSLATIONS['en'])[sortBy]}
-            </span>
-          </button>
-
-          <AnimatePresence>
-            {sortOpen && (
-              <>
-                {/* Backdrop overlay to close when clicking outside */}
-                <div 
-                  className="fixed inset-0 z-[110]" 
-                  onClick={() => setSortOpen(false)}
-                />
-                
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.95, y: 8 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.95, y: 8 }}
-                  className="absolute right-0 mt-2 w-48 bg-white border border-[#E7E4DB] rounded-2xl p-1.5 shadow-[0_15px_30px_rgba(0,0,0,0.12)] z-[120] flex flex-col gap-0.5 text-left"
-                >
-                  <p className="px-2.5 py-1 text-[7.5px] uppercase tracking-widest font-black text-brand-charcoal/40 border-b border-[#F0EDE6] select-none pb-1.5 mb-1">
-                    {(SORT_TRANSLATIONS[language] || SORT_TRANSLATIONS['en']).sort_by}
-                  </p>
-                  
-                  {(['featured', 'shortest', 'longest'] as const).map((opt) => (
-                    <button
-                      key={opt}
-                      onClick={() => {
-                        setSortBy(opt);
-                        setSortOpen(false);
-                        triggerHaptic(10);
-                      }}
-                      className={`w-full text-left px-2.5 py-2 rounded-xl text-[8.5px] font-bold uppercase tracking-wider transition-all flex items-center justify-between cursor-pointer ${
-                        sortBy === opt 
-                          ? 'bg-[#1E2E20]/5 text-[#1E2E20] font-black border-l-4 border-accent-teal pl-1.5' 
-                          : 'text-brand-charcoal/70 hover:bg-[#FAF9F5] hover:text-brand-charcoal'
-                      }`}
-                    >
-                      <span>{(SORT_TRANSLATIONS[language] || SORT_TRANSLATIONS['en'])[opt]}</span>
-                      {sortBy === opt && <span className="w-1.5 h-1.5 rounded-full bg-accent-teal" />}
-                    </button>
-                  ))}
-                </motion.div>
-              </>
-            )}
-          </AnimatePresence>
-        </div>
-      </div>
-
-      <div className="grid gap-4">
-        <AnimatePresence mode="popLayout">
-          {sortedFilteredRecs.map((item) => (
-            <motion.div 
-              layout
-              initial={{ opacity: 0, scale: 0.92 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.92 }}
-              transition={{
-                type: 'spring',
-                stiffness: 380,
-                damping: 35,
-                mass: 1,
-                opacity: { duration: 0.25 }
-              }}
-              whileHover={{ y: -3 }}
-              whileTap={{ scale: 0.98 }}
-              key={item.id}
-              onClick={() => onSelectRec(item.id)}
-              className="bg-white rounded-[24px] overflow-hidden border border-border-main shadow-tactile flex min-h-[106px] cursor-pointer transition-shadow duration-300 hover:shadow-md"
-            >
-              <div className="w-[118px] shrink-0 overflow-hidden border-r border-border-main relative animate-fade-in flex items-center justify-center bg-[#EFECE3]">
-                {lowSignalMode ? (
-                  <div className="w-full h-full bg-[#EFECE3] flex flex-col items-start justify-start p-2.5 text-left select-none">
-                    <span className="text-xs uppercase font-serif opacity-35 text-[#2D3025]">✦</span>
-                  </div>
-                ) : (
-                <LazyImage 
-                  src={item.image} 
-                  alt={getLocalizedValue(item, 'title', language)} 
-                  containerClassName="w-full h-full bg-[#EFECE3]"
-                  className="w-full h-full object-cover object-center" 
-                  fallbackNode={
-                    <div className="w-full h-full bg-[#EFECE3] flex items-start justify-start p-2.5 select-none">
-                      <span className="text-xs uppercase font-serif opacity-35 text-[#2D3025]">✦</span>
-                    </div>
-                  }
-                />
-                )}
-                <div className="absolute top-2 left-2 flex flex-col gap-1 items-start max-w-[90%]">
-                  <div className="px-2 py-0.5 bg-white/90 backdrop-blur-md rounded-lg border border-border-main shadow-sm">
-                    <p className="text-[7.5px] uppercase font-bold text-accent-red tracking-tight leading-none">
-                      {formatCategory(item.category, t)}
-                    </p>
-                  </div>
-
-                  {ratings && ratings[item.id] && ratings[item.id].vibe !== 'dislike' && (
-                    <div className="px-1.5 py-0.5 bg-[#E8F5E9]/95 backdrop-blur-md rounded-lg border border-[#2E7D32]/20 shadow-sm flex items-center gap-0.5 leading-none">
-                      <span className="text-[6.5px] uppercase font-bold text-[#2E7D32] tracking-wider font-sans">
-                        ✓ {ratings[item.id].vibe === 'love' ? 'FAVORITE' : 'VALIDATED'}
-                      </span>
-                    </div>
-                  )}
-                </div>
-                <MiniMoodGrid
-                  coordinateX={item.coordinateX}
-                  coordinateY={item.coordinateY}
-                  language={language}
-                  className="absolute bottom-2.5 right-2.5 z-10"
-                />
               </div>
-              <div className="flex-1 py-2.5 px-3.5 flex flex-col justify-between min-w-0">
-                <div className="flex justify-between items-start gap-1.5">
-                  <div className="space-y-0.5 min-w-0 flex-1">
-                    <h4 className="text-[15.5px] font-serif font-medium text-brand-charcoal leading-snug line-clamp-2 pb-[1px]">
-                      {getLocalizedValue(item, 'title', language)}
-                    </h4>
-                    <p className="text-[10.5px] text-brand-charcoal/55 font-medium flex items-center gap-1">
-                      <MapPin size={10} className="text-accent-red shrink-0" />
-                      <span className="truncate">{getLocalizedValue(item, 'location', language)}</span>
-                    </p>
-                  </div>
-                  {item.badge && (
-                    <div className="flex flex-col items-end gap-1.5 shrink-0">
-                      <div className="shrink-0 scale-90 origin-top-right">
-                        <PremiumBadge type={item.badge} compact />
-                      </div>
-                    </div>
-                  )}
-                </div>
-                
-                <div className="grid grid-cols-2 gap-x-2 gap-y-1 pt-1.5 border-t border-border-main/40">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <ChevronRight size={10} className="text-accent-red shrink-0" />
-                    <span className="text-[9.5px] font-semibold text-brand-charcoal truncate">{item.estimatedCost}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <Clock size={10} className="text-accent-red shrink-0" />
-                    <span className="text-[9.5px] font-semibold text-brand-charcoal truncate">{item.travelTime}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <Zap size={10} className="text-accent-red shrink-0" />
-                    <span className="text-[9.5px] font-semibold text-brand-charcoal truncate">{item.preferredTransport}</span>
-                  </div>
-                  {item.coordinates && (
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <MapPin size={10} className="text-accent-red shrink-0" />
-                      <span className="text-[9px] font-bold text-brand-charcoal truncate">Maps</span>
-                    </div>
-                  )}
-                </div>
+
+              {/* Sheet Footer Actions */}
+              <div className="flex items-center gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedAreaId(null);
+                    setSelectedVibes([]);
+                    setSortBy('featured');
+                    triggerHaptic(8);
+                  }}
+                  className="min-h-[46px] px-4 rounded-xl border border-[#D8D3C8] bg-white text-[#2D3025] text-[14px] font-semibold cursor-pointer hover:bg-[#F5F4EE]"
+                >
+                  {t.reset_filters || 'Reset'}
+                </button>
+                <button
+                  type="button"
+                  data-testid="explore-filters-done-btn"
+                  onClick={() => setFiltersOpen(false)}
+                  className="flex-1 min-h-[46px] px-4 rounded-xl bg-[#800020] hover:bg-[#660019] text-white text-[14px] font-bold cursor-pointer"
+                >
+                  {t.done_label || 'Done'}
+                </button>
               </div>
             </motion.div>
-          ))}
-        </AnimatePresence>
+          </div>
+        )}
+      </AnimatePresence>
 
-        {sortedFilteredRecs.length === 0 && renderExploreEmptyState()}
-      </div>
-    </motion.div>
-
-    {/* 4. Dynamic correlation explanatory modal */}
-    <AnimatePresence>
-      {showCorrelationModal && (
-        <div className="fixed inset-0 z-[160] flex items-center justify-center p-6 bg-black/40 backdrop-blur-sm" id="correlation-modal">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 15 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 15 }}
-            transition={{ type: "spring", damping: 25, stiffness: 350 }}
-            className="bg-[#FAF9F5] border-2 border-[#E3DFD5] w-full max-w-[360px] rounded-[28px] overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.15)] p-6 flex flex-col relative text-left"
-          >
-            {/* Close Button */}
-            <button
-              onClick={() => {
-                setShowCorrelationModal(false);
-                triggerHaptic(10);
-              }}
-              className="absolute top-4 right-4 w-7 h-7 rounded-full bg-brand-charcoal/5 flex items-center justify-center text-brand-charcoal hover:bg-brand-charcoal/10 transition-colors cursor-pointer"
-              id="close-correlation-modal"
-            >
-              ✕
-            </button>
-
-            <div className="space-y-4 pt-2">
-              <span className="text-[8px] uppercase tracking-[0.25em] text-accent-teal font-black block leading-none">
-                {isSr ? 'POVEZANOST I UTICAJ NA PREPORUKE' : isZh ? '画像关联与推荐机制' : 'ALIGNMENT & OFFER INFLUENCE'}
-              </span>
-              
-              <h4 className="text-base font-serif font-black text-brand-charcoal tracking-tight leading-snug">
-                {isCultural && !isSr && !isZh ? (
-                  'How Do Your Persona & Vibe Work Together?'
-                ) : (
-                  isSr ? 'Kako se Vaša Persona i Vajb dopunjuju?' : isZh ? '您的旅行人格与核心氛围如何相辅相成？' : 'How Do Your Persona & Vibe Relate?'
-                )}
-              </h4>
-
-              <div className="space-y-3.5 text-[#2D3025] text-[11.5px] leading-relaxed font-medium">
-                {isCultural && !isSr && !isZh ? (
-                  <>
-                    <p>
-                      Your <strong>Mood Orbit</strong> is where personalization begins. By adjusting it, you tell IDEMO how you feel today.
-                    </p>
-                    <p className="border-t border-[#2D3025]/10 pt-3">
-                      Your <strong>Vibe</strong> reflects your current mood, while your <strong>Persona</strong> represents your broader travel style, shaped over time by your preferences and interactions.
-                    </p>
-                    <p>
-                      Together, they help IDEMO curate recommendations that feel personal and relevant—all processed privately on your device.
-                    </p>
-                    <p className="border-t border-[#2D3025]/10 pt-3 text-xs font-bold text-accent-teal">
-                      <strong>New to IDEMO?</strong> Visit <strong>Profile</strong> and calibrate your Mood Orbit for more personalized recommendations.
-                    </p>
-                  </>
-                ) : (
-                  <>
-                    <p>
-                      {isSr ? (
-                        <>
-                          Vaša <strong>Preovlađujuća Persona</strong> predstavlja Vaš osnovni, dugoročni stil putovanja (određen položajem Mood Orbite). S druge strane, <strong>Atmosfera / Vajb</strong> je trenutni dinamički odraz Vaših izabranih kategorija interesovanja.
-                        </>
-                      ) : isZh ? (
-                        <>
-                          您的<strong>核心旅行人格</strong>代表您长期且本质的探索方式（由情绪星轨定义），而<strong>核心氛围</strong>则是您当前选择的兴趣品类的动态映射。
-                        </>
-                      ) : (
-                        <>
-                          Your <strong>Dominant Persona</strong> represents your core, long-term travel style (defined by your Mood Orbit position), while <strong>Vibe & Atmosphere</strong> reflects your active interest categories right now.
-                        </>
-                      )}
-                    </p>
-                    <p className="border-t border-[#2D3025]/10 pt-3 text-xs font-bold text-accent-teal">
-                      {isSr ? (
-                        <>
-                          <strong>Novo na IDEMO?</strong> Posetite <strong>Profil</strong> i kalibrišite Vašu Mood Orbitu za još personalizovanije preporuke.
-                        </>
-                      ) : isZh ? (
-                        <>
-                          <strong>新使用 IDEMO？</strong> 访问 <strong>个人资料</strong> 校准您的 Mood Orbit，获取更个性化的推荐。
-                        </>
-                      ) : (
-                        <>
-                          <strong>New to IDEMO?</strong> Visit <strong>Profile</strong> and calibrate your Mood Orbit for more personalized recommendations.
-                        </>
-                      )}
-                    </p>
-                  </>
-                )}
-              </div>
-            </div>
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
-  </div>
-);
+      {/* Mood Orbit Control Modal */}
+      <ExploreMoodOrbitModal
+        isOpen={moodOrbitModalOpen}
+        onClose={() => setMoodOrbitModalOpen(false)}
+        language={language}
+        translations={t}
+        orbitX={typeof orbitX === 'number' ? orbitX : 0.5}
+        orbitY={typeof orbitY === 'number' ? orbitY : 0.5}
+        budget={typeof budget === 'number' ? budget : 100}
+        time={typeof time === 'number' ? time : 24}
+        selectedCats={selectedCats}
+        onApply={(x, y, b, tVal) => {
+          onApplyMoodOrbit?.(x, y, b, tVal);
+        }}
+        triggerHaptic={triggerHaptic}
+      />
+    </div>
+  );
 };

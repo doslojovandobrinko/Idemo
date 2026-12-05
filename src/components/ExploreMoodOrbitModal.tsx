@@ -399,14 +399,16 @@ export const ExploreMoodOrbitModal: React.FC<ExploreMoodOrbitModalProps> = ({
                   <button
                     key={mode}
                     type="button"
+                    data-testid={`explore-mood-orbit-mode-${mode}`}
+                    aria-pressed={isSelected}
                     onClick={() => {
                       setActiveMode(mode);
                       triggerHaptic?.(6);
                     }}
-                    className={`flex flex-col items-center justify-center p-2 rounded-xl border transition-colors cursor-pointer min-h-[54px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#800020] ${
+                    className={`flex flex-col items-center justify-center p-2 rounded-xl border transition-all cursor-pointer min-h-[54px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#800020] ${
                       isSelected
-                        ? 'bg-[#800020] text-white border-[#800020]'
-                        : 'bg-white text-[#2D3025] border-[#E2DFD6] hover:bg-[#F5F4EE]'
+                        ? 'bg-[#4D0013] text-white border-[#33000D] shadow-[inset_0_2px_6px_rgba(0,0,0,0.45)] translate-y-[1px] active:bg-[#38000E]'
+                        : 'bg-white text-[#2D3025] border-[#E2DFD6] shadow-[0_1px_2px_rgba(29,31,25,0.06)] hover:bg-[#F5F4EE] active:bg-[#DDD7C8] active:translate-y-[1px] active:shadow-[inset_0_1px_3px_rgba(0,0,0,0.2)]'
                     }`}
                   >
                     <div className="mb-0.5">
@@ -419,7 +421,7 @@ export const ExploreMoodOrbitModal: React.FC<ExploreMoodOrbitModalProps> = ({
                     </span>
                     <span
                       className={`text-[9px] truncate w-full text-center mt-0.5 ${
-                        isSelected ? 'text-white/85' : 'text-[#5C5A52]'
+                        isSelected ? 'text-white/90' : 'text-[#5C5A52]'
                       }`}
                     >
                       {act.label}

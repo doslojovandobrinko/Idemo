@@ -24,6 +24,8 @@ interface PremiumCarouselProps {
   height?: string;
   itemWidth?: number;
   currentIndex?: number;
+  /** 'centered' preserves existing 3D centered deck (DID_YOU_KNOW, SlangCrypt); 'editorial' renders one prominent left-aligned card with a narrow next-card glimpse on the right. */
+  variant?: 'centered' | 'editorial';
 }
 
 export default function PremiumCarousel({ 
@@ -33,16 +35,77 @@ export default function PremiumCarousel({
   onIndexChange,
   height = "420px",
   itemWidth = 280,
-  currentIndex
+  currentIndex,
+  variant = 'centered',
 }: PremiumCarouselProps) {
   const [index, setIndex] = useState(currentIndex !== undefined ? currentIndex : 0);
   const containerRef = useRef<HTMLDivElement>(null);
-  
+  const [containerWidth, setContainerWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? Math.min(window.innerWidth, 480) : 390
+  );
+  const activeItemRef = useRef<HTMLDivElement | null>(null);
+  const [activeCardHeight, setActiveCardHeight] = useState<number | null>(null);
+
   const touchStartRef = useRef({ x: 0, y: 0 });
   const swipeDirectionRef = useRef<'none' | 'horizontal' | 'vertical'>('none');
-  
+  const didDragRef = useRef(false);
+
+  const isEditorial = variant === 'editorial';
+  const editorialLeftPad = 20;
+  const editorialGap = 12;
+  const editorialRightPeek = 22;
+  const effectiveCardWidth = isEditorial
+    ? Math.max(248, Math.min(368, Math.round(containerWidth - editorialLeftPad - editorialGap - editorialRightPeek)))
+    : itemWidth;
+  const stepWidth = isEditorial ? effectiveCardWidth + editorialGap : itemWidth;
+
   // The raw motion value for the carousel position
-  const x = useMotionValue(-(index * itemWidth));
+  const x = useMotionValue(-(index * stepWidth));
+
+  useEffect(() => {
+    if (!isEditorial) return;
+    const node = containerRef.current;
+    if (!node) return;
+
+    const updateWidth = () => {
+      const measured = node.getBoundingClientRect().width;
+      if (measured > 0) {
+        setContainerWidth(measured);
+      }
+    };
+
+    updateWidth();
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(() => updateWidth());
+      observer.observe(node);
+      return () => observer.disconnect();
+    }
+
+    window.addEventListener('resize', updateWidth);
+    return () => window.removeEventListener('resize', updateWidth);
+  }, [isEditorial]);
+
+  useEffect(() => {
+    if (!isEditorial) return;
+    const activeNode = activeItemRef.current;
+    if (!activeNode) return;
+
+    const measureActive = () => {
+      const h = activeNode.getBoundingClientRect().height;
+      if (h > 0) {
+        setActiveCardHeight(Math.ceil(h));
+      }
+    };
+
+    measureActive();
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(() => measureActive());
+      observer.observe(activeNode);
+      return () => observer.disconnect();
+    }
+  }, [isEditorial, index, items.length, effectiveCardWidth]);
 
   useEffect(() => {
     if (currentIndex !== undefined && currentIndex !== index) {
@@ -120,19 +183,32 @@ export default function PremiumCarousel({
     } else {
       if (onIndexChange) onIndexChange(safeIndex);
       // When index changes, animate to it smoothly
-      animate(x, -(safeIndex * itemWidth), snapTransition as any);
+      animate(x, -(safeIndex * stepWidth), snapTransition as any);
     }
-  }, [index, items.length, itemWidth, onIndexChange]);
+  }, [index, items.length, stepWidth, onIndexChange]);
+
+  const handleDragStart = () => {
+    didDragRef.current = false;
+  };
+
+  const handleDrag = (_: any, info: any) => {
+    if (Math.abs(info.offset.x) > 8) {
+      didDragRef.current = true;
+    }
+  };
 
   const handleDragEnd = (_: any, info: any) => {
     const velocity = info.velocity.x;
     const offset = info.offset.x;
+    if (Math.abs(offset) > 8) {
+      didDragRef.current = true;
+    }
     
     // Predicted movement based on distance and velocity (Momentum-aware)
     const projectedOffset = offset + (velocity * 0.25);
     
-    // If movement is more than 20% of item width, move to next
-    const threshold = itemWidth * 0.2;
+    // If movement is more than 20% of step width, move to next
+    const threshold = stepWidth * 0.2;
     
     let move = 0;
     if (Math.abs(projectedOffset) > threshold) {
@@ -141,8 +217,8 @@ export default function PremiumCarousel({
       // For very fast swipes, allow skipping items proportionate to velocity
       if (Math.abs(velocity) > 800) {
         move = projectedOffset > 0 
-          ? -Math.ceil(Math.abs(projectedOffset) / (itemWidth * 0.8)) 
-          : Math.ceil(Math.abs(projectedOffset) / (itemWidth * 0.8));
+          ? -Math.ceil(Math.abs(projectedOffset) / (stepWidth * 0.8)) 
+          : Math.ceil(Math.abs(projectedOffset) / (stepWidth * 0.8));
       }
     }
 
@@ -153,9 +229,71 @@ export default function PremiumCarousel({
       setIndex(nextIndex);
     } else {
       // If we didn't cross a threshold, snap back forcefully but smoothly
-      animate(x, -(index * itemWidth), snapTransition as any);
+      animate(x, -(index * stepWidth), snapTransition as any);
     }
+
+    setTimeout(() => {
+      didDragRef.current = false;
+    }, 80);
   };
+
+  if (isEditorial) {
+    return (
+      <div
+        ref={containerRef}
+        data-testid="home-editorial-carousel"
+        data-active-index={index}
+        className="relative overflow-hidden touch-pan-y overscroll-x-contain transition-[height] duration-200 ease-out"
+        style={{
+          height: height === 'auto' ? (activeCardHeight ? `${activeCardHeight}px` : undefined) : height,
+        }}
+      >
+        <motion.div
+          drag="x"
+          dragConstraints={{
+            left: -Math.max(0, items.length - 1) * stepWidth,
+            right: 0,
+          }}
+          dragElastic={0.18}
+          dragPropagation={false}
+          dragDirectionLock={true}
+          style={{
+            x,
+            paddingLeft: editorialLeftPad,
+            paddingRight: editorialLeftPad,
+            gap: editorialGap,
+          }}
+          onDragStart={handleDragStart}
+          onDrag={handleDrag}
+          onDragEnd={handleDragEnd}
+          className="flex items-start cursor-grab active:cursor-grabbing will-change-transform"
+        >
+          {items.map((item, i) => (
+            <EditorialCarouselItem
+              key={item.id || i}
+              item={item}
+              index={i}
+              currentIndex={index}
+              cardWidth={effectiveCardWidth}
+              stepWidth={stepWidth}
+              x={x}
+              renderItem={renderItem}
+              itemRef={index === i ? activeItemRef : undefined}
+              onClick={() => {
+                if (didDragRef.current) return;
+                triggerHaptic(6);
+                if (index === i && onSelect) {
+                  onSelect(item.id);
+                } else {
+                  setIndex(i);
+                }
+              }}
+            />
+          ))}
+        </motion.div>
+      </div>
+    );
+  }
 
   return (
     <div 
@@ -167,13 +305,15 @@ export default function PremiumCarousel({
         <motion.div
           drag="x"
           dragConstraints={{ 
-            left: -((items.length - 1) * itemWidth), 
+            left: -((items.length - 1) * stepWidth), 
             right: 0
           }}
           dragElastic={0.6}
           dragPropagation={false}
           dragDirectionLock={true}
           style={{ x }}
+          onDragStart={handleDragStart}
+          onDrag={handleDrag}
           onDragEnd={handleDragEnd}
           className="flex items-center cursor-grab active:cursor-grabbing"
         >
@@ -184,10 +324,11 @@ export default function PremiumCarousel({
                 item={item}
                 index={i}
                 currentIndex={index}
-                itemWidth={itemWidth}
+                itemWidth={stepWidth}
                 x={x}
                 renderItem={renderItem}
                 onClick={() => {
+                  if (didDragRef.current) return;
                   triggerHaptic(6);
                   if (index === i && onSelect) onSelect(item.id);
                   else setIndex(i);
@@ -198,6 +339,37 @@ export default function PremiumCarousel({
         </motion.div>
       </div>
     </div>
+  );
+}
+
+function EditorialCarouselItem({
+  item,
+  index,
+  currentIndex,
+  cardWidth,
+  stepWidth,
+  x,
+  renderItem,
+  itemRef,
+  onClick,
+}: any) {
+  const targetPos = -(index * stepWidth);
+  const distance = useTransform(x, (val: number) => Math.abs(val - targetPos));
+  const opacity = useTransform(distance, [0, stepWidth], [1, 0.88]);
+
+  return (
+    <motion.div
+      ref={itemRef}
+      style={{
+        width: cardWidth,
+        opacity,
+        willChange: 'transform, opacity',
+      }}
+      onClick={onClick}
+      className="shrink-0 cursor-pointer select-none"
+    >
+      {renderItem(item, currentIndex === index)}
+    </motion.div>
   );
 }
 

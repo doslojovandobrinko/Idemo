@@ -1,0 +1,1414 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React from 'react';
+import {
+  AlertCircle,
+  Building2,
+  Camera,
+  Car,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  FileBadge,
+  Handshake,
+  MapPin,
+  Sparkles,
+  Tag,
+  User,
+} from 'lucide-react';
+import {
+  CANONICAL_REGION_IDS,
+  TRANSPORT_CAPACITY_CATEGORIES,
+  offersTransport,
+  resolveEffectiveTransportCapacities,
+  sanitizeServiceCoverageRegions,
+  sanitizeTransportArrangement,
+  sanitizeTransportCapacities,
+  shouldShowTransportCapacityField,
+  type CanonicalRegionId,
+  type ServiceCoverageScope,
+  type TransportArrangement,
+  type TransportCapacityCategory,
+} from '../lib/partnerPassportConfig';
+import {
+  buildPartnerPassportOverviewSummaries,
+  localizeLanguageName,
+} from '../lib/partnerPassportSummary';
+
+export type PassportSectionId =
+  | 'overview'
+  | 'intro_photo'
+  | 'contact_licence'
+  | 'transport_languages'
+  | 'service_area'
+  | 'expertise_existing'
+  | 'propose_new'
+  | 'approved_recs';
+
+export interface PartnerPassportWorkspaceProps {
+  section: PassportSectionId;
+  onSelectSection: (section: PassportSectionId) => void;
+  activePassportLang: string;
+  isSr: boolean;
+  tPassport: (key: string) => string;
+  getRegionLabel: (regionId: string) => string;
+  triggerHaptic: (pattern?: number | number[]) => void;
+
+  partnerName: string;
+  isDemoPartner: boolean;
+  onLogout: () => void;
+
+  // Identity, Intro & Photo
+  passportPartnerType: 'Individual' | 'Organisation';
+  setPassportPartnerType: (t: 'Individual' | 'Organisation') => void;
+  passportIntroDraft: string;
+  setPassportIntroDraft: (val: string) => void;
+  activePhotoUrl: string | null;
+  photoLoadError: boolean;
+  setPhotoLoadError: (val: boolean) => void;
+  passportPhotoConsent: boolean;
+  setPassportPhotoConsent: (val: boolean) => void;
+  onPhotoFileSelected: (file: File) => Promise<void>;
+  onRemovePhoto: () => void;
+  passportReviewStatus: string;
+  passportReviewNote: string | null;
+  passportModified: boolean;
+  setPassportModified: (val: boolean) => void;
+
+  // Contact & Licence
+  profContactPhone: string;
+  setProfContactPhone: (val: string) => void;
+  profContactEmail: string;
+  setProfContactEmail: (val: string) => void;
+  passportGuideLicence: string;
+  setPassportGuideLicence: (val: string) => void;
+  passportWebsite: string;
+  setPassportWebsite: (val: string) => void;
+  passportPib: string;
+  setPassportPib: (val: string) => void;
+  profContactSaving: boolean;
+  profContactMsg: { type: 'success' | 'error' | 'warning'; text: string } | null;
+
+  // Transport, Notice & Languages
+  passportTransportArrangement: TransportArrangement | null;
+  setPassportTransportArrangement: (val: TransportArrangement | null) => void;
+  passportTransportCapacities: TransportCapacityCategory[] | null;
+  setPassportTransportCapacities: (val: TransportCapacityCategory[] | null) => void;
+  passportTransportCapacity: string;
+  setPassportTransportCapacity: (val: string) => void;
+  passportNoticeWindow: string;
+  setPassportNoticeWindow: (val: string) => void;
+  passportLanguages: string[];
+  setPassportLanguages: (val: string[]) => void;
+
+  // Base & Service Area
+  canonicalRegion: string;
+  setCanonicalRegion: (val: string) => void;
+  serviceCoverageScope: ServiceCoverageScope | null;
+  setServiceCoverageScope: (val: ServiceCoverageScope | null) => void;
+  serviceCoverageRegions: CanonicalRegionId[] | null;
+  setServiceCoverageRegions: (val: CanonicalRegionId[] | null) => void;
+
+  // Counts & Secondary
+  appliedRecsCount: number;
+  proposalsCount: number;
+  approvedAssignmentsCount: number;
+  portfolioCompletenessPercentage: number;
+  portfolioCompletenessSegments: number;
+  accountSettingsExpanded: boolean;
+  setAccountSettingsExpanded: (val: boolean) => void;
+
+  // Save / Submit & Feedback
+  passportSaving: boolean;
+  passportValidationError: string | null;
+  setPassportValidationError: (val: string | null) => void;
+  passportMsg: { type: 'success' | 'error' | 'info'; text: string } | null;
+  setPassportMsg: (val: { type: 'success' | 'error' | 'info'; text: string } | null) => void;
+  showSubmittedGreen: boolean;
+  onSaveDraft: (options?: {
+    successMessage?: string;
+    includeContactApi?: boolean;
+    markEditorialDraft?: boolean;
+  }) => Promise<void>;
+  onSubmitForReview: () => Promise<void>;
+}
+
+const OPERATIONAL_LANGUAGES = [
+  'Serbian',
+  'English',
+  'German',
+  'Russian',
+  'Italian',
+  'French',
+  'Spanish',
+  'Chinese',
+];
+
+export const PartnerPassportBackHeader: React.FC<{
+  title: string;
+  backLabel: string;
+  onBack: () => void;
+  testId?: string;
+}> = ({ title, backLabel, onBack, testId }) => (
+  <div className="space-y-1.5 text-left">
+    <button
+      type="button"
+      data-testid={testId || 'passport-back-btn'}
+      onClick={onBack}
+      className="min-h-[40px] -ml-1 px-1 inline-flex items-center gap-1 text-[15px] font-medium text-[#800020] hover:text-[#630018] transition-colors cursor-pointer"
+    >
+      <ChevronLeft size={19} strokeWidth={2.1} />
+      <span>{backLabel}</span>
+    </button>
+    <h1 className="font-serif text-[31px] leading-[1.12] font-bold tracking-[-0.015em] text-[#2D3025]">
+      {title}
+    </h1>
+  </div>
+);
+
+export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> = (props) => {
+  const {
+    section,
+    onSelectSection,
+    activePassportLang,
+    isSr,
+    tPassport,
+    getRegionLabel,
+    triggerHaptic,
+    partnerName,
+    isDemoPartner,
+    onLogout,
+    passportPartnerType,
+    setPassportPartnerType,
+    passportIntroDraft,
+    setPassportIntroDraft,
+    activePhotoUrl,
+    photoLoadError,
+    setPhotoLoadError,
+    passportPhotoConsent,
+    setPassportPhotoConsent,
+    onPhotoFileSelected,
+    onRemovePhoto,
+    passportReviewStatus,
+    passportReviewNote,
+    passportModified,
+    setPassportModified,
+    profContactPhone,
+    setProfContactPhone,
+    profContactEmail,
+    setProfContactEmail,
+    passportGuideLicence,
+    setPassportGuideLicence,
+    passportWebsite,
+    setPassportWebsite,
+    passportPib,
+    setPassportPib,
+    profContactSaving,
+    profContactMsg,
+    passportTransportArrangement,
+    setPassportTransportArrangement,
+    passportTransportCapacities,
+    setPassportTransportCapacities,
+    passportTransportCapacity,
+    setPassportTransportCapacity,
+    passportNoticeWindow,
+    setPassportNoticeWindow,
+    passportLanguages,
+    setPassportLanguages,
+    canonicalRegion,
+    setCanonicalRegion,
+    serviceCoverageScope,
+    setServiceCoverageScope,
+    serviceCoverageRegions,
+    setServiceCoverageRegions,
+    appliedRecsCount,
+    proposalsCount,
+    approvedAssignmentsCount,
+    portfolioCompletenessPercentage,
+    portfolioCompletenessSegments,
+    accountSettingsExpanded,
+    setAccountSettingsExpanded,
+    passportSaving,
+    passportValidationError,
+    setPassportValidationError,
+    passportMsg,
+    setPassportMsg,
+    showSubmittedGreen,
+    onSaveDraft,
+    onSubmitForReview,
+  } = props;
+
+  const effectiveCapacities = resolveEffectiveTransportCapacities(
+    passportTransportCapacities,
+    passportTransportCapacity,
+    passportTransportArrangement
+  );
+
+  const summaries = buildPartnerPassportOverviewSummaries({
+    lang: activePassportLang,
+    partnerType: passportPartnerType,
+    introText: passportIntroDraft,
+    hasPhoto: Boolean(activePhotoUrl),
+    photoConsent: passportPhotoConsent,
+    reviewStatus: passportReviewStatus,
+    reviewNote: passportReviewNote,
+    hasUnsavedChanges: passportModified,
+    phone: profContactPhone,
+    email: profContactEmail,
+    guideLicence: passportGuideLicence,
+    website: passportWebsite,
+    pib: passportPib,
+    noticeWindow: passportNoticeWindow,
+    languages: passportLanguages,
+    transportArrangement: passportTransportArrangement,
+    transportCapacities: effectiveCapacities,
+    canonicalRegion,
+    serviceCoverageScope,
+    serviceCoverageRegions,
+  });
+
+  const handleOpenSection = (next: PassportSectionId) => {
+    triggerHaptic(8);
+    setPassportValidationError(null);
+    setPassportMsg(null);
+    onSelectSection(next);
+  };
+
+  const handleBackToOverview = () => {
+    triggerHaptic(6);
+    setPassportValidationError(null);
+    onSelectSection('overview');
+  };
+
+  /* ======================== OVERVIEW: PARTNERSKI PASOŠ ======================== */
+  if (section === 'overview') {
+    const overviewRows: Array<{
+      id: PassportSectionId;
+      testId: string;
+      icon: React.ElementType;
+      title: string;
+      summary: string;
+    }> = [
+      {
+        id: 'intro_photo',
+        testId: 'passport-row-intro-photo',
+        icon: User,
+        title: tPassport('partner_passport_row_intro_photo'),
+        summary: summaries.introPhoto,
+      },
+      {
+        id: 'contact_licence',
+        testId: 'passport-row-contact-licence',
+        icon: FileBadge,
+        title: tPassport('partner_passport_row_contact_licence'),
+        summary: summaries.contactLicence,
+      },
+      {
+        id: 'transport_languages',
+        testId: 'passport-row-transport-languages',
+        icon: Car,
+        title: tPassport('partner_passport_row_transport_languages'),
+        summary: summaries.transportNoticeLanguages,
+      },
+      {
+        id: 'service_area',
+        testId: 'passport-row-service-area',
+        icon: MapPin,
+        title: tPassport('partner_passport_row_service_area'),
+        summary: summaries.baseCoverage,
+      },
+    ];
+
+    return (
+      <div className="text-left space-y-4 animate-fade-in" data-testid="partner-passport-overview">
+        {/* Inline confirmation banner if returning after a save/submit */}
+        {passportMsg && (
+          <div
+            role="status"
+            data-testid="passport-overview-feedback"
+            className={`px-3.5 py-2 rounded-[10px] text-[13px] leading-snug border ${
+              passportMsg.type === 'success'
+                ? 'bg-[#EDF5EF] border-[#2E6B42]/25 text-[#1F4E2F]'
+                : passportMsg.type === 'error'
+                  ? 'bg-[#800020]/8 border-[#800020]/30 text-[#800020]'
+                  : 'bg-[#F2EFE7] border-[#2D3025]/15 text-[#2D3025]'
+            }`}
+          >
+            {passportMsg.text}
+          </div>
+        )}
+
+        {/* 4 Directly Accessible Passport Rows */}
+        <div className="divide-y divide-[#2D3025]/18 border-b border-[#2D3025]/18">
+          {overviewRows.map((row) => {
+            const Icon = row.icon;
+            return (
+              <button
+                key={row.id}
+                type="button"
+                data-testid={row.testId}
+                onClick={() => handleOpenSection(row.id)}
+                className="w-full min-h-[60px] py-2.5 flex items-center justify-between gap-3 text-left hover:bg-[#2D3025]/[0.03] transition-colors cursor-pointer"
+              >
+                <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                  <span className="mt-0.5 text-[#800020] shrink-0">
+                    <Icon size={23} strokeWidth={1.75} />
+                  </span>
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="text-[15.5px] leading-[1.28] font-bold text-[#2D3025] break-words">
+                      {row.title}
+                    </div>
+                    <div className="text-[13.5px] leading-[1.32] text-[#2D3025]/70 break-words">
+                      {row.summary}
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight size={19} strokeWidth={1.85} className="text-[#2D3025]/70 shrink-0" />
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Recommendations & Offers */}
+        <section className="space-y-1 pt-0.5">
+          <h2 className="font-serif text-[24px] leading-[1.16] font-bold tracking-[-0.01em] text-[#2D3025] pb-1">
+            {tPassport('partner_passport_section_recs_offers')}
+          </h2>
+
+          <div className="divide-y divide-[#2D3025]/18 border-t border-b border-[#2D3025]/18">
+            <button
+              type="button"
+              data-testid="passport-row-apply-expertise"
+              onClick={() => handleOpenSection('expertise_existing')}
+              className="w-full min-h-[56px] py-2.5 flex items-center justify-between gap-3 text-left hover:bg-[#2D3025]/[0.03] transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                <span className="text-[#800020] shrink-0">
+                  <Handshake size={23} strokeWidth={1.75} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="text-[15.5px] leading-[1.28] font-bold text-[#2D3025] break-words">
+                    {tPassport('partner_passport_row_apply_expertise')}
+                  </div>
+                  {appliedRecsCount > 0 && (
+                    <div className="text-[13px] leading-[1.32] text-[#2D3025]/65 mt-0.5">
+                      {appliedRecsCount} / 12 {isSr ? 'odabrano' : 'selected'}
+                    </div>
+                  )}
+                </div>
+              </div>
+              <ChevronRight size={19} strokeWidth={1.85} className="text-[#2D3025]/70 shrink-0" />
+            </button>
+
+            <button
+              type="button"
+              data-testid="passport-row-propose-offer"
+              onClick={() => handleOpenSection('propose_new')}
+              className="w-full min-h-[52px] py-2.5 flex items-center justify-between gap-3 text-left hover:bg-[#2D3025]/[0.03] transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                <span className="text-[#800020] shrink-0">
+                  <Tag size={21} strokeWidth={1.75} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="text-[15.5px] leading-[1.28] font-bold text-[#2D3025] break-words">
+                    {tPassport('partner_passport_row_propose_offer')}
+                  </div>
+                  {proposalsCount > 0 && (
+                    <div className="text-[13px] leading-[1.32] text-[#2D3025]/65 mt-0.5">
+                      {proposalsCount} {isSr ? 'poslatih predloga' : 'submitted proposals'}
+                    </div>
+                  )}
+                </div>
+              </div>
+              <ChevronRight size={19} strokeWidth={1.85} className="text-[#2D3025]/70 shrink-0" />
+            </button>
+          </div>
+        </section>
+
+        {/* Approved Recommendations Link */}
+        <div className="pt-0">
+          <button
+            type="button"
+            data-testid="passport-approved-recs-link"
+            onClick={() => handleOpenSection('approved_recs')}
+            className="min-h-[44px] inline-flex items-center gap-2 text-[15px] font-medium text-[#800020] underline underline-offset-4 hover:text-[#630018] transition-colors cursor-pointer"
+          >
+            <span>{tPassport('partner_passport_approved_recs_link')}</span>
+            {approvedAssignmentsCount > 0 && (
+              <span className="no-underline text-[13px] text-[#2D3025]/60">
+                ({approvedAssignmentsCount})
+              </span>
+            )}
+          </button>
+        </div>
+
+        {/* Quiet Secondary Account Details & Sign-out */}
+        <div className="pt-2 border-t border-[#2D3025]/12 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(6);
+                setAccountSettingsExpanded(!accountSettingsExpanded);
+              }}
+              className="min-h-[40px] inline-flex items-center gap-1.5 text-[13px] font-medium text-[#2D3025]/70 hover:text-[#2D3025] cursor-pointer"
+            >
+              <span>{tPassport('partner_passport_account_details')}</span>
+              <ChevronDown
+                size={15}
+                className={`transition-transform ${accountSettingsExpanded ? 'rotate-180' : ''}`}
+              />
+            </button>
+            <button
+              type="button"
+              data-testid="partner-signout-btn"
+              onClick={onLogout}
+              className="min-h-[40px] px-2 text-[13px] font-medium text-[#2D3025]/70 hover:text-[#800020] transition-colors cursor-pointer"
+            >
+              {tPassport('partner_passport_exit_session')}
+            </button>
+          </div>
+
+          {accountSettingsExpanded && (
+            <div className="p-4 rounded-[12px] bg-[#F4F1EA] border border-[#2D3025]/12 space-y-3.5 text-[13px]">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="font-semibold text-[#2D3025]">{partnerName}</span>
+                {isDemoPartner && (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#800020]">
+                    <Sparkles size={12} />
+                    {isSr ? 'Demo nalog' : 'Demo account'}
+                  </span>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex justify-between items-center text-[12.5px] text-[#2D3025]/75">
+                  <span>{isSr ? 'Popunjenost portfolija' : 'Portfolio completeness'}</span>
+                  <span className="font-semibold text-[#800020]">{portfolioCompletenessPercentage}%</span>
+                </div>
+                <div className="grid grid-cols-10 gap-1 h-1.5">
+                  {Array.from({ length: 10 }).map((_, i) => (
+                    <div
+                      key={i}
+                      className={`h-full rounded-sm ${
+                        i < portfolioCompletenessSegments ? 'bg-[#800020]' : 'bg-[#2D3025]/10'
+                      }`}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              {passportReviewNote && (
+                <div className="p-2.5 rounded-[10px] bg-amber-50 border border-amber-200 text-[12.5px] text-amber-950">
+                  <strong>{isSr ? 'Napomena urednika:' : 'Editorial note:'}</strong> {passportReviewNote}
+                </div>
+              )}
+
+              <p className="text-[11.5px] leading-relaxed text-[#2D3025]/65 pt-1 border-t border-[#2D3025]/10">
+                {isSr
+                  ? 'Napomena za ne-hitnu orijentaciju: IDEMO ne pruža medicinske dijagnoze niti hitne intervencije. U hitnom slučaju pozovite 194 ili 112.'
+                  : 'Non-emergency orientation notice: IDEMO does not provide medical diagnoses or emergency response. In an emergency, dial 194 or 112.'}
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  /* ======================== EDITOR 4: PODRUČJE RADA (SERVICE AREA) ======================== */
+  if (section === 'service_area') {
+    const isNationwide = serviceCoverageScope === 'nationwide';
+
+    return (
+      <div className="text-left space-y-4 animate-fade-in" data-testid="partner-service-area-editor">
+        <PartnerPassportBackHeader
+          title={tPassport('partner_passport_service_area_heading')}
+          backLabel={tPassport('partner_passport_back')}
+          onBack={handleBackToOverview}
+        />
+
+        {/* Where are you based? */}
+        <div className="space-y-1.5">
+          <label
+            htmlFor="partner-base-region-select"
+            className="block text-[15px] font-bold text-[#2D3025]"
+          >
+            {tPassport('partner_passport_base_question')}
+          </label>
+          <div className="relative">
+            <select
+              id="partner-base-region-select"
+              data-testid="partner-base-region-select"
+              aria-label={tPassport('partner_passport_base_question')}
+              value={canonicalRegion}
+              onChange={(e) => {
+                setCanonicalRegion(e.target.value);
+                setPassportModified(true);
+                setPassportMsg(null);
+              }}
+              className="w-full min-h-[46px] appearance-none pl-3.5 pr-10 py-2 bg-[#FAF9F5] border border-[#2D3025]/35 focus:border-[#800020] rounded-[10px] text-[15px] font-normal text-[#2D3025] outline-none transition-colors cursor-pointer"
+            >
+              {CANONICAL_REGION_IDS.map((regionId) => (
+                <option key={regionId} value={regionId}>
+                  {getRegionLabel(regionId)}
+                </option>
+              ))}
+            </select>
+            <ChevronDown
+              size={18}
+              className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[#2D3025]/75"
+            />
+          </div>
+        </div>
+
+        {/* Where do you operate? */}
+        <div className="space-y-0.5">
+          <h2 className="text-[15px] font-bold text-[#2D3025]">
+            {tPassport('partner_passport_coverage_label')}
+          </h2>
+          <p className="text-[13.5px] text-[#2D3025]/72 pb-1">
+            {tPassport('partner_passport_coverage_helper_short')}
+          </p>
+
+          <div
+            role="group"
+            aria-label={tPassport('partner_passport_coverage_label')}
+            className="divide-y divide-[#2D3025]/18 border-b border-[#2D3025]/18"
+          >
+            {/* Exclusive Nationwide Option: Cela Srbija */}
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={isNationwide}
+              data-testid="coverage-option-nationwide"
+              onClick={() => {
+                triggerHaptic(8);
+                if (isNationwide) {
+                  setServiceCoverageScope(null);
+                  setServiceCoverageRegions(null);
+                } else {
+                  setServiceCoverageScope('nationwide');
+                  setServiceCoverageRegions([]);
+                }
+                setPassportValidationError(null);
+                setPassportMsg(null);
+                setPassportModified(true);
+              }}
+              className="w-full min-h-[44px] py-2 flex items-center gap-3.5 text-left hover:bg-[#2D3025]/[0.03] transition-colors cursor-pointer"
+            >
+              <span
+                className={`w-[21px] h-[21px] rounded-[5px] shrink-0 flex items-center justify-center transition-colors ${
+                  isNationwide
+                    ? 'bg-[#800020] border border-[#800020] text-white'
+                    : 'bg-transparent border-[1.75px] border-[#2D3025]/70'
+                }`}
+              >
+                {isNationwide && <Check size={14} strokeWidth={2.8} />}
+              </span>
+              <span className="text-[15px] leading-snug text-[#2D3025]">
+                {tPassport('partner_passport_coverage_nationwide')}
+              </span>
+            </button>
+
+            {/* Canonical Serbian Regions */}
+            {CANONICAL_REGION_IDS.map((regionId) => {
+              const isSelected =
+                !isNationwide &&
+                serviceCoverageScope === 'regional' &&
+                Array.isArray(serviceCoverageRegions) &&
+                serviceCoverageRegions.includes(regionId);
+
+              return (
+                <button
+                  key={regionId}
+                  type="button"
+                  role="checkbox"
+                  aria-checked={isSelected}
+                  data-testid={`coverage-option-${regionId}`}
+                  onClick={() => {
+                    triggerHaptic(8);
+                    const currentRegions =
+                      serviceCoverageScope === 'regional' && Array.isArray(serviceCoverageRegions)
+                        ? serviceCoverageRegions
+                        : [];
+                    const nextRegions = isSelected
+                      ? currentRegions.filter((r) => r !== regionId)
+                      : sanitizeServiceCoverageRegions([...currentRegions, regionId]);
+                    if (nextRegions.length > 0) {
+                      setServiceCoverageScope('regional');
+                      setServiceCoverageRegions(nextRegions);
+                    } else {
+                      setServiceCoverageScope(null);
+                      setServiceCoverageRegions(null);
+                    }
+                    setPassportValidationError(null);
+                    setPassportMsg(null);
+                    setPassportModified(true);
+                  }}
+                  className="w-full min-h-[44px] py-2 flex items-center gap-3.5 text-left hover:bg-[#2D3025]/[0.03] transition-colors cursor-pointer"
+                >
+                  <span
+                    className={`w-[21px] h-[21px] rounded-[5px] shrink-0 flex items-center justify-center transition-colors ${
+                      isSelected
+                        ? 'bg-[#800020] border border-[#800020] text-white'
+                        : 'bg-transparent border-[1.75px] border-[#2D3025]/70'
+                    }`}
+                  >
+                    {isSelected && <Check size={14} strokeWidth={2.8} />}
+                  </span>
+                  <span className="text-[15px] leading-snug text-[#2D3025] break-words">
+                    {getRegionLabel(regionId)}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Inline Validation / Save Feedback */}
+        {passportValidationError && (
+          <div
+            role="alert"
+            className="p-3 rounded-[10px] bg-[#800020]/8 border border-[#800020]/30 text-[13px] font-medium text-[#800020] flex items-start gap-2"
+          >
+            <AlertCircle size={16} className="shrink-0 mt-0.5" />
+            <span>{passportValidationError}</span>
+          </div>
+        )}
+        {passportMsg && (
+          <div
+            role="status"
+            data-testid="service-area-save-feedback"
+            className={`p-2.5 rounded-[10px] text-[13px] leading-snug border ${
+              passportMsg.type === 'success'
+                ? 'bg-[#EDF5EF] border-[#2E6B42]/25 text-[#1F4E2F]'
+                : passportMsg.type === 'error'
+                  ? 'bg-[#800020]/8 border-[#800020]/30 text-[#800020]'
+                  : 'bg-[#F2EFE7] border-[#2D3025]/15 text-[#2D3025]'
+            }`}
+          >
+            {passportMsg.text}
+          </div>
+        )}
+
+        {/* Primary CTA */}
+        <div className="pt-1 space-y-2.5">
+          <button
+            type="button"
+            data-testid="save-service-area-btn"
+            disabled={passportSaving}
+            onClick={() =>
+              onSaveDraft({
+                successMessage: tPassport('partner_passport_saved_service_area'),
+              })
+            }
+            className="w-full min-h-[50px] px-5 py-3 rounded-[12px] bg-[#800020] hover:bg-[#6A001A] active:scale-[0.99] text-white text-[15.5px] font-semibold transition-all cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed"
+          >
+            {passportSaving
+              ? tPassport('partner_passport_saving')
+              : tPassport('partner_passport_save_service_area')}
+          </button>
+
+          <p className="text-[12px] leading-relaxed text-[#2D3025]/62">
+            {tPassport('partner_passport_coverage_help')}
+          </p>
+          {serviceCoverageScope === null && (
+            <p className="text-[12px] leading-relaxed text-[#2D3025]/60 italic">
+              {tPassport('partner_passport_coverage_legacy_note')}
+            </p>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  /* ======================== EDITOR 1: PREDSTAVLJANJE I FOTOGRAFIJA ======================== */
+  if (section === 'intro_photo') {
+    const wordCount = passportIntroDraft.trim() ? passportIntroDraft.trim().split(/\s+/).length : 0;
+    const overLimit = wordCount > 200;
+
+    return (
+      <div className="text-left space-y-6 animate-fade-in" data-testid="partner-intro-photo-editor">
+        <PartnerPassportBackHeader
+          title={tPassport('partner_passport_row_intro_photo')}
+          backLabel={tPassport('partner_passport_back')}
+          onBack={handleBackToOverview}
+        />
+
+        {/* Editorial Approval Status & Feedback placed directly alongside Intro/Photo */}
+        <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#2D3025]/15 flex-wrap">
+          <span className="text-[13.5px] font-medium text-[#2D3025]/75">
+            {isSr ? 'Status uredničkog pregleda' : 'Editorial review status'}
+          </span>
+          <span
+            className={`text-[12.5px] font-semibold px-2.5 py-0.5 rounded-[6px] ${
+              passportReviewStatus === 'approved'
+                ? 'bg-[#EDF5EF] text-[#1F4E2F]'
+                : passportReviewStatus === 'pending_review'
+                  ? 'bg-amber-100 text-amber-900'
+                  : passportReviewStatus === 'changes_requested'
+                    ? 'bg-[#800020]/10 text-[#800020]'
+                    : 'bg-[#ECE8DE] text-[#2D3025]'
+            }`}
+          >
+            {summaries.introPhoto}
+          </span>
+        </div>
+
+        {passportReviewNote && (
+          <div className="p-3.5 rounded-[10px] bg-amber-50 border border-amber-200 text-[13.5px] text-amber-950 leading-relaxed">
+            <strong>{isSr ? 'Napomena urednika:' : 'Editorial feedback:'}</strong> {passportReviewNote}
+          </div>
+        )}
+
+        {/* Partner Identity Type */}
+        <div className="space-y-2">
+          <label className="block text-[15px] font-bold text-[#2D3025]">
+            {isSr ? 'Tip partnera' : 'Partner type'}
+          </label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              data-testid="partner-type-individual"
+              aria-pressed={passportPartnerType === 'Individual'}
+              onClick={() => {
+                triggerHaptic(6);
+                setPassportPartnerType('Individual');
+                setPassportModified(true);
+              }}
+              className={`min-h-[54px] p-3 rounded-[10px] border text-left transition-all cursor-pointer flex items-center gap-3 ${
+                passportPartnerType === 'Individual'
+                  ? 'bg-[#800020]/8 border-[#800020] text-[#2D3025]'
+                  : 'bg-[#FAF9F5] border-[#2D3025]/25 text-[#2D3025]/80 hover:border-[#2D3025]/45'
+              }`}
+            >
+              <User size={19} className={passportPartnerType === 'Individual' ? 'text-[#800020]' : 'text-[#2D3025]/60'} />
+              <div className="min-w-0">
+                <div className="text-[14.5px] font-semibold leading-snug">
+                  {isSr ? 'Fizičko lice (vodič)' : 'Individual specialist'}
+                </div>
+                <div className="text-[12px] text-[#2D3025]/65 leading-snug">
+                  {isSr ? 'Licencirani turistički vodič' : 'Licensed guide / specialist'}
+                </div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              data-testid="partner-type-organisation"
+              aria-pressed={passportPartnerType === 'Organisation'}
+              onClick={() => {
+                triggerHaptic(6);
+                setPassportPartnerType('Organisation');
+                setPassportModified(true);
+              }}
+              className={`min-h-[54px] p-3 rounded-[10px] border text-left transition-all cursor-pointer flex items-center gap-3 ${
+                passportPartnerType === 'Organisation'
+                  ? 'bg-[#800020]/8 border-[#800020] text-[#2D3025]'
+                  : 'bg-[#FAF9F5] border-[#2D3025]/25 text-[#2D3025]/80 hover:border-[#2D3025]/45'
+              }`}
+            >
+              <Building2 size={19} className={passportPartnerType === 'Organisation' ? 'text-[#800020]' : 'text-[#2D3025]/60'} />
+              <div className="min-w-0">
+                <div className="text-[14.5px] font-semibold leading-snug">
+                  {isSr ? 'Agencija / organizacija' : 'Agency / organisation'}
+                </div>
+                <div className="text-[12px] text-[#2D3025]/65 leading-snug">
+                  {isSr ? 'Registrovana agencija ili prevoznik' : 'Registered agency or carrier'}
+                </div>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        {/* Professional Introduction (partner text stays in original language) */}
+        <div className="space-y-2">
+          <div className="flex items-baseline justify-between gap-2">
+            <label htmlFor="partner-intro-textarea" className="text-[15px] font-bold text-[#2D3025]">
+              {isSr ? 'Profesionalno predstavljanje' : 'Professional introduction'}
+            </label>
+            <span className={`text-[12.5px] font-medium ${overLimit ? 'text-[#800020] font-bold' : 'text-[#2D3025]/65'}`}>
+              {wordCount} / 200 {isSr ? 'reči' : 'words'}
+            </span>
+          </div>
+          <textarea
+            id="partner-intro-textarea"
+            rows={5}
+            placeholder={
+              isSr
+                ? 'Napišite kratko, jasno predstavljanje vašeg iskustva, oblasti rada i pristupa gostima...'
+                : 'Write a clear introduction covering your experience, regional knowledge, and hosting approach...'
+            }
+            value={passportIntroDraft}
+            onChange={(e) => {
+              setPassportIntroDraft(e.target.value);
+              setPassportModified(true);
+              setPassportMsg(null);
+            }}
+            className="w-full p-3.5 bg-[#FAF9F5] border border-[#2D3025]/35 focus:border-[#800020] rounded-[10px] text-[14.5px] leading-relaxed text-[#2D3025] outline-none"
+          />
+        </div>
+
+        {/* Portrait & Consent */}
+        <div className="space-y-3.5 pt-2 border-t border-[#2D3025]/15">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[15px] font-bold text-[#2D3025]">
+              {isSr ? 'Fotografija profila' : 'Portrait photo'}
+            </span>
+            {activePhotoUrl ? (
+              <span className="inline-flex items-center gap-1 text-[12.5px] font-medium text-[#1F4E2F]">
+                <CheckCircle2 size={14} />
+                {isSr ? 'Fotografija aktivna' : 'Photo attached'}
+              </span>
+            ) : (
+              <span className="text-[12.5px] text-[#2D3025]/55">
+                {isSr ? 'Nema fotografije' : 'No photo yet'}
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-4">
+            <div className="w-16 h-16 rounded-full overflow-hidden border border-[#2D3025]/25 bg-[#ECE8DE] flex items-center justify-center shrink-0">
+              {activePhotoUrl && !photoLoadError ? (
+                <img
+                  src={activePhotoUrl}
+                  alt={partnerName || 'Partner portrait'}
+                  referrerPolicy="no-referrer"
+                  onError={() => setPhotoLoadError(true)}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <Camera size={22} className="text-[#2D3025]/45" />
+              )}
+            </div>
+
+            <div className="flex-1 space-y-2 min-w-0">
+              <p className="text-[13px] leading-snug text-[#2D3025]/72">
+                {isSr
+                  ? 'Prikazuje se putniku uz vaše predstavljanje nakon što odgovorite na upit.'
+                  : 'Shown to travelers alongside your introduction once you respond to an inquiry.'}
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  id="passport-photo-input"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (file) {
+                      await onPhotoFileSelected(file);
+                    }
+                    e.target.value = '';
+                  }}
+                />
+                <label
+                  htmlFor="passport-photo-input"
+                  className="min-h-[40px] px-3.5 py-2 inline-flex items-center bg-[#FAF9F5] border border-[#2D3025]/35 hover:border-[#800020] rounded-[8px] text-[13px] font-semibold text-[#2D3025] cursor-pointer transition-colors"
+                >
+                  {activePhotoUrl
+                    ? isSr
+                      ? 'Promenite fotografiju'
+                      : 'Change photo'
+                    : isSr
+                      ? 'Izaberite fotografiju'
+                      : 'Choose photo'}
+                </label>
+                {activePhotoUrl && (
+                  <button
+                    type="button"
+                    onClick={onRemovePhoto}
+                    className="min-h-[40px] px-3 py-2 text-[13px] font-medium text-[#800020] hover:underline cursor-pointer"
+                  >
+                    {isSr ? 'Uklonite' : 'Remove'}
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <label className="flex items-start gap-3 pt-1 cursor-pointer">
+            <input
+              type="checkbox"
+              data-testid="passport-photo-consent-checkbox"
+              checked={passportPhotoConsent}
+              onChange={(e) => {
+                setPassportPhotoConsent(e.target.checked);
+                setPassportModified(true);
+              }}
+              className="mt-1 h-[18px] w-[18px] accent-[#800020] shrink-0"
+            />
+            <span className="text-[13px] leading-snug text-[#2D3025]/80">
+              {isSr
+                ? 'Dajem saglasnost da IDEMO obradi i prikaže moju profilnu fotografiju verifikovanim putnicima u okviru predstavljanja partnera.'
+                : 'I consent to IDEMO processing and displaying my profile photo to verified travelers as part of my partner introduction.'}
+            </span>
+          </label>
+        </div>
+
+        {/* Feedback */}
+        {passportValidationError && (
+          <div role="alert" className="p-3 rounded-[10px] bg-[#800020]/8 border border-[#800020]/30 text-[13px] text-[#800020]">
+            {passportValidationError}
+          </div>
+        )}
+        {passportMsg && (
+          <div
+            role="status"
+            className={`p-3 rounded-[10px] text-[13.5px] border ${
+              passportMsg.type === 'success'
+                ? 'bg-[#EDF5EF] border-[#2E6B42]/25 text-[#1F4E2F]'
+                : passportMsg.type === 'error'
+                  ? 'bg-[#800020]/8 border-[#800020]/30 text-[#800020]'
+                  : 'bg-[#F2EFE7] border-[#2D3025]/15 text-[#2D3025]'
+            }`}
+          >
+            {passportMsg.text}
+          </div>
+        )}
+
+        {/* Primary & Review Submission Actions */}
+        <div className="space-y-2.5 pt-1">
+          <button
+            type="button"
+            data-testid="intro-save-draft-btn"
+            disabled={passportSaving || overLimit}
+            onClick={() =>
+              onSaveDraft({
+                successMessage: tPassport('partner_passport_saved_draft'),
+                markEditorialDraft: true,
+              })
+            }
+            className="w-full min-h-[50px] px-5 py-3 rounded-[12px] bg-[#800020] hover:bg-[#6A001A] text-white text-[15.5px] font-semibold transition-colors cursor-pointer disabled:opacity-55"
+          >
+            {passportSaving ? tPassport('partner_passport_saving') : tPassport('partner_passport_save_draft')}
+          </button>
+
+          <button
+            type="button"
+            data-testid="intro-submit-review-btn"
+            disabled={passportSaving || overLimit}
+            onClick={onSubmitForReview}
+            className={`w-full min-h-[48px] px-5 py-2.5 rounded-[12px] border text-[15px] font-semibold transition-colors cursor-pointer disabled:opacity-55 ${
+              showSubmittedGreen
+                ? 'bg-[#EDF5EF] border-[#2E6B42]/40 text-[#1F4E2F]'
+                : 'bg-[#FAF9F5] border-[#800020] text-[#800020] hover:bg-[#800020]/5'
+            }`}
+          >
+            {showSubmittedGreen
+              ? `✓ ${tPassport('partner_passport_submitted_review')}`
+              : tPassport('partner_passport_submit_review')}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  /* ======================== EDITOR 2: KONTAKT I LICENCE ======================== */
+  if (section === 'contact_licence') {
+    const pibTrimmed = passportPib.trim();
+    const pibValid = /^\d{9}$/.test(pibTrimmed);
+
+    return (
+      <div className="text-left space-y-6 animate-fade-in" data-testid="partner-contact-licence-editor">
+        <PartnerPassportBackHeader
+          title={tPassport('partner_passport_row_contact_licence')}
+          backLabel={tPassport('partner_passport_back')}
+          onBack={handleBackToOverview}
+        />
+
+        <p className="text-[13.5px] leading-relaxed text-[#2D3025]/72">
+          {isSr
+            ? 'Direktni kontakt podaci čuvaju se kao nacrt za IDEMO pregled i dele se putniku tek nakon obostrane potvrde aranžmana.'
+            : 'Direct contact details are saved as a draft for IDEMO review and shared with travelers only after mutual confirmation.'}
+        </p>
+
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <label htmlFor="partner-contact-phone" className="block text-[14.5px] font-bold text-[#2D3025]">
+              {isSr ? 'Broj telefona' : 'Phone number'}
+            </label>
+            <input
+              id="partner-contact-phone"
+              type="tel"
+              placeholder="+381 64 1234567"
+              value={profContactPhone}
+              onChange={(e) => {
+                setProfContactPhone(e.target.value);
+                setPassportModified(true);
+              }}
+              className="w-full min-h-[48px] px-3.5 py-2.5 bg-[#FAF9F5] border border-[#2D3025]/35 focus:border-[#800020] rounded-[10px] text-[15px] text-[#2D3025] outline-none"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor="partner-contact-email" className="block text-[14.5px] font-bold text-[#2D3025]">
+              {isSr ? 'Imejl adresa' : 'Email address'}
+            </label>
+            <input
+              id="partner-contact-email"
+              type="email"
+              placeholder="contact@serbiaguide.rs"
+              value={profContactEmail}
+              onChange={(e) => {
+                setProfContactEmail(e.target.value);
+                setPassportModified(true);
+              }}
+              className="w-full min-h-[48px] px-3.5 py-2.5 bg-[#FAF9F5] border border-[#2D3025]/35 focus:border-[#800020] rounded-[10px] text-[15px] text-[#2D3025] outline-none"
+            />
+          </div>
+
+          {passportPartnerType === 'Individual' ? (
+            <div className="space-y-1.5 pt-2 border-t border-[#2D3025]/15">
+              <label htmlFor="partner-guide-licence" className="block text-[14.5px] font-bold text-[#2D3025]">
+                {isSr ? 'Broj legitimacije / licence turističkog vodiča' : 'Tourist guide official licence ID'}
+              </label>
+              <input
+                id="partner-guide-licence"
+                data-testid="partner-guide-licence-input"
+                type="text"
+                placeholder="RS-VOD-0129"
+                value={passportGuideLicence}
+                onChange={(e) => {
+                  setPassportGuideLicence(e.target.value);
+                  setPassportModified(true);
+                }}
+                className="w-full min-h-[48px] px-3.5 py-2.5 bg-[#FAF9F5] border border-[#2D3025]/35 focus:border-[#800020] rounded-[10px] text-[15px] text-[#2D3025] outline-none"
+              />
+            </div>
+          ) : (
+            <div className="space-y-4 pt-2 border-t border-[#2D3025]/15">
+              <div className="space-y-1.5">
+                <label htmlFor="partner-org-website" className="block text-[14.5px] font-bold text-[#2D3025]">
+                  {isSr ? 'Zvanični vebsajt agencije' : 'Agency / organisation website'}
+                </label>
+                <input
+                  id="partner-org-website"
+                  data-testid="partner-org-website-input"
+                  type="url"
+                  placeholder="https://example.rs"
+                  value={passportWebsite}
+                  onChange={(e) => {
+                    setPassportWebsite(e.target.value);
+                    setPassportModified(true);
+                  }}
+                  className="w-full min-h-[48px] px-3.5 py-2.5 bg-[#FAF9F5] border border-[#2D3025]/35 focus:border-[#800020] rounded-[10px] text-[15px] text-[#2D3025] outline-none"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-baseline justify-between gap-2 flex-wrap">
+                  <label htmlFor="partner-org-pib" className="text-[14.5px] font-bold text-[#2D3025]">
+                    {isSr ? 'PIB (9 cifara)' : 'PIB / Tax ID (9 digits)'}
+                  </label>
+                  {pibTrimmed && (
+                    <span
+                      data-testid="partner-pib-status"
+                      className={`text-[12.5px] font-medium ${pibValid ? 'text-[#1F4E2F]' : 'text-[#800020]'}`}
+                    >
+                      {pibValid
+                        ? isSr
+                          ? '✓ Validan PIB'
+                          : '✓ Valid 9-digit PIB'
+                        : isSr
+                          ? 'Unesite tačno 9 cifara'
+                          : 'Enter exactly 9 digits'}
+                    </span>
+                  )}
+                </div>
+                <input
+                  id="partner-org-pib"
+                  data-testid="partner-org-pib-input"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={9}
+                  placeholder="101234567"
+                  value={passportPib}
+                  onChange={(e) => {
+                    setPassportPib(e.target.value.replace(/\D/g, ''));
+                    setPassportModified(true);
+                  }}
+                  className="w-full min-h-[48px] px-3.5 py-2.5 bg-[#FAF9F5] border border-[#2D3025]/35 focus:border-[#800020] rounded-[10px] text-[15px] text-[#2D3025] outline-none"
+                />
+              </div>
+            </div>
+          )}
+        </div>
+
+        {(passportMsg || profContactMsg) && (
+          <div
+            role="status"
+            className={`p-3 rounded-[10px] text-[13.5px] border ${
+              (passportMsg?.type === 'error' || profContactMsg?.type === 'error')
+                ? 'bg-[#800020]/8 border-[#800020]/30 text-[#800020]'
+                : 'bg-[#EDF5EF] border-[#2E6B42]/25 text-[#1F4E2F]'
+            }`}
+          >
+            {passportMsg?.text || profContactMsg?.text}
+          </div>
+        )}
+
+        <button
+          type="button"
+          data-testid="save-contact-licence-btn"
+          disabled={passportSaving || profContactSaving}
+          onClick={() =>
+            onSaveDraft({
+              successMessage: tPassport('partner_passport_saved_draft'),
+              includeContactApi: true,
+            })
+          }
+          className="w-full min-h-[52px] px-5 py-3 rounded-[12px] bg-[#800020] hover:bg-[#6A001A] text-white text-[16px] font-semibold transition-colors cursor-pointer disabled:opacity-55"
+        >
+          {passportSaving || profContactSaving
+            ? tPassport('partner_passport_saving')
+            : tPassport('partner_passport_save_changes')}
+        </button>
+      </div>
+    );
+  }
+
+  /* ======================== EDITOR 3: PREVOZ, NAJAVA I JEZICI ======================== */
+  if (section === 'transport_languages') {
+    const showGroupSizes = shouldShowTransportCapacityField(
+      passportTransportArrangement,
+      effectiveCapacities
+    );
+    const capacityLabelMap: Record<TransportCapacityCategory, string> = {
+      '1-4': tPassport('partner_passport_capacity_1_4'),
+      '5-8': tPassport('partner_passport_capacity_5_8'),
+      '9-19': tPassport('partner_passport_capacity_9_19'),
+      '20+': tPassport('partner_passport_capacity_20_plus'),
+    };
+
+    return (
+      <div className="text-left space-y-6 animate-fade-in" data-testid="partner-transport-languages-editor">
+        <PartnerPassportBackHeader
+          title={tPassport('partner_passport_row_transport_languages')}
+          backLabel={tPassport('partner_passport_back')}
+          onBack={handleBackToOverview}
+        />
+
+        {/* Transport Arrangement */}
+        <div className="space-y-2.5">
+          <label htmlFor="partner-transport-arrangement" className="block text-[15px] font-bold text-[#2D3025]">
+            {tPassport('partner_passport_transport_arrangement_label')}
+          </label>
+          <div className="relative">
+            <select
+              id="partner-transport-arrangement"
+              data-testid="partner-transport-arrangement-select"
+              value={passportTransportArrangement ?? ''}
+              onChange={(e) => {
+                const nextArr = sanitizeTransportArrangement(e.target.value);
+                setPassportTransportArrangement(nextArr);
+                setPassportValidationError(null);
+                if (nextArr === 'none') {
+                  setPassportTransportCapacities([]);
+                  setPassportTransportCapacity('none');
+                } else if (offersTransport(nextArr)) {
+                  const seeded = resolveEffectiveTransportCapacities(
+                    passportTransportCapacities,
+                    passportTransportCapacity,
+                    nextArr
+                  );
+                  setPassportTransportCapacities(seeded);
+                }
+                setPassportModified(true);
+              }}
+              className="w-full min-h-[48px] appearance-none pl-3.5 pr-10 py-2.5 bg-[#FAF9F5] border border-[#2D3025]/35 focus:border-[#800020] rounded-[10px] text-[15px] text-[#2D3025] outline-none cursor-pointer"
+            >
+              <option value="">{tPassport('partner_passport_transport_unspecified')}</option>
+              <option value="own_fleet">{tPassport('partner_passport_transport_own_fleet')}</option>
+              <option value="licensed_carriers">{tPassport('partner_passport_transport_licensed_carriers')}</option>
+              <option value="own_and_licensed">{tPassport('partner_passport_transport_own_and_licensed')}</option>
+              <option value="none">{tPassport('partner_passport_transport_none')}</option>
+            </select>
+            <ChevronDown
+              size={18}
+              className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[#2D3025]/75"
+            />
+          </div>
+
+          {passportTransportArrangement === null && effectiveCapacities.length > 0 && (
+            <p className="text-[13px] text-[#2D3025]/65 leading-relaxed">
+              {tPassport('partner_passport_transport_legacy_note')}
+            </p>
+          )}
+
+          {showGroupSizes && (
+            <div className="space-y-1 pt-2">
+              <div className="text-[14px] font-semibold text-[#2D3025]">
+                {tPassport('partner_passport_group_sizes_label')}
+              </div>
+              <div className="divide-y divide-[#2D3025]/15 border-b border-[#2D3025]/15">
+                {TRANSPORT_CAPACITY_CATEGORIES.map((cat) => {
+                  const isSelected = effectiveCapacities.includes(cat);
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      role="checkbox"
+                      aria-checked={isSelected}
+                      onClick={() => {
+                        triggerHaptic(8);
+                        const current = resolveEffectiveTransportCapacities(
+                          passportTransportCapacities,
+                          passportTransportCapacity,
+                          passportTransportArrangement
+                        );
+                        const next = isSelected
+                          ? current.filter((c) => c !== cat)
+                          : sanitizeTransportCapacities([...current, cat]);
+                        setPassportTransportCapacities(next);
+                        setPassportTransportCapacity(next.length > 0 ? next[next.length - 1] : 'none');
+                        setPassportValidationError(null);
+                        setPassportModified(true);
+                      }}
+                      className="w-full min-h-[48px] py-2.5 flex items-center gap-3.5 text-left cursor-pointer"
+                    >
+                      <span
+                        className={`w-[22px] h-[22px] rounded-[5px] shrink-0 flex items-center justify-center ${
+                          isSelected
+                            ? 'bg-[#800020] border border-[#800020] text-white'
+                            : 'border-[1.75px] border-[#2D3025]/70'
+                        }`}
+                      >
+                        {isSelected && <Check size={14} strokeWidth={2.8} />}
+                      </span>
+                      <span className="text-[15px] text-[#2D3025]">{capacityLabelMap[cat]}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Minimum Advance Notice */}
+        <div className="space-y-2.5 pt-2 border-t border-[#2D3025]/15">
+          <label className="block text-[15px] font-bold text-[#2D3025]">
+            {isSr ? 'Minimalni rok najave' : 'Minimum advance notice'}
+          </label>
+          <div className="grid grid-cols-3 gap-2">
+            {[
+              { value: 'same_day', sr: 'Isti dan', en: 'Same day' },
+              { value: '24h', sr: '24 sata', en: '24 hours' },
+              { value: '48h', sr: '48+ sati', en: '48+ hours' },
+            ].map((opt) => {
+              const active = passportNoticeWindow === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    triggerHaptic(6);
+                    setPassportNoticeWindow(opt.value);
+                    setPassportModified(true);
+                  }}
+                  className={`min-h-[44px] px-2.5 py-2 rounded-[10px] text-[14px] font-semibold transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#800020] text-white'
+                      : 'bg-[#ECE8DE] text-[#2D3025] hover:bg-[#E2DDD0]'
+                  }`}
+                >
+                  {isSr ? opt.sr : opt.en}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Operational Languages */}
+        <div className="space-y-1 pt-2 border-t border-[#2D3025]/15">
+          <div className="text-[15px] font-bold text-[#2D3025] pb-1">
+            {isSr ? 'Jezici vođenja i komunikacije' : 'Languages offered'}
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {OPERATIONAL_LANGUAGES.map((lang) => {
+              const isSelected = passportLanguages.includes(lang);
+              const display = localizeLanguageName(lang, activePassportLang);
+              const labelText = display.charAt(0).toUpperCase() + display.slice(1);
+              return (
+                <button
+                  key={lang}
+                  type="button"
+                  role="checkbox"
+                  aria-checked={isSelected}
+                  onClick={() => {
+                    triggerHaptic(6);
+                    if (isSelected) {
+                      if (passportLanguages.length > 1) {
+                        setPassportLanguages(passportLanguages.filter((l) => l !== lang));
+                        setPassportModified(true);
+                      }
+                    } else {
+                      setPassportLanguages([...passportLanguages, lang]);
+                      setPassportModified(true);
+                    }
+                  }}
+                  className={`min-h-[46px] px-3 py-2 rounded-[10px] border text-left flex items-center gap-2.5 transition-colors cursor-pointer ${
+                    isSelected
+                      ? 'bg-[#800020]/8 border-[#800020] text-[#2D3025] font-semibold'
+                      : 'bg-[#FAF9F5] border-[#2D3025]/25 text-[#2D3025]/85 hover:border-[#2D3025]/45'
+                  }`}
+                >
+                  <span
+                    className={`w-[18px] h-[18px] rounded-[4px] shrink-0 flex items-center justify-center ${
+                      isSelected
+                        ? 'bg-[#800020] text-white'
+                        : 'border-[1.5px] border-[#2D3025]/65'
+                    }`}
+                  >
+                    {isSelected && <Check size={12} strokeWidth={2.8} />}
+                  </span>
+                  <span className="text-[14.5px] leading-tight break-words">{labelText}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {passportValidationError && (
+          <div role="alert" className="p-3 rounded-[10px] bg-[#800020]/8 border border-[#800020]/30 text-[13px] text-[#800020]">
+            {passportValidationError}
+          </div>
+        )}
+        {passportMsg && (
+          <div
+            role="status"
+            className={`p-3 rounded-[10px] text-[13.5px] border ${
+              passportMsg.type === 'success'
+                ? 'bg-[#EDF5EF] border-[#2E6B42]/25 text-[#1F4E2F]'
+                : passportMsg.type === 'error'
+                  ? 'bg-[#800020]/8 border-[#800020]/30 text-[#800020]'
+                  : 'bg-[#F2EFE7] border-[#2D3025]/15 text-[#2D3025]'
+            }`}
+          >
+            {passportMsg.text}
+          </div>
+        )}
+
+        <button
+          type="button"
+          data-testid="save-transport-languages-btn"
+          disabled={passportSaving}
+          onClick={() => onSaveDraft({ successMessage: tPassport('partner_passport_saved_draft') })}
+          className="w-full min-h-[52px] px-5 py-3 rounded-[12px] bg-[#800020] hover:bg-[#6A001A] text-white text-[16px] font-semibold transition-colors cursor-pointer disabled:opacity-55"
+        >
+          {passportSaving ? tPassport('partner_passport_saving') : tPassport('partner_passport_save_changes')}
+        </button>
+      </div>
+    );
+  }
+
+  return null;
+};

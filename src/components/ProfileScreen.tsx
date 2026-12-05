@@ -30,6 +30,8 @@ import { Category, Recommendation } from '../types';
 import { UI_TRANSLATIONS as TRANSLATIONS } from '../data/translations/loader';
 import { VibeSettings, DEFAULT_VIBE_SETTINGS, calculateVibeMatch } from './VibeCalibration';
 import MoodOrbit from './MoodOrbit';
+import IdemoLogo from './IdemoLogo';
+import { LANGUAGES } from '../data/constants';
 import PrivacyPolicyContent from './PrivacyPolicyContent';
 import { ConciergeSOSHub } from './ConciergeSOSHub';
 import { safeStorage } from '../lib/safeStorage';
@@ -52,6 +54,7 @@ export { ARCHETYPES, deriveArchetype, ARCHETYPE_INTERESTS_MAP };
 
 export default function ProfileScreen({ 
   language, 
+  setLanguage,
   budget, setBudget, 
   time, setTime, 
   days, setDays, 
@@ -88,6 +91,28 @@ export default function ProfileScreen({
   const [linkCopied, setLinkCopied] = useState(false);
 
   const [appliedToast, setAppliedToast] = useState(false);
+  const [showLangMenu, setShowLangMenu] = useState(false);
+  const langMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!showLangMenu) return;
+    const handleOutside = (e: MouseEvent | TouchEvent) => {
+      if (langMenuRef.current && !langMenuRef.current.contains(e.target as Node)) {
+        setShowLangMenu(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowLangMenu(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [showLangMenu]);
 
   // Check if profile has previously been committed
   const [hasApplied, setHasApplied] = useState(() => {
@@ -733,70 +758,141 @@ export default function ProfileScreen({
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: -15 }}
         transition={{ duration: 0.35, ease: "easeOut" }}
-        className="flex-1 px-3.5 sm:px-6 pt-6 sm:pt-10 space-y-5 overflow-y-auto overflow-x-hidden pb-32 no-scrollbar text-brand-charcoal"
+        className="flex-1 px-5 pt-3 space-y-5 overflow-y-auto overflow-x-hidden pb-32 no-scrollbar text-brand-charcoal"
         id="profile-view-root"
       >
-      {/* Question 1: Matching Intro Card 1 layout */}
-      <section className="bg-brand-pearl rounded-[28px] border border-[#2D3025]/10 p-3.5 sm:p-5 space-y-3.5 shadow-[0_2px_8px_rgba(35,37,30,0.02)] relative" id="mood-orbit-section">
-        {/* Editorial Headline & Subtitle matching Intro Card 1 (with 7-tap admin gesture preserved) */}
-        <div 
-          onMouseDown={handleLogoPressStart}
-          onMouseUp={handleLogoPressEnd}
-          onMouseLeave={handleLogoPressEnd}
-          onTouchStart={handleLogoPressStart}
-          onTouchEnd={handleLogoPressEnd}
-          onClick={handleLogoTap}
-          className="w-full text-center px-2 pt-1 flex-shrink-0 cursor-pointer select-none"
-          id="admin-logo-trigger"
+      {/* Upper My Profile Preference Editor: Shared Home Masthead + Mood Orbit + Controls + Compact Live Summary + Apply */}
+      <section className="relative pb-12" id="mood-orbit-section">
+        {/* 1. Shared Home Masthead: Authoritative IDEMO Logo + 6-Language Selector + Aligned Thin Charcoal Rule */}
+        <header className="w-full" data-testid="profile-masthead">
+          <div className="flex items-center justify-between min-h-[42px]">
+            <button
+              type="button"
+              id="admin-logo-trigger"
+              data-testid="profile-logo-btn"
+              onMouseDown={handleLogoPressStart}
+              onMouseUp={handleLogoPressEnd}
+              onMouseLeave={handleLogoPressEnd}
+              onTouchStart={handleLogoPressStart}
+              onTouchEnd={handleLogoPressEnd}
+              onClick={handleLogoTap}
+              aria-label="IDEMO"
+              className="p-0 min-h-[40px] flex items-center cursor-pointer select-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#800020]"
+            >
+              <IdemoLogo showBg={false} tight className="w-[126px] h-[35px]" />
+            </button>
+
+            <div ref={langMenuRef} className="relative">
+              <button
+                type="button"
+                data-testid="profile-lang-trigger"
+                aria-haspopup="listbox"
+                aria-expanded={showLangMenu}
+                aria-label={t.language || 'Language'}
+                onClick={() => {
+                  playHaptic(6);
+                  setShowLangMenu((prev) => !prev);
+                }}
+                className="min-h-[40px] pl-3 pr-0 inline-flex items-center gap-1 text-[15px] font-sans font-medium tracking-[0.04em] text-[#1D1F19] hover:text-[#800020] transition-colors cursor-pointer select-none"
+              >
+                <span>{String(language || 'en').toUpperCase()}</span>
+                <ChevronDown
+                  size={15}
+                  className={`stroke-[1.9] transition-transform duration-150 ${showLangMenu ? 'rotate-180' : ''}`}
+                />
+              </button>
+
+              <AnimatePresence>
+                {showLangMenu && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -4, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                    transition={{ duration: 0.14 }}
+                    role="listbox"
+                    data-testid="profile-lang-menu"
+                    className="absolute right-0 top-[42px] z-[130] w-[164px] rounded-[12px] bg-[#FAF9F5] border border-[#23251E]/25 shadow-[0_12px_32px_rgba(29,31,25,0.14)] py-1.5 overflow-hidden"
+                  >
+                    {LANGUAGES.map((lang) => {
+                      const active = language === lang.code;
+                      return (
+                        <button
+                          key={lang.code}
+                          type="button"
+                          role="option"
+                          aria-selected={active}
+                          data-testid={`profile-lang-option-${lang.code}`}
+                          onClick={() => {
+                            playHaptic(8);
+                            if (typeof setLanguage === 'function') {
+                              setLanguage(lang.code);
+                            }
+                            setShowLangMenu(false);
+                          }}
+                          className={`w-full px-3.5 py-2.5 flex items-center justify-between text-left text-[13.5px] font-sans transition-colors cursor-pointer min-h-[40px] ${
+                            active
+                              ? 'bg-[#800020]/10 text-[#800020] font-bold'
+                              : 'text-[#1D1F19] hover:bg-[#23251E]/5 font-medium'
+                          }`}
+                        >
+                          <span>{lang.label}</span>
+                          <span className="text-[11px] font-mono tracking-wider opacity-75">
+                            {lang.code.toUpperCase()}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          </div>
+
+          <div
+            data-testid="profile-masthead-rule"
+            className="h-[1px] w-full bg-[#23251E]/80 mt-1"
+            aria-hidden="true"
+          />
+        </header>
+
+        {/* 2. Editorial Heading + Concise Instruction */}
+        <h1
+          data-testid="profile-heading"
+          className="mt-2.5 font-serif text-[30px] leading-[1.08] font-bold tracking-[-0.02em] text-[#1D1F19]"
         >
-          <h2 className="text-[25px] xs:text-[28px] sm:text-[31px] font-serif font-normal tracking-tight text-[#1A1A18] leading-[1.15]">
-            <span className="block">
-              {isSr ? 'POSTAVITE SVOJE RASPOLOŽENJE I PREFERENCIJE.' : 'SET YOUR MOOD AND YOUR PREFERENCES.'}
-            </span>
-            <span className="block">
-              {isSr ? 'IDEMO RADI OSTALO.' : 'IDEMO DOES THE REST.'}
-            </span>
-          </h2>
+          {t.profile_orbit_heading || 'What feels right today?'}
+        </h1>
+        <p
+          data-testid="profile-instruction"
+          className="mt-1 text-[14px] font-sans text-[#23251E]/85 leading-snug"
+        >
+          {t.profile_orbit_instruction || 'Adjust the position, size, and angle of the orb.'}
+        </p>
+
+        {/* 3. Canonical Horological Mood Orbit Field (Preserves exact Orb state, interior readouts, and gestures) */}
+        <div className="mt-2.5">
+          <MoodOrbit 
+            variant="editorial"
+            language={language}
+            x={pendingOrbit.x}
+            y={pendingOrbit.y}
+            budget={pendingOrbit.budget}
+            time={pendingOrbit.time}
+            activeMode={activeMode}
+            onChange={(newX: number, newY: number, newBudget: number, newTime: number) => {
+              isEditingRef.current = true;
+              setPendingOrbit({
+                x: newX,
+                y: newY,
+                budget: newBudget,
+                time: newTime
+              });
+            }}
+          />
         </div>
 
-        {/* Dynamic Live Profile-Name, 3 Characteristics, and Mood Description */}
-        <div 
-          id="profile-live-profile-label"
-          data-mood-color={pendingMoodTheme.colorName}
-          className="w-full text-center px-4 flex flex-col items-center justify-center flex-shrink-0 space-y-1.5 mb-1"
-        >
-          <span className={`font-sans text-[20.5px] sm:text-[21px] font-bold ${pendingMoodTheme.titleClass} text-center leading-snug break-words transition-colors duration-200`}>
-            {pendingArchetype.name[language] || pendingArchetype.name.en}
-          </span>
-          <span className={`font-sans text-[17px] font-medium ${pendingMoodTheme.taglineClass} text-center leading-snug break-words transition-colors duration-200`}>
-            {(pendingArchetype.tagline[language] || pendingArchetype.tagline.en).replace(/•/g, '·')}
-          </span>
-          <p className={`text-[15px] sm:text-[16px] font-sans ${pendingMoodTheme.bodyClass} max-w-sm mx-auto leading-relaxed text-center pt-0.5 transition-colors duration-200`}>
-            {pendingArchetype.desc[language] || pendingArchetype.desc.en}
-          </p>
-        </div>
-
-        {/* Canonical Horological Orb Instrument */}
-        <MoodOrbit 
-          language={language}
-          x={pendingOrbit.x}
-          y={pendingOrbit.y}
-          budget={pendingOrbit.budget}
-          time={pendingOrbit.time}
-          activeMode={activeMode}
-          onChange={(newX: number, newY: number, newBudget: number, newTime: number) => {
-            isEditingRef.current = true;
-            setPendingOrbit({
-              x: newX,
-              y: newY,
-              budget: newBudget,
-              time: newTime
-            });
-          }}
-        />
-
-        {/* 3-Action Selector Cards (MOVE / RESIZE / ROTATE) matching Intro Card 1 */}
-        <div className="grid grid-cols-3 gap-2 w-full flex-shrink-0" id="mood-orbit-mode-buttons">
+        {/* 4. 3-Control Toolbar (Position / Size / Rotation) immediately beneath Orbit field, matching intro demonstration */}
+        <div className="mt-2.5 grid grid-cols-3 gap-2 w-full flex-shrink-0" id="mood-orbit-mode-buttons">
           {introCard0.actions.map((act: any, aIdx: number) => {
             const modeKeys: Array<'move' | 'resize' | 'rotate'> = ['move', 'resize', 'rotate'];
             const mode = modeKeys[aIdx];
@@ -805,30 +901,32 @@ export default function ProfileScreen({
               <button
                 key={mode}
                 type="button"
+                data-testid={`mood-orbit-mode-${mode}`}
+                aria-pressed={isSelected}
                 onClick={() => {
                   setActiveMode(mode);
                   playHaptic(6);
                 }}
-                className={`flex flex-col items-center justify-center p-2.5 rounded-2xl border transition-all cursor-pointer min-h-[62px] ${
-                  isSelected 
-                    ? 'bg-[#800020] text-white border-[#800020] shadow-md' 
-                    : 'bg-white/90 backdrop-blur-xs text-brand-charcoal border-[#E2DFC2]/80 hover:bg-white'
+                className={`flex flex-col items-center justify-center px-2 py-2 rounded-[14px] border transition-all cursor-pointer min-h-[60px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#800020] ${
+                  isSelected
+                    ? 'bg-[#4D0013] text-white border-[#33000D] shadow-[inset_0_2px_6px_rgba(0,0,0,0.45)] translate-y-[1px] active:bg-[#38000E]'
+                    : 'bg-[#FAF9F5]/75 text-[#1D1F19] border-[#23251E]/65 shadow-[0_1px_2px_rgba(29,31,25,0.08)] hover:bg-[#EFECE3] active:bg-[#DDD7C8] active:translate-y-[1px] active:shadow-[inset_0_1px_3px_rgba(0,0,0,0.2)]'
                 }`}
               >
                 <div className="mb-1">
-                  {act.icon === 'Move' && <Move size={18} className={isSelected ? 'text-white stroke-[2]' : 'text-brand-charcoal stroke-[1.8]'} />}
-                  {act.icon === 'Maximize2' && <Maximize2 size={18} className={isSelected ? 'text-white stroke-[2]' : 'text-brand-charcoal stroke-[1.8]'} />}
-                  {act.icon === 'RotateCw' && <RotateCw size={18} className={isSelected ? 'text-white stroke-[2]' : 'text-brand-charcoal stroke-[1.8]'} />}
+                  {act.icon === 'Move' && <Move size={18} className={isSelected ? 'text-white stroke-[2]' : 'text-[#1D1F19] stroke-[1.85]'} />}
+                  {act.icon === 'Maximize2' && <Maximize2 size={18} className={isSelected ? 'text-white stroke-[2]' : 'text-[#1D1F19] stroke-[1.85]'} />}
+                  {act.icon === 'RotateCw' && <RotateCw size={18} className={isSelected ? 'text-white stroke-[2]' : 'text-[#1D1F19] stroke-[1.85]'} />}
                 </div>
                 <div className="flex items-center gap-1 leading-none">
-                  <span className={`text-[9px] font-mono font-bold ${isSelected ? 'text-white/80' : 'text-[#800020]'}`}>
+                  <span className={`text-[10px] font-mono font-bold ${isSelected ? 'text-white/85' : 'text-[#800020]'}`}>
                     {act.num}
                   </span>
-                  <span className="text-[10px] font-mono font-bold uppercase tracking-wider">
+                  <span className="text-[11px] font-sans font-bold tracking-[0.02em]">
                     {act.verb}
                   </span>
                 </div>
-                <span className={`text-[8.5px] font-sans truncate w-full text-center mt-0.5 ${isSelected ? 'text-white/80' : 'text-brand-charcoal/60'}`}>
+                <span className={`text-[10px] font-sans truncate w-full text-center mt-0.5 leading-tight ${isSelected ? 'text-white/90' : 'text-[#43453C]'}`}>
                   {act.label}
                 </span>
               </button>
@@ -836,66 +934,58 @@ export default function ProfileScreen({
           })}
         </div>
 
-        {/* 4. Full-width Oxblood APPLY Button (Positioned above current selection boxes) */}
+        {/* 5. Compact Live Travel Style, Time & Budget Summary (Reads live from pendingOrbit state) */}
+        <div
+          id="profile-live-profile-label"
+          data-mood-color={pendingMoodTheme.colorName}
+          className="mt-3 text-left"
+        >
+          <h2
+            data-testid="profile-live-archetype"
+            className="font-serif text-[25px] leading-[1.12] font-bold tracking-[-0.015em] text-[#1D1F19]"
+          >
+            {pendingArchetype.name[language] || pendingArchetype.name.en}
+          </h2>
+          <p className="mt-0.5 text-[13.5px] font-sans text-[#23251E]/85 leading-snug line-clamp-2">
+            {pendingArchetype.desc[language] || pendingArchetype.desc.en}
+          </p>
+
+          <div
+            id="current-selection-box"
+            data-testid="profile-live-summary"
+            className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[15px] font-sans text-[#1D1F19] tabular-nums"
+          >
+            <span>
+              <span className="font-bold">{t.profile_summary_time || 'Time'}</span>{' '}
+              <span data-testid="profile-live-time" className="font-semibold">{pendingOrbit.time} h</span>
+            </span>
+            <span className="text-[#1D1F19]/80 font-bold" aria-hidden="true">·</span>
+            <span>
+              <span className="font-bold">{t.profile_summary_budget || 'Budget'}</span>{' '}
+              <span data-testid="profile-live-budget" className="font-semibold">
+                {isSr ? `${Math.round(pendingOrbit.budget)} €` : `€${Math.round(pendingOrbit.budget)}`}
+              </span>
+            </span>
+          </div>
+        </div>
+
+        {/* 6. Full-Width Oxblood Apply Action (Preserves handleApplyMoodOrbit persistence) */}
         <button
           id="mood-orbit-apply-btn"
+          data-testid="mood-orbit-apply-btn"
+          type="button"
           onClick={handleApplyMoodOrbit}
-          className="w-full py-3.5 px-4 rounded-xl font-mono text-[16px] uppercase tracking-[0.2em] font-black transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer select-none active:scale-[0.98] bg-[#800020] hover:bg-[#660019] text-white border border-[#660019]/40"
+          className="mt-3 w-full min-h-[48px] py-3 px-4 rounded-[12px] font-sans text-[16px] font-bold tracking-[0.01em] transition-all shadow-[0_2px_10px_rgba(128,0,32,0.18)] flex items-center justify-center gap-2 cursor-pointer select-none active:scale-[0.99] bg-[#800020] hover:bg-[#660019] text-white"
         >
           {appliedToast ? (
             <>
-              <Check className="w-4 h-4 text-emerald-300 animate-bounce" />
-              <span>
-                {isSr ? 'MOOD ORBITA PRIMENJENA ✓' : isZh ? '已应用 ✓' : isEs ? 'APLICADO ✓' : isDe ? 'ANGEWENDET ✓' : isRu ? 'ПРИМЕНЕНО ✓' : 'MOOD ORBIT APPLIED ✓'}
-              </span>
+              <Check className="w-4 h-4 text-white" />
+              <span>{t.profile_applied_choice || 'Selection applied'}</span>
             </>
           ) : (
-            <span>
-              {isSr ? 'PRIMENI' : isZh ? '应用' : isEs ? 'APLICAR' : isDe ? 'ANWENDEN' : isRu ? 'ПРИМЕНИТЬ' : 'APPLY'}
-            </span>
+            <span>{t.profile_apply_choice || 'Apply selection'}</span>
           )}
         </button>
-
-        {/* 5. Compact CURRENT SELECTION Box */}
-        <div 
-          id="current-selection-box"
-          className="bg-white/95 border border-[#2D3025]/15 rounded-2xl p-3.5 shadow-2xs text-left"
-        >
-          <div className="flex items-center justify-between border-b border-[#2D3025]/10 pb-2 mb-2.5">
-            <span className="text-[13px] font-mono uppercase tracking-[0.2em] font-black text-[#800020]">
-              {isSr ? 'TRENUTNI IZBOR' : isZh ? '当前所选' : isEs ? 'SELECCIÓN ACTUAL' : isDe ? 'AKTUELLE AUSWAHL' : isRu ? 'ТЕКУЩИЙ ВЫБОР' : 'CURRENT SELECTION'}
-            </span>
-            <span className="text-[12px] font-mono font-bold text-brand-charcoal uppercase">
-              {isSr ? 'AŽURIRA SE UŽIVO' : isZh ? '实时调整中' : 'LIVE ADJUSTMENT'}
-            </span>
-          </div>
-          <div className="grid grid-cols-3 gap-2 text-center font-mono">
-            <div className="p-2.5 bg-[#FAF9F5] border border-[#2D3025]/10 rounded-xl flex flex-col justify-between">
-              <span className="text-[13px] uppercase tracking-wider text-brand-charcoal block font-bold">
-                {isSr ? 'TIP' : isZh ? '类型' : isEs ? 'TIPO' : isDe ? 'TYP' : isRu ? 'ТИП' : 'TYPE'}
-              </span>
-              <span className={`text-[16px] sm:text-[17px] font-sans font-bold ${pendingMoodTheme.titleClass} block leading-snug break-words mt-1 transition-colors duration-200`}>
-                {pendingArchetype.name[language] || pendingArchetype.name.en}
-              </span>
-            </div>
-            <div className="p-2.5 bg-[#FAF9F5] border border-[#2D3025]/10 rounded-xl flex flex-col justify-between">
-              <span className="text-[13px] uppercase tracking-wider text-brand-charcoal block font-bold">
-                {isSr ? 'BUDŽET' : isZh ? '预算' : isEs ? 'PRESUPUESTO' : isDe ? 'BUDGET' : isRu ? 'БЮДЖЕТ' : 'BUDGET'}
-              </span>
-              <span className="text-[22px] sm:text-[24px] font-mono font-black text-brand-charcoal block mt-1 leading-tight">
-                €{Math.round(pendingOrbit.budget)}
-              </span>
-            </div>
-            <div className="p-2.5 bg-[#FAF9F5] border border-[#2D3025]/10 rounded-xl flex flex-col justify-between">
-              <span className="text-[13px] uppercase tracking-wider text-brand-charcoal block font-bold">
-                {isSr ? 'VREME' : isZh ? '可用时间' : isEs ? 'TIEMPO' : isDe ? 'ZEIT' : isRu ? 'ВРЕМЯ' : 'TIME'}
-              </span>
-              <span className="text-[22px] sm:text-[24px] font-mono font-black text-brand-charcoal block mt-1 leading-tight">
-                {pendingOrbit.time}h
-              </span>
-            </div>
-          </div>
-        </div>
 
         {/* Fine-Tuning Secondary Control - Hidden from user visibility per directive (redundant with 2D Orb field; preserved for structure stability) */}
         <div className="hidden" id="fine-tuning-section" aria-hidden="true" style={{ display: 'none' }}>

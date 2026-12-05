@@ -57,6 +57,8 @@ export interface MiniMoodGridProps {
   category?: string;
   language?: string;
   className?: string;
+  /** 'compact' preserves existing Explore/Admin 58x58 square; 'home' renders the editorial Home carousel overlay. */
+  variant?: 'compact' | 'home';
 }
 
 export default function MiniMoodGrid({
@@ -64,15 +66,21 @@ export default function MiniMoodGrid({
   coordinateY,
   language = 'en',
   className = '',
+  variant = 'compact',
 }: MiniMoodGridProps) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const point = mapMoodCoordinatesToGridPoint(coordinateX, coordinateY);
 
   const t = TRANSLATIONS[language] || TRANSLATIONS.en;
-  const urbanLabel = (t.mood_axis_urban || 'Urban').toUpperCase();
-  const natureLabel = (t.mood_axis_nature || 'Nature').toUpperCase();
-  const hedonistLabel = (t.mood_axis_hedonist || 'Hedonist').toUpperCase();
-  const adventurerLabel = (t.mood_axis_adventurer || 'Adventurer').toUpperCase();
+  const urbanRaw = t.mood_axis_urban || 'Urban';
+  const natureRaw = t.mood_axis_nature || 'Nature';
+  const hedonistRaw = t.mood_axis_hedonist || 'Hedonist';
+  const adventurerRaw = t.mood_axis_adventurer || 'Adventurer';
+
+  const urbanLabel = urbanRaw.toUpperCase();
+  const natureLabel = natureRaw.toUpperCase();
+  const hedonistLabel = hedonistRaw.toUpperCase();
+  const adventurerLabel = adventurerRaw.toUpperCase();
 
   const labelFontSize = (label: string) => {
     if (label.length >= 12) return 6.0;
@@ -81,16 +89,193 @@ export default function MiniMoodGrid({
     return 7.6;
   };
 
-  const orbRadius = 9.2;
   const clipId = `miniOrbClip-${uid}`;
   const navyGradId = `miniOrbNavy-${uid}`;
   const oxbloodGradId = `miniOrbOxblood-${uid}`;
   const rimGradId = `miniOrbRim-${uid}`;
   const sheenGradId = `miniOrbSheen-${uid}`;
 
+  if (variant === 'home') {
+    const homeLabelSize = (label: string) => {
+      if (label.length >= 12) return 7.4;
+      if (label.length >= 10) return 8.2;
+      return 8.8;
+    };
+
+    // Strictly linear mapping from canonical [-5, +5] coordinates into the clear inner quadrant plot area
+    // ViewBox 152x106, center (76, 53). Left label occupies x<=44, right label occupies x>=108.
+    const homePlotX = point ? Number((76 + (point.xVal / 5) * 21).toFixed(2)) : null;
+    const homePlotY = point ? Number((53 - (point.yVal / 5) * 25).toFixed(2)) : null;
+    const homeOrbRadius = 6.3;
+
+    return (
+      <div
+        data-testid="mini-mood-grid"
+        data-variant="home"
+        data-has-point={point ? 'true' : 'false'}
+        data-plot-x={point ? String(point.plotX) : ''}
+        data-plot-y={point ? String(point.plotY) : ''}
+        aria-hidden="true"
+        className={`w-[102px] h-[72px] bg-[#FAF9F5]/95 border border-[#23251E]/25 rounded-[10px] overflow-hidden shrink-0 select-none pointer-events-none shadow-[0_3px_12px_rgba(0,0,0,0.22)] ${className}`}
+      >
+        <svg
+          viewBox="0 0 152 106"
+          className="w-full h-full block"
+          role="presentation"
+        >
+          <defs>
+            {point && homePlotX !== null && homePlotY !== null && (
+              <>
+                <clipPath id={clipId}>
+                  <circle cx={homePlotX} cy={homePlotY} r={homeOrbRadius - 0.5} />
+                </clipPath>
+                <linearGradient id={navyGradId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#1E293B" />
+                  <stop offset="100%" stopColor="#0F172A" />
+                </linearGradient>
+                <linearGradient id={oxbloodGradId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#800020" />
+                  <stop offset="100%" stopColor="#500014" />
+                </linearGradient>
+                <linearGradient id={rimGradId} x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#F4F4F5" />
+                  <stop offset="50%" stopColor="#A1A1AA" />
+                  <stop offset="100%" stopColor="#71717A" />
+                </linearGradient>
+                <radialGradient id={sheenGradId} cx="32%" cy="28%" r="65%">
+                  <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.4" />
+                  <stop offset="55%" stopColor="#FFFFFF" stopOpacity="0.05" />
+                  <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+                </radialGradient>
+              </>
+            )}
+          </defs>
+
+          {/* Warm Ivory Surface */}
+          <rect x="0" y="0" width="152" height="106" fill="#FAF9F5" />
+
+          {/* Crisp Crosshair centered between the 4 axis labels */}
+          <line x1="76" y1="19" x2="76" y2="87" stroke="#2D3025" strokeOpacity="0.55" strokeWidth="1" />
+          <line x1="47" y1="53" x2="105" y2="53" stroke="#2D3025" strokeOpacity="0.55" strokeWidth="1" />
+
+          {/* Top: Urban */}
+          <text
+            x="76"
+            y="13"
+            textAnchor="middle"
+            fontSize={homeLabelSize(urbanRaw)}
+            fontFamily="system-ui, -apple-system, BlinkMacSystemFont, sans-serif"
+            fontWeight="700"
+            fill="#1D1F19"
+          >
+            {urbanRaw}
+          </text>
+
+          {/* Bottom: Nature */}
+          <text
+            x="76"
+            y="99.5"
+            textAnchor="middle"
+            fontSize={homeLabelSize(natureRaw)}
+            fontFamily="system-ui, -apple-system, BlinkMacSystemFont, sans-serif"
+            fontWeight="700"
+            fill="#1D1F19"
+          >
+            {natureRaw}
+          </text>
+
+          {/* Left: Hedonist (strictly in left margin band, never colliding with Orb) */}
+          <text
+            x="5"
+            y="53"
+            textAnchor="start"
+            dominantBaseline="central"
+            fontSize={homeLabelSize(hedonistRaw)}
+            fontFamily="system-ui, -apple-system, BlinkMacSystemFont, sans-serif"
+            fontWeight="700"
+            fill="#1D1F19"
+            textLength={hedonistRaw.length >= 9 ? 39 : undefined}
+            lengthAdjust={hedonistRaw.length >= 9 ? 'spacingAndGlyphs' : undefined}
+          >
+            {hedonistRaw}
+          </text>
+
+          {/* Right: Adventurer (strictly in right margin band, never colliding with Orb) */}
+          <text
+            x="147"
+            y="53"
+            textAnchor="end"
+            dominantBaseline="central"
+            fontSize={homeLabelSize(adventurerRaw)}
+            fontFamily="system-ui, -apple-system, BlinkMacSystemFont, sans-serif"
+            fontWeight="700"
+            fill="#1D1F19"
+            textLength={adventurerRaw.length >= 9 ? 40 : undefined}
+            lengthAdjust={adventurerRaw.length >= 9 ? 'spacingAndGlyphs' : undefined}
+          >
+            {adventurerRaw}
+          </text>
+
+          {/* Red-and-Black IDEMO Orb Marker plotted strictly from canonical X/Y coordinates */}
+          {point && homePlotX !== null && homePlotY !== null && (
+            <g data-testid="mini-mood-orb">
+              <circle
+                cx={homePlotX}
+                cy={homePlotY + 0.7}
+                r={homeOrbRadius + 0.4}
+                fill="rgba(15, 23, 42, 0.2)"
+              />
+              <g clipPath={`url(#${clipId})`}>
+                <rect
+                  x={homePlotX - homeOrbRadius}
+                  y={homePlotY - homeOrbRadius}
+                  width={homeOrbRadius * 2}
+                  height={homeOrbRadius}
+                  fill={`url(#${navyGradId})`}
+                />
+                <rect
+                  x={homePlotX - homeOrbRadius}
+                  y={homePlotY}
+                  width={homeOrbRadius * 2}
+                  height={homeOrbRadius}
+                  fill={`url(#${oxbloodGradId})`}
+                />
+                <line
+                  x1={homePlotX - homeOrbRadius}
+                  y1={homePlotY}
+                  x2={homePlotX + homeOrbRadius}
+                  y2={homePlotY}
+                  stroke="rgba(255,255,255,0.28)"
+                  strokeWidth="0.6"
+                />
+                <circle
+                  cx={homePlotX}
+                  cy={homePlotY}
+                  r={homeOrbRadius}
+                  fill={`url(#${sheenGradId})`}
+                />
+              </g>
+              <circle
+                cx={homePlotX}
+                cy={homePlotY}
+                r={homeOrbRadius - 0.35}
+                fill="none"
+                stroke={`url(#${rimGradId})`}
+                strokeWidth="1.05"
+              />
+            </g>
+          )}
+        </svg>
+      </div>
+    );
+  }
+
+  const orbRadius = 9.2;
+
   return (
     <div
       data-testid="mini-mood-grid"
+      data-variant="compact"
       data-has-point={point ? 'true' : 'false'}
       data-plot-x={point ? String(point.plotX) : ''}
       data-plot-y={point ? String(point.plotY) : ''}
