@@ -4418,7 +4418,7 @@ export default function PartnersScreen({ language, setLanguage, onEmblemTap, tri
   }, [searchQuery, selectedCategory, unlockedPins, showOnlyUnlocked]);
 
   return (
-    <div className="w-full min-h-screen bg-[#FAF9F5] pb-28 font-sans select-none overflow-x-hidden text-[#2D3025]">
+    <div className="w-full flex-1 min-h-0 bg-[#FAF9F5] pb-[calc(10rem+env(safe-area-inset-bottom))] font-sans select-none overflow-y-auto overflow-x-hidden overscroll-y-contain no-scrollbar text-[#2D3025]">
       {/* ================= PARTNER PORTAL VIEW (THREE ROLE CORES) ================= */}
       <div className="max-w-[440px] mx-auto px-5 pt-3 space-y-3.5">
         {/* Shared Home Masthead (official logo, language selector, thin charcoal rule — no seasonal greeting) */}
@@ -4654,10 +4654,11 @@ export default function PartnersScreen({ language, setLanguage, onEmblemTap, tri
                         <input 
                           type="password" 
                           maxLength={4}
+                          enterKeyHint="go"
                           placeholder="••••"
                           value={pinInput}
                           onChange={e => { setPinInput(e.target.value.replace(/\D/g, '')); triggerHaptic(8); }}
-                          className="w-full text-center tracking-[0.5em] text-xl font-mono font-bold h-12 bg-white border border-[#E5E3DB] rounded-xl text-brand-charcoal focus:ring-1 focus:ring-[#C5A059] focus:border-[#C5A059] focus:outline-none transition-all shadow-inner"
+                          className="w-full text-center tracking-[0.5em] text-xl font-mono font-bold h-12 bg-white border border-[#E5E3DB] rounded-xl text-brand-charcoal focus:ring-1 focus:ring-[#C5A059] focus:border-[#C5A059] focus:outline-none transition-all shadow-inner scroll-mb-40"
                         />
                       </div>
                       
@@ -4875,10 +4876,11 @@ export default function PartnersScreen({ language, setLanguage, onEmblemTap, tri
                         </label>
                         <input 
                           type="text" 
+                          enterKeyHint="next"
                           placeholder="npr. UNO1"
                           value={partnerCodeInput}
                           onChange={e => { setPartnerCodeInput(e.target.value.toUpperCase()); triggerHaptic(8); }}
-                          className="w-full text-center tracking-widest text-sm font-mono font-bold h-11 bg-[#FAF9F5] border border-[#2D3025]/15 rounded-xl text-brand-charcoal focus:ring-1 focus:ring-brand-charcoal/20 focus:outline-none uppercase"
+                          className="w-full text-center tracking-widest text-base font-mono font-bold h-11 bg-[#FAF9F5] border border-[#2D3025]/15 rounded-xl text-brand-charcoal focus:ring-1 focus:ring-brand-charcoal/20 focus:outline-none uppercase scroll-mb-40"
                         />
                       </div>
 
@@ -4889,10 +4891,11 @@ export default function PartnersScreen({ language, setLanguage, onEmblemTap, tri
                         <input 
                           type="password" 
                           maxLength={4}
+                          enterKeyHint="go"
                           placeholder="••••"
                           value={pinInput}
                           onChange={e => { setPinInput(e.target.value.replace(/\D/g, '')); triggerHaptic(8); }}
-                          className="w-full text-center tracking-[0.5em] text-xl font-mono font-black h-11 bg-[#FAF9F5] border border-[#2D3025]/15 rounded-xl text-brand-charcoal focus:ring-1 focus:ring-brand-charcoal/20 focus:outline-none"
+                          className="w-full text-center tracking-[0.5em] text-xl font-mono font-black h-11 bg-[#FAF9F5] border border-[#2D3025]/15 rounded-xl text-brand-charcoal focus:ring-1 focus:ring-brand-charcoal/20 focus:outline-none scroll-mb-40"
                         />
                       </div>
                       
@@ -4908,7 +4911,7 @@ export default function PartnersScreen({ language, setLanguage, onEmblemTap, tri
                         </div>
                       )}
 
-                      <div className="pt-2">
+                      <div className="pt-2 scroll-mb-40">
                         <button 
                           type="submit"
                           disabled={portalLoginLoading || !((partnerCodeInput.trim().length > 0 && pinInput.length === 4) || 
