@@ -11,7 +11,7 @@ import { triggerHaptic } from '../App';
 import { getLocalizedValue } from '../lib/utils';
 import { trackMapOpenSignal } from '../lib/preferenceEngine';
 import { routeOutboundAction } from '../lib/outboundRouter';
-import { locationService, LocationState, LocationHubId } from '../lib/locationService';
+import { locationService, LocationState, LocationHubId, getLocalizedAbroadNotice, getLocalizedLocationError } from '../lib/locationService';
 
 import {
   Hub,
@@ -212,13 +212,10 @@ export function LocalTransitCard({
 
   const l = labels[language] || labels['en'];
 
-  // Speed assumptions: 45 km/h for local city, 75 km/h for highway/nature
-  const isNature = distance > 50;
-  const averageSpeed = isNature ? 75 : 40;
-  const estMinutes = Math.max(5, Math.round((distance / averageSpeed) * 60));
+  const estMinutes = transit.drivingMins;
   const travelTimeString = estMinutes >= 60 
-    ? `${Math.floor(estMinutes / 60)}h ${estMinutes % 60}m`
-    : `${estMinutes} mins`;
+    ? `~${Math.floor(estMinutes / 60)}h ${estMinutes % 60}m`
+    : `~${estMinutes} mins`;
 
   // Walkability algorithm based on computed distance
   const getWalkabilityInfo = () => {
@@ -290,17 +287,13 @@ export function LocalTransitCard({
         {locState.isAbroad && (
           <div className="text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-300/40 p-2.5 rounded-xl flex items-center gap-1.5 leading-tight mt-2 select-none">
             <Info size={13} className="shrink-0 text-amber-700" />
-            <span>
-              {language === 'sr' 
-                ? `Nalazite se van regiona Beograda (~${Math.round(locState.distanceFromBelgradeKm || 0)} km). Proračuni su sa polazištem iz izabranog centra.`
-                : `Detected location is outside Belgrade region (~${Math.round(locState.distanceFromBelgradeKm || 0)} km). Routes are calculated from chosen hub.`}
-            </span>
+            <span>{getLocalizedAbroadNotice(locState.distanceFromBelgradeKm, language)}</span>
           </div>
         )}
-        {locState.locError && (
+        {getLocalizedLocationError(locState.locErrorCode, language) && (
           <div className="text-[11px] font-bold text-accent-red bg-red-50/50 border border-red-500/15 p-2.5 rounded-xl flex items-center gap-1.5 leading-none mt-2 select-none">
             <AlertCircle size={12} className="shrink-0" />
-            <span>{locState.locError}</span>
+            <span>{getLocalizedLocationError(locState.locErrorCode, language)}</span>
           </div>
         )}
       </div>
@@ -317,7 +310,7 @@ export function LocalTransitCard({
       <div className="grid grid-cols-2 gap-3.5">
         <div className="bg-white border border-[#E7E4DB] p-4 rounded-2xl flex flex-col justify-center shadow-xs">
           <p className="text-[13px] uppercase tracking-wider text-[#5C5A4D] font-extrabold">{l.estimated_dist}</p>
-          <p className="text-2xl font-serif font-black text-brand-charcoal mt-1">{distance} km</p>
+          <p className="text-2xl font-serif font-black text-brand-charcoal mt-1">~{distance} km</p>
         </div>
         <div className="bg-white border border-[#E7E4DB] p-4 rounded-2xl flex flex-col justify-center shadow-xs">
           <p className="text-[13px] uppercase tracking-wider text-[#5C5A4D] font-extrabold">{l.approx_transit}</p>

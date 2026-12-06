@@ -73,6 +73,10 @@ import PremiumCarousel from './components/PremiumCarousel';
 import HomeRecommendationCard from './components/HomeRecommendationCard';
 import { IdemoScreenMasthead } from './components/IdemoScreenMasthead';
 import PremiumBadge from './components/PremiumBadge';
+import { WeatherAdvisoryCard, PlannerWeatherBadge } from './components/WeatherAdvisoryCard';
+import { fetchWeatherForecast, mapWmoCodeToWeatherCategory, isStrictlyNearbyDestination } from './lib/weatherAdvisoryService';
+import { TimeBoxedPlanComposer } from './components/TimeBoxedPlanComposer';
+import type { CuratedTimeBoxedPlan } from './lib/timeBoxedPlanEngine';
 import { LazyImage } from './components/LazyImage';
 import { ExploreCategoryCarousel } from './components/ExploreCategoryCarousel';
 import {
@@ -323,7 +327,7 @@ const ContextEnginePanel = React.lazy(() => import('./components/ContextEnginePa
 import { routeOutboundAction, copyToClipboardSafely, registerWebHandoffHandler, unregisterWebHandoffHandler } from './lib/outboundRouter';
 import { VibeSettings, DEFAULT_VIBE_SETTINGS, calculateVibeMatch, VibeCalibrationDashboard } from './components/VibeCalibration';
 import { REGIONS, isLocationInRegion, calculateDistance, BASE_HUBS, getTaxiEstimation } from './lib/areaAndTransitHelper';
-import { locationService, LocationState, LocationHubId } from './lib/locationService';
+import { locationService, LocationState, LocationHubId, formatDynamicTravelTime, getLocalizedAbroadNotice, getLocalizedLocationError } from './lib/locationService';
 import MoodOrbit from './components/MoodOrbit';
 import { 
   CustomHomeIcon, 
@@ -2278,6 +2282,34 @@ export default function App() {
 
   // Contextual Intelligence States (Dynamic Local Engine)
   const [currentWeather, setCurrentWeather] = useState<'Sunny' | 'Rainy' | 'Snowy' | 'Cloudy'>('Sunny');
+  const weatherManuallyOverriddenRef = useRef<boolean>(false);
+  const handleManualWeatherChange = useCallback((weather: 'Sunny' | 'Rainy' | 'Snowy' | 'Cloudy') => {
+    weatherManuallyOverriddenRef.current = true;
+    setCurrentWeather(weather);
+  }, []);
+
+  // Quietly auto-sync regional weather via keyless Open-Meteo (respects lowSignalMode & manual override)
+  useEffect(() => {
+    if (lowSignalMode) return;
+    let active = true;
+
+    const syncRegionalWeather = () => {
+      if (weatherManuallyOverriddenRef.current) return;
+      const origin = locationService.getActiveOrigin().coords;
+      fetchWeatherForecast(origin.lat, origin.lng, { lowSignalMode }).then((bundle) => {
+        if (!active || !bundle || weatherManuallyOverriddenRef.current) return;
+        const mapped = mapWmoCodeToWeatherCategory(bundle.current.weatherCode);
+        setCurrentWeather(mapped);
+      });
+    };
+
+    syncRegionalWeather();
+    const unsub = locationService.subscribe(syncRegionalWeather);
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, [lowSignalMode]);
   const [currentDayOfWeek, setCurrentDayOfWeek] = useState<'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday' | 'Sunday'>(() => {
     try {
       const daysOfWeek = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const;
@@ -2297,6 +2329,7 @@ export default function App() {
   const [proximityReference, setProximityReference] = useState<'expo' | 'hotel' | 'zemun' | 'none'>('none');
   const [maxWalkingDistanceKm, setMaxWalkingDistanceKm] = useState<number>(0);
   const [showEverything, setShowEverything] = useState<boolean>(false);
+  const [openQuickPlansSignal, setOpenQuickPlansSignal] = useState<number>(0);
 
   const [ratings, setRatings] = useState<Record<string, { vibe: 'like' | 'intrigue' | 'dislike', tags: string[] }>>(() => {
     try {
@@ -2881,29 +2914,42 @@ export default function App() {
     }
   };
 
-  const addBundleToPlan = (bundleRecIds: string[]) => {
+  const addBundleToPlan = (bundleRecIds: string[]): boolean => {
+    if (!Array.isArray(bundleRecIds) || bundleRecIds.length === 0) return false;
+    const matchedRecs = bundleRecIds
+      .map((id) => {
+        const normId = String(id).trim();
+        return userFacingRecommendations.find((r) => String(r.id).trim() === normId);
+      })
+      .filter((r): r is Recommendation => Boolean(r));
+
+    if (matchedRecs.length === 0) return false;
+
     const tomorrow = new Date();
     tomorrow.setDate(tomorrow.getDate() + 1);
     const dateStr = tomorrow.toISOString().split('T')[0];
 
-    setScheduledItems(prev => {
-      const updated = [...prev];
-      bundleRecIds.forEach(id => {
-        const normId = String(id).trim();
-        const rec = userFacingRecommendations.find(r => String(r.id).trim() === normId);
-        if (rec && !updated.find(item => String(item.id).trim() === normId)) {
-          updated.push({ ...rec, id: normId, scheduledDate: dateStr });
-          recordCalendarExportSignal(rec);
-        }
-      });
-      try {
-        safeStorage.setItem('idemo_schedule', JSON.stringify(updated));
-      } catch (e) {
-        console.warn('Could not save schedule locally:', e);
+    const updated = [...scheduledItems];
+    matchedRecs.forEach((rec) => {
+      const normId = String(rec.id).trim();
+      if (!updated.find((item) => String(item.id).trim() === normId)) {
+        updated.push({ ...rec, id: normId, scheduledDate: dateStr });
+        recordCalendarExportSignal(rec);
       }
-      return updated;
     });
-    setCurrentScreen('plan');
+
+    try {
+      safeStorage.setItem('idemo_schedule', JSON.stringify(updated));
+    } catch (e) {
+      console.warn('Could not save schedule locally:', e);
+      return false;
+    }
+
+    setScheduledItems(updated);
+    if (currentScreenRef.current !== 'plan') {
+      setCurrentScreen('plan');
+    }
+    return true;
   };
 
   const updateScheduledDate = (id: string, date: string) => {
@@ -3017,6 +3063,11 @@ export default function App() {
             recommendations={welcomeCarouselRecommendations}
             allRecommendations={allRecommendations}
             onNavigateToProfile={() => navigateToScreen('profile')}
+            onOpenQuickPlans={() => {
+              triggerHaptic(8);
+              setOpenQuickPlansSignal((n) => n + 1);
+              navigateToScreen('plan');
+            }}
             onBackToLanding={() => {
               triggerHaptic(8);
               navigateToScreen('landing');
@@ -3087,6 +3138,8 @@ export default function App() {
             orbitX={orbitX}
             orbitY={orbitY}
             hasAppliedMoodOrbit={customOrbit !== null}
+            currentWeather={currentWeather}
+            openQuickPlansSignal={openQuickPlansSignal}
             onApplyMoodOrbit={(x: number, y: number, b: number, tVal: number) => {
               setHasRecalibratedInSession(true);
               setCustomOrbit({ orbitX: x, orbitY: y });
@@ -3132,7 +3185,7 @@ export default function App() {
             recordMapOpenSignal={recordMapOpenSignal}
             lpeProfile={lpeProfile}
             currentWeather={currentWeather}
-            setCurrentWeather={setCurrentWeather}
+            setCurrentWeather={handleManualWeatherChange}
             currentDayOfWeek={currentDayOfWeek}
             setCurrentDayOfWeek={setCurrentDayOfWeek}
             currentTimeMinutes={currentTimeMinutes}
@@ -4418,11 +4471,18 @@ export default function App() {
                             🕒 {language === 'sr' ? 'Трајање' : 'Duration'}: {item.duration}
                           </span>
                         )}
-                        {item.travelTime && (
-                          <span className="bg-[#F3F1ED] border border-[#E5E3DB] rounded px-2 py-0.5 text-[8.5px] font-medium text-[#5C5E54]">
-                            ⚡ {language === 'sr' ? 'Транзит' : 'Transit'}: {item.travelTime}
-                          </span>
-                        )}
+                        {(() => {
+                          const dynamicCardTravelTime = locationService.resolveDisplayTravelTime(
+                            item.coordinates,
+                            item.travelTime,
+                            language
+                          );
+                          return dynamicCardTravelTime ? (
+                            <span className="bg-[#F3F1ED] border border-[#E5E3DB] rounded px-2 py-0.5 text-[8.5px] font-medium text-[#5C5E54]">
+                              ⚡ {language === 'sr' ? 'Транзит' : 'Transit'}: {dynamicCardTravelTime}
+                            </span>
+                          ) : null;
+                        })()}
                         {item.preferredTransport && (
                           <span className="bg-[#F3F1ED] border border-[#E5E3DB] rounded px-2 py-0.5 text-[8.5px] font-medium text-[#5C5E54]">
                             🚗 {language === 'sr' ? 'Транспорт' : 'Transport'}: {item.preferredTransport}
@@ -5112,7 +5172,7 @@ function PulsatingProfileButton({
   );
 }
 
-function HomeScreen({ likedIds, onSelectRec, language, setLanguage, recommendations, allRecommendations, onNavigateToProfile, seasonalTips, vibeSettings, orbitX, orbitY, isCustomOrbit, ratings, lowSignalMode, onToggleLowSignal, onEmblemTap, onOpenExternalLink, triggerHaptic: propHaptic, budget, time, onBackToLanding, isSeasonalGreetingReady = true }: any) {
+function HomeScreen({ likedIds, onSelectRec, language, setLanguage, recommendations, allRecommendations, onNavigateToProfile, onOpenQuickPlans, seasonalTips, vibeSettings, orbitX, orbitY, isCustomOrbit, ratings, lowSignalMode, onToggleLowSignal, onEmblemTap, onOpenExternalLink, triggerHaptic: propHaptic, budget, time, onBackToLanding, isSeasonalGreetingReady = true }: any) {
   const triggerHaptic = (pattern: number | number[] = 10) => {
     try {
       if (typeof propHaptic === 'function') propHaptic(pattern);
@@ -5414,6 +5474,50 @@ function HomeScreen({ likedIds, onSelectRec, language, setLanguage, recommendati
               </span>
               <ChevronRight size={17} className="text-[#5A584F] shrink-0" aria-hidden="true" />
             </button>
+
+            {typeof onOpenQuickPlans === 'function' && (
+              <button
+                type="button"
+                data-testid="home-quick-plans-entry"
+                onClick={onOpenQuickPlans}
+                className="w-full rounded-[12px] border border-[#800020]/30 bg-[#FAF9F5] px-3.5 py-3 flex items-center justify-between gap-3 text-left min-h-[54px] hover:bg-[#F5F1E7] active:scale-[0.99] transition-all cursor-pointer"
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <span className="w-9 h-9 rounded-[8px] bg-[#800020]/10 border border-[#800020]/15 flex items-center justify-center shrink-0 text-[#800020]">
+                    <Clock size={17} />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-[14.5px] font-sans font-bold text-[#1D1F19] leading-tight">
+                      {language === 'sr'
+                        ? 'Imate par slobodnih sati?'
+                        : language === 'es'
+                          ? '¿Tienes unas horas libres?'
+                          : language === 'de'
+                            ? 'Ein paar Stunden frei?'
+                            : language === 'ru'
+                              ? 'Есть пара свободных часов?'
+                              : language === 'zh'
+                                ? '有几小时空闲？'
+                                : 'Free for a few hours?'}
+                    </span>
+                    <span className="block text-[12px] font-sans text-[#5A584F] leading-tight mt-0.5 truncate">
+                      {language === 'sr'
+                        ? 'Spremni planovi · npr. 4h, Novi Beograd, bez auta'
+                        : language === 'es'
+                          ? 'Planes listos · ej. 4h, Nuevo Belgrado, sin coche'
+                          : language === 'de'
+                            ? 'Fertige Pläne · z. B. 4 Std., Neu-Belgrad, ohne Auto'
+                            : language === 'ru'
+                              ? 'Готовые планы · напр. 4ч, Новый Белград, без авто'
+                              : language === 'zh'
+                                ? '即用编辑行程 · 如 4小时、新贝尔格莱德、无车'
+                                : 'Ready-made plans · e.g. 4h, New Belgrade, no car'}
+                    </span>
+                  </span>
+                </span>
+                <ChevronRight size={17} className="text-[#800020] shrink-0" aria-hidden="true" />
+              </button>
+            )}
           </div>
         </section>
       </div>
@@ -6845,33 +6949,26 @@ function DetailsScreen({ recommendation, isLiked, onToggleLike, onBack, onSchedu
 
   const nearbyCompanions = React.useMemo(() => {
     if (!recommendation.coordinates) return [];
-    const sourceLat = recommendation.coordinates.lat;
-    const sourceLng = recommendation.coordinates.lng;
 
     const allRecs = allRecommendations || [];
     return allRecs
       .filter((r: any) => r.id !== recommendation.id && r.coordinates)
-      .map((r) => {
-        const dist = calculateDistance(sourceLat, sourceLng, r.coordinates!.lat, r.coordinates!.lng);
-        let mode: 'walking' | 'driving' = dist <= 1.5 ? 'walking' : 'driving';
-        let mins = 0;
-        if (mode === 'walking') {
-          mins = Math.round((dist / 5) * 60);
-          if (mins < 2) mins = 2;
-        } else {
-          mins = Math.round((dist / 40) * 60 + 2);
-          if (mins < 3) mins = 3;
-        }
+      .map((r: any) => {
+        const check = isStrictlyNearbyDestination(recommendation, r);
+        if (!check.nearby) return null;
+        const mode: 'walking' | 'driving' = check.walkingMinutes !== null ? 'walking' : 'driving';
+        const mins = check.walkingMinutes !== null ? check.walkingMinutes : check.driveMinutes;
         return {
           ...r,
-          distance: dist,
+          distance: check.roadKm,
           transitMins: mins,
-          transitMode: mode
+          transitMode: mode,
         };
       })
-      .sort((a, b) => a.distance - b.distance)
+      .filter(Boolean)
+      .sort((a: any, b: any) => a.distance - b.distance)
       .slice(0, 2);
-  }, [recommendation, language]);
+  }, [recommendation, allRecommendations, language]);
 
   const handleToggleTag = (tagId: string) => {
     if (!rating) return;
@@ -7045,34 +7142,56 @@ function DetailsScreen({ recommendation, isLiked, onToggleLike, onBack, onSchedu
         {(() => {
           const isCalibrated = recommendation.coordinates && typeof recommendation.coordinates.lat === 'number' && typeof recommendation.coordinates.lng === 'number' && recommendation.coordinates.lat !== 0 && recommendation.coordinates.lng !== 0 && !(recommendation.id && recommendation.id.toString().startsWith('draft-'));
           const recCoords = recommendation.coordinates || { lat: 44.8154, lng: 20.4607 };
+          const locState = locationService.getState();
           const transit = locationService.calculateTransitTo(isCalibrated ? recCoords : null);
           const dist = transit.distanceKm;
+          const localizedError = getLocalizedLocationError(locState.locErrorCode, language);
 
-          // Determine transport display: if live GPS is active, dynamically recommend walking vs driving
+          const originPrefix = language === 'sr' ? 'Polazna tačka:' : language === 'es' ? 'Origen:' : language === 'de' ? 'Startpunkt:' : language === 'ru' ? 'Точка старта:' : language === 'zh' ? '出发地:' : 'Origin:';
+          const useGpsLabel = locState.isLocating
+            ? (language === 'sr' ? 'Lociranje...' : language === 'es' ? 'Ubicando...' : language === 'de' ? 'Suche GPS...' : language === 'ru' ? 'Поиск GPS...' : language === 'zh' ? '定位中...' : 'Locating...')
+            : transit.isLiveGps
+              ? (language === 'sr' ? 'Centar grada' : language === 'es' ? 'Centro' : language === 'de' ? 'Zentrum' : language === 'ru' ? 'Центр' : language === 'zh' ? '切换市中心' : 'City Center')
+              : (language === 'sr' ? 'Koristi GPS' : language === 'es' ? 'Usar GPS' : language === 'de' ? 'GPS nutzen' : language === 'ru' ? 'Вкл. GPS' : language === 'zh' ? '开启GPS' : 'Use GPS');
+          const fromYouLabel = language === 'sr' ? 'Od Vas' : language === 'es' ? 'Desde ti' : language === 'de' ? 'Ab Standort' : language === 'ru' ? 'От вас' : language === 'zh' ? '距您' : 'From You';
+          const distanceLabel = language === 'sr' ? 'Udaljenost' : language === 'es' ? 'Distancia' : language === 'de' ? 'Entfernung' : language === 'ru' ? 'Расстояние' : language === 'zh' ? '距市中心' : 'Distance';
+          const transportHeaderLabel = language === 'sr' ? 'Prevoz' : language === 'es' ? 'Transporte' : language === 'de' ? 'Transport' : language === 'ru' ? 'Транспорт' : language === 'zh' ? '最佳交通' : 'Transport';
+
+          const formatShortMins = (mins: number) => {
+            if (mins >= 60) {
+              const h = Math.floor(mins / 60);
+              const m = mins % 60;
+              return m > 0 ? `${h}h ${m}m` : `${h}h`;
+            }
+            return `${mins}m`;
+          };
+
+          // Determine transport display: if live GPS is active, dynamically recommend walk vs taxi vs car
           const dynamicTransportLabel = transit.isLiveGps
             ? (transit.recommendedMode === 'walking'
-                ? (language === 'sr' ? `Peške (~${transit.walkingMins} min)` : language === 'zh' ? `步行 (~${transit.walkingMins}分)` : `Walk (~${transit.walkingMins}m)`)
-                : (language === 'sr' ? `Taksi (~${transit.drivingMins} min)` : language === 'zh' ? `出租车 (~${transit.drivingMins}分)` : `Taxi (~${transit.drivingMins}m)`))
-            : (getCompactTransportIndicator(recommendation.preferredTransport, language) || (language === 'sr' ? `Taksi (~${transit.drivingMins}m)` : `Taxi (~${transit.drivingMins}m)`));
+                ? (language === 'sr' ? `Peške (~${formatShortMins(transit.walkingMins)})` : language === 'es' ? `A pie (~${formatShortMins(transit.walkingMins)})` : language === 'de' ? `Zu Fuß (~${formatShortMins(transit.walkingMins)})` : language === 'ru' ? `Пешком (~${formatShortMins(transit.walkingMins)})` : language === 'zh' ? `步行 (~${transit.walkingMins}分)` : `Walk (~${formatShortMins(transit.walkingMins)})`)
+                : transit.recommendedMode === 'car'
+                  ? (language === 'sr' ? `Auto (~${formatShortMins(transit.drivingMins)})` : language === 'es' ? `Coche (~${formatShortMins(transit.drivingMins)})` : language === 'de' ? `Auto (~${formatShortMins(transit.drivingMins)})` : language === 'ru' ? `Авто (~${formatShortMins(transit.drivingMins)})` : language === 'zh' ? `车程 (~${formatShortMins(transit.drivingMins)})` : `Drive (~${formatShortMins(transit.drivingMins)})`)
+                  : (language === 'sr' ? `Taksi (~${formatShortMins(transit.drivingMins)})` : language === 'es' ? `Taxi (~${formatShortMins(transit.drivingMins)})` : language === 'de' ? `Taxi (~${formatShortMins(transit.drivingMins)})` : language === 'ru' ? `Такси (~${formatShortMins(transit.drivingMins)})` : language === 'zh' ? `出租车 (~${transit.drivingMins}分)` : `Taxi (~${formatShortMins(transit.drivingMins)})`))
+            : (getCompactTransportIndicator(recommendation.preferredTransport, language) || (language === 'sr' ? `Taksi (~${formatShortMins(transit.drivingMins)})` : `Taxi (~${formatShortMins(transit.drivingMins)})`));
 
           return (
             <div className="space-y-2.5 mt-4">
               {/* Origin indicator & quick GPS switch button */}
-              <div className="flex items-center justify-between px-1 text-[11px] font-mono text-brand-charcoal/70">
+              <div className="flex items-center justify-between gap-2 px-1 text-[11px] font-mono text-brand-charcoal/70">
                 <div className="flex items-center gap-1.5 min-w-0">
-                  <Navigation size={12} className="text-[#800020] shrink-0" />
+                  <Navigation size={12} className={`shrink-0 ${transit.isLiveGps ? 'text-emerald-700' : 'text-[#800020]'}`} />
                   <span className="font-bold uppercase tracking-wider text-[10px] shrink-0">
-                    {language === 'sr' ? 'Polazna tačka:' : language === 'zh' ? '出发地:' : 'Origin:'}
+                    {originPrefix}
                   </span>
-                  <span className="text-brand-charcoal font-black truncate text-[10.5px]">
-                    {transit.isLiveGps 
-                      ? (language === 'sr' ? '🧭 Vaša GPS lokacija' : language === 'zh' ? '🧭 您的实时GPS' : '🧭 Live GPS') 
-                      : (language === 'sr' ? transit.originLabelSr : transit.originLabelEn)
-                    }
+                  <span data-testid="details-origin-label" className="text-brand-charcoal font-black truncate text-[10.5px]">
+                    {transit.originLabels[language] || transit.originLabelEn}
                   </span>
                 </div>
                 <button
                   type="button"
+                  data-testid="details-gps-toggle"
+                  disabled={locState.isLocating}
                   onClick={() => {
                     if (locationService.getState().selectedHubId === 'live_gps') {
                       locationService.setSelectedHub('republic_square');
@@ -7081,24 +7200,23 @@ function DetailsScreen({ recommendation, isLiked, onToggleLike, onBack, onSchedu
                     }
                     triggerHaptic(15);
                   }}
-                  className="px-2 py-0.5 rounded-lg border text-[9.5px] font-bold uppercase tracking-wider transition-all cursor-pointer bg-white hover:bg-brand-pearl border-[#2D3025]/15 text-[#800020] active:scale-95 shrink-0"
+                  className="px-2.5 py-1 rounded-lg border text-[9.5px] font-bold uppercase tracking-wider transition-all cursor-pointer bg-white hover:bg-brand-pearl border-[#2D3025]/15 text-[#800020] active:scale-95 shrink-0 disabled:opacity-60"
                 >
-                  {transit.isLiveGps 
-                    ? (language === 'sr' ? 'Centar grada' : language === 'zh' ? '切换市中心' : 'City Center')
-                    : (language === 'sr' ? '🧭 Koristi GPS' : language === 'zh' ? '🧭 开启GPS' : '🧭 Use GPS')
-                  }
+                  {useGpsLabel}
                 </button>
               </div>
 
               {transit.isAbroad && (
-                <div className="text-[10.5px] font-bold text-amber-800 bg-amber-50/80 border border-amber-300/40 px-2.5 py-1.5 rounded-xl flex items-center gap-1.5 select-none">
+                <div data-testid="details-abroad-notice" className="text-[10.5px] font-bold text-amber-800 bg-amber-50/80 border border-amber-300/40 px-2.5 py-1.5 rounded-xl flex items-center gap-1.5 select-none">
                   <Info size={12} className="shrink-0 text-amber-700" />
-                  <span>
-                    {language === 'sr'
-                      ? `Nalazite se van regiona Beograda (~${Math.round(transit.distanceFromBelgradeKm || 0)} km). Prikazujemo razdaljinu od centra.`
-                      : `You are outside Belgrade region (~${Math.round(transit.distanceFromBelgradeKm || 0)} km). Routes calculated from Center.`
-                    }
-                  </span>
+                  <span>{getLocalizedAbroadNotice(transit.distanceFromBelgradeKm, language)}</span>
+                </div>
+              )}
+
+              {localizedError && (
+                <div data-testid="details-gps-error" className="text-[10.5px] font-semibold text-[#800020] bg-[#800020]/5 border border-[#800020]/20 px-2.5 py-1.5 rounded-xl flex items-center gap-1.5 select-none">
+                  <Info size={12} className="shrink-0 text-[#800020]" />
+                  <span>{localizedError}</span>
                 </div>
               )}
 
@@ -7129,14 +7247,11 @@ function DetailsScreen({ recommendation, isLiked, onToggleLike, onBack, onSchedu
                 <div className="flex flex-col items-center justify-between min-h-[74px] border-l border-border-main/30 leading-tight">
                   <MapPin size={18} className={`mb-2 shrink-0 ${transit.isLiveGps ? 'text-emerald-600' : 'text-accent-teal'}`} />
                   <div className="flex flex-col items-center gap-1 w-full">
-                    <span className="text-[8.5px] uppercase tracking-[0.12em] text-[#5C5A4D] font-black leading-none">
-                      {transit.isLiveGps 
-                        ? (language === 'sr' ? 'Od Vas' : language === 'zh' ? '距您' : 'From You') 
-                        : (language === 'sr' ? 'Udaljenost' : language === 'zh' ? '距市中心' : 'Distance')
-                      }
+                    <span data-testid="details-distance-label" className="text-[8.5px] uppercase tracking-[0.12em] text-[#5C5A4D] font-black leading-none">
+                      {transit.isLiveGps ? fromYouLabel : distanceLabel}
                     </span>
-                    <span className="text-[11px] sm:text-[12px] font-extrabold text-brand-charcoal leading-tight">
-                      {isCalibrated ? `${dist.toFixed(1)} km` : '—'}
+                    <span data-testid="details-distance-value" className="text-[11px] sm:text-[12px] font-extrabold text-brand-charcoal leading-tight">
+                      {isCalibrated ? `~${dist.toFixed(1)} km` : '—'}
                     </span>
                   </div>
                 </div>
@@ -7146,9 +7261,9 @@ function DetailsScreen({ recommendation, isLiked, onToggleLike, onBack, onSchedu
                   <Navigation size={18} className="text-accent-red mb-2 shrink-0" />
                   <div className="flex flex-col items-center gap-1 w-full">
                     <span className="text-[8.5px] uppercase tracking-[0.12em] text-[#5C5A4D] font-black leading-none">
-                      {language === 'sr' ? 'Prevoz' : language === 'zh' ? '最佳交通' : 'Transport'}
+                      {transportHeaderLabel}
                     </span>
-                    <span className="text-[11px] sm:text-[12px] font-extrabold text-brand-charcoal break-words leading-tight px-0.5 max-w-full">
+                    <span data-testid="details-transport-value" className="text-[11px] sm:text-[12px] font-extrabold text-brand-charcoal break-words leading-tight px-0.5 max-w-full">
                       {dynamicTransportLabel}
                     </span>
                   </div>
@@ -7157,6 +7272,15 @@ function DetailsScreen({ recommendation, isLiked, onToggleLike, onBack, onSchedu
             </div>
           );
         })()}
+
+        {/* LIVE WEATHER, RIVER/WATER ADVISORY & INDOOR ALTERNATIVES */}
+        <WeatherAdvisoryCard
+          recommendation={recommendation}
+          allRecommendations={allRecommendations || []}
+          language={language}
+          lowSignalMode={lowSignalMode}
+          onSelectRec={onSelectRec}
+        />
 
         {/* BRIEF EDITORIAL SUMMARY & CONVERSION CTAs */}
         <div className="space-y-4 pt-1">
@@ -7363,14 +7487,22 @@ function DetailsScreen({ recommendation, isLiked, onToggleLike, onBack, onSchedu
               const transit = locationService.calculateTransitTo(recCoords);
               const dist = transit.distanceKm;
               const taxi = transit.taxi;
-              const fromLabel = transit.isLiveGps ? (language === 'sr' ? 'od Vas' : 'from you') : (language === 'sr' ? 'od centra' : 'from Center');
+              const fromLabel = transit.isLiveGps
+                ? (language === 'sr' ? 'od Vas' : language === 'es' ? 'desde ti' : language === 'de' ? 'ab Standort' : language === 'ru' ? 'от вас' : language === 'zh' ? '距您' : 'from you')
+                : (language === 'sr' ? 'od centra' : language === 'es' ? 'desde el centro' : language === 'de' ? 'ab Zentrum' : language === 'ru' ? 'от центра' : language === 'zh' ? '距市中心' : 'from Center');
               
               if (language === 'sr') {
-                return `Taksi: ~${taxi.rsd} (~${transit.drivingMins} min). Udaljenost: ${dist.toFixed(1)} km (${fromLabel}).`;
+                return `Taksi: ~${taxi.rsd} (~${transit.drivingMins} min). Udaljenost: ~${dist.toFixed(1)} km (${fromLabel}).`;
               } else if (language === 'zh') {
-                return `出租车: ~${taxi.rsd} (~${transit.drivingMins} 分钟)。距离: ${dist.toFixed(1)} 公里 (${fromLabel})。`;
+                return `出租车: ~${taxi.rsd} (~${transit.drivingMins} 分钟)。距离: 约 ${dist.toFixed(1)} 公里 (${fromLabel})。`;
+              } else if (language === 'ru') {
+                return `Такси: ~${taxi.rsd} (~${transit.drivingMins} мин). Расстояние: ~${dist.toFixed(1)} км (${fromLabel}).`;
+              } else if (language === 'de') {
+                return `Taxi: ~${taxi.rsd} (~${transit.drivingMins} Min.). Entfernung: ~${dist.toFixed(1)} km (${fromLabel}).`;
+              } else if (language === 'es') {
+                return `Taxi: ~${taxi.rsd} (~${transit.drivingMins} min). Distancia: ~${dist.toFixed(1)} km (${fromLabel}).`;
               } else {
-                return `Taxi: ~${taxi.rsd} (~${transit.drivingMins} min). Distance: ${dist.toFixed(1)} km (${fromLabel}).`;
+                return `Taxi: ~${taxi.rsd} (~${transit.drivingMins} min). Distance: ~${dist.toFixed(1)} km (${fromLabel}).`;
               }
             })()}
             isOpen={activeAccordion === 'transit'}
@@ -7382,7 +7514,11 @@ function DetailsScreen({ recommendation, isLiked, onToggleLike, onBack, onSchedu
                 <DetailStatSmall 
                   icon={<MapIcon size={14} />} 
                   label={t.travel_time} 
-                  value={getLocalizedValue(recommendation, 'travelTime', language) || recommendation.travelTime} 
+                  value={locationService.resolveDisplayTravelTime(
+                    recommendation.coordinates,
+                    getLocalizedValue(recommendation, 'travelTime', language) || recommendation.travelTime,
+                    language
+                  )} 
                 />
                 <DetailStatSmall 
                   icon={<Compass size={14} />} 
@@ -8320,7 +8456,7 @@ function DetailsScreen({ recommendation, isLiked, onToggleLike, onBack, onSchedu
   );
 }
 
-function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, language, setLanguage, onEmblemTap, onExplore, currentArchetype, sortedMonths, onAddBundle, lowSignalMode, allRecommendations, budget, time, days, timeOfDay, selectedCats = [], orbitX, orbitY, hasAppliedMoodOrbit = false, onApplyMoodOrbit, triggerHaptic: propHaptic }: any) {
+function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, language, setLanguage, onEmblemTap, onExplore, currentArchetype, sortedMonths, onAddBundle, lowSignalMode, allRecommendations, budget, time, days, timeOfDay, selectedCats = [], orbitX, orbitY, hasAppliedMoodOrbit = false, currentWeather = 'Sunny', openQuickPlansSignal = 0, onApplyMoodOrbit, triggerHaptic: propHaptic }: any) {
   const triggerHaptic = (pattern: number | number[] = 10) => {
     try {
       if (typeof propHaptic === 'function') propHaptic(pattern);
@@ -8337,6 +8473,58 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
   const [moodOrbitModalOpen, setMoodOrbitModalOpen] = React.useState(false);
   const [copiedToast, setCopiedToast] = React.useState(false);
   const [calendarToast, setCalendarToast] = React.useState<{ type: 'success' | 'error' | 'warning', message: string } | null>(null);
+  const [pendingTailorDraft, setPendingTailorDraft] = React.useState<{
+    requestId: string;
+    primaryRecId: string;
+    pickupPlace: string;
+    transportMode: 'partner_pickup' | 'own_car';
+    notes: string;
+  } | null>(null);
+
+  const scheduledItemIds = React.useMemo(
+    () => new Set<string>((scheduledItems || []).map((it: any) => String(it.id).trim())),
+    [scheduledItems]
+  );
+
+  const handleSaveTimeBoxedPlan = React.useCallback((plan: CuratedTimeBoxedPlan): boolean => {
+    triggerHaptic(12);
+    const ids = plan.stops.map((s) => String(s.id).trim());
+    if (typeof onAddBundle !== 'function') return false;
+    try {
+      const result = onAddBundle(ids);
+      return result !== false;
+    } catch {
+      return false;
+    }
+  }, [onAddBundle]);
+
+  const handleViewInPlanner = React.useCallback((plan: CuratedTimeBoxedPlan) => {
+    triggerHaptic(8);
+    const primaryId = plan.stops[0] ? String(plan.stops[0].id).trim() : '';
+    const targetEl =
+      (primaryId && document.getElementById(`planner-item-${primaryId}`)) ||
+      document.getElementById('planner-itinerary-section');
+    targetEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, []);
+
+  const handleAskLocalToTailorPlan = React.useCallback((plan: CuratedTimeBoxedPlan) => {
+    triggerHaptic(15);
+    const ids = plan.stops.map((s) => String(s.id).trim());
+    if (typeof onAddBundle === 'function') {
+      onAddBundle(ids);
+    }
+    setPendingTailorDraft({
+      requestId: `tailor_${Date.now()}`,
+      primaryRecId: String(plan.tailorDraft.primaryRecId).trim(),
+      pickupPlace: plan.tailorDraft.pickupPlace,
+      transportMode: plan.tailorDraft.transportMode,
+      notes: plan.tailorDraft.notes,
+    });
+    setTimeout(() => {
+      const targetEl = document.getElementById(`planner-item-${plan.tailorDraft.primaryRecId}`);
+      targetEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 180);
+  }, [onAddBundle]);
 
   React.useEffect(() => {
     if (!exportHelpTopic) return;
@@ -9338,20 +9526,15 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
     }
     const all = allRecommendations || [];
     let bestMatch: any = null;
-    let minDistance = 30.0; // max 30 km straight line
+    let minDistance = Infinity;
     
     all.forEach((r: any) => {
       if (r.id === currentItem.id || !r.coordinates || typeof r.coordinates.lat !== 'number' || typeof r.coordinates.lng !== 'number') {
         return;
       }
-      const dist = calculateDistance(
-        currentItem.coordinates.lat,
-        currentItem.coordinates.lng,
-        r.coordinates.lat,
-        r.coordinates.lng
-      );
-      if (dist > 0 && dist <= minDistance) {
-        minDistance = dist;
+      const check = isStrictlyNearbyDestination(currentItem, r);
+      if (check.nearby && check.roadKm > 0 && check.roadKm < minDistance) {
+        minDistance = check.roadKm;
         bestMatch = r;
       }
     });
@@ -9916,7 +10099,13 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
       doc.setFont('helvetica', 'normal');
       doc.setTextColor(92, 94, 84);
       doc.text(sanitizePdfText(item.preferredTransport || 'Car / Regional Transit'), 111, metricsStartY + 4);
-      doc.text(sanitizePdfText(item.travelTime || 'Flexible'), 153, metricsStartY + 4);
+      doc.text(
+        sanitizePdfText(
+          locationService.resolveDisplayTravelTime(item.coordinates, item.travelTime, pdfLang) || 'Flexible'
+        ),
+        153,
+        metricsStartY + 4
+      );
 
       doc.setFont('helvetica', 'bold');
       doc.setTextColor(30, 46, 32);
@@ -9975,8 +10164,9 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
       const companionDistance = companionData?.distance;
 
       // Durations
-      const hasTravelTime = !!item.travelTime && item.travelTime.trim().length > 0;
-      const travelTimeText = hasTravelTime ? item.travelTime : pL.notSpecified;
+      const dynamicItemTravelTime = locationService.resolveDisplayTravelTime(item.coordinates, item.travelTime, pdfLang);
+      const hasTravelTime = !!dynamicItemTravelTime && dynamicItemTravelTime.trim().length > 0;
+      const travelTimeText = hasTravelTime ? dynamicItemTravelTime : pL.notSpecified;
       const hasVisitDuration = (typeof item.recommendedVisitDuration === 'number' && item.recommendedVisitDuration > 0) || (!!item.duration && item.duration.trim().length > 0);
       const visitDurationText = (typeof item.recommendedVisitDuration === 'number' && item.recommendedVisitDuration > 0)
         ? formatDuration(item.recommendedVisitDuration, pdfLang)
@@ -10359,7 +10549,7 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
       doc.setFont('helvetica', 'bold');
       doc.text('Travel Time:', colX4 + 3, colY + 16.5);
       doc.setFont('helvetica', 'normal');
-      doc.text(sanitizePdfText(item.travelTime || 'Flexible'), colX4 + 3, colY + 19);
+      doc.text(sanitizePdfText(dynamicItemTravelTime || 'Flexible'), colX4 + 3, colY + 19);
 
       doc.setFont('helvetica', 'bold');
       doc.text('Coordinates:', colX4 + 3, colY + 23);
@@ -10489,130 +10679,102 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
           t={t}
           testIdPrefix="planner"
         />
-
-        {/* 2. Your Planner Heading + Compact Orb Summary Row + Thin Charcoal Rule */}
-        <h1
-          data-testid="planner-heading"
-          className="mt-4 font-serif text-[36px] leading-[1.06] font-normal tracking-[-0.02em] text-[#1D1F19]"
-        >
-          {t.your_planner || 'Your planner'}
-        </h1>
-
-        <button
-          type="button"
-          data-testid="planner-orb-summary"
-          onClick={() => {
-            triggerHaptic(8);
-            setMoodOrbitModalOpen(true);
-          }}
-          className="mt-2.5 w-full min-h-[44px] py-1 flex items-center gap-3 text-left group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#800020] rounded-lg"
-        >
-          <span
-            className="w-[22px] h-[22px] rounded-full shrink-0 overflow-hidden border border-[#1D1F19]/15 block"
-            aria-hidden="true"
-          >
-            <svg viewBox="0 0 24 24" className="w-full h-full block">
-              <rect x="0" y="0" width="12" height="24" fill="#1D1F19" />
-              <rect x="12" y="0" width="12" height="24" fill="#800020" />
-            </svg>
-          </span>
-          <span className="text-[16px] font-sans font-normal text-[#1D1F19] group-hover:text-[#800020] transition-colors leading-snug break-words">
-            {orbSummaryLine}
-          </span>
-        </button>
-
-        <div className="h-[1px] w-full bg-[#23251E]/80 mt-2.5" aria-hidden="true" />
       </div>
 
-      {/* 3. Your Itinerary Header + Live Status Badge */}
-      <div className="flex items-center gap-3 flex-wrap pt-0.5">
-        <h2
-          data-testid="planner-itinerary-heading"
-          className="font-serif text-[26px] leading-[1.12] font-normal tracking-[-0.015em] text-[#1D1F19]"
-        >
-          {t.your_itinerary || 'Your itinerary'}
-        </h2>
+      {/* 2. "What can I do today?" — Calm Editorial Single-Card Outing Carousel */}
+      <TimeBoxedPlanComposer
+        allRecommendations={allRecommendations || []}
+        scheduledItemIds={scheduledItemIds}
+        language={language}
+        orbitX={orbitX}
+        orbitY={orbitY}
+        hasAppliedMoodOrbit={hasAppliedMoodOrbit}
+        budget={budget}
+        selectedCategories={selectedCats}
+        currentWeather={currentWeather}
+        lowSignalMode={lowSignalMode}
+        onSavePlan={handleSaveTimeBoxedPlan}
+        onViewInPlanner={handleViewInPlanner}
+        onAskLocalToTailor={handleAskLocalToTailorPlan}
+        onSelectRec={onSelectRec}
+        onOpenMoodOrbit={() => {
+          triggerHaptic(8);
+          setMoodOrbitModalOpen(true);
+        }}
+      />
+
+      {/* Fine Editorial Hairline Divider */}
+      <div className="h-[1px] w-full bg-[#DFDAD0]" aria-hidden="true" />
+
+      {/* 3. Your Itinerary Section */}
+      <div id="planner-itinerary-section" className="scroll-mt-4 space-y-3">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-3 flex-wrap">
+            <h2
+              data-testid="planner-itinerary-heading"
+              className="font-serif text-[25px] leading-[1.14] font-bold tracking-[-0.015em] text-[#2D3025]"
+            >
+              {t.your_itinerary || 'Your itinerary'}
+            </h2>
+            {scheduledItems.length > 0 && (
+              <span
+                data-testid="planner-status-badge"
+                data-status={isItineraryApproved ? 'approved' : 'draft'}
+                className={`inline-flex items-center gap-1 rounded-full px-3 py-0.5 text-[13px] font-sans font-medium leading-snug ${
+                  isItineraryApproved
+                    ? 'bg-[#E3EFE5] text-[#1E4620]'
+                    : 'bg-[#E7E1D3] text-[#45433A]'
+                }`}
+              >
+                {isItineraryApproved && <Check size={13} className="shrink-0 stroke-[2.2]" aria-hidden="true" />}
+                <span>
+                  {isItineraryApproved
+                    ? (t.planner_status_approved || 'Approved')
+                    : (t.planner_status_draft || 'Draft')}
+                </span>
+              </span>
+            )}
+          </div>
+        </div>
+
         {scheduledItems.length > 0 && (
-          <span
-            data-testid="planner-status-badge"
-            data-status={isItineraryApproved ? 'approved' : 'draft'}
-            className={`inline-flex items-center gap-1 rounded-full px-3 py-0.5 text-[13px] font-sans font-medium leading-snug ${
-              isItineraryApproved
-                ? 'bg-[#E3EFE5] text-[#1E4620]'
-                : 'bg-[#E7E1D3] text-[#45433A]'
-            }`}
+          <button
+            type="button"
+            data-testid="planner-orb-summary"
+            onClick={() => {
+              triggerHaptic(8);
+              setMoodOrbitModalOpen(true);
+            }}
+            className="w-full min-h-[44px] py-1 flex items-center gap-3 text-left group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#800020] rounded-lg"
           >
-            {isItineraryApproved && <Check size={13} className="shrink-0 stroke-[2.2]" aria-hidden="true" />}
-            <span>
-              {isItineraryApproved
-                ? (t.planner_status_approved || 'Approved')
-                : (t.planner_status_draft || 'Draft')}
+            <span
+              className="w-[20px] h-[20px] rounded-full shrink-0 overflow-hidden border border-[#1D1F19]/15 block"
+              aria-hidden="true"
+            >
+              <svg viewBox="0 0 24 24" className="w-full h-full block">
+                <rect x="0" y="0" width="12" height="24" fill="#1D1F19" />
+                <rect x="12" y="0" width="12" height="24" fill="#800020" />
+              </svg>
             </span>
-          </span>
+            <span className="text-[14.5px] font-sans font-normal text-[#45433A] group-hover:text-[#800020] transition-colors leading-snug break-words">
+              {orbSummaryLine}
+            </span>
+          </button>
         )}
       </div>
 
       {scheduledItems.length === 0 ? (
-        <div className="py-1" data-testid="planner-empty-state">
-          <div className="relative overflow-hidden rounded-[24px] border border-white/15 bg-[#1C2018] p-7 sm:p-9 text-center shadow-xl">
-            {/* Minimalist Serbia Journey Route Motif (Faint decorative route line) */}
-            <div className="absolute inset-0 pointer-events-none flex items-center justify-center opacity-10 select-none overflow-hidden">
-              <svg width="340" height="180" viewBox="0 0 340 180" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-full h-full max-w-md">
-                <path 
-                  d="M 30 140 C 90 140, 100 40, 170 80 C 240 120, 260 30, 310 50" 
-                  stroke="#FFFFFF" 
-                  strokeWidth="1.5" 
-                  strokeDasharray="4 4" 
-                  strokeLinecap="round" 
-                  fill="none" 
-                  className="opacity-60"
-                />
-                <circle cx="30" cy="140" r="4" fill="#FFFFFF" className="opacity-80" />
-                <circle cx="30" cy="140" r="8" stroke="#FFFFFF" strokeWidth="1" fill="none" className="opacity-40" />
-                <circle cx="120" cy="60" r="3.5" fill="#FFFFFF" className="opacity-80" />
-                <circle cx="210" cy="100" r="3.5" fill="#FFFFFF" className="opacity-80" />
-                <circle cx="310" cy="50" r="4" fill="#FFFFFF" className="opacity-90" />
-                <circle cx="310" cy="50" r="8" stroke="#FFFFFF" strokeWidth="1" fill="none" className="opacity-50" />
-              </svg>
-            </div>
-
-            <div className="relative z-10 space-y-5 max-w-md mx-auto">
-              <div className="w-12 h-12 rounded-full bg-white/10 border border-white/20 flex items-center justify-center mx-auto text-white shadow-inner mb-2">
-                <Compass size={22} className="text-white" />
-              </div>
-
-              <h3 className="text-base sm:text-lg font-serif font-black text-white tracking-tight uppercase px-2 leading-snug">
-                {t.empty_plan_headline || 'YOUR SERBIA JOURNEY STARTS HERE'}
-              </h3>
-
-              <p className="text-[13.5px] sm:text-[14.5px] text-white/80 leading-relaxed max-w-sm sm:max-w-md mx-auto font-normal">
-                {t.empty_plan_sub || 'Save what inspires you and build your journey. Tell us what you need, IDEMO finds the best-matched partner, and you connect directly.'}
-              </p>
-
-              <div className="pt-1 pb-1">
-                <span className="inline-block text-[9.5px] font-black uppercase tracking-[0.2em] text-white/90 bg-white/10 px-5 py-2 rounded-full border border-white/20">
-                  {t.journey_cues || '2–3 HOURS · HALF DAY · FULL DAY'}
-                </span>
-              </div>
-
-              <div className="pt-2">
-                <button 
-                  type="button"
-                  data-testid="planner-empty-explore-btn"
-                  onClick={onExplore}
-                  className="text-[10.5px] uppercase tracking-[0.22em] font-black text-white bg-transparent hover:bg-white/10 border-2 border-white/40 px-8 py-3.5 min-h-[46px] rounded-full active:scale-95 transition-all cursor-pointer inline-flex items-center gap-2"
-                >
-                  <span>{t.start_exploring ? t.start_exploring.toUpperCase() : 'START EXPLORING'}</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <p
+          data-testid="planner-empty-state"
+          className="-mt-2 font-sans text-[15px] text-[#5A584F] leading-relaxed"
+        >
+          {t.planner_itinerary_empty_quiet || 'Your saved plans will appear here.'}
+        </p>
       ) : (
         <div className="space-y-4">
            <AnimatePresence mode="popLayout">
              {scheduledItems.map((item: any) => (
-               <div key={item.id}>
+               <div key={item.id} id={`planner-item-${String(item.id).trim()}`}>
                  <React.Suspense fallback={<div className="h-28 rounded-2xl bg-brand-charcoal/5 animate-pulse" />}>
                    <PlanCard 
                      item={item} 
@@ -10623,8 +10785,21 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
                      orbTime={time}
                      orbBudget={budget}
                      lowSignalMode={lowSignalMode}
+                     initialTailorDraft={
+                       pendingTailorDraft && pendingTailorDraft.primaryRecId === String(item.id).trim()
+                         ? pendingTailorDraft
+                         : null
+                     }
+                     onConsumeTailorDraft={() => setPendingTailorDraft(null)}
                    />
                  </React.Suspense>
+                 <PlannerWeatherBadge
+                   item={item}
+                   allRecommendations={allRecommendations || []}
+                   language={language}
+                   lowSignalMode={lowSignalMode}
+                   onSelectRec={onSelectRec}
+                 />
                </div>
              ))}
            </AnimatePresence>
@@ -10786,8 +10961,9 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
                           const companionItem = companionData?.item;
                           const companionDistance = companionData?.distance;
 
-                          const hasTravelTime = !!item.travelTime && item.travelTime.trim().length > 0;
-                          const travelTimeText = hasTravelTime ? item.travelTime : pL.notSpecified;
+                          const dynamicPreviewTravelTime = locationService.resolveDisplayTravelTime(item.coordinates, item.travelTime, previewLang);
+                          const hasTravelTime = !!dynamicPreviewTravelTime && dynamicPreviewTravelTime.trim().length > 0;
+                          const travelTimeText = hasTravelTime ? dynamicPreviewTravelTime : pL.notSpecified;
                           const visitDurationText = (typeof item.recommendedVisitDuration === 'number' && item.recommendedVisitDuration > 0)
                             ? formatDuration(item.recommendedVisitDuration, previewLang)
                             : (item.duration || '2-3 hours');
@@ -10914,7 +11090,7 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
                                       </div>
                                       <div>
                                         <span className="font-bold text-[#1E2E20] block">Journey Time:</span>
-                                        <span className="text-[#5C5E54]">{item.travelTime || 'Flexible'}</span>
+                                        <span className="text-[#5C5E54]">{dynamicPreviewTravelTime || 'Flexible'}</span>
                                       </div>
                                       <div>
                                         <span className="font-bold text-[#1E2E20] block">Investment:</span>
@@ -11149,7 +11325,7 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
                                   <div className="bg-[#FCFBF8] border border-[#DCDAD0] rounded p-2 space-y-0.5">
                                     <span className="font-bold text-[#1E2E20] uppercase block">{pL.gettingThere}</span>
                                     <div className="text-[#5C5E54]"><span className="font-bold text-[#1E2E20]">Transport:</span> {item.preferredTransport || 'Car / Transit'}</div>
-                                    <div className="text-[#5C5E54]"><span className="font-bold text-[#1E2E20]">Travel Time:</span> {item.travelTime || 'Flexible'}</div>
+                                    <div className="text-[#5C5E54]"><span className="font-bold text-[#1E2E20]">Travel Time:</span> {dynamicPreviewTravelTime || 'Flexible'}</div>
                                     <div className="text-[#5C5E54]"><span className="font-bold text-[#1E2E20]">GPS:</span> {gpsString}</div>
                                   </div>
                                 </div>
@@ -12167,7 +12343,7 @@ function ExploreScreen({
                       {getLocalizedValue(rec1, 'title', language)}
                     </h5>
                     <p className="text-[9.5px] text-[#5C5A52] font-medium truncate mt-0.5 flex items-center gap-0.5">
-                      <Clock size={8} /> {rec1.travelTime}
+                      <Clock size={8} /> {locationService.resolveDisplayTravelTime(rec1.coordinates, rec1.travelTime, language)}
                     </p>
                   </div>
                   <ChevronRight size={14} className="text-[#800020]/70 shrink-0" />
@@ -12193,7 +12369,7 @@ function ExploreScreen({
                       {getLocalizedValue(rec2, 'title', language)}
                     </h5>
                     <p className="text-[9.5px] text-[#5C5A52] font-medium truncate mt-0.5 flex items-center gap-0.5">
-                      <Clock size={8} /> {rec2.travelTime}
+                      <Clock size={8} /> {locationService.resolveDisplayTravelTime(rec2.coordinates, rec2.travelTime, language)}
                     </p>
                   </div>
                   <ChevronRight size={14} className="text-[#800020]/70 shrink-0" />

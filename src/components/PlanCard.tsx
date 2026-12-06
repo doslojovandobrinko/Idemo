@@ -283,13 +283,20 @@ interface PlanCardProps {
   orbTime?: number;
   orbBudget?: number;
   lowSignalMode?: boolean;
+  initialTailorDraft?: {
+    requestId: string;
+    pickupPlace: string;
+    transportMode: 'partner_pickup' | 'own_car';
+    notes: string;
+  } | null;
+  onConsumeTailorDraft?: () => void;
 }
 
 const LANGUAGE_REQ_OPTIONS = ['English', 'Serbian', 'German', 'French', 'Russian', 'Spanish', 'Chinese'];
 const PARTY_SIZE_OPTIONS = ['1', '2', '3', '4', '5-7', '8+'];
 const QUICK_TIME_SLOTS = ['09:00', '11:00', '14:00', '18:00'];
 
-export default function PlanCard({ item, language, onRemove, onUpdateDate, onSelectRec, orbTime, orbBudget, lowSignalMode = false }: PlanCardProps) {
+export default function PlanCard({ item, language, onRemove, onUpdateDate, onSelectRec, orbTime, orbBudget, lowSignalMode = false, initialTailorDraft = null, onConsumeTailorDraft }: PlanCardProps) {
   if (!item || !item.id) return null;
 
   const t = TRANSLATIONS[language] || TRANSLATIONS['en'];
@@ -317,6 +324,18 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
   const [visitorNameInput, setVisitorNameInput] = React.useState('');
   const [contactInfoInput, setContactInfoInput] = React.useState('');
   const [submissionError, setSubmissionError] = React.useState<string | null>(null);
+  const appliedTailorRequestIdRef = React.useRef<string | null>(null);
+
+  // Pre-fill frozen 10-field inquiry form when launched via "Ask a local to tailor it"
+  React.useEffect(() => {
+    if (!initialTailorDraft || appliedTailorRequestIdRef.current === initialTailorDraft.requestId) return;
+    appliedTailorRequestIdRef.current = initialTailorDraft.requestId;
+    setTransportMode(initialTailorDraft.transportMode);
+    setPickupPlace(initialTailorDraft.pickupPlace);
+    setNotes(initialTailorDraft.notes.slice(0, 256));
+    setIsExpanded(true);
+    onConsumeTailorDraft?.();
+  }, [initialTailorDraft, onConsumeTailorDraft]);
 
   // Sync startDateInput when item.scheduledDate changes externally
   React.useEffect(() => {
