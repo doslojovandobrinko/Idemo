@@ -40,6 +40,7 @@ import {
   adminReleasePartnerSlotReservation,
   CANONICAL_REGIONS
 } from '../../lib/partnerService';
+import { getMedicalSubcategoryLabel } from '../../lib/medicalTourismConfig';
 import {
   sanitizeAppliedRecRanks,
   sanitizeSlotPriorityRank,
@@ -1240,6 +1241,135 @@ export function StudioPassportReviewView({ session }: StudioPassportReviewViewPr
                   </div>
                 </div>
               </div>
+
+              {/* Medical Practice Credentials (shown when partner declares clinical practice) */}
+              {selectedProfile.medical_credentials?.enabled && (
+                <div
+                  data-testid="studio-passport-medical-credentials"
+                  className="bg-[#FAF9F5] p-4 rounded-2xl border border-[#800020]/20 space-y-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="font-serif text-sm font-bold text-[#1E2E20] flex items-center gap-2">
+                      <ShieldCheck size={15} className="text-[#800020]" />
+                      <span>Medical Practice Credentials</span>
+                    </h4>
+                    <span
+                      className={`text-[10px] font-mono font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${
+                        selectedProfile.medical_verification_status === 'verified'
+                          ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                          : selectedProfile.medical_verification_status === 'suspended'
+                            ? 'bg-rose-50 text-rose-800 border-rose-200'
+                            : 'bg-amber-50 text-amber-800 border-amber-200'
+                      }`}
+                    >
+                      {selectedProfile.medical_verification_status === 'verified'
+                        ? 'Verified Medical Practice'
+                        : selectedProfile.medical_verification_status === 'suspended'
+                          ? 'Clinical Verification Suspended'
+                          : 'Pending Clinical Verification'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs font-sans">
+                    <div>
+                      <span className="text-[#8C8A7D] block text-[10px] uppercase font-bold">Ministry License #</span>
+                      <span className="font-mono font-semibold text-[#1E2E20]">
+                        {selectedProfile.medical_credentials.ministryLicenseNumber || 'Not provided'}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[#8C8A7D] block text-[10px] uppercase font-bold">Chamber Reg. ID</span>
+                      <span className="font-mono font-semibold text-[#1E2E20]">
+                        {selectedProfile.medical_credentials.chamberRegistrationId || 'Not provided'}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[#8C8A7D] block text-[10px] uppercase font-bold">Lead Specialist</span>
+                      <span className="font-semibold text-[#1E2E20]">
+                        {selectedProfile.medical_credentials.leadSpecialistName || 'Not provided'}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[#8C8A7D] block text-[10px] uppercase font-bold">Typical Stay</span>
+                      <span className="font-semibold text-[#1E2E20]">
+                        {selectedProfile.medical_credentials.typicalStayDays || 'Not specified'}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[#8C8A7D] block text-[10px] uppercase font-bold">Recovery Pace</span>
+                      <span className="font-semibold text-[#1E2E20]">
+                        {selectedProfile.medical_credentials.recoveryPace === 'indoor_uv_safe'
+                          ? 'Indoor / Sun-Protected'
+                          : selectedProfile.medical_credentials.recoveryPace === 'same_day_active'
+                            ? 'Same-Day Light Activity'
+                            : 'Gentle & Unhurried'}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[#8C8A7D] block text-[10px] uppercase font-bold">Governance Attestations</span>
+                      <span className="font-semibold text-[#1E2E20]">
+                        {selectedProfile.medical_credentials.transparentFeeRangeConfirmed ? '✓ Transparent fees' : '✗ Fee range unconfirmed'}
+                        {' · '}
+                        {selectedProfile.medical_credentials.clinicalBoundaryAttested ? '✓ Non-emergency scope' : '✗ Scope unconfirmed'}
+                      </span>
+                    </div>
+                  </div>
+
+                  {selectedProfile.medical_credentials.specialties?.length > 0 && (
+                    <div>
+                      <span className="text-[#8C8A7D] block text-[10px] uppercase font-bold mb-1">Clinical Specialties</span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {selectedProfile.medical_credentials.specialties.map((spec) => (
+                          <span
+                            key={spec}
+                            className="px-2 py-0.5 rounded bg-white border border-[#800020]/25 text-[10px] font-bold text-[#800020]"
+                          >
+                            {getMedicalSubcategoryLabel(spec, 'en')}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {selectedProfile.medical_credentials.accreditations?.length > 0 && (
+                    <div>
+                      <span className="text-[#8C8A7D] block text-[10px] uppercase font-bold mb-1">Accreditations</span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {selectedProfile.medical_credentials.accreditations.map((acc) => (
+                          <span
+                            key={acc}
+                            className="px-2 py-0.5 rounded bg-white border border-[#E5E3DB] text-[10px] font-semibold text-[#1E2E20]"
+                          >
+                            {acc}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap gap-2 text-[10.5px] font-sans text-[#1E2E20]">
+                    {selectedProfile.medical_credentials.internationalCoordinator && (
+                      <span className="px-2 py-0.5 rounded bg-white border border-[#E5E3DB]">✓ International coordinator</span>
+                    )}
+                    {selectedProfile.medical_credentials.remotePreConsult && (
+                      <span className="px-2 py-0.5 rounded bg-white border border-[#E5E3DB]">✓ Remote pre-consult</span>
+                    )}
+                    {selectedProfile.medical_credentials.airportTransferSupport && (
+                      <span className="px-2 py-0.5 rounded bg-white border border-[#E5E3DB]">✓ Airport transfer support</span>
+                    )}
+                    {selectedProfile.medical_credentials.recoveryStayCoordination && (
+                      <span className="px-2 py-0.5 rounded bg-white border border-[#E5E3DB]">✓ Recovery stay coordination</span>
+                    )}
+                  </div>
+
+                  {selectedProfile.medical_credentials.betweenAppointmentsNote && (
+                    <div className="bg-white rounded-xl border border-[#E5E3DB] p-2.5 text-xs text-[#1E2E20]">
+                      <span className="text-[#8C8A7D] block text-[10px] uppercase font-bold mb-0.5">Between-Appointments Visitor Note</span>
+                      <p className="leading-relaxed">{selectedProfile.medical_credentials.betweenAppointmentsNote}</p>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Photo Preview & Consent */}
               <div className="space-y-2">

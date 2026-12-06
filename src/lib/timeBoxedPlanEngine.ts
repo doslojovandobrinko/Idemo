@@ -79,6 +79,8 @@ export interface TimeBoxedPlanRequest {
   budget?: number;
   selectedCategories?: string[];
   currentWeather?: 'Sunny' | 'Rainy' | 'Snowy' | 'Cloudy';
+  customOrigin?: { coords: { lat: number; lng: number }; label: string };
+  recoveryPace?: 'gentle_calm' | 'indoor_uv_safe';
 }
 
 export interface CuratedTimeBoxedPlan {
@@ -1190,11 +1192,14 @@ export function generateTimeBoxedPlans(
 ): CuratedTimeBoxedPlan[] {
   if (!Array.isArray(allRecommendations) || allRecommendations.length === 0) return [];
 
-  const origin = getStartHubOrigin(request.startHubId, request.language);
+  const origin = request.customOrigin
+    ? request.customOrigin
+    : getStartHubOrigin(request.startHubId, request.language);
   const windowMinutes = request.hours * 60;
+  const isRecoveryMode = Boolean(request.recoveryPace);
 
   // Max practical one-way transit by time window & mobility so plans remain realistic & unhurried
-  const maxOneWayMinutes =
+  const baseMaxOneWay =
     request.mobility === 'no_car'
       ? request.hours <= 2
         ? 24
@@ -1210,6 +1215,7 @@ export function generateTimeBoxedPlans(
           : request.hours <= 6
             ? 85
             : 150;
+  const maxOneWayMinutes = request.customOrigin ? Math.max(baseMaxOneWay, 45) : baseMaxOneWay;
 
   interface ScoredCandidate {
     rec: Recommendation;
@@ -1225,6 +1231,13 @@ export function generateTimeBoxedPlans(
 
   for (const rec of allRecommendations) {
     if (!rec || !rec.id) continue;
+    const primaryCat = String(rec.category || '').split(',')[0].trim().toLowerCase();
+
+    // When generating calm leisure plans between medical appointments, exclude clinical listings themselves
+    if (isRecoveryMode && (primaryCat.includes('medical') || Boolean(rec.medicalClinic))) {
+      continue;
+    }
+
     const coords = rec.coordinates;
     if (
       !coords ||
@@ -1275,14 +1288,31 @@ export function generateTimeBoxedPlans(
       lowerTitle.includes('guca');
     const evergreenPenalty = isAnnualFestival ? -120 : 0;
 
+    // Recovery-aware weighting when anchored to a medical appointment
+    let recoveryAdjustment = 0;
+    if (isRecoveryMode) {
+      const energy = typeof rec.energy === 'number' ? rec.energy : 5;
+      const weatherDep = typeof rec.weatherDependency === 'number' ? rec.weatherDependency : 5;
+      if (outbound.mins <= 15) recoveryAdjustment += 35;
+      if (energy <= 5) recoveryAdjustment += 40;
+      if (energy >= 7.5 || primaryCat.includes('clubbing') || primaryCat.includes('nightlife')) {
+        recoveryAdjustment -= 95;
+      }
+      if (rec.accessibility) recoveryAdjustment += 15;
+      if (request.recoveryPace === 'indoor_uv_safe') {
+        if (weatherDep <= 3) recoveryAdjustment += 45;
+        else if (weatherDep >= 7) recoveryAdjustment -= 85;
+      }
+    }
+
     eligible.push({
       rec,
       coords,
       visitMins,
       outbound,
       roundTripTotalMins,
-      score: engineScore + proximityBonus + evergreenPenalty,
-      primaryCat: String(rec.category || '').split(',')[0].trim().toLowerCase(),
+      score: engineScore + proximityBonus + evergreenPenalty + recoveryAdjustment,
+      primaryCat,
     });
   }
 

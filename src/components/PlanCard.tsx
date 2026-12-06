@@ -26,6 +26,7 @@ import {
   parseLocalCalendarDate,
 } from '../lib/plannerDates';
 import { extractSingleEditorialSentence } from './HomeRecommendationCard';
+import { getMedicalSubcategoryLabel } from '../lib/medicalTourismConfig';
 
 function getPartnerMonogram(name?: string): string {
   if (!name) return 'PTR';
@@ -2684,6 +2685,82 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
                                 "{activeProposal.partner_intro || introData?.introduction || 'I am a licensed local guide with strong knowledge of Belgrade, Serbian history, cultural heritage and traditional gastronomy. I enjoy helping visitors understand the stories behind the places they see and creating memorable experiences tailored to their interests.'}"
                               </p>
                             </div>
+
+                            {/* Verified Medical Practice Credentials Summary (fail-safe: only when explicitly verified) */}
+                            {introData?.medical_verification_status === 'verified' &&
+                              introData.medical_credentials?.enabled && (
+                                <div
+                                  data-testid="visitor-passport-verified-medical"
+                                  className="bg-white p-3.5 rounded-xl border border-[#800020]/25 space-y-2"
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[10px] font-mono uppercase tracking-wider font-extrabold text-[#800020]">
+                                      {language === 'sr'
+                                        ? 'VERIFIKOVANA MEDICINSKA PRAKSA'
+                                        : 'VERIFIED IDEMO MEDICAL PRACTICE'}
+                                    </span>
+                                    {introData.medical_credentials.typicalStayDays && (
+                                      <span className="text-[10px] font-mono font-semibold text-[#5C5A4D]">
+                                        {introData.medical_credentials.typicalStayDays}
+                                      </span>
+                                    )}
+                                  </div>
+                                  {introData.medical_credentials.leadSpecialistName && (
+                                    <p className="text-xs font-sans font-semibold text-[#1E2E20]">
+                                      {language === 'sr' ? 'Glavni specijalista:' : 'Lead Specialist:'}{' '}
+                                      {introData.medical_credentials.leadSpecialistName}
+                                    </p>
+                                  )}
+                                  {introData.medical_credentials.specialties?.length > 0 && (
+                                    <div className="flex flex-wrap gap-1.5">
+                                      {introData.medical_credentials.specialties.map((spec) => (
+                                        <span
+                                          key={spec}
+                                          className="text-[10px] font-sans font-semibold text-[#800020] bg-[#FAF9F5] border border-[#800020]/20 px-2 py-0.5 rounded-md"
+                                        >
+                                          {getMedicalSubcategoryLabel(spec, language)}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  )}
+                                  {introData.medical_credentials.accreditations?.length > 0 && (
+                                    <p className="text-[11px] font-sans text-[#5C5A4D]">
+                                      {introData.medical_credentials.accreditations.join(' · ')}
+                                    </p>
+                                  )}
+                                  {(introData.medical_credentials.internationalCoordinator ||
+                                    introData.medical_credentials.remotePreConsult ||
+                                    introData.medical_credentials.airportTransferSupport ||
+                                    introData.medical_credentials.recoveryStayCoordination) && (
+                                    <p className="text-[11px] font-sans text-[#3E5037] font-medium">
+                                      {[
+                                        introData.medical_credentials.internationalCoordinator
+                                          ? language === 'sr'
+                                            ? 'Koordinator za goste iz inostranstva'
+                                            : 'International patient coordinator'
+                                          : null,
+                                        introData.medical_credentials.remotePreConsult
+                                          ? language === 'sr'
+                                            ? 'Onlajn pre-konsultacije'
+                                            : 'Remote pre-consult'
+                                          : null,
+                                        introData.medical_credentials.airportTransferSupport
+                                          ? language === 'sr'
+                                            ? 'Aerodromski transfer'
+                                            : 'Airport transfer support'
+                                          : null,
+                                        introData.medical_credentials.recoveryStayCoordination
+                                          ? language === 'sr'
+                                            ? 'Koordinacija oporavka'
+                                            : 'Recovery stay coordination'
+                                          : null,
+                                      ]
+                                        .filter(Boolean)
+                                        .join(' · ')}
+                                    </p>
+                                  )}
+                                </div>
+                              )}
                           </>
                         )}
                       </div>

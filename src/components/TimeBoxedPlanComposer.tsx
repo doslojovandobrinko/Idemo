@@ -22,6 +22,14 @@ import {
   resolveMediaDisplayUrl,
 } from '../utils/assetHelper';
 import { TRANSLATIONS } from '../data/translations';
+import { getMedicalLocalizedCopy } from '../lib/medicalTourismConfig';
+
+export interface MedicalRecoveryAnchor {
+  originLabel: string;
+  coords: { lat: number; lng: number };
+  recoveryPace: 'gentle_calm' | 'indoor_uv_safe';
+  clinicTitle: string;
+}
 
 export interface TimeBoxedPlanComposerProps {
   allRecommendations: Recommendation[];
@@ -34,6 +42,8 @@ export interface TimeBoxedPlanComposerProps {
   selectedCategories?: string[];
   currentWeather?: 'Sunny' | 'Rainy' | 'Snowy' | 'Cloudy';
   lowSignalMode?: boolean;
+  recoveryAnchor?: MedicalRecoveryAnchor | null;
+  onClearRecoveryAnchor?: () => void;
   onSavePlan: (plan: CuratedTimeBoxedPlan) => boolean | Promise<boolean>;
   onViewInPlanner?: (plan: CuratedTimeBoxedPlan) => void;
   onAskLocalToTailor: (plan: CuratedTimeBoxedPlan) => void;
@@ -277,6 +287,8 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
   selectedCategories,
   currentWeather,
   lowSignalMode = false,
+  recoveryAnchor = null,
+  onClearRecoveryAnchor,
   onSavePlan,
   onViewInPlanner,
   onAskLocalToTailor,
@@ -285,6 +297,7 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
 }) => {
   const lang = String(language || 'en').toLowerCase();
   const t: Record<string, string> = TRANSLATIONS[lang] || TRANSLATIONS.en;
+  const medicalCopy = useMemo(() => getMedicalLocalizedCopy(lang), [lang]);
 
   const [hours, setHours] = useState<PlanTimeWindowHours>(persistedTodayState.hours);
   const [startHubId, setStartHubId] = useState<PlanStartHubId>(persistedTodayState.startHubId);
@@ -333,6 +346,19 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
     }
   }, [startHubId, isLiveGpsAvailable]);
 
+  // Reset to the first card when entering recovery-anchor mode from a Medical clinic
+  useEffect(() => {
+    if (recoveryAnchor) {
+      setActiveIndex(0);
+      persistedTodayState.activeIndex = 0;
+      setExpandedPlanId(null);
+      persistedTodayState.expandedPlanId = null;
+      window.requestAnimationFrame(() => {
+        carouselRef.current?.scrollTo({ left: 0, behavior: 'auto' });
+      });
+    }
+  }, [recoveryAnchor]);
+
   const curatedPlans = useMemo(() => {
     return generateTimeBoxedPlans(
       allRecommendations,
@@ -347,6 +373,10 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
         budget,
         selectedCategories,
         currentWeather,
+        customOrigin: recoveryAnchor
+          ? { coords: recoveryAnchor.coords, label: recoveryAnchor.originLabel }
+          : undefined,
+        recoveryPace: recoveryAnchor?.recoveryPace,
       },
       3
     );
@@ -362,6 +392,7 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
     budget,
     selectedCategories,
     currentWeather,
+    recoveryAnchor,
   ]);
 
   // Clamp activeIndex if result count shrinks
@@ -507,12 +538,13 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
   );
 
   const currentHubLabel = useMemo(() => {
+    if (recoveryAnchor?.originLabel) return recoveryAnchor.originLabel;
     return (
       startHubOptions.find((opt) => opt.id === startHubId)?.label ||
       PLAN_START_HUBS.new_belgrade.labels[lang] ||
       'New Belgrade'
     );
-  }, [startHubOptions, startHubId, lang]);
+  }, [recoveryAnchor, startHubOptions, startHubId, lang]);
 
   const summaryLineText = useMemo(() => {
     const timePart = formatTimeLabel(hours);
@@ -766,6 +798,38 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
           />
         </button>
       </div>
+
+      {/* Removable Clinic Recovery-Pace Context Strip */}
+      {recoveryAnchor && (
+        <div
+          data-testid="timeboxed-recovery-anchor-banner"
+          className="mt-2.5 flex items-center justify-between gap-3 rounded-[12px] bg-[#F5F2E9] border border-[#DED8C8] px-3.5 py-2.5"
+        >
+          <div className="min-w-0">
+            <p className="font-sans text-[13px] font-semibold text-[#2D3025] leading-snug">
+              {interpolate(
+                recoveryAnchor.recoveryPace === 'indoor_uv_safe'
+                  ? medicalCopy.recoveryBannerIndoorUv
+                  : medicalCopy.recoveryBannerGentle,
+                { origin: recoveryAnchor.originLabel }
+              )}
+            </p>
+            <p className="font-sans text-[12px] text-[#5A584F] truncate mt-0.5">
+              {recoveryAnchor.clinicTitle}
+            </p>
+          </div>
+          {onClearRecoveryAnchor && (
+            <button
+              type="button"
+              data-testid="timeboxed-recovery-anchor-clear"
+              onClick={onClearRecoveryAnchor}
+              className="shrink-0 min-h-[36px] px-2.5 rounded-lg text-[12.5px] font-sans font-semibold text-[#800020] hover:bg-[#800020]/10 transition-colors cursor-pointer"
+            >
+              {medicalCopy.recoveryBannerClear}
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Carousel / Empty State */}
       {curatedPlans.length === 0 ? (

@@ -18,6 +18,7 @@ import {
   Handshake,
   MapPin,
   Sparkles,
+  Stethoscope,
   Tag,
   User,
 } from 'lucide-react';
@@ -39,6 +40,14 @@ import {
   buildPartnerPassportOverviewSummaries,
   localizeLanguageName,
 } from '../lib/partnerPassportSummary';
+import {
+  MEDICAL_ACCREDITATION_OPTIONS,
+  MEDICAL_SUBCATEGORIES,
+  getMedicalSubcategoryLabel,
+  type MedicalCredentialsDraft,
+  type MedicalVerificationStatus,
+  type RecoveryPaceMode,
+} from '../lib/medicalTourismConfig';
 
 export type PassportSectionId =
   | 'overview'
@@ -46,6 +55,7 @@ export type PassportSectionId =
   | 'contact_licence'
   | 'transport_languages'
   | 'service_area'
+  | 'medical_clinical'
   | 'expertise_existing'
   | 'propose_new'
   | 'approved_recs';
@@ -113,6 +123,11 @@ export interface PartnerPassportWorkspaceProps {
   setServiceCoverageScope: (val: ServiceCoverageScope | null) => void;
   serviceCoverageRegions: CanonicalRegionId[] | null;
   setServiceCoverageRegions: (val: CanonicalRegionId[] | null) => void;
+
+  // Optional Medical Practice Credentials
+  passportMedicalCredentials: MedicalCredentialsDraft;
+  setPassportMedicalCredentials: (val: MedicalCredentialsDraft) => void;
+  passportMedicalVerificationStatus: MedicalVerificationStatus;
 
   // Counts & Secondary
   appliedRecsCount: number;
@@ -226,6 +241,9 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
     setServiceCoverageScope,
     serviceCoverageRegions,
     setServiceCoverageRegions,
+    passportMedicalCredentials,
+    setPassportMedicalCredentials,
+    passportMedicalVerificationStatus,
     appliedRecsCount,
     proposalsCount,
     approvedAssignmentsCount,
@@ -321,6 +339,31 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
         icon: MapPin,
         title: tPassport('partner_passport_row_service_area'),
         summary: summaries.baseCoverage,
+      },
+      {
+        id: 'medical_clinical',
+        testId: 'passport-row-medical-clinical',
+        icon: Stethoscope,
+        title: isSr ? 'Medicinska praksa' : 'Medical Practice',
+        summary: passportMedicalCredentials.enabled
+          ? [
+              passportMedicalVerificationStatus === 'verified'
+                ? (isSr ? 'Verifikovano' : 'Verified')
+                : passportMedicalVerificationStatus === 'suspended'
+                  ? (isSr ? 'Suspendovano' : 'Suspended')
+                  : (isSr ? 'Na pregledu' : 'Pending review'),
+              passportMedicalCredentials.specialties.length > 0
+                ? `${passportMedicalCredentials.specialties.length} ${isSr ? 'specijalnosti' : 'specialties'}`
+                : null,
+              passportMedicalCredentials.ministryLicenseNumber
+                ? (isSr ? 'Licenca uneta' : 'License entered')
+                : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')
+          : isSr
+            ? 'Opciono · Za licencirane klinike i lekare'
+            : 'Optional · For licensed clinics & doctors',
       },
     ];
 
@@ -1402,6 +1445,375 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
           data-testid="save-transport-languages-btn"
           disabled={passportSaving}
           onClick={() => onSaveDraft({ successMessage: tPassport('partner_passport_saved_draft') })}
+          className="w-full min-h-[52px] px-5 py-3 rounded-[12px] bg-[#800020] hover:bg-[#6A001A] text-white text-[16px] font-semibold transition-colors cursor-pointer disabled:opacity-55"
+        >
+          {passportSaving ? tPassport('partner_passport_saving') : tPassport('partner_passport_save_changes')}
+        </button>
+      </div>
+    );
+  }
+
+  /* ======================== EDITOR 5: MEDICINSKA PRAKSA (MEDICAL PRACTICE) ======================== */
+  if (section === 'medical_clinical') {
+    const med = passportMedicalCredentials;
+    const updateMed = (patch: Partial<MedicalCredentialsDraft>) => {
+      setPassportMedicalCredentials({ ...med, ...patch });
+      setPassportModified(true);
+      setPassportMsg(null);
+    };
+
+    const verificationLabel =
+      passportMedicalVerificationStatus === 'verified'
+        ? (isSr ? 'Verifikovana medicinska praksa' : 'Verified Medical Practice')
+        : passportMedicalVerificationStatus === 'pending_review'
+          ? (isSr ? 'Čeka IDEMO Studio verifikaciju' : 'Pending Studio Verification')
+          : passportMedicalVerificationStatus === 'suspended'
+            ? (isSr ? 'Suspendovano' : 'Suspended')
+            : (isSr ? 'Nije aktivirano' : 'Not Activated');
+
+    return (
+      <div className="text-left space-y-6 animate-fade-in" data-testid="partner-medical-clinical-editor">
+        <PartnerPassportBackHeader
+          title={isSr ? 'Medicinska praksa' : 'Medical Practice'}
+          backLabel={tPassport('partner_passport_back')}
+          onBack={handleBackToOverview}
+        />
+
+        {/* Verification Status Row */}
+        <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#2D3025]/15 flex-wrap">
+          <span className="text-[13.5px] font-medium text-[#2D3025]/75">
+            {isSr ? 'Status medicinske verifikacije' : 'Clinical verification status'}
+          </span>
+          <span
+            data-testid="passport-medical-verification-badge"
+            className={`text-[12.5px] font-semibold px-2.5 py-0.5 rounded-[6px] ${
+              passportMedicalVerificationStatus === 'verified'
+                ? 'bg-[#EDF5EF] text-[#1F4E2F]'
+                : passportMedicalVerificationStatus === 'pending_review'
+                  ? 'bg-amber-100 text-amber-900'
+                  : passportMedicalVerificationStatus === 'suspended'
+                    ? 'bg-[#800020]/10 text-[#800020]'
+                    : 'bg-[#ECE8DE] text-[#2D3025]'
+            }`}
+          >
+            {verificationLabel}
+          </span>
+        </div>
+
+        {/* Activation Toggle */}
+        <label className="flex items-start gap-3 p-3.5 rounded-[12px] bg-[#F4F1EA] border border-[#2D3025]/15 cursor-pointer">
+          <input
+            type="checkbox"
+            data-testid="passport-medical-enabled-toggle"
+            checked={med.enabled}
+            onChange={(e) => updateMed({ enabled: e.target.checked })}
+            className="mt-1 h-[18px] w-[18px] accent-[#800020] shrink-0"
+          />
+          <div className="space-y-0.5">
+            <span className="block text-[15px] font-bold text-[#2D3025]">
+              {isSr
+                ? 'Ovaj partner je licencirana medicinska, stomatološka ili estetska ustanova'
+                : 'This partner operates a licensed medical, dental, or aesthetic practice'}
+            </span>
+            <span className="block text-[12.5px] text-[#2D3025]/70 leading-snug">
+              {isSr
+                ? 'Aktivira klinička polja za IDEMO Studio verifikaciju i prikaz akreditacija gostima.'
+                : 'Unlocks clinical credentials for IDEMO Studio verification and traveler trust summaries.'}
+            </span>
+          </div>
+        </label>
+
+        {med.enabled && (
+          <div className="space-y-6">
+            {/* 1. Primary Medical Specialties */}
+            <div className="space-y-2">
+              <label className="block text-[15px] font-bold text-[#2D3025]">
+                {isSr ? 'Kliničke specijalnosti' : 'Clinical specialties'}
+              </label>
+              <div className="grid grid-cols-1 gap-2">
+                {MEDICAL_SUBCATEGORIES.map((sub) => {
+                  const isSelected = med.specialties.includes(sub.id);
+                  return (
+                    <button
+                      key={sub.id}
+                      type="button"
+                      role="checkbox"
+                      aria-checked={isSelected}
+                      data-testid={`passport-medical-specialty-${sub.id}`}
+                      onClick={() => {
+                        triggerHaptic(6);
+                        const next = isSelected
+                          ? med.specialties.filter((s) => s !== sub.id)
+                          : [...med.specialties, sub.id];
+                        updateMed({ specialties: next });
+                      }}
+                      className={`min-h-[46px] px-3.5 py-2.5 rounded-[10px] border text-left flex items-center gap-3 transition-colors cursor-pointer ${
+                        isSelected
+                          ? 'bg-[#800020]/8 border-[#800020] text-[#2D3025] font-semibold'
+                          : 'bg-[#FAF9F5] border-[#2D3025]/25 text-[#2D3025]/85 hover:border-[#2D3025]/45'
+                      }`}
+                    >
+                      <span
+                        className={`w-[18px] h-[18px] rounded-[4px] shrink-0 flex items-center justify-center ${
+                          isSelected ? 'bg-[#800020] text-white' : 'border-[1.5px] border-[#2D3025]/65'
+                        }`}
+                      >
+                        {isSelected && <Check size={12} strokeWidth={2.8} />}
+                      </span>
+                      <span className="text-[14.5px]">
+                        {getMedicalSubcategoryLabel(sub.id, activePassportLang)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 2. Regulatory & Specialist Details */}
+            <div className="space-y-4 pt-2 border-t border-[#2D3025]/15">
+              <div className="space-y-1.5">
+                <label htmlFor="medical-ministry-license" className="block text-[14.5px] font-bold text-[#2D3025]">
+                  {isSr ? 'Rešenje / Licenca Ministarstva zdravlja RS' : 'Serbian Ministry of Health License Number'}
+                </label>
+                <input
+                  id="medical-ministry-license"
+                  data-testid="passport-medical-license-input"
+                  type="text"
+                  maxLength={80}
+                  placeholder="530-01-00123/2024-09"
+                  value={med.ministryLicenseNumber}
+                  onChange={(e) => updateMed({ ministryLicenseNumber: e.target.value })}
+                  className="w-full min-h-[48px] px-3.5 py-2.5 bg-[#FAF9F5] border border-[#2D3025]/35 focus:border-[#800020] rounded-[10px] text-[15px] text-[#2D3025] outline-none"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="medical-chamber-id" className="block text-[14.5px] font-bold text-[#2D3025]">
+                  {isSr ? 'Broj licence Lekarske / Stomatološke komore' : 'Medical / Dental Chamber Registration ID'}
+                </label>
+                <input
+                  id="medical-chamber-id"
+                  data-testid="passport-medical-chamber-input"
+                  type="text"
+                  maxLength={80}
+                  placeholder="LKS / SKS ID"
+                  value={med.chamberRegistrationId}
+                  onChange={(e) => updateMed({ chamberRegistrationId: e.target.value })}
+                  className="w-full min-h-[48px] px-3.5 py-2.5 bg-[#FAF9F5] border border-[#2D3025]/35 focus:border-[#800020] rounded-[10px] text-[15px] text-[#2D3025] outline-none"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="medical-lead-specialist" className="block text-[14.5px] font-bold text-[#2D3025]">
+                  {isSr ? 'Vodeći specijalista / medicinski direktor' : 'Lead specialist / medical director'}
+                </label>
+                <input
+                  id="medical-lead-specialist"
+                  data-testid="passport-medical-lead-input"
+                  type="text"
+                  maxLength={120}
+                  placeholder={isSr ? 'Prim. dr ...' : 'Dr. ...'}
+                  value={med.leadSpecialistName}
+                  onChange={(e) => updateMed({ leadSpecialistName: e.target.value })}
+                  className="w-full min-h-[48px] px-3.5 py-2.5 bg-[#FAF9F5] border border-[#2D3025]/35 focus:border-[#800020] rounded-[10px] text-[15px] text-[#2D3025] outline-none"
+                />
+              </div>
+            </div>
+
+            {/* 3. Accreditations */}
+            <div className="space-y-2 pt-2 border-t border-[#2D3025]/15">
+              <label className="block text-[14.5px] font-bold text-[#2D3025]">
+                {isSr ? 'Akreditacije i članstva' : 'Accreditations & memberships'}
+              </label>
+              <div className="flex flex-wrap gap-2">
+                {MEDICAL_ACCREDITATION_OPTIONS.map((acc) => {
+                  const selected = med.accreditations.includes(acc);
+                  return (
+                    <button
+                      key={acc}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => {
+                        triggerHaptic(5);
+                        const next = selected
+                          ? med.accreditations.filter((a) => a !== acc)
+                          : [...med.accreditations, acc];
+                        updateMed({ accreditations: next });
+                      }}
+                      className={`min-h-[38px] px-3 py-1.5 rounded-lg text-[13px] font-medium border transition-colors cursor-pointer ${
+                        selected
+                          ? 'bg-[#2D3025] text-[#FAF9F5] border-[#2D3025]'
+                          : 'bg-[#FAF9F5] text-[#2D3025] border-[#2D3025]/25 hover:border-[#2D3025]/55'
+                      }`}
+                    >
+                      {acc}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 4. International Patient Readiness & Recovery Pacing */}
+            <div className="space-y-3.5 pt-2 border-t border-[#2D3025]/15">
+              <h3 className="text-[15px] font-bold text-[#2D3025]">
+                {isSr ? 'Podrška međunarodnim pacijentima i oporavak' : 'International patient readiness & recovery'}
+              </h3>
+
+              <div className="space-y-2">
+                {[
+                  {
+                    key: 'internationalCoordinator' as const,
+                    label: isSr ? 'Koordinator za međunarodne pacijente' : 'Dedicated international patient coordinator',
+                  },
+                  {
+                    key: 'remotePreConsult' as const,
+                    label: isSr ? 'Online pred-konsultacije pre dolaska' : 'Remote video/photo pre-consultation available',
+                  },
+                  {
+                    key: 'airportTransferSupport' as const,
+                    label: isSr ? 'Organizacija aerodromskog transfera' : 'Airport transfer coordination available',
+                  },
+                  {
+                    key: 'recoveryStayCoordination' as const,
+                    label: isSr ? 'Preporuka / koordinacija smeštaja za oporavak' : 'Recovery stay coordination near clinic',
+                  },
+                ].map((item) => (
+                  <label key={item.key} className="flex items-center gap-3 min-h-[40px] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(med[item.key])}
+                      onChange={(e) => updateMed({ [item.key]: e.target.checked })}
+                      className="h-[18px] w-[18px] accent-[#800020] shrink-0"
+                    />
+                    <span className="text-[14px] text-[#2D3025]">{item.label}</span>
+                  </label>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <div className="space-y-1.5">
+                  <label htmlFor="medical-typical-stay" className="block text-[13.5px] font-bold text-[#2D3025]">
+                    {isSr ? 'Uobičajeno trajanje boravka' : 'Typical stay duration'}
+                  </label>
+                  <input
+                    id="medical-typical-stay"
+                    type="text"
+                    maxLength={60}
+                    placeholder={isSr ? 'npr. 3–5 dana' : 'e.g. 3–5 days'}
+                    value={med.typicalStayDays}
+                    onChange={(e) => updateMed({ typicalStayDays: e.target.value })}
+                    className="w-full min-h-[46px] px-3.5 py-2 bg-[#FAF9F5] border border-[#2D3025]/35 focus:border-[#800020] rounded-[10px] text-[14.5px] text-[#2D3025] outline-none"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label htmlFor="medical-recovery-pace" className="block text-[13.5px] font-bold text-[#2D3025]">
+                    {isSr ? 'Preporučeni tempo između termina' : 'Recommended between-visit pace'}
+                  </label>
+                  <select
+                    id="medical-recovery-pace"
+                    value={med.recoveryPace}
+                    onChange={(e) => updateMed({ recoveryPace: e.target.value as RecoveryPaceMode })}
+                    className="w-full min-h-[46px] px-3.5 py-2 bg-[#FAF9F5] border border-[#2D3025]/35 focus:border-[#800020] rounded-[10px] text-[14.5px] text-[#2D3025] outline-none"
+                  >
+                    <option value="gentle_calm">
+                      {isSr ? 'Miran oporavak (lagane šetnje i kafei)' : 'Gentle & calm nearby outings'}
+                    </option>
+                    <option value="indoor_uv_safe">
+                      {isSr ? 'Zatvoreno i bez sunca (muzeji, galerije)' : 'Indoor & UV-protected (museums, cafés)'}
+                    </option>
+                    <option value="same_day_active">
+                      {isSr ? 'Standardni tempo istog dana' : 'Same-day active exploration'}
+                    </option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="medical-between-note" className="block text-[13.5px] font-bold text-[#2D3025]">
+                  {isSr ? 'Savet za slobodno vreme između termina (do 400 znakova)' : 'Between-appointments advice (max 400 chars)'}
+                </label>
+                <textarea
+                  id="medical-between-note"
+                  rows={3}
+                  maxLength={400}
+                  placeholder={
+                    isSr
+                      ? 'npr. Između proba i kontrola pacijentima preporučujemo mirne muzeje i lagane šetnje u blizini klinike...'
+                      : 'e.g. Between fittings and follow-ups, we recommend calm nearby cafés, galleries, and shaded walks...'
+                  }
+                  value={med.betweenAppointmentsNote}
+                  onChange={(e) => updateMed({ betweenAppointmentsNote: e.target.value })}
+                  className="w-full p-3 bg-[#FAF9F5] border border-[#2D3025]/35 focus:border-[#800020] rounded-[10px] text-[14px] leading-relaxed text-[#2D3025] outline-none"
+                />
+              </div>
+            </div>
+
+            {/* 5. Governance & Clinical Boundary Attestations */}
+            <div className="space-y-2.5 pt-2 border-t border-[#2D3025]/15">
+              <label className="flex items-start gap-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={med.transparentFeeRangeConfirmed}
+                  onChange={(e) => updateMed({ transparentFeeRangeConfirmed: e.target.checked })}
+                  className="mt-1 h-[18px] w-[18px] accent-[#800020] shrink-0"
+                />
+                <span className="text-[13px] leading-snug text-[#2D3025]/85">
+                  {isSr
+                    ? 'Potvrđujem da klinika daje jasan i transparentan pisani predračun pre početka tretmana.'
+                    : 'I confirm our practice provides transparent written fee ranges prior to treatment.'}
+                </span>
+              </label>
+
+              <label className="flex items-start gap-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={med.clinicalBoundaryAttested}
+                  onChange={(e) => updateMed({ clinicalBoundaryAttested: e.target.checked })}
+                  className="mt-1 h-[18px] w-[18px] accent-[#800020] shrink-0"
+                />
+                <span className="text-[13px] leading-snug text-[#2D3025]/85">
+                  {isSr
+                    ? 'Razumem da IDEMO služi isključivo za proverenu orijentaciju i planiranje boravka, a sva klinička dokumentacija i medicinski podaci pacijenata ostaju isključivo u klinici.'
+                    : 'I acknowledge IDEMO handles non-clinical orientation and travel planning only; all patient medical records and clinical intake remain strictly within the clinic.'}
+                </span>
+              </label>
+            </div>
+          </div>
+        )}
+
+        {passportValidationError && (
+          <div role="alert" className="p-3 rounded-[10px] bg-[#800020]/8 border border-[#800020]/30 text-[13px] text-[#800020]">
+            {passportValidationError}
+          </div>
+        )}
+        {passportMsg && (
+          <div
+            role="status"
+            data-testid="medical-clinical-save-feedback"
+            className={`p-3 rounded-[10px] text-[13.5px] border ${
+              passportMsg.type === 'success'
+                ? 'bg-[#EDF5EF] border-[#2E6B42]/25 text-[#1F4E2F]'
+                : passportMsg.type === 'error'
+                  ? 'bg-[#800020]/8 border-[#800020]/30 text-[#800020]'
+                  : 'bg-[#F2EFE7] border-[#2D3025]/15 text-[#2D3025]'
+            }`}
+          >
+            {passportMsg.text}
+          </div>
+        )}
+
+        <button
+          type="button"
+          data-testid="save-medical-clinical-btn"
+          disabled={passportSaving}
+          onClick={() =>
+            onSaveDraft({
+              successMessage: isSr
+                ? 'Podaci medicinske prakse sačuvani.'
+                : 'Medical practice credentials saved.',
+            })
+          }
           className="w-full min-h-[52px] px-5 py-3 rounded-[12px] bg-[#800020] hover:bg-[#6A001A] text-white text-[16px] font-semibold transition-colors cursor-pointer disabled:opacity-55"
         >
           {passportSaving ? tPassport('partner_passport_saving') : tPassport('partner_passport_save_changes')}

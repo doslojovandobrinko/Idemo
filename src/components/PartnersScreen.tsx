@@ -39,6 +39,12 @@ import {
   PartnerPassportWorkspace,
   PartnerPassportBackHeader,
 } from './PartnerPassportWorkspace';
+import {
+  createEmptyMedicalCredentials,
+  sanitizeMedicalCredentials,
+  type MedicalCredentialsDraft,
+  type MedicalVerificationStatus,
+} from '../lib/medicalTourismConfig';
 import { routeOutboundAction } from '../lib/outboundRouter';
 import { 
   loginPartner, 
@@ -1548,6 +1554,11 @@ export default function PartnersScreen({ language, setLanguage, onEmblemTap, tri
   const [passportTransportArrangement, setPassportTransportArrangement] = useState<TransportArrangement | null>(null);
   const [passportTransportCapacities, setPassportTransportCapacities] = useState<TransportCapacityCategory[] | null>(null);
   const [passportNoticeWindow, setPassportNoticeWindow] = useState<string>('24h');
+  const [passportMedicalCredentials, setPassportMedicalCredentials] = useState<MedicalCredentialsDraft>(
+    () => createEmptyMedicalCredentials()
+  );
+  const [passportMedicalVerificationStatus, setPassportMedicalVerificationStatus] =
+    useState<MedicalVerificationStatus>('not_applicable');
 
   // Applied Expertise for Existing Recommendations (with atomic 1st / 2nd / 3rd slot reservations)
   const [appliedRecs, setAppliedRecs] = useState<string[]>([]);
@@ -1570,6 +1581,7 @@ export default function PartnersScreen({ language, setLanguage, onEmblemTap, tri
     | 'contact_licence'
     | 'transport_languages'
     | 'service_area'
+    | 'medical_clinical'
     | 'expertise_existing'
     | 'propose_new'
     | 'approved_recs'
@@ -2248,6 +2260,8 @@ export default function PartnersScreen({ language, setLanguage, onEmblemTap, tri
       setServiceCoverageRegions(null);
       setPassportValidationError(null);
       setPassportNoticeWindow('24h');
+      setPassportMedicalCredentials(createEmptyMedicalCredentials());
+      setPassportMedicalVerificationStatus('not_applicable');
       setPassportSection('overview');
     }
 
@@ -2322,6 +2336,13 @@ export default function PartnersScreen({ language, setLanguage, onEmblemTap, tri
             setPassportTransportCapacity(parsed.transport_capacity);
           } else {
             setPassportTransportCapacity('none');
+          }
+          if (parsed.medical_credentials) {
+            const cleanMed = sanitizeMedicalCredentials(parsed.medical_credentials);
+            setPassportMedicalCredentials(cleanMed || createEmptyMedicalCredentials());
+          }
+          if (parsed.medical_verification_status) {
+            setPassportMedicalVerificationStatus(parsed.medical_verification_status);
           }
           setPassportTransportArrangement(sanitizeTransportArrangement(parsed.transport_arrangement));
           setPassportTransportCapacities(
@@ -2438,6 +2459,15 @@ export default function PartnersScreen({ language, setLanguage, onEmblemTap, tri
           if (res.content.notice_window) {
             setPassportNoticeWindow(res.content.notice_window);
           }
+          if (res.content.medical_credentials) {
+            const cleanMed = sanitizeMedicalCredentials(res.content.medical_credentials);
+            setPassportMedicalCredentials(cleanMed || createEmptyMedicalCredentials());
+          } else {
+            setPassportMedicalCredentials(createEmptyMedicalCredentials());
+          }
+          setPassportMedicalVerificationStatus(
+            (res.content.medical_verification_status as MedicalVerificationStatus) || 'not_applicable'
+          );
           if (Array.isArray((res.content as any).applied_recs)) {
             setAppliedRecs((res.content as any).applied_recs.map(String));
           }
@@ -4078,10 +4108,17 @@ export default function PartnersScreen({ language, setLanguage, onEmblemTap, tri
           serviceCoverageRegions: norm.service_coverage_regions,
           noticeWindow: passportNoticeWindow,
           appliedRecRanks,
+          medicalCredentials: sanitizeMedicalCredentials(passportMedicalCredentials),
         }
       );
 
       if (activePartnerId !== targetId) return;
+
+      const sanitizedMedForSnapshot = sanitizeMedicalCredentials(passportMedicalCredentials);
+      const nextMedVerificationStatus: MedicalVerificationStatus =
+        sanitizedMedForSnapshot?.enabled && passportMedicalVerificationStatus === 'not_applicable'
+          ? 'pending_review'
+          : passportMedicalVerificationStatus;
 
       const snapshotPayload = {
         intro_draft: passportIntroDraft,
@@ -4104,6 +4141,8 @@ export default function PartnersScreen({ language, setLanguage, onEmblemTap, tri
         transport_arrangement: norm.transport_arrangement,
         transport_capacities: norm.transport_capacities,
         notice_window: passportNoticeWindow,
+        medical_credentials: sanitizedMedForSnapshot,
+        medical_verification_status: nextMedVerificationStatus,
         applied_recs: appliedRecs,
         applied_rec_ranks: appliedRecRanks,
         applied_recs_note: appliedRecsNote || null,
@@ -4111,6 +4150,7 @@ export default function PartnersScreen({ language, setLanguage, onEmblemTap, tri
         service_coverage_scope: norm.service_coverage_scope,
         service_coverage_regions: norm.service_coverage_regions,
       };
+      setPassportMedicalVerificationStatus(nextMedVerificationStatus);
 
       const nextReviewStatus =
         options?.markEditorialDraft
@@ -4204,6 +4244,7 @@ export default function PartnersScreen({ language, setLanguage, onEmblemTap, tri
           serviceCoverageRegions: norm.service_coverage_regions,
           noticeWindow: passportNoticeWindow,
           appliedRecRanks,
+          medicalCredentials: sanitizeMedicalCredentials(passportMedicalCredentials),
         }
       );
 
@@ -4222,6 +4263,7 @@ export default function PartnersScreen({ language, setLanguage, onEmblemTap, tri
       const subRes = await submitPartnerProfile();
       if (activePartnerId !== targetId) return;
 
+      const sanitizedMedForSubmit = sanitizeMedicalCredentials(passportMedicalCredentials);
       const snapshotPayload = {
         intro_draft: passportIntroDraft,
         photo_url: passportPhotoPreview || activePhotoUrl,
@@ -4243,6 +4285,8 @@ export default function PartnersScreen({ language, setLanguage, onEmblemTap, tri
         transport_arrangement: norm.transport_arrangement,
         transport_capacities: norm.transport_capacities,
         notice_window: passportNoticeWindow,
+        medical_credentials: sanitizedMedForSubmit,
+        medical_verification_status: sanitizedMedForSubmit?.enabled ? 'pending_review' : passportMedicalVerificationStatus,
         applied_recs: appliedRecs,
         applied_rec_ranks: appliedRecRanks,
         applied_recs_note: appliedRecsNote || null,
@@ -5847,6 +5891,9 @@ export default function PartnersScreen({ language, setLanguage, onEmblemTap, tri
                     setServiceCoverageScope={setServiceCoverageScope}
                     serviceCoverageRegions={serviceCoverageRegions}
                     setServiceCoverageRegions={setServiceCoverageRegions}
+                    passportMedicalCredentials={passportMedicalCredentials}
+                    setPassportMedicalCredentials={setPassportMedicalCredentials}
+                    passportMedicalVerificationStatus={passportMedicalVerificationStatus}
                     appliedRecsCount={appliedRecs.length}
                     proposalsCount={partnerProposalsList.length}
                     approvedAssignmentsCount={approvedAssignments.length}

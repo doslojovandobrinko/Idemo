@@ -75,8 +75,15 @@ import { IdemoScreenMasthead } from './components/IdemoScreenMasthead';
 import PremiumBadge from './components/PremiumBadge';
 import { WeatherAdvisoryCard, PlannerWeatherBadge } from './components/WeatherAdvisoryCard';
 import { fetchWeatherForecast, mapWmoCodeToWeatherCategory, isStrictlyNearbyDestination } from './lib/weatherAdvisoryService';
-import { TimeBoxedPlanComposer } from './components/TimeBoxedPlanComposer';
+import { TimeBoxedPlanComposer, type MedicalRecoveryAnchor } from './components/TimeBoxedPlanComposer';
 import type { CuratedTimeBoxedPlan } from './lib/timeBoxedPlanEngine';
+import {
+  MEDICAL_SUBCATEGORIES,
+  type MedicalSubcategoryId,
+  getMedicalLocalizedCopy,
+  getMedicalSubcategoryLabel,
+  resolveMedicalSubcategory,
+} from './lib/medicalTourismConfig';
 import { LazyImage } from './components/LazyImage';
 import { ExploreCategoryCarousel } from './components/ExploreCategoryCarousel';
 import {
@@ -2330,6 +2337,7 @@ export default function App() {
   const [maxWalkingDistanceKm, setMaxWalkingDistanceKm] = useState<number>(0);
   const [showEverything, setShowEverything] = useState<boolean>(false);
   const [openQuickPlansSignal, setOpenQuickPlansSignal] = useState<number>(0);
+  const [medicalRecoveryAnchor, setMedicalRecoveryAnchor] = useState<MedicalRecoveryAnchor | null>(null);
 
   const [ratings, setRatings] = useState<Record<string, { vibe: 'like' | 'intrigue' | 'dislike', tags: string[] }>>(() => {
     try {
@@ -3110,6 +3118,20 @@ export default function App() {
             isAdminPreview={isPreviewMode || isAdmin}
             onConfirmAccuracy={() => handleOpenAccuracyModal(selectedRec)}
             onNestedModalStateChange={handleDetailNestedModalStateChange}
+            onExploreRecoveryPlans={(rec: Recommendation) => {
+              const coords = rec.coordinates && rec.coordinates.lat !== 0 && rec.coordinates.lng !== 0
+                ? rec.coordinates
+                : { lat: 44.8154, lng: 20.4607 };
+              const pace = rec.medicalClinic?.recoveryPace === 'indoor_uv_safe' ? 'indoor_uv_safe' : 'gentle_calm';
+              setMedicalRecoveryAnchor({
+                originLabel: getLocalizedValue(rec, 'location', language) || rec.location || 'Belgrade',
+                coords,
+                recoveryPace: pace,
+                clinicTitle: getLocalizedValue(rec, 'title', language) || rec.title,
+              });
+              triggerHaptic(10);
+              navigateToScreen('plan');
+            }}
             triggerHaptic={triggerHaptic}
           />
         )}
@@ -3140,6 +3162,8 @@ export default function App() {
             hasAppliedMoodOrbit={customOrbit !== null}
             currentWeather={currentWeather}
             openQuickPlansSignal={openQuickPlansSignal}
+            recoveryAnchor={medicalRecoveryAnchor}
+            onClearRecoveryAnchor={() => setMedicalRecoveryAnchor(null)}
             onApplyMoodOrbit={(x: number, y: number, b: number, tVal: number) => {
               setHasRecalibratedInSession(true);
               setCustomOrbit({ orbitX: x, orbitY: y });
@@ -4539,8 +4563,8 @@ export default function App() {
     {/* IDEMO Studio Operations Shell */}
     <AnimatePresence>
       {currentScreen === 'studio' && (
-        <React.Suspense fallback={<div className="min-h-screen bg-[#FAF9F5] flex items-center justify-center font-mono text-xs text-[#1E2E20]">Loading IDEMO Studio...</div>}>
-          <div className="fixed inset-0 z-[200] bg-[#FAF9F5] overflow-auto flex flex-col w-screen h-screen">
+        <React.Suspense fallback={<div className="fixed inset-0 z-[200] bg-[#FAF9F5] flex items-center justify-center font-mono text-xs text-[#1E2E20]">Loading IDEMO Studio...</div>}>
+          <div className="fixed inset-0 z-[200] bg-[#FAF9F5] overflow-y-auto overflow-x-hidden overscroll-y-contain flex flex-col">
             <IdemoStudio
               onReturnToApp={() => setCurrentScreen('home')}
               customRecommendations={customRecommendations}
@@ -6809,7 +6833,7 @@ function DetailsCTA({
   );
 }
 
-function DetailsScreen({ recommendation, isLiked, onToggleLike, onBack, onSchedule, onNavigate, onRemove, language, rating, onSaveRating, vibeSettings, onSelectRec, lowSignalMode, allRecommendations, isAdminPreview = false, onConfirmAccuracy, onNestedModalStateChange, triggerHaptic: propHaptic }: any) {
+function DetailsScreen({ recommendation, isLiked, onToggleLike, onBack, onSchedule, onNavigate, onRemove, language, rating, onSaveRating, vibeSettings, onSelectRec, lowSignalMode, allRecommendations, isAdminPreview = false, onConfirmAccuracy, onNestedModalStateChange, onExploreRecoveryPlans, triggerHaptic: propHaptic }: any) {
   const triggerHaptic = (pattern: number | number[] = 10) => {
     try {
       if (typeof propHaptic === 'function') propHaptic(pattern);
@@ -7281,6 +7305,105 @@ function DetailsScreen({ recommendation, isLiked, onToggleLike, onBack, onSchedu
           lowSignalMode={lowSignalMode}
           onSelectRec={onSelectRec}
         />
+
+        {/* MEDICAL CLINIC VERIFICATION STATUS, RECOVERY PLANNER BRIDGE & NON-EMERGENCY NOTICE */}
+        {(recommendation.medicalClinic || String(recommendation.category || '').toLowerCase().includes('medical')) && (() => {
+          const medCopy = getMedicalLocalizedCopy(language);
+          const medMeta = recommendation.medicalClinic;
+          const isVerifiedPartner = medMeta?.onboardingStatus === 'verified_partner';
+          const betweenHint =
+            medMeta?.betweenAppointmentsHint?.[String(language || 'en').toLowerCase()] ||
+            medMeta?.betweenAppointmentsHint?.en ||
+            medCopy.betweenAppointmentsSubtitle;
+
+          return (
+            <div className="space-y-3" data-testid="medical-clinic-detail-section">
+              {/* 1. Independent Verified Clinic / Onboarding Status Banner */}
+              {medMeta && (
+                <div
+                  data-testid="medical-clinic-status-card"
+                  className={`rounded-[18px] p-4 border space-y-2 ${
+                    isVerifiedPartner
+                      ? 'bg-[#EEF5EF] border-[#C5DEC7]'
+                      : 'bg-[#F8F5EC] border-[#DFD6C0]'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-sans font-bold tracking-wide ${
+                        isVerifiedPartner
+                          ? 'bg-[#1E4620] text-[#FAF9F5]'
+                          : 'bg-[#7A4B12]/12 text-[#7A4B12] border border-[#7A4B12]/25'
+                      }`}
+                    >
+                      <ShieldCheck size={13} className="shrink-0" />
+                      <span>{isVerifiedPartner ? medCopy.verifiedPartnerBadge : medCopy.fullPendingBadge}</span>
+                    </span>
+                    {medMeta.typicalStay && (
+                      <span className="text-[11.5px] font-sans font-semibold text-[#45433A]">
+                        {language === 'sr' ? `Uobičajen boravak: ${medMeta.typicalStay}` : `Typical stay: ${medMeta.typicalStay}`}
+                      </span>
+                    )}
+                  </div>
+
+                  {medMeta.accreditationSummary && (
+                    <p className="text-[12px] font-sans font-semibold text-[#2D3025]">
+                      {medMeta.accreditationSummary}
+                    </p>
+                  )}
+
+                  {!isVerifiedPartner && (
+                    <p className="text-[12.5px] font-sans text-[#45433A] leading-relaxed">
+                      {medCopy.onboardingNoticeBody}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* 2. Between-Appointments Recovery Planner Bridge */}
+              {onExploreRecoveryPlans && (
+                <div
+                  data-testid="medical-between-appointments-card"
+                  className="rounded-[18px] bg-white border border-[#E2DFD6] p-4 space-y-2.5 shadow-[0_2px_10px_rgba(29,31,25,0.04)]"
+                >
+                  <div className="space-y-1">
+                    <p className="font-serif text-[18px] font-bold text-[#2D3025] leading-snug">
+                      {medCopy.betweenAppointmentsTitle}
+                    </p>
+                    <p className="font-sans text-[13px] text-[#5A584F] leading-relaxed">
+                      {betweenHint}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="medical-explore-calm-plans-btn"
+                    onClick={() => onExploreRecoveryPlans(recommendation)}
+                    className="w-full min-h-[46px] px-4 rounded-[12px] bg-[#800020] hover:bg-[#660019] active:scale-[0.99] text-[#FAF9F5] font-sans text-[14px] font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer"
+                  >
+                    <span>{medCopy.betweenAppointmentsCta}</span>
+                    <span aria-hidden="true">→</span>
+                  </button>
+                </div>
+              )}
+
+              {/* 3. Non-Emergency Orientation Notice */}
+              <div
+                data-testid="medical-non-emergency-notice"
+                className="rounded-[14px] bg-[#FAF9F5] border border-[#E5E2D9] px-3.5 py-2.5 flex items-start gap-2.5"
+              >
+                <Info size={14} className="text-[#6C6A5D] shrink-0 mt-0.5" />
+                <div className="space-y-0.5">
+                  <p className="text-[11px] font-sans font-bold uppercase tracking-[0.08em] text-[#45433A]">
+                    {medCopy.nonEmergencyTitle}
+                  </p>
+                  <p className="text-[11.5px] font-sans text-[#5A584F] leading-relaxed">
+                    {medCopy.nonEmergencyBody}
+                  </p>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
         {/* BRIEF EDITORIAL SUMMARY & CONVERSION CTAs */}
         <div className="space-y-4 pt-1">
@@ -8456,7 +8579,7 @@ function DetailsScreen({ recommendation, isLiked, onToggleLike, onBack, onSchedu
   );
 }
 
-function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, language, setLanguage, onEmblemTap, onExplore, currentArchetype, sortedMonths, onAddBundle, lowSignalMode, allRecommendations, budget, time, days, timeOfDay, selectedCats = [], orbitX, orbitY, hasAppliedMoodOrbit = false, currentWeather = 'Sunny', openQuickPlansSignal = 0, onApplyMoodOrbit, triggerHaptic: propHaptic }: any) {
+function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, language, setLanguage, onEmblemTap, onExplore, currentArchetype, sortedMonths, onAddBundle, lowSignalMode, allRecommendations, budget, time, days, timeOfDay, selectedCats = [], orbitX, orbitY, hasAppliedMoodOrbit = false, currentWeather = 'Sunny', openQuickPlansSignal = 0, recoveryAnchor = null, onClearRecoveryAnchor, onApplyMoodOrbit, triggerHaptic: propHaptic }: any) {
   const triggerHaptic = (pattern: number | number[] = 10) => {
     try {
       if (typeof propHaptic === 'function') propHaptic(pattern);
@@ -10693,6 +10816,8 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
         selectedCategories={selectedCats}
         currentWeather={currentWeather}
         lowSignalMode={lowSignalMode}
+        recoveryAnchor={recoveryAnchor}
+        onClearRecoveryAnchor={onClearRecoveryAnchor}
         onSavePlan={handleSaveTimeBoxedPlan}
         onViewInPlanner={handleViewInPlanner}
         onAskLocalToTailor={handleAskLocalToTailorPlan}
@@ -12024,6 +12149,7 @@ function ExploreScreen({
   const latestScrollTopRef = useRef<number>(persistedState?.scrollTop ?? 0);
 
   const [selectedCategory, setSelectedCategory] = useState<string | null>(persistedState?.selectedCategory ?? null);
+  const [selectedMedicalSubcategory, setSelectedMedicalSubcategory] = useState<MedicalSubcategoryId | 'all'>('all');
   const [selectedAreaId, setSelectedAreaId] = useState<string | null>(persistedState?.selectedAreaId ?? null);
   const [scanOpen, setScanOpen] = useState(false);
   const [selectedVibes, setSelectedVibes] = useState<string[]>(Array.isArray(persistedState?.selectedVibes) ? persistedState.selectedVibes : []);
@@ -12131,6 +12257,9 @@ function ExploreScreen({
             ? r.category.split(',').map((s: string) => s.trim())
             : [r.category];
           if (!rCats.includes(selectedCategory)) return false;
+          if (selectedCategory === Category.MEDICAL && selectedMedicalSubcategory !== 'all') {
+            if (resolveMedicalSubcategory(r) !== selectedMedicalSubcategory) return false;
+          }
         }
         if (selectedAreaId) {
           if (!r.location || !isLocationInRegion(r.location, selectedAreaId)) return false;
@@ -12500,6 +12629,9 @@ function ExploreScreen({
 
   const handleSelectCategoryItem = (catId: string | null) => {
     setSelectedCategory(catId);
+    if (catId !== Category.MEDICAL) {
+      setSelectedMedicalSubcategory('all');
+    }
     setLeadingCarouselCategoryKey(catId ?? 'all');
     triggerHaptic(10);
     if (catId) {
@@ -12647,6 +12779,57 @@ function ExploreScreen({
                   }`}
                 >
                   {t['category_' + cat.id.toLowerCase()] || cat.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Progressive-Disclosure Medical Subcategory Strip (Visible ONLY when Medical is selected) */}
+        {selectedCategory === Category.MEDICAL && (
+          <div
+            data-testid="explore-medical-subcategories"
+            role="listbox"
+            aria-label={language === 'sr' ? 'Medicinske podkategorije' : 'Medical specialties'}
+            className="flex gap-2 overflow-x-auto pb-0.5 -mx-5 px-5 no-scrollbar touch-pan-x items-center"
+          >
+            <button
+              type="button"
+              role="option"
+              aria-selected={selectedMedicalSubcategory === 'all'}
+              data-testid="medical-subcat-all"
+              onClick={() => {
+                setSelectedMedicalSubcategory('all');
+                triggerHaptic(8);
+              }}
+              className={`min-h-[38px] px-3.5 py-1.5 rounded-full text-[13px] font-sans font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                selectedMedicalSubcategory === 'all'
+                  ? 'bg-[#2D3025] text-[#FAF9F5] border-[#2D3025]'
+                  : 'bg-white text-[#2D3025] border-[#D8D3C8] hover:border-[#2D3025]'
+              }`}
+            >
+              {getMedicalSubcategoryLabel('all', language)}
+            </button>
+            {MEDICAL_SUBCATEGORIES.map((sub) => {
+              const isSubActive = selectedMedicalSubcategory === sub.id;
+              return (
+                <button
+                  key={sub.id}
+                  type="button"
+                  role="option"
+                  aria-selected={isSubActive}
+                  data-testid={`medical-subcat-${sub.id}`}
+                  onClick={() => {
+                    setSelectedMedicalSubcategory(sub.id);
+                    triggerHaptic(8);
+                  }}
+                  className={`min-h-[38px] px-3.5 py-1.5 rounded-full text-[13px] font-sans font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    isSubActive
+                      ? 'bg-[#800020] text-[#FAF9F5] border-[#800020]'
+                      : 'bg-white text-[#2D3025] border-[#D8D3C8] hover:border-[#800020]'
+                  }`}
+                >
+                  {getMedicalSubcategoryLabel(sub.id, language)}
                 </button>
               );
             })}

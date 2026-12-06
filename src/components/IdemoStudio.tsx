@@ -218,7 +218,7 @@ export function IdemoStudio({
 
   if (isInitializing) {
     return (
-      <div className="min-h-screen w-full bg-[#FAF9F5] flex items-center justify-center p-6 text-[#1E2E20] font-sans">
+      <div className="min-h-full w-full bg-[#FAF9F5] flex items-center justify-center p-6 text-[#1E2E20] font-sans">
         <div className="flex flex-col items-center gap-3">
           <div className="w-8 h-8 border-2 border-[#23251E] border-t-[#C5A059] rounded-full animate-spin" />
           <span className="font-mono text-xs font-bold uppercase tracking-widest text-[#8C8A7D]">

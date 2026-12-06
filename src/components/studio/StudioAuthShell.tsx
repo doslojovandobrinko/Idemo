@@ -159,7 +159,7 @@ export function StudioAuthShell({ onLoginSuccess, onCancel }: StudioAuthShellPro
   };
 
   return (
-    <div className="min-h-screen w-full bg-[#FAF9F5] text-[#1E2E20] flex items-center justify-center p-4 sm:p-6 font-sans">
+    <div className="min-h-full w-full bg-[#FAF9F5] text-[#1E2E20] flex items-start sm:items-center justify-center p-4 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:p-6 font-sans">
       <div className="w-full max-w-2xl bg-white border border-[#E5E3DB] rounded-3xl shadow-xl overflow-hidden relative">
         {/* Top Header */}
         <div className="bg-[#23251E] text-white p-6 sm:p-8 relative">
@@ -245,11 +245,13 @@ export function StudioAuthShell({ onLoginSuccess, onCancel }: StudioAuthShellPro
               <div className="relative">
                 <input
                   type="email"
+                  autoComplete="email"
+                  enterKeyHint="next"
                   value={emailInput}
                   onChange={(e) => setEmailInput(e.target.value)}
                   placeholder="office@idemo.group"
                   required
-                  className="w-full h-12 pl-10 pr-4 bg-[#FAF9F5] border border-[#E5E3DB] focus:border-[#23251E] rounded-xl text-sm font-mono text-[#1E2E20] outline-none transition-colors"
+                  className="w-full h-12 pl-10 pr-4 bg-[#FAF9F5] border border-[#E5E3DB] focus:border-[#23251E] rounded-xl text-base font-mono text-[#1E2E20] outline-none transition-colors scroll-mb-32"
                 />
                 <Mail size={16} className="absolute left-3.5 top-3.5 text-[#8C8A7D]" />
               </div>
@@ -264,11 +266,13 @@ export function StudioAuthShell({ onLoginSuccess, onCancel }: StudioAuthShellPro
               <div className="relative">
                 <input
                   type="password"
+                  autoComplete="current-password"
+                  enterKeyHint="go"
                   value={passwordInput}
                   onChange={(e) => setPasswordInput(e.target.value)}
                   placeholder="Enter operator password..."
                   required
-                  className="w-full h-12 pl-10 pr-4 bg-[#FAF9F5] border border-[#E5E3DB] focus:border-[#23251E] rounded-xl text-sm font-mono text-[#1E2E20] outline-none transition-colors"
+                  className="w-full h-12 pl-10 pr-4 bg-[#FAF9F5] border border-[#E5E3DB] focus:border-[#23251E] rounded-xl text-base font-mono text-[#1E2E20] outline-none transition-colors scroll-mb-32"
                 />
                 <Lock size={16} className="absolute left-3.5 top-3.5 text-[#8C8A7D]" />
               </div>
@@ -282,7 +286,7 @@ export function StudioAuthShell({ onLoginSuccess, onCancel }: StudioAuthShellPro
           </div>
 
           {/* Actions */}
-          <div className="flex items-center justify-between pt-2">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 scroll-mb-32">
             {onCancel ? (
               <button
                 type="button"

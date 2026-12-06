@@ -136,6 +136,7 @@ export interface Recommendation {
   exclusivePartnerId?: string | null;
   isPartnerProprietary?: boolean;
   sourceProposalId?: string | null;
+  medicalClinic?: import('./lib/medicalTourismConfig').MedicalClinicMetadata;
 }
 
 export interface Partner {

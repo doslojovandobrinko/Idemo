@@ -466,6 +466,7 @@ serve(async (req: Request) => {
           canonical_region, service_coverage_scope, service_coverage_regions, applied_recs, applied_rec_ranks, applied_recs_note,
           proposed_rec_title, proposed_rec_category, proposed_rec_location, proposed_rec_rationale,
           partner_type, website, guide_licence, pib, languages, transport_capacity, transport_arrangement, transport_capacities, notice_window,
+          medical_credentials, medical_verification_status,
           partners!inner ( id, public_code, name, status, studio_lifecycle_stage, studio_verification_status, concierge_routing_eligible, studio_verification_details, studio_last_verified, studio_profile_overrides )
         `);
 
@@ -549,6 +550,11 @@ serve(async (req: Request) => {
             transport_arrangement: row.transport_arrangement ?? null,
             transport_capacities: Array.isArray(row.transport_capacities) ? row.transport_capacities : null,
             notice_window: row.notice_window || "24h",
+            medical_credentials:
+              row.medical_credentials && typeof row.medical_credentials === "object" && !Array.isArray(row.medical_credentials)
+                ? row.medical_credentials
+                : null,
+            medical_verification_status: row.medical_verification_status || "not_applicable",
             review_status: row.review_status,
             introduction_draft: row.intro_draft || null,
             introduction_published: row.intro_published || null,
@@ -865,6 +871,8 @@ serve(async (req: Request) => {
           transport_arrangement: null,
           transport_capacities: null,
           notice_window: "24h",
+          medical_credentials: null,
+          medical_verification_status: "not_applicable",
           content_version: 1,
         };
 
@@ -881,6 +889,13 @@ serve(async (req: Request) => {
               service_coverage_regions: Array.isArray(profileContent.service_coverage_regions)
                 ? profileContent.service_coverage_regions
                 : null,
+              medical_credentials:
+                profileContent.medical_credentials &&
+                typeof profileContent.medical_credentials === "object" &&
+                !Array.isArray(profileContent.medical_credentials)
+                  ? profileContent.medical_credentials
+                  : null,
+              medical_verification_status: profileContent.medical_verification_status || "not_applicable",
               applied_rec_ranks:
                 profileContent.applied_rec_ranks &&
                 typeof profileContent.applied_rec_ranks === "object" &&
@@ -994,6 +1009,7 @@ serve(async (req: Request) => {
         transport_arrangement,
         transport_capacities,
         notice_window,
+        medical_credentials,
       } = body;
 
       if (draft_photo_path) {
@@ -1287,6 +1303,83 @@ serve(async (req: Request) => {
           notice_window !== null && String(notice_window).trim() !== ""
             ? String(notice_window).trim()
             : "24h";
+      }
+
+      if (medical_credentials !== undefined) {
+        if (medical_credentials === null) {
+          upsertPayload.medical_credentials = null;
+          upsertPayload.medical_verification_status = "not_applicable";
+        } else if (typeof medical_credentials === "object" && !Array.isArray(medical_credentials)) {
+          const allowedMedicalSpecialties = new Set([
+            "dental_smile",
+            "aesthetic_dermatology",
+            "corrective_surgery",
+            "vision_ophthalmology",
+            "diagnostics_rehab",
+          ]);
+          const allowedRecoveryPaces = new Set(["same_day_active", "gentle_calm", "indoor_uv_safe"]);
+          const unsafeMedicalPattern = /<script|javascript:|Bearer\s|sk_live_|AIzaSy|BEGIN PRIVATE KEY/i;
+          const cleanMedStr = (v: unknown, maxLen: number): string => {
+            if (typeof v !== "string") return "";
+            const trimmed = v.trim().slice(0, maxLen);
+            return unsafeMedicalPattern.test(trimmed) ? "" : trimmed;
+          };
+
+          const rawMed = medical_credentials as Record<string, unknown>;
+          const specialties = Array.isArray(rawMed.specialties)
+            ? Array.from(
+                new Set(
+                  rawMed.specialties
+                    .map((s) => String(s || "").trim())
+                    .filter((s) => allowedMedicalSpecialties.has(s))
+                )
+              ).slice(0, 5)
+            : [];
+          const accreditations = Array.isArray(rawMed.accreditations)
+            ? Array.from(
+                new Set(
+                  rawMed.accreditations
+                    .map((a) => cleanMedStr(a, 80))
+                    .filter(Boolean)
+                )
+              ).slice(0, 10)
+            : [];
+          const rawPace = String(rawMed.recoveryPace || "gentle_calm").trim();
+          const recoveryPace = allowedRecoveryPaces.has(rawPace) ? rawPace : "gentle_calm";
+          const enabled = Boolean(rawMed.enabled);
+
+          const sanitizedMedical = {
+            enabled,
+            specialties,
+            ministryLicenseNumber: cleanMedStr(rawMed.ministryLicenseNumber, 80),
+            chamberRegistrationId: cleanMedStr(rawMed.chamberRegistrationId, 80),
+            leadSpecialistName: cleanMedStr(rawMed.leadSpecialistName, 120),
+            accreditations,
+            internationalCoordinator: Boolean(rawMed.internationalCoordinator),
+            remotePreConsult: Boolean(rawMed.remotePreConsult),
+            airportTransferSupport: Boolean(rawMed.airportTransferSupport),
+            recoveryStayCoordination: Boolean(rawMed.recoveryStayCoordination),
+            typicalStayDays: cleanMedStr(rawMed.typicalStayDays, 60),
+            betweenAppointmentsNote: cleanMedStr(rawMed.betweenAppointmentsNote, 400),
+            recoveryPace,
+            transparentFeeRangeConfirmed: Boolean(rawMed.transparentFeeRangeConfirmed),
+            clinicalBoundaryAttested: Boolean(rawMed.clinicalBoundaryAttested),
+          };
+
+          upsertPayload.medical_credentials = sanitizedMedical;
+          // Principle 39 fail-safe: enabling medical credentials enters 'pending_review', never auto-verified
+          if (enabled) {
+            upsertPayload.medical_verification_status = "pending_review";
+          } else {
+            upsertPayload.medical_verification_status = "not_applicable";
+          }
+        } else {
+          return jsonResponse({
+            success: false,
+            error: "INVALID_MEDICAL_CREDENTIALS",
+            message: "medical_credentials must be a JSON object or null.",
+          }, 400);
+        }
       }
 
       const { error: updateErr } = await supabase

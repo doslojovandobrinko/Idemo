@@ -7,6 +7,7 @@ import React, { useEffect, useState } from 'react';
 import MiniMoodGrid from './MiniMoodGrid';
 import { formatCategory, getLocalizedValue } from '../lib/utils';
 import { getDirectStaticImageUrl, getOptimizedImageUrl, resolveMediaDisplayUrl } from '../utils/assetHelper';
+import { getMedicalLocalizedCopy, MedicalClinicMetadata } from '../lib/medicalTourismConfig';
 
 export interface HomeRecommendationItem {
   id: string;
@@ -19,6 +20,7 @@ export interface HomeRecommendationItem {
   coordinateX?: number | null;
   coordinateY?: number | null;
   translations?: Record<string, Record<string, string>>;
+  medicalClinic?: MedicalClinicMetadata;
 }
 
 export interface HomeRecommendationCardProps {
@@ -283,6 +285,12 @@ export default function HomeRecommendationCard({
     getSafeLocalizedText(item, 'description', language);
   const editorialSentence = extractSingleEditorialSentence(editorialSource);
   const discoveryLabel = formatHomeDiscoveryAction(item, language, t);
+  const medicalCopy = item.medicalClinic ? getMedicalLocalizedCopy(language) : null;
+  const clinicBadgeLabel = item.medicalClinic
+    ? item.medicalClinic.onboardingStatus === 'verified_partner'
+      ? medicalCopy?.verifiedPartnerBadge
+      : medicalCopy?.compactPendingBadge
+    : null;
 
   const handleDiscoveryClick = (e: React.MouseEvent<HTMLButtonElement>) => {
     if (isCenter && onSelect) {
@@ -328,6 +336,18 @@ export default function HomeRecommendationCard({
               >
                 {categoryRegion}
               </p>
+            )}
+            {clinicBadgeLabel && (
+              <span
+                data-testid="clinic-onboarding-badge"
+                className={`mt-1.5 inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-sans font-semibold border ${
+                  item.medicalClinic?.onboardingStatus === 'verified_partner'
+                    ? 'bg-[#E8F1E9] text-[#1E4620] border-[#C5DEC7]'
+                    : 'bg-[#F5EFE2] text-[#7A4B12] border-[#DFD2B8]'
+                }`}
+              >
+                {clinicBadgeLabel}
+              </span>
             )}
             <h3
               data-testid="home-card-title"
@@ -417,6 +437,21 @@ export default function HomeRecommendationCard({
           >
             {categoryRegion}
           </p>
+        )}
+
+        {clinicBadgeLabel && (
+          <div className="mt-1">
+            <span
+              data-testid="clinic-onboarding-badge"
+              className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-sans font-semibold border ${
+                item.medicalClinic?.onboardingStatus === 'verified_partner'
+                  ? 'bg-[#E8F1E9] text-[#1E4620] border-[#C5DEC7]'
+                  : 'bg-[#F5EFE2] text-[#7A4B12] border-[#DFD2B8]'
+              }`}
+            >
+              {clinicBadgeLabel}
+            </span>
+          </div>
         )}
 
         <h3

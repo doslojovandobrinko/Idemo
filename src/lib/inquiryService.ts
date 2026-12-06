@@ -796,6 +796,8 @@ export interface PartnerIntroductionResult {
   portfolio_items?: Array<{ title?: string; capability_id?: string; description?: string; item_type?: string }>;
   contact_phone?: string | null;
   contact_email?: string | null;
+  medical_credentials?: import('./medicalTourismConfig').MedicalCredentialsDraft | null;
+  medical_verification_status?: import('./medicalTourismConfig').MedicalVerificationStatus | null;
   content_version?: number;
   message?: string;
   error?: string;
