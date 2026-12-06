@@ -13,6 +13,7 @@ import { PersistentPartnerProposal, ProposalType, ProposalReviewState } from '..
 import { Recommendation, Category } from '../types';
 import { INITIAL_RECOMMENDATIONS } from '../data/recommendations/serbia';
 import { saveLocalStudioDraft } from './recommendationWorkflowService';
+import { isSafeProposalImageRef } from './proposalImageOptimizer';
 
 const STORAGE_KEY = 'idemo_partner_recommendation_proposals_v2';
 
@@ -106,6 +107,9 @@ export function validateProposalSubmissionInput(input: {
   category?: string;
   location?: string;
   rationale?: string;
+  imageUrl?: string;
+  collageImageUrl?: string;
+  images?: string[];
 }): { valid: boolean; error?: string } {
   const title = (input.title || '').trim();
   const description = (input.description || '').trim();
@@ -116,16 +120,73 @@ export function validateProposalSubmissionInput(input: {
   if (FORBIDDEN_PATTERN_REGEX.test(combined)) {
     return { valid: false, error: 'Proposal contains forbidden script or credential patterns.' };
   }
-  if (title.length < 3 || title.length > 255) {
-    return { valid: false, error: 'Title must be between 3 and 255 characters.' };
+  if (title.length < 3 || title.length > 300) {
+    return { valid: false, error: 'Title must be between 3 and 300 characters.' };
   }
-  if (description.length < 10 || description.length > 5000) {
-    return { valid: false, error: 'Description must be between 10 and 5000 characters.' };
+  if (description.length < 10 || description.length > 10000) {
+    return { valid: false, error: 'Description must be between 10 and 10000 characters.' };
   }
-  if (location.length > 200 || category.length > 100) {
+  if (location.length > 300 || category.length > 120) {
     return { valid: false, error: 'Category or location exceeds maximum allowed length.' };
   }
+
+  const imageRefs = [
+    input.imageUrl,
+    input.collageImageUrl,
+    ...(Array.isArray(input.images) ? input.images : []),
+  ].filter((ref): ref is string => typeof ref === 'string' && ref.trim().length > 0);
+
+  for (const ref of imageRefs) {
+    if (!isSafeProposalImageRef(ref)) {
+      return {
+        valid: false,
+        error: 'Attached image reference uses an unsupported or unsafe format.',
+      };
+    }
+  }
+
   return { valid: true };
+}
+
+/**
+ * Builds the authoritative JSONB proposal payload while deduplicating identical image strings
+ * across imageUrl, images[], and collageImageUrl so single-photo and package payloads stay compact.
+ */
+export function buildAuthoritativeProposalPayload(
+  proposalData: Omit<PartnerRecommendationProposal, 'id' | 'submittedAt' | 'status' | 'agent007Evaluation'>
+): Record<string, unknown> {
+  const primaryImage = proposalData.imageUrl?.trim() || undefined;
+  const collageImage = proposalData.collageImageUrl?.trim() || undefined;
+  const rawImages = Array.isArray(proposalData.images)
+    ? proposalData.images.map((img) => img.trim()).filter(Boolean)
+    : [];
+
+  // Deduplicate exact copies within images[] and avoid duplicating primaryImage when only 1 image exists
+  const uniqueImages = Array.from(new Set(rawImages));
+  const shouldIncludeImagesArray =
+    uniqueImages.length > 1 ||
+    (uniqueImages.length === 1 && uniqueImages[0] !== primaryImage && uniqueImages[0] !== collageImage);
+
+  // If collageImage duplicates primaryImage, keep primaryImage (consumed by Studio & RPC) and omit duplicate copy
+  // unless they differ (multi-stop package with distinct collage + primary stop photo).
+  const distinctCollage = collageImage && collageImage !== primaryImage ? collageImage : undefined;
+
+  return {
+    title: proposalData.title.trim(),
+    category: proposalData.category,
+    location: proposalData.location.trim() || 'Serbia',
+    proposalReason: proposalData.proposalReason,
+    description: proposalData.description.trim(),
+    highlights: proposalData.highlights,
+    imageUrl: primaryImage || collageImage,
+    images: shouldIncludeImagesArray ? uniqueImages : undefined,
+    collageImageUrl: distinctCollage,
+    durationBucket: proposalData.durationBucket,
+    routeStops: proposalData.routeStops,
+    includedServices: proposalData.includedServices,
+    targetVibe: proposalData.targetVibe,
+    estimatedPriceNotes: proposalData.estimatedPriceNotes,
+  };
 }
 
 /**
@@ -280,7 +341,23 @@ export function savePartnerRecommendationProposal(
   };
 
   const updated = [newProposal, ...existing.filter((p) => p.id !== proposalId)];
-  safeStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+  try {
+    safeStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+  } catch (storageErr) {
+    // Graceful fallback if localStorage quota is tight with multiple base64 photos:
+    // store lightweight metadata without bulky inline data URIs so Supabase-synced submission never throws.
+    try {
+      const compactUpdated = updated.slice(0, 25).map((item) => ({
+        ...item,
+        imageUrl: item.imageUrl?.startsWith('data:') ? undefined : item.imageUrl,
+        collageImageUrl: item.collageImageUrl?.startsWith('data:') ? undefined : item.collageImageUrl,
+        images: item.images?.filter((img) => !img.startsWith('data:')),
+      }));
+      safeStorage.setItem(STORAGE_KEY, JSON.stringify(compactUpdated));
+    } catch {
+      console.warn('[PartnerProposalService] Local cache skipped due to browser storage quota:', storageErr);
+    }
+  }
 
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('idemo_partner_proposals_updated'));
@@ -340,6 +417,9 @@ export async function submitPartnerRecommendationProposal(
     description: proposalData.description,
     category: proposalData.category,
     location: proposalData.location,
+    imageUrl: proposalData.imageUrl,
+    collageImageUrl: proposalData.collageImageUrl,
+    images: proposalData.images,
   });
 
   if (!preflight.valid) {
@@ -365,6 +445,7 @@ export async function submitPartnerRecommendationProposal(
     const { url, anonKey } = getSupabaseEnv();
     const normalizedType: ProposalType =
       proposalData.proposalType === 'PACKAGE' ? 'PACKAGE' : 'NEW_RECOMMENDATION';
+    const compactPayload = buildAuthoritativeProposalPayload(proposalData);
 
     try {
       const response = await fetch(`${url}/functions/v1/editorial_workflow_engine/proposals/submit`, {
@@ -378,22 +459,7 @@ export async function submitPartnerRecommendationProposal(
         body: JSON.stringify({
           proposal_type: normalizedType,
           rationale: proposalData.description.trim(),
-          proposed_rec_payload: {
-            title: proposalData.title.trim(),
-            category: proposalData.category,
-            location: proposalData.location.trim() || 'Serbia',
-            proposalReason: proposalData.proposalReason,
-            description: proposalData.description.trim(),
-            highlights: proposalData.highlights,
-            imageUrl: proposalData.imageUrl,
-            images: proposalData.images,
-            collageImageUrl: proposalData.collageImageUrl,
-            durationBucket: proposalData.durationBucket,
-            routeStops: proposalData.routeStops,
-            includedServices: proposalData.includedServices,
-            targetVibe: proposalData.targetVibe,
-            estimatedPriceNotes: proposalData.estimatedPriceNotes,
-          },
+          proposed_rec_payload: compactPayload,
         }),
       });
 

@@ -198,7 +198,44 @@ serve(async (req: Request) => {
 
       // Server-derived authenticated partner ID (any client-supplied partner_id is strictly ignored)
       const partnerId = sessionData.partner_id;
-      const body = await req.json().catch(() => ({}));
+      const contentLengthHeader = Number(req.headers.get("content-length") || "0");
+      if (Number.isFinite(contentLengthHeader) && contentLengthHeader > 5 * 1024 * 1024) {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            error: "PAYLOAD_TOO_LARGE",
+            message: "Proposal request exceeds maximum allowed size of 5MB.",
+          }),
+          { status: 413, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      const rawBodyText = await req.text();
+      if (new TextEncoder().encode(rawBodyText).length > 5 * 1024 * 1024) {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            error: "PAYLOAD_TOO_LARGE",
+            message: "Proposal request exceeds maximum allowed size of 5MB.",
+          }),
+          { status: 413, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      let body: Record<string, unknown> = {};
+      try {
+        body = rawBodyText ? JSON.parse(rawBodyText) : {};
+      } catch {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            error: "INVALID_JSON",
+            message: "Proposal request body must be valid JSON.",
+          }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
       const {
         proposal_type = "NEW_RECOMMENDATION",
         proposed_rec_payload = null,

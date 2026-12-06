@@ -18,6 +18,7 @@ import {
   EVENT_PARTNER_CAROUSEL_UPDATED 
 } from '../lib/partnerCarouselStorage';
 import { compilePackageCollage } from '../lib/collageCompiler';
+import { optimizeProposalImageFile, isSafeProposalImageRef } from '../lib/proposalImageOptimizer';
 import { 
   getPartnerProposalsByPartnerId, 
   submitPartnerRecommendationProposal,
@@ -6623,28 +6624,44 @@ export default function PartnersScreen({ language, setLanguage, onEmblemTap, tri
                               multiple={proposalType === 'PACKAGE'}
                               id="proposal-photo-input"
                               className="hidden"
-                              onChange={(e) => {
-                                const files = Array.from(e.target.files || []);
+                              onChange={async (e) => {
+                                const inputEl = e.currentTarget;
+                                const files = Array.from(inputEl.files || []);
+                                inputEl.value = '';
                                 if (files.length === 0) return;
                                 const maxAllowed = proposalType === 'RECOMMENDATION' ? 1 : 5;
                                 const remainingSlots = maxAllowed - propAttachedImages.length;
                                 if (remainingSlots <= 0) return;
 
                                 const toProcess = files.slice(0, remainingSlots);
-                                const readers = toProcess.map(file => {
-                                  return new Promise<string>((resolve) => {
-                                    const reader = new FileReader();
-                                    reader.onload = () => resolve(reader.result as string);
-                                    reader.readAsDataURL(file);
-                                  });
-                                });
+                                setProposalFeedbackMsg(null);
 
-                                Promise.all(readers).then(newUrls => {
-                                  const updated = proposalType === 'RECOMMENDATION' 
-                                    ? [newUrls[0]] 
-                                    : [...propAttachedImages, ...newUrls].slice(0, 5);
+                                try {
+                                  const optimizedUrls = await Promise.all(
+                                    toProcess.map((file) =>
+                                      optimizeProposalImageFile(file, {
+                                        maxWidth: proposalType === 'RECOMMENDATION' ? 1600 : 1200,
+                                        maxHeight: proposalType === 'RECOMMENDATION' ? 1200 : 900,
+                                        maxDataUrlChars: proposalType === 'RECOMMENDATION' ? 195_000 : 150_000,
+                                      })
+                                    )
+                                  );
+
+                                  const updated =
+                                    proposalType === 'RECOMMENDATION'
+                                      ? [optimizedUrls[0]]
+                                      : [...propAttachedImages, ...optimizedUrls].slice(0, 5);
                                   handleUpdateAttachedImages(updated, proposalType);
-                                });
+                                } catch (imgErr: any) {
+                                  setProposalFeedbackMsg({
+                                    type: 'error',
+                                    text:
+                                      imgErr?.message ||
+                                      (isSr
+                                        ? 'Fotografiju nije moguće obraditi. Pokušajte sa JPEG, PNG ili WebP slikom.'
+                                        : 'Unable to process selected photo. Please choose a JPEG, PNG, or WebP image.'),
+                                  });
+                                }
                               }}
                             />
 
@@ -6668,9 +6685,20 @@ export default function PartnersScreen({ language, setLanguage, onEmblemTap, tri
                                 onKeyDown={(e) => {
                                   if (e.key === 'Enter' && propImageUrl.trim()) {
                                     e.preventDefault();
+                                    const candidateUrl = propImageUrl.trim();
+                                    if (!isSafeProposalImageRef(candidateUrl)) {
+                                      setProposalFeedbackMsg({
+                                        type: 'error',
+                                        text: isSr
+                                          ? 'Unesite ispravan https:// URL fotografije.'
+                                          : 'Please enter a valid https:// photo URL.',
+                                      });
+                                      return;
+                                    }
                                     const maxAllowed = proposalType === 'RECOMMENDATION' ? 1 : 5;
                                     if (propAttachedImages.length < maxAllowed) {
-                                      const updated = [...propAttachedImages, propImageUrl.trim()].slice(0, maxAllowed);
+                                      setProposalFeedbackMsg(null);
+                                      const updated = [...propAttachedImages, candidateUrl].slice(0, maxAllowed);
                                       handleUpdateAttachedImages(updated, proposalType);
                                       setPropImageUrl('');
                                     }
@@ -6682,9 +6710,20 @@ export default function PartnersScreen({ language, setLanguage, onEmblemTap, tri
                                 <button
                                   type="button"
                                   onClick={() => {
+                                    const candidateUrl = propImageUrl.trim();
+                                    if (!isSafeProposalImageRef(candidateUrl)) {
+                                      setProposalFeedbackMsg({
+                                        type: 'error',
+                                        text: isSr
+                                          ? 'Unesite ispravan https:// URL fotografije.'
+                                          : 'Please enter a valid https:// photo URL.',
+                                      });
+                                      return;
+                                    }
                                     const maxAllowed = proposalType === 'RECOMMENDATION' ? 1 : 5;
                                     if (propAttachedImages.length < maxAllowed) {
-                                      const updated = [...propAttachedImages, propImageUrl.trim()].slice(0, maxAllowed);
+                                      setProposalFeedbackMsg(null);
+                                      const updated = [...propAttachedImages, candidateUrl].slice(0, maxAllowed);
                                       handleUpdateAttachedImages(updated, proposalType);
                                       setPropImageUrl('');
                                     }

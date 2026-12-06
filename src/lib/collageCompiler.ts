@@ -88,7 +88,7 @@ export async function compilePackageCollage(
 
   const width = options.width || 1200;
   const height = options.height || 800;
-  const quality = options.quality ?? 0.88;
+  const quality = options.quality ?? 0.80;
   const divider = 4; // 4px divider
 
   try {
