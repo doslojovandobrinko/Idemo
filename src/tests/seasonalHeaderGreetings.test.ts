@@ -71,19 +71,19 @@ const expectedCases: Array<{
   // SR
   { lang: 'sr', date: { year: 2027, month: 1, day: 1 }, id: 'sr_nova_godina', greeting: 'Srećna Nova godina!', motif: 'deda_mraz_sleigh' },
   { lang: 'sr', date: { year: 2027, month: 1, day: 2 }, id: 'sr_nova_godina', greeting: 'Srećna Nova godina!', motif: 'deda_mraz_sleigh' },
-  { lang: 'sr', date: { year: 2027, month: 1, day: 7 }, id: 'sr_bozic', greeting: 'Hristos se rodi!', motif: 'badnjak_sprig' },
+  { lang: 'sr', date: { year: 2027, month: 1, day: 7 }, id: 'sr_bozic', greeting: 'Srećan Božić!', motif: 'badnjak_sprig' },
   { lang: 'sr', date: { year: 2027, month: 2, day: 15 }, id: 'sr_sretenje', greeting: 'Srećan Dan državnosti!', motif: 'serbian_ribbon' },
   { lang: 'sr', date: { year: 2027, month: 2, day: 16 }, id: 'sr_sretenje', greeting: 'Srećan Dan državnosti!', motif: 'serbian_ribbon' },
-  { lang: 'sr', date: { year: 2027, month: 5, day: 2 }, id: 'sr_vaskrs', greeting: 'Hristos vaskrse!', motif: 'red_egg' },
-  { lang: 'sr', date: { year: 2027, month: 5, day: 3 }, id: 'sr_vaskrs', greeting: 'Hristos vaskrse!', motif: 'red_egg' },
+  { lang: 'sr', date: { year: 2027, month: 5, day: 2 }, id: 'sr_vaskrs', greeting: 'Srećan Vaskrs!', motif: 'red_egg' },
+  { lang: 'sr', date: { year: 2027, month: 5, day: 3 }, id: 'sr_vaskrs', greeting: 'Srećan Vaskrs!', motif: 'red_egg' },
   { lang: 'sr', date: { year: 2027, month: 10, day: 31 }, id: 'halloween', greeting: 'Srećna Noć veštica!', motif: 'bat' },
   { lang: 'sr', date: { year: 2027, month: 11, day: 11 }, id: 'sr_dan_primirja', greeting: 'Dan primirja', motif: 'natalijina_ramonda' },
   // EN
   { lang: 'en', date: { year: 2027, month: 1, day: 1 }, id: 'en_new_year', greeting: 'Happy New Year!', motif: 'gold_spark' },
-  { lang: 'en', date: { year: 2027, month: 3, day: 28 }, id: 'en_easter', greeting: 'Happy Easter!', motif: 'hopping_hare' },
+  { lang: 'en', date: { year: 2027, month: 3, day: 28 }, id: 'en_easter', greeting: 'Happy Easter!', motif: 'pink_bunny' },
   { lang: 'en', date: { year: 2027, month: 7, day: 4 }, id: 'en_independence_day', greeting: 'Happy Fourth of July!', motif: 'us_firework' },
   { lang: 'en', date: { year: 2027, month: 10, day: 31 }, id: 'halloween', greeting: 'Happy Halloween!', motif: 'bat' },
-  { lang: 'en', date: { year: 2027, month: 11, day: 25 }, id: 'en_thanksgiving', greeting: 'Happy Thanksgiving!', motif: 'pilgrim_hat_leaf' },
+  { lang: 'en', date: { year: 2027, month: 11, day: 25 }, id: 'en_thanksgiving', greeting: 'Happy Thanksgiving!', motif: 'thanksgiving_turkey' },
   { lang: 'en', date: { year: 2027, month: 12, day: 25 }, id: 'en_christmas', greeting: 'Merry Christmas!', motif: 'santa_sleigh_reindeer' },
   // ES
   { lang: 'es', date: { year: 2027, month: 1, day: 1 }, id: 'es_ano_nuevo', greeting: '¡Feliz Año Nuevo!', motif: 'twelve_grapes' },
@@ -92,13 +92,13 @@ const expectedCases: Array<{
   { lang: 'es', date: { year: 2027, month: 12, day: 25 }, id: 'es_navidad', greeting: '¡Feliz Navidad!', motif: 'gold_star' },
   // DE
   { lang: 'de', date: { year: 2027, month: 1, day: 1 }, id: 'de_neujahr', greeting: 'Frohes neues Jahr!', motif: 'gold_spark' },
-  { lang: 'de', date: { year: 2027, month: 3, day: 28 }, id: 'de_ostern', greeting: 'Frohe Ostern!', motif: 'hopping_hare' },
+  { lang: 'de', date: { year: 2027, month: 3, day: 28 }, id: 'de_ostern', greeting: 'Frohe Ostern!', motif: 'pink_bunny' },
   { lang: 'de', date: { year: 2027, month: 10, day: 31 }, id: 'halloween', greeting: 'Fröhliches Halloween!', motif: 'bat' },
   { lang: 'de', date: { year: 2027, month: 12, day: 25 }, id: 'de_weihnachten', greeting: 'Frohe Weihnachten!', motif: 'evergreen_berries' },
   // RU
   { lang: 'ru', date: { year: 2027, month: 1, day: 1 }, id: 'ru_new_year', greeting: 'С Новым годом!', motif: 'snowflake' },
   { lang: 'ru', date: { year: 2027, month: 1, day: 7 }, id: 'ru_christmas', greeting: 'С Рождеством!', motif: 'gold_star' },
-  { lang: 'ru', date: { year: 2027, month: 5, day: 2 }, id: 'ru_easter', greeting: 'Христос воскресе!', motif: 'red_egg' },
+  { lang: 'ru', date: { year: 2027, month: 5, day: 2 }, id: 'ru_easter', greeting: 'Светлой Пасхи!', motif: 'red_egg' },
   { lang: 'ru', date: { year: 2027, month: 10, day: 31 }, id: 'halloween', greeting: 'С Хэллоуином!', motif: 'bat' },
   // ZH
   { lang: 'zh', date: { year: 2027, month: 2, day: 6 }, id: 'zh_spring_festival', greeting: '新春快乐！', motif: 'red_lantern' },
@@ -114,12 +114,17 @@ for (const tc of expectedCases) {
   assert.equal(actual.greeting, tc.greeting);
   assert.equal(actual.motif, tc.motif);
 }
+// Armistice Day stays commemorative without exclamation mark
+const armistice = resolveSeasonalHolidayForDate('sr', { year: 2027, month: 11, day: 11 }, { includeUnenabled: true });
+assert.equal(armistice?.commemorative, true);
+assert.equal(armistice?.greeting.includes('!'), false);
+
 // Russian Easter is Sunday only (not Monday)
 assert.equal(
   resolveSeasonalHolidayForDate('ru', { year: 2027, month: 5, day: 3 }, { includeUnenabled: true }),
   null
 );
-console.log('PASS [4]: All 28 language-holiday entries match exact 2027 dates, localized greetings, and motifs');
+console.log('PASS [4]: All 28 language-holiday entries match exact 2027 dates, culturally accurate greetings, and motifs');
 
 // 5. Two-day holidays share one occurrence session key across both days
 resetSeasonalGreetingSessionForTests();

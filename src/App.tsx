@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, ReactNode, MouseEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { 
   Heart, 
@@ -5232,7 +5233,7 @@ function HomeScreen({ likedIds, onSelectRec, language, setLanguage, recommendati
           triggerHaptic={triggerHaptic}
           t={t}
           testIdPrefix="home"
-          centerSlot={
+          seasonalBannerSlot={
             <HomeSeasonalGreeting
               language={language}
               greetingText={t.seasonal_greeting_halloween}
@@ -6642,6 +6643,8 @@ function DetailsCTA({
   recommendation, 
   isAdding, 
   onAdd, 
+  onHelp,
+  helpAriaLabel,
   detailT, 
   idPrefix 
 }: { 
@@ -6649,31 +6652,55 @@ function DetailsCTA({
   recommendation: any; 
   isAdding: boolean; 
   onAdd: () => void; 
+  onHelp: () => void;
+  helpAriaLabel: string;
   detailT: any;
   idPrefix: string;
 }) {
   return (
     <div className="w-full select-none">
-      <motion.button
-        disabled={isAdding}
-        onClick={onAdd}
-        whileTap={{ y: 2 }}
-        transition={{ type: "tween", ease: "easeOut", duration: 0.14 }}
-        className={`w-full h-13 rounded-2xl bg-[#800020] hover:bg-[#660019] text-white font-bold uppercase text-[12px] xs:text-[13px] sm:text-[14px] tracking-wider transition-all cursor-pointer shadow-xs flex items-center justify-center gap-1.5 px-4 border border-[#800020]/20 active:shadow-inner active:scale-98 ${
-          isAdding ? 'opacity-50 cursor-not-allowed' : ''
-        }`}
-        id={`${idPrefix}-add-to-plan`}
-        style={{ touchAction: 'manipulation' }}
-      >
-        {isAdding ? (
-          <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-        ) : (
-          <>
-            <CalendarIcon size={15} className="flex-shrink-0" />
-            <span className="truncate whitespace-nowrap">{detailT.add_to_plan}</span>
-          </>
-        )}
-      </motion.button>
+      <div className="relative flex items-stretch w-full rounded-2xl bg-[#800020] shadow-xs border border-[#800020]/20 overflow-hidden">
+        <motion.button
+          type="button"
+          disabled={isAdding}
+          onClick={onAdd}
+          whileTap={{ y: 1 }}
+          transition={{ type: "tween", ease: "easeOut", duration: 0.14 }}
+          className={`flex-1 min-w-0 h-13 bg-[#800020] hover:bg-[#660019] text-white font-bold uppercase text-[12px] xs:text-[13px] sm:text-[14px] tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1.5 pl-4 pr-2.5 active:shadow-inner ${
+            isAdding ? 'opacity-50 cursor-not-allowed' : ''
+          }`}
+          id={`${idPrefix}-add-to-plan`}
+          data-testid={`${idPrefix}-add-to-plan`}
+          style={{ touchAction: 'manipulation' }}
+        >
+          {isAdding ? (
+            <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+          ) : (
+            <>
+              <CalendarIcon size={15} className="flex-shrink-0" aria-hidden="true" />
+              <span className="truncate whitespace-nowrap">{detailT.add_to_plan}</span>
+            </>
+          )}
+        </motion.button>
+        <div className="w-[1px] my-2.5 bg-white/20 shrink-0" aria-hidden="true" />
+        <button
+          type="button"
+          id={`${idPrefix}-save-plan-help`}
+          data-testid={`${idPrefix}-save-plan-help`}
+          onClick={onHelp}
+          aria-label={helpAriaLabel}
+          title={helpAriaLabel}
+          className="min-w-[46px] h-13 px-2.5 flex items-center justify-center bg-[#800020] hover:bg-[#660019] active:bg-[#4D0013] text-white transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/80"
+          style={{ touchAction: 'manipulation' }}
+        >
+          <span
+            aria-hidden="true"
+            className="w-[24px] h-[24px] rounded-full border-[1.5px] border-white/85 flex items-center justify-center text-[13px] font-sans font-bold leading-none text-white"
+          >
+            ?
+          </span>
+        </button>
+      </div>
     </div>
   );
 }
@@ -6734,14 +6761,27 @@ function DetailsScreen({ recommendation, isLiked, onToggleLike, onBack, onSchedu
   const [assistanceCopied, setAssistanceCopied] = useState<string | null>(null);
   const [showPartnerModal, setShowPartnerModal] = useState(false);
   const [showDriverCard, setShowDriverCard] = useState(false);
+  const [showSavePlanHelp, setShowSavePlanHelp] = useState(false);
   const [taxiCopied, setTaxiCopied] = useState(false);
+
+  useEffect(() => {
+    if (!showSavePlanHelp) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setShowSavePlanHelp(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showSavePlanHelp]);
 
   // Synchronize nested modal state with App-level navigation authority
   useEffect(() => {
-    const hasOpenNestedModal = showPartnerModal || showConcierge || showDriverCard || showPronunciation || showAssistanceChannels;
+    const hasOpenNestedModal = showPartnerModal || showConcierge || showDriverCard || showPronunciation || showAssistanceChannels || showSavePlanHelp;
     if (hasOpenNestedModal && onNestedModalStateChange) {
       onNestedModalStateChange(true, () => {
-        if (showPartnerModal) setShowPartnerModal(false);
+        if (showSavePlanHelp) setShowSavePlanHelp(false);
+        else if (showPartnerModal) setShowPartnerModal(false);
         else if (showDriverCard) setShowDriverCard(false);
         else if (showPronunciation) setShowPronunciation(false);
         else if (showAssistanceChannels) setShowAssistanceChannels(false);
@@ -6750,7 +6790,7 @@ function DetailsScreen({ recommendation, isLiked, onToggleLike, onBack, onSchedu
     } else if (onNestedModalStateChange) {
       onNestedModalStateChange(false, null);
     }
-  }, [showPartnerModal, showConcierge, showDriverCard, showPronunciation, showAssistanceChannels, onNestedModalStateChange]);
+  }, [showPartnerModal, showConcierge, showDriverCard, showPronunciation, showAssistanceChannels, showSavePlanHelp, onNestedModalStateChange]);
 
   const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
 
@@ -7290,6 +7330,11 @@ function DetailsScreen({ recommendation, isLiked, onToggleLike, onBack, onSchedu
               recommendation={recommendation}
               isAdding={isAdding}
               onAdd={handleAdd}
+              onHelp={() => {
+                triggerHaptic(6);
+                setShowSavePlanHelp(true);
+              }}
+              helpAriaLabel={t.details_save_plan_help_aria || 'How Save to My Event Planner works'}
               detailT={detailT}
               idPrefix="first-viewport"
             />
@@ -8111,12 +8156,130 @@ function DetailsScreen({ recommendation, isLiked, onToggleLike, onBack, onSchedu
                 recommendation={recommendation}
                 isAdding={isAdding}
                 onAdd={handleAdd}
+                onHelp={() => {
+                  triggerHaptic(6);
+                  setShowSavePlanHelp(true);
+                }}
+                helpAriaLabel={t.details_save_plan_help_aria || 'How Save to My Event Planner works'}
                 detailT={detailT}
                 idPrefix="sticky-bar"
               />
             </motion.div>
           )}
         </AnimatePresence>
+
+        {/* Step-by-Step Guide Modal for Save to My Event Planner */}
+        {typeof document !== 'undefined' && createPortal(
+          <AnimatePresence>
+            {showSavePlanHelp && (
+              <div
+                className="fixed inset-0 bg-black/55 backdrop-blur-xs z-[230] flex items-end sm:items-center justify-center p-0 sm:p-4"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="details-save-plan-help-title"
+                data-testid="details-save-plan-help-modal"
+                onClick={() => setShowSavePlanHelp(false)}
+              >
+                <motion.div
+                  initial={{ opacity: 0, y: 24 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 24 }}
+                  transition={{ duration: 0.18 }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="w-full max-w-[420px] max-h-[85vh] overflow-y-auto bg-[#FAF9F5] border-t sm:border border-[#D8D3C7] rounded-t-[24px] sm:rounded-[24px] p-5 pb-7 shadow-2xl space-y-4 text-left"
+                >
+                  <div className="flex items-start justify-between gap-3 border-b border-[#E3DED3] pb-3">
+                    <div className="space-y-1">
+                      <span className="block text-[11px] font-sans font-semibold uppercase tracking-[0.12em] text-[#800020]">
+                        {t.planner_help_eyebrow || 'Step-by-step guide'}
+                      </span>
+                      <h3
+                        id="details-save-plan-help-title"
+                        className="font-serif text-[23px] leading-tight font-bold text-[#1D1F19]"
+                      >
+                        {t.details_save_plan_help_title || 'Save to My Event Planner'}
+                      </h3>
+                      <p className="text-[13.5px] font-sans text-[#5A584F] leading-snug">
+                        {t.details_save_plan_help_subtitle || 'Collect places you love, schedule dates, and build your personal Serbia itinerary.'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      data-testid="details-save-plan-help-close-x"
+                      onClick={() => setShowSavePlanHelp(false)}
+                      aria-label={t.done_label || 'Close'}
+                      className="min-w-[44px] min-h-[44px] -mt-1.5 -mr-2 rounded-full flex items-center justify-center text-[#1D1F19] hover:bg-black/5 cursor-pointer shrink-0"
+                    >
+                      <X size={18} />
+                    </button>
+                  </div>
+
+                  <ol className="space-y-2.5">
+                    {[
+                      {
+                        title: t.details_save_plan_help_step_1_title || 'Tap Save to My Event Planner',
+                        body: t.details_save_plan_help_step_1_body || 'Adds this place to your personal Planner immediately and shows a confirmation bar with quick links to View Planner or Undo.'
+                      },
+                      {
+                        title: t.details_save_plan_help_step_2_title || 'Set or edit your visit date',
+                        body: t.details_save_plan_help_step_2_body || 'Open the Planner tab below and tap Set date or Edit date on the card to choose the day you want to visit.'
+                      },
+                      {
+                        title: t.details_save_plan_help_step_3_title || 'Add to calendar or request a guide',
+                        body: t.details_save_plan_help_step_3_body || 'From the saved card in Planner, you can add that single stop to your phone calendar or request a local guide.'
+                      },
+                      {
+                        title: t.details_save_plan_help_step_4_title || 'Review, approve & export',
+                        body: t.details_save_plan_help_step_4_body || 'When your list is ready, tap Review itinerary and Approve itinerary to unlock full iOS/Android Calendar sync and PDF sharing.'
+                      }
+                    ].map((step, idx) => (
+                      <li
+                        key={idx}
+                        className="p-3.5 rounded-[12px] bg-white border border-[#E3DED3] flex items-start gap-3"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="w-6 h-6 rounded-full bg-[#800020] text-white text-[12px] font-sans font-bold flex items-center justify-center shrink-0 mt-0.5"
+                        >
+                          {idx + 1}
+                        </span>
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <p className="text-[14px] font-sans font-semibold text-[#1D1F19] leading-snug">
+                            {step.title}
+                          </p>
+                          <p className="text-[13px] font-sans text-[#4A4942] leading-relaxed">
+                            {step.body}
+                          </p>
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+
+                  <div className="rounded-[12px] bg-[#F2EFE7] border border-[#E3DED3] px-3.5 py-2.5">
+                    <p className="text-[12.5px] font-sans text-[#4A4942] leading-relaxed">
+                      {t.details_save_plan_help_tip || 'Tip: Everything is saved privately on your device—you can add, edit dates, or remove places anytime.'}
+                    </p>
+                  </div>
+
+                  <div className="pt-0.5">
+                    <button
+                      type="button"
+                      data-testid="details-save-plan-help-got-it"
+                      onClick={() => {
+                        triggerHaptic(6);
+                        setShowSavePlanHelp(false);
+                      }}
+                      className="w-full min-h-[48px] px-4 rounded-[12px] bg-[#800020] hover:bg-[#660019] text-white font-sans font-semibold text-[15px] cursor-pointer transition-colors"
+                    >
+                      {t.planner_help_got_it || 'Got it'}
+                    </button>
+                  </div>
+                </motion.div>
+              </div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
 
         <AnimatePresence>
           {showSaveToast && (
@@ -8170,9 +8333,21 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
   }, [language, selectedCats, days, budget, time]);
   const [showLivePreview, setShowLivePreview] = React.useState(false);
   const [showReviewModal, setShowReviewModal] = React.useState(false);
+  const [exportHelpTopic, setExportHelpTopic] = React.useState<'sync' | 'pdf' | null>(null);
   const [moodOrbitModalOpen, setMoodOrbitModalOpen] = React.useState(false);
   const [copiedToast, setCopiedToast] = React.useState(false);
   const [calendarToast, setCalendarToast] = React.useState<{ type: 'success' | 'error' | 'warning', message: string } | null>(null);
+
+  React.useEffect(() => {
+    if (!exportHelpTopic) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setExportHelpTopic(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [exportHelpTopic]);
   const [approvedFingerprint, setApprovedFingerprint] = React.useState<string>(() => {
     try {
       return safeStorage.getItem('idemo_planner_approved_fingerprint_v1') || '';
@@ -11051,24 +11226,66 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
                 </button>
               ) : (
                 <div className="space-y-2.5 pt-1" data-testid="planner-approved-export-actions">
-                  <button 
-                    type="button"
-                    data-testid="planner-sync-calendar-btn"
-                    onClick={handleSyncCalendar}
-                    className="w-full min-h-[52px] px-4 py-2.5 bg-[#800020] hover:bg-[#660019] text-white rounded-[12px] flex items-center justify-center gap-2.5 font-sans font-semibold text-[14.5px] shadow-xs active:scale-[0.99] transition-all cursor-pointer"
-                  >
-                     <ExternalLink size={16} className="shrink-0" />
-                     <span>{t.sync_calendar}</span>
-                  </button>
-                  <button 
-                    type="button"
-                    data-testid="planner-share-pdf-btn"
-                    onClick={() => setShowLivePreview(true)}
-                    className="w-full min-h-[50px] px-4 py-2.5 bg-[#FAF9F5] border border-[#23251E]/40 text-[#1D1F19] hover:bg-[#F2EFE7] rounded-[12px] flex items-center justify-center gap-2.5 font-sans font-semibold text-[14.5px] active:scale-[0.99] transition-all cursor-pointer"
-                  >
-                     <Printer size={16} className="text-[#5A584F] shrink-0" />
-                     <span>{shareBtnLabel}</span>
-                  </button>
+                  <div className="relative flex items-stretch w-full rounded-[12px] bg-[#800020] shadow-xs overflow-hidden">
+                    <button
+                      type="button"
+                      data-testid="planner-sync-calendar-btn"
+                      onClick={handleSyncCalendar}
+                      className="flex-1 min-w-0 min-h-[52px] pl-4 pr-2.5 py-2.5 bg-[#800020] hover:bg-[#660019] text-white flex items-center justify-center gap-2 font-sans font-semibold text-[14.5px] active:scale-[0.99] transition-all cursor-pointer text-center"
+                    >
+                      <ExternalLink size={16} className="shrink-0" aria-hidden="true" />
+                      <span className="leading-snug">{t.sync_calendar}</span>
+                    </button>
+                    <div className="w-[1px] my-2.5 bg-white/20 shrink-0" aria-hidden="true" />
+                    <button
+                      type="button"
+                      data-testid="planner-sync-help-btn"
+                      onClick={() => {
+                        triggerHaptic(6);
+                        setExportHelpTopic('sync');
+                      }}
+                      aria-label={t.planner_sync_help_aria || 'How to sync with iOS and Android Calendar'}
+                      title={t.planner_sync_help_aria || 'How to sync with iOS and Android Calendar'}
+                      className="min-w-[46px] min-h-[52px] px-2.5 flex items-center justify-center bg-[#800020] hover:bg-[#660019] active:bg-[#4D0013] text-white transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/80"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="w-[24px] h-[24px] rounded-full border-[1.5px] border-white/85 flex items-center justify-center text-[13px] font-sans font-bold leading-none text-white"
+                      >
+                        ?
+                      </span>
+                    </button>
+                  </div>
+                  <div className="relative flex items-stretch w-full rounded-[12px] border border-[#23251E]/40 bg-[#FAF9F5] overflow-hidden">
+                    <button
+                      type="button"
+                      data-testid="planner-share-pdf-btn"
+                      onClick={() => setShowLivePreview(true)}
+                      className="flex-1 min-w-0 min-h-[50px] pl-4 pr-2.5 py-2.5 bg-[#FAF9F5] hover:bg-[#F2EFE7] text-[#1D1F19] flex items-center justify-center gap-2 font-sans font-semibold text-[14px] active:scale-[0.99] transition-all cursor-pointer text-center"
+                    >
+                      <Printer size={16} className="text-[#5A584F] shrink-0" aria-hidden="true" />
+                      <span className="leading-snug">{shareBtnLabel}</span>
+                    </button>
+                    <div className="w-[1px] my-2.5 bg-[#23251E]/20 shrink-0" aria-hidden="true" />
+                    <button
+                      type="button"
+                      data-testid="planner-share-help-btn"
+                      onClick={() => {
+                        triggerHaptic(6);
+                        setExportHelpTopic('pdf');
+                      }}
+                      aria-label={t.planner_pdf_help_aria || 'How to share Event Planner as PDF'}
+                      title={t.planner_pdf_help_aria || 'How to share Event Planner as PDF'}
+                      className="min-w-[46px] min-h-[50px] px-2.5 flex items-center justify-center bg-[#FAF9F5] hover:bg-[#F2EFE7] active:bg-[#E8E3D8] text-[#800020] transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#800020]"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="w-[24px] h-[24px] rounded-full border-[1.5px] border-[#800020] flex items-center justify-center text-[13px] font-sans font-bold leading-none text-[#800020]"
+                      >
+                        ?
+                      </span>
+                    </button>
+                  </div>
                   <button
                     type="button"
                     data-testid="planner-review-itinerary-btn"
@@ -11206,6 +11423,152 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
                 </div>
               )}
             </AnimatePresence>
+
+            {/* Step-by-Step Instructions Modal for Calendar Sync & PDF Sharing */}
+            {typeof document !== 'undefined' && createPortal(
+              <AnimatePresence>
+                {exportHelpTopic && (() => {
+                  const isSync = exportHelpTopic === 'sync';
+                  const helpTitle = isSync
+                    ? (t.planner_sync_help_title || 'Sync with iOS / Android Calendar')
+                    : (t.planner_pdf_help_title || 'Share Event Planner as PDF');
+                  const helpSubtitle = isSync
+                    ? (t.planner_sync_help_subtitle || 'Add all approved itinerary stops to your phone calendar in a few taps.')
+                    : (t.planner_pdf_help_subtitle || 'Preview, save offline, or send your complete travel dossier as a PDF.');
+                  const helpSteps = isSync
+                    ? [
+                        {
+                          title: t.planner_sync_help_step_1_title || 'Check your saved dates',
+                          body: t.planner_sync_help_step_1_body || 'Confirm each place in your itinerary has the date you want. Tap "Edit date" on any card if you need to change it first.'
+                        },
+                        {
+                          title: t.planner_sync_help_step_2_title || 'Tap Sync with iOS / Android Calendar',
+                          body: t.planner_sync_help_step_2_body || 'IDEMO generates one calendar file (idemo-travel-plan.ics) with every approved stop, location, notes, and GPS coordinates.'
+                        },
+                        {
+                          title: t.planner_sync_help_step_3_title || 'On iPhone / iPad (iOS)',
+                          body: t.planner_sync_help_step_3_body || 'Choose Calendar in the Share Sheet and tap Add All. If Safari downloads the file instead, tap the Downloads arrow (↓) or open the Files app, tap idemo-travel-plan.ics, and choose Add All.'
+                        },
+                        {
+                          title: t.planner_sync_help_step_4_title || 'On Android',
+                          body: t.planner_sync_help_step_4_body || 'Pick your Calendar app (such as Google Calendar) from the Share Sheet, or open idemo-travel-plan.ics from Downloads and confirm Add or Save.'
+                        }
+                      ]
+                    : [
+                        {
+                          title: t.planner_pdf_help_step_1_title || 'Tap Share Event Planner as PDF',
+                          body: t.planner_pdf_help_step_1_body || 'Opens the Magazine Dossier Preview containing all selected places, dates, travel tips, emergency number (112), and useful Serbian phrases.'
+                        },
+                        {
+                          title: t.planner_pdf_help_step_2_title || 'Review your dossier',
+                          body: t.planner_pdf_help_step_2_body || 'Scroll through the preview to check each stop and scheduled date before saving or sending it.'
+                        },
+                        {
+                          title: t.planner_pdf_help_step_3_title || 'Download or share',
+                          body: t.planner_pdf_help_step_3_body || 'Tap DOWNLOAD PDF to save idemo-travel-plan.pdf directly to your device, or tap PRINT / SHARE PDF to send via WhatsApp, Email, Messages, AirDrop, or Save as PDF in the print dialog.'
+                        },
+                        {
+                          title: t.planner_pdf_help_step_4_title || 'Return to edit anytime',
+                          body: t.planner_pdf_help_step_4_body || 'Tap CLOSE at the bottom of the preview to return to your planner, adjust places or dates, and create a fresh PDF whenever needed.'
+                        }
+                      ];
+                  const helpTip = isSync
+                    ? (t.planner_sync_help_tip || 'Tip: You can re-sync anytime after updating your dates or adding new places.')
+                    : (t.planner_pdf_help_tip || 'Tip: The saved PDF works completely offline while you travel across Serbia.');
+
+                  return (
+                    <div
+                      className="fixed inset-0 bg-black/55 backdrop-blur-xs z-[230] flex items-end sm:items-center justify-center p-0 sm:p-4"
+                      role="dialog"
+                      aria-modal="true"
+                      aria-labelledby="planner-export-help-title"
+                      data-testid={`planner-${exportHelpTopic}-help-modal`}
+                      onClick={() => setExportHelpTopic(null)}
+                    >
+                      <motion.div
+                        initial={{ opacity: 0, y: 24 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: 24 }}
+                        transition={{ duration: 0.18 }}
+                        onClick={(e) => e.stopPropagation()}
+                        className="w-full max-w-[420px] max-h-[85vh] overflow-y-auto bg-[#FAF9F5] border-t sm:border border-[#D8D3C7] rounded-t-[24px] sm:rounded-[24px] p-5 pb-7 shadow-2xl space-y-4 text-left"
+                      >
+                        <div className="flex items-start justify-between gap-3 border-b border-[#E3DED3] pb-3">
+                          <div className="space-y-1">
+                            <span className="block text-[11px] font-sans font-semibold uppercase tracking-[0.12em] text-[#800020]">
+                              {t.planner_help_eyebrow || 'Step-by-step guide'}
+                            </span>
+                            <h3
+                              id="planner-export-help-title"
+                              className="font-serif text-[23px] leading-tight font-bold text-[#1D1F19]"
+                            >
+                              {helpTitle}
+                            </h3>
+                            <p className="text-[13.5px] font-sans text-[#5A584F] leading-snug">
+                              {helpSubtitle}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            data-testid="planner-help-close-x"
+                            onClick={() => setExportHelpTopic(null)}
+                            aria-label={t.done_label || 'Close'}
+                            className="min-w-[44px] min-h-[44px] -mt-1.5 -mr-2 rounded-full flex items-center justify-center text-[#1D1F19] hover:bg-black/5 cursor-pointer shrink-0"
+                          >
+                            <X size={18} />
+                          </button>
+                        </div>
+
+                        <ol className="space-y-2.5">
+                          {helpSteps.map((step, idx) => (
+                            <li
+                              key={idx}
+                              className="p-3.5 rounded-[12px] bg-white border border-[#E3DED3] flex items-start gap-3"
+                            >
+                              <span
+                                aria-hidden="true"
+                                className="w-6 h-6 rounded-full bg-[#800020] text-white text-[12px] font-sans font-bold flex items-center justify-center shrink-0 mt-0.5"
+                              >
+                                {idx + 1}
+                              </span>
+                              <div className="min-w-0 flex-1 space-y-0.5">
+                                <p className="text-[14px] font-sans font-semibold text-[#1D1F19] leading-snug">
+                                  {step.title}
+                                </p>
+                                <p className="text-[13px] font-sans text-[#4A4942] leading-relaxed">
+                                  {step.body}
+                                </p>
+                              </div>
+                            </li>
+                          ))}
+                        </ol>
+
+                        <div className="rounded-[12px] bg-[#F2EFE7] border border-[#E3DED3] px-3.5 py-2.5">
+                          <p className="text-[12.5px] font-sans text-[#4A4942] leading-relaxed">
+                            {helpTip}
+                          </p>
+                        </div>
+
+                        <div className="pt-0.5">
+                          <button
+                            type="button"
+                            data-testid="planner-help-got-it-btn"
+                            onClick={() => {
+                              triggerHaptic(6);
+                              setExportHelpTopic(null);
+                            }}
+                            className="w-full min-h-[48px] px-4 rounded-[12px] bg-[#800020] hover:bg-[#660019] text-white font-sans font-semibold text-[15px] cursor-pointer transition-colors"
+                          >
+                            {t.planner_help_got_it || 'Got it'}
+                          </button>
+                        </div>
+                      </motion.div>
+                    </div>
+                  );
+                })()}
+              </AnimatePresence>,
+              document.body
+            )}
         </div>
       )}
 

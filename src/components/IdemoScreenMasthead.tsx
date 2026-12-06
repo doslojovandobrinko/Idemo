@@ -30,9 +30,13 @@ export interface IdemoScreenMastheadProps {
   t?: Record<string, string>;
   /**
    * Optional center slot rendered between the official logo and the language dropdown.
-   * Used strictly on HomeScreen for seasonal holiday greetings.
    */
   centerSlot?: React.ReactNode;
+  /**
+   * Optional full-width seasonal greeting stage rendered directly beneath the masthead row
+   * and above the charcoal rule. Used strictly on HomeScreen.
+   */
+  seasonalBannerSlot?: React.ReactNode;
   /**
    * Prefix for data-testid attributes (defaults to 'home' for backward compatibility).
    */
@@ -46,6 +50,7 @@ export const IdemoScreenMasthead: React.FC<IdemoScreenMastheadProps> = ({
   triggerHaptic,
   t,
   centerSlot,
+  seasonalBannerSlot,
   testIdPrefix = 'home',
 }) => {
   const [showLangMenu, setShowLangMenu] = useState(false);
@@ -151,6 +156,8 @@ export const IdemoScreenMasthead: React.FC<IdemoScreenMastheadProps> = ({
           </AnimatePresence>
         </div>
       </div>
+
+      {seasonalBannerSlot ?? null}
 
       <div
         data-testid={`${testIdPrefix}-masthead-rule`}

@@ -6,8 +6,9 @@ export interface SeasonalMotifArtworkProps {
 }
 
 /**
- * Small, locally bundled SVG illustrations for the Home header center gap.
- * Every motif executes strictly inside 0.0–1.2s and reaches opacity 0 before 1.2s.
+ * Enlarged, culturally verified, locally bundled SVG illustrations for the Home
+ * seasonal editorial stage. Every motif executes cleanly inside 0.0–2.1s and reaches
+ * opacity 0 strictly before the greeting rises into full prominence.
  */
 export const SeasonalMotifArtwork: React.FC<SeasonalMotifArtworkProps> = ({ motif }) => {
   switch (motif) {
@@ -19,23 +20,23 @@ export const SeasonalMotifArtwork: React.FC<SeasonalMotifArtworkProps> = ({ moti
           className="idemo-seasonal-motif idemo-motif-bat-flight absolute left-0 top-1/2 pointer-events-none"
           aria-hidden="true"
         >
-          {/* Also keep legacy testid for Halloween compatibility */}
+          {/* Preserve legacy testid for Halloween compatibility */}
           <div data-testid="home-halloween-bat">
             <svg
-              viewBox="0 0 40 20"
-              width="25"
-              height="13"
+              viewBox="0 0 48 24"
+              width="58"
+              height="30"
               className="block overflow-visible text-[#23251E]"
               fill="currentColor"
               role="presentation"
             >
               <g className="idemo-bat-wing-left">
-                <path d="M18.6 9.5 C15.2 4.6, 8.8 3.2, 1.8 6.4 C4.6 8.3, 6.2 10.6, 6.4 13.4 C8.8 11.4, 11.4 11.4, 13.3 13.8 C15.2 11.8, 16.9 11.5, 18.6 12.1 Z" />
+                <path d="M22.2 11.4 C18.1 5.4, 10.4 3.6, 2.0 7.6 C5.4 9.8, 7.3 12.6, 7.5 16.0 C10.4 13.6, 13.5 13.6, 15.8 16.5 C18.1 14.1, 20.1 13.7, 22.2 14.4 Z" />
               </g>
               <g className="idemo-bat-wing-right">
-                <path d="M21.4 9.5 C24.8 4.6, 31.2 3.2, 38.2 6.4 C35.4 8.3, 33.8 10.6, 33.6 13.4 C31.2 11.4, 28.6 11.4, 26.7 13.8 C24.8 11.8, 23.1 11.5, 21.4 12.1 Z" />
+                <path d="M25.8 11.4 C29.9 5.4, 37.6 3.6, 46.0 7.6 C42.6 9.8, 40.7 12.6, 40.5 16.0 C37.6 13.6, 34.5 13.6, 32.2 16.5 C29.9 14.1, 27.9 13.7, 25.8 14.4 Z" />
               </g>
-              <path d="M18.3 8.2 L17.6 5.2 L19.4 7.0 L20.6 7.0 L22.4 5.2 L21.7 8.2 C22.2 9.4, 22.1 12.0, 20.0 14.3 C17.9 12.0, 17.8 9.4, 18.3 8.2 Z" />
+              <path d="M21.9 9.8 L21.0 6.0 L23.2 8.2 L24.8 8.2 L27.0 6.0 L26.1 9.8 C26.7 11.2, 26.6 14.4, 24.0 17.2 C21.4 14.4, 21.3 11.2, 21.9 9.8 Z" />
             </svg>
           </div>
         </div>
@@ -49,24 +50,37 @@ export const SeasonalMotifArtwork: React.FC<SeasonalMotifArtworkProps> = ({ moti
           className="idemo-seasonal-motif idemo-motif-glide-across absolute left-0 top-1/2 pointer-events-none"
           aria-hidden="true"
         >
-          <svg viewBox="0 0 46 22" width="32" height="16" className="block overflow-visible" role="presentation">
+          <svg viewBox="0 0 64 30" width="76" height="36" className="block overflow-visible" role="presentation">
+            {/* Trailing winter star sparkles */}
+            <path d="M5 10 L5.8 12.2 L8 13 L5.8 13.8 L5 16 L4.2 13.8 L2 13 L4.2 12.2 Z" fill="#C9A24B" opacity="0.85" />
+            <circle cx="11.5" cy="9.5" r="1.2" fill="#D9B45B" opacity="0.75" />
             {/* Curved brushed-gold sleigh runner */}
             <path
-              d="M4 18.5 L34 18.5 C38 18.5 41 16.5 42.5 13.5"
+              d="M12 24.5 L48 24.5 C53 24.5 56.8 22 59 18"
               fill="none"
               stroke="#B58B3B"
-              strokeWidth="1.6"
+              strokeWidth="2"
               strokeLinecap="round"
             />
-            <path d="M11 18.5 L12.5 14.5 M29 18.5 L28 14.5" stroke="#B58B3B" strokeWidth="1.4" />
-            {/* Oxblood sleigh body */}
+            <path d="M20 24.5 L22 19.5 M41 24.5 L39.5 19.5" stroke="#B58B3B" strokeWidth="1.7" strokeLinecap="round" />
+            {/* Wrapped festive gift parcels with brushed-gold ribbons */}
+            <rect x="20.5" y="7.5" width="7.2" height="6.8" rx="1.2" fill="#2F4D3C" />
+            <line x1="24.1" y1="7.5" x2="24.1" y2="14.3" stroke="#E0BC64" strokeWidth="1.2" />
+            <line x1="20.5" y1="10.9" x2="27.7" y2="10.9" stroke="#E0BC64" strokeWidth="1.2" />
+            <rect x="28.5" y="9.2" width="6.2" height="5.5" rx="1" fill="#C9A24B" />
+            <line x1="31.6" y1="9.2" x2="31.6" y2="14.7" stroke="#800020" strokeWidth="1.1" />
+            {/* Oxblood sleigh body with gold trim */}
             <path
-              d="M7 9.5 C7 7 9.5 6 12 7.5 C15 9.5 22 10.5 29 9.5 C32 9 34 7.5 35.5 6.5 L34 14.5 L9.5 14.5 Z"
+              d="M15 12.8 C15 9.8 18 8.8 21.2 10.6 C25.2 13 33.5 14.2 42 13 C45.8 12.4 48.5 10.6 50.5 9.2 L48.6 19.5 L18.2 19.5 Z"
               fill="#800020"
             />
-            {/* Gift sack accent */}
-            <circle cx="15.5" cy="7.5" r="3.2" fill="#23251E" />
-            <circle cx="21.5" cy="8.2" r="2.3" fill="#B58B3B" />
+            <path
+              d="M16.2 12.6 C19.5 11 26.5 14.2 42.2 13 C45.6 12.6 48.2 11 49.8 9.8"
+              fill="none"
+              stroke="#DFBC67"
+              strokeWidth="1.15"
+              strokeLinecap="round"
+            />
           </svg>
         </div>
       );
@@ -79,46 +93,52 @@ export const SeasonalMotifArtwork: React.FC<SeasonalMotifArtworkProps> = ({ moti
           className="idemo-seasonal-motif idemo-motif-badnjak-settle relative flex items-center justify-center pointer-events-none"
           aria-hidden="true"
         >
-          <svg viewBox="0 0 48 26" width="36" height="20" className="block overflow-visible" role="presentation">
+          <svg viewBox="0 0 68 38" width="78" height="44" className="block overflow-visible" role="presentation">
             <defs>
               <radialGradient id="idemoBadnjakGlow" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stopColor="#E6B85C" stopOpacity="0.62" />
-                <stop offset="65%" stopColor="#D99B38" stopOpacity="0.18" />
+                <stop offset="0%" stopColor="#ECC060" stopOpacity="0.65" />
+                <stop offset="60%" stopColor="#D99B38" stopOpacity="0.22" />
                 <stop offset="100%" stopColor="#D99B38" stopOpacity="0" />
               </radialGradient>
             </defs>
             <ellipse
-              cx="24"
-              cy="13"
-              rx="18"
-              ry="10"
+              cx="34"
+              cy="19"
+              rx="28"
+              ry="16"
               fill="url(#idemoBadnjakGlow)"
               className="idemo-badnjak-glow"
             />
-            {/* Woody oak twig */}
+            {/* Woody Serbian oak (hrast/badnjak) branch */}
             <path
-              d="M7 18.5 C15 16.5 24 14 38 9.5"
+              d="M8 27.5 C20 24.5 34 20.5 55 13.5"
               fill="none"
-              stroke="#5A422B"
-              strokeWidth="1.5"
+              stroke="#5A4028"
+              strokeWidth="2.1"
               strokeLinecap="round"
             />
-            {/* Lobed oak leaves in warm autumn bronze & olive */}
+            {/* Lobed oak leaves in warm autumn bronze & burnished gold */}
             <path
-              d="M15 15.5 C13 11 16 7 20 8 C22 8.5 22 11 20 13.5 C18.5 15 16.5 15.5 15 15.5 Z"
-              fill="#8C5B2B"
+              d="M19 23.2 C16.5 19.5 17.8 14.5 21.2 12.5 C22.8 11.6 25.4 12.2 26.2 14.2 C27 16.2 26.2 18.8 24.4 20.8 C22.8 22.4 20.8 23.2 19 23.2 Z"
+              fill="#8C5928"
+            />
+            <path d="M20.2 22 L23.5 14.5" stroke="#5A391A" strokeWidth="0.9" strokeLinecap="round" opacity="0.65" />
+            <path
+              d="M31.5 19.2 C30.5 14 34 8.5 39.2 8.2 C42.4 8 44.5 10.6 43.2 14.2 C42 17.2 37.5 19.8 31.5 19.2 Z"
+              fill="#A97535"
+            />
+            <path d="M33.2 18.2 L40.5 10.8" stroke="#6E491E" strokeWidth="0.9" strokeLinecap="round" opacity="0.65" />
+            <path
+              d="M44 15.8 C46.5 11.2 51.5 8.5 56 10.2 C58.2 11.1 57.8 14.2 54.6 16 C51.8 17.5 47.4 17.6 44 15.8 Z"
+              fill="#B9873E"
             />
             <path
-              d="M23 13 C23 8.2 27 5 31 6.8 C33 7.8 32 10.6 29.5 12.2 C27.2 13.5 24.8 13.6 23 13 Z"
-              fill="#A67437"
+              d="M34 20.8 C39.5 19.8 45.2 21.8 47.5 25.8 C45.2 28.6 39.2 28.2 35.4 25.2 C33.8 24 33.4 22.2 34 20.8 Z"
+              fill="#6E512E"
             />
-            <path
-              d="M24 14.4 C27.5 14 31.5 15.2 33 17.8 C31.5 19.6 27.5 19.4 24.8 17.4 C23.8 16.6 23.5 15.4 24 14.4 Z"
-              fill="#6E5230"
-            />
-            {/* Small oak acorn */}
-            <ellipse cx="19.5" cy="18.2" rx="2.7" ry="2.1" transform="rotate(-14 19.5 18.2)" fill="#7A4924" />
-            <path d="M17.2 17 C18.3 15.6 20.5 15.4 21.5 16.5" fill="none" stroke="#4D341F" strokeWidth="1.4" strokeLinecap="round" />
+            {/* Oak acorn with textured cupule */}
+            <ellipse cx="26.5" cy="27.2" rx="4.1" ry="3.1" transform="rotate(-14 26.5 27.2)" fill="#7A4924" />
+            <path d="M23 25.4 C24.6 23.2 28.2 23 29.8 24.8" fill="none" stroke="#4D341F" strokeWidth="2.1" strokeLinecap="round" />
           </svg>
         </div>
       );
@@ -131,21 +151,21 @@ export const SeasonalMotifArtwork: React.FC<SeasonalMotifArtworkProps> = ({ moti
           className="idemo-seasonal-motif idemo-motif-ribbon-unfurl relative flex items-center justify-center pointer-events-none"
           aria-hidden="true"
         >
-          <svg viewBox="0 0 54 20" width="42" height="16" className="block overflow-visible" role="presentation">
-            {/* Gently waving Serbian tricolour ribbon (red, blue, white) */}
+          <svg viewBox="0 0 82 32" width="90" height="36" className="block overflow-visible" role="presentation">
+            {/* Official Serbian tricolour ribbon strictly Red (top) · Blue (middle) · White (bottom) */}
             <path
-              d="M4 6.5 C14 3.5, 24 9.5, 34 6.5 C40 4.8, 45 5.6, 50 7 L48.5 10.2 C44 8.8, 39.5 8.2, 34 9.7 C24 12.7, 14 6.7, 4 9.7 Z"
-              fill="#B92E34"
+              d="M5 9.5 C20 4.5, 36 14.5, 52 9.5 C61 6.8, 69 8, 77 10.2 L74.6 15.2 C67.4 13, 60.4 12, 52 14.5 C36 19.5, 20 9.5, 5 14.5 Z"
+              fill="#C6363C"
             />
             <path
-              d="M4 9.7 C14 6.7, 24 12.7, 34 9.7 C39.5 8.2, 44 8.8, 48.5 10.2 L47 13.4 C43 12.1, 39 11.4, 34 12.9 C24 15.9, 14 9.9, 4 12.9 Z"
-              fill="#1E447A"
+              d="M5 14.5 C20 9.5, 36 19.5, 52 14.5 C60.4 12, 67.4 13, 74.6 15.2 L72.2 20.2 C65.8 18.2, 59.6 17.2, 52 19.5 C36 24.5, 20 14.5, 5 19.5 Z"
+              fill="#0C4076"
             />
             <path
-              d="M4 12.9 C14 9.9, 24 15.9, 34 12.9 C39 11.4, 43 12.1, 47 13.4 L45.5 16.3 C42 15.1, 38.5 14.5, 34 15.8 C24 18.8, 14 12.8, 4 15.8 Z"
-              fill="#FAF9F5"
-              stroke="#C9C4B8"
-              strokeWidth="0.65"
+              d="M5 19.5 C20 14.5, 36 24.5, 52 19.5 C59.6 17.2, 65.8 18.2, 72.2 20.2 L69.8 25 C64.2 23.1, 58.8 22.1, 52 24.3 C36 29.3, 20 19.3, 5 24.3 Z"
+              fill="#FFFFFF"
+              stroke="#B5AEA0"
+              strokeWidth="0.95"
             />
           </svg>
         </div>
@@ -159,20 +179,28 @@ export const SeasonalMotifArtwork: React.FC<SeasonalMotifArtworkProps> = ({ moti
           className="idemo-seasonal-motif idemo-motif-egg-roll relative flex items-center justify-center pointer-events-none"
           aria-hidden="true"
         >
-          <svg viewBox="0 0 24 28" width="18" height="21" className="block overflow-visible" role="presentation">
+          <svg viewBox="0 0 34 42" width="38" height="46" className="block overflow-visible" role="presentation">
+            <defs>
+              <radialGradient id="idemoRedEggSheen" cx="35%" cy="30%" r="70%">
+                <stop offset="0%" stopColor="#B42736" />
+                <stop offset="60%" stopColor="#8B1624" />
+                <stop offset="100%" stopColor="#650E19" />
+              </radialGradient>
+            </defs>
             <path
-              d="M12 2.5 C17.5 2.5, 21 10.2, 21 16.2 C21 22.2, 17 25.5, 12 25.5 C7 25.5, 3 22.2, 3 16.2 C3 10.2, 6.5 2.5, 12 2.5 Z"
-              fill="#8B1A26"
+              d="M17 3.5 C25 3.5, 30 14.8, 30 23.8 C30 33, 24.2 38.2, 17 38.2 C9.8 38.2, 4 33, 4 23.8 C4 14.8, 9 3.5, 17 3.5 Z"
+              fill="url(#idemoRedEggSheen)"
             />
             {/* Soft ceramic glaze highlight */}
             <path
-              d="M8.5 7.5 C7.1 10.2, 6.8 13.4, 7.6 16"
+              d="M11.6 11 C9.6 15, 9.2 19.8, 10.4 23.8"
               fill="none"
               stroke="#FAF9F5"
-              strokeOpacity="0.48"
-              strokeWidth="1.4"
+              strokeOpacity="0.52"
+              strokeWidth="2"
               strokeLinecap="round"
             />
+            <circle cx="13.4" cy="8.2" r="1.1" fill="#FAF9F5" fillOpacity="0.45" />
           </svg>
         </div>
       );
@@ -185,18 +213,25 @@ export const SeasonalMotifArtwork: React.FC<SeasonalMotifArtworkProps> = ({ moti
           className="idemo-seasonal-motif idemo-motif-still-fade relative flex items-center justify-center pointer-events-none"
           aria-hidden="true"
         >
-          <svg viewBox="0 0 32 28" width="24" height="21" className="block overflow-visible" role="presentation">
-            {/* Subtle commemorative ribbon behind blossom */}
-            <path d="M12 19 L9.5 26.5 L14 24.5 Z" fill="#3B5B42" />
-            <path d="M20 19 L22.5 26.5 L18 24.5 Z" fill="#23251E" />
-            {/* Five-petaled Natalijina ramonda blossom */}
-            <g transform="translate(16 12.5)">
-              <ellipse cx="0" cy="-6" rx="3.4" ry="5.2" fill="#6E4E92" />
-              <ellipse cx="5.7" cy="-1.9" rx="3.4" ry="5.2" transform="rotate(72 5.7 -1.9)" fill="#7A5AA0" />
-              <ellipse cx="3.5" cy="4.9" rx="3.4" ry="5.2" transform="rotate(144 3.5 4.9)" fill="#6E4E92" />
-              <ellipse cx="-3.5" cy="4.9" rx="3.4" ry="5.2" transform="rotate(216 -3.5 4.9)" fill="#7A5AA0" />
-              <ellipse cx="-5.7" cy="-1.9" rx="3.4" ry="5.2" transform="rotate(288 -5.7 -1.9)" fill="#6E4E92" />
-              <circle cx="0" cy="0" r="2.4" fill="#D9A844" />
+          <svg viewBox="0 0 46 44" width="48" height="46" className="block overflow-visible" role="presentation">
+            {/* Dignified green-and-black Albanian Commemorative Medal (Albanska spomenica) ribbon */}
+            <g>
+              <path d="M16.5 27 L11.5 41 L18.5 38 L22 29 Z" fill="#2F5B3D" />
+              <path d="M18.2 27.6 L14.5 39.6 L17.3 38.4 L20.4 28.8 Z" fill="#1D1F19" />
+              <path d="M29.5 27 L34.5 41 L27.5 38 L24 29 Z" fill="#2F5B3D" />
+              <path d="M27.8 27.6 L31.5 39.6 L28.7 38.4 L25.6 28.8 Z" fill="#1D1F19" />
+            </g>
+            {/* Five-petaled violet Natalijina ramonda blossom */}
+            <g transform="translate(23 18.5)">
+              <ellipse cx="0" cy="-8.6" rx="5" ry="7.6" fill="#6F4C98" />
+              <ellipse cx="8.2" cy="-2.7" rx="5" ry="7.6" transform="rotate(72 8.2 -2.7)" fill="#7D5AA6" />
+              <ellipse cx="5.1" cy="7" rx="5" ry="7.6" transform="rotate(144 5.1 7)" fill="#6F4C98" />
+              <ellipse cx="-5.1" cy="7" rx="5" ry="7.6" transform="rotate(216 -5.1 7)" fill="#7D5AA6" />
+              <ellipse cx="-8.2" cy="-2.7" rx="5" ry="7.6" transform="rotate(288 -8.2 -2.7)" fill="#6F4C98" />
+              {/* Soft inner lilac shading & golden center */}
+              <circle cx="0" cy="0" r="5" fill="#9A7AC0" fillOpacity="0.45" />
+              <circle cx="0" cy="0" r="3.4" fill="#DDA93D" />
+              <circle cx="0" cy="0" r="1.3" fill="#FAF1D0" fillOpacity="0.8" />
             </g>
           </svg>
         </div>
@@ -210,32 +245,94 @@ export const SeasonalMotifArtwork: React.FC<SeasonalMotifArtworkProps> = ({ moti
           className="idemo-seasonal-motif idemo-motif-spark-open relative flex items-center justify-center pointer-events-none"
           aria-hidden="true"
         >
-          <svg viewBox="0 0 30 30" width="22" height="22" className="block overflow-visible" role="presentation">
+          <svg viewBox="0 0 44 44" width="46" height="46" className="block overflow-visible" role="presentation">
+            <defs>
+              <radialGradient id="idemoSparkHalo" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stopColor="#EED078" stopOpacity="0.65" />
+                <stop offset="100%" stopColor="#EED078" stopOpacity="0" />
+              </radialGradient>
+            </defs>
+            <circle cx="22" cy="22" r="19" fill="url(#idemoSparkHalo)" />
             <path
-              d="M15 2 L17.3 12.2 L27.5 15 L17.3 17.8 L15 28 L12.7 17.8 L2.5 15 L12.7 12.2 Z"
+              d="M22 3 L25.4 17.8 L40.5 22 L25.4 26.2 L22 41 L18.6 26.2 L3.5 22 L18.6 17.8 Z"
               fill="#B98E3A"
             />
             <path
-              d="M15 6.8 L16.1 13.4 L22.2 15 L16.1 16.6 L15 23.2 L13.9 16.6 L7.8 15 L13.9 13.4 Z"
-              fill="#E5C573"
+              d="M22 10 L23.8 19.6 L33 22 L23.8 24.4 L22 34 L20.2 24.4 L11 22 L20.2 19.6 Z"
+              fill="#F1D689"
             />
-            <circle cx="6.2" cy="6.8" r="1.2" fill="#C9A24B" />
-            <circle cx="24" cy="22.8" r="1.1" fill="#C9A24B" />
+            <path d="M9.5 8 L10.4 10.6 L13 11.5 L10.4 12.4 L9.5 15 L8.6 12.4 L6 11.5 L8.6 10.6 Z" fill="#C9A24B" />
+            <path d="M35 30 L35.7 32 L37.7 32.7 L35.7 33.4 L35 35.4 L34.3 33.4 L32.3 32.7 L34.3 32 Z" fill="#C9A24B" />
           </svg>
         </div>
       );
 
-    case 'hopping_hare':
+    case 'pink_bunny':
       return (
         <div
           data-testid="home-seasonal-motif"
-          data-motif="hopping_hare"
-          className="idemo-seasonal-motif idemo-motif-hare-hop absolute left-0 top-1/2 pointer-events-none"
+          data-motif="pink_bunny"
+          className="idemo-seasonal-motif idemo-motif-still-fade relative flex items-center justify-center pointer-events-none"
           aria-hidden="true"
         >
-          <svg viewBox="0 0 34 24" width="24" height="17" className="block overflow-visible text-[#2F3128]" fill="currentColor" role="presentation">
-            {/* Compact hare silhouette mid-hop */}
-            <path d="M5 17 C5 13 9 10.5 15 11.2 C18.5 11.6 21 10.2 22.8 8.4 C22.5 5.2 23.6 2.3 25 2 C25.9 1.8 26.2 4.6 25.5 7.4 C27.2 4.6 29 2.7 30 3.2 C30.8 3.6 29.3 6.8 27.3 8.8 C29.5 9.2 31 10.5 30.8 12.2 C30.6 13.7 28.4 14.3 26.2 13.9 C24.8 15.6 22.8 16.7 20.6 17 L23.5 21 L21 21.5 L18 17.8 C15.2 18.2 12.2 18.1 9.5 17.5 L6.8 21.2 L4.5 20.6 L6.8 17.2 C5.6 17.5 4.2 17.1 3.6 16 C3 15 3.8 13.7 5 14.2 Z" />
+          <svg
+            viewBox="0 0 56 56"
+            width="52"
+            height="52"
+            className="block overflow-visible"
+            role="presentation"
+          >
+            {/* Fluffy cotton tail */}
+            <circle cx="13.5" cy="39.5" r="5" fill="#F8DDE5" stroke="#D2738D" strokeWidth="1.2" />
+            {/* Back ear */}
+            <ellipse
+              cx="30.5"
+              cy="12.5"
+              rx="3.4"
+              ry="9.6"
+              transform="rotate(-10 30.5 12.5)"
+              fill="#D4748E"
+            />
+            {/* Front ear with soft blush inner ear */}
+            <ellipse
+              cx="35.6"
+              cy="13.2"
+              rx="3.7"
+              ry="10.2"
+              transform="rotate(8 35.6 13.2)"
+              fill="#E48EA4"
+              stroke="#C96882"
+              strokeWidth="0.9"
+            />
+            <ellipse
+              cx="35.7"
+              cy="13.6"
+              rx="1.7"
+              ry="6.6"
+              transform="rotate(8 35.7 13.6)"
+              fill="#F8D7E1"
+            />
+            {/* Sitting pink bunny body & haunch */}
+            <path
+              d="M16 44 C15.5 34.5 21 27.5 29.2 27.2 C35.8 27 40.5 31.4 40.8 38.2 C41 42.2 42.2 44.5 43.2 45.8 C43.8 46.6 43.1 47.6 41.8 47.6 L19.8 47.6 C17.2 47.6 16.1 46.2 16 44 Z"
+              fill="#E48EA4"
+              stroke="#C96882"
+              strokeWidth="1"
+            />
+            {/* Soft blush belly/haunch highlight */}
+            <path
+              d="M20.8 45.2 C20.8 38.2 25.2 33.4 30.8 33.8 C34.8 34.1 36.8 37.6 36.4 45.2"
+              fill="#F0AEBF"
+              fillOpacity="0.6"
+            />
+            {/* Rounded bunny head */}
+            <ellipse cx="36.2" cy="25.2" rx="7.8" ry="6.8" fill="#E48EA4" stroke="#C96882" strokeWidth="1" />
+            {/* Soft cheek blush */}
+            <circle cx="38.2" cy="27.2" r="2.1" fill="#F4B7C7" fillOpacity="0.8" />
+            {/* Eye & delicate nose */}
+            <circle cx="39.2" cy="23.8" r="1.35" fill="#2D3025" />
+            <circle cx="39.6" cy="23.3" r="0.45" fill="#FAF9F5" />
+            <ellipse cx="43.7" cy="25.8" rx="1.15" ry="0.9" fill="#B54965" />
           </svg>
         </div>
       );
@@ -248,69 +345,84 @@ export const SeasonalMotifArtwork: React.FC<SeasonalMotifArtworkProps> = ({ moti
           className="idemo-seasonal-motif idemo-motif-firework-bloom relative flex items-center justify-center pointer-events-none"
           aria-hidden="true"
         >
-          <svg viewBox="0 0 36 32" width="26" height="23" className="block overflow-visible" role="presentation">
-            <g strokeLinecap="round" strokeWidth="1.5">
-              {/* Red rays */}
-              <line x1="18" y1="16" x2="18" y2="4" stroke="#A62332" />
-              <line x1="18" y1="16" x2="29" y2="11" stroke="#A62332" />
-              <line x1="18" y1="16" x2="25" y2="26" stroke="#A62332" />
-              <line x1="18" y1="16" x2="11" y2="26" stroke="#A62332" />
-              <line x1="18" y1="16" x2="7" y2="11" stroke="#A62332" />
-              {/* Blue rays */}
-              <line x1="18" y1="16" x2="25" y2="6" stroke="#22457A" />
-              <line x1="18" y1="16" x2="30" y2="19" stroke="#22457A" />
-              <line x1="18" y1="16" x2="18" y2="28" stroke="#22457A" />
-              <line x1="18" y1="16" x2="6" y2="19" stroke="#22457A" />
-              <line x1="18" y1="16" x2="11" y2="6" stroke="#22457A" />
+          <svg viewBox="0 0 50 46" width="54" height="50" className="block overflow-visible" role="presentation">
+            <g strokeLinecap="round" strokeWidth="2.1">
+              {/* Crimson rays */}
+              <line x1="25" y1="23" x2="25" y2="5.5" stroke="#A62332" />
+              <line x1="25" y1="23" x2="41.5" y2="15.8" stroke="#A62332" />
+              <line x1="25" y1="23" x2="35.5" y2="38" stroke="#A62332" />
+              <line x1="25" y1="23" x2="14.5" y2="38" stroke="#A62332" />
+              <line x1="25" y1="23" x2="8.5" y2="15.8" stroke="#A62332" />
+              {/* Deep navy rays */}
+              <line x1="25" y1="23" x2="35.5" y2="8.5" stroke="#1E437A" />
+              <line x1="25" y1="23" x2="42.8" y2="27.5" stroke="#1E437A" />
+              <line x1="25" y1="23" x2="25" y2="40.5" stroke="#1E437A" />
+              <line x1="25" y1="23" x2="7.2" y2="27.5" stroke="#1E437A" />
+              <line x1="25" y1="23" x2="14.5" y2="8.5" stroke="#1E437A" />
             </g>
-            {/* White/ivory center & crisp star tips */}
-            <circle cx="18" cy="16" r="2.6" fill="#FAF9F5" stroke="#B58B3B" strokeWidth="0.9" />
-            <circle cx="18" cy="3.2" r="1.1" fill="#FAF9F5" stroke="#A62332" strokeWidth="0.6" />
-            <circle cx="29.6" cy="10.8" r="1.1" fill="#FAF9F5" stroke="#22457A" strokeWidth="0.6" />
-            <circle cx="6.4" cy="10.8" r="1.1" fill="#FAF9F5" stroke="#22457A" strokeWidth="0.6" />
-            <circle cx="25.4" cy="26.4" r="1.1" fill="#FAF9F5" stroke="#A62332" strokeWidth="0.6" />
-            <circle cx="10.6" cy="26.4" r="1.1" fill="#FAF9F5" stroke="#A62332" strokeWidth="0.6" />
+            {/* Warm ivory & gold starburst center and crisp spark tips */}
+            <circle cx="25" cy="23" r="4" fill="#FAF9F5" stroke="#C59942" strokeWidth="1.4" />
+            <circle cx="25" cy="4.2" r="1.8" fill="#FAF9F5" stroke="#A62332" strokeWidth="1" />
+            <circle cx="42.5" cy="15.2" r="1.8" fill="#FAF9F5" stroke="#1E437A" strokeWidth="1" />
+            <circle cx="7.5" cy="15.2" r="1.8" fill="#FAF9F5" stroke="#1E437A" strokeWidth="1" />
+            <circle cx="36.2" cy="39" r="1.8" fill="#FAF9F5" stroke="#A62332" strokeWidth="1" />
+            <circle cx="13.8" cy="39" r="1.8" fill="#FAF9F5" stroke="#A62332" strokeWidth="1" />
+            <circle cx="36.2" cy="7.5" r="1.5" fill="#DFBC67" />
+            <circle cx="13.8" cy="7.5" r="1.5" fill="#DFBC67" />
           </svg>
         </div>
       );
 
-    case 'pilgrim_hat_leaf':
+    case 'thanksgiving_turkey':
       return (
         <div
           data-testid="home-seasonal-motif"
-          data-motif="pilgrim_hat_leaf"
-          className="idemo-seasonal-motif idemo-motif-container-fade relative w-full h-full flex items-center justify-center pointer-events-none"
+          data-motif="thanksgiving_turkey"
+          className="idemo-seasonal-motif idemo-motif-container-fade relative flex items-center justify-center pointer-events-none"
           aria-hidden="true"
         >
-          {/* Small Pilgrim-style hat that tips once */}
           <svg
-            viewBox="0 0 32 24"
-            width="24"
-            height="18"
-            className="idemo-pilgrim-hat block overflow-visible"
+            viewBox="0 0 72 56"
+            width="68"
+            height="52"
+            className="block overflow-visible"
             role="presentation"
           >
-            {/* Hat crown */}
-            <path d="M9 5.5 L23 5.5 L21.5 16.5 L10.5 16.5 Z" fill="#23251E" />
-            {/* Hat band & gold buckle */}
-            <rect x="10.2" y="13.2" width="11.6" height="2.6" fill="#800020" />
-            <rect x="14.2" y="12.7" width="3.6" height="3.6" rx="0.5" fill="none" stroke="#C89F46" strokeWidth="1.2" />
-            {/* Curved brim */}
-            <path d="M4 17.2 C10 15.8 22 15.8 28 17.2 C23 19.2 9 19.2 4 17.2 Z" fill="#23251E" />
-          </svg>
-          {/* Copper autumn leaf drifting past */}
-          <svg
-            viewBox="0 0 18 18"
-            width="13"
-            height="13"
-            className="idemo-autumn-leaf absolute left-1/2 top-1/2 overflow-visible"
-            role="presentation"
-          >
-            <path
-              d="M9 2 C11.5 4.8 14.5 6.8 14 10.2 C13.6 12.6 11.4 13.8 9 14.2 C6.6 13.8 4.4 12.6 4 10.2 C3.5 6.8 6.5 4.8 9 2 Z"
-              fill="#B6552A"
-            />
-            <path d="M9 5.5 L9 16.2" stroke="#6E3218" strokeWidth="1" strokeLinecap="round" />
+            {/* Fanned autumn tail feathers (warm oxblood, copper, amber, gold) */}
+            <g className="idemo-turkey-tail">
+              <ellipse cx="36" cy="21" rx="5" ry="15" transform="rotate(-62 36 33)" fill="#B85226" />
+              <ellipse cx="36" cy="21" rx="5" ry="15.5" transform="rotate(-41 36 33)" fill="#D2912E" />
+              <ellipse cx="36" cy="20" rx="5.2" ry="16" transform="rotate(-20 36 33)" fill="#800020" />
+              <ellipse cx="36" cy="19.5" rx="5.4" ry="16.5" fill="#C46224" />
+              <ellipse cx="36" cy="20" rx="5.2" ry="16" transform="rotate(20 36 33)" fill="#800020" />
+              <ellipse cx="36" cy="21" rx="5" ry="15.5" transform="rotate(41 36 33)" fill="#D2912E" />
+              <ellipse cx="36" cy="21" rx="5" ry="15" transform="rotate(62 36 33)" fill="#B85226" />
+              {/* Subtle warm cream feather tips */}
+              <circle cx="21" cy="21" r="1.4" fill="#F4DFB0" opacity="0.85" />
+              <circle cx="27.5" cy="13.5" r="1.4" fill="#F4DFB0" opacity="0.85" />
+              <circle cx="36" cy="10.5" r="1.5" fill="#F4DFB0" opacity="0.85" />
+              <circle cx="44.5" cy="13.5" r="1.4" fill="#F4DFB0" opacity="0.85" />
+              <circle cx="51" cy="21" r="1.4" fill="#F4DFB0" opacity="0.85" />
+            </g>
+            {/* Feet */}
+            <path d="M31 44 L31 49.5 M31 49.5 L28 51 M31 49.5 L33.5 51" stroke="#C5882B" strokeWidth="1.6" strokeLinecap="round" />
+            <path d="M41 44 L41 49.5 M41 49.5 L38.5 51 M41 49.5 L44 51" stroke="#C5882B" strokeWidth="1.6" strokeLinecap="round" />
+            {/* Rounded chestnut turkey body */}
+            <ellipse cx="36" cy="36.5" rx="12.5" ry="10.5" fill="#6F4228" />
+            {/* Wing silhouettes */}
+            <path d="M24 34.5 C22.5 39 25 43.2 29.2 43.5 C27.2 40.2 26.8 37.2 27.6 34.5 Z" fill="#522E1A" />
+            <path d="M48 34.5 C49.5 39 47 43.2 42.8 43.5 C44.8 40.2 45.2 37.2 44.4 34.5 Z" fill="#522E1A" />
+            {/* Neck & head */}
+            <ellipse cx="36" cy="27.2" rx="5.2" ry="6.4" fill="#7D4C30" />
+            <circle cx="36" cy="22.8" r="5" fill="#7D4C30" />
+            {/* Crisp eyes */}
+            <circle cx="34.1" cy="22" r="1.05" fill="#1D1F19" />
+            <circle cx="37.9" cy="22" r="1.05" fill="#1D1F19" />
+            <circle cx="34.4" cy="21.6" r="0.35" fill="#FAF9F5" />
+            <circle cx="38.2" cy="21.6" r="0.35" fill="#FAF9F5" />
+            {/* Golden beak & crimson wattle */}
+            <path d="M34.2 24.4 L37.8 24.4 L36 27.6 Z" fill="#E0A538" />
+            <path d="M37.4 25.2 C39.4 26.2 39.2 29.4 37.5 29.8 C36.2 30 35.8 28.4 36.5 26.8 Z" fill="#A61D2B" />
           </svg>
         </div>
       );
@@ -323,18 +435,34 @@ export const SeasonalMotifArtwork: React.FC<SeasonalMotifArtworkProps> = ({ moti
           className="idemo-seasonal-motif idemo-motif-glide-across absolute left-0 top-1/2 pointer-events-none"
           aria-hidden="true"
         >
-          <svg viewBox="0 0 64 22" width="46" height="16" className="block overflow-visible" role="presentation">
-            {/* Oxblood sleigh */}
-            <path d="M3 18.2 L24 18.2 C27 18.2 29 16.5 30 14" fill="none" stroke="#B58B3B" strokeWidth="1.4" strokeLinecap="round" />
-            <path d="M5 10.5 C5 8.5 7 8 9 9.2 C12 10.8 18 11.2 23 10.2 L22 15 L6.5 15 Z" fill="#800020" />
-            <circle cx="12" cy="8.8" r="2.4" fill="#23251E" />
-            {/* Rein line */}
-            <path d="M23 11.2 L42 10.8" stroke="#B58B3B" strokeWidth="0.9" />
-            {/* One gliding reindeer silhouette */}
-            <g fill="#2F3128">
-              <path d="M38 13.5 C40.5 11.2 46.5 10.8 50.5 11.5 L53.5 7.8 C54.5 7.4 56 7.8 56.5 8.6 C55.6 9.6 54.4 10.2 53.2 10.6 L51.8 13.8 L55.5 17.2 L53.8 18 L50 14.8 L44.2 14.8 L40.5 18 L39 17.2 L42 14.2 L38 13.5 Z" />
-              {/* Antlers */}
-              <path d="M53.2 7.8 L52.2 4.6 M52.6 6 L54.2 4.8 M54 7.8 L55.8 5" stroke="#2F3128" strokeWidth="1.05" strokeLinecap="round" />
+          <svg viewBox="0 0 92 32" width="106" height="38" className="block overflow-visible" role="presentation">
+            {/* Oxblood sleigh with golden runner & festive gift parcel */}
+            <path
+              d="M4 26 L34 26 C38.5 26 41.5 23.6 43 20"
+              fill="none"
+              stroke="#B58B3B"
+              strokeWidth="1.9"
+              strokeLinecap="round"
+            />
+            <path d="M11 26 L12.5 21.5 M29 26 L28 21.5" stroke="#B58B3B" strokeWidth="1.5" strokeLinecap="round" />
+            <rect x="13" y="10.2" width="6.5" height="6.2" rx="1" fill="#2F4D3C" />
+            <line x1="16.25" y1="10.2" x2="16.25" y2="16.4" stroke="#E0BC64" strokeWidth="1.1" />
+            <rect x="20.4" y="11.6" width="5.2" height="5" rx="0.9" fill="#C9A24B" />
+            <path
+              d="M7 15 C7 12.2 10 11.4 13 13 C17.2 15.4 25.5 16 33 14.5 L31.6 21.5 L9.4 21.5 Z"
+              fill="#800020"
+            />
+            {/* Golden rein line */}
+            <path d="M33 16 C42 16.6 50 16.2 60 15" fill="none" stroke="#B58B3B" strokeWidth="1.15" />
+            {/* Graceful bounding reindeer silhouette with crisp antlers */}
+            <g fill="#2D3025">
+              <path d="M54 19.5 C57.8 16.2 66.5 15.6 72.2 16.6 L76.6 11.2 C78.1 10.6 80.2 11.2 81.0 12.4 C79.6 13.8 78.0 14.7 76.2 15.3 L74.2 20.0 L79.6 24.8 L77.1 26.0 L71.6 21.4 L63.2 21.4 L57.8 26.0 L55.6 24.8 L60.0 20.5 L54 19.5 Z" />
+              <path
+                d="M76.2 11.2 L74.6 6.4 M75.4 8.5 L77.8 6.6 M77.4 11.2 L80.2 7.0 M78.8 9.0 L81.4 8.4"
+                stroke="#2D3025"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+              />
             </g>
           </svg>
         </div>
@@ -348,24 +476,33 @@ export const SeasonalMotifArtwork: React.FC<SeasonalMotifArtworkProps> = ({ moti
           className="idemo-seasonal-motif idemo-motif-sway-once relative flex items-center justify-center pointer-events-none"
           aria-hidden="true"
         >
-          <svg viewBox="0 0 26 30" width="19" height="22" className="block overflow-visible" role="presentation">
-            {/* Stem & small olive leaf */}
-            <path d="M13 2.5 L13 7.5" stroke="#5A422B" strokeWidth="1.4" strokeLinecap="round" />
-            <path d="M13 5.2 C15.8 3.2 18.8 3.8 19.6 6 C17.4 7.2 14.8 7 13 5.2 Z" fill="#4D6A46" />
-            {/* Twelve tidy grapes (4 + 3 + 3 + 2 = 12) */}
-            <g fill="#6B2139">
-              <circle cx="7.8" cy="10.2" r="2.2" />
-              <circle cx="11.3" cy="10.2" r="2.2" />
-              <circle cx="14.7" cy="10.2" r="2.2" />
-              <circle cx="18.2" cy="10.2" r="2.2" />
-              <circle cx="9.5" cy="13.8" r="2.2" />
-              <circle cx="13" cy="13.8" r="2.2" />
-              <circle cx="16.5" cy="13.8" r="2.2" />
-              <circle cx="9.8" cy="17.4" r="2.1" />
-              <circle cx="13" cy="17.4" r="2.1" />
-              <circle cx="16.2" cy="17.4" r="2.1" />
-              <circle cx="11.4" cy="21" r="2" />
-              <circle cx="14.6" cy="21" r="2" />
+          <svg viewBox="0 0 38 44" width="42" height="48" className="block overflow-visible" role="presentation">
+            {/* Woody stem & Mediterranean vine leaf */}
+            <path d="M19 3.2 L19 10.5" stroke="#5A422B" strokeWidth="1.9" strokeLinecap="round" />
+            <path d="M19 7.2 C23.2 4.2 27.6 5.2 28.8 8.4 C25.6 10.2 21.8 9.8 19 7.2 Z" fill="#4D6A46" />
+            {/* Exact twelve Spanish Nochevieja green/white grapes (4 + 3 + 3 + 2 = 12) */}
+            <g fill="#84A052" stroke="#5E7736" strokeWidth="0.65">
+              <circle cx="11.2" cy="14.6" r="3.2" />
+              <circle cx="16.4" cy="14.6" r="3.2" />
+              <circle cx="21.6" cy="14.6" r="3.2" />
+              <circle cx="26.8" cy="14.6" r="3.2" />
+              <circle cx="13.8" cy="20.0" r="3.2" />
+              <circle cx="19.0" cy="20.0" r="3.2" />
+              <circle cx="24.2" cy="20.0" r="3.2" />
+              <circle cx="14.2" cy="25.4" r="3.1" />
+              <circle cx="19.0" cy="25.4" r="3.1" />
+              <circle cx="23.8" cy="25.4" r="3.1" />
+              <circle cx="16.5" cy="30.6" r="3.0" />
+              <circle cx="21.5" cy="30.6" r="3.0" />
+            </g>
+            {/* Subtle fresh grape highlights */}
+            <g fill="#EBF2D8" fillOpacity="0.65">
+              <circle cx="10.2" cy="13.5" r="0.85" />
+              <circle cx="15.4" cy="13.5" r="0.85" />
+              <circle cx="20.6" cy="13.5" r="0.85" />
+              <circle cx="25.8" cy="13.5" r="0.85" />
+              <circle cx="18.0" cy="18.9" r="0.85" />
+              <circle cx="18.0" cy="24.3" r="0.8" />
             </g>
           </svg>
         </div>
@@ -379,17 +516,17 @@ export const SeasonalMotifArtwork: React.FC<SeasonalMotifArtworkProps> = ({ moti
           className="idemo-seasonal-motif idemo-motif-egg-roll relative flex items-center justify-center pointer-events-none"
           aria-hidden="true"
         >
-          <svg viewBox="0 0 24 28" width="18" height="21" className="block overflow-visible" role="presentation">
+          <svg viewBox="0 0 34 42" width="38" height="46" className="block overflow-visible" role="presentation">
             <path
-              d="M12 2.5 C17.5 2.5, 21 10.2, 21 16.2 C21 22.2, 17 25.5, 12 25.5 C7 25.5, 3 22.2, 3 16.2 C3 10.2, 6.5 2.5, 12 2.5 Z"
-              fill="#F3EDE0"
+              d="M17 3.5 C25 3.5, 30 14.8, 30 23.8 C30 33, 24.2 38.2, 17 38.2 C9.8 38.2, 4 33, 4 23.8 C4 14.8, 9 3.5, 17 3.5 Z"
+              fill="#F5EFE2"
               stroke="#800020"
-              strokeWidth="1.2"
+              strokeWidth="1.65"
             />
-            <path d="M4.2 13.5 L8 11.2 L12 13.5 L16 11.2 L19.8 13.5" fill="none" stroke="#800020" strokeWidth="1.4" strokeLinejoin="round" />
-            <path d="M3.8 18.2 L8 16.2 L12 18.2 L16 16.2 L20.2 18.2" fill="none" stroke="#B98E3A" strokeWidth="1.4" strokeLinejoin="round" />
-            <circle cx="12" cy="8.2" r="1.2" fill="#B98E3A" />
-            <circle cx="12" cy="21.4" r="1.2" fill="#800020" />
+            <path d="M5.6 19.8 L11.3 16.5 L17 19.8 L22.7 16.5 L28.4 19.8" fill="none" stroke="#800020" strokeWidth="1.9" strokeLinejoin="round" />
+            <path d="M5.2 26.8 L11.3 23.8 L17 26.8 L22.7 23.8 L28.8 26.8" fill="none" stroke="#B98E3A" strokeWidth="1.9" strokeLinejoin="round" />
+            <circle cx="17" cy="11.6" r="1.8" fill="#B98E3A" />
+            <circle cx="17" cy="31.8" r="1.8" fill="#800020" />
           </svg>
         </div>
       );
@@ -402,21 +539,27 @@ export const SeasonalMotifArtwork: React.FC<SeasonalMotifArtworkProps> = ({ moti
           className="idemo-seasonal-motif idemo-motif-star-brighten relative flex items-center justify-center pointer-events-none"
           aria-hidden="true"
         >
-          <svg viewBox="0 0 32 32" width="24" height="24" className="block overflow-visible" role="presentation">
+          <svg viewBox="0 0 46 46" width="48" height="48" className="block overflow-visible" role="presentation">
             <defs>
               <radialGradient id="idemoGoldStarHalo" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stopColor="#E9C86E" stopOpacity="0.6" />
-                <stop offset="100%" stopColor="#E9C86E" stopOpacity="0" />
+                <stop offset="0%" stopColor="#EFCE72" stopOpacity="0.68" />
+                <stop offset="100%" stopColor="#EFCE72" stopOpacity="0" />
               </radialGradient>
             </defs>
-            <circle cx="16" cy="16" r="13" fill="url(#idemoGoldStarHalo)" />
+            <circle cx="23" cy="23" r="20" fill="url(#idemoGoldStarHalo)" />
+            {/* Authentic 8-pointed Star of Bethlehem (Estrella de Belén / Вифлеемская звезда) */}
             <path
-              d="M16 3 L18.3 12.2 L27 16 L18.3 19.8 L16 29 L13.7 19.8 L5 16 L13.7 12.2 Z"
+              d="M23 11.2 L25.6 20.4 L34.8 11.2 L25.6 23 L34.8 34.8 L23 25.6 L11.2 34.8 L20.4 23 L11.2 11.2 L20.4 20.4 Z"
+              fill="#C99E44"
+              opacity="0.88"
+            />
+            <path
+              d="M23 3.5 L26.2 18.2 L42.5 23 L26.2 27.8 L23 42.5 L19.8 27.8 L3.5 23 L19.8 18.2 Z"
               fill="#B98E3A"
             />
             <path
-              d="M16 8.5 L17.3 14.3 L22.5 16 L17.3 17.7 L16 23.5 L14.7 17.7 L9.5 16 L14.7 14.3 Z"
-              fill="#F2DC96"
+              d="M23 11 L24.8 20.4 L33.5 23 L24.8 25.6 L23 35 L21.2 25.6 L12.5 23 L21.2 20.4 Z"
+              fill="#F6E3A4"
             />
           </svg>
         </div>
@@ -430,20 +573,22 @@ export const SeasonalMotifArtwork: React.FC<SeasonalMotifArtworkProps> = ({ moti
           className="idemo-seasonal-motif idemo-motif-glide-settle relative flex items-center justify-center pointer-events-none"
           aria-hidden="true"
         >
-          <svg viewBox="0 0 46 22" width="35" height="17" className="block overflow-visible" role="presentation">
-            {/* Pine sprig stem & crisp needles */}
-            <path d="M5 13.5 C16 12.2 28 10.8 40 9" fill="none" stroke="#3B5440" strokeWidth="1.5" strokeLinecap="round" />
-            <g stroke="#3B5440" strokeWidth="1.25" strokeLinecap="round">
-              <path d="M12 12.6 L8.5 8.2 M12 12.6 L9.5 16.8" />
-              <path d="M18 11.8 L14.8 6.8 M18 11.8 L16.2 16.6" />
-              <path d="M25 11 L22.2 6 M25 11 L23.5 16" />
-              <path d="M32 10.1 L29.5 5.4 M32 10.1 L31 14.8" />
-              <path d="M38 9.2 L36.2 5.4 M38 9.2 L37.8 13.2" />
+          <svg viewBox="0 0 70 34" width="80" height="40" className="block overflow-visible" role="presentation">
+            {/* Classic German Tannenzweig fir sprig with oxblood berries */}
+            <path d="M7 21 C24 19 42 16.8 61 14" fill="none" stroke="#36523C" strokeWidth="2.1" strokeLinecap="round" />
+            <g stroke="#36523C" strokeWidth="1.75" strokeLinecap="round">
+              <path d="M17 19.6 L12 12.6 M17 19.6 L13.5 26.2" />
+              <path d="M26 18.4 L21 10.6 M26 18.4 L23 25.8" />
+              <path d="M36 17.2 L31.6 9.4 M36 17.2 L33.8 24.8" />
+              <path d="M46 15.8 L42.2 8.4 M46 15.8 L44.4 23.2" />
+              <path d="M55 14.6 L52.2 8.6 M55 14.6 L54.4 20.8" />
             </g>
-            {/* Two oxblood berries */}
-            <circle cx="17.5" cy="14.2" r="2.5" fill="#800020" />
-            <circle cx="22.4" cy="15.2" r="2.3" fill="#800020" />
-            <circle cx="16.8" cy="13.5" r="0.6" fill="#FAF9F5" fillOpacity="0.65" />
+            {/* Three festive oxblood berries with subtle gleam */}
+            <circle cx="26.5" cy="21.8" r="3.6" fill="#800020" />
+            <circle cx="33.5" cy="23.4" r="3.3" fill="#800020" />
+            <circle cx="30.6" cy="18.2" r="2.8" fill="#9A142D" />
+            <circle cx="25.4" cy="20.7" r="0.9" fill="#FAF9F5" fillOpacity="0.7" />
+            <circle cx="32.6" cy="22.4" r="0.8" fill="#FAF9F5" fillOpacity="0.65" />
           </svg>
         </div>
       );
@@ -456,13 +601,25 @@ export const SeasonalMotifArtwork: React.FC<SeasonalMotifArtworkProps> = ({ moti
           className="idemo-seasonal-motif idemo-motif-snowflake-drift relative flex items-center justify-center pointer-events-none"
           aria-hidden="true"
         >
-          <svg viewBox="0 0 28 28" width="21" height="21" className="block overflow-visible text-[#4A6478]" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" fill="none" role="presentation">
-            <line x1="14" y1="3" x2="14" y2="25" />
-            <line x1="4.5" y1="8.5" x2="23.5" y2="19.5" />
-            <line x1="23.5" y1="8.5" x2="4.5" y2="19.5" />
-            <path d="M11.8 5.8 L14 8 L16.2 5.8 M11.8 22.2 L14 20 L16.2 22.2" />
-            <path d="M6.2 11.6 L8.6 10.9 L8 8.5 M21.8 16.4 L19.4 17.1 L20 19.5" />
-            <path d="M20 8.5 L19.4 10.9 L21.8 11.6 M8 19.5 L8.6 17.1 L6.2 16.4" />
+          <svg
+            viewBox="0 0 42 42"
+            width="46"
+            height="46"
+            className="block overflow-visible text-[#456178]"
+            stroke="currentColor"
+            strokeWidth="1.85"
+            strokeLinecap="round"
+            fill="none"
+            role="presentation"
+          >
+            {/* Exact 6-fold hexagonal crystal symmetry */}
+            <line x1="21" y1="4" x2="21" y2="38" />
+            <line x1="6.3" y1="12.5" x2="35.7" y2="29.5" />
+            <line x1="35.7" y1="12.5" x2="6.3" y2="29.5" />
+            <path d="M17.5 8.5 L21 12 L24.5 8.5 M17.5 33.5 L21 30 L24.5 33.5" />
+            <path d="M9.0 17.5 L12.8 16.4 L11.8 12.6 M33.0 24.5 L29.2 25.6 L30.2 29.4" />
+            <path d="M30.2 12.6 L29.2 16.4 L33.0 17.5 M11.8 29.4 L12.8 25.6 L9.0 24.5" />
+            <polygon points="21,16.5 24.9,18.75 24.9,23.25 21,25.5 17.1,23.25 17.1,18.75" strokeWidth="1.2" opacity="0.7" />
           </svg>
         </div>
       );
@@ -475,13 +632,24 @@ export const SeasonalMotifArtwork: React.FC<SeasonalMotifArtworkProps> = ({ moti
           className="idemo-seasonal-motif idemo-motif-sway-once relative flex items-center justify-center pointer-events-none"
           aria-hidden="true"
         >
-          <svg viewBox="0 0 24 30" width="18" height="23" className="block overflow-visible" role="presentation">
-            <line x1="12" y1="1.5" x2="12" y2="5.5" stroke="#B98E3A" strokeWidth="1.2" />
-            <rect x="8.5" y="5.5" width="7" height="2" rx="0.6" fill="#B98E3A" />
-            <ellipse cx="12" cy="13.5" rx="7.5" ry="6.4" fill="#9E1B24" />
-            <ellipse cx="12" cy="13.5" rx="3.4" ry="6.3" fill="none" stroke="#D9A844" strokeWidth="0.8" strokeOpacity="0.8" />
-            <rect x="8.8" y="19.6" width="6.4" height="1.9" rx="0.6" fill="#B98E3A" />
-            <line x1="12" y1="21.5" x2="12" y2="27.5" stroke="#9E1B24" strokeWidth="1.4" strokeLinecap="round" />
+          <svg viewBox="0 0 38 48" width="42" height="52" className="block overflow-visible" role="presentation">
+            <defs>
+              <radialGradient id="idemoLanternGlow" cx="50%" cy="48%" r="55%">
+                <stop offset="0%" stopColor="#D63333" />
+                <stop offset="65%" stopColor="#A81822" />
+                <stop offset="100%" stopColor="#851119" />
+              </radialGradient>
+            </defs>
+            <line x1="19" y1="2" x2="19" y2="8.5" stroke="#B98E3A" strokeWidth="1.7" />
+            <rect x="13.2" y="8.2" width="11.6" height="3.2" rx="1" fill="#C49A42" />
+            <ellipse cx="19" cy="21.2" rx="12.2" ry="10.2" fill="url(#idemoLanternGlow)" />
+            <ellipse cx="19" cy="21.2" rx="5.5" ry="10" fill="none" stroke="#E2B555" strokeWidth="1.15" strokeOpacity="0.88" />
+            <line x1="19" y1="11.2" x2="19" y2="31.2" stroke="#E2B555" strokeWidth="0.95" strokeOpacity="0.6" />
+            <rect x="13.8" y="31" width="10.4" height="3" rx="1" fill="#C49A42" />
+            {/* Traditional crimson silk tassel */}
+            <line x1="19" y1="34" x2="19" y2="44.5" stroke="#A81822" strokeWidth="2.1" strokeLinecap="round" />
+            <line x1="16.8" y1="36.5" x2="16.2" y2="43" stroke="#A81822" strokeWidth="1.1" strokeLinecap="round" />
+            <line x1="21.2" y1="36.5" x2="21.8" y2="43" stroke="#A81822" strokeWidth="1.1" strokeLinecap="round" />
           </svg>
         </div>
       );
@@ -491,36 +659,36 @@ export const SeasonalMotifArtwork: React.FC<SeasonalMotifArtworkProps> = ({ moti
         <div
           data-testid="home-seasonal-motif"
           data-motif="two_lanterns"
-          className="idemo-seasonal-motif idemo-motif-container-fade relative flex items-center justify-center gap-1.5 pointer-events-none"
+          className="idemo-seasonal-motif idemo-motif-container-fade relative flex items-center justify-center gap-3 pointer-events-none"
           aria-hidden="true"
         >
           <svg
-            viewBox="0 0 22 28"
-            width="15"
-            height="20"
-            className="idemo-lantern-pair-left block overflow-visible -mt-0.5"
+            viewBox="0 0 34 44"
+            width="34"
+            height="46"
+            className="idemo-lantern-pair-left block overflow-visible -mt-1"
             role="presentation"
           >
-            <line x1="11" y1="1" x2="11" y2="5" stroke="#B98E3A" strokeWidth="1.1" />
-            <rect x="8" y="5" width="6" height="1.8" rx="0.5" fill="#B98E3A" />
-            <ellipse cx="11" cy="12.2" rx="6.5" ry="5.6" fill="#9E1B24" />
-            <ellipse cx="11" cy="12.2" rx="2.8" ry="5.5" fill="none" stroke="#D9A844" strokeWidth="0.75" strokeOpacity="0.8" />
-            <rect x="8.2" y="17.6" width="5.6" height="1.7" rx="0.5" fill="#B98E3A" />
-            <line x1="11" y1="19.3" x2="11" y2="24.5" stroke="#9E1B24" strokeWidth="1.3" strokeLinecap="round" />
+            <line x1="17" y1="1.5" x2="17" y2="7.5" stroke="#B98E3A" strokeWidth="1.6" />
+            <rect x="12" y="7.5" width="10" height="2.8" rx="0.8" fill="#C49A42" />
+            <ellipse cx="17" cy="19.2" rx="10.4" ry="8.8" fill="#A81822" />
+            <ellipse cx="17" cy="19.2" rx="4.6" ry="8.6" fill="none" stroke="#E2B555" strokeWidth="1.05" strokeOpacity="0.88" />
+            <rect x="12.5" y="27.8" width="9" height="2.6" rx="0.8" fill="#C49A42" />
+            <line x1="17" y1="30.4" x2="17" y2="40" stroke="#A81822" strokeWidth="1.9" strokeLinecap="round" />
           </svg>
           <svg
-            viewBox="0 0 22 28"
-            width="15"
-            height="20"
-            className="idemo-lantern-pair-right block overflow-visible mt-1"
+            viewBox="0 0 34 44"
+            width="34"
+            height="46"
+            className="idemo-lantern-pair-right block overflow-visible mt-1.5"
             role="presentation"
           >
-            <line x1="11" y1="1" x2="11" y2="5" stroke="#B98E3A" strokeWidth="1.1" />
-            <rect x="8" y="5" width="6" height="1.8" rx="0.5" fill="#B98E3A" />
-            <ellipse cx="11" cy="12.2" rx="6.5" ry="5.6" fill="#9E1B24" />
-            <ellipse cx="11" cy="12.2" rx="2.8" ry="5.5" fill="none" stroke="#D9A844" strokeWidth="0.75" strokeOpacity="0.8" />
-            <rect x="8.2" y="17.6" width="5.6" height="1.7" rx="0.5" fill="#B98E3A" />
-            <line x1="11" y1="19.3" x2="11" y2="24.5" stroke="#9E1B24" strokeWidth="1.3" strokeLinecap="round" />
+            <line x1="17" y1="1.5" x2="17" y2="7.5" stroke="#B98E3A" strokeWidth="1.6" />
+            <rect x="12" y="7.5" width="10" height="2.8" rx="0.8" fill="#C49A42" />
+            <ellipse cx="17" cy="19.2" rx="10.4" ry="8.8" fill="#A81822" />
+            <ellipse cx="17" cy="19.2" rx="4.6" ry="8.6" fill="none" stroke="#E2B555" strokeWidth="1.05" strokeOpacity="0.88" />
+            <rect x="12.5" y="27.8" width="9" height="2.6" rx="0.8" fill="#C49A42" />
+            <line x1="17" y1="30.4" x2="17" y2="40" stroke="#A81822" strokeWidth="1.9" strokeLinecap="round" />
           </svg>
         </div>
       );
@@ -533,21 +701,36 @@ export const SeasonalMotifArtwork: React.FC<SeasonalMotifArtworkProps> = ({ moti
           className="idemo-seasonal-motif idemo-motif-container-fade relative flex items-center justify-center pointer-events-none"
           aria-hidden="true"
         >
-          <svg viewBox="0 0 42 26" width="32" height="20" className="block overflow-visible" role="presentation">
+          <svg viewBox="0 0 68 42" width="76" height="48" className="block overflow-visible" role="presentation">
             <defs>
-              <radialGradient id="idemoMoonWarm" cx="45%" cy="40%" r="55%">
-                <stop offset="0%" stopColor="#F5DD97" />
-                <stop offset="100%" stopColor="#D3A246" />
+              <radialGradient id="idemoMoonWarm" cx="44%" cy="38%" r="58%">
+                <stop offset="0%" stopColor="#FAF0C4" />
+                <stop offset="55%" stopColor="#E9C36B" />
+                <stop offset="100%" stopColor="#CC993C" />
+              </radialGradient>
+              <radialGradient id="idemoMoonHalo" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stopColor="#F0CE76" stopOpacity="0.48" />
+                <stop offset="100%" stopColor="#F0CE76" stopOpacity="0" />
               </radialGradient>
             </defs>
-            {/* Full moon rising behind cloud */}
-            <circle cx="21" cy="13" r="7.5" fill="url(#idemoMoonWarm)" className="idemo-moon-rise" />
-            {/* Fine drifting editorial cloud line in front */}
+            {/* Soft golden reunion moon halo */}
+            <circle cx="34" cy="20" r="19" fill="url(#idemoMoonHalo)" className="idemo-moon-rise" />
+            {/* Full golden Mid-Autumn moon (团圆) */}
+            <circle cx="34" cy="20" r="12.5" fill="url(#idemoMoonWarm)" className="idemo-moon-rise" />
+            {/* Refined editorial auspicious cloud scroll (祥云) */}
             <path
-              d="M8 18.5 C12 18.5 13 15.8 17 15.8 C19.4 15.8 20.5 17 22.6 17 C24.8 17 26.2 15.5 29 15.8 C31.5 16.1 32.8 18.5 35.5 18.5"
+              d="M11 30.5 C16.5 30.5 18 25.8 24.5 25.8 C28.2 25.8 30.2 27.8 33.8 27.8 C37.5 27.8 39.8 25.2 44.5 25.8 C48.8 26.3 51 30.5 57 30.5"
               fill="none"
               stroke="#6C6A60"
-              strokeWidth="1.35"
+              strokeWidth="1.9"
+              strokeLinecap="round"
+              className="idemo-moon-cloud"
+            />
+            <path
+              d="M21 34 C25 34 26.5 31.8 31 31.8 C34.5 31.8 36 33.6 40.5 33.6 C44 33.6 45.8 31.8 49.5 32.2"
+              fill="none"
+              stroke="#8C8A7D"
+              strokeWidth="1.25"
               strokeLinecap="round"
               className="idemo-moon-cloud"
             />

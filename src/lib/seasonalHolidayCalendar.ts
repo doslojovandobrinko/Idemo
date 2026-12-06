@@ -27,9 +27,9 @@ export type SeasonalMotifId =
   | 'red_egg'
   | 'natalijina_ramonda'
   | 'gold_spark'
-  | 'hopping_hare'
+  | 'pink_bunny'
   | 'us_firework'
-  | 'pilgrim_hat_leaf'
+  | 'thanksgiving_turkey'
   | 'santa_sleigh_reindeer'
   | 'twelve_grapes'
   | 'decorated_egg'
@@ -161,7 +161,7 @@ export const SEASONAL_HOLIDAY_CALENDAR: readonly SeasonalHolidayDefinition[] = [
     language: 'en',
     occasionName: 'Easter',
     dateRuleLabel: 'Western Easter Sunday',
-    motif: 'hopping_hare',
+    motif: 'pink_bunny',
     rule: { kind: 'western_easter_sunday' },
   },
   {
@@ -185,7 +185,7 @@ export const SEASONAL_HOLIDAY_CALENDAR: readonly SeasonalHolidayDefinition[] = [
     language: 'en',
     occasionName: 'Thanksgiving',
     dateRuleLabel: '4th Thursday of November',
-    motif: 'pilgrim_hat_leaf',
+    motif: 'thanksgiving_turkey',
     rule: { kind: 'us_thanksgiving' },
   },
   {
@@ -245,7 +245,7 @@ export const SEASONAL_HOLIDAY_CALENDAR: readonly SeasonalHolidayDefinition[] = [
     language: 'de',
     occasionName: 'Ostern',
     dateRuleLabel: 'Western Easter Sunday',
-    motif: 'hopping_hare',
+    motif: 'pink_bunny',
     rule: { kind: 'western_easter_sunday' },
   },
   {

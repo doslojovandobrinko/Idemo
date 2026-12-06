@@ -46,9 +46,9 @@ export const SEASONAL_HEADER_GREETINGS: Record<
 > = {
   sr: {
     sr_nova_godina: 'Srećna Nova godina!',
-    sr_bozic: 'Hristos se rodi!',
+    sr_bozic: 'Srećan Božić!',
     sr_sretenje: 'Srećan Dan državnosti!',
-    sr_vaskrs: 'Hristos vaskrse!',
+    sr_vaskrs: 'Srećan Vaskrs!',
     halloween: 'Srećna Noć veštica!',
     sr_dan_primirja: 'Dan primirja',
   },
@@ -75,7 +75,7 @@ export const SEASONAL_HEADER_GREETINGS: Record<
   ru: {
     ru_new_year: 'С Новым годом!',
     ru_christmas: 'С Рождеством!',
-    ru_easter: 'Христос воскресе!',
+    ru_easter: 'Светлой Пасхи!',
     halloween: 'С Хэллоуином!',
   },
   zh: {

@@ -28,8 +28,8 @@ export interface HomeSeasonalGreetingProps {
   devPreview?: HomeSeasonalPreviewConfig | null;
 }
 
-const FULL_SEQUENCE_MS = 4200;
-const REDUCED_MOTION_HOLD_MS = 2800;
+const FULL_SEQUENCE_MS = 6200;
+const REDUCED_MOTION_HOLD_MS = 4200;
 
 function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
@@ -48,14 +48,17 @@ interface ActivePlaybackState {
 }
 
 /**
- * Reusable seasonal Home header greeting component for all 6 languages and 28 calendar occasions.
- * Placed strictly inside the center gap between the official IDEMO logo and the language selector,
- * above the aligned charcoal rule, with zero layout shift and full pointer passthrough.
+ * Prominent full-width seasonal Home editorial greeting stage for all 6 languages
+ * and 28 calendar occasions. Rendered strictly inside the Home masthead directly
+ * beneath the IDEMO logo & language row and above the charcoal rule. Collapses to
+ * zero height on non-holiday days and once playback completes.
  *
- * Non-overlapping 4.2s timeline:
- * - 0.0–1.2s: Locally bundled SVG motif appears, performs its movement inside the gap, and disappears completely.
- * - 1.2–3.8s: Localized greeting fades in and holds centered in IDEMO Playfair Display oxblood (#800020).
- * - 3.8–4.2s: Greeting fades out and header returns to resting state.
+ * Refined 6.2s editorial timeline:
+ * - 0.0–2.1s: Enlarged, locally bundled SVG motif sweeps or blooms prominently across the full width.
+ * - 1.95–5.65s: Large Playfair Display greeting rises and holds clearly in center stage
+ *   (oxblood #800020 with subtle brushed-gold hairlines for celebratory holidays;
+ *    dignified charcoal without celebratory flourishes for commemorative Armistice Day).
+ * - 5.65–6.2s: Greeting dissolves smoothly and header returns cleanly to its resting state.
  */
 export const HomeSeasonalGreeting: React.FC<HomeSeasonalGreetingProps> = ({
   language,
@@ -152,28 +155,53 @@ export const HomeSeasonalGreeting: React.FC<HomeSeasonalGreetingProps> = ({
       : matchingPlayback.holiday.greeting
     : '';
 
+  const isCommemorative = Boolean(matchingPlayback?.holiday.commemorative);
+
+  if (!matchingPlayback || !resolvedGreeting) {
+    return (
+      <div
+        data-testid="home-seasonal-slot"
+        aria-hidden="true"
+        className="idemo-seasonal-slot h-0 overflow-hidden pointer-events-none select-none"
+      />
+    );
+  }
+
   return (
     <div
       data-testid="home-seasonal-slot"
-      aria-hidden={!matchingPlayback}
-      className="idemo-seasonal-slot relative flex-1 min-w-0 h-[40px] px-1.5 flex items-center justify-center overflow-hidden pointer-events-none select-none"
+      aria-hidden="false"
+      className="idemo-seasonal-slot relative w-full h-[78px] mt-1.5 mb-0.5 px-2 flex items-center justify-center overflow-hidden pointer-events-none select-none border-t border-[#23251E]/12 bg-gradient-to-r from-transparent via-[#F2ECE0]/85 to-transparent"
     >
-      {matchingPlayback && resolvedGreeting && (
-        <div
-          key={matchingPlayback.renderKey}
-          data-testid={
-            matchingPlayback.holiday.id === 'halloween'
-              ? 'home-halloween-sequence'
-              : 'home-seasonal-sequence'
-          }
-          data-holiday-id={matchingPlayback.holiday.id}
-          data-motif={matchingPlayback.holiday.motif}
-          data-reduced-motion={reducedMotion ? 'true' : 'false'}
-          data-lang={normalizedLang}
-          className="relative w-full h-full flex items-center justify-center"
-        >
-          {!reducedMotion && <SeasonalMotifArtwork motif={matchingPlayback.holiday.motif} />}
+      <div
+        key={matchingPlayback.renderKey}
+        data-testid={
+          matchingPlayback.holiday.id === 'halloween'
+            ? 'home-halloween-sequence'
+            : 'home-seasonal-sequence'
+        }
+        data-holiday-id={matchingPlayback.holiday.id}
+        data-motif={matchingPlayback.holiday.motif}
+        data-commemorative={isCommemorative ? 'true' : 'false'}
+        data-reduced-motion={reducedMotion ? 'true' : 'false'}
+        data-lang={normalizedLang}
+        className="relative w-full h-full flex items-center justify-center"
+      >
+        {!reducedMotion && <SeasonalMotifArtwork motif={matchingPlayback.holiday.motif} />}
 
+        <div
+          className={`absolute inset-0 flex items-center justify-center gap-3 px-2 ${
+            reducedMotion
+              ? 'idemo-seasonal-greeting-static'
+              : 'idemo-seasonal-greeting-animated'
+          }`}
+        >
+          <span
+            aria-hidden="true"
+            className={`hidden min-[340px]:block h-[1px] w-7 shrink-0 ${
+              isCommemorative ? 'bg-[#6F4C98]/40' : 'bg-[#B98E3A]/55'
+            }`}
+          />
           <span
             data-testid={
               matchingPlayback.holiday.id === 'halloween'
@@ -183,16 +211,20 @@ export const HomeSeasonalGreeting: React.FC<HomeSeasonalGreetingProps> = ({
             data-seasonal-greeting="true"
             role="status"
             aria-live="polite"
-            className={`idemo-seasonal-greeting-text font-serif text-[#800020] font-medium text-center ${
-              reducedMotion
-                ? 'idemo-seasonal-greeting-static'
-                : 'idemo-seasonal-greeting-animated'
+            className={`idemo-seasonal-greeting-text font-serif font-semibold text-center ${
+              isCommemorative ? 'text-[#2D3025]' : 'text-[#800020]'
             }`}
           >
             {resolvedGreeting}
           </span>
+          <span
+            aria-hidden="true"
+            className={`hidden min-[340px]:block h-[1px] w-7 shrink-0 ${
+              isCommemorative ? 'bg-[#6F4C98]/40' : 'bg-[#B98E3A]/55'
+            }`}
+          />
         </div>
-      )}
+      </div>
     </div>
   );
 };
