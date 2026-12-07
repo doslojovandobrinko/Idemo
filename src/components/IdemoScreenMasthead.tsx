@@ -5,7 +5,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, ChevronLeft } from 'lucide-react';
 import IdemoLogo from './IdemoLogo';
 
 export interface IdemoMastheadLanguageOption {
@@ -38,6 +38,12 @@ export interface IdemoScreenMastheadProps {
    */
   seasonalBannerSlot?: React.ReactNode;
   /**
+   * Optional discreet back navigation action rendered immediately to the left of the logo.
+   * Used on Home (Welcome) screen to return to the Landing card when needed.
+   */
+  onBack?: () => void;
+  backAriaLabel?: string;
+  /**
    * Prefix for data-testid attributes (defaults to 'home' for backward compatibility).
    */
   testIdPrefix?: string;
@@ -51,6 +57,8 @@ export const IdemoScreenMasthead: React.FC<IdemoScreenMastheadProps> = ({
   t,
   centerSlot,
   seasonalBannerSlot,
+  onBack,
+  backAriaLabel,
   testIdPrefix = 'home',
 }) => {
   const [showLangMenu, setShowLangMenu] = useState(false);
@@ -79,15 +87,32 @@ export const IdemoScreenMasthead: React.FC<IdemoScreenMastheadProps> = ({
   return (
     <header className="relative" data-testid={`${testIdPrefix}-masthead`}>
       <div className="flex items-center justify-between gap-1 min-h-[42px]">
-        <button
-          type="button"
-          data-testid={`${testIdPrefix}-logo-btn`}
-          onClick={onEmblemTap}
-          aria-label="IDEMO"
-          className="p-0 min-h-[40px] shrink-0 flex items-center cursor-pointer select-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#800020]"
-        >
-          <IdemoLogo showBg={false} tight className="w-[126px] h-[35px]" />
-        </button>
+        <div className="flex items-center gap-0.5 min-w-0">
+          {typeof onBack === 'function' && (
+            <button
+              type="button"
+              data-testid={`${testIdPrefix}-back-to-landing`}
+              onClick={() => {
+                triggerHaptic?.(8);
+                onBack();
+              }}
+              aria-label={backAriaLabel || t?.back || 'Back to landing'}
+              title={backAriaLabel || t?.back || 'Back to landing'}
+              className="-ml-2 min-w-[44px] min-h-[44px] shrink-0 flex items-center justify-center rounded-full text-[#1D1F19]/60 hover:text-[#800020] hover:bg-[#23251E]/5 active:scale-95 transition-colors cursor-pointer select-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#800020]"
+            >
+              <ChevronLeft size={20} className="stroke-[1.75]" aria-hidden="true" />
+            </button>
+          )}
+          <button
+            type="button"
+            data-testid={`${testIdPrefix}-logo-btn`}
+            onClick={onEmblemTap}
+            aria-label="IDEMO"
+            className="p-0 min-h-[40px] shrink-0 flex items-center cursor-pointer select-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#800020]"
+          >
+            <IdemoLogo showBg={false} tight className="w-[126px] h-[35px]" />
+          </button>
+        </div>
 
         {centerSlot ?? null}
 

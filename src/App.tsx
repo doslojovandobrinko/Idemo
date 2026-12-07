@@ -5460,6 +5460,8 @@ function HomeScreen({ likedIds, onSelectRec, language, setLanguage, recommendati
           language={language}
           setLanguage={setLanguage}
           onEmblemTap={onEmblemTap}
+          onBack={onBackToLanding}
+          backAriaLabel={t.back || 'Back'}
           triggerHaptic={triggerHaptic}
           t={t}
           testIdPrefix="home"
