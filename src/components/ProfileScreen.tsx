@@ -13,6 +13,7 @@ import {
   QrCode, 
   Heart, 
   ChevronDown, 
+  ChevronRight,
   ChevronUp, 
   Sparkles, 
   AlertTriangle, 
@@ -68,6 +69,7 @@ export default function ProfileScreen({
   onToggleLowSignal,
   onPurgeMemories,
   onResetOnboarding,
+  onOpenIntroCards,
   onTriggerAdmin,
   onAddCustomRecommendations,
   orbitX,
@@ -1519,12 +1521,12 @@ export default function ProfileScreen({
                     </div>
                     <div className="pt-1">
                       <button
+                        type="button"
                         onClick={() => {
-                          onResetOnboarding();
                           playHaptic([40, 20]);
-                          alert(getResetSuccessMessage());
+                          onResetOnboarding();
                         }}
-                        className="text-[12px] uppercase tracking-widest font-black text-accent-teal hover:underline cursor-pointer"
+                        className="min-h-[44px] inline-flex items-center text-[12px] uppercase tracking-widest font-black text-accent-teal hover:underline cursor-pointer"
                       >
                         {isSr ? 'Resetuj uvodni vodič' : isZh ? '重置新手引导流程' : 'Reset Introduction Guide'}
                       </button>
@@ -1594,10 +1596,16 @@ export default function ProfileScreen({
                     </h3>
                     <p className="text-[14px] leading-relaxed text-brand-charcoal font-normal">
                       {isSr 
-                        ? 'IDEMO je nezavisna, autentična platforma nastala u saradnji sa lokalnim turističkim kustosima i entuzijastima Beograda. Nismo zvanično povezani sa Turističkom organizacijom Beograda ili gradskim upravama.' 
+                        ? 'IDEMO je nezavisna, autentična platforma nastala u saradnji sa lokalnim turističkim kustosima i entuzijastima Beograda. Nije povezana sa, podržana od strane, niti predstavlja EXPO 2027, njegove organizatore, niti Turističku organizaciju Beograda. Informacije, dostupnost, cene i usluge trećih strana mogu se promeniti bez najave — proverite pre rezervacije ili putovanja.' 
                         : isZh 
-                        ? 'IDEMO 是一款独立、纯粹的本地数字导游 service。我们由贝尔格莱德资深人文向导、美食品鉴师及城市漫游家联合打造，与官方旅游管理部门或任何政府机构无隶属关联。' 
-                        : 'IDEMO is a sovereign, non-affiliated independent platform created in cooperation with hand-picked Belgrade curators. Not associated with the Tourist Organization of Belgrade.'}
+                        ? 'IDEMO 是一款独立的精选旅行指南，与 EXPO 2027 及其主办方或贝尔格莱德官方旅游机构无任何隶属、背书或代表关系。相关信息、可订情况、价格及第三方服务如有变更恕不另行通知，请在预订或出行前核实。'
+                        : isEs
+                        ? 'Guía independiente curada. No afiliada, respaldada ni en representación de EXPO 2027 ni de sus organizadores. La información, disponibilidad, precios y servicios de terceros pueden cambiar sin previo aviso; verifique antes de reservar o viajar.'
+                        : isDe
+                        ? 'Unabhängiger kuratierter Reiseführer. Nicht verbunden mit, unterstützt von oder im Auftrag der EXPO 2027 oder ihrer Veranstalter. Angaben, Verfügbarkeit, Preise und Leistungen Dritter können sich ohne Vorankündigung ändern — bitte vor Buchung oder Reise prüfen.'
+                        : isRu
+                        ? 'Независимый авторский путеводитель. Не связан с EXPO 2027 или его организаторами и не представляет их. Информация, наличие мест, цены и услуги третьих лиц могут меняться без уведомления — уточняйте перед бронированием или поездкой.'
+                        : 'Independent curated guide. Not affiliated with, endorsed by, or representing EXPO 2027, its organizers, or the Tourist Organization of Belgrade. Information, availability, pricing, and third-party services may change without notice — verify before booking or travel.'}
                     </p>
                     
                     {/* Non-technical version and copyright tag */}
@@ -1645,6 +1653,40 @@ export default function ProfileScreen({
                 </motion.div>
               )}
             </AnimatePresence>
+          </div>
+          {/* D. Discreet Editorial Link to Intro Cards */}
+          <div className="pt-1 flex items-center justify-between border-t border-[#2D3025]/8">
+            <button
+              type="button"
+              data-testid="profile-open-intro-cards"
+              onClick={() => {
+                playHaptic(6);
+                if (typeof onOpenIntroCards === 'function') {
+                  onOpenIntroCards();
+                } else if (typeof onResetOnboarding === 'function') {
+                  onResetOnboarding();
+                }
+              }}
+              className="w-full min-h-[44px] px-1 flex items-center justify-between text-left text-[13px] font-medium text-brand-charcoal/75 hover:text-[#800020] transition-colors cursor-pointer select-none"
+            >
+              <span className="inline-flex items-center gap-2">
+                <Info size={14} className="text-brand-charcoal/50 shrink-0" />
+                <span>
+                  {isSr
+                    ? 'Uvodne kartice · Kako IDEMO radi'
+                    : isZh
+                    ? '查看引导介绍卡 · 了解 IDEMO'
+                    : isEs
+                    ? 'Tarjetas de introducción · Cómo funciona IDEMO'
+                    : isDe
+                    ? 'Einführungskarten · So funktioniert IDEMO'
+                    : isRu
+                    ? 'Вводные карточки · Как работает IDEMO'
+                    : 'Intro Cards · How IDEMO Works'}
+                </span>
+              </span>
+              <ChevronRight size={15} className="text-brand-charcoal/45 shrink-0" />
+            </button>
           </div>
         </div>
       </section>

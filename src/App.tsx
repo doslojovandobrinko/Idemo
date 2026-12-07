@@ -54,7 +54,8 @@ import {
 import { 
   AppScreen, 
   Recommendation, 
-  Category 
+  Category,
+  EditorialCollection
 } from './types';
 import {
   LANGUAGES,
@@ -67,6 +68,22 @@ import {
   subscribeUiTranslations
 } from './data/translations/loader';
 import { loadRecommendations, readCachedRecommendationsSnapshot } from './lib/recommendationsLoader';
+import { loadEditorialCollections } from './lib/editorialCollectionsLoader';
+import { resolvePublicCollectionById } from './lib/editorialCollectionPilot';
+import { EditorialCollectionViewer } from './components/EditorialCollectionViewer';
+import {
+  formatCopyableItinerary,
+  getCopyItineraryUiLabels,
+  getLocalizedKnowBeforeYouGoBullets,
+  getLocalizedPreviewCopy,
+  getLocalizedWeatherForecast,
+  getPdfEnglishFallbackDisclosure,
+  resolveLocalizedPlanField,
+} from './lib/plannerLocalization';
+import {
+  getDetailsScreenUiLabels,
+  parseInsiderInsightWithPracticalNotes,
+} from './lib/practicalNotes';
 import { getApprovedPrimaryMedia } from './lib/recommendationMediaService';
 import { getOptimizedImageUrl, resolveMediaDisplayUrl } from './utils/assetHelper';
 import PremiumCarousel from './components/PremiumCarousel';
@@ -91,6 +108,12 @@ import {
   MoodOrbitSummaryBox
 } from './components/ExploreMoodOrbitModal';
 import { isExploreCategoryCarouselEnabled } from './lib/featureFlags';
+import {
+  PREFERRED_LANGUAGE_STORAGE_KEY,
+  resolveDirectToHomeLaunch,
+  resolveInitialLanguage,
+  resolveInitialScreen,
+} from './lib/launchModeConfig';
 import { buildExploreSearchIndex, runExploreSearch } from './lib/exploreSearch';
 import {
   computeItineraryFingerprint,
@@ -1128,13 +1151,19 @@ function determineShowOnboarding(): boolean {
 }
 
 export default function App() {
-  const [currentScreen, setCurrentScreen] = useState<AppScreen>('landing');
+  const isDirectToHomeLaunch = useMemo(() => resolveDirectToHomeLaunch(), []);
+  const [currentScreen, setCurrentScreen] = useState<AppScreen>(() => resolveInitialScreen());
   const [selectedRecId, setSelectedRecId] = useState<string | null>(null);
+  const [selectedCollectionId, setSelectedCollectionId] = useState<string | null>(null);
+  const [editorialCollections, setEditorialCollections] = useState<EditorialCollection[]>([]);
+  const [isLoadingCollections, setIsLoadingCollections] = useState<boolean>(false);
   const [isPreviewMode, setIsPreviewMode] = useState<boolean>(false);
   const [previewPreviousScreen, setPreviewPreviousScreen] = useState<AppScreen>('home');
   const [isAdmin, setIsAdmin] = useState(false);
   const [showAdminLogin, setShowAdminLogin] = useState(false);
-  const [showOnboarding, setShowOnboarding] = useState<boolean>(() => determineShowOnboarding());
+  const [showOnboarding, setShowOnboarding] = useState<boolean>(() =>
+    resolveDirectToHomeLaunch() ? false : determineShowOnboarding()
+  );
   const [onboardingKey, setOnboardingKey] = useState<number>(0);
   const [hasUnreadPartnerProposal, setHasUnreadPartnerProposal] = useState<boolean>(() => checkHasUnreadProposals());
   const [unreadPartnerProposalsCount, setUnreadPartnerProposalsCount] = useState<number>(() => getUnreadProposalsCount());
@@ -1476,7 +1505,13 @@ export default function App() {
   const likedIdsRef = React.useRef<Set<string>>(likedIds);
 
   const [scheduledItems, setScheduledItems] = useState<Recommendation[]>(() => getInitialSchedule());
-  const [language, setLanguage] = useState('en');
+  const [language, setLanguage] = useState<string>(() => {
+    try {
+      return resolveInitialLanguage(safeStorage.getItem(PREFERRED_LANGUAGE_STORAGE_KEY));
+    } catch {
+      return resolveInitialLanguage(null);
+    }
+  });
   const [translationNonce, setTranslationNonce] = useState(0);
 
   useEffect(() => {
@@ -1486,6 +1521,11 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    try {
+      safeStorage.setItem(PREFERRED_LANGUAGE_STORAGE_KEY, language);
+    } catch {
+      // Ignore storage failures
+    }
     void ensureUiTranslationLoaded(language);
   }, [language]);
 
@@ -1673,6 +1713,7 @@ export default function App() {
 
       const screenParam = qParams.get('screen') || qParams.get('route');
       const recIdParam = qParams.get('rec_id') || qParams.get('recId') || qParams.get('recommendation');
+      const collectionParam = qParams.get('collection');
       const proposalInquiryIdParam = qParams.get('proposal_inquiry_id') || qParams.get('inquiry_id');
 
       if (proposalInquiryIdParam && getVisitorCredential(proposalInquiryIdParam)) {
@@ -1687,6 +1728,11 @@ export default function App() {
             (targetEl as HTMLElement).scrollIntoView({ behavior: 'smooth', block: 'center' });
           }
         }, 350);
+      } else if (collectionParam && !recIdParam) {
+        setSelectedCollectionId(collectionParam);
+        setCurrentScreen('collection');
+        safeStorage.setItem('idemo_onboarded_v3', 'true');
+        setShowOnboarding(false);
       } else if (screenParam) {
         const validScreens: AppScreen[] = ['landing', 'home', 'explore', 'plan', 'profile'];
         if (validScreens.includes(screenParam as AppScreen)) {
@@ -1707,7 +1753,7 @@ export default function App() {
       }
 
       // Cleanse parameters only if there's tracking data without direct routes
-      if (srcAttribution && !screenParam && !recIdParam && !proposalInquiryIdParam) {
+      if (srcAttribution && !screenParam && !recIdParam && !collectionParam && !proposalInquiryIdParam) {
         const targetCleanUrl = window.location.pathname;
         window.history.replaceState({}, document.title, targetCleanUrl);
       }
@@ -1715,6 +1761,27 @@ export default function App() {
       logSystemError('Failed to parse query string campaign/deep links', 'URL_PARSER_ERROR');
     }
   }, []);
+
+  React.useEffect(() => {
+    if (!selectedCollectionId) return;
+    let cancelled = false;
+    setIsLoadingCollections(true);
+    loadEditorialCollections()
+      .then((res) => {
+        if (!cancelled && Array.isArray(res.data)) {
+          setEditorialCollections(res.data);
+        }
+      })
+      .catch(() => {
+        // Fallback resolution remains handled inside resolvePublicCollectionById
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingCollections(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedCollectionId]);
 
   React.useEffect(() => {
     if (language) {
@@ -2116,6 +2183,11 @@ export default function App() {
     setOnboardingKey(prev => prev + 1);
   };
 
+  const handleOpenIntroCards = () => {
+    setShowOnboarding(true);
+    setOnboardingKey(prev => prev + 1);
+  };
+
   React.useEffect(() => {
     const handleOffline = () => {
       setLowSignalMode(true);
@@ -2483,7 +2555,7 @@ export default function App() {
   useEffect(() => {
     // Ensure initial entry has valid navigation state
     if (!window.history.state || typeof window.history.state.depth !== 'number') {
-      window.history.replaceState({ screen: 'landing', depth: 0 } as NavigationHistoryEntry, document.title);
+      window.history.replaceState({ screen: resolveInitialScreen(), depth: 0 } as NavigationHistoryEntry, document.title);
     }
 
     const handlePopState = (event: PopStateEvent) => {
@@ -3212,10 +3284,14 @@ export default function App() {
               setOpenQuickPlansSignal((n) => n + 1);
               navigateToScreen('plan');
             }}
-            onBackToLanding={() => {
-              triggerHaptic(8);
-              navigateToScreen('landing');
-            }}
+            onBackToLanding={
+              isDirectToHomeLaunch
+                ? undefined
+                : () => {
+                    triggerHaptic(8);
+                    navigateToScreen('landing');
+                  }
+            }
             seasonalTips={SEASONAL_TIPS}
             onSelectRec={handleSelectRec}
             vibeSettings={currentArchetype.targetVibe}
@@ -3233,6 +3309,36 @@ export default function App() {
             isSeasonalGreetingReady={!showOnboarding}
           />
         )}
+
+        {currentScreen === 'collection' && (() => {
+          const resolved = resolvePublicCollectionById(
+            selectedCollectionId || '',
+            editorialCollections,
+            isPreviewMode || isAdmin
+          );
+          return (
+            <EditorialCollectionViewer
+              key="collection"
+              collection={resolved.collection}
+              blockedAsUnpublished={resolved.blockedAsUnpublished}
+              isPreviewMode={isPreviewMode || isAdmin}
+              isLoading={isLoadingCollections}
+              language={language}
+              onChangeLanguage={setLanguage}
+              allRecommendations={isPreviewMode || isAdmin ? allRecommendations : userFacingRecommendations}
+              scheduledRecIds={new Set(resolvedScheduledItems.map((item: any) => String(item.id)))}
+              onSelectRec={handleSelectRec}
+              onAddToPlanner={(rec) => {
+                triggerHaptic(10);
+                scheduleItem(rec, new Date().toISOString().split('T')[0], true);
+              }}
+              onOpenExplore={() => {
+                triggerHaptic(8);
+                navigateToScreen('explore');
+              }}
+            />
+          );
+        })()}
 
         {currentScreen === 'details' && selectedRec && (
           <DetailsScreen 
@@ -3430,6 +3536,7 @@ export default function App() {
               onToggleLowSignal={toggleLowSignalMode}
               onPurgeMemories={handlePurgeMemories}
               onResetOnboarding={handleResetOnboarding}
+              onOpenIntroCards={handleOpenIntroCards}
               onTriggerAdmin={() => {
                 if (import.meta.env.DEV) {
                   setShowAdminLogin(true);
@@ -6790,14 +6897,12 @@ function getQuickFacts(rec: any, lang: string) {
   const cat = (rec.category || '').toLowerCase();
   const id = rec.id ? String(rec.id) : '';
   const facts: Array<{ label: string; value: string; iconElement: React.ReactNode }> = [];
-
-  const isSr = lang === 'sr';
-  const isZh = lang === 'zh';
+  const qf = getDetailsScreenUiLabels(lang).quickFacts;
 
   // 1. Typical Duration: maps to rec.duration
   if (rec.duration) {
     facts.push({
-      label: isSr ? 'Trajanje' : isZh ? '建议时长' : 'Typical Duration',
+      label: qf.duration,
       value: getLocalizedValue(rec, 'duration', lang) || rec.duration,
       iconElement: <Clock size={18} />
     });
@@ -6806,24 +6911,22 @@ function getQuickFacts(rec: any, lang: string) {
   // 2. Indoor / Outdoor
   const isOutdoor = cat.includes('nature') || id === '1' || id === '3' || id === '4' || id === '29';
   facts.push({
-    label: isSr ? 'Ambijent' : isZh ? '环境' : 'Indoor/Outdoor',
-    value: isOutdoor 
-      ? (isSr ? 'Na otvorenom' : isZh ? '户外环境' : 'Outdoor') 
-      : (isSr ? 'Zatvoren prostor' : isZh ? '室内空间' : 'Indoor'),
+    label: qf.ambient,
+    value: isOutdoor ? qf.outdoor : qf.indoor,
     iconElement: isOutdoor ? <Compass size={18} /> : <HomeIcon size={18} />
   });
 
   // 3. Best Time to Visit
-  let bestTimeVal = isSr ? 'Tokom cele godine' : isZh ? '全年皆宜' : 'Year-round';
+  let bestTimeVal = qf.yearRound;
   if (id === '1') {
-    bestTimeVal = isSr ? 'Maj – Septembar' : isZh ? '5月至9月' : 'May – September';
+    bestTimeVal = qf.maySep;
   } else if (cat.includes('nature')) {
-    bestTimeVal = isSr ? 'Proleće / Leto' : isZh ? '春季与夏季' : 'Spring / Summer';
+    bestTimeVal = qf.springSummer;
   } else if (cat.includes('gastronomy') || cat.includes('clubbing')) {
-    bestTimeVal = isSr ? 'Kasno popodne / Veče' : isZh ? '傍晚或夜间' : 'Evening / Night';
+    bestTimeVal = qf.eveningNight;
   }
   facts.push({
-    label: isSr ? 'Najbolje vreme' : isZh ? '最佳时间' : 'Best Time',
+    label: qf.bestTime,
     value: bestTimeVal,
     iconElement: <CalendarIcon size={18} />
   });
@@ -6832,8 +6935,8 @@ function getQuickFacts(rec: any, lang: string) {
   const needsReservation = cat.includes('gastronomy') || id === '10' || id === '11' || cat.includes('medical');
   if (needsReservation) {
     facts.push({
-      label: isSr ? 'Rezervacija' : isZh ? '预订要求' : 'Reservations',
-      value: isSr ? 'Preporučuje se' : isZh ? '建议预订' : 'Recommended',
+      label: qf.reservations,
+      value: qf.recommended,
       iconElement: <Sparkles size={18} />
     });
   }
@@ -6841,38 +6944,29 @@ function getQuickFacts(rec: any, lang: string) {
   // 5. Cash / Card
   const isCashOnly = id === '1' || id === '13' || id === '18';
   facts.push({
-    label: isSr ? 'Plaćanje' : isZh ? '支付方式' : 'Payment',
-    value: isCashOnly 
-      ? (isSr ? 'Samo keš' : isZh ? '仅限现金' : 'Cash Only') 
-      : (isSr ? 'Kartica / Keš' : isZh ? '刷卡/现金' : 'Cards & Cash'),
+    label: qf.payment,
+    value: isCashOnly ? qf.cashOnly : qf.cardsCash,
     iconElement: <CreditCard size={18} />
   });
 
-  // 6. Accessibility
-  const isRugged = id === '1' || id === '3' || id === '4' || id === '18';
-  facts.push({
-    label: isSr ? 'Pristup' : isZh ? '无障碍通行' : 'Accessibility',
-    value: isRugged 
-      ? (isSr ? 'Težak teren' : isZh ? '部分崎岖' : 'Rugged')
-      : (isSr ? 'Pristupačno' : isZh ? '无障碍' : 'Accessible'),
-    iconElement: <CheckCircle size={18} />
-  });
+  // Note: Hardcoded Accessibility tile intentionally removed in Phase 1.
+  // Verified, date-stamped practical access details are rendered via Insider Insight.
 
-  // 7. Family Friendly
+  // 6. Family Friendly
   if (!cat.includes('clubbing')) {
     facts.push({
-      label: isSr ? 'Porodično' : isZh ? '家庭友好' : 'Family Friendly',
-      value: isSr ? 'Da' : isZh ? '适合家庭' : 'Yes',
+      label: qf.familyFriendly,
+      value: qf.yes,
       iconElement: <Users size={18} />
     });
   }
 
-  // 8. Pet Friendly
+  // 7. Pet Friendly
   const isPetFriendly = cat.includes('nature') || cat.includes('travel') || id === '29';
   if (isPetFriendly) {
     facts.push({
-      label: isSr ? 'Ljubimci' : isZh ? '宠物友好' : 'Pet Friendly',
-      value: isSr ? 'Dozvoljeno' : isZh ? '欢迎' : 'Allowed',
+      label: qf.petFriendly,
+      value: qf.allowed,
       iconElement: <Heart size={18} />
     });
   }
@@ -7583,8 +7677,8 @@ function DetailsScreen({ recommendation, isLiked, onToggleLike, onBack, onSchedu
                     >
                       <span>
                         {isNotesExpanded 
-                          ? (language === 'sr' ? 'Prikaži manje' : language === 'zh' ? '收起策展笔记' : 'Collapse Notes') 
-                          : (language === 'sr' ? 'Pročitaj cele kustoske beleške' : language === 'zh' ? '阅读完整策展笔记' : 'Read Full Curator Notes')
+                          ? getDetailsScreenUiLabels(language).collapseNotes
+                          : getDetailsScreenUiLabels(language).readMoreNotes
                         }
                       </span>
                       <ChevronDown size={14} className={`transition-transform duration-300 ${isNotesExpanded ? 'rotate-180' : ''}`} />
@@ -7598,21 +7692,19 @@ function DetailsScreen({ recommendation, isLiked, onToggleLike, onBack, onSchedu
           {/* SUBTLE CONCIERGE INVITATION */}
           <div className="pt-2 pb-1 border-t border-[#E7E4DB]/40 mt-3 text-left">
             <p className="text-[12px] font-sans italic text-[#6C6A5D] leading-relaxed">
-              {language === 'sr' 
-                ? 'Treba vam pomoć pri odluci? Vaš IDEMO konsijerž vam može pomoći oko usklađivanja vremena, prevoza, rezervacija i kreiranja personalizovanog plana puta.'
-                : language === 'zh'
-                ? '需要决策帮助吗？您的 IDEMO 私人礼宾可为您协助安排时间、交通、预订并量身定制专属行程。'
-                : 'Need help deciding? Your IDEMO Concierge can assist with timing, transport, reservations and creating a personalised itinerary.'
-              }
+              {getDetailsScreenUiLabels(language).conciergeInvitation}
             </p>
           </div>
 
-          {/* INSIDER INSIGHT (GOVERNED CONDITIONAL CALLOUT) */}
+          {/* INSIDER INSIGHT (GOVERNED CONDITIONAL CALLOUT + VERIFIED PRACTICAL DETAILS) */}
           {(() => {
             const rawTip = getLocalizedValue(recommendation, 'insiderTip', language);
             if (typeof rawTip !== 'string') return null;
             const trimmedTip = rawTip.trim();
             if (!trimmedTip || trimmedTip === '[insiderTip]') return null;
+
+            const parsedInsight = parseInsiderInsightWithPracticalNotes(trimmedTip);
+            const detailsUi = getDetailsScreenUiLabels(language);
 
             const normalizeInsightText = (value: string) =>
               value
@@ -7621,28 +7713,55 @@ function DetailsScreen({ recommendation, isLiked, onToggleLike, onBack, onSchedu
                 .replace(/[^\p{L}\p{N}]+/gu, '');
 
             const fullCurationText = getLocalizedValue(recommendation, 'longDescription', language) || '';
-            const normTip = normalizeInsightText(trimmedTip);
+            const normEditorial = normalizeInsightText(parsedInsight.editorialTip);
             const normCuration = normalizeInsightText(fullCurationText);
+            const showEditorial = Boolean(
+              parsedInsight.editorialTip &&
+                !(normEditorial && normCuration && (normCuration.includes(normEditorial) || normEditorial.includes(normCuration)))
+            );
 
-            if (normTip && normCuration && (normCuration.includes(normTip) || normTip.includes(normCuration))) {
+            if (!showEditorial && !parsedInsight.practicalNotes) {
               return null;
             }
 
             return (
               <div className="pt-3 pb-1 border-t border-[#E7E4DB]/40 mt-3 text-left">
-                <div className="bg-[#FAF9F5] border border-[#E5E3DB] rounded-3xl p-4.5 space-y-1.5 shadow-[0_2px_8px_rgba(35,37,30,0.03)]">
+                <div className="bg-[#FAF9F5] border border-[#E5E3DB] rounded-3xl p-4.5 space-y-2.5 shadow-[0_2px_8px_rgba(35,37,30,0.03)]">
                   <div className="flex items-center gap-2">
                     <span className="w-1.5 h-1.5 bg-[#8A1F1F] rounded-full" />
                     <span className="text-[9px] uppercase tracking-[0.2em] font-black text-[#8C8A7D]">
-                      IDEMO • LOCAL INTELLIGENCE
+                      {detailsUi.insiderEyebrow}
                     </span>
                   </div>
                   <h4 className="text-[13px] font-serif font-bold text-brand-charcoal leading-tight">
-                    Insider Insight
+                    {detailsUi.insiderHeading}
                   </h4>
-                  <p className="text-[12.5px] font-sans text-brand-charcoal/90 leading-relaxed italic font-medium">
-                    {trimmedTip}
-                  </p>
+                  {showEditorial && (
+                    <p
+                      data-testid="insider-editorial-copy"
+                      className="text-[12.5px] font-sans text-brand-charcoal/90 leading-relaxed italic font-medium"
+                    >
+                      {parsedInsight.editorialTip}
+                    </p>
+                  )}
+                  {parsedInsight.practicalNotes && (
+                    <div
+                      data-testid="verified-practical-notes-block"
+                      className="bg-[#F1EFE6] border border-[#D4D0C2] rounded-2xl p-3.5 space-y-1.5 not-italic"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[10.5px] font-sans font-extrabold uppercase tracking-wider text-[#1E2E20]">
+                          {detailsUi.verifiedPracticalHeading}
+                        </span>
+                        <span className="text-[10px] font-mono font-semibold text-[#5C5E54] bg-white/80 border border-[#DCDAD0] px-2 py-0.5 rounded-md">
+                          {detailsUi.checkedPrefix} {parsedInsight.practicalNotes.verifiedDate}
+                        </span>
+                      </div>
+                      <p className="text-[12.5px] font-sans not-italic text-[#23251E] leading-relaxed">
+                        {parsedInsight.practicalNotes.details}
+                      </p>
+                    </div>
+                  )}
                 </div>
               </div>
             );
@@ -8970,29 +9089,27 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
   };
 
   const shareBtnLabel = shareBtnLabels[language] || shareBtnLabels['en'];
+  const copyUi = getCopyItineraryUiLabels(language);
+  const [copyItineraryFallbackText, setCopyItineraryFallbackText] = React.useState<string | null>(null);
+  const copyItineraryTextareaRef = React.useRef<HTMLTextAreaElement | null>(null);
 
-  const handleSharePDF = async () => {
-    const shareData = {
-      title: language === 'sr' ? 'Moj EXPO 2027 Planer Događaja' : 'My EXPO 2027 Event Planner',
-      text: language === 'sr' ? 'Pogledaj moj skrojeni planer događaja za EXPO 2027 u Beogradu!' : 'Check out my custom event planner for EXPO 2027 Belgrade!',
-      url: window.location.href,
-    };
+  const handleCopyItinerary = async () => {
+    if (!isItineraryApproved || scheduledItems.length === 0) return;
+    triggerHaptic(10);
+    const formattedText = formatCopyableItinerary(scheduledItems, language);
 
-    if (navigator.share) {
-      try {
-        await navigator.share(shareData);
-      } catch (err) {
-        console.log('Share canceled or failed', err);
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(formattedText);
+        setCalendarToast({ type: 'success', message: copyUi.copiedToast });
+        setTimeout(() => setCalendarToast(null), 3500);
+        return;
       }
-    } else {
-      try {
-        await navigator.clipboard.writeText(window.location.href);
-        setCopiedToast(true);
-        setTimeout(() => setCopiedToast(false), 3000);
-      } catch (err) {
-        console.error('Clipboard failed', err);
-      }
+    } catch {
+      // Clipboard blocked or unavailable; fall through to selectable text modal
     }
+
+    setCopyItineraryFallbackText(formattedText);
   };
 
   const escapeIcsText = (str: string): string => {
@@ -10474,21 +10591,11 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
       );
 
       const insiderTipVal = sanitizePdfText(
-        (pdfLang === 'sr' ? (item.insiderTipSr || item.insiderTip) : (item.insiderTipEn || item.insiderTip)) ||
-        item.insiderTip ||
-        (item.translations?.[pdfLang]?.insiderTip) ||
-        (item.translations?.en?.insiderTip) ||
-        (item.category === 'Gastronomy'
-          ? (pdfLang === 'sr' ? 'Rezervisite sto unapred i trazite preporuku sefa za lokalna vina.' : 'Book in advance and ask the host for seasonal pairing selections.')
-          : (pdfLang === 'sr' ? 'Dodjite u prepodnevnim casovima za najprijatniju atmosferu i fotografisanje.' : 'Morning arrival offers optimal natural lighting and tranquil ambience.'))
+        resolveLocalizedPlanField(item, 'insiderTip', pdfLang)
       );
 
       const bestTimeVal = sanitizePdfText(
-        (pdfLang === 'sr' ? (item.bestTimeToVisitSr || item.bestTimeToVisit) : (item.bestTimeToVisitEn || item.bestTimeToVisit)) ||
-        item.bestTimeToVisit ||
-        (item.translations?.[pdfLang]?.bestTimeToVisit) ||
-        (item.translations?.en?.bestTimeToVisit) ||
-        (pdfLang === 'sr' ? 'Kasno popodne pred zalazak sunca' : 'Late afternoon before golden hour')
+        resolveLocalizedPlanField(item, 'bestTimeToVisit', pdfLang)
       );
 
       // Companion Recommendation (Nearby Consideration)
@@ -11253,62 +11360,46 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
                     {/* Document Body scrollable — renders Magazine Premium Layout for each scheduled item */}
                     <div id="print-preview-document" className="flex-1 overflow-y-auto p-3 sm:p-5 pb-20 relative select-text no-scrollbar scroll-smooth space-y-6 bg-[#EFECE4]">
                       {(() => {
-                        const previewLang = (language === 'zh' || language === 'ru') ? 'en' : language;
-                        const pL = pdfLabels[previewLang] || pdfLabels['en'];
-                        const activeT = TRANSLATIONS[language] || TRANSLATIONS['en'];
+                        const previewLang = language;
+                        const pL = getLocalizedPreviewCopy(previewLang);
+                        const activeT = TRANSLATIONS[previewLang] || TRANSLATIONS['en'];
                         const previewOrbitX = orbitX !== undefined ? orbitX : 0.5;
                         const previewOrbitY = orbitY !== undefined ? orbitY : 0.5;
-                        const monthsEN = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
-                        const monthsSR = ['JANUAR', 'FEBRUAR', 'MART', 'APRIL', 'MAJ', 'JUN', 'JUL', 'AVGUST', 'SEPTEMBAR', 'OKTOBAR', 'NOVEMBAR', 'DECEMBAR'];
-                        const labelCalm = language === 'sr' ? 'Mirno' : language === 'de' ? 'Ruhig' : language === 'ru' ? 'Спокойно' : language === 'es' ? 'Calma' : 'Calm';
-                        const labelEnergetic = language === 'sr' ? 'Aktivno' : language === 'de' ? 'Energisch' : language === 'ru' ? 'Активно' : language === 'es' ? 'Energía' : 'Energetic';
-                        const labelUrban = language === 'sr' ? 'Urbano' : language === 'de' ? 'Urban' : language === 'ru' ? 'Урбано' : language === 'es' ? 'Urbano' : 'Urban';
-                        const labelNature = language === 'sr' ? 'Priroda' : language === 'de' ? 'Natur' : language === 'ru' ? 'Природа' : language === 'es' ? 'Naturaleza' : 'Nature';
-                        const caption1 = language === 'sr' ? 'Vaš Mood Orb' : language === 'de' ? 'Ihr Mood Orb' : language === 'ru' ? 'Ваш Mood Orb' : language === 'es' ? 'Su Mood Orb' : 'Your Mood Orb';
-                        const caption2 = language === 'sr' ? 'Odredište' : language === 'de' ? 'Reiseziel' : language === 'ru' ? 'Цель' : language === 'es' ? 'Destino' : 'Destination';
+                        const labelCalm = pL.labelCalm;
+                        const labelEnergetic = pL.labelEnergetic;
+                        const labelUrban = pL.labelUrban;
+                        const labelNature = pL.labelNature;
+                        const caption1 = pL.captionUserOrb;
+                        const caption2 = pL.captionDestinationOrb;
 
                         return scheduledItems.map((item: any, idx: number) => {
                           const testDate = parseLocalCalendarDate(item.scheduledDate) ?? new Date(2027, 5, 15);
                           const year = testDate.getFullYear();
                           const month = testDate.getMonth();
                           const day = testDate.getDate();
-                          const monthLabel = language === 'sr' ? monthsSR[month] : monthsEN[month];
+                          const monthLabel = pL.months[month] || pL.months[0];
 
-                          let titleVal = getLocalizedValue(item, 'title', language) || item.title || '';
+                          let titleVal = getLocalizedValue(item, 'title', previewLang) || item.title || '';
                           if (item.isAvailable === false) {
-                            const unavailableTag = language === 'sr' ? '[Arhivirano]' : '[Archived]';
-                            titleVal = `${unavailableTag} ${titleVal}`;
+                            titleVal = `${pL.archivedTag} ${titleVal}`;
                           }
-                          const locationVal = getLocalizedValue(item, 'location', language) || item.location || '';
+                          const locationVal = getLocalizedValue(item, 'location', previewLang) || item.location || '';
                           const categoryVal = formatCategory(item.category, activeT) || item.category || '';
                           const { primaryMediaUrl, fallbackMediaUrl } = resolveCanonicalItemMedia(item);
 
                           const gpsString = item.coordinates
                             ? `${item.coordinates.lat.toFixed(2)}°N, ${item.coordinates.lng.toFixed(2)}°E`
-                            : 'Geolocated';
+                            : pL.geolocatedLabel;
 
                           const descVal =
-                            getLocalizedValue(item, 'shortDescription', language) ||
-                            getLocalizedValue(item, 'longDescription', language) ||
+                            getLocalizedValue(item, 'shortDescription', previewLang) ||
+                            getLocalizedValue(item, 'longDescription', previewLang) ||
                             item.shortDescription ||
                             item.longDescription ||
                             '';
 
-                          const insiderTipVal =
-                            (language === 'sr' ? (item.insiderTipSr || item.insiderTip) : (item.insiderTipEn || item.insiderTip)) ||
-                            item.insiderTip ||
-                            (item.translations?.[language]?.insiderTip) ||
-                            (item.translations?.en?.insiderTip) ||
-                            (item.category === 'Gastronomy'
-                              ? (language === 'sr' ? 'Rezervišite sto unapred i tražite preporuku šefa za lokalna vina.' : 'Book in advance and ask the host for seasonal pairing selections.')
-                              : (language === 'sr' ? 'Dođite u prepodnevnim časovima za najprijatniju atmosferu i fotografisanje.' : 'Morning arrival offers optimal natural lighting and tranquil ambience.'));
-
-                          const bestTimeVal =
-                            (language === 'sr' ? (item.bestTimeToVisitSr || item.bestTimeToVisit) : (item.bestTimeToVisitEn || item.bestTimeToVisit)) ||
-                            item.bestTimeToVisit ||
-                            (item.translations?.[language]?.bestTimeToVisit) ||
-                            (item.translations?.en?.bestTimeToVisit) ||
-                            (language === 'sr' ? 'Kasno popodne pred zalazak sunca' : 'Late afternoon before golden hour');
+                          const insiderTipVal = resolveLocalizedPlanField(item, 'insiderTip', previewLang);
+                          const bestTimeVal = resolveLocalizedPlanField(item, 'bestTimeToVisit', previewLang);
 
                           const companionData = findCompanionRecommendation(item);
                           const companionItem = companionData?.item;
@@ -11319,7 +11410,7 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
                           const travelTimeText = hasTravelTime ? dynamicPreviewTravelTime : pL.notSpecified;
                           const visitDurationText = (typeof item.recommendedVisitDuration === 'number' && item.recommendedVisitDuration > 0)
                             ? formatDuration(item.recommendedVisitDuration, previewLang)
-                            : (item.duration || '2-3 hours');
+                            : (getLocalizedValue(item, 'duration', previewLang) || item.duration || pL.notSpecified);
                           const hasNumericDurations = typeof item.travelTimeMinutes === 'number' && typeof item.recommendedVisitDuration === 'number' && item.travelTimeMinutes > 0 && item.recommendedVisitDuration > 0;
                           const totalDurationText = hasNumericDurations
                             ? formatDuration(item.travelTimeMinutes * 2 + item.recommendedVisitDuration, previewLang)
@@ -11335,8 +11426,8 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
                           const normRecX = hasRecCoords ? Math.max(0.05, Math.min(0.95, (item.coordinateX + 5) / 10)) : 0.5;
                           const normRecY = hasRecCoords ? Math.max(0.05, Math.min(0.95, (5 - item.coordinateY) / 10)) : 0.5;
 
-                          const knowBullets = getKnowBeforeYouGoBullets(item, previewLang);
-                          const wx = getWeatherForecast(month, previewLang);
+                          const knowBullets = getLocalizedKnowBeforeYouGoBullets(item, previewLang);
+                          const wx = getLocalizedWeatherForecast(month, previewLang);
                           const hasVerifiedFact = !!(
                             item.fact &&
                             typeof item.fact === 'string' &&
@@ -11347,15 +11438,15 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
                             typeof item.whyItMatters === 'string' &&
                             item.whyItMatters.trim() !== ''
                           );
-                          const factText = hasVerifiedFact ? (getLocalizedValue(item, 'fact', language) || item.fact || '') : '';
+                          const factText = hasVerifiedFact ? (getLocalizedValue(item, 'fact', previewLang) || item.fact || '') : '';
 
                           const badgeType = item.badge ? String(item.badge).toLowerCase() : '';
                           const badgeLabel = badgeType === 'gold'
-                            ? 'GOLD SELECTION'
+                            ? pL.badgeGold
                             : badgeType === 'platinum'
-                              ? 'PLATINUM EXCLUSIVE'
+                              ? pL.badgePlatinum
                               : badgeType
-                                ? 'SILVER CURATION'
+                                ? pL.badgeSilver
                                 : '';
 
                           return (
@@ -11369,7 +11460,7 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
                                 <div className="px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5">
                                   <div>
                                     <p className="text-[7px] font-bold uppercase tracking-[0.18em] text-[#C5A059]">
-                                      {pL.mastheadEyebrow || 'IDEMO BESPOKE TRAVEL BRIEF • PRIVATE CONCIERGE DOSSIER'}
+                                      {pL.mastheadEyebrow}
                                     </p>
                                     <h4 className="font-serif text-[14px] sm:text-[16px] font-bold text-[#FAF9F5] leading-tight mt-0.5">
                                       {pL.title}
@@ -11426,7 +11517,7 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
                                 <div className="bg-[#FCFBF8] border border-[#DCDAD0] border-l-[4px] border-l-[#C5A059] rounded-lg p-3 flex flex-col justify-between">
                                   <div>
                                     <span className="text-[7px] font-bold uppercase tracking-[0.16em] text-[#8C8A7D] block">
-                                      IDEMO CURATED DESTINATION
+                                      {pL.curatedDestination}
                                     </span>
                                     <h5 className="font-serif text-[13px] sm:text-[14px] font-bold text-[#1E2E20] leading-snug mt-0.5">
                                       {titleVal}
@@ -11438,26 +11529,26 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
                                     {/* 2x2 Key Metrics Grid */}
                                     <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 mt-2.5 pt-2 border-t border-[#ECEAE2] text-[8px]">
                                       <div>
-                                        <span className="font-bold text-[#1E2E20] block">Transit Mode:</span>
-                                        <span className="text-[#5C5E54]">{item.preferredTransport || 'Car / Regional Transit'}</span>
+                                        <span className="font-bold text-[#1E2E20] block">{pL.transitModeLabel}</span>
+                                        <span className="text-[#5C5E54]">{item.preferredTransport || pL.defaultTransport}</span>
                                       </div>
                                       <div>
-                                        <span className="font-bold text-[#1E2E20] block">Journey Time:</span>
-                                        <span className="text-[#5C5E54]">{dynamicPreviewTravelTime || 'Flexible'}</span>
+                                        <span className="font-bold text-[#1E2E20] block">{pL.journeyTimeLabel}</span>
+                                        <span className="text-[#5C5E54]">{travelTimeText}</span>
                                       </div>
                                       <div>
-                                        <span className="font-bold text-[#1E2E20] block">Investment:</span>
-                                        <span className="text-[#5C5E54]">{item.estimatedCost || 'Curated Experience'}</span>
+                                        <span className="font-bold text-[#1E2E20] block">{pL.investmentLabel}</span>
+                                        <span className="text-[#5C5E54]">{item.estimatedCost || pL.defaultInvestment}</span>
                                       </div>
                                       <div>
-                                        <span className="font-bold text-[#1E2E20] block">GPS Location:</span>
+                                        <span className="font-bold text-[#1E2E20] block">{pL.gpsLocationLabel}</span>
                                         <span className="text-[#5C5E54]">{gpsString}</span>
                                       </div>
                                     </div>
                                   </div>
 
                                   <div className="mt-2.5 pt-1.5 border-t border-[#ECEAE2] text-[7.5px] font-bold text-[#8A1F1F]">
-                                    📅 {day} {monthLabel} {year} • Serbia Concierge
+                                    📅 {day} {monthLabel} {year} • {pL.serbiaConciergeLabel}
                                   </div>
                                 </div>
                               </div>
@@ -11525,9 +11616,7 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
                                       {pL.moodOrbContext}
                                     </h6>
                                     <p className="italic text-[7.5px] text-[#5C5E54] mt-1">
-                                      {language === 'sr'
-                                        ? 'Kalibrisano prema vašem profilu putovanja i koordinatama ambijenta.'
-                                        : 'Personalized spatial resonance matching your travel pace and ambiance.'}
+                                      {pL.moodOrbSubtitle}
                                     </p>
                                     <div className="grid grid-cols-2 gap-2 mt-2">
                                       {/* User Mood Orb Mini-Grid */}
@@ -11581,19 +11670,19 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
                                     {companionItem && typeof companionDistance === 'number' ? (
                                       <>
                                         <div className="font-serif text-[10.5px] font-bold text-[#1E2E20]">
-                                          {getLocalizedValue(companionItem, 'title', language) || companionItem.title}
+                                          {getLocalizedValue(companionItem, 'title', previewLang) || companionItem.title}
                                         </div>
                                         <div className="text-[7px] font-bold uppercase text-[#C5A059]">
-                                          {(formatCategory(companionItem.category, activeT) || companionItem.category || '').toUpperCase()} • {companionDistance.toFixed(1)} KM {language === 'sr' ? 'UDALJENO' : 'AWAY'} (~{Math.max(5, Math.round(companionDistance * 2))} MIN)
+                                          {(formatCategory(companionItem.category, activeT) || companionItem.category || '').toUpperCase()} • {companionDistance.toFixed(1)} KM {pL.nearbyAway} (~{Math.max(5, Math.round(companionDistance * 2))} {pL.minUnit})
                                         </div>
                                         <p className="text-[7.5px] text-[#5C5E54] leading-relaxed">
-                                          {getLocalizedValue(companionItem, 'shortDescription', language) || companionItem.shortDescription}
+                                          {getLocalizedValue(companionItem, 'shortDescription', previewLang) || companionItem.shortDescription}
                                         </p>
                                       </>
                                     ) : (
                                       <>
                                         <div className="font-serif text-[10px] font-bold text-[#1E2E20]">
-                                          {language === 'sr' ? 'Regionalni ambijent i priroda' : 'Regional Surroundings & Ambiance'}
+                                          {pL.nearbyFallbackHeading}
                                         </div>
                                         <p className="text-[7.5px] text-[#5C5E54] leading-relaxed">
                                           {pL.noNearbyText}
@@ -11620,7 +11709,7 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
                                       {pL.culturalContext}
                                     </h6>
                                     <p className="text-[8px] font-bold text-[#1E2E20] mt-1">
-                                      Average monthly temperature: {wx.tempRange}
+                                      {pL.avgMonthlyTempLabel} {wx.tempRange}
                                     </p>
                                     <p className="italic text-[7.5px] text-[#5C5E54] leading-relaxed mt-0.5">
                                       {wx.advise}
@@ -11628,7 +11717,7 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
                                     {hasVerifiedFact && (
                                       <div className="mt-2 bg-[#FCFBF7] border border-[#DCDAD0] rounded p-2">
                                         <span className="text-[6.5px] font-bold uppercase tracking-wider text-[#8A1F1F] block">
-                                          HERITAGE INSIGHT
+                                          {pL.heritageInsightLabel}
                                         </span>
                                         <p className="text-[7.5px] text-[#5C5E54] leading-relaxed mt-0.5">
                                           {factText}
@@ -11639,7 +11728,7 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
 
                                   {/* 4. After Your Visit */}
                                   <div>
-                                    <h6 className="font-serif text-[9px] font-bold text-[#1E2E20] uppercase tracking-wider border-b border-[#DCDAD0] pb-1">
+                                    <h6 className="font-serif text-[9.5px] font-bold text-[#1E2E20] uppercase tracking-wider border-b border-[#DCDAD0] pb-1">
                                       {pL.afterYourVisitTitle}
                                     </h6>
                                     <p className="text-[7.5px] text-[#5C5E54] leading-relaxed mt-1">
@@ -11659,26 +11748,26 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
                                     <span className="font-bold text-[#8A1F1F] uppercase block">{pL.emergencyAssistance}</span>
                                     <span className="text-[11px] font-black text-[#1E2E20] block my-0.5">112</span>
                                     <span className="text-[#5C5E54] leading-tight block">
-                                      {language === 'sr' ? 'Univerzalni broj za hitne slučajeve u Srbiji.' : 'Universal emergency dispatch throughout Serbia.'}
+                                      {pL.emergencyDesc}
                                     </span>
                                   </div>
                                   <div className="bg-[#FCFBF8] border border-[#DCDAD0] rounded p-2">
                                     <span className="font-bold text-[#1E2E20] uppercase block">{pL.moneyPayment}</span>
                                     <span className="text-[10px] font-black text-[#1E2E20] block my-0.5">RSD</span>
                                     <span className="text-[#5C5E54] leading-tight block">
-                                      {language === 'sr' ? 'Srpski dinar. Kartice se prihvataju, ponesite keš za pijace.' : 'Serbian Dinar. Cards widely accepted; carry cash for artisan markets.'}
+                                      {pL.moneyDesc}
                                     </span>
                                   </div>
                                   <div className="bg-[#FCFBF8] border border-[#DCDAD0] rounded p-2 space-y-0.5">
                                     <span className="font-bold text-[#1E2E20] uppercase block">{pL.usefulPhrases}</span>
-                                    <div><span className="font-bold text-[#1E2E20]">Dobar dan</span> <span className="text-[#5C5E54]">— Good day</span></div>
-                                    <div><span className="font-bold text-[#1E2E20]">Hvala</span> <span className="text-[#5C5E54]">— Thank you</span></div>
-                                    <div><span className="font-bold text-[#1E2E20]">Račun, molim</span> <span className="text-[#5C5E54]">— Bill, please</span></div>
+                                    <div><span className="font-bold text-[#1E2E20]">Dobar dan</span> <span className="text-[#5C5E54]">— {pL.phraseGoodDay}</span></div>
+                                    <div><span className="font-bold text-[#1E2E20]">Hvala</span> <span className="text-[#5C5E54]">— {pL.phraseThankYou}</span></div>
+                                    <div><span className="font-bold text-[#1E2E20]">Račun, molim</span> <span className="text-[#5C5E54]">— {pL.phraseBillPlease}</span></div>
                                   </div>
                                   <div className="bg-[#FCFBF8] border border-[#DCDAD0] rounded p-2 space-y-0.5">
                                     <span className="font-bold text-[#1E2E20] uppercase block">{pL.gettingThere}</span>
-                                    <div className="text-[#5C5E54]"><span className="font-bold text-[#1E2E20]">Transport:</span> {item.preferredTransport || 'Car / Transit'}</div>
-                                    <div className="text-[#5C5E54]"><span className="font-bold text-[#1E2E20]">Travel Time:</span> {dynamicPreviewTravelTime || 'Flexible'}</div>
+                                    <div className="text-[#5C5E54]"><span className="font-bold text-[#1E2E20]">{pL.transportShortLabel}</span> {item.preferredTransport || pL.defaultTransport}</div>
+                                    <div className="text-[#5C5E54]"><span className="font-bold text-[#1E2E20]">{pL.travelTimeShortLabel}</span> {travelTimeText}</div>
                                     <div className="text-[#5C5E54]"><span className="font-bold text-[#1E2E20]">GPS:</span> {gpsString}</div>
                                   </div>
                                 </div>
@@ -11690,8 +11779,8 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
                                   {activeT.legal_disclaimer}: {activeT.disclaimer_1} {activeT.disclaimer_2}
                                 </p>
                                 <div className="border-t border-[#EBE9E0] pt-1.5 flex justify-between items-center font-bold uppercase tracking-wider">
-                                  <span>IDEMO BESPOKE TRAVEL DOSSIER • SERBIA PRIVATE CONCIERGE</span>
-                                  <span>{pL.planItem.toUpperCase()} {idx + 1} OF {scheduledItems.length}</span>
+                                  <span>{pL.footerBrandLine}</span>
+                                  <span>{pL.planItem.toUpperCase()} {idx + 1} {pL.ofWord} {scheduledItems.length}</span>
                                 </div>
                               </div>
                             </div>
@@ -11702,9 +11791,27 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
 
                     {/* Integrated sharing, printing, and jspdf download triggers inside preview */}
                     <div className="bg-white border-t border-[#E5E3DB] p-4 flex flex-col gap-2 z-10 shadow-lg">
+                      {(() => {
+                        const pdfDisclosure = getPdfEnglishFallbackDisclosure(language);
+                        if (!pdfDisclosure) return null;
+                        return (
+                          <div
+                            data-testid="planner-pdf-english-fallback-disclosure"
+                            className="rounded-xl border border-[#C5A059] bg-[#FDF8EC] px-3 py-2.5 text-left space-y-1"
+                          >
+                            <p className="text-[11px] font-sans font-bold text-[#5B461E] leading-snug">
+                              {pdfDisclosure.title}
+                            </p>
+                            <p className="text-[11px] font-sans text-[#4A3B1E] leading-relaxed">
+                              {pdfDisclosure.body}
+                            </p>
+                          </div>
+                        );
+                      })()}
                       <div className="grid grid-cols-2 gap-2">
                         <button
                           onClick={handleDownloadPDF}
+                          data-testid="planner-preview-download-pdf-btn"
                           className="h-11 bg-[#1E2E20] hover:bg-black text-[#FAF9F5] rounded-xl text-[8px] font-black uppercase tracking-wider active:scale-95 transition-all flex items-center justify-center gap-1.5 shadow-md cursor-pointer"
                         >
                           <Download size={11} className="text-accent-teal" />
@@ -11712,12 +11819,24 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
                         </button>
                         <button
                           onClick={handlePrintPDF}
+                          data-testid="planner-preview-print-share-pdf-btn"
                           className="h-11 border border-border-main bg-white hover:bg-[#FAF9F5] text-brand-charcoal rounded-xl text-[8px] font-black uppercase tracking-wider active:scale-95 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                         >
                           <Printer size={11} className="text-[#8C8A7D]" />
                           {modalPrintLabels[language] || modalPrintLabels['en']}
                         </button>
                       </div>
+                      {isItineraryApproved && (
+                        <button
+                          type="button"
+                          onClick={handleCopyItinerary}
+                          data-testid="planner-preview-copy-itinerary-btn"
+                          className="h-10 border border-[#800020]/30 bg-[#FAF9F5] hover:bg-[#F2EFE7] text-[#800020] rounded-xl text-[11px] font-sans font-semibold active:scale-95 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <Copy size={13} />
+                          <span>{copyUi.buttonLabel}</span>
+                        </button>
+                      )}
                       <button
                         onClick={() => setShowLivePreview(false)}
                         className="h-10 border border-border-main/50 rounded-xl text-brand-charcoal/60 text-[8px] font-black uppercase tracking-wider active:scale-95 transition-all cursor-pointer bg-neutral-50 hover:bg-[#FAF9F5]"
@@ -11817,6 +11936,15 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
                   </div>
                   <button
                     type="button"
+                    data-testid="planner-copy-itinerary-btn"
+                    onClick={handleCopyItinerary}
+                    className="w-full min-h-[50px] px-4 py-2.5 rounded-[12px] border border-[#23251E]/40 bg-[#FAF9F5] hover:bg-[#F2EFE7] text-[#1D1F19] flex items-center justify-center gap-2 font-sans font-semibold text-[14px] active:scale-[0.99] transition-all cursor-pointer"
+                  >
+                    <Copy size={16} className="text-[#5A584F] shrink-0" aria-hidden="true" />
+                    <span className="leading-snug">{copyUi.buttonLabel}</span>
+                  </button>
+                  <button
+                    type="button"
                     data-testid="planner-review-itinerary-btn"
                     onClick={() => {
                       triggerHaptic(8);
@@ -11828,6 +11956,72 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
                   </button>
                 </div>
               )}
+
+              {/* Selectable-text fallback modal when clipboard API is unavailable */}
+              <AnimatePresence>
+                {copyItineraryFallbackText !== null && (
+                  <div
+                    data-testid="copy-itinerary-fallback-modal"
+                    className="fixed inset-0 bg-black/55 backdrop-blur-xs z-[240] flex items-end sm:items-center justify-center p-0 sm:p-4"
+                    role="dialog"
+                    aria-modal="true"
+                  >
+                    <div className="w-full sm:max-w-lg bg-[#FAF9F5] rounded-t-3xl sm:rounded-3xl border border-[#E5E3DB] p-5 space-y-3 shadow-2xl">
+                      <div className="flex items-center justify-between gap-2">
+                        <h4 className="font-serif text-[18px] font-bold text-[#1E2E20]">
+                          {copyUi.fallbackModalTitle}
+                        </h4>
+                        <button
+                          type="button"
+                          onClick={() => setCopyItineraryFallbackText(null)}
+                          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full hover:bg-[#EFECE4] text-[#5C5E54] cursor-pointer"
+                          aria-label={copyUi.closeLabel}
+                        >
+                          <X size={18} />
+                        </button>
+                      </div>
+                      <p className="text-[12.5px] font-sans text-[#5C5E54] leading-relaxed">
+                        {copyUi.fallbackModalHint}
+                      </p>
+                      <textarea
+                        ref={copyItineraryTextareaRef}
+                        readOnly
+                        rows={10}
+                        value={copyItineraryFallbackText}
+                        onFocus={(e) => e.currentTarget.select()}
+                        data-testid="copy-itinerary-fallback-textarea"
+                        className="w-full rounded-xl border border-[#D4D0C2] bg-white p-3 font-mono text-[12px] text-[#1D1F19] leading-relaxed select-text focus:outline-none focus:ring-2 focus:ring-[#800020]"
+                      />
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (copyItineraryTextareaRef.current) {
+                              copyItineraryTextareaRef.current.focus();
+                              copyItineraryTextareaRef.current.select();
+                              try {
+                                document.execCommand('copy');
+                              } catch {
+                                // User can copy the selected text directly
+                              }
+                            }
+                          }}
+                          className="min-h-[44px] rounded-xl bg-[#800020] hover:bg-[#660019] text-white font-sans font-semibold text-[13px] cursor-pointer"
+                        >
+                          {copyUi.selectAllLabel}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setCopyItineraryFallbackText(null)}
+                          className="min-h-[44px] rounded-xl border border-[#23251E]/30 bg-white hover:bg-[#EFECE4] text-[#1D1F19] font-sans font-semibold text-[13px] cursor-pointer"
+                        >
+                          {copyUi.closeLabel}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </AnimatePresence>
 
               <div className="px-3 pt-1">
                 <p className="text-[11px] text-center text-[#6B695E] leading-relaxed font-sans">
