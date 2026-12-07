@@ -35,6 +35,8 @@ serve(async (req) => {
 
     const {
       recommendation_id,
+      made_in_serbia_offer_id,
+      party_size,
       visitor_notes,
       preferred_language_id,
       service_area_id,
@@ -53,12 +55,47 @@ serve(async (req) => {
     // 3. Pre-RPC Validation
     const isNonEmptyString = (val: any): boolean =>
       typeof val === "string" && val.trim().length > 0;
+    const UUID_RE =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+    const hasMadeInSerbiaOffer = isNonEmptyString(made_in_serbia_offer_id);
+    if (hasMadeInSerbiaOffer && !UUID_RE.test(String(made_in_serbia_offer_id).trim())) {
+      return new Response(
+        JSON.stringify({ error: "Invalid made_in_serbia_offer_id format" }),
+        {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        }
+      );
+    }
+
+    const normalizedPartySize =
+      party_size !== undefined && party_size !== null && party_size !== ""
+        ? Number(party_size)
+        : null;
+    if (
+      normalizedPartySize !== null &&
+      (!Number.isInteger(normalizedPartySize) ||
+        normalizedPartySize < 1 ||
+        normalizedPartySize > 50)
+    ) {
+      return new Response(
+        JSON.stringify({ error: "Invalid party_size (must be between 1 and 50)" }),
+        {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        }
+      );
+    }
 
     const hasValidEmailOrPhone =
       isNonEmptyString(email) || isNonEmptyString(phone_number);
 
+    // Tour inquiries strictly require recommendation_id; Made in Serbia tasting requests require made_in_serbia_offer_id (recommendation_id optional discovery context)
+    const hasValidTarget = hasMadeInSerbiaOffer || isNonEmptyString(recommendation_id);
+
     const isValidInput =
-      isNonEmptyString(recommendation_id) &&
+      hasValidTarget &&
       isNonEmptyString(visitor_notes) &&
       isNonEmptyString(preferred_language_id) &&
       isNonEmptyString(service_area_id) &&
@@ -115,8 +152,8 @@ serve(async (req) => {
       ? required_capability_ids
       : null;
 
-    const { data, error } = await supabase.rpc("create_public_inquiry", {
-      p_recommendation_id: recommendation_id,
+    const rpcParams: Record<string, unknown> = {
+      p_recommendation_id: isNonEmptyString(recommendation_id) ? recommendation_id : null,
       p_visitor_notes: visitor_notes,
       p_preferred_language_id: preferred_language_id,
       p_service_area_id: service_area_id,
@@ -131,7 +168,15 @@ serve(async (req) => {
       p_required_capability_ids: normalizedCapabilityIds,
       p_visitor_auth_user_id: callerUserId,
       p_client_request_id: isNonEmptyString(client_request_id) ? client_request_id : null,
-    });
+    };
+    if (hasMadeInSerbiaOffer) {
+      rpcParams.p_made_in_serbia_offer_id = String(made_in_serbia_offer_id).trim();
+    }
+    if (normalizedPartySize !== null) {
+      rpcParams.p_party_size = normalizedPartySize;
+    }
+
+    const { data, error } = await supabase.rpc("create_public_inquiry", rpcParams);
 
     if (error) {
       console.error("RPC execution failed:", error);

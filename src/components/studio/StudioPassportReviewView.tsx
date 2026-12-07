@@ -62,6 +62,11 @@ import {
   PartnerRecommendationProposal 
 } from '../../lib/partnerProposalService';
 import { CreatorDecisionCard } from './CreatorDecisionCard';
+import {
+  Agent007PolishedProposalDraft,
+  buildPolishedRecommendationOverlay,
+} from '../../lib/partnerProposalPolish';
+import { saveRecommendationDraft } from '../../lib/recommendationWorkflowService';
 import { getSupabaseClient } from '../../lib/supabaseClient';
 import { safeStorage } from '../../lib/safeStorage';
 import { loadRecommendations } from '../../lib/recommendationsLoader';
@@ -120,7 +125,11 @@ export function StudioPassportReviewView({ session }: StudioPassportReviewViewPr
   const handleCreatorProposalDecision = async (
     prop: PartnerRecommendationProposal,
     decision: CreatorProposalDecision,
-    options: { note?: string; approvedImageUrl?: string }
+    options: {
+      note?: string;
+      approvedImageUrl?: string;
+      polishedDraft?: Agent007PolishedProposalDraft | null;
+    }
   ) => {
     setDecidingProposalId(prop.id);
     setProposalFeedback(null);
@@ -134,10 +143,34 @@ export function StudioPassportReviewView({ session }: StudioPassportReviewViewPr
         options.approvedImageUrl,
         token
       );
+
+      let finalType: 'success' | 'error' = res.success ? 'success' : 'error';
+      let finalMsg = res.message;
+
+      if (res.success && decision === 'curator_approved' && options.polishedDraft) {
+        try {
+          const overlay = buildPolishedRecommendationOverlay(prop, options.polishedDraft, {
+            approvedImageUrl: options.approvedImageUrl,
+            linkedRecommendationId: res.linkedRecommendationId,
+            linkedWorkItemId: res.linkedWorkItemId,
+          });
+          const draftSave = await saveRecommendationDraft(overlay);
+          if (draftSave.success) {
+            finalMsg = `${res.message} Agent 007 polished editorial copy saved to unpublished draft (ready for Curator publication in Recommendations).`;
+          } else {
+            finalType = 'error';
+            finalMsg = `${res.message} However, polished copy could not sync to draft (${draftSave.message || draftSave.error || 'unknown error'}). Open the draft in Recommendations to review.`;
+          }
+        } catch (polishSaveErr: any) {
+          finalType = 'error';
+          finalMsg = `${res.message} However, polished copy save failed (${polishSaveErr?.message || 'unexpected error'}). Open the draft in Recommendations to review.`;
+        }
+      }
+
       setProposalFeedback({
         id: prop.id,
-        type: res.success ? 'success' : 'error',
-        msg: res.message,
+        type: finalType,
+        msg: finalMsg,
       });
       if (res.success) {
         await loadProposals();

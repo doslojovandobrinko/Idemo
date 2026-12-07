@@ -412,6 +412,56 @@ export function buildBaseCoverageSummary(
   return base ? `${base} · ${coverage}` : coverage;
 }
 
+export function buildMadeInSerbiaSummary(input: {
+  lang: string;
+  enabledRoles: string[];
+  linkedProductsCount: number;
+  verifiedCount: number;
+  pendingCount: number;
+}): string {
+  const l = normalizeLang(input.lang);
+  if (!input.enabledRoles || input.enabledRoles.length === 0) {
+    const optionalText: Record<PartnerPassportLang, string> = {
+      sr: 'Opciono · Za proizvođače, prodavnice i domaćine degustacija',
+      en: 'Optional · For producers, stockists & tasting hosts',
+      de: 'Optional · Für Erzeuger, Händler & Gastgeber',
+      es: 'Opcional · Para productores, tiendas y anfitriones',
+      ru: 'Опционально · Для производителей, магазинов и дегустаций',
+      zh: '选填 · 面向生产者、售卖点与品鉴主办方',
+    };
+    return optionalText[l];
+  }
+
+  const roleLabels: Record<PartnerPassportLang, Record<string, string>> = {
+    sr: { producer: 'Proizvođač', retail_stockist: 'Prodajno mesto', tasting_host: 'Degustacije' },
+    en: { producer: 'Producer', retail_stockist: 'Stockist', tasting_host: 'Tasting host' },
+    de: { producer: 'Erzeuger', retail_stockist: 'Händler', tasting_host: 'Verkostung' },
+    es: { producer: 'Productor', retail_stockist: 'Tienda', tasting_host: 'Catas' },
+    ru: { producer: 'Производитель', retail_stockist: 'Продажа', tasting_host: 'Дегустации' },
+    zh: { producer: '生产者', retail_stockist: '售卖点', tasting_host: '品鉴主办方' },
+  };
+
+  const rolesText = input.enabledRoles
+    .map((r) => roleLabels[l][r] || r)
+    .slice(0, 2)
+    .join(', ');
+
+  const statusText =
+    input.verifiedCount > 0 && input.pendingCount > 0
+      ? l === 'sr'
+        ? `${input.verifiedCount} verifikovano · ${input.pendingCount} na pregledu`
+        : `${input.verifiedCount} verified · ${input.pendingCount} pending`
+      : input.verifiedCount > 0
+        ? l === 'sr'
+          ? 'Verifikovano'
+          : 'Verified'
+        : l === 'sr'
+          ? 'Na pregledu'
+          : 'Pending review';
+
+  return [rolesText, statusText].filter(Boolean).join(' · ');
+}
+
 export function buildPartnerPassportOverviewSummaries(
   input: PartnerPassportSummaryInput
 ): PartnerPassportOverviewSummaries {

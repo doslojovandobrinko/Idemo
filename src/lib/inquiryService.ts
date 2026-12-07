@@ -22,7 +22,11 @@ const getEnvVar = (key: string): string => {
 };
 
 export interface SubmitInquiryParams {
-  recommendation: Recommendation;
+  recommendation?: Recommendation;
+  madeInSerbiaOfferId?: string;
+  partySize?: number;
+  clientRequestId?: string;
+  inquiryTitle?: string;
   visitorName: string;
   email?: string;
   phoneNumber?: string;
@@ -40,10 +44,24 @@ export interface SubmitInquiryResult {
 }
 
 export async function submitInquiry(params: SubmitInquiryParams): Promise<SubmitInquiryResult> {
-  const { recommendation, visitorName, email, phoneNumber, visitorNotes, preferredDate, preferredTime } = params;
+  const {
+    recommendation,
+    madeInSerbiaOfferId,
+    partySize,
+    clientRequestId: providedClientRequestId,
+    inquiryTitle,
+    visitorName,
+    email,
+    phoneNumber,
+    visitorNotes,
+    preferredDate,
+    preferredTime,
+  } = params;
 
-  // 1. Ensure recommendation has backend dbId
-  if (!recommendation.dbId) {
+  const isMadeInSerbia = Boolean(madeInSerbiaOfferId && madeInSerbiaOfferId.trim().length > 0);
+
+  // 1. Ensure recommendation has backend dbId for tour inquiries (optional for standalone Made in Serbia tastings)
+  if (!isMadeInSerbia && !recommendation?.dbId) {
     return {
       success: false,
       error: 'NO_DB_ID: Online Concierge arrangements require a live database recommendation.',
@@ -63,8 +81,13 @@ export async function submitInquiry(params: SubmitInquiryParams): Promise<Submit
     };
   }
 
-  // 3. Prepare client_request_id and local record
-  const clientRequestId = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).substring(2, 10)}`;
+  // 3. Prepare stable client_request_id (preserves caller idempotency key for double-tap protection)
+  const clientRequestId =
+    providedClientRequestId && providedClientRequestId.trim().length > 0
+      ? providedClientRequestId.trim()
+      : crypto.randomUUID
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).substring(2, 10)}`;
   const localQueueId = `local_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
 
   // Convert preferredDate and preferredTime into ISO timestamps
@@ -92,11 +115,14 @@ export async function submitInquiry(params: SubmitInquiryParams): Promise<Submit
     requestedEndAt = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
   }
 
+  const effectiveRecId = recommendation?.id || (isMadeInSerbia ? `mis_${madeInSerbiaOfferId}` : 'unknown');
+  const effectiveTitle = inquiryTitle || recommendation?.title || 'Made in Serbia Tasting';
+
   const initialRecord: InquiryRecordV2 = {
     local_queue_id: localQueueId,
-    recommendation_id: recommendation.id,
-    recommendation_db_id: recommendation.dbId,
-    recommendation_title: recommendation.title,
+    recommendation_id: effectiveRecId,
+    recommendation_db_id: recommendation?.dbId,
+    recommendation_title: effectiveTitle,
     visitor_name: visitorName,
     email: email || undefined,
     phone_number: phoneNumber || undefined,
@@ -133,7 +159,9 @@ export async function submitInquiry(params: SubmitInquiryParams): Promise<Submit
 
   try {
     const payload = {
-      recommendation_id: recommendation.dbId,
+      recommendation_id: recommendation?.dbId || undefined,
+      made_in_serbia_offer_id: isMadeInSerbia ? madeInSerbiaOfferId?.trim() : undefined,
+      party_size: typeof partySize === 'number' && partySize > 0 ? Math.round(partySize) : undefined,
       visitor_notes: visitorNotes,
       preferred_language_id: taxonomy.defaultLanguageId,
       service_area_id: taxonomy.defaultServiceAreaId,
@@ -200,16 +228,16 @@ export async function submitInquiry(params: SubmitInquiryParams): Promise<Submit
         id: resData.inquiry_id || localQueueId,
         inquiryId: resData.inquiry_id || localQueueId,
         local_queue_id: localQueueId,
-        recId: recommendation.id,
-        recTitle: recommendation.title,
-        partnerId: (recommendation as any).assignedPartnerId || '556035b0-8926-42c9-8cb9-2bb83b67c795',
+        recId: effectiveRecId,
+        recTitle: effectiveTitle,
+        partnerId: (recommendation as any)?.assignedPartnerId || '556035b0-8926-42c9-8cb9-2bb83b67c795',
         matchStatus: 'dispatched',
         rawMatchStatus: 'dispatched',
         inquiryStatus: 'Active',
         status: 'Active',
         visitorConfirmed: false,
         visitorName: visitorName,
-        query: visitorNotes || `Traveler requested direct partner assistance for ${recommendation.title}.`,
+        query: visitorNotes || `Traveler requested direct partner assistance for ${effectiveTitle}.`,
         createdAt: new Date().toISOString(),
         requestedStartAt,
         requestedEndAt,
@@ -1024,12 +1052,25 @@ export async function fetchPartnerIntroduction(inquiryId: string): Promise<Partn
     }
   }
 
-  // Resolve verified contact phone and email once partner has responded/accepted
-  let resolvedPhone: string | null = cachedProp?.contact_phone || targetInquiry?.confirmed_arrangement?.contact_phone || null;
-  let resolvedEmail: string | null = cachedProp?.contact_email || targetInquiry?.confirmed_arrangement?.contact_email || null;
+  // Contact disclosure gate (Principle 41 Stage 3): Disclose verified partner contact ONLY after mutual confirmation
+  const normalizedTargetStatus = String(
+    (targetInquiry as any)?.server_status || targetInquiry?.status || ''
+  ).toLowerCase();
+  const isMutuallyConfirmed =
+    normalizedTargetStatus === 'confirmed' ||
+    normalizedTargetStatus === 'in_progress' ||
+    normalizedTargetStatus === 'arrangement confirmed' ||
+    Boolean(targetInquiry?.confirmed_arrangement);
 
-  if (!resolvedPhone || !resolvedEmail) {
-    // Check known verified contact numbers from canonical passports
+  let resolvedPhone: string | null = isMutuallyConfirmed
+    ? (targetInquiry?.confirmed_arrangement?.contact_phone || cachedProp?.contact_phone || null)
+    : null;
+  let resolvedEmail: string | null = isMutuallyConfirmed
+    ? (targetInquiry?.confirmed_arrangement?.contact_email || cachedProp?.contact_email || null)
+    : null;
+
+  if (isMutuallyConfirmed && (!resolvedPhone || !resolvedEmail)) {
+    // Check known verified contact numbers from canonical passports (confirmed arrangements only)
     if (partnerCode === 'UNO1') {
       resolvedPhone = resolvedPhone || '+381 62 187 3260';
       resolvedEmail = resolvedEmail || 'concierge@idemo.travel';

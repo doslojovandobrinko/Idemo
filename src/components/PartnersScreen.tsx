@@ -38,7 +38,9 @@ import { IdemoScreenMasthead } from './IdemoScreenMasthead';
 import {
   PartnerPassportWorkspace,
   PartnerPassportBackHeader,
+  type PassportSectionId,
 } from './PartnerPassportWorkspace';
+import type { MadeInSerbiaV1Role } from '../lib/madeInSerbiaConfig';
 import {
   createEmptyMedicalCredentials,
   sanitizeMedicalCredentials,
@@ -1575,17 +1577,13 @@ export default function PartnersScreen({ language, setLanguage, onEmblemTap, tri
   const [recSearchQuery, setRecSearchQuery] = useState<string>('');
   const [recDropdownOpen, setRecDropdownOpen] = useState<boolean>(false);
   const recDropdownRef = useRef<HTMLDivElement>(null);
-  const [passportSection, setPassportSection] = useState<
-    | 'overview'
-    | 'intro_photo'
-    | 'contact_licence'
-    | 'transport_languages'
-    | 'service_area'
-    | 'medical_clinical'
-    | 'expertise_existing'
-    | 'propose_new'
-    | 'approved_recs'
-  >('overview');
+  const [passportSection, setPassportSection] = useState<PassportSectionId>('overview');
+  const [madeInSerbiaSummary, setMadeInSerbiaSummary] = useState<{
+    enabledRoles: MadeInSerbiaV1Role[];
+    linkedProductsCount: number;
+    verifiedCount: number;
+    pendingCount: number;
+  } | null>(null);
   const [accountSettingsExpanded, setAccountSettingsExpanded] = useState<boolean>(false);
 
   const refreshSlotAvailability = React.useCallback(async () => {
@@ -5894,6 +5892,8 @@ export default function PartnersScreen({ language, setLanguage, onEmblemTap, tri
                     passportMedicalCredentials={passportMedicalCredentials}
                     setPassportMedicalCredentials={setPassportMedicalCredentials}
                     passportMedicalVerificationStatus={passportMedicalVerificationStatus}
+                    madeInSerbiaSummary={madeInSerbiaSummary}
+                    onMadeInSerbiaSummaryChange={setMadeInSerbiaSummary}
                     appliedRecsCount={appliedRecs.length}
                     proposalsCount={partnerProposalsList.length}
                     approvedAssignmentsCount={approvedAssignments.length}

@@ -34,6 +34,7 @@ export const APPROVED_CATEGORY_COVER_IMAGES: Record<string, string> = {
   [Category.GASTRONOMY]: '/src/assets/images/subotica_sand_wines_1778841182776.webp',
   [Category.TRAVEL]: '/src/assets/images/sremski_karlovci_town_1778841131222.webp',
   [Category.CLUBBING]: '/src/assets/images/belgrade_splavovi_1778841081901.webp',
+  [Category.MADE_IN_SERBIA]: '/media/made-in-serbia/made_in_serbia_tile.jpg',
 };
 
 function findFirstLocalRecommendationImage(recommendations: any[], catId: string | null): string {

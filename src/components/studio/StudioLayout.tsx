@@ -9,6 +9,7 @@ import { StudioPartnerCoverage } from './StudioPartnerCoverage';
 import { StudioPublications } from './StudioPublications';
 import { StudioOperations } from './StudioOperations';
 import { StudioSettings } from './StudioSettings';
+import { StudioMadeInSerbia } from './StudioMadeInSerbia';
 import { StudioTab, StudioUserSession } from './types';
 import { Recommendation } from '../../types';
 import { ShieldCheck, ArrowLeft, Lock, Menu } from 'lucide-react';
@@ -122,6 +123,8 @@ export function StudioLayout({
             onPreviewInTravelerApp={onPreviewInTravelerApp}
           />
         );
+      case 'made-in-serbia':
+        return <StudioMadeInSerbia customRecommendations={customRecommendations} />;
       case 'editorial-review':
         return (
           <StudioEditorialReview

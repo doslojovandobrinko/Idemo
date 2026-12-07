@@ -14,6 +14,7 @@ export const Category = {
   SHOPPING: 'Shopping',
   NIGHTLIFE: 'Nightlife',
   CULTURE: 'Culture',
+  MADE_IN_SERBIA: 'Made in Serbia',
 } as const;
 
 export type Category = (typeof Category)[keyof typeof Category];

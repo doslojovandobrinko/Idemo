@@ -390,6 +390,7 @@ export function SlangCrypt({ language }: { language: string }) {
           const isActive = activeTermIndex === i;
           return (
             <button
+              type="button"
               id={`slang-tab-${term.id}`}
               key={term.id}
               onClick={() => selectTerm(i)}
@@ -412,7 +413,7 @@ export function SlangCrypt({ language }: { language: string }) {
           height="600px"
           itemWidth={295}
           currentIndex={activeTermIndex}
-          onIndexChange={(idx) => setActiveTermIndex(idx)}
+          onIndexChange={setActiveTermIndex}
           renderItem={(term, isCenter) => {
             const isPledged = pledges[term.id];
             return (

@@ -19,6 +19,7 @@ import {
   MapPin,
   Sparkles,
   Stethoscope,
+  Store,
   Tag,
   User,
 } from 'lucide-react';
@@ -37,6 +38,7 @@ import {
   type TransportCapacityCategory,
 } from '../lib/partnerPassportConfig';
 import {
+  buildMadeInSerbiaSummary,
   buildPartnerPassportOverviewSummaries,
   localizeLanguageName,
 } from '../lib/partnerPassportSummary';
@@ -48,6 +50,8 @@ import {
   type MedicalVerificationStatus,
   type RecoveryPaceMode,
 } from '../lib/medicalTourismConfig';
+import type { MadeInSerbiaV1Role } from '../lib/madeInSerbiaConfig';
+import { PartnerMadeInSerbiaSection } from './PartnerMadeInSerbiaSection';
 
 export type PassportSectionId =
   | 'overview'
@@ -56,6 +60,7 @@ export type PassportSectionId =
   | 'transport_languages'
   | 'service_area'
   | 'medical_clinical'
+  | 'made_in_serbia'
   | 'expertise_existing'
   | 'propose_new'
   | 'approved_recs';
@@ -128,6 +133,20 @@ export interface PartnerPassportWorkspaceProps {
   passportMedicalCredentials: MedicalCredentialsDraft;
   setPassportMedicalCredentials: (val: MedicalCredentialsDraft) => void;
   passportMedicalVerificationStatus: MedicalVerificationStatus;
+
+  // Optional Made in Serbia V1 summary & callback
+  madeInSerbiaSummary?: {
+    enabledRoles: MadeInSerbiaV1Role[];
+    linkedProductsCount: number;
+    verifiedCount: number;
+    pendingCount: number;
+  } | null;
+  onMadeInSerbiaSummaryChange?: (summary: {
+    enabledRoles: MadeInSerbiaV1Role[];
+    linkedProductsCount: number;
+    verifiedCount: number;
+    pendingCount: number;
+  }) => void;
 
   // Counts & Secondary
   appliedRecsCount: number;
@@ -244,6 +263,8 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
     passportMedicalCredentials,
     setPassportMedicalCredentials,
     passportMedicalVerificationStatus,
+    madeInSerbiaSummary,
+    onMadeInSerbiaSummaryChange,
     appliedRecsCount,
     proposalsCount,
     approvedAssignmentsCount,
@@ -364,6 +385,19 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
           : isSr
             ? 'Opciono · Za licencirane klinike i lekare'
             : 'Optional · For licensed clinics & doctors',
+      },
+      {
+        id: 'made_in_serbia',
+        testId: 'passport-row-made-in-serbia',
+        icon: Store,
+        title: isSr ? 'Stvoreno u Srbiji' : 'Made in Serbia',
+        summary: buildMadeInSerbiaSummary({
+          lang: activePassportLang,
+          enabledRoles: madeInSerbiaSummary?.enabledRoles || [],
+          linkedProductsCount: madeInSerbiaSummary?.linkedProductsCount || 0,
+          verifiedCount: madeInSerbiaSummary?.verifiedCount || 0,
+          pendingCount: madeInSerbiaSummary?.pendingCount || 0,
+        }),
       },
     ];
 
@@ -1818,6 +1852,28 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
         >
           {passportSaving ? tPassport('partner_passport_saving') : tPassport('partner_passport_save_changes')}
         </button>
+      </div>
+    );
+  }
+
+  /* ======================== EDITOR 6: MADE IN SERBIA (OPTIONAL) ======================== */
+  if (section === 'made_in_serbia') {
+    return (
+      <div className="text-left space-y-5 animate-fade-in">
+        <PartnerPassportBackHeader
+          title={isSr ? 'Stvoreno u Srbiji' : 'Made in Serbia'}
+          backLabel={tPassport('partner_passport_back')}
+          onBack={handleBackToOverview}
+        />
+        <PartnerMadeInSerbiaSection
+          isSr={isSr}
+          activePassportLang={activePassportLang}
+          isDemoPartner={isDemoPartner}
+          passportLanguages={passportLanguages}
+          canonicalRegion={canonicalRegion}
+          passportNoticeWindow={passportNoticeWindow}
+          onSummaryChange={onMadeInSerbiaSummaryChange}
+        />
       </div>
     );
   }

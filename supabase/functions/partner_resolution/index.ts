@@ -609,6 +609,268 @@ serve(async (req: Request) => {
       });
     }
 
+    // 2c. STUDIO / ADMIN ENDPOINTS: /studio/made-in-serbia/*
+    if (pathname.includes("/studio/made-in-serbia/")) {
+      if (req.headers.has("x-partner-session") && !req.headers.has("authorization")) {
+        return jsonResponse({
+          success: false,
+          error: "UNAUTHORIZED",
+          message: "Partner sessions are not authorized to access Made in Serbia Studio governance routes.",
+        }, 403);
+      }
+
+      const authHeader = req.headers.get("Authorization");
+      if (!authHeader || !authHeader.startsWith("Bearer ")) {
+        return jsonResponse({ success: false, error: "UNAUTHORIZED", message: "Studio authentication is required." }, 401);
+      }
+
+      const token = authHeader.substring(7).trim();
+      const { data: { user }, error: authErr } = await supabase.auth.getUser(token);
+      if (authErr || !user) {
+        return jsonResponse({ success: false, error: "UNAUTHORIZED", message: "Invalid or expired Studio session." }, 401);
+      }
+      if (!hasAllowedStudioRole(user)) {
+        return jsonResponse({ success: false, error: "FORBIDDEN", message: "Studio editorial authorization required." }, 403);
+      }
+
+      // GET /studio/made-in-serbia/overview
+      if (pathname.endsWith("/studio/made-in-serbia/overview") && req.method === "GET") {
+        const [
+          { data: flagRow },
+          { data: producers, error: pErr },
+          { data: products, error: prErr },
+          { data: capabilities, error: cErr },
+          { data: productRoles, error: rlErr },
+          { data: offers, error: oErr },
+          { data: productLinks, error: plErr },
+          { data: recommendationsList, error: recErr },
+        ] = await Promise.all([
+          supabase.from("system_settings").select("value").eq("key", "made_in_serbia_supabase_read").maybeSingle(),
+          supabase.from("made_in_serbia_producers").select("*").order("created_at", { ascending: true }),
+          supabase.from("made_in_serbia_products").select("*, made_in_serbia_producers(id, slug, maker_name, maker_verified, origin_locality, origin_region_code)").order("created_at", { ascending: true }),
+          supabase.from("partner_made_in_serbia_capabilities").select("*, partners(id, public_code, name, status)").order("updated_at", { ascending: false }),
+          supabase.from("partner_made_in_serbia_product_roles").select("*, partners(id, public_code, name, status), made_in_serbia_products(id, slug, product_name_en)").order("updated_at", { ascending: false }),
+          supabase.from("made_in_serbia_offers").select("*, partners(id, public_code, name), made_in_serbia_products(id, slug, product_name_en)").order("starts_at", { ascending: true }),
+          supabase.from("made_in_serbia_product_recommendations").select("id, product_id, recommendation_id, is_primary, display_order, recommendations(id, source_id, title)").order("display_order", { ascending: true }),
+          supabase.from("recommendations").select("id, source_id, title, location").order("source_id", { ascending: true }),
+        ]);
+
+        const firstErr = pErr || prErr || cErr || rlErr || oErr || plErr || recErr;
+        if (firstErr) {
+          return jsonResponse({ success: false, error: "DATABASE_ERROR", message: firstErr.message }, 500);
+        }
+
+        return jsonResponse({
+          success: true,
+          supabase_read_enabled: String(flagRow?.value || "false").toLowerCase() === "true",
+          producers: producers || [],
+          products: products || [],
+          capabilities: capabilities || [],
+          product_roles: productRoles || [],
+          offers: offers || [],
+          product_links: productLinks || [],
+          available_recommendations: recommendationsList || [],
+        });
+      }
+
+      // POST /studio/made-in-serbia/review-capability
+      if (pathname.endsWith("/studio/made-in-serbia/review-capability") && req.method === "POST") {
+        const body = await req.json().catch(() => ({}));
+        const { capability_id, new_status, reviewer_note, translation_overrides } = body;
+        if (!capability_id || !new_status) {
+          return jsonResponse({ success: false, error: "MISSING_FIELDS", message: "capability_id and new_status are required." }, 400);
+        }
+        return invokeRpc(supabase, "review_partner_mis_capability_secure", {
+          p_capability_id: capability_id,
+          p_new_status: new_status,
+          p_reviewer_note: reviewer_note || null,
+          p_reviewed_by: user.id,
+          p_translation_overrides: translation_overrides || null,
+        });
+      }
+
+      // POST /studio/made-in-serbia/review-product-role
+      if (pathname.endsWith("/studio/made-in-serbia/review-product-role") && req.method === "POST") {
+        const body = await req.json().catch(() => ({}));
+        const { product_role_id, new_status, reviewer_note, curator_locked } = body;
+        if (!product_role_id || !new_status) {
+          return jsonResponse({ success: false, error: "MISSING_FIELDS", message: "product_role_id and new_status are required." }, 400);
+        }
+        return invokeRpc(supabase, "review_partner_mis_product_role_secure", {
+          p_product_role_id: product_role_id,
+          p_new_status: new_status,
+          p_reviewer_note: reviewer_note || null,
+          p_curator_locked: Boolean(curator_locked),
+          p_reviewed_by: user.id,
+        });
+      }
+
+      // POST /studio/made-in-serbia/offer
+      if (pathname.endsWith("/studio/made-in-serbia/offer") && req.method === "POST") {
+        const body = await req.json().catch(() => ({}));
+        if (body.action === "update_status") {
+          const { offer_id, status, reason } = body;
+          if (!offer_id || !status) {
+            return jsonResponse({ success: false, error: "MISSING_FIELDS", message: "offer_id and status are required." }, 400);
+          }
+          return invokeRpc(supabase, "update_mis_offer_status_secure", {
+            p_offer_id: offer_id,
+            p_new_status: status,
+            p_reason: reason || null,
+            p_actor_partner_id: null,
+            p_actor_admin_uid: user.id,
+          });
+        }
+
+        const offer = body.offer || {};
+        const offerId = body.offer_id || null;
+        if (!offer.product_id || !offer.partner_id || !offer.product_role_id || !offer.starts_at || !offer.ends_at || !offer.request_deadline) {
+          return jsonResponse({
+            success: false,
+            error: "MISSING_FIELDS",
+            message: "product_id, partner_id, product_role_id, starts_at, ends_at, and request_deadline are required.",
+          }, 400);
+        }
+
+        const writePayload = {
+          product_id: offer.product_id,
+          partner_id: offer.partner_id,
+          product_role_id: offer.product_role_id,
+          offer_type: "scheduled_tasting",
+          host_display_name: String(offer.host_display_name || "").trim() || "Verified Host",
+          starts_at: offer.starts_at,
+          ends_at: offer.ends_at,
+          timezone: String(offer.timezone || "Europe/Belgrade"),
+          request_deadline: offer.request_deadline,
+          venue_name: String(offer.venue_name || "").trim(),
+          venue_city: String(offer.venue_city || "").trim(),
+          venue_address: offer.venue_address ? String(offer.venue_address).trim() : null,
+          languages: Array.isArray(offer.languages) && offer.languages.length > 0 ? offer.languages : ["English"],
+          indicative_price_display: String(offer.indicative_price_display || "").trim(),
+          inclusions_en: offer.inclusions_en ? String(offer.inclusions_en).trim() : null,
+          min_guests: Math.max(1, Number(offer.min_guests || 1)),
+          max_guests: offer.max_guests ? Math.max(1, Number(offer.max_guests)) : 8,
+          status: ["draft", "published", "full", "cancelled", "suspended"].includes(String(offer.status)) ? String(offer.status) : "draft",
+          created_by: user.id,
+          updated_at: new Date().toISOString(),
+        };
+
+        const op = offerId
+          ? supabase.from("made_in_serbia_offers").update(writePayload).eq("id", offerId).select("*").single()
+          : supabase.from("made_in_serbia_offers").insert(writePayload).select("*").single();
+
+        const { data: savedOffer, error: saveErr } = await op;
+        if (saveErr) {
+          return jsonResponse({ success: false, error: "DATABASE_ERROR", message: saveErr.message }, 400);
+        }
+        return jsonResponse({ success: true, offer: savedOffer });
+      }
+
+      // POST /studio/made-in-serbia/product-links
+      if (pathname.endsWith("/studio/made-in-serbia/product-links") && req.method === "POST") {
+        const body = await req.json().catch(() => ({}));
+        const productId = typeof body.product_id === "string" ? body.product_id.trim() : "";
+        const sourceIds: string[] = Array.isArray(body.recommendation_source_ids)
+          ? Array.from(
+              new Set(
+                body.recommendation_source_ids
+                  .map((v: unknown) => String(v ?? "").trim())
+                  .filter(Boolean)
+              )
+            )
+          : [];
+        const primarySourceId =
+          typeof body.primary_source_id === "string" && body.primary_source_id.trim()
+            ? body.primary_source_id.trim()
+            : sourceIds[0] || "";
+        const hasRegionalSig = typeof body.regional_signature === "boolean";
+
+        if (!productId) {
+          return jsonResponse({ success: false, error: "MISSING_FIELDS", message: "product_id is required." }, 400);
+        }
+
+        // Resolve canonical recommendation UUIDs by source_id
+        let resolvedRecs: Array<{ id: string; source_id: string }> = [];
+        if (sourceIds.length > 0) {
+          const { data: recRows, error: recLookupErr } = await supabase
+            .from("recommendations")
+            .select("id, source_id")
+            .in("source_id", sourceIds);
+
+          if (recLookupErr) {
+            return jsonResponse({ success: false, error: "DATABASE_ERROR", message: recLookupErr.message }, 500);
+          }
+          resolvedRecs = recRows || [];
+        }
+
+        const recBySourceId = new Map(resolvedRecs.map((r) => [String(r.source_id), r.id]));
+        const orderedLinks = sourceIds
+          .map((srcId, idx) => {
+            const recUuid = recBySourceId.get(srcId);
+            if (!recUuid) return null;
+            return {
+              product_id: productId,
+              recommendation_id: recUuid,
+              is_primary: srcId === primarySourceId,
+              display_order: idx,
+            };
+          })
+          .filter(Boolean) as Array<{
+            product_id: string;
+            recommendation_id: string;
+            is_primary: boolean;
+            display_order: number;
+          }>;
+
+        // Replace canonical links for this product in Supabase SSOT
+        const { error: delErr } = await supabase
+          .from("made_in_serbia_product_recommendations")
+          .delete()
+          .eq("product_id", productId);
+
+        if (delErr) {
+          return jsonResponse({ success: false, error: "DATABASE_ERROR", message: delErr.message }, 500);
+        }
+
+        if (orderedLinks.length > 0) {
+          const { error: insErr } = await supabase
+            .from("made_in_serbia_product_recommendations")
+            .insert(orderedLinks);
+          if (insErr) {
+            return jsonResponse({ success: false, error: "DATABASE_ERROR", message: insErr.message }, 500);
+          }
+        }
+
+        const primaryUuid = primarySourceId ? recBySourceId.get(primarySourceId) || null : null;
+        const productUpdate: Record<string, unknown> = {
+          primary_recommendation_id: primaryUuid,
+          updated_at: new Date().toISOString(),
+        };
+        if (hasRegionalSig) {
+          productUpdate.regional_signature = Boolean(body.regional_signature);
+        }
+
+        const { error: prodUpdErr } = await supabase
+          .from("made_in_serbia_products")
+          .update(productUpdate)
+          .eq("id", productId);
+
+        if (prodUpdErr) {
+          return jsonResponse({ success: false, error: "DATABASE_ERROR", message: prodUpdErr.message }, 500);
+        }
+
+        return jsonResponse({
+          success: true,
+          product_id: productId,
+          linked_count: orderedLinks.length,
+          unresolved_source_ids: sourceIds.filter((s) => !recBySourceId.has(s)),
+          regional_signature: hasRegionalSig ? Boolean(body.regional_signature) : undefined,
+        });
+      }
+
+      return jsonResponse({ success: false, error: "NOT_FOUND", message: `Studio Made in Serbia route '${pathname}' not found.` }, 404);
+    }
+
     // 3. OPERATIONAL ENDPOINTS (REQUIRE x-partner-session HEADER)
     const rawToken = req.headers.get("x-partner-session");
     if (!rawToken || !rawToken.trim()) {
@@ -1746,6 +2008,201 @@ serve(async (req: Request) => {
         p_partner_id: partnerId,
         p_match_id: match_id,
         p_reason: reason || null,
+      });
+    }
+
+    // =========================================================================
+    // MADE IN SERBIA V1 — PARTNER PASSPORT & HOST SESSION ENDPOINTS
+    // =========================================================================
+
+    // ENDPOINT: /made-in-serbia/passport (GET)
+    if (pathname.endsWith("/made-in-serbia/passport") && req.method === "GET") {
+      const [
+        { data: capabilities, error: capErr },
+        { data: productRoles, error: prErr },
+        { data: offers, error: offErr },
+        { data: availableProducts, error: prodErr },
+      ] = await Promise.all([
+        supabase
+          .from("partner_made_in_serbia_capabilities")
+          .select("*")
+          .eq("partner_id", partnerId)
+          .order("role", { ascending: true }),
+        supabase
+          .from("partner_made_in_serbia_product_roles")
+          .select("*, made_in_serbia_products(id, slug, product_name_en)")
+          .eq("partner_id", partnerId)
+          .order("created_at", { ascending: true }),
+        supabase
+          .from("made_in_serbia_offers")
+          .select("*, made_in_serbia_products(id, slug, product_name_en)")
+          .eq("partner_id", partnerId)
+          .order("starts_at", { ascending: true }),
+        supabase
+          .from("made_in_serbia_products")
+          .select("id, slug, product_name_en, made_in_serbia_producers!inner(maker_name, maker_verified, origin_locality, origin_region_code, publication_status)")
+          .eq("publication_status", "published")
+          .eq("made_in_serbia_producers.publication_status", "published")
+          .order("created_at", { ascending: true }),
+      ]);
+
+      const firstErr = capErr || prErr || offErr || prodErr;
+      if (firstErr) {
+        return jsonResponse({ success: false, error: "DATABASE_ERROR", message: firstErr.message }, 500);
+      }
+
+      const mappedProducts = (availableProducts || []).map((row: any) => ({
+        id: row.id,
+        slug: row.slug,
+        product_name_en: row.product_name_en,
+        named_maker: row.made_in_serbia_producers?.maker_verified ? row.made_in_serbia_producers?.maker_name : null,
+        origin_locality: row.made_in_serbia_producers?.origin_locality || "",
+        origin_region_code: row.made_in_serbia_producers?.origin_region_code || "",
+      }));
+
+      return jsonResponse({
+        success: true,
+        capabilities: capabilities || [],
+        product_roles: productRoles || [],
+        offers: offers || [],
+        available_products: mappedProducts,
+      });
+    }
+
+    // ENDPOINT: /made-in-serbia/capability (POST)
+    if (pathname.endsWith("/made-in-serbia/capability") && req.method === "POST") {
+      const body = await req.json().catch(() => ({}));
+      const { role, is_enabled, uses_retail_venue, draft_payload } = body;
+      if (!role) {
+        return jsonResponse({ success: false, error: "MISSING_FIELDS", message: "role is required." }, 400);
+      }
+      return invokeRpc(supabase, "save_partner_mis_capability_secure", {
+        p_partner_id: partnerId,
+        p_role: role,
+        p_is_enabled: Boolean(is_enabled),
+        p_uses_retail_venue: Boolean(uses_retail_venue),
+        p_draft_payload: draft_payload && typeof draft_payload === "object" ? draft_payload : {},
+      });
+    }
+
+    // ENDPOINT: /made-in-serbia/product-role (POST)
+    if (pathname.endsWith("/made-in-serbia/product-role") && req.method === "POST") {
+      const body = await req.json().catch(() => ({}));
+      const { product_id, role, action } = body;
+      if (!product_id || !role) {
+        return jsonResponse({ success: false, error: "MISSING_FIELDS", message: "product_id and role are required." }, 400);
+      }
+
+      if (action === "remove") {
+        const { data: existingRow } = await supabase
+          .from("partner_made_in_serbia_product_roles")
+          .select("id, curator_locked")
+          .eq("partner_id", partnerId)
+          .eq("product_id", product_id)
+          .eq("role", role)
+          .maybeSingle();
+
+        if (!existingRow) {
+          return jsonResponse({ success: true, removed: true });
+        }
+        if (existingRow.curator_locked) {
+          return jsonResponse({
+            success: false,
+            error: "CURATOR_LOCKED",
+            message: "This product role link is locked by IDEMO Studio.",
+          }, 400);
+        }
+
+        const { error: delErr } = await supabase
+          .from("partner_made_in_serbia_product_roles")
+          .delete()
+          .eq("id", existingRow.id)
+          .eq("partner_id", partnerId);
+
+        if (delErr) {
+          return jsonResponse({ success: false, error: "DATABASE_ERROR", message: delErr.message }, 500);
+        }
+        return jsonResponse({ success: true, removed: true });
+      }
+
+      return invokeRpc(supabase, "upsert_partner_mis_product_role_secure", {
+        p_partner_id: partnerId,
+        p_product_id: product_id,
+        p_role: role,
+      });
+    }
+
+    // ENDPOINT: /made-in-serbia/propose-entry (POST)
+    if (pathname.endsWith("/made-in-serbia/propose-entry") && req.method === "POST") {
+      const body = await req.json().catch(() => ({}));
+      const productName = String(body.product_name || "").trim();
+      const originLocality = String(body.origin_locality || "").trim();
+      const makerName = String(body.maker_name || "").trim();
+      const role = String(body.role || "retail_stockist").trim();
+      const notes = String(body.notes || "").trim();
+
+      if (!productName || !originLocality) {
+        return jsonResponse({
+          success: false,
+          error: "MISSING_FIELDS",
+          message: "product_name and origin_locality are required.",
+        }, 400);
+      }
+
+      const { data: inserted, error: insErr } = await supabase
+        .from("partner_proposals")
+        .insert({
+          partner_id: partnerId,
+          proposal_type: "MADE_IN_SERBIA_ENTRY",
+          title: makerName ? `${productName} — ${makerName}` : productName,
+          category: "Made in Serbia",
+          location: originLocality,
+          description: [
+            `Role: ${role}`,
+            makerName ? `Maker: ${makerName}` : null,
+            notes ? `Notes: ${notes}` : null,
+          ]
+            .filter(Boolean)
+            .join(" | "),
+          status: "PENDING_REVIEW",
+        })
+        .select("id, status")
+        .single();
+
+      if (insErr) {
+        return jsonResponse({ success: false, error: "DATABASE_ERROR", message: insErr.message }, 500);
+      }
+
+      return jsonResponse({ success: true, proposal: inserted });
+    }
+
+    // ENDPOINT: /made-in-serbia/offer-status (POST)
+    if (pathname.endsWith("/made-in-serbia/offer-status") && req.method === "POST") {
+      const body = await req.json().catch(() => ({}));
+      const { offer_id, status, reason } = body;
+      if (!offer_id || !status) {
+        return jsonResponse({ success: false, error: "MISSING_FIELDS", message: "offer_id and status are required." }, 400);
+      }
+
+      const { data, error } = await supabase.rpc("update_mis_offer_status_secure", {
+        p_offer_id: offer_id,
+        p_new_status: status,
+        p_reason: reason || null,
+        p_actor_partner_id: partnerId,
+        p_actor_admin_uid: null,
+      });
+
+      if (error) {
+        return jsonResponse({ success: false, error: "DATABASE_ERROR", message: error.message }, 500);
+      }
+      if (!data?.success) {
+        return jsonResponse(data, 400);
+      }
+
+      return jsonResponse({
+        ...data,
+        withdrawn_unconfirmed_count: data.withdrawn_pending_count ?? 0,
+        confirmed_guests_notified: data.confirmed_notified_count ?? 0,
       });
     }
 

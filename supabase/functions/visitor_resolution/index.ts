@@ -436,8 +436,14 @@ serve(async (req) => {
         }
       }
 
-      // 6. Contact disclosure gate: Disclosed once partner responds/accepts (match.status === 'responded' or 'selected')
-      const isConfirmedHandoff = match.status === "selected" || match.status === "responded";
+      // 6. Contact disclosure gate (Standalone Security Fix — Principle 41):
+      // Strictly disclose partner contact ONLY after mutual confirmation
+      // (match.status === 'selected' AND inquiry.status IN ('confirmed', 'in_progress')).
+      // NEVER fall back to unapproved draft contact fields.
+      const inquiryStatus = String((match as any).inquiries?.status || valData?.status || "").toLowerCase();
+      const isConfirmedHandoff =
+        match.status === "selected" &&
+        (inquiryStatus === "confirmed" || inquiryStatus === "in_progress");
       let contactPhone: string | null = null;
       let contactEmail: string | null = null;
 
@@ -451,11 +457,11 @@ serve(async (req) => {
             .eq("recommendation_id", targetRecId)
             .maybeSingle();
 
-          contactPhone = profileRow.published_contact_phone || eligRow?.contact_phone || profileRow.draft_contact_phone || null;
-          contactEmail = profileRow.published_contact_email || eligRow?.contact_email || profileRow.draft_contact_email || null;
+          contactPhone = profileRow.published_contact_phone || eligRow?.contact_phone || null;
+          contactEmail = profileRow.published_contact_email || eligRow?.contact_email || null;
         } else {
-          contactPhone = profileRow.published_contact_phone || profileRow.draft_contact_phone || null;
-          contactEmail = profileRow.published_contact_email || profileRow.draft_contact_email || null;
+          contactPhone = profileRow.published_contact_phone || null;
+          contactEmail = profileRow.published_contact_email || null;
         }
       }
 
@@ -515,6 +521,18 @@ serve(async (req) => {
 
       if (errMsg.includes("Alternative option already requested")) {
         return errorResponse(400, "An alternative option has already been requested.", `Idempotency block: ${errMsg}`);
+      }
+
+      if (
+        errMsg.includes("tasting session is no longer available") ||
+        errMsg.includes("session was cancelled") ||
+        errMsg.includes("session has been cancelled")
+      ) {
+        return errorResponse(
+          400,
+          "This tasting session is no longer available to confirm. Please choose another published date.",
+          `Cancelled session guard: ${errMsg}`
+        );
       }
 
       // Default fallback error

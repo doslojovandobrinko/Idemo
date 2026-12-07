@@ -269,13 +269,24 @@ async function dispatchNotificationWithIdempotency(
     const unreadCount = Math.max(0, Number(dispatchCtx.unread_count ?? 1));
     const responseId = dispatchCtx.response_id || payload?.response_id || null;
     const matchId = dispatchCtx.match_id || payload?.match_id || null;
+    const isSessionCancelled = payload?.action === "session_cancelled";
 
     // Strict UUID validation for OneSignal provider idempotency_key
     const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (!responseId || typeof responseId !== "string" || !uuidRegex.test(responseId)) {
+    const pushIdempotencyUuid = isSessionCancelled
+      ? (typeof notification?.id === "string" && uuidRegex.test(notification.id)
+          ? notification.id
+          : typeof payload?.offer_id === "string" && uuidRegex.test(payload.offer_id)
+            ? payload.offer_id
+            : null)
+      : responseId;
+
+    if (!pushIdempotencyUuid || typeof pushIdempotencyUuid !== "string" || !uuidRegex.test(pushIdempotencyUuid)) {
       return {
         success: false,
-        error: "INVALID_PROPOSAL_RESPONSE_UUID: Cannot dispatch OneSignal push without a valid proposal response UUID for idempotency_key."
+        error: isSessionCancelled
+          ? "INVALID_CANCELLATION_UUID: Cannot dispatch OneSignal push without a valid UUID for idempotency_key."
+          : "INVALID_PROPOSAL_RESPONSE_UUID: Cannot dispatch OneSignal push without a valid proposal response UUID for idempotency_key."
       };
     }
 
@@ -289,17 +300,27 @@ async function dispatchNotificationWithIdempotency(
         en: "IDEMO"
       },
       contents: {
-        en: "You have a new partner proposal ready to review."
+        en: isSessionCancelled
+          ? (typeof payload?.body === "string" && payload.body.trim().length > 0
+              ? payload.body.trim()
+              : "A tasting session you confirmed has been cancelled by the host. Open Planner for details.")
+          : "You have a new partner proposal ready to review."
       },
       ios_badgeType: "SetTo",
       ios_badgeCount: unreadCount,
-      idempotency_key: responseId,
-      data: {
-        inquiry_id: inquiryId,
-        match_id: matchId,
-        response_id: responseId,
-        action: "review_proposal"
-      }
+      idempotency_key: pushIdempotencyUuid,
+      data: isSessionCancelled
+        ? {
+            inquiry_id: inquiryId,
+            offer_id: payload?.offer_id || null,
+            action: "session_cancelled"
+          }
+        : {
+            inquiry_id: inquiryId,
+            match_id: matchId,
+            response_id: responseId,
+            action: "review_proposal"
+          }
     };
 
     const osResponse = await fetch("https://api.onesignal.com/notifications", {

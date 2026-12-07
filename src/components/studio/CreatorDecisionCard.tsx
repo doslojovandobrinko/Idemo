@@ -4,7 +4,8 @@
  *
  * IDEMO ONE-SCREEN CREATOR DECISION CARD
  * Minimal-burden, 3-second comprehension review card for Partner Recommendation Proposals.
- * Enforces Principle 40 (Human-Only Media Approval) and Draft-First Publication Governance.
+ * Enforces Principle 40 (Human-Only Media Approval), Draft-First Publication Governance,
+ * and Advisory-Only Agent 007 Editorial Polish before Curator draft approval.
  */
 
 import React, { useState } from 'react';
@@ -21,12 +22,19 @@ import {
   HardDrive,
   Award,
   XCircle,
+  Loader2,
+  RefreshCw,
+  Trash2,
 } from 'lucide-react';
 import {
   PartnerRecommendationProposal,
   CreatorProposalDecision,
   evaluateProposalCreatorReadiness,
 } from '../../lib/partnerProposalService';
+import {
+  Agent007PolishedProposalDraft,
+  runAgent007ProposalPolish,
+} from '../../lib/partnerProposalPolish';
 
 const QUICK_RETURN_REASONS = [
   'Needs clearer photo',
@@ -41,7 +49,11 @@ interface CreatorDecisionCardProps {
   onDecide: (
     proposal: PartnerRecommendationProposal,
     decision: CreatorProposalDecision,
-    options: { note?: string; approvedImageUrl?: string }
+    options: {
+      note?: string;
+      approvedImageUrl?: string;
+      polishedDraft?: Agent007PolishedProposalDraft | null;
+    }
   ) => Promise<void> | void;
 }
 
@@ -52,6 +64,13 @@ export const CreatorDecisionCard: React.FC<CreatorDecisionCardProps> = ({
 }) => {
   const [selectedImageUrl, setSelectedImageUrl] = useState<string>('');
   const [showReturnReasons, setShowReturnReasons] = useState<boolean>(false);
+
+  // Agent 007 Editorial Polish state (advisory until Curator clicks Approve)
+  const [isPolishing, setIsPolishing] = useState<boolean>(false);
+  const [polishError, setPolishError] = useState<string | null>(null);
+  const [polishedDraft, setPolishedDraft] = useState<Agent007PolishedProposalDraft | null>(null);
+  const [usePolishedCopy, setUsePolishedCopy] = useState<boolean>(true);
+  const [showOriginalComparison, setShowOriginalComparison] = useState<boolean>(false);
 
   const readiness = evaluateProposalCreatorReadiness(proposal);
   const isPackage = proposal.proposalType === 'PACKAGE';
@@ -77,6 +96,29 @@ export const CreatorDecisionCard: React.FC<CreatorDecisionCardProps> = ({
   }
 
   const activeImageUrl = selectedImageUrl || candidateImages[0]?.url || '';
+  const hasActivePolish = Boolean(polishedDraft && usePolishedCopy);
+
+  const handleRunEditorialPolish = async () => {
+    if (isPolishing || isSubmitting || isResolved) return;
+    setIsPolishing(true);
+    setPolishError(null);
+    try {
+      const result = await runAgent007ProposalPolish(proposal, activeImageUrl || undefined);
+      setPolishedDraft(result);
+      setUsePolishedCopy(true);
+    } catch (err: any) {
+      setPolishError(err?.message || 'Agent 007 editorial polish failed. Original partner text is preserved.');
+    } finally {
+      setIsPolishing(false);
+    }
+  };
+
+  const updatePolishedField = (
+    field: 'title' | 'shortDescription' | 'longDescription' | 'insiderTip',
+    value: string
+  ) => {
+    setPolishedDraft((prev) => (prev ? { ...prev, [field]: value } : prev));
+  };
 
   return (
     <article
@@ -89,7 +131,7 @@ export const CreatorDecisionCard: React.FC<CreatorDecisionCardProps> = ({
           {activeImageUrl ? (
             <img
               src={activeImageUrl}
-              alt={proposal.title}
+              alt={hasActivePolish ? polishedDraft!.title : proposal.title}
               className="w-full h-full object-cover"
             />
           ) : (
@@ -122,6 +164,15 @@ export const CreatorDecisionCard: React.FC<CreatorDecisionCardProps> = ({
                 {proposal.syncedToSupabase ? <Cloud size={10} /> : <HardDrive size={10} />}
                 <span>{proposal.syncedToSupabase ? 'Supabase' : 'Local'}</span>
               </span>
+              {hasActivePolish && (
+                <span
+                  data-testid={`polished-preview-pill-${proposal.id}`}
+                  className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold uppercase tracking-wider bg-[#C5A059] text-[#23251E] flex items-center gap-1"
+                >
+                  <Sparkles size={10} />
+                  <span>007 Polished</span>
+                </span>
+              )}
             </div>
 
             {isApproved ? (
@@ -156,11 +207,11 @@ export const CreatorDecisionCard: React.FC<CreatorDecisionCardProps> = ({
               <span>{proposal.category}</span>
               <span>•</span>
               <span className="inline-flex items-center gap-1">
-                <MapPin size={10} /> {proposal.location || 'Serbia'}
+                <MapPin size={10} /> {hasActivePolish ? polishedDraft!.location : proposal.location || 'Serbia'}
               </span>
             </div>
             <h4 className="font-serif text-lg font-bold leading-snug text-white mt-0.5">
-              {proposal.title}
+              {hasActivePolish ? polishedDraft!.title : proposal.title}
             </h4>
           </div>
         </div>
@@ -191,7 +242,7 @@ export const CreatorDecisionCard: React.FC<CreatorDecisionCardProps> = ({
           </div>
 
           <p className="text-[13px] text-[#3F4236] leading-relaxed line-clamp-3">
-            {proposal.description}
+            {hasActivePolish ? polishedDraft!.shortDescription : proposal.description}
           </p>
 
           {isPackage && (proposal.routeStops?.length || proposal.durationBucket) && (
@@ -227,6 +278,172 @@ export const CreatorDecisionCard: React.FC<CreatorDecisionCardProps> = ({
               </div>
             ))}
           </div>
+
+          {/* Dedicated Agent 007 Editorial Polish Error Banner */}
+          {polishError && (
+            <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-[11px] font-mono text-red-900 flex items-start gap-2">
+              <AlertTriangle size={13} className="text-red-600 shrink-0 mt-0.5" />
+              <span>{polishError}</span>
+            </div>
+          )}
+
+          {/* Agent 007 Editorial Polish Advisory Review Panel (Curator-editable before approval) */}
+          {polishedDraft && !isResolved && (
+            <div
+              data-testid={`agent-007-polish-preview-${proposal.id}`}
+              className="p-3.5 rounded-2xl bg-[#FAF9F5] border border-[#C5A059]/60 space-y-3"
+            >
+              <div className="flex items-start justify-between gap-2 flex-wrap">
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <Sparkles size={13} className="text-[#800020]" />
+                    <span className="font-mono text-[10.5px] font-bold uppercase tracking-wider text-[#23251E]">
+                      Agent 007 Editorial Polish (Advisory Draft)
+                    </span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono font-bold uppercase ${
+                        polishedDraft.executionMode === 'GEMINI_GROUNDED'
+                          ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'
+                          : 'bg-amber-100 text-amber-900 border border-amber-300'
+                      }`}
+                    >
+                      {polishedDraft.executionMode === 'GEMINI_GROUNDED'
+                        ? 'Gemini Grounded'
+                        : 'Deterministic Fallback'}
+                    </span>
+                  </div>
+                  <p className="font-mono text-[10px] text-[#5C5A4D]">
+                    Evidence: {polishedDraft.verifiedCount} Verified · {polishedDraft.supportedCount} Supported ·{' '}
+                    {polishedDraft.unresolvedCount} Unresolved · Languages:{' '}
+                    {polishedDraft.languagesReady.map((l) => l.toUpperCase()).join(', ')}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={isPolishing || isSubmitting}
+                    onClick={handleRunEditorialPolish}
+                    className="min-h-[32px] px-2.5 py-1 rounded-lg bg-white hover:bg-[#F3F1ED] border border-[#D5D3C8] text-[#23251E] font-mono text-[10px] font-bold uppercase flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    title="Re-run Agent 007 editorial polish"
+                  >
+                    <RefreshCw size={11} className={isPolishing ? 'animate-spin' : ''} />
+                    <span>Re-run</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isPolishing || isSubmitting}
+                    onClick={() => {
+                      setPolishedDraft(null);
+                      setUsePolishedCopy(false);
+                      setShowOriginalComparison(false);
+                    }}
+                    className="min-h-[32px] px-2.5 py-1 rounded-lg bg-white hover:bg-[#FFF5F5] border border-[#800020]/30 text-[#800020] font-mono text-[10px] font-bold uppercase flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    title="Discard Agent 007 polish and revert to partner text"
+                  >
+                    <Trash2 size={11} />
+                    <span>Discard</span>
+                  </button>
+                </div>
+              </div>
+
+              {polishedDraft.quotaExceeded && (
+                <div className="p-2 rounded-lg bg-amber-50 border border-amber-200 text-[10.5px] font-mono text-amber-900">
+                  Gemini quota temporarily reached — showing conservative deterministic polish. You may edit fields below or re-run later.
+                </div>
+              )}
+
+              {/* Editable Curator Review Fields */}
+              <div className="space-y-2.5">
+                <div>
+                  <label className="block font-mono text-[10px] uppercase tracking-wider font-bold text-[#5C5A4D] mb-1">
+                    Polished Editorial Title
+                  </label>
+                  <input
+                    type="text"
+                    value={polishedDraft.title}
+                    onChange={(e) => updatePolishedField('title', e.target.value)}
+                    className="w-full min-h-[38px] px-3 py-1.5 rounded-xl bg-white border border-[#D5D3C8] text-xs font-serif font-bold text-[#23251E] focus:outline-none focus:border-[#800020]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-mono text-[10px] uppercase tracking-wider font-bold text-[#5C5A4D] mb-1">
+                    Short Editorial Summary (Card Copy)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={polishedDraft.shortDescription}
+                    onChange={(e) => updatePolishedField('shortDescription', e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-[#D5D3C8] text-xs text-[#23251E] leading-relaxed focus:outline-none focus:border-[#800020]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-mono text-[10px] uppercase tracking-wider font-bold text-[#5C5A4D] mb-1">
+                    Full Editorial Narrative (Detail View)
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={polishedDraft.longDescription}
+                    onChange={(e) => updatePolishedField('longDescription', e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-[#D5D3C8] text-xs text-[#23251E] leading-relaxed focus:outline-none focus:border-[#800020]"
+                  />
+                </div>
+
+                {polishedDraft.insiderTip && (
+                  <div>
+                    <label className="block font-mono text-[10px] uppercase tracking-wider font-bold text-[#5C5A4D] mb-1">
+                      Curator Insider Tip
+                    </label>
+                    <input
+                      type="text"
+                      value={polishedDraft.insiderTip}
+                      onChange={(e) => updatePolishedField('insiderTip', e.target.value)}
+                      className="w-full min-h-[36px] px-3 py-1.5 rounded-xl bg-white border border-[#D5D3C8] text-xs text-[#23251E] focus:outline-none focus:border-[#800020]"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Optional Partner Original Comparison Toggle */}
+              <div className="flex items-center justify-between gap-2 flex-wrap pt-1 border-t border-[#E5E3DB]">
+                <label className="inline-flex items-center gap-2 text-[11px] font-mono font-bold text-[#23251E] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={usePolishedCopy}
+                    onChange={(e) => setUsePolishedCopy(e.target.checked)}
+                    className="rounded border-[#800020] text-[#800020] focus:ring-[#800020]"
+                  />
+                  <span>Apply polished copy on Approve Draft</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setShowOriginalComparison((prev) => !prev)}
+                  className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#800020] hover:underline cursor-pointer"
+                >
+                  {showOriginalComparison ? 'Hide Partner Original' : 'Compare Partner Original'}
+                </button>
+              </div>
+
+              {showOriginalComparison && (
+                <div className="p-2.5 rounded-xl bg-white border border-[#E5E3DB] text-[11px] space-y-1 text-[#5C5A4D]">
+                  <span className="font-mono text-[9.5px] uppercase font-bold text-[#8C8A7D] block">
+                    Original Partner Submission ({proposal.partnerCode})
+                  </span>
+                  <div className="font-serif font-bold text-[#23251E]">{proposal.title}</div>
+                  <p className="leading-relaxed whitespace-pre-line">{proposal.description}</p>
+                </div>
+              )}
+
+              <p className="font-mono text-[9.5px] text-[#5C5A4D] flex items-center gap-1.5">
+                <ShieldCheck size={12} className="text-[#C5A059] shrink-0" />
+                <span>
+                  Human-approved photo preserved (Principle 40). Draft stays unpublished until final Curator approval.
+                </span>
+              </p>
+            </div>
+          )}
 
           {/* Principle 40: Human-Only Canonical Image Selection when >1 candidate photo */}
           {candidateImages.length > 1 && !isResolved && (
@@ -273,28 +490,52 @@ export const CreatorDecisionCard: React.FC<CreatorDecisionCardProps> = ({
       <div className="p-4 pt-3 border-t border-[#E5E3DB]/70 bg-[#FAF9F5]/60 space-y-2.5">
         {!isResolved ? (
           <>
+            {/* Dedicated Agent 007 Editorial Polish Action */}
+            <button
+              type="button"
+              data-testid={`creator-polish-btn-${proposal.id}`}
+              disabled={isPolishing || isSubmitting}
+              onClick={handleRunEditorialPolish}
+              className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#FAF9F5] hover:bg-[#F3EFE4] border border-[#C5A059] text-[#23251E] font-mono text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50"
+            >
+              {isPolishing ? (
+                <>
+                  <Loader2 size={14} className="animate-spin text-[#800020]" />
+                  <span>Agent 007 Polishing to IDEMO Standard...</span>
+                </>
+              ) : (
+                <>
+                  <Sparkles size={14} className="text-[#800020]" />
+                  <span>
+                    {polishedDraft ? 'Re-run Agent 007 Editorial Polish' : 'Agent 007 Editorial Polish'}
+                  </span>
+                </>
+              )}
+            </button>
+
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <button
                 type="button"
                 data-testid={`creator-approve-btn-${proposal.id}`}
-                disabled={isSubmitting}
+                disabled={isSubmitting || isPolishing}
                 onClick={() =>
                   onDecide(proposal, 'curator_approved', {
                     approvedImageUrl: activeImageUrl || undefined,
+                    polishedDraft: hasActivePolish ? polishedDraft : null,
                   })
                 }
                 className="min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#23251E] hover:bg-[#161812] text-[#FAF9F5] font-mono text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
               >
                 <CheckCircle2 size={14} className="text-[#C5A059]" />
-                <span>Approve Draft</span>
+                <span>{hasActivePolish ? 'Approve Polished Draft' : 'Approve Draft'}</span>
               </button>
 
               <button
                 type="button"
                 data-testid={`creator-return-toggle-${proposal.id}`}
-                disabled={isSubmitting}
+                disabled={isSubmitting || isPolishing}
                 onClick={() => setShowReturnReasons((prev) => !prev)}
-                className="min-h-[44px] px-3 py-2.5 rounded-xl bg-white hover:bg-[#F3F1ED] border border-[#D5D3C8] text-[#23251E] font-mono text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
+                className="min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white hover:bg-[#F3F1ED] border border-[#D5D3C8] text-[#23251E] font-mono text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
               >
                 <RotateCcw size={13} />
                 <span>Send Back</span>
@@ -303,13 +544,13 @@ export const CreatorDecisionCard: React.FC<CreatorDecisionCardProps> = ({
               <button
                 type="button"
                 data-testid={`creator-reject-btn-${proposal.id}`}
-                disabled={isSubmitting}
+                disabled={isSubmitting || isPolishing}
                 onClick={() =>
                   onDecide(proposal, 'curator_rejected', {
                     note: 'Rejected & locked by Creator',
                   })
                 }
-                className="min-h-[44px] px-3 py-2.5 rounded-xl bg-white hover:bg-[#FFF5F5] border border-[#800020]/30 text-[#800020] font-mono text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
+                className="min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white hover:bg-[#FFF5F5] border border-[#800020]/30 text-[#800020] font-mono text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
               >
                 <XCircle size={13} />
                 <span>Reject & Lock</span>

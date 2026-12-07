@@ -99,6 +99,28 @@ import {
 } from './lib/plannerDates';
 import { NEARBY_TRAILS_BY_REC_ID } from './data/nearbyTrails';
 import { NearbyTrailsSection } from './components/NearbyTrailsSection';
+import { MadeInSerbiaCategoryView } from './components/MadeInSerbiaCategoryView';
+import { MadeInSerbiaDetailView } from './components/MadeInSerbiaDetailView';
+import { MadeInSerbiaPlannerSection } from './components/MadeInSerbiaPlannerSection';
+import {
+  type MadeInSerbiaProducer,
+  type MadeInSerbiaRegionId,
+  type ProducerEnquiryDraftPayload,
+  getLinkedProducersForRecommendation,
+  getLocalizedProducerFields,
+  getMadeInSerbiaCopy,
+  resolveRecommendationMadeInSerbiaLinks,
+} from './lib/madeInSerbiaConfig';
+import {
+  MADE_IN_SERBIA_UPDATED_EVENT,
+  getMadeInSerbiaProducers,
+  upsertSavedProducerPlanItem,
+} from './lib/madeInSerbiaStore';
+import {
+  MADE_IN_SERBIA_CACHE_UPDATED_EVENT,
+  fetchMadeInSerbiaPublicCatalog,
+} from './lib/madeInSerbiaService';
+import { isSupabaseConfigured } from './lib/supabaseClient';
 const uvacHeroImg = getOptimizedImageUrl('/assets/images/uvac_meanders_1778841048759.webp');
 const golubacHeroImg = getOptimizedImageUrl('/assets/images/golubac_fortress_danube_1778842880053.webp');
 const manasijaHeroImg = getOptimizedImageUrl('/assets/images/manasija_monastery_1778841065960.webp');
@@ -434,7 +456,7 @@ import {
   getUnreadProposalsCount,
   markProposalAsSeen
 } from './lib/inquiryStorage';
-import { fetchActiveProposal } from './lib/inquiryService';
+import { fetchActiveProposal, submitInquiry } from './lib/inquiryService';
 import { executeCoordinatedVisitorRequest } from './lib/visitorRateCoordinator';
 import { badgingService } from './lib/badgingService';
 import { checkAnyPartnerUnseenBadge, refreshPartnerOpportunitiesBackground } from './lib/partnerBadgeStorage';
@@ -2998,6 +3020,23 @@ export default function App() {
     return found || null;
   }, [selectedRecId, userFacingRecommendations, allRecommendations, isPreviewMode, isAdmin, currentScreen]);
 
+  const [madeInSerbiaProducers, setMadeInSerbiaProducers] = useState<MadeInSerbiaProducer[]>(() =>
+    getMadeInSerbiaProducers()
+  );
+
+  useEffect(() => {
+    const syncProducers = () => setMadeInSerbiaProducers(getMadeInSerbiaProducers());
+    if (typeof window !== 'undefined') {
+      window.addEventListener(MADE_IN_SERBIA_UPDATED_EVENT, syncProducers);
+      window.addEventListener(MADE_IN_SERBIA_CACHE_UPDATED_EVENT, syncProducers);
+      void fetchMadeInSerbiaPublicCatalog();
+      return () => {
+        window.removeEventListener(MADE_IN_SERBIA_UPDATED_EVENT, syncProducers);
+        window.removeEventListener(MADE_IN_SERBIA_CACHE_UPDATED_EVENT, syncProducers);
+      };
+    }
+  }, []);
+
   const exploreViewStateRef = useRef<{
     searchQuery: string;
     selectedCategory: string | null;
@@ -3005,6 +3044,8 @@ export default function App() {
     selectedVibes: string[];
     sortBy: 'featured' | 'shortest' | 'longest';
     scrollTop: number;
+    selectedProducerRegion?: MadeInSerbiaRegionId;
+    selectedProducerId?: string | null;
   }>({
     searchQuery: '',
     selectedCategory: null,
@@ -3012,7 +3053,102 @@ export default function App() {
     selectedVibes: [],
     sortBy: 'featured',
     scrollTop: 0,
+    selectedProducerRegion: 'all',
+    selectedProducerId: null,
   });
+
+  const handleOpenMadeInSerbiaProducer = useCallback(
+    (producerId: string) => {
+      exploreViewStateRef.current = {
+        ...exploreViewStateRef.current,
+        selectedCategory: Category.MADE_IN_SERBIA,
+        selectedProducerId: producerId,
+        scrollTop: 0,
+      };
+      triggerHaptic(8);
+      navigateToScreen('explore');
+    },
+    [navigateToScreen, triggerHaptic]
+  );
+
+  const handleSubmitMadeInSerbiaEnquiry = useCallback(
+    async (
+      payload: ProducerEnquiryDraftPayload
+    ): Promise<{ success: boolean; referenceCode?: string; error?: string }> => {
+      const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      if (!isSupabaseConfigured()) {
+        return {
+          success: false,
+          error:
+            'Live tasting requests require an online connection to reach the host directly.',
+        };
+      }
+      if (!payload.sessionId || !UUID_RE.test(payload.sessionId)) {
+        return {
+          success: false,
+          error:
+            'This tasting session is illustrative only and is not yet open for live requests.',
+        };
+      }
+
+      const linkedRec = payload.linkedRecommendationId
+        ? allRecommendations.find(
+            (r) => String(r.id).trim() === String(payload.linkedRecommendationId).trim()
+          )
+        : undefined;
+      const producerRecord = madeInSerbiaProducers.find((p) => p.id === payload.producerId);
+
+      const res = await submitInquiry({
+        recommendation: linkedRec,
+        madeInSerbiaOfferId: payload.sessionId,
+        partySize: payload.partySize,
+        clientRequestId: payload.clientRequestId,
+        inquiryTitle: payload.producerName,
+        visitorName: payload.visitorName,
+        email: payload.visitorEmail,
+        phoneNumber: payload.visitorPhone,
+        visitorNotes: payload.structuredNotes,
+        preferredDate: payload.preferredDate,
+        preferredTime: payload.preferredTime,
+      });
+
+      if (!res.success || !res.referenceCode) {
+        return {
+          success: false,
+          error: res.error || 'Could not submit tasting request right now.',
+        };
+      }
+
+      // Only schedule linked outing and record Planner request after authoritative server acceptance
+      if (linkedRec) {
+        scheduleItem(linkedRec, payload.preferredDate, true);
+      }
+
+      upsertSavedProducerPlanItem({
+        id: `${payload.kind}_${payload.producerId}_${payload.sessionId}`,
+        producerId: payload.producerId,
+        producerName: payload.producerName,
+        originDisplay: payload.originDisplay,
+        heroImage: producerRecord?.heroImage || '/media/made-in-serbia/karlovci_bermet_cellar.jpg',
+        kind: payload.kind,
+        state: 'requested',
+        savedAt: new Date().toISOString(),
+        linkedRecommendationId: payload.linkedRecommendationId,
+        sessionId: payload.sessionId,
+        fulfilmentPartnerName: payload.fulfilmentPartnerName,
+        agreedDate: payload.preferredDate,
+        agreedLocalTime: payload.preferredTime,
+        agreedVenue: payload.venue,
+        partySize: payload.partySize,
+        inquiryReferenceCode: res.referenceCode,
+        inquiryLocalQueueId: res.inquiryId,
+        notes: payload.personalNote,
+      });
+
+      return { success: true, referenceCode: res.referenceCode };
+    },
+    [allRecommendations, madeInSerbiaProducers, scheduleItem]
+  );
 
   const isAfterSunset = React.useMemo(() => {
     try {
@@ -3132,6 +3268,8 @@ export default function App() {
               triggerHaptic(10);
               navigateToScreen('plan');
             }}
+            madeInSerbiaProducers={madeInSerbiaProducers}
+            onOpenMadeInSerbiaProducer={handleOpenMadeInSerbiaProducer}
             triggerHaptic={triggerHaptic}
           />
         )}
@@ -3182,6 +3320,7 @@ export default function App() {
                 console.warn('Failed to persist Mood Orbit from Planner:', err);
               }
             }}
+            onOpenMadeInSerbiaProducer={handleOpenMadeInSerbiaProducer}
             triggerHaptic={triggerHaptic}
           />
         )}
@@ -3245,6 +3384,13 @@ export default function App() {
               } catch (err) {
                 console.warn('Failed to persist Mood Orbit from Explore:', err);
               }
+            }}
+            madeInSerbiaProducers={madeInSerbiaProducers}
+            allRecommendations={allRecommendations}
+            onSubmitMadeInSerbiaEnquiry={handleSubmitMadeInSerbiaEnquiry}
+            onOpenPlanner={() => {
+              triggerHaptic(8);
+              navigateToScreen('plan');
             }}
             triggerHaptic={triggerHaptic}
           />
@@ -6833,7 +6979,7 @@ function DetailsCTA({
   );
 }
 
-function DetailsScreen({ recommendation, isLiked, onToggleLike, onBack, onSchedule, onNavigate, onRemove, language, rating, onSaveRating, vibeSettings, onSelectRec, lowSignalMode, allRecommendations, isAdminPreview = false, onConfirmAccuracy, onNestedModalStateChange, onExploreRecoveryPlans, triggerHaptic: propHaptic }: any) {
+function DetailsScreen({ recommendation, isLiked, onToggleLike, onBack, onSchedule, onNavigate, onRemove, language, rating, onSaveRating, vibeSettings, onSelectRec, lowSignalMode, allRecommendations, isAdminPreview = false, onConfirmAccuracy, onNestedModalStateChange, onExploreRecoveryPlans, madeInSerbiaProducers = [], onOpenMadeInSerbiaProducer, triggerHaptic: propHaptic }: any) {
   const triggerHaptic = (pattern: number | number[] = 10) => {
     try {
       if (typeof propHaptic === 'function') propHaptic(pattern);
@@ -7852,6 +7998,68 @@ function DetailsScreen({ recommendation, isLiked, onToggleLike, onBack, onSchedu
             </AccordionSection>
           )}
 
+          {/* 4A. BIDIRECTIONAL MADE IN SERBIA REGIONAL PRODUCERS LINK (TWO-TIER SAFE CROSS-REFERENCE) */}
+          {(() => {
+            const crosslink = resolveRecommendationMadeInSerbiaLinks(
+              recommendation,
+              Array.isArray(madeInSerbiaProducers) ? madeInSerbiaProducers : getMadeInSerbiaProducers(),
+              { maxCurated: 2, maxRegional: 1 }
+            );
+            if (crosslink.producers.length === 0 || !onOpenMadeInSerbiaProducer) return null;
+            const misCopy = getMadeInSerbiaCopy(language);
+            const headingText =
+              crosslink.tier === 'curated'
+                ? misCopy.relatedProducersHeading
+                : misCopy.regionalTakeHomeHeading;
+            const subtitleText =
+              crosslink.tier === 'curated'
+                ? misCopy.relatedProducersSubtitle
+                : misCopy.regionalTakeHomeSubtitle;
+            return (
+              <div
+                data-testid="details-linked-made-in-serbia"
+                data-crosslink-tier={crosslink.tier}
+                className="rounded-[18px] bg-[#FAF9F5] border border-[#E2DDD2] px-4 py-3.5 space-y-2.5"
+              >
+                <div className="space-y-0.5">
+                  <p className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-[#800020]">
+                    {headingText}
+                  </p>
+                  <p className="font-sans text-[13px] text-[#5B584E]">
+                    {subtitleText}
+                  </p>
+                </div>
+                <div className="divide-y divide-[#EAE5DC]">
+                  {crosslink.producers.map((producer) => {
+                    const pLoc = getLocalizedProducerFields(producer, language);
+                    return (
+                      <button
+                        key={producer.id}
+                        type="button"
+                        data-testid={`details-open-producer-${producer.id}`}
+                        onClick={() => {
+                          triggerHaptic(10);
+                          onOpenMadeInSerbiaProducer(producer.id);
+                        }}
+                        className="w-full min-h-[48px] py-2 flex items-center justify-between gap-3 text-left group cursor-pointer"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-serif text-[17px] font-bold text-[#2D3025] group-hover:text-[#800020] transition-colors truncate">
+                            {pLoc.productName}
+                          </p>
+                          <p className="font-sans text-[13px] text-[#5B584E] truncate">
+                            {misCopy.madeInLabel} {pLoc.originPlace} · {pLoc.originRegionLabel}
+                          </p>
+                        </div>
+                        <ChevronRight size={16} className="shrink-0 text-[#800020]" aria-hidden="true" />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
+
           {/* 4B. EXPLORE NEARBY TRAILS (YETTEL GREEN TRAILS PILOT INTEGRATION) */}
           {nearbyTrailsForRec && nearbyTrailsForRec.length > 0 && (
             <AccordionSection
@@ -8579,7 +8787,7 @@ function DetailsScreen({ recommendation, isLiked, onToggleLike, onBack, onSchedu
   );
 }
 
-function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, language, setLanguage, onEmblemTap, onExplore, currentArchetype, sortedMonths, onAddBundle, lowSignalMode, allRecommendations, budget, time, days, timeOfDay, selectedCats = [], orbitX, orbitY, hasAppliedMoodOrbit = false, currentWeather = 'Sunny', openQuickPlansSignal = 0, recoveryAnchor = null, onClearRecoveryAnchor, onApplyMoodOrbit, triggerHaptic: propHaptic }: any) {
+function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, language, setLanguage, onEmblemTap, onExplore, currentArchetype, sortedMonths, onAddBundle, lowSignalMode, allRecommendations, budget, time, days, timeOfDay, selectedCats = [], orbitX, orbitY, hasAppliedMoodOrbit = false, currentWeather = 'Sunny', openQuickPlansSignal = 0, recoveryAnchor = null, onClearRecoveryAnchor, onApplyMoodOrbit, onOpenMadeInSerbiaProducer, triggerHaptic: propHaptic }: any) {
   const triggerHaptic = (pattern: number | number[] = 10) => {
     try {
       if (typeof propHaptic === 'function') propHaptic(pattern);
@@ -10822,6 +11030,7 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
         onViewInPlanner={handleViewInPlanner}
         onAskLocalToTailor={handleAskLocalToTailorPlan}
         onSelectRec={onSelectRec}
+        onOpenProducer={onOpenMadeInSerbiaProducer}
         onOpenMoodOrbit={() => {
           triggerHaptic(8);
           setMoodOrbitModalOpen(true);
@@ -10889,12 +11098,21 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
       </div>
 
       {scheduledItems.length === 0 ? (
-        <p
-          data-testid="planner-empty-state"
-          className="-mt-2 font-sans text-[15px] text-[#5A584F] leading-relaxed"
-        >
-          {t.planner_itinerary_empty_quiet || 'Your saved plans will appear here.'}
-        </p>
+        <div className="space-y-4">
+          <p
+            data-testid="planner-empty-state"
+            className="-mt-2 font-sans text-[15px] text-[#5A584F] leading-relaxed"
+          >
+            {t.planner_itinerary_empty_quiet || 'Your saved plans will appear here.'}
+          </p>
+          {onOpenMadeInSerbiaProducer && (
+            <MadeInSerbiaPlannerSection
+              language={language}
+              lowSignalMode={lowSignalMode}
+              onOpenProducer={onOpenMadeInSerbiaProducer}
+            />
+          )}
+        </div>
       ) : (
         <div className="space-y-4">
            <AnimatePresence mode="popLayout">
@@ -10928,6 +11146,14 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
                </div>
              ))}
            </AnimatePresence>
+
+           {onOpenMadeInSerbiaProducer && (
+             <MadeInSerbiaPlannerSection
+               language={language}
+               lowSignalMode={lowSignalMode}
+               onOpenProducer={onOpenMadeInSerbiaProducer}
+             />
+           )}
 
             {/* HIGH-FIDELITY LIVE DOCUMENT PREVIEW MODAL OVERLAY */}
             <AnimatePresence>
@@ -12135,6 +12361,10 @@ function ExploreScreen({
   orbitY,
   hasAppliedMoodOrbit = false,
   onApplyMoodOrbit,
+  madeInSerbiaProducers = [],
+  allRecommendations = [],
+  onSubmitMadeInSerbiaEnquiry,
+  onOpenPlanner,
   triggerHaptic: propHaptic
 }: any) {
   const triggerHaptic = (pattern: number | number[] = 10) => {
@@ -12144,11 +12374,18 @@ function ExploreScreen({
     } catch (e) {}
   };
   const t = TRANSLATIONS[language] || TRANSLATIONS['en'];
+  const madeInSerbiaCopy = useMemo(() => getMadeInSerbiaCopy(language), [language]);
   const useCategoryCarousel = isExploreCategoryCarouselEnabled();
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const latestScrollTopRef = useRef<number>(persistedState?.scrollTop ?? 0);
 
   const [selectedCategory, setSelectedCategory] = useState<string | null>(persistedState?.selectedCategory ?? null);
+  const [selectedProducerRegion, setSelectedProducerRegion] = useState<MadeInSerbiaRegionId>(
+    persistedState?.selectedProducerRegion ?? 'all'
+  );
+  const [selectedProducerId, setSelectedProducerId] = useState<string | null>(
+    persistedState?.selectedProducerId ?? null
+  );
   const [selectedMedicalSubcategory, setSelectedMedicalSubcategory] = useState<MedicalSubcategoryId | 'all'>('all');
   const [selectedAreaId, setSelectedAreaId] = useState<string | null>(persistedState?.selectedAreaId ?? null);
   const [scanOpen, setScanOpen] = useState(false);
@@ -12167,8 +12404,19 @@ function ExploreScreen({
       selectedVibes,
       sortBy,
       scrollTop: latestScrollTopRef.current,
+      selectedProducerRegion,
+      selectedProducerId,
     });
-  }, [searchQuery, selectedCategory, selectedAreaId, selectedVibes, sortBy, onPersistState]);
+  }, [
+    searchQuery,
+    selectedCategory,
+    selectedAreaId,
+    selectedVibes,
+    sortBy,
+    selectedProducerRegion,
+    selectedProducerId,
+    onPersistState,
+  ]);
 
   useLayoutEffect(() => {
     const savedScrollTop = persistedState?.scrollTop ?? 0;
@@ -12193,6 +12441,8 @@ function ExploreScreen({
       selectedVibes,
       sortBy,
       scrollTop: nextScrollTop,
+      selectedProducerRegion,
+      selectedProducerId,
     });
   };
 
@@ -12219,18 +12469,28 @@ function ExploreScreen({
     );
   };
 
+  const publishedMadeInSerbiaCount = useMemo(
+    () =>
+      (Array.isArray(madeInSerbiaProducers) ? madeInSerbiaProducers : []).filter(
+        (p: MadeInSerbiaProducer) => p.publicationStatus === 'published'
+      ).length,
+    [madeInSerbiaProducers]
+  );
+
   const categories = [
+    { id: Category.GASTRONOMY, icon: <Utensils size={15} />, label: "Gastronomy" },
+    { id: Category.HISTORY, icon: <Theater size={15} />, label: "History" },
+    { id: Category.MADE_IN_SERBIA, icon: <Sparkles size={15} />, label: madeInSerbiaCopy.categoryTitle },
+    { id: Category.NATURE, icon: <MapPin size={15} />, label: "Nature" },
     { id: Category.WELLBEING, icon: <Heart size={15} />, label: "Wellbeing" },
     { id: Category.MEDICAL, icon: <ShieldCheck size={15} />, label: "Medical" },
-    { id: Category.NATURE, icon: <MapPin size={15} />, label: "Nature" },
-    { id: Category.HISTORY, icon: <Theater size={15} />, label: "History" },
-    { id: Category.GASTRONOMY, icon: <Utensils size={15} />, label: "Gastronomy" },
     { id: Category.TRAVEL, icon: <MapIcon size={15} />, label: "Travel" },
     { id: Category.CLUBBING, icon: <Music size={15} />, label: "Clubbing" },
   ];
 
   const getCategoryCount = useCallback((catId: string | null) => {
     if (!catId) return recommendations.length;
+    if (catId === Category.MADE_IN_SERBIA) return publishedMadeInSerbiaCount;
     return recommendations.filter((r: any) => {
       if (!r.category) return false;
       const rCats = typeof r.category === "string"
@@ -12238,7 +12498,7 @@ function ExploreScreen({
         : [r.category];
       return rCats.includes(catId);
     }).length;
-  }, [recommendations]);
+  }, [recommendations, publishedMadeInSerbiaCount]);
 
   const getAreaCount = useCallback((regId: string | null) => {
     if (!regId) return recommendations.length;
@@ -12632,6 +12892,9 @@ function ExploreScreen({
     if (catId !== Category.MEDICAL) {
       setSelectedMedicalSubcategory('all');
     }
+    if (catId !== Category.MADE_IN_SERBIA) {
+      setSelectedProducerId(null);
+    }
     setLeadingCarouselCategoryKey(catId ?? 'all');
     triggerHaptic(10);
     if (catId) {
@@ -12642,6 +12905,15 @@ function ExploreScreen({
       }
     }
   };
+
+  const activeProducer = useMemo(() => {
+    if (!selectedProducerId) return null;
+    return (
+      (Array.isArray(madeInSerbiaProducers) ? madeInSerbiaProducers : []).find(
+        (p: MadeInSerbiaProducer) => p.id === selectedProducerId
+      ) || null
+    );
+  }, [madeInSerbiaProducers, selectedProducerId]);
 
   return (
     <div
@@ -12667,6 +12939,56 @@ function ExploreScreen({
           testIdPrefix="explore"
         />
 
+        {selectedCategory === Category.MADE_IN_SERBIA ? (
+          activeProducer ? (
+            <MadeInSerbiaDetailView
+              producer={activeProducer}
+              allRecommendations={allRecommendations.length > 0 ? allRecommendations : recommendations}
+              language={language}
+              lowSignalMode={lowSignalMode}
+              onBack={() => {
+                triggerHaptic(8);
+                setSelectedProducerId(null);
+                if (scrollContainerRef.current) {
+                  scrollContainerRef.current.scrollTop = 0;
+                }
+              }}
+              onOpenLinkedRecommendation={(recId) => {
+                triggerHaptic(8);
+                onSelectRec(recId);
+              }}
+              onSubmitProducerEnquiry={
+                onSubmitMadeInSerbiaEnquiry ||
+                (async () => ({ success: false, error: 'Concierge unavailable' }))
+              }
+              onOpenPlanner={onOpenPlanner}
+            />
+          ) : (
+            <MadeInSerbiaCategoryView
+              producers={madeInSerbiaProducers}
+              selectedRegion={selectedProducerRegion}
+              onSelectRegion={(region) => {
+                triggerHaptic(8);
+                setSelectedProducerRegion(region);
+              }}
+              onSelectProducer={(producerId) => {
+                triggerHaptic(10);
+                setSelectedProducerId(producerId);
+                if (scrollContainerRef.current) {
+                  scrollContainerRef.current.scrollTop = 0;
+                }
+              }}
+              onBackToExplore={() => {
+                triggerHaptic(8);
+                setSelectedProducerId(null);
+                setSelectedCategory(null);
+              }}
+              language={language}
+              lowSignalMode={lowSignalMode}
+            />
+          )
+        ) : (
+        <>
         {/* 2. Explore Serbia Serif Heading */}
         <h1
           data-testid="explore-heading"
@@ -12882,6 +13204,8 @@ function ExploreScreen({
             renderExploreEmptyState()
           )}
         </section>
+        </>
+        )}
       </motion.div>
 
       {/* Filters Bottom Sheet (Belgrade Areas, Vibe, Sort, QR, Low Signal) */}

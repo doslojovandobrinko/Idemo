@@ -12,6 +12,7 @@ import {
   ChevronLeft, 
   ChevronRight,
   ShieldCheck,
+  Award,
   X
 } from 'lucide-react';
 import { StudioTab, StudioUserSession, StudioNavSection } from './types';
@@ -32,6 +33,7 @@ export const NAV_ITEMS: StudioNavSection[] = [
   { id: 'dashboard', label: 'Dashboard', iconName: 'LayoutDashboard' },
   { id: 'destinations', label: 'Destinations (Regional packages)', iconName: 'MapPin', badge: '5 Active' },
   { id: 'recommendations', label: 'Destinations (Curated spots)', iconName: 'Compass', badge: '113 Spots' },
+  { id: 'made-in-serbia', label: 'Made in Serbia', iconName: 'Award', badge: 'Producers' },
   { id: 'editorial-review', label: 'Editorial Review', iconName: 'FileCheck', badge: 'WP-10' },
   { id: 'partners', label: 'Partners', iconName: 'Users', badge: '5 Verified' },
   { id: 'partner-coverage', label: 'Coverage Control', iconName: 'ShieldCheck', badge: 'Matrix' },
@@ -55,6 +57,7 @@ export function StudioSidebar({
       case 'dashboard': return <LayoutDashboard size={18} />;
       case 'destinations': return <MapPin size={18} />;
       case 'recommendations': return <Compass size={18} />;
+      case 'made-in-serbia': return <Award size={18} />;
       case 'editorial-review': return <FileCheck size={18} />;
       case 'partners': return <Users size={18} />;
       case 'partner-coverage': return <ShieldCheck size={18} />;

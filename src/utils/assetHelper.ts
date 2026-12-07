@@ -93,6 +93,19 @@ export function getDirectStaticImageUrl(src: string): string {
     return cleanPartnerPath;
   }
 
+  if (src.startsWith('/media/made-in-serbia/') || src.startsWith('media/made-in-serbia/')) {
+    return src.startsWith('/') ? src : `/${src}`;
+  }
+  if (src.includes('made_in_serbia_tile_1796578596856.jpg')) {
+    return '/media/made-in-serbia/made_in_serbia_tile.jpg';
+  }
+  if (src.includes('karlovci_bermet_cellar_1796578597443.jpg')) {
+    return '/media/made-in-serbia/karlovci_bermet_cellar.jpg';
+  }
+  if (src.includes('mackat_prsuta_board_1796578598459.jpg')) {
+    return '/media/made-in-serbia/mackat_prsuta_board.jpg';
+  }
+
   const parts = src.split('/');
   const rawFilename = (parts[parts.length - 1] || '').trim();
   if (!rawFilename) return '';

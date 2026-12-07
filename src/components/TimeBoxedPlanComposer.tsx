@@ -23,6 +23,19 @@ import {
 } from '../utils/assetHelper';
 import { TRANSLATIONS } from '../data/translations';
 import { getMedicalLocalizedCopy } from '../lib/medicalTourismConfig';
+import {
+  findSuggestedProducerStopForPlan,
+  getLocalizedProducerFields,
+  getMadeInSerbiaCopy,
+} from '../lib/madeInSerbiaConfig';
+import {
+  MADE_IN_SERBIA_PLANNER_UPDATED_EVENT,
+  MADE_IN_SERBIA_UPDATED_EVENT,
+  getMadeInSerbiaProducers,
+  getSavedProducerPlanItems,
+  removeSavedProducerPlanItem,
+  upsertSavedProducerPlanItem,
+} from '../lib/madeInSerbiaStore';
 
 export interface MedicalRecoveryAnchor {
   originLabel: string;
@@ -48,6 +61,7 @@ export interface TimeBoxedPlanComposerProps {
   onViewInPlanner?: (plan: CuratedTimeBoxedPlan) => void;
   onAskLocalToTailor: (plan: CuratedTimeBoxedPlan) => void;
   onSelectRec?: (recId: string) => void;
+  onOpenProducer?: (producerId: string) => void;
   onOpenMoodOrbit?: () => void;
 }
 
@@ -293,6 +307,7 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
   onViewInPlanner,
   onAskLocalToTailor,
   onSelectRec,
+  onOpenProducer,
   onOpenMoodOrbit,
 }) => {
   const lang = String(language || 'en').toLowerCase();
@@ -314,6 +329,28 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
   // Per-plan save error state (keeps card usable with concise retry message if save fails)
   const [saveErrorPlanId, setSaveErrorPlanId] = useState<string | null>(null);
   const [savingPlanId, setSavingPlanId] = useState<string | null>(null);
+  const [madeInSerbiaProducers, setMadeInSerbiaProducers] = useState(() =>
+    getMadeInSerbiaProducers()
+  );
+  const [savedProducerIds, setSavedProducerIds] = useState<Set<string>>(
+    () => new Set(getSavedProducerPlanItems().map((item) => item.producerId))
+  );
+
+  useEffect(() => {
+    const syncProducers = () => setMadeInSerbiaProducers(getMadeInSerbiaProducers());
+    const syncSaved = () =>
+      setSavedProducerIds(new Set(getSavedProducerPlanItems().map((item) => item.producerId)));
+    if (typeof window !== 'undefined') {
+      window.addEventListener(MADE_IN_SERBIA_UPDATED_EVENT, syncProducers);
+      window.addEventListener(MADE_IN_SERBIA_PLANNER_UPDATED_EVENT, syncSaved);
+      return () => {
+        window.removeEventListener(MADE_IN_SERBIA_UPDATED_EVENT, syncProducers);
+        window.removeEventListener(MADE_IN_SERBIA_PLANNER_UPDATED_EVENT, syncSaved);
+      };
+    }
+  }, []);
+
+  const madeInSerbiaCopy = useMemo(() => getMadeInSerbiaCopy(lang), [lang]);
 
   const carouselRef = useRef<HTMLDivElement | null>(null);
   const slideRefs = useRef<Array<HTMLElement | null>>([]);
@@ -1018,6 +1055,74 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
                           </div>
                         )}
                       </dl>
+
+                      {/* Optional Made in Serbia Producer Stop (when route & time window support it) */}
+                      {(() => {
+                        const suggestedProducer = findSuggestedProducerStopForPlan(
+                          plan,
+                          madeInSerbiaProducers,
+                          hours
+                        );
+                        if (!suggestedProducer) return null;
+                        const pLoc = getLocalizedProducerFields(suggestedProducer, lang);
+                        const isAdded = savedProducerIds.has(suggestedProducer.id);
+                        const stopMins = suggestedProducer.plannerStopDurationMins ?? 35;
+                        return (
+                          <div
+                            data-testid={`timeboxed-producer-stop-${idx}`}
+                            className="pt-2.5 border-t border-[#E5E0D4] flex items-center justify-between gap-3"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => onOpenProducer?.(suggestedProducer.id)}
+                              className="min-w-0 text-left group cursor-pointer"
+                            >
+                              <p className="font-sans text-[12px] font-medium text-[#6A675D]">
+                                {madeInSerbiaCopy.plannerOptionalStopPrefix} · +{stopMins} min
+                              </p>
+                              <p className="font-serif text-[16px] font-bold text-[#2D3025] group-hover:text-[#800020] transition-colors truncate">
+                                {pLoc.productName}
+                              </p>
+                              <p className="font-sans text-[12.5px] text-[#5B584E] truncate">
+                                {pLoc.originPlace} · {pLoc.originRegionLabel}
+                              </p>
+                            </button>
+                            <button
+                              type="button"
+                              data-testid={`timeboxed-producer-stop-toggle-${idx}`}
+                              onClick={() => {
+                                const ideaId = `idea_${suggestedProducer.id}`;
+                                if (isAdded) {
+                                  removeSavedProducerPlanItem(ideaId);
+                                } else {
+                                  upsertSavedProducerPlanItem({
+                                    id: ideaId,
+                                    producerId: suggestedProducer.id,
+                                    producerName: pLoc.productName,
+                                    originDisplay: `${pLoc.originPlace} · ${pLoc.originRegionLabel}`,
+                                    heroImage: suggestedProducer.heroImage,
+                                    kind: 'idea',
+                                    state: 'saved_idea',
+                                    savedAt: new Date().toISOString(),
+                                    linkedRecommendationId:
+                                      suggestedProducer.primaryLinkedRecommendationId ||
+                                      suggestedProducer.linkedRecommendationIds[0],
+                                  });
+                                }
+                              }}
+                              className={`shrink-0 min-h-[40px] px-3 rounded-[9px] border font-sans text-[13px] font-semibold transition-colors cursor-pointer ${
+                                isAdded
+                                  ? 'border-[#BFD8C4] bg-[#E3EFE5] text-[#1E4620]'
+                                  : 'border-[#800020] text-[#800020] hover:bg-[#800020]/5'
+                              }`}
+                            >
+                              {isAdded
+                                ? madeInSerbiaCopy.plannerStopAdded
+                                : madeInSerbiaCopy.plannerAddStop}
+                            </button>
+                          </div>
+                        );
+                      })()}
 
                       {/* Quiet Oxblood Partner Enquiry Link */}
                       <div>

@@ -49,6 +49,8 @@ export default function PremiumCarousel({
   const touchStartRef = useRef({ x: 0, y: 0 });
   const swipeDirectionRef = useRef<'none' | 'horizontal' | 'vertical'>('none');
   const didDragRef = useRef(false);
+  const onIndexChangeRef = useRef(onIndexChange);
+  onIndexChangeRef.current = onIndexChange;
 
   const isEditorial = variant === 'editorial';
   const editorialLeftPad = 20;
@@ -107,11 +109,18 @@ export default function PremiumCarousel({
     }
   }, [isEditorial, index, items.length, effectiveCardWidth]);
 
-  useEffect(() => {
-    if (currentIndex !== undefined && currentIndex !== index) {
-      const safeIdx = Math.max(0, Math.min(items.length - 1, currentIndex));
-      setIndex(safeIdx);
+  const commitIndex = (nextIdx: number) => {
+    const safeIdx = Math.max(0, Math.min(Math.max(0, items.length - 1), nextIdx));
+    setIndex(safeIdx);
+    if (onIndexChangeRef.current && safeIdx !== currentIndex) {
+      onIndexChangeRef.current(safeIdx);
     }
+  };
+
+  useEffect(() => {
+    if (currentIndex === undefined) return;
+    const safeIdx = Math.max(0, Math.min(Math.max(0, items.length - 1), currentIndex));
+    setIndex((prev) => (prev === safeIdx ? prev : safeIdx));
   }, [currentIndex, items.length]);
   
   // Spring settings for the snapping animation - "Luxurious and natural"
@@ -180,12 +189,17 @@ export default function PremiumCarousel({
     const safeIndex = Math.min(index, Math.max(0, items.length - 1));
     if (safeIndex !== index) {
       setIndex(safeIndex);
-    } else {
-      if (onIndexChange) onIndexChange(safeIndex);
-      // When index changes, animate to it smoothly
-      animate(x, -(safeIndex * stepWidth), snapTransition as any);
+      if (onIndexChangeRef.current && safeIndex !== currentIndex) {
+        onIndexChangeRef.current(safeIndex);
+      }
+      return;
     }
-  }, [index, items.length, stepWidth, onIndexChange]);
+    // Animate smoothly to the active index and cancel prior in-flight springs on rapid changes
+    const controls = animate(x, -(safeIndex * stepWidth), snapTransition as any);
+    return () => {
+      controls.stop();
+    };
+  }, [index, items.length, stepWidth]);
 
   const handleDragStart = () => {
     didDragRef.current = false;
@@ -226,7 +240,7 @@ export default function PremiumCarousel({
     
     if (nextIndex !== index) {
       triggerHaptic(8);
-      setIndex(nextIndex);
+      commitIndex(nextIndex);
     } else {
       // If we didn't cross a threshold, snap back forcefully but smoothly
       animate(x, -(index * stepWidth), snapTransition as any);
@@ -284,8 +298,8 @@ export default function PremiumCarousel({
                 triggerHaptic(6);
                 if (index === i && onSelect) {
                   onSelect(item.id);
-                } else {
-                  setIndex(i);
+                } else if (index !== i) {
+                  commitIndex(i);
                 }
               }}
             />
@@ -331,7 +345,7 @@ export default function PremiumCarousel({
                   if (didDragRef.current) return;
                   triggerHaptic(6);
                   if (index === i && onSelect) onSelect(item.id);
-                  else setIndex(i);
+                  else if (index !== i) commitIndex(i);
                 }}
               />
             );

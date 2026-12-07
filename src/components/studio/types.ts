@@ -27,6 +27,7 @@ export type StudioTab =
   | 'dashboard'
   | 'destinations'
   | 'recommendations'
+  | 'made-in-serbia'
   | 'editorial-review'
   | 'partners'
   | 'partner-coverage'
