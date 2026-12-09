@@ -45,6 +45,7 @@ import {
   updateStudioMadeInSerbiaOfferStatus,
 } from '../../lib/madeInSerbiaService';
 import { getOptimizedImageUrl } from '../../utils/assetHelper';
+import { MadeInSerbiaCandidateReview } from './MadeInSerbiaCandidateReview';
 
 interface StudioMadeInSerbiaProps {
   customRecommendations?: Recommendation[];
@@ -78,7 +79,7 @@ function todayIso(): string {
 }
 
 export function StudioMadeInSerbia({ customRecommendations = [] }: StudioMadeInSerbiaProps) {
-  const [activeTab, setActiveTab] = useState<'editorial' | 'governance'>('editorial');
+  const [activeTab, setActiveTab] = useState<'editorial' | 'governance' | 'candidates'>('editorial');
   const [producers, setProducers] = useState<MadeInSerbiaProducer[]>(() =>
     getMadeInSerbiaProducers()
   );
@@ -556,6 +557,18 @@ export function StudioMadeInSerbia({ customRecommendations = [] }: StudioMadeInS
           <ShieldCheck size={14} />
           <span>Associate Verification &amp; Sessions</span>
         </button>
+        <button
+          type="button"
+          data-testid="studio-mis-tab-candidates"
+          onClick={() => setActiveTab('candidates')}
+          className={`min-h-[44px] px-4 rounded-xl text-xs font-mono font-bold uppercase tracking-wider cursor-pointer transition-colors ${
+            activeTab === 'candidates'
+              ? 'bg-[#800020] text-white'
+              : 'bg-white border border-[#D8D2C5] text-[#45433A] hover:border-[#800020]'
+          }`}
+        >
+          Candidate Review (18)
+        </button>
       </div>
 
       {/* Local Draft Archive Banner */}
@@ -591,7 +604,9 @@ export function StudioMadeInSerbia({ customRecommendations = [] }: StudioMadeInS
         </div>
       )}
 
-      {activeTab === 'governance' ? (
+      {activeTab === 'candidates' ? (
+        <MadeInSerbiaCandidateReview />
+      ) : activeTab === 'governance' ? (
         <div className="space-y-6" data-testid="studio-mis-governance-panel">
           <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-[#E2DDD2] rounded-2xl p-4">
             <div className="space-y-0.5">

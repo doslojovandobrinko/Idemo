@@ -224,7 +224,7 @@ export interface DidYouKnow {
   }>;
 }
 
-export type AppScreen = 'landing' | 'home' | 'details' | 'plan' | 'explore' | 'profile' | 'partners' | 'studio' | 'collection';
+export type AppScreen = 'landing' | 'home' | 'details' | 'plan' | 'explore' | 'profile' | 'partners' | 'studio' | 'collection' | 'mis-review';
 
 export interface CachedProposalRecord {
   match_id: string;

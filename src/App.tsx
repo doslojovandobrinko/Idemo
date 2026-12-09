@@ -69,8 +69,14 @@ import {
 } from './data/translations/loader';
 import { loadRecommendations, readCachedRecommendationsSnapshot } from './lib/recommendationsLoader';
 import { loadEditorialCollections } from './lib/editorialCollectionsLoader';
-import { resolvePublicCollectionById } from './lib/editorialCollectionPilot';
+import {
+  canPreviewUnpublishedCollection,
+  resolvePublicCollectionById,
+} from './lib/editorialCollectionPilot';
 import { EditorialCollectionViewer } from './components/EditorialCollectionViewer';
+import { MadeInSerbiaCandidateReview } from './components/studio/MadeInSerbiaCandidateReview';
+import { parseAndValidateStudioRole } from './components/studio/StudioAuthShell';
+import { getSupabaseClient } from './lib/supabaseClient';
 import {
   formatCopyableItinerary,
   getCopyItineraryUiLabels,
@@ -1157,6 +1163,7 @@ export default function App() {
   const [selectedCollectionId, setSelectedCollectionId] = useState<string | null>(null);
   const [editorialCollections, setEditorialCollections] = useState<EditorialCollection[]>([]);
   const [isLoadingCollections, setIsLoadingCollections] = useState<boolean>(false);
+  const [hasAuthorizedStudioSession, setHasAuthorizedStudioSession] = useState<boolean>(false);
   const [isPreviewMode, setIsPreviewMode] = useState<boolean>(false);
   const [previewPreviousScreen, setPreviewPreviousScreen] = useState<AppScreen>('home');
   const [isAdmin, setIsAdmin] = useState(false);
@@ -1714,6 +1721,7 @@ export default function App() {
       const screenParam = qParams.get('screen') || qParams.get('route');
       const recIdParam = qParams.get('rec_id') || qParams.get('recId') || qParams.get('recommendation');
       const collectionParam = qParams.get('collection');
+      const misReviewParam = qParams.get('mis_review');
       const proposalInquiryIdParam = qParams.get('proposal_inquiry_id') || qParams.get('inquiry_id');
 
       if (proposalInquiryIdParam && getVisitorCredential(proposalInquiryIdParam)) {
@@ -1728,6 +1736,11 @@ export default function App() {
             (targetEl as HTMLElement).scrollIntoView({ behavior: 'smooth', block: 'center' });
           }
         }, 350);
+      } else if (misReviewParam === 'true' || misReviewParam === '1') {
+        setIsPreviewMode(true);
+        setCurrentScreen('mis-review');
+        safeStorage.setItem('idemo_onboarded_v3', 'true');
+        setShowOnboarding(false);
       } else if (collectionParam && !recIdParam) {
         setSelectedCollectionId(collectionParam);
         setCurrentScreen('collection');
@@ -1753,7 +1766,7 @@ export default function App() {
       }
 
       // Cleanse parameters only if there's tracking data without direct routes
-      if (srcAttribution && !screenParam && !recIdParam && !collectionParam && !proposalInquiryIdParam) {
+      if (srcAttribution && !screenParam && !recIdParam && !collectionParam && !misReviewParam && !proposalInquiryIdParam) {
         const targetCleanUrl = window.location.pathname;
         window.history.replaceState({}, document.title, targetCleanUrl);
       }
@@ -1766,14 +1779,31 @@ export default function App() {
     if (!selectedCollectionId) return;
     let cancelled = false;
     setIsLoadingCollections(true);
-    loadEditorialCollections()
-      .then((res) => {
-        if (!cancelled && Array.isArray(res.data)) {
-          setEditorialCollections(res.data);
+    setHasAuthorizedStudioSession(false);
+
+    const checkStudioAuth = async (): Promise<boolean> => {
+      if (!isSupabaseConfigured()) return false;
+      const supabase = getSupabaseClient();
+      if (!supabase) return false;
+      try {
+        const { data: { session: sbSession } } = await supabase.auth.getSession();
+        return Boolean(sbSession?.user && parseAndValidateStudioRole(sbSession.user.app_metadata?.role));
+      } catch {
+        return false;
+      }
+    };
+
+    Promise.all([loadEditorialCollections(), checkStudioAuth()])
+      .then(([res, studioAuthed]) => {
+        if (!cancelled) {
+          if (Array.isArray(res.data)) {
+            setEditorialCollections(res.data);
+          }
+          setHasAuthorizedStudioSession(studioAuthed);
         }
       })
       .catch(() => {
-        // Fallback resolution remains handled inside resolvePublicCollectionById
+        if (!cancelled) setHasAuthorizedStudioSession(false);
       })
       .finally(() => {
         if (!cancelled) setIsLoadingCollections(false);
@@ -3311,21 +3341,27 @@ export default function App() {
         )}
 
         {currentScreen === 'collection' && (() => {
+          const allowUnpublishedPreview = canPreviewUnpublishedCollection({
+            isDevBuild: Boolean(import.meta.env.DEV),
+            isAdmin,
+            hasAuthorizedStudioSession,
+            hasPreviewParam: isPreviewMode,
+          });
           const resolved = resolvePublicCollectionById(
             selectedCollectionId || '',
             editorialCollections,
-            isPreviewMode || isAdmin
+            allowUnpublishedPreview
           );
           return (
             <EditorialCollectionViewer
               key="collection"
               collection={resolved.collection}
               blockedAsUnpublished={resolved.blockedAsUnpublished}
-              isPreviewMode={isPreviewMode || isAdmin}
+              isPreviewMode={allowUnpublishedPreview}
               isLoading={isLoadingCollections}
               language={language}
               onChangeLanguage={setLanguage}
-              allRecommendations={isPreviewMode || isAdmin ? allRecommendations : userFacingRecommendations}
+              allRecommendations={allowUnpublishedPreview ? allRecommendations : userFacingRecommendations}
               scheduledRecIds={new Set(resolvedScheduledItems.map((item: any) => String(item.id)))}
               onSelectRec={handleSelectRec}
               onAddToPlanner={(rec) => {
@@ -4828,6 +4864,53 @@ export default function App() {
           </div>
         </React.Suspense>
       )}
+      {currentScreen === 'mis-review' && (() => {
+        const allowCandidatePreview = canPreviewUnpublishedCollection({
+          isDevBuild: Boolean(import.meta.env.DEV),
+          isAdmin,
+          hasAuthorizedStudioSession,
+          hasPreviewParam: isPreviewMode,
+        });
+        return (
+          <div className="fixed inset-0 z-[200] bg-[#FAF9F5] overflow-y-auto overflow-x-hidden overscroll-y-contain select-text">
+            {!allowCandidatePreview ? (
+              <div
+                data-testid="mis-candidate-review-blocked"
+                className="min-h-screen bg-[#FAF9F5] text-[#2D3025] flex items-center justify-center p-6"
+              >
+                <div className="max-w-md w-full bg-white border border-[#DFDAD0] rounded-xl p-6 space-y-4">
+                  <p className="text-xs font-mono text-[#800020] font-semibold">
+                    IDEMO Studio · Restricted Preview
+                  </p>
+                  <h1 className="font-serif text-xl font-bold text-[#2D3025]">
+                    Unpublished Candidate Dossier
+                  </h1>
+                  <p className="text-sm text-[#5B584E] leading-relaxed">
+                    This Made in Serbia review workspace is restricted to authorized IDEMO Studio
+                    sessions and development previews.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => navigateToScreen('explore')}
+                    className="min-h-[44px] px-4 rounded-lg bg-[#2D3025] text-white text-xs font-semibold cursor-pointer"
+                  >
+                    Return to Explore
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <MadeInSerbiaCandidateReview
+                key="mis-review"
+                standalone
+                onExitStandalone={() => {
+                  triggerHaptic(8);
+                  navigateToScreen('explore');
+                }}
+              />
+            )}
+          </div>
+        );
+      })()}
     </AnimatePresence>
   </>
 );

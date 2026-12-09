@@ -30,16 +30,16 @@ interface StudioSidebarProps {
 }
 
 export const NAV_ITEMS: StudioNavSection[] = [
-  { id: 'dashboard', label: 'Dashboard', iconName: 'LayoutDashboard' },
-  { id: 'destinations', label: 'Destinations (Regional packages)', iconName: 'MapPin', badge: '5 Active' },
-  { id: 'recommendations', label: 'Destinations (Curated spots)', iconName: 'Compass', badge: '113 Spots' },
-  { id: 'made-in-serbia', label: 'Made in Serbia', iconName: 'Award', badge: 'Producers' },
-  { id: 'editorial-review', label: 'Editorial Review', iconName: 'FileCheck', badge: 'WP-10' },
-  { id: 'partners', label: 'Partners', iconName: 'Users', badge: '5 Verified' },
-  { id: 'partner-coverage', label: 'Coverage Control', iconName: 'ShieldCheck', badge: 'Matrix' },
-  { id: 'publications', label: 'Publications', iconName: 'PackageCheck', badge: 'v1.2.0' },
-  { id: 'operations', label: 'Operations', iconName: 'Activity', badge: 'Healthy' },
-  { id: 'settings', label: 'Settings', iconName: 'Settings' }
+  { id: 'dashboard', label: 'Dashboard', iconName: 'LayoutDashboard', group: 'Curation' },
+  { id: 'destinations', label: 'Destination Packages', iconName: 'MapPin', badge: '5 Active', group: 'Curation' },
+  { id: 'recommendations', label: 'Recommendations', iconName: 'Compass', badge: '113 Spots', group: 'Curation' },
+  { id: 'made-in-serbia', label: 'Made in Serbia', iconName: 'Award', badge: 'Producers', group: 'Curation' },
+  { id: 'editorial-review', label: 'Editorial Review', iconName: 'FileCheck', badge: 'Queue', group: 'Curation' },
+  { id: 'partners', label: 'Partners', iconName: 'Users', badge: '5 Verified', group: 'Partners' },
+  { id: 'partner-coverage', label: 'Partner Coverage', iconName: 'ShieldCheck', badge: 'Matrix', group: 'Partners' },
+  { id: 'publications', label: 'Releases', iconName: 'PackageCheck', badge: 'v1.2.0', group: 'Publishing & System' },
+  { id: 'operations', label: 'Operations', iconName: 'Activity', badge: 'Healthy', group: 'Publishing & System' },
+  { id: 'settings', label: 'Settings', iconName: 'Settings', group: 'Publishing & System' }
 ];
 
 export function StudioSidebar({
@@ -151,42 +151,57 @@ export function StudioSidebar({
         {/* Independently Vertically Scrollable Navigation Items */}
         <nav
           aria-label={mode === 'mobile' ? 'Studio mobile navigation' : 'Studio desktop navigation'}
-          className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2 space-y-1 mt-2"
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2 space-y-1 mt-1"
         >
-          {NAV_ITEMS.map((item) => {
+          {NAV_ITEMS.map((item, idx) => {
             const isActive = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleSelectSection(item.id)}
-                title={collapsed ? item.label : undefined}
-                aria-current={isActive ? 'page' : undefined}
-                className={`w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl font-mono text-xs font-semibold tracking-wider transition-all cursor-pointer ${
-                  isActive
-                    ? 'bg-[#FAF9F5] text-[#23251E] shadow-xs font-bold'
-                    : 'text-white/70 hover:text-white hover:bg-white/10 active:bg-white/15'
-                } ${collapsed ? 'justify-center px-0' : ''}`}
-              >
-                <div className={`shrink-0 ${isActive ? 'text-[#8A1F1F]' : 'text-[#C5A059]'}`}>
-                  {getIcon(item.id)}
-                </div>
+            const prevGroup = idx > 0 ? NAV_ITEMS[idx - 1].group : undefined;
+            const showGroupHeader = Boolean(item.group && item.group !== prevGroup);
 
-                {!collapsed && (
-                  <div className="flex-1 flex items-center justify-between gap-2 min-w-0 text-left">
-                    <span className="truncate">{item.label}</span>
-                    {item.badge && (
-                      <span
-                        className={`text-[9px] px-1.5 py-0.5 rounded-md font-mono font-bold uppercase tracking-wider shrink-0 ${
-                          isActive ? 'bg-[#23251E] text-white' : 'bg-white/10 text-white/80'
-                        }`}
-                      >
-                        {item.badge}
-                      </span>
-                    )}
-                  </div>
+            return (
+              <React.Fragment key={item.id}>
+                {showGroupHeader && (
+                  collapsed ? (
+                    idx > 0 && <div className="my-2 mx-2 border-t border-white/10" aria-hidden="true" />
+                  ) : (
+                    <div
+                      className={`px-3 ${idx === 0 ? 'pt-1' : 'pt-3'} pb-1 text-[10px] font-mono font-bold uppercase tracking-widest text-[#C5A059]/80 select-none`}
+                    >
+                      {item.group}
+                    </div>
+                  )
                 )}
-              </button>
+                <button
+                  type="button"
+                  onClick={() => handleSelectSection(item.id)}
+                  title={collapsed ? item.label : undefined}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`w-full min-h-[44px] flex items-center gap-2.5 px-3 py-2.5 rounded-xl font-mono text-xs font-semibold tracking-tight transition-all cursor-pointer ${
+                    isActive
+                      ? 'bg-[#FAF9F5] text-[#23251E] shadow-xs font-bold'
+                      : 'text-white/75 hover:text-white hover:bg-white/10 active:bg-white/15'
+                  } ${collapsed ? 'justify-center px-0' : ''}`}
+                >
+                  <div className={`shrink-0 ${isActive ? 'text-[#8A1F1F]' : 'text-[#C5A059]'}`}>
+                    {getIcon(item.id)}
+                  </div>
+
+                  {!collapsed && (
+                    <div className="flex-1 flex items-center justify-between gap-2 min-w-0 text-left">
+                      <span className="leading-snug">{item.label}</span>
+                      {item.badge && (
+                        <span
+                          className={`text-[9px] px-1.5 py-0.5 rounded-md font-mono font-bold uppercase tracking-wider shrink-0 ${
+                            isActive ? 'bg-[#23251E] text-white' : 'bg-white/10 text-white/80'
+                          }`}
+                        >
+                          {item.badge}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </button>
+              </React.Fragment>
             );
           })}
         </nav>
@@ -228,7 +243,7 @@ export function StudioSidebar({
             role="dialog"
             aria-modal="true"
             aria-label="IDEMO Studio Navigation"
-            className="relative z-10 w-[min(85vw,300px)] max-w-full h-full max-h-dvh bg-[#23251E] text-white flex flex-col justify-between border-r border-[#32352B] shadow-2xl overflow-hidden pt-[env(safe-area-inset-top,0px)]"
+            className="relative z-10 w-[min(88vw,320px)] max-w-full h-full max-h-dvh bg-[#23251E] text-white flex flex-col justify-between border-r border-[#32352B] shadow-2xl overflow-hidden pt-[env(safe-area-inset-top,0px)]"
           >
             {renderSidebarContent('mobile')}
           </aside>
@@ -238,7 +253,7 @@ export function StudioSidebar({
       {/* Desktop Inline Collapsible Sidebar (>= 768px) */}
       <aside
         className={`hidden md:flex bg-[#23251E] text-white flex-col justify-between border-r border-[#32352B] transition-all duration-300 relative shrink-0 h-full min-h-0 overflow-hidden ${
-          isCollapsed ? 'w-16' : 'w-64'
+          isCollapsed ? 'w-16' : 'w-[280px]'
         }`}
       >
         {renderSidebarContent('desktop')}

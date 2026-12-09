@@ -76,5 +76,6 @@ export interface StudioNavSection {
   label: string;
   iconName: string;
   badge?: string | number;
+  group?: 'Curation' | 'Partners' | 'Publishing & System';
   allowedRoles?: StudioRole[];
 }

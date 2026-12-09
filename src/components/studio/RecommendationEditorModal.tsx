@@ -676,6 +676,7 @@ export function RecommendationEditorModal({
 
   // Submission State
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isCanonicalSubmitted, setIsCanonicalSubmitted] = useState(false);
   const [submissionFeedback, setSubmissionFeedback] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
 
@@ -1369,6 +1370,7 @@ export function RecommendationEditorModal({
     setMediaState(initialRecommendation?.image ? 'attached' : 'empty');
     setCurrentStep(1);
     setSubmissionFeedback(null);
+    setIsCanonicalSubmitted(false);
 
     let mounted = true;
     async function checkForServerDraft() {
@@ -1576,6 +1578,7 @@ export function RecommendationEditorModal({
   // Handle Form Submission via RPC / Handler
   const handleSubmitCanonical = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting || isCanonicalSubmitted) return;
 
     if (validationErrors.length > 0) {
       setSubmissionFeedback({
@@ -1612,6 +1615,7 @@ export function RecommendationEditorModal({
       const res = await submitCanonicalRecommendationCreate(form, resolvedDestUuid);
 
       if (res.success) {
+        setIsCanonicalSubmitted(true);
         setSubmissionFeedback({
           type: 'success',
           message: res.message || 'Canonical recommendation successfully submitted and verified!'
@@ -1629,7 +1633,7 @@ export function RecommendationEditorModal({
         setTimeout(() => {
           onSave(savedRec, selectedStatus);
           onClose();
-        }, 800);
+        }, 1400);
       } else {
         setSubmissionFeedback({
           type: 'error',
@@ -3708,11 +3712,25 @@ export function RecommendationEditorModal({
                   ) : (
                     <button
                       type="submit"
-                      disabled={isSubmitting || validationErrors.length > 0}
-                      className="px-6 py-2.5 rounded-xl bg-[#23251E] hover:bg-[#32352B] disabled:opacity-50 text-white font-mono text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer shadow-sm active:scale-95"
+                      disabled={isSubmitting || isCanonicalSubmitted || validationErrors.length > 0}
+                      className={
+                        isCanonicalSubmitted
+                          ? 'px-6 py-2.5 rounded-xl bg-[#E8F5E9] border border-[#A5D6A7] text-[#1B5E20] font-mono text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-all cursor-default shadow-sm'
+                          : 'px-6 py-2.5 rounded-xl bg-[#23251E] hover:bg-[#32352B] disabled:opacity-50 text-white font-mono text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer shadow-sm active:scale-95'
+                      }
                     >
-                      <Send size={14} className="text-[#C5A059]" />
-                      <span>{isSubmitting ? 'Submitting RPC...' : 'Submit Canonical Recommendation'}</span>
+                      {isCanonicalSubmitted ? (
+                        <CheckCircle2 size={14} className="text-[#2E7D32]" />
+                      ) : (
+                        <Send size={14} className="text-[#C5A059]" />
+                      )}
+                      <span>
+                        {isCanonicalSubmitted
+                          ? 'Canonical Recommendation Submitted'
+                          : isSubmitting
+                            ? 'Submitting RPC...'
+                            : 'Submit Canonical Recommendation'}
+                      </span>
                     </button>
                   )}
                 </>

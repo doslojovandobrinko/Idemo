@@ -21,6 +21,7 @@ import {
 import {
   BELGRADE_PILOT_COLLECTION_ID,
   buildPlainCollectionQrUrl,
+  canPreviewUnpublishedCollection,
   resolvePublicCollectionById,
 } from '../lib/editorialCollectionPilot';
 import {
@@ -162,18 +163,64 @@ function runTests() {
   console.log('✅ PASS: Verified practical notes parser & hardcoded Accessibility tile removal verified.');
 
   // 6. Belgrade pilot Editorial Collection viewer gate & 6-language guest flow
+  // 6a. Production build + signed-out visitor WITHOUT &preview=true -> BLOCKED
+  const prodSignedOutNoParam = canPreviewUnpublishedCollection({
+    isDevBuild: false,
+    isAdmin: false,
+    hasAuthorizedStudioSession: false,
+    hasPreviewParam: false,
+  });
+  assert.equal(prodSignedOutNoParam, false, 'Production signed-out visitor without preview param must be blocked');
   const publicRes = resolvePublicCollectionById(
     BELGRADE_PILOT_COLLECTION_ID,
     INITIAL_EDITORIAL_COLLECTIONS,
-    false
+    prodSignedOutNoParam
   );
   assert.equal(publicRes.collection, null, 'Unpublished pilot must not open publicly');
   assert.equal(publicRes.blockedAsUnpublished, true, 'Public attempt must report blockedAsUnpublished');
 
+  // 6b. Production build + signed-out visitor WITH &preview=true -> STILL BLOCKED
+  const prodSignedOutWithParam = canPreviewUnpublishedCollection({
+    isDevBuild: false,
+    isAdmin: false,
+    hasAuthorizedStudioSession: false,
+    hasPreviewParam: true,
+  });
+  assert.equal(
+    prodSignedOutWithParam,
+    false,
+    'Production signed-out visitor with &preview=true must NOT expose unpublished draft'
+  );
+  const prodQuerySpoofRes = resolvePublicCollectionById(
+    BELGRADE_PILOT_COLLECTION_ID,
+    INITIAL_EDITORIAL_COLLECTIONS,
+    prodSignedOutWithParam
+  );
+  assert.equal(prodQuerySpoofRes.collection, null, 'Production &preview=true spoof must stay blocked');
+  assert.equal(prodQuerySpoofRes.blockedAsUnpublished, true);
+
+  // 6c. Production build + authorized Studio session + &preview=true -> ALLOWED
+  const prodStudioAuthed = canPreviewUnpublishedCollection({
+    isDevBuild: false,
+    isAdmin: false,
+    hasAuthorizedStudioSession: true,
+    hasPreviewParam: true,
+  });
+  assert.equal(prodStudioAuthed, true, 'Authorized Studio session in production must be allowed to preview');
+
+  // 6d. Development build + &preview=true -> ALLOWED
+  const devWithParam = canPreviewUnpublishedCollection({
+    isDevBuild: true,
+    isAdmin: false,
+    hasAuthorizedStudioSession: false,
+    hasPreviewParam: true,
+  });
+  assert.equal(devWithParam, true, 'Development build with &preview=true must be allowed to preview');
+
   const previewRes = resolvePublicCollectionById(
     BELGRADE_PILOT_COLLECTION_ID,
     INITIAL_EDITORIAL_COLLECTIONS,
-    true
+    prodStudioAuthed
   );
   assert.equal(previewRes.blockedAsUnpublished, false);
   assert.ok(previewRes.collection, 'Preview mode must resolve candidate pilot collection');

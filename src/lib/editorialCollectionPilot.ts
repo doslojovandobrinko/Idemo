@@ -80,6 +80,29 @@ export const UNPUBLISHED_PILOT_COLLECTIONS: EditorialCollection[] = [
   },
 ];
 
+export interface CollectionPreviewAccessContext {
+  isDevBuild: boolean;
+  isAdmin: boolean;
+  hasAuthorizedStudioSession: boolean;
+  hasPreviewParam: boolean;
+}
+
+/**
+ * Fail-closed gate for previewing unpublished Editorial Collections.
+ * In production builds, `?preview=true` alone NEVER exposes unpublished drafts
+ * to signed-out visitors; either an active authorized Studio session or a
+ * development build is required.
+ */
+export function canPreviewUnpublishedCollection(ctx: CollectionPreviewAccessContext): boolean {
+  if (ctx.isDevBuild && (ctx.hasPreviewParam || ctx.isAdmin)) {
+    return true;
+  }
+  if (ctx.hasAuthorizedStudioSession && (ctx.hasPreviewParam || ctx.isAdmin)) {
+    return true;
+  }
+  return false;
+}
+
 export interface CollectionResolutionResult {
   collection: EditorialCollection | null;
   blockedAsUnpublished: boolean;
