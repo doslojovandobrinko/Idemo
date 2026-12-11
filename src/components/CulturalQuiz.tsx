@@ -3,15 +3,19 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { CheckCircle2, ChevronRight, RotateCcw, Sparkles, Compass } from 'lucide-react';
-import { QuizQuestion, sampleRandomQuizQuestions } from '../data/culturalQuizData';
+import { QuizQuestion, sampleRandomQuizQuestionsForCountry } from '../data/culturalQuizData';
+import type { CountryId } from '../config/countries';
 import { Recommendation } from '../types';
 import { LazyImage } from './LazyImage';
 
+type QuizLangKey = 'en' | 'sr' | 'es' | 'de' | 'ru' | 'zh';
+
 interface CulturalQuizProps {
-  language: 'en' | 'sr' | 'zh';
+  language: string;
+  selectedCountryId?: CountryId;
   allRecommendations: Recommendation[];
   onSelectRec: (recId: string) => void;
   triggerHaptic?: (pattern?: any) => void;
@@ -19,17 +23,34 @@ interface CulturalQuizProps {
 
 export default function CulturalQuiz({
   language,
+  selectedCountryId = 'serbia',
   allRecommendations,
   onSelectRec,
   triggerHaptic
 }: CulturalQuizProps) {
   const quizContainerRef = React.useRef<HTMLDivElement>(null);
-  // Monte Carlo sampled 6 questions from the 30 pool
-  const [questions, setQuestions] = useState<QuizQuestion[]>(() => sampleRandomQuizQuestions(6));
+  const isMontenegro = selectedCountryId === 'montenegro';
+  const isCroatia = selectedCountryId === 'croatia';
+  const isHungary = selectedCountryId === 'hungary';
+  const langKey: QuizLangKey = (['en', 'sr', 'es', 'de', 'ru', 'zh'].includes(language)
+    ? language
+    : 'en') as QuizLangKey;
+
+  const [questions, setQuestions] = useState<QuizQuestion[]>(() =>
+    sampleRandomQuizQuestionsForCountry(6, selectedCountryId)
+  );
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selectedAnswers, setSelectedAnswers] = useState<Record<number, number[]>>({}); // questionIndex -> array of attempted option indices
   const [correctlyAnswered, setCorrectlyAnswered] = useState<Record<number, boolean>>({});
   const [isCompleted, setIsCompleted] = useState(false);
+
+  useEffect(() => {
+    setQuestions(sampleRandomQuizQuestionsForCountry(6, selectedCountryId));
+    setCurrentIndex(0);
+    setSelectedAnswers({});
+    setCorrectlyAnswered({});
+    setIsCompleted(false);
+  }, [selectedCountryId]);
 
   const safeHaptic = useCallback((pattern: number | number[] = 10) => {
     try {
@@ -133,8 +154,7 @@ export default function CulturalQuiz({
 
   const handleRestartQuiz = () => {
     safeHaptic([10, 20]);
-    // Reshuffle 6 new questions from the 30-question pool (Monte Carlo)
-    setQuestions(sampleRandomQuizQuestions(6));
+    setQuestions(sampleRandomQuizQuestionsForCountry(6, selectedCountryId));
     setCurrentIndex(0);
     setSelectedAnswers({});
     setCorrectlyAnswered({});
@@ -157,29 +177,382 @@ export default function CulturalQuiz({
   // Total correct score on first try or completed
   const score = Object.keys(correctlyAnswered).length;
 
-  const t = {
-    badge: language === 'sr' ? 'KULTURNI KVIZ' : language === 'zh' ? '文化问答' : 'CULTURAL QUIZ',
-    subtitle: language === 'sr' 
-      ? 'Otkrijte skrivene dragulje Srbije kroz 6 brzih pitanja' 
-      : language === 'zh' 
-      ? '通过6道精选问答探访塞尔维亚风土与隐秘胜地' 
-      : 'Test your discernment & unlock curated destinations across Serbia',
-    questionLabel: language === 'sr' ? 'Pitanje' : language === 'zh' ? '第' : 'Question',
-    ofLabel: language === 'sr' ? 'od' : language === 'zh' ? '题 / 共' : 'of',
-    correctBadge: language === 'sr' ? 'Tačno!' : language === 'zh' ? '回答正确！' : 'Correct!',
-    recommendationPrompt: language === 'sr' 
-      ? 'Možda vas zanima da istražite:' 
-      : language === 'zh' 
-      ? '您可能感兴趣的探索目的地：' 
-      : 'You may be interested in exploring:',
-    nextButton: language === 'sr' ? 'Sledeće pitanje' : language === 'zh' ? '下一题' : 'Next Question',
-    finishButton: language === 'sr' ? 'Pogledaj rezultate' : language === 'zh' ? '查看测试结果' : 'View Results',
-    completedTitle: language === 'sr' ? 'Kviz završen!' : language === 'zh' ? '问答挑战完成！' : 'Quiz Completed!',
-    scoreLabel: language === 'sr' ? 'Tačnih odgovora' : language === 'zh' ? '总得分' : 'Score',
-    restartButton: language === 'sr' ? 'Novi kviz (6 novih pitanja)' : language === 'zh' ? '换一批新题重新测试' : 'Play Another Round (6 New Questions)',
-    connoisseurBadge: language === 'sr' ? 'Poznavalac srpske kulture' : language === 'zh' ? '塞尔维亚风情鉴赏家' : 'Serbian Cultural Connoisseur',
-    exploreButton: language === 'sr' ? 'Istraži' : language === 'zh' ? '探索' : 'Explore'
+  const montenegroCopy: Record<QuizLangKey, {
+    badge: string;
+    subtitle: string;
+    questionLabel: string;
+    ofLabel: string;
+    correctBadge: string;
+    recommendationPrompt: string;
+    nextButton: string;
+    finishButton: string;
+    completedTitle: string;
+    scoreLabel: string;
+    restartButton: string;
+    connoisseurBadge: string;
+    completionNote: string;
+    exploreButton: string;
+  }> = {
+    en: {
+      badge: 'CULTURAL QUIZ',
+      subtitle: 'Test your discernment & unlock curated destinations across Montenegro',
+      questionLabel: 'Question',
+      ofLabel: 'of',
+      correctBadge: 'Correct!',
+      recommendationPrompt: 'You may be interested in exploring:',
+      nextButton: 'Next Question',
+      finishButton: 'View Results',
+      completedTitle: 'Quiz Completed!',
+      scoreLabel: 'Score',
+      restartButton: 'Play Another Round (6 New Questions)',
+      connoisseurBadge: 'Montenegro Cultural Connoisseur',
+      completionNote: 'Your cultural curiosity unlocks the most captivating coastal, karst, and alpine sanctuaries across Montenegro.',
+      exploreButton: 'Explore',
+    },
+    sr: {
+      badge: 'KULTURNI KVIZ',
+      subtitle: 'Otkrijte skrivene dragulje Crne Gore kroz 6 brzih pitanja',
+      questionLabel: 'Pitanje',
+      ofLabel: 'od',
+      correctBadge: 'Tačno!',
+      recommendationPrompt: 'Možda vas zanima da istražite:',
+      nextButton: 'Sljedeće pitanje',
+      finishButton: 'Pogledaj rezultate',
+      completedTitle: 'Kviz završen!',
+      scoreLabel: 'Tačnih odgovora',
+      restartButton: 'Novi kviz (6 novih pitanja)',
+      connoisseurBadge: 'Poznavalac crnogorske kulture',
+      completionNote: 'Vaša radoznalost otvara vrata najautentičnijim primorskim, planinskim i jezerskim pričama Crne Gore.',
+      exploreButton: 'Istraži',
+    },
+    es: {
+      badge: 'CUESTIONARIO CULTURAL',
+      subtitle: 'Pon a prueba tu criterio y descubre enclaves selectos de Montenegro',
+      questionLabel: 'Pregunta',
+      ofLabel: 'de',
+      correctBadge: '¡Correcto!',
+      recommendationPrompt: 'Quizá te interese explorar:',
+      nextButton: 'Siguiente pregunta',
+      finishButton: 'Ver resultados',
+      completedTitle: '¡Cuestionario completado!',
+      scoreLabel: 'Puntuación',
+      restartButton: 'Jugar otra ronda (6 preguntas nuevas)',
+      connoisseurBadge: 'Conocedor de la Cultura Montenegrina',
+      completionNote: 'Tu curiosidad cultural abre la puerta a los santuarios costeros, kársticos y alpinos más memorables de Montenegro.',
+      exploreButton: 'Explorar',
+    },
+    de: {
+      badge: 'KULTUR-QUIZ',
+      subtitle: 'Teste dein Gespür und entdecke kuratierte Orte in ganz Montenegro',
+      questionLabel: 'Frage',
+      ofLabel: 'von',
+      correctBadge: 'Richtig!',
+      recommendationPrompt: 'Das könnte dich ebenfalls inspirieren:',
+      nextButton: 'Nächste Frage',
+      finishButton: 'Ergebnis ansehen',
+      completedTitle: 'Quiz abgeschlossen!',
+      scoreLabel: 'Ergebnis',
+      restartButton: 'Neue Runde (6 neue Fragen)',
+      connoisseurBadge: 'Montenegro-Kulturkenner',
+      completionNote: 'Deine kulturelle Neugier öffnet die Türen zu den authentischsten Küsten-, Karst- und Berglandschaften Montenegros.',
+      exploreButton: 'Entdecken',
+    },
+    ru: {
+      badge: 'КУЛЬТУРНАЯ ВИКТОРИНА',
+      subtitle: 'Проверьте эрудицию и откройте знаковые места Черногории в 6 вопросах',
+      questionLabel: 'Вопрос',
+      ofLabel: 'из',
+      correctBadge: 'Верно!',
+      recommendationPrompt: 'Вам может быть интересно посетить:',
+      nextButton: 'Следующий вопрос',
+      finishButton: 'Смотреть результат',
+      completedTitle: 'Викторина завершена!',
+      scoreLabel: 'Результат',
+      restartButton: 'Новый раунд (6 новых вопросов)',
+      connoisseurBadge: 'Знаток культуры Черногории',
+      completionNote: 'Ваш интерес к культуре открывает самые подлинные морские, карстовые и горные святыни Черногории.',
+      exploreButton: 'Открыть',
+    },
+    zh: {
+      badge: '文化问答',
+      subtitle: '通过6道精选问答探访黑山风土与隐秘胜地',
+      questionLabel: '第',
+      ofLabel: '题 / 共',
+      correctBadge: '回答正确！',
+      recommendationPrompt: '您可能感兴趣的探索目的地：',
+      nextButton: '下一题',
+      finishButton: '查看测试结果',
+      completedTitle: '问答挑战完成！',
+      scoreLabel: '总得分',
+      restartButton: '换一批新题重新测试',
+      connoisseurBadge: '黑山风情鉴赏家',
+      completionNote: '您对黑山深厚文化底蕴的敏锐洞察，将开启更具沉浸感的山海与古城探索之旅。',
+      exploreButton: '探索',
+    },
   };
+
+  const croatiaCopy: Record<QuizLangKey, {
+    badge: string;
+    subtitle: string;
+    questionLabel: string;
+    ofLabel: string;
+    correctBadge: string;
+    recommendationPrompt: string;
+    nextButton: string;
+    finishButton: string;
+    completedTitle: string;
+    scoreLabel: string;
+    restartButton: string;
+    connoisseurBadge: string;
+    completionNote: string;
+    exploreButton: string;
+  }> = {
+    en: {
+      badge: 'CULTURAL QUIZ',
+      subtitle: 'Test your discernment & unlock curated destinations across Croatia',
+      questionLabel: 'Question',
+      ofLabel: 'of',
+      correctBadge: 'Correct!',
+      recommendationPrompt: 'You may be interested in exploring:',
+      nextButton: 'Next Question',
+      finishButton: 'View Results',
+      completedTitle: 'Quiz Completed!',
+      scoreLabel: 'Score',
+      restartButton: 'Play Another Round (6 New Questions)',
+      connoisseurBadge: 'Croatia Cultural Connoisseur',
+      completionNote: 'Your cultural curiosity unlocks the finest island citadels, baroque towns, and coastal sanctuaries across Croatia.',
+      exploreButton: 'Explore',
+    },
+    sr: {
+      badge: 'KULTURNI KVIZ',
+      subtitle: 'Otkrijte skrivene dragulje Hrvatske kroz 6 brzih pitanja',
+      questionLabel: 'Pitanje',
+      ofLabel: 'od',
+      correctBadge: 'Točno!',
+      recommendationPrompt: 'Možda vas zanima istražiti:',
+      nextButton: 'Sljedeće pitanje',
+      finishButton: 'Pogledaj rezultate',
+      completedTitle: 'Kviz završen!',
+      scoreLabel: 'Točnih odgovora',
+      restartButton: 'Novi kviz (6 novih pitanja)',
+      connoisseurBadge: 'Poznavalac hrvatske kulture',
+      completionNote: 'Vaša znatiželja otvara vrata najautentičnijim otočnim, primorskim i kontinentalnim pričama Hrvatske.',
+      exploreButton: 'Istraži',
+    },
+    es: {
+      badge: 'CUESTIONARIO CULTURAL',
+      subtitle: 'Pon a prueba tu criterio y descubre enclaves selectos de Croacia',
+      questionLabel: 'Pregunta',
+      ofLabel: 'de',
+      correctBadge: '¡Correcto!',
+      recommendationPrompt: 'Quizá te interese explorar:',
+      nextButton: 'Siguiente pregunta',
+      finishButton: 'Ver resultados',
+      completedTitle: '¡Cuestionario completado!',
+      scoreLabel: 'Puntuación',
+      restartButton: 'Jugar otra ronda (6 preguntas nuevas)',
+      connoisseurBadge: 'Conocedor de la Cultura Croata',
+      completionNote: 'Tu curiosidad cultural abre la puerta a las ciudades amuralladas, islas y tesoros más memorables de Croacia.',
+      exploreButton: 'Explorar',
+    },
+    de: {
+      badge: 'KULTUR-QUIZ',
+      subtitle: 'Teste dein Gespür und entdecke kuratierte Orte in ganz Kroatien',
+      questionLabel: 'Frage',
+      ofLabel: 'von',
+      correctBadge: 'Richtig!',
+      recommendationPrompt: 'Das könnte dich ebenfalls inspirieren:',
+      nextButton: 'Nächste Frage',
+      finishButton: 'Ergebnis ansehen',
+      completedTitle: 'Quiz abgeschlossen!',
+      scoreLabel: 'Ergebnis',
+      restartButton: 'Neue Runde (6 neue Fragen)',
+      connoisseurBadge: 'Kroatien-Kulturkenner',
+      completionNote: 'Deine kulturelle Neugier öffnet die Türen zu den authentischsten Inseln, Küstenstädten und Kulturschätzen Kroatiens.',
+      exploreButton: 'Entdecken',
+    },
+    ru: {
+      badge: 'КУЛЬТУРНАЯ ВИКТОРИНА',
+      subtitle: 'Проверьте эрудицию и откройте знаковые места Хорватии в 6 вопросах',
+      questionLabel: 'Вопрос',
+      ofLabel: 'из',
+      correctBadge: 'Верно!',
+      recommendationPrompt: 'Вам может быть интересно посетить:',
+      nextButton: 'Следующий вопрос',
+      finishButton: 'Смотреть результат',
+      completedTitle: 'Викторина завершена!',
+      scoreLabel: 'Результат',
+      restartButton: 'Новый раунд (6 новых вопросов)',
+      connoisseurBadge: 'Знаток культуры Хорватии',
+      completionNote: 'Ваш интерес к культуре открывает самые подлинные острова, исторические города и природные жемчужины Хорватии.',
+      exploreButton: 'Открыть',
+    },
+    zh: {
+      badge: '文化问答',
+      subtitle: '通过6道精选问答探访克罗地亚风土与隐秘胜地',
+      questionLabel: '第',
+      ofLabel: '题 / 共',
+      correctBadge: '回答正确！',
+      recommendationPrompt: '您可能感兴趣的探索目的地：',
+      nextButton: '下一题',
+      finishButton: '查看测试结果',
+      completedTitle: '问答挑战完成！',
+      scoreLabel: '总得分',
+      restartButton: '换一批新题重新测试',
+      connoisseurBadge: '克罗地亚风情鉴赏家',
+      completionNote: '您对克罗地亚深厚文化底蕴的敏锐洞察，将开启更具沉浸感的海岛、古城与湖区探索之旅。',
+      exploreButton: '探索',
+    },
+  };
+
+  const hungaryCopy: Record<QuizLangKey, {
+    badge: string;
+    subtitle: string;
+    questionLabel: string;
+    ofLabel: string;
+    correctBadge: string;
+    recommendationPrompt: string;
+    nextButton: string;
+    finishButton: string;
+    completedTitle: string;
+    scoreLabel: string;
+    restartButton: string;
+    connoisseurBadge: string;
+    completionNote: string;
+    exploreButton: string;
+  }> = {
+    en: {
+      badge: 'CULTURAL QUIZ',
+      subtitle: 'Test your discernment & unlock curated destinations across Hungary',
+      questionLabel: 'Question',
+      ofLabel: 'of',
+      correctBadge: 'Correct!',
+      recommendationPrompt: 'You may be interested in exploring:',
+      nextButton: 'Next Question',
+      finishButton: 'View Results',
+      completedTitle: 'Quiz Completed!',
+      scoreLabel: 'Score',
+      restartButton: 'Play Another Round (6 New Questions)',
+      connoisseurBadge: 'Hungary Cultural Connoisseur',
+      completionNote: 'Your cultural curiosity unlocks the finest thermal houses, volcanic wine cellars, and Danube heritage sanctuaries across Hungary.',
+      exploreButton: 'Explore',
+    },
+    sr: {
+      badge: 'KULTURNI KVIZ',
+      subtitle: 'Otkrijte skrivene dragulje Mađarske kroz 6 brzih pitanja',
+      questionLabel: 'Pitanje',
+      ofLabel: 'od',
+      correctBadge: 'Tačno!',
+      recommendationPrompt: 'Možda vas zanima da istražite:',
+      nextButton: 'Sledeće pitanje',
+      finishButton: 'Pogledaj rezultate',
+      completedTitle: 'Kviz završen!',
+      scoreLabel: 'Tačnih odgovora',
+      restartButton: 'Novi kviz (6 novih pitanja)',
+      connoisseurBadge: 'Poznavalac mađarske kulture',
+      completionNote: 'Vaša radoznalost otvara vrata najautentičnijim termalnim kupatilima, vinskim podrumima i dunavskim pričama Mađarske.',
+      exploreButton: 'Istraži',
+    },
+    es: {
+      badge: 'CUESTIONARIO CULTURAL',
+      subtitle: 'Pon a prueba tu criterio y descubre enclaves selectos de Hungría',
+      questionLabel: 'Pregunta',
+      ofLabel: 'de',
+      correctBadge: '¡Correcto!',
+      recommendationPrompt: 'Quizá te interese explorar:',
+      nextButton: 'Siguiente pregunta',
+      finishButton: 'Ver resultados',
+      completedTitle: '¡Cuestionario completado!',
+      scoreLabel: 'Puntuación',
+      restartButton: 'Jugar otra ronda (6 preguntas nuevas)',
+      connoisseurBadge: 'Conocedor de la Cultura Húngara',
+      completionNote: 'Tu curiosidad cultural abre la puerta a los balnearios termales, bodegas volcánicas y tesoros del Danubio más memorables de Hungría.',
+      exploreButton: 'Explorar',
+    },
+    de: {
+      badge: 'KULTUR-QUIZ',
+      subtitle: 'Teste dein Gespür und entdecke kuratierte Orte in ganz Ungarn',
+      questionLabel: 'Frage',
+      ofLabel: 'von',
+      correctBadge: 'Richtig!',
+      recommendationPrompt: 'Das könnte dich ebenfalls inspirieren:',
+      nextButton: 'Nächste Frage',
+      finishButton: 'Ergebnis ansehen',
+      completedTitle: 'Quiz abgeschlossen!',
+      scoreLabel: 'Ergebnis',
+      restartButton: 'Neue Runde (6 neue Fragen)',
+      connoisseurBadge: 'Ungarn-Kulturkenner',
+      completionNote: 'Deine kulturelle Neugier öffnet die Türen zu den authentischsten Thermalbädern, Weinkellern und Kulturschätzen Ungarns.',
+      exploreButton: 'Entdecken',
+    },
+    ru: {
+      badge: 'КУЛЬТУРНАЯ ВИКТОРИНА',
+      subtitle: 'Проверьте эрудицию и откройте знаковые места Венгрии в 6 вопросах',
+      questionLabel: 'Вопрос',
+      ofLabel: 'из',
+      correctBadge: 'Верно!',
+      recommendationPrompt: 'Вам может быть интересно посетить:',
+      nextButton: 'Следующий вопрос',
+      finishButton: 'Смотреть результат',
+      completedTitle: 'Викторина завершена!',
+      scoreLabel: 'Результат',
+      restartButton: 'Новый раунд (6 новых вопросов)',
+      connoisseurBadge: 'Знаток культуры Венгрии',
+      completionNote: 'Ваш интерес к культуре открывает самые подлинные термальные купальни, винные погреба и исторические жемчужины Венгрии.',
+      exploreButton: 'Открыть',
+    },
+    zh: {
+      badge: '文化问答',
+      subtitle: '通过6道精选问答探访匈牙利风土与隐秘胜地',
+      questionLabel: '第',
+      ofLabel: '题 / 共',
+      correctBadge: '回答正确！',
+      recommendationPrompt: '您可能感兴趣的探索目的地：',
+      nextButton: '下一题',
+      finishButton: '查看测试结果',
+      completedTitle: '问答挑战完成！',
+      scoreLabel: '总得分',
+      restartButton: '换一批新题重新测试',
+      connoisseurBadge: '匈牙利风情鉴赏家',
+      completionNote: '您对匈牙利深厚文化底蕴的敏锐洞察，将开启更具沉浸感的温泉、酒乡与多瑙河遗产探索之旅。',
+      exploreButton: '探索',
+    },
+  };
+
+  const t = isMontenegro
+    ? montenegroCopy[langKey] || montenegroCopy.en
+    : isCroatia
+      ? croatiaCopy[langKey] || croatiaCopy.en
+      : isHungary
+        ? hungaryCopy[langKey] || hungaryCopy.en
+        : {
+        badge: language === 'sr' ? 'KULTURNI KVIZ' : language === 'zh' ? '文化问答' : 'CULTURAL QUIZ',
+        subtitle: language === 'sr'
+          ? 'Otkrijte skrivene dragulje Srbije kroz 6 brzih pitanja'
+          : language === 'zh'
+          ? '通过6道精选问答探访塞尔维亚风土与隐秘胜地'
+          : 'Test your discernment & unlock curated destinations across Serbia',
+        questionLabel: language === 'sr' ? 'Pitanje' : language === 'zh' ? '第' : 'Question',
+        ofLabel: language === 'sr' ? 'od' : language === 'zh' ? '题 / 共' : 'of',
+        correctBadge: language === 'sr' ? 'Tačno!' : language === 'zh' ? '回答正确！' : 'Correct!',
+        recommendationPrompt: language === 'sr'
+          ? 'Možda vas zanima da istražite:'
+          : language === 'zh'
+          ? '您可能感兴趣的探索目的地：'
+          : 'You may be interested in exploring:',
+        nextButton: language === 'sr' ? 'Sledeće pitanje' : language === 'zh' ? '下一题' : 'Next Question',
+        finishButton: language === 'sr' ? 'Pogledaj rezultate' : language === 'zh' ? '查看测试结果' : 'View Results',
+        completedTitle: language === 'sr' ? 'Kviz završen!' : language === 'zh' ? '问答挑战完成！' : 'Quiz Completed!',
+        scoreLabel: language === 'sr' ? 'Tačnih odgovora' : language === 'zh' ? '总得分' : 'Score',
+        restartButton: language === 'sr' ? 'Novi kviz (6 novih pitanja)' : language === 'zh' ? '换一批新题重新测试' : 'Play Another Round (6 New Questions)',
+        connoisseurBadge: language === 'sr' ? 'Poznavalac srpske kulture' : language === 'zh' ? '塞尔维亚风情鉴赏家' : 'Serbian Cultural Connoisseur',
+        completionNote: language === 'sr'
+          ? 'Vaše interesovanje za kulturno nasleđe Srbije otvara vrata najautentičnijim pričama i lokacijama.'
+          : language === 'zh'
+          ? '您对塞尔维亚深厚文化底蕴的敏锐洞察，将开启更具文化沉浸感的专属探索旅程。'
+          : 'Your cultural curiosity unlocks the most captivating historical, artistic, and natural sanctuaries across Serbia.',
+        exploreButton: language === 'sr' ? 'Istraži' : language === 'zh' ? '探索' : 'Explore',
+      };
 
   return (
     <div 
@@ -240,13 +613,13 @@ export default function CulturalQuiz({
                 {currentQuestion.category}
               </span>
               <h4 className="text-[18px] sm:text-[20px] font-serif font-bold text-brand-charcoal leading-snug">
-                {currentQuestion.question[language] || currentQuestion.question.en}
+                {currentQuestion.question[langKey] || currentQuestion.question.en}
               </h4>
             </div>
 
             {/* 4 Offered Answers */}
             <div className="space-y-2.5 pt-1">
-              {(currentQuestion.options[language] || currentQuestion.options.en).map((optionText, optIdx) => {
+              {(currentQuestion.options[langKey] || currentQuestion.options.en).map((optionText, optIdx) => {
                 const isSelected = attemptedForCurrent.includes(optIdx);
                 const isCorrect = optIdx === currentQuestion.correctAnswerIndex;
                 const isWrong = isSelected && !isCorrect;
@@ -317,7 +690,7 @@ export default function CulturalQuiz({
                       <span>{t.correctBadge}</span>
                     </div>
                     <p className="text-[13px] text-emerald-950/85 leading-relaxed font-sans">
-                      {currentQuestion.explanation[language] || currentQuestion.explanation.en}
+                      {currentQuestion.explanation[langKey] || currentQuestion.explanation.en}
                     </p>
                   </div>
 
@@ -333,8 +706,8 @@ export default function CulturalQuiz({
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         {linkedRecommendations.map(rec => {
-                          const localizedTitle = rec.translations?.[language]?.title || rec.title;
-                          const localizedLocation = rec.translations?.[language]?.location || rec.location;
+                          const localizedTitle = (rec.translations as any)?.[langKey]?.title || rec.title;
+                          const localizedLocation = (rec.translations as any)?.[langKey]?.location || rec.location;
 
                           return (
                             <div
@@ -414,11 +787,7 @@ export default function CulturalQuiz({
             </div>
 
             <p className="text-xs text-[#5C5A4D] max-w-sm mx-auto leading-relaxed">
-              {language === 'sr'
-                ? 'Vaše interesovanje za kulturno nasleđe Srbije otvara vrata najautentičnijim pričama i lokacijama.'
-                : language === 'zh'
-                ? '您对塞尔维亚深厚文化底蕴的敏锐洞察，将开启更具文化沉浸感的专属探索旅程。'
-                : 'Your cultural curiosity unlocks the most captivating historical, artistic, and natural sanctuaries across Serbia.'}
+              {t.completionNote}
             </p>
 
             <div className="pt-3">

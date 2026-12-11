@@ -2799,7 +2799,7 @@ export function resolveDeterministicPartnerPriorityRanks(
     }
   }
 
-  const regId = canonicalRegion && CANONICAL_REGIONS[canonicalRegion] ? canonicalRegion : 'sa-novisad-002';
+  const regId = canonicalRegion && ALL_CANONICAL_REGIONS[canonicalRegion] ? canonicalRegion : 'sa-novisad-002';
 
   const scored = remaining.map((rid, idx) => {
     const matched = catalogRecs.find(r => String(r.id) === rid);
@@ -2811,7 +2811,7 @@ export function resolveDeterministicPartnerPriorityRanks(
         serviceCoverageScope: resolvedScope,
         serviceCoverageRegions: resolvedRegions,
       },
-      CANONICAL_REGIONS
+      ALL_CANONICAL_REGIONS
     );
     let score = 25;
     if (coverageEval.matched) score += 55;
@@ -2954,6 +2954,130 @@ export const CANONICAL_REGIONS: Record<string, CanonicalRegionDefinition> = {
   }
 };
 
+export const MONTENEGRO_CANONICAL_REGIONS: Record<string, CanonicalRegionDefinition> = {
+  'sa-me-boka-kotor': {
+    id: 'sa-me-boka-kotor',
+    nameEn: 'Boka Bay & Kotor',
+    nameSr: 'Boka Kotorska i Kotor',
+    keywords: ['boka', 'kotor', 'perast', 'tivat', 'herceg novi', 'dobrota', 'prčanj', 'prcanj', 'risan', 'porto montenegro', 'luštica', 'lustica', 'our lady of the rocks', 'gospa od škrpjela']
+  },
+  'sa-me-budva-riviera': {
+    id: 'sa-me-budva-riviera',
+    nameEn: 'Budva & Coastal Riviera',
+    nameSr: 'Budva i Primorje',
+    keywords: ['budva', 'sveti stefan', 'miločer', 'milocer', 'pržno', 'przno', 'bečići', 'becici', 'petrovac', 'mogren', 'reževići', 'rezevici', 'jaz', 'buljarica']
+  },
+  'sa-me-lovcen-cetinje': {
+    id: 'sa-me-lovcen-cetinje',
+    nameEn: 'Lovćen & Cetinje',
+    nameSr: 'Lovćen i Cetinje',
+    keywords: ['lovćen', 'lovcen', 'cetinje', 'njeguši', 'njegusi', 'njegoš', 'njegos', 'lipa cave', 'ivanova korita', 'serpentine']
+  },
+  'sa-me-durmitor-tara': {
+    id: 'sa-me-durmitor-tara',
+    nameEn: 'Durmitor & Tara North',
+    nameSr: 'Durmitor i kanjon Tare',
+    keywords: ['durmitor', 'žabljak', 'zabljak', 'tara', 'black lake', 'crno jezero', 'đurđevića', 'djurdjevica', 'biogradska', 'kolašin', 'kolasin', 'piva', 'sedlo', 'bobotov']
+  },
+  'sa-me-skadar-podgorica': {
+    id: 'sa-me-skadar-podgorica',
+    nameEn: 'Skadar Lake & Podgorica',
+    nameSr: 'Skadarsko jezero i Podgorica',
+    keywords: ['skadar', 'skadarsko', 'podgorica', 'virpazar', 'rijeka crnojevića', 'rijeka crnojevica', 'pavlova strana', 'crmnica', 'godinje', 'šipčanik', 'sipcanik', 'niagara']
+  },
+  'sa-me-ulcinj-bar': {
+    id: 'sa-me-ulcinj-bar',
+    nameEn: 'Ulcinj & Bar Coast',
+    nameSr: 'Ulcinj i Bar',
+    keywords: ['ulcinj', 'stari bar', 'bar', 'ada bojana', 'velika plaža', 'velika plaza', 'valdanos', 'solila', 'salina', 'olive tree', 'stara maslina']
+  }
+};
+
+export const CROATIA_CANONICAL_REGIONS: Record<string, CanonicalRegionDefinition> = {
+  'sa-hr-dubrovnik-south': {
+    id: 'sa-hr-dubrovnik-south',
+    nameEn: 'Dubrovnik & Southern Dalmatia',
+    nameSr: 'Dubrovnik i Južna Dalmacija',
+    keywords: ['dubrovnik', 'lokrum', 'stradun', 'lovrijenac', 'pelješac', 'peljesac', 'dingač', 'dingac', 'mali ston', 'ston', 'korčula', 'korcula', 'konavle', 'cavtat', 'mljet']
+  },
+  'sa-hr-split-dalmatia': {
+    id: 'sa-hr-split-dalmatia',
+    nameEn: 'Split & Central Dalmatian Islands',
+    nameSr: 'Split i Srednjodalmatinski otoci',
+    keywords: ['split', 'diocletian', 'dioklecijan', 'peristyle', 'peristil', 'trogir', 'hvar', 'pakleni', 'vis', 'komiža', 'komiza', 'stiniva', 'brač', 'brac', 'pučišća', 'pucisca', 'bol', 'klis']
+  },
+  'sa-hr-istria-rovinj': {
+    id: 'sa-hr-istria-rovinj',
+    nameEn: 'Istria, Rovinj & Pula',
+    nameSr: 'Istra, Rovinj i Pula',
+    keywords: ['istria', 'istra', 'rovinj', 'pula', 'arena', 'motovun', 'grožnjan', 'groznjan', 'brijuni', 'poreč', 'porec', 'bale', 'vodnjan', 'hum', 'batana', 'truffle', 'tartuf']
+  },
+  'sa-hr-zagreb-continental': {
+    id: 'sa-hr-zagreb-continental',
+    nameEn: 'Zagreb & Continental Heritage',
+    nameSr: 'Zagreb i Kontinentalna Hrvatska',
+    keywords: ['zagreb', 'gornji grad', 'dolac', 'špica', 'spica', 'samobor', 'trakošćan', 'trakoscan', 'varaždin', 'varazdin', 'zagorje', 'plešivica', 'plesivica', 'licitar', 'lepoglava']
+  },
+  'sa-hr-kvarner-opatija': {
+    id: 'sa-hr-kvarner-opatija',
+    nameEn: 'Kvarner Bay, Opatija & Islands',
+    nameSr: 'Kvarner, Opatija i otoci',
+    keywords: ['kvarner', 'opatija', 'lungomare', 'volosko', 'rijeka', 'krk', 'vrbnik', 'cres', 'lošinj', 'losinj', 'rab', 'učka', 'ucka', 'lovran']
+  },
+  'sa-hr-zadar-plitvice': {
+    id: 'sa-hr-zadar-plitvice',
+    nameEn: 'Zadar, Plitvice & Northern Dalmatia',
+    nameSr: 'Zadar, Plitvice i Sjeverna Dalmacija',
+    keywords: ['zadar', 'sea organ', 'morske orgulje', 'plitvice', 'plitvička', 'plitvicka', 'kornati', 'pag', 'paški', 'paski', 'nin', 'šibenik', 'sibenik', 'krka', 'rastoke']
+  }
+};
+
+export const HUNGARY_CANONICAL_REGIONS: Record<string, CanonicalRegionDefinition> = {
+  'sa-hu-budapest-danube': {
+    id: 'sa-hu-budapest-danube',
+    nameEn: 'Budapest & Danube Bend',
+    nameSr: 'Budimpešta i Okuka Dunava',
+    keywords: ['budapest', 'buda', 'pest', 'danube', 'szechenyi', 'széchenyi', 'rudas', 'parliament', 'fisherman', 'szentendre', 'visegrad', 'visegrád', 'esztergom', 'great market hall']
+  },
+  'sa-hu-balaton-tihany': {
+    id: 'sa-hu-balaton-tihany',
+    nameEn: 'Lake Balaton & Tihany',
+    nameSr: 'Jezero Balaton i Tihanj',
+    keywords: ['balaton', 'tihany', 'badacsony', 'heviz', 'hévíz', 'kali', 'káli', 'keszthely', 'festetics', 'balatonfured', 'balatonfüred', 'siofok', 'siófok']
+  },
+  'sa-hu-tokaj-northeast': {
+    id: 'sa-hu-tokaj-northeast',
+    nameEn: 'Tokaj & Zemplén Wine Country',
+    nameSr: 'Tokaj i Zemplen',
+    keywords: ['tokaj', 'aszu', 'aszú', 'furmint', 'zemplen', 'zemplén', 'bodrog', 'bodrogzug', 'sarospatak', 'sárospatak', 'hercegkut', 'hercegkút', 'mad', 'mád', 'tállya']
+  },
+  'sa-hu-eger-bukk': {
+    id: 'sa-hu-eger-bukk',
+    nameEn: 'Eger, Bükk & Hortobágy',
+    nameSr: 'Eger, Bik i Hortobađ',
+    keywords: ['eger', 'bikaver', 'bikavér', 'szepasszony', 'szépasszony', 'bukk', 'bükk', 'lillafured', 'lillafüred', 'hortobagy', 'hortobágy', 'puszta', 'holloko', 'hollókő', 'matyo', 'matyó']
+  },
+  'sa-hu-pecs-villany': {
+    id: 'sa-hu-pecs-villany',
+    nameEn: 'Pécs & Villány South',
+    nameSr: 'Pečuj i Vilanji jug',
+    keywords: ['pecs', 'pécs', 'zsolnay', 'eosin', 'villany', 'villány', 'siklos', 'siklós', 'mecsek', 'orfu', 'orfű', 'harkany', 'harkány', 'szeged', 'kalocsa']
+  },
+  'sa-hu-gyor-pannonhalma': {
+    id: 'sa-hu-gyor-pannonhalma',
+    nameEn: 'Győr, Pannonhalma & Sopron',
+    nameSr: 'Đer, Panonhalma i Šopron',
+    keywords: ['gyor', 'győr', 'pannonhalma', 'archabbey', 'sopron', 'kekfrankos', 'kékfrankos', 'fertod', 'fertőd', 'esterhazy', 'esterházy', 'ferto', 'fertő', 'herend']
+  }
+};
+
+export const ALL_CANONICAL_REGIONS: Record<string, CanonicalRegionDefinition> = {
+  ...CANONICAL_REGIONS,
+  ...MONTENEGRO_CANONICAL_REGIONS,
+  ...CROATIA_CANONICAL_REGIONS,
+  ...HUNGARY_CANONICAL_REGIONS,
+};
+
 export interface PartnerFitAnalysisResult {
   partnerId: string;
   recId: string;
@@ -3014,11 +3138,11 @@ export function getPartnerFitAnalysis(
   }
 
   // Default fallback if base unset
-  if (!regId || !CANONICAL_REGIONS[regId]) {
+  if (!regId || !ALL_CANONICAL_REGIONS[regId]) {
     regId = 'sa-belgrade-001';
   }
 
-  const regionDef = CANONICAL_REGIONS[regId] || CANONICAL_REGIONS['sa-belgrade-001'];
+  const regionDef = ALL_CANONICAL_REGIONS[regId] || ALL_CANONICAL_REGIONS['sa-belgrade-001'];
   const cat = (recDetails?.category || '').toLowerCase();
 
   // 2. Geographic Match calculation respecting confirmed service coverage
@@ -3029,7 +3153,7 @@ export function getPartnerFitAnalysis(
       serviceCoverageScope: coverageScope,
       serviceCoverageRegions: coverageRegions,
     },
-    CANONICAL_REGIONS
+    ALL_CANONICAL_REGIONS
   );
   const isGeoMatch = coverageEval.matched;
 
@@ -3062,11 +3186,20 @@ export function getPartnerFitAnalysis(
   }
 
   let rationale: string;
+  const isMontenegroPartner = regId.startsWith('sa-me-');
+  const isCroatiaPartner = regId.startsWith('sa-hr-');
+  const isHungaryPartner = regId.startsWith('sa-hu-');
   if (coverageEval.mode === 'nationwide') {
-    rationale = `Confirmed nationwide Serbia coverage (base: ${regionDef.nameEn}). Regional fit accepts all Serbian destinations.`;
+    rationale = isHungaryPartner
+      ? `Confirmed nationwide Hungary coverage (base: ${regionDef.nameEn}). Regional fit accepts all Hungary destinations.`
+      : isCroatiaPartner
+        ? `Confirmed nationwide Croatia coverage (base: ${regionDef.nameEn}). Regional fit accepts all Croatia destinations.`
+        : isMontenegroPartner
+          ? `Confirmed nationwide Montenegro coverage (base: ${regionDef.nameEn}). Regional fit accepts all Montenegro destinations.`
+          : `Confirmed nationwide Serbia coverage (base: ${regionDef.nameEn}). Regional fit accepts all Serbian destinations.`;
   } else if (coverageEval.mode === 'regional') {
     const selectedNames = coverageEval.evaluatedRegionIds
-      .map((id) => CANONICAL_REGIONS[id]?.nameEn || id)
+      .map((id) => ALL_CANONICAL_REGIONS[id]?.nameEn || id)
       .join(', ');
     rationale = isGeoMatch
       ? `Matches confirmed service coverage (${selectedNames}).`

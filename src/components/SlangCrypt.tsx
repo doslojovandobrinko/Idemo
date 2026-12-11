@@ -3,10 +3,14 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { BookOpen, Sparkles, CheckCircle, AlertTriangle, HelpCircle } from 'lucide-react';
 import { triggerHaptic } from '../App';
+import type { CountryId } from '../config/countries';
+import { MONTENEGRO_SLANG_TERMS } from '../data/montenegroCultureData';
+import { CROATIA_SLANG_TERMS } from '../data/croatiaCultureData';
+import { HUNGARY_SLANG_TERMS } from '../data/hungaryCultureData';
 import PremiumCarousel from './PremiumCarousel';
 
 export interface SlangTerm {
@@ -251,9 +255,29 @@ export const SLANG_TERMS: SlangTerm[] = [
   }
 ];
 
-export function SlangCrypt({ language }: { language: string }) {
+export function SlangCrypt({
+  language,
+  selectedCountryId = 'serbia',
+}: {
+  language: string;
+  selectedCountryId?: CountryId;
+}) {
+  const isMontenegro = selectedCountryId === 'montenegro';
+  const isCroatia = selectedCountryId === 'croatia';
+  const isHungary = selectedCountryId === 'hungary';
+  const activeTerms = isMontenegro
+    ? MONTENEGRO_SLANG_TERMS
+    : isCroatia
+      ? CROATIA_SLANG_TERMS
+      : isHungary
+        ? HUNGARY_SLANG_TERMS
+        : SLANG_TERMS;
   const [activeTermIndex, setActiveTermIndex] = useState(0);
   const [pledges, setPledges] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    setActiveTermIndex(0);
+  }, [selectedCountryId]);
 
   const t_localColors: Record<string, string> = {
     bre: "bg-accent-red/5 border-accent-red/20 text-accent-red",
@@ -262,9 +286,29 @@ export function SlangCrypt({ language }: { language: string }) {
     brate: "bg-emerald-600/5 border-emerald-600/20 text-emerald-600",
     racun: "bg-indigo-600/5 border-indigo-600/20 text-indigo-600",
     promaja: "bg-sky-600/5 border-sky-600/20 text-sky-600",
+    polako: "bg-accent-red/5 border-accent-red/20 text-accent-red",
+    djesi: "bg-accent-teal/5 border-accent-teal/20 text-accent-teal",
+    zivjeli: "bg-amber-600/5 border-amber-600/20 text-amber-600",
+    cojstvo: "bg-emerald-600/5 border-emerald-600/20 text-emerald-600",
+    dojc: "bg-indigo-600/5 border-indigo-600/20 text-indigo-600",
+    konoba: "bg-sky-600/5 border-sky-600/20 text-sky-600",
+    fjaka: "bg-accent-red/5 border-accent-red/20 text-accent-red",
+    pomalo: "bg-accent-teal/5 border-accent-teal/20 text-accent-teal",
+    spica: "bg-amber-600/5 border-amber-600/20 text-amber-600",
+    bok: "bg-emerald-600/5 border-emerald-600/20 text-emerald-600",
+    hr_konoba: "bg-indigo-600/5 border-indigo-600/20 text-indigo-600",
+    hr_zivjeli: "bg-sky-600/5 border-sky-600/20 text-sky-600",
+    szia: "bg-accent-red/5 border-accent-red/20 text-accent-red",
+    egeszsegedre: "bg-accent-teal/5 border-accent-teal/20 text-accent-teal",
+    koszonom: "bg-amber-600/5 border-amber-600/20 text-amber-600",
+    frodcs: "bg-emerald-600/5 border-emerald-600/20 text-emerald-600",
+    csarda: "bg-indigo-600/5 border-indigo-600/20 text-indigo-600",
+    furdo: "bg-sky-600/5 border-sky-600/20 text-sky-600",
+    borospince: "bg-accent-red/5 border-accent-red/20 text-accent-red",
+    cukraszda: "bg-amber-600/5 border-amber-600/20 text-amber-600",
   };
 
-  const currentTerm = SLANG_TERMS[activeTermIndex];
+  const currentTerm = activeTerms[activeTermIndex] || activeTerms[0];
 
   const handlePledge = (id: string) => {
     triggerHaptic(20);
@@ -364,7 +408,264 @@ export function SlangCrypt({ language }: { language: string }) {
     }
   };
 
-  const l = uiLabels[language] || uiLabels['en'];
+  const montenegroUiLabels: Record<string, any> = {
+    en: {
+      title: "The Montenegro Codex & Social Etiquette",
+      subtitle: "A curated collection of Montenegrin expressions, coastal rhythms, and highland codes of hospitality.",
+      pronounced: "PRONOUNCED:",
+      literal: "Meaning & Definition",
+      concierge_spirit: "Concierge Insight",
+      etiquette_oath: "Cultural Etiquette Note",
+      pledge_compliance: "Review & Internalize Protocol",
+      pledged: "noted in travel diary",
+      not_pledged: "mark as studied",
+      example_title: "Daily Montenegro Application",
+      copied: "Example copied to clipboard!",
+      copy_cta: "Copy Phrasing",
+    },
+    sr: {
+      title: "Crnogorski kodeks i bonton",
+      subtitle: "Prečišćena zbirka crnogorskih izraza, primorskog ritma i nepisanih pravila domaćinstva.",
+      pronounced: "IZGOVOR:",
+      literal: "Značenje i kontekst",
+      concierge_spirit: "Savjet konsijerža",
+      etiquette_oath: "Kulturni bonton i napomene",
+      pledge_compliance: "Prihvati i prouči pravilo",
+      pledged: "zabilježeno u dnevniku",
+      not_pledged: "označi kao pročitano",
+      example_title: "Svakodnevna primjena u Crnoj Gori",
+      copied: "Primjer kopiran!",
+      copy_cta: "Kopiraj primjer",
+    },
+    es: {
+      title: "El Códice de Montenegro y Etiqueta",
+      subtitle: "Un compendio selecto de expresiones montenegrinas, ritmos costeros y normas de hospitalidad.",
+      pronounced: "PRONUNCIACIÓN:",
+      literal: "Significado y Contexto",
+      concierge_spirit: "Matiz del Conserje",
+      etiquette_oath: "Nota de Etiqueta Cultural",
+      pledge_compliance: "Asimilar y Registrar Protocolo",
+      pledged: "registrado en diario de viaje",
+      not_pledged: "marcar como estudiado",
+      example_title: "Aplicación Diaria en Montenegro",
+      copied: "¡Copiado!",
+      copy_cta: "Copiar frase",
+    },
+    de: {
+      title: "Der Montenegro-Kodex & Knigge",
+      subtitle: "Eine erlesene Sammlung montenegrinischer Ausdrücke, Küstenrhythmen und ungeschriebener Gastregeln.",
+      pronounced: "AUSSPRACHE:",
+      literal: "Bedeutung & Definition",
+      concierge_spirit: "Concierge-Einsicht",
+      etiquette_oath: "Kultureller Verhaltenskodex",
+      pledge_compliance: "Verhaltensregel verinnerlichen",
+      pledged: "im Reisetagebuch vermerkt",
+      not_pledged: "als gelernt markieren",
+      example_title: "Alltägliche Anwendung in Montenegro",
+      copied: "Kopiert!",
+      copy_cta: "Satz kopieren",
+    },
+    ru: {
+      title: "Черногорский кодекс и этикет",
+      subtitle: "Кураторское собрание черногорских выражений, ритма Адриатики и негласных правил гостеприимства.",
+      pronounced: "ПРОИЗНОШЕНИЕ:",
+      literal: "Значение и контекст",
+      concierge_spirit: "Тонкости консьержа",
+      etiquette_oath: "Заметки по культурному этикету",
+      pledge_compliance: "Изучить и зафиксировать правило",
+      pledged: "отмечено в путевом дневнике",
+      not_pledged: "отметить как изученное",
+      example_title: "Ежедневное применение в Черногории",
+      copied: "Скопировано в буфер!",
+      copy_cta: "Скопировать фразу",
+    },
+    zh: {
+      title: "黑山社交礼仪与地道用语",
+      subtitle: "为品位非凡的行者定制的黑山日常习语、海岸慢节奏与高山待客之道指南。",
+      pronounced: "发音指南：",
+      literal: "原意与释义",
+      concierge_spirit: "私属管家指津",
+      etiquette_oath: "地道社交礼仪注解",
+      pledge_compliance: "研读并内化此项社交原则",
+      pledged: "已登记在行旅备忘录",
+      not_pledged: "标为已熟读",
+      example_title: "黑山日常对话写照",
+      copied: "示例已复制！",
+      copy_cta: "复制口语示范",
+    }
+  };
+
+  const croatiaUiLabels: Record<string, any> = {
+    en: {
+      title: "The Croatia Codex & Social Etiquette",
+      subtitle: "Essential coastal and Zagreb cultural codes, authentic expressions, and local etiquette across Croatia.",
+      pronounced: "PRONOUNCED:",
+      literal: "Meaning & Definition",
+      concierge_spirit: "Concierge Insight",
+      etiquette_oath: "Cultural Etiquette Note",
+      pledge_compliance: "Review & Internalize Protocol",
+      pledged: "noted in travel diary",
+      not_pledged: "mark as studied",
+      example_title: "Daily Croatia Application",
+      copy_cta: "Copy Phrase",
+    },
+    sr: {
+      title: "Hrvatski kodeks i bonton",
+      subtitle: "Izabrani dalmatinski, istarski i zagrebački izrazi te nepisana pravila hrvatske gostoljubivosti.",
+      pronounced: "IZGOVOR:",
+      literal: "Značenje i definicija",
+      concierge_spirit: "Kulturni kontekst",
+      etiquette_oath: "Napomena bontona",
+      pledge_compliance: "Potvrda razumijevanja",
+      pledged: "zabilježeno u dnevniku",
+      not_pledged: "označi kao proučeno",
+      example_title: "Primjena u Hrvatskoj",
+      copy_cta: "Kopiraj frazu",
+    },
+    es: {
+      title: "El Códice de Croacia y Etiqueta",
+      subtitle: "Expresiones esenciales y códigos sociales del Adriático y Zagreb para viajeros exigentes.",
+      pronounced: "PRONUNCIACIÓN:",
+      literal: "Significado y Definición",
+      concierge_spirit: "Perspectiva de Conserje",
+      etiquette_oath: "Nota de Etiqueta",
+      pledge_compliance: "Protocolo Revisado",
+      pledged: "anotado en el diario",
+      not_pledged: "marcar como estudiado",
+      example_title: "Aplicación Diaria en Croacia",
+      copy_cta: "Copiar Frase",
+    },
+    de: {
+      title: "Der Kroatien-Kodex & Knigge",
+      subtitle: "Authentische Redewendungen und ungeschriebene Regeln von Dalmatien bis Zagreb.",
+      pronounced: "AUSSPRACHE:",
+      literal: "Bedeutung & Definition",
+      concierge_spirit: "Concierge-Einblick",
+      etiquette_oath: "Etikette-Hinweis",
+      pledge_compliance: "Protokoll verinnerlichen",
+      pledged: "im Tagebuch notiert",
+      not_pledged: "als studiert markieren",
+      example_title: "Alltägliche Anwendung in Kroatien",
+      copy_cta: "Satz kopieren",
+    },
+    ru: {
+      title: "Хорватский кодекс и этикет",
+      subtitle: "Ключевые выражения и негласные правила общения на побережье и в Загребе.",
+      pronounced: "ПРОИЗНОШЕНИЕ:",
+      literal: "Значение и определение",
+      concierge_spirit: "Совет консьержа",
+      etiquette_oath: "Правило этикета",
+      pledge_compliance: "Изучение протокола",
+      pledged: "сохранено в дневнике",
+      not_pledged: "отметить как изученное",
+      example_title: "Применение в Хорватии",
+      copy_cta: "Скопировать фразу",
+    },
+    zh: {
+      title: "克罗地亚社交密码与地道礼仪",
+      subtitle: "为深度旅人精选的达尔马提亚、伊斯特拉与萨格勒布风土表达和待客之道。",
+      pronounced: "发音参考：",
+      literal: "字面含义与释义",
+      concierge_spirit: "礼宾文化洞察",
+      etiquette_oath: "社交礼仪备忘",
+      pledge_compliance: "已掌握该社交礼仪",
+      pledged: "已收录至旅行笔记",
+      not_pledged: "标记为已研读",
+      example_title: "克罗地亚日常运用示范",
+      copy_cta: "复制口语示范",
+    },
+  };
+
+  const hungaryUiLabels: Record<string, any> = {
+    en: {
+      title: "The Hungary Codex & Social Etiquette",
+      subtitle: "Essential Budapest, Balaton, and wine-country expressions and unspoken hospitality codes across Hungary.",
+      pronounced: "PRONOUNCED:",
+      literal: "Meaning & Definition",
+      concierge_spirit: "Concierge Insight",
+      etiquette_oath: "Cultural Etiquette Note",
+      pledge_compliance: "Review & Internalize Protocol",
+      pledged: "noted in travel diary",
+      not_pledged: "mark as studied",
+      example_title: "Daily Hungary Application",
+      copy_cta: "Copy Phrase",
+    },
+    sr: {
+      title: "Mađarski kodeks i bonton",
+      subtitle: "Izabrani budimpeštanski, balatonski i vinski izrazi kao i nepisana pravila mađarskog gostoprimstva.",
+      pronounced: "IZGOVOR:",
+      literal: "Značenje i definicija",
+      concierge_spirit: "Kulturni kontekst",
+      etiquette_oath: "Napomena bontona",
+      pledge_compliance: "Potvrda razumevanja",
+      pledged: "zabeleženo u dnevniku",
+      not_pledged: "označi kao proučeno",
+      example_title: "Primena u Mađarskoj",
+      copy_cta: "Kopiraj frazu",
+    },
+    es: {
+      title: "El Códice de Hungría y Etiqueta",
+      subtitle: "Expresiones esenciales y códigos sociales de Budapest, Balaton y las regiones vinícolas húngaras.",
+      pronounced: "PRONUNCIACIÓN:",
+      literal: "Significado y Definición",
+      concierge_spirit: "Perspectiva de Conserje",
+      etiquette_oath: "Nota de Etiqueta",
+      pledge_compliance: "Protocolo Revisado",
+      pledged: "anotado en el diario",
+      not_pledged: "marcar como estudiado",
+      example_title: "Aplicación Diaria en Hungría",
+      copy_cta: "Copiar Frase",
+    },
+    de: {
+      title: "Der Ungarn-Kodex & Knigge",
+      subtitle: "Authentische Redewendungen und ungeschriebene Regeln von Budapest bis Tokaj und zum Balaton.",
+      pronounced: "AUSSPRACHE:",
+      literal: "Bedeutung & Definition",
+      concierge_spirit: "Concierge-Einblick",
+      etiquette_oath: "Etikette-Hinweis",
+      pledge_compliance: "Protokoll verinnerlichen",
+      pledged: "im Tagebuch notiert",
+      not_pledged: "als studiert markieren",
+      example_title: "Alltägliche Anwendung in Ungarn",
+      copy_cta: "Satz kopieren",
+    },
+    ru: {
+      title: "Венгерский кодекс и этикет",
+      subtitle: "Ключевые выражения и негласные правила общения в Будапеште, на Балатоне и в винных регионах Венгрии.",
+      pronounced: "ПРОИЗНОШЕНИЕ:",
+      literal: "Значение и определение",
+      concierge_spirit: "Совет консьержа",
+      etiquette_oath: "Правило этикета",
+      pledge_compliance: "Изучение протокола",
+      pledged: "сохранено в дневнике",
+      not_pledged: "отметить как изученное",
+      example_title: "Применение в Венгрии",
+      copy_cta: "Скопировать фразу",
+    },
+    zh: {
+      title: "匈牙利社交密码与地道礼仪",
+      subtitle: "为深度旅人精选的布达佩斯、巴拉顿与酒乡风土表达和待客之道。",
+      pronounced: "发音参考：",
+      literal: "字面含义与释义",
+      concierge_spirit: "礼宾文化洞察",
+      etiquette_oath: "社交礼仪备忘",
+      pledge_compliance: "已掌握该社交礼仪",
+      pledged: "已收录至旅行笔记",
+      not_pledged: "标记为已研读",
+      example_title: "匈牙利日常运用示范",
+      copy_cta: "复制口语示范",
+    },
+  };
+
+  const activeLabelMap = isMontenegro
+    ? montenegroUiLabels
+    : isCroatia
+      ? croatiaUiLabels
+      : isHungary
+        ? hungaryUiLabels
+        : uiLabels;
+  const l = activeLabelMap[language] || activeLabelMap['en'];
+  const countryFlag = isMontenegro ? '🇲🇪' : isCroatia ? '🇭🇷' : isHungary ? '🇭🇺' : '🇷🇸';
 
   const handleCopyExample = (text: string) => {
     navigator.clipboard.writeText(text);
@@ -377,7 +678,7 @@ export function SlangCrypt({ language }: { language: string }) {
       <div className="space-y-1">
         <div className="flex items-center gap-2">
           <BookOpen size={16} className="text-accent-red" />
-          <h3 className="text-xl font-serif text-brand-charcoal tracking-tight">{l.title} 🇷🇸</h3>
+          <h3 className="text-xl font-serif text-brand-charcoal tracking-tight">{l.title} {countryFlag}</h3>
         </div>
         <p className="text-sm text-[#4C4E44] italic leading-relaxed font-sans font-medium">
           {l.subtitle}
@@ -386,7 +687,7 @@ export function SlangCrypt({ language }: { language: string }) {
 
       {/* Tactile Slavic Tab Bar */}
       <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
-        {SLANG_TERMS.map((term, i) => {
+        {activeTerms.map((term, i) => {
           const isActive = activeTermIndex === i;
           return (
             <button
@@ -409,7 +710,7 @@ export function SlangCrypt({ language }: { language: string }) {
       {/* Parchment Main Content Grid Carousel */}
       <div className="relative -mx-6">
         <PremiumCarousel
-          items={SLANG_TERMS}
+          items={activeTerms}
           height="600px"
           itemWidth={295}
           currentIndex={activeTermIndex}
@@ -427,11 +728,13 @@ export function SlangCrypt({ language }: { language: string }) {
                   <div className="flex justify-between items-start border-b border-border-main/10 pb-3">
                     <div>
                       <span className="text-3xl font-serif text-brand-charcoal font-black tracking-tight">{term.cyrillic}</span>
-                      <span className="text-xs text-brand-charcoal/40 font-mono italic ml-2">({term.word})</span>
+                      {term.cyrillic.toLowerCase() !== term.word.toLowerCase() && (
+                        <span className="text-xs text-brand-charcoal/40 font-mono italic ml-2">({term.word})</span>
+                      )}
                     </div>
                     <span className="text-[8.5px] font-mono uppercase bg-brand-pearl text-[#8C8A7D] tracking-wider px-2 py-0.5 rounded-md leading-none border border-border-main/30 flex items-center gap-1">
                       <Sparkles size={10} className="text-accent-teal" />
-                      No {SLANG_TERMS.indexOf(term) + 1}
+                      No {activeTerms.indexOf(term) + 1}
                     </span>
                   </div>
 

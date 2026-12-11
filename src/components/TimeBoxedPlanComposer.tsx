@@ -7,6 +7,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from 'react-dom';
 import { ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import type { Recommendation } from '../types';
+import type { CountryId } from '../config/countries';
 import { locationService } from '../lib/locationService';
 import {
   CuratedTimeBoxedPlan,
@@ -15,6 +16,8 @@ import {
   PlanStartHubId,
   PlanTimeWindowHours,
   generateTimeBoxedPlans,
+  getDefaultStartHubForCountry,
+  getPlanStartHubsForCountry,
 } from '../lib/timeBoxedPlanEngine';
 import {
   getDirectStaticImageUrl,
@@ -26,8 +29,11 @@ import { getMedicalLocalizedCopy } from '../lib/medicalTourismConfig';
 import {
   findSuggestedProducerStopForPlan,
   getLocalizedProducerFields,
-  getMadeInSerbiaCopy,
+  getMadeInCountryCopy,
 } from '../lib/madeInSerbiaConfig';
+import { DEFAULT_MADE_IN_MONTENEGRO_PRODUCERS } from '../data/madeInMontenegroProducers';
+import { DEFAULT_MADE_IN_CROATIA_PRODUCERS } from '../data/madeInCroatiaProducers';
+import { DEFAULT_MADE_IN_HUNGARY_PRODUCERS } from '../data/madeInHungaryProducers';
 import {
   MADE_IN_SERBIA_PLANNER_UPDATED_EVENT,
   MADE_IN_SERBIA_UPDATED_EVENT,
@@ -48,6 +54,7 @@ export interface TimeBoxedPlanComposerProps {
   allRecommendations: Recommendation[];
   scheduledItemIds: Set<string>;
   language: string;
+  selectedCountryId?: CountryId;
   orbitX?: number;
   orbitY?: number;
   hasAppliedMoodOrbit?: boolean;
@@ -68,9 +75,9 @@ export interface TimeBoxedPlanComposerProps {
 const TIME_WINDOWS: PlanTimeWindowHours[] = [2, 4, 6, 8];
 
 /**
- * In-memory session snapshot so navigating from a stop to its DetailsScreen and
- * returning restores the exact same preferences, active outing, expanded details,
- * and carousel scroll position.
+ * In-memory session snapshot (isolated per country) so navigating from a stop to
+ * its DetailsScreen and returning restores the exact preferences, active outing,
+ * expanded details, and carousel scroll position without cross-country hub leaks.
  */
 interface PersistedTodayState {
   hours: PlanTimeWindowHours;
@@ -80,12 +87,35 @@ interface PersistedTodayState {
   expandedPlanId: string | null;
 }
 
-const persistedTodayState: PersistedTodayState = {
-  hours: 4,
-  startHubId: 'new_belgrade',
-  mobility: 'no_car',
-  activeIndex: 0,
-  expandedPlanId: null,
+const persistedTodayStateByCountry: Record<CountryId, PersistedTodayState> = {
+  serbia: {
+    hours: 4,
+    startHubId: 'new_belgrade',
+    mobility: 'no_car',
+    activeIndex: 0,
+    expandedPlanId: null,
+  },
+  montenegro: {
+    hours: 4,
+    startHubId: 'kotor_old_town',
+    mobility: 'no_car',
+    activeIndex: 0,
+    expandedPlanId: null,
+  },
+  croatia: {
+    hours: 4,
+    startHubId: 'new_belgrade',
+    mobility: 'no_car',
+    activeIndex: 0,
+    expandedPlanId: null,
+  },
+  hungary: {
+    hours: 4,
+    startHubId: 'budapest_deak',
+    mobility: 'no_car',
+    activeIndex: 0,
+    expandedPlanId: null,
+  },
 };
 
 function interpolate(template: string, vars: Record<string, string | number>): string {
@@ -294,6 +324,7 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
   allRecommendations,
   scheduledItemIds,
   language,
+  selectedCountryId = 'serbia',
   orbitX,
   orbitY,
   hasAppliedMoodOrbit = false,
@@ -313,12 +344,14 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
   const lang = String(language || 'en').toLowerCase();
   const t: Record<string, string> = TRANSLATIONS[lang] || TRANSLATIONS.en;
   const medicalCopy = useMemo(() => getMedicalLocalizedCopy(lang), [lang]);
+  const defaultHubId = getDefaultStartHubForCountry(selectedCountryId);
+  const countryPersistedState = persistedTodayStateByCountry[selectedCountryId] || persistedTodayStateByCountry.serbia;
 
-  const [hours, setHours] = useState<PlanTimeWindowHours>(persistedTodayState.hours);
-  const [startHubId, setStartHubId] = useState<PlanStartHubId>(persistedTodayState.startHubId);
-  const [mobility, setMobility] = useState<PlanMobilityMode>(persistedTodayState.mobility);
-  const [activeIndex, setActiveIndex] = useState<number>(persistedTodayState.activeIndex);
-  const [expandedPlanId, setExpandedPlanId] = useState<string | null>(persistedTodayState.expandedPlanId);
+  const [hours, setHours] = useState<PlanTimeWindowHours>(countryPersistedState.hours);
+  const [startHubId, setStartHubId] = useState<PlanStartHubId>(countryPersistedState.startHubId);
+  const [mobility, setMobility] = useState<PlanMobilityMode>(countryPersistedState.mobility);
+  const [activeIndex, setActiveIndex] = useState<number>(countryPersistedState.activeIndex);
+  const [expandedPlanId, setExpandedPlanId] = useState<string | null>(countryPersistedState.expandedPlanId);
 
   // Filter bottom sheet state (uncommitted draft discarded on dismiss)
   const [isSheetOpen, setIsSheetOpen] = useState<boolean>(false);
@@ -336,6 +369,26 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
     () => new Set(getSavedProducerPlanItems().map((item) => item.producerId))
   );
 
+  // Sync browsing state cleanly when switching destination countries
+  useEffect(() => {
+    const nextState = persistedTodayStateByCountry[selectedCountryId] || persistedTodayStateByCountry.serbia;
+    const validIds = new Set(getPlanStartHubsForCountry(selectedCountryId).map((h) => h.id));
+    const safeHub =
+      nextState.startHubId === 'live_gps' || validIds.has(nextState.startHubId)
+        ? nextState.startHubId
+        : getDefaultStartHubForCountry(selectedCountryId);
+    setHours(nextState.hours);
+    setStartHubId(safeHub);
+    setMobility(nextState.mobility);
+    setActiveIndex(nextState.activeIndex);
+    setExpandedPlanId(nextState.expandedPlanId);
+    setDraftHours(nextState.hours);
+    setDraftStartHubId(safeHub);
+    setDraftMobility(nextState.mobility);
+    setIsSheetOpen(false);
+    setSaveErrorPlanId(null);
+  }, [selectedCountryId]);
+
   useEffect(() => {
     const syncProducers = () => setMadeInSerbiaProducers(getMadeInSerbiaProducers());
     const syncSaved = () =>
@@ -350,7 +403,21 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
     }
   }, []);
 
-  const madeInSerbiaCopy = useMemo(() => getMadeInSerbiaCopy(lang), [lang]);
+  const madeInSerbiaCopy = useMemo(
+    () => getMadeInCountryCopy(lang, selectedCountryId),
+    [lang, selectedCountryId]
+  );
+  const activeCountryProducers = useMemo(
+    () =>
+      selectedCountryId === 'montenegro'
+        ? DEFAULT_MADE_IN_MONTENEGRO_PRODUCERS
+        : selectedCountryId === 'croatia'
+          ? DEFAULT_MADE_IN_CROATIA_PRODUCERS
+          : selectedCountryId === 'hungary'
+            ? DEFAULT_MADE_IN_HUNGARY_PRODUCERS
+            : madeInSerbiaProducers,
+    [selectedCountryId, madeInSerbiaProducers]
+  );
 
   const carouselRef = useRef<HTMLDivElement | null>(null);
   const slideRefs = useRef<Array<HTMLElement | null>>([]);
@@ -360,12 +427,12 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
   const isLiveGpsAvailable = locationService.getActiveOrigin().isLiveGps;
 
   const startHubOptions: Array<{ id: PlanStartHubId; label: string }> = useMemo(() => {
-    const base: Array<{ id: PlanStartHubId; label: string }> = [
-      { id: 'new_belgrade', label: PLAN_START_HUBS.new_belgrade.labels[lang] || 'New Belgrade' },
-      { id: 'expo_2027', label: PLAN_START_HUBS.expo_2027.labels[lang] || 'EXPO 2027' },
-      { id: 'city_center', label: PLAN_START_HUBS.city_center.labels[lang] || 'City Center' },
-      { id: 'zemun', label: PLAN_START_HUBS.zemun.labels[lang] || 'Zemun' },
-    ];
+    const base: Array<{ id: PlanStartHubId; label: string }> = getPlanStartHubsForCountry(
+      selectedCountryId
+    ).map((hub) => ({
+      id: hub.id,
+      label: hub.labels[lang] || hub.labels.en,
+    }));
     if (isLiveGpsAvailable) {
       base.unshift({
         id: 'live_gps',
@@ -373,35 +440,42 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
       });
     }
     return base;
-  }, [lang, isLiveGpsAvailable, t.planner_today_live_location]);
+  }, [selectedCountryId, lang, isLiveGpsAvailable, t.planner_today_live_location]);
 
   // If live GPS was previously selected but is no longer active, fall back gracefully
   useEffect(() => {
     if (startHubId === 'live_gps' && !isLiveGpsAvailable) {
-      setStartHubId('new_belgrade');
-      persistedTodayState.startHubId = 'new_belgrade';
+      setStartHubId(defaultHubId);
+      countryPersistedState.startHubId = defaultHubId;
     }
-  }, [startHubId, isLiveGpsAvailable]);
+  }, [startHubId, isLiveGpsAvailable, defaultHubId, countryPersistedState]);
 
   // Reset to the first card when entering recovery-anchor mode from a Medical clinic
   useEffect(() => {
     if (recoveryAnchor) {
       setActiveIndex(0);
-      persistedTodayState.activeIndex = 0;
+      countryPersistedState.activeIndex = 0;
       setExpandedPlanId(null);
-      persistedTodayState.expandedPlanId = null;
+      countryPersistedState.expandedPlanId = null;
       window.requestAnimationFrame(() => {
         carouselRef.current?.scrollTo({ left: 0, behavior: 'auto' });
       });
     }
-  }, [recoveryAnchor]);
+  }, [recoveryAnchor, countryPersistedState]);
+
+  const effectiveStartHubId: PlanStartHubId = useMemo(() => {
+    if (startHubId === 'live_gps' && isLiveGpsAvailable) return 'live_gps';
+    const valid = startHubOptions.some((opt) => opt.id === startHubId);
+    return valid ? startHubId : defaultHubId;
+  }, [startHubId, isLiveGpsAvailable, startHubOptions, defaultHubId]);
 
   const curatedPlans = useMemo(() => {
     return generateTimeBoxedPlans(
       allRecommendations,
       {
+        countryId: selectedCountryId,
         hours,
-        startHubId,
+        startHubId: effectiveStartHubId,
         mobility,
         language: lang,
         orbitX,
@@ -419,8 +493,9 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
     );
   }, [
     allRecommendations,
+    selectedCountryId,
     hours,
-    startHubId,
+    effectiveStartHubId,
     mobility,
     lang,
     orbitX,
@@ -437,25 +512,25 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
     if (curatedPlans.length === 0) {
       if (activeIndex !== 0) {
         setActiveIndex(0);
-        persistedTodayState.activeIndex = 0;
+        countryPersistedState.activeIndex = 0;
       }
       return;
     }
     if (activeIndex >= curatedPlans.length) {
       const clamped = curatedPlans.length - 1;
       setActiveIndex(clamped);
-      persistedTodayState.activeIndex = clamped;
+      countryPersistedState.activeIndex = clamped;
     }
-  }, [curatedPlans.length, activeIndex]);
+  }, [curatedPlans.length, activeIndex, countryPersistedState]);
 
   // Persist browsing state so returning from a stop restores the exact outing and scroll position
   useEffect(() => {
-    persistedTodayState.hours = hours;
-    persistedTodayState.startHubId = startHubId;
-    persistedTodayState.mobility = mobility;
-    persistedTodayState.activeIndex = activeIndex;
-    persistedTodayState.expandedPlanId = expandedPlanId;
-  }, [hours, startHubId, mobility, activeIndex, expandedPlanId]);
+    countryPersistedState.hours = hours;
+    countryPersistedState.startHubId = effectiveStartHubId;
+    countryPersistedState.mobility = mobility;
+    countryPersistedState.activeIndex = activeIndex;
+    countryPersistedState.expandedPlanId = expandedPlanId;
+  }, [countryPersistedState, hours, effectiveStartHubId, mobility, activeIndex, expandedPlanId]);
 
   const scrollToSlide = useCallback((index: number, behavior: ScrollBehavior = 'smooth') => {
     const track = carouselRef.current;
@@ -466,23 +541,23 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
     const left = Math.max(0, targetSlide.offsetLeft - track.offsetLeft);
     track.scrollTo({ left, behavior });
     setActiveIndex(index);
-    persistedTodayState.activeIndex = index;
+    countryPersistedState.activeIndex = index;
 
     window.setTimeout(() => {
       isProgrammaticScrollRef.current = false;
     }, behavior === 'auto' ? 60 : 320);
-  }, []);
+  }, [countryPersistedState]);
 
   // Restore exact horizontal slide position on mount (e.g. when returning from a stop's DetailsScreen)
   useLayoutEffect(() => {
-    if (persistedTodayState.activeIndex > 0 && curatedPlans.length > persistedTodayState.activeIndex) {
-      const idx = persistedTodayState.activeIndex;
+    if (countryPersistedState.activeIndex > 0 && curatedPlans.length > countryPersistedState.activeIndex) {
+      const idx = countryPersistedState.activeIndex;
       const frame = window.requestAnimationFrame(() => {
         scrollToSlide(idx, 'auto');
       });
       return () => window.cancelAnimationFrame(frame);
     }
-  }, [curatedPlans.length, scrollToSlide]);
+  }, [countryPersistedState, curatedPlans.length, scrollToSlide]);
 
   // Sync activeIndex while swiping horizontally
   const handleCarouselScroll = useCallback(() => {
@@ -508,13 +583,13 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
       }
       setActiveIndex((prev) => {
         if (prev !== closestIdx) {
-          persistedTodayState.activeIndex = closestIdx;
+          countryPersistedState.activeIndex = closestIdx;
           return closestIdx;
         }
         return prev;
       });
     });
-  }, [curatedPlans.length]);
+  }, [countryPersistedState, curatedPlans.length]);
 
   useEffect(() => {
     return () => {
@@ -538,10 +613,10 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
 
   const openFilterSheet = useCallback(() => {
     setDraftHours(hours);
-    setDraftStartHubId(startHubId);
+    setDraftStartHubId(effectiveStartHubId);
     setDraftMobility(mobility);
     setIsSheetOpen(true);
-  }, [hours, startHubId, mobility]);
+  }, [hours, effectiveStartHubId, mobility]);
 
   const dismissFilterSheet = useCallback(() => {
     // Discard uncommitted draft changes
@@ -555,16 +630,16 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
     setExpandedPlanId(null);
     setSaveErrorPlanId(null);
     setActiveIndex(0);
-    persistedTodayState.hours = draftHours;
-    persistedTodayState.startHubId = draftStartHubId;
-    persistedTodayState.mobility = draftMobility;
-    persistedTodayState.activeIndex = 0;
-    persistedTodayState.expandedPlanId = null;
+    countryPersistedState.hours = draftHours;
+    countryPersistedState.startHubId = draftStartHubId;
+    countryPersistedState.mobility = draftMobility;
+    countryPersistedState.activeIndex = 0;
+    countryPersistedState.expandedPlanId = null;
     setIsSheetOpen(false);
     window.requestAnimationFrame(() => {
       carouselRef.current?.scrollTo({ left: 0, behavior: 'auto' });
     });
-  }, [draftHours, draftStartHubId, draftMobility]);
+  }, [countryPersistedState, draftHours, draftStartHubId, draftMobility]);
 
   const formatTimeLabel = useCallback(
     (w: PlanTimeWindowHours): string => {
@@ -577,11 +652,11 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
   const currentHubLabel = useMemo(() => {
     if (recoveryAnchor?.originLabel) return recoveryAnchor.originLabel;
     return (
-      startHubOptions.find((opt) => opt.id === startHubId)?.label ||
-      PLAN_START_HUBS.new_belgrade.labels[lang] ||
-      'New Belgrade'
+      startHubOptions.find((opt) => opt.id === effectiveStartHubId)?.label ||
+      PLAN_START_HUBS[defaultHubId].labels[lang] ||
+      PLAN_START_HUBS[defaultHubId].labels.en
     );
-  }, [recoveryAnchor, startHubOptions, startHubId, lang]);
+  }, [recoveryAnchor, startHubOptions, effectiveStartHubId, defaultHubId, lang]);
 
   const summaryLineText = useMemo(() => {
     const timePart = formatTimeLabel(hours);
@@ -1056,11 +1131,11 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
                         )}
                       </dl>
 
-                      {/* Optional Made in Serbia Producer Stop (when route & time window support it) */}
-                      {(() => {
+                      {/* Optional Made in [Country] Producer Stop (when route & time window support it) */}
+                      {(selectedCountryId === 'serbia' || selectedCountryId === 'montenegro' || selectedCountryId === 'croatia' || selectedCountryId === 'hungary') && (() => {
                         const suggestedProducer = findSuggestedProducerStopForPlan(
                           plan,
-                          madeInSerbiaProducers,
+                          activeCountryProducers,
                           hours
                         );
                         if (!suggestedProducer) return null;

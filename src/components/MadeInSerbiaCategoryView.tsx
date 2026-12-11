@@ -5,32 +5,25 @@
 
 import React, { useMemo, useState } from 'react';
 import { ChevronDown, ChevronLeft, Check } from 'lucide-react';
+import type { CountryId } from '../config/countries';
 import {
   MadeInSerbiaProducer,
-  MadeInSerbiaRegionId,
+  MadeInCountryRegionId,
   getLocalizedProducerFields,
-  getMadeInSerbiaCopy,
+  getMadeInCountryCopy,
+  getMadeInCountryRegionOrder,
 } from '../lib/madeInSerbiaConfig';
 import { getOptimizedImageUrl } from '../utils/assetHelper';
 
-const REGION_ORDER: MadeInSerbiaRegionId[] = [
-  'all',
-  'vojvodina',
-  'west_serbia',
-  'belgrade',
-  'sumadija',
-  'east_serbia',
-  'south_serbia',
-];
-
 interface MadeInSerbiaCategoryViewProps {
   producers: MadeInSerbiaProducer[];
-  selectedRegion: MadeInSerbiaRegionId;
-  onSelectRegion: (region: MadeInSerbiaRegionId) => void;
+  selectedRegion: MadeInCountryRegionId;
+  onSelectRegion: (region: MadeInCountryRegionId) => void;
   onSelectProducer: (producerId: string) => void;
   onBackToExplore: () => void;
   language: string;
   lowSignalMode?: boolean;
+  countryId?: CountryId;
 }
 
 export const MadeInSerbiaCategoryView: React.FC<MadeInSerbiaCategoryViewProps> = ({
@@ -41,8 +34,10 @@ export const MadeInSerbiaCategoryView: React.FC<MadeInSerbiaCategoryViewProps> =
   onBackToExplore,
   language,
   lowSignalMode = false,
+  countryId = 'serbia',
 }) => {
-  const copy = useMemo(() => getMadeInSerbiaCopy(language), [language]);
+  const copy = useMemo(() => getMadeInCountryCopy(language, countryId), [language, countryId]);
+  const regionOrder = useMemo(() => getMadeInCountryRegionOrder(countryId), [countryId]);
   const [regionMenuOpen, setRegionMenuOpen] = useState(false);
 
   const publishedProducers = useMemo(
@@ -51,12 +46,17 @@ export const MadeInSerbiaCategoryView: React.FC<MadeInSerbiaCategoryViewProps> =
   );
 
   const availableRegionIds = useMemo(() => {
-    const present = new Set<MadeInSerbiaRegionId>(['all']);
+    const present = new Set<MadeInCountryRegionId>(['all']);
     for (const p of publishedProducers) {
       present.add(p.originRegionId);
     }
-    return REGION_ORDER.filter((id) => present.has(id) || id === 'vojvodina' || id === 'west_serbia' || id === 'belgrade');
-  }, [publishedProducers]);
+    if (countryId === 'montenegro' || countryId === 'croatia' || countryId === 'hungary') {
+      return regionOrder.filter((id) => present.has(id));
+    }
+    return regionOrder.filter(
+      (id) => present.has(id) || id === 'vojvodina' || id === 'west_serbia' || id === 'belgrade'
+    );
+  }, [publishedProducers, regionOrder, countryId]);
 
   const filteredProducers = useMemo(() => {
     if (selectedRegion === 'all') return publishedProducers;

@@ -5,10 +5,11 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Calendar, Check, Clock, MapPin, Trash2 } from 'lucide-react';
+import type { CountryId } from '../config/countries';
 import {
   ProducerPlannerState,
   SavedProducerPlanItem,
-  getMadeInSerbiaCopy,
+  getMadeInCountryCopy,
 } from '../lib/madeInSerbiaConfig';
 import {
   MADE_IN_SERBIA_PLANNER_UPDATED_EVENT,
@@ -21,6 +22,7 @@ import { getOptimizedImageUrl } from '../utils/assetHelper';
 interface MadeInSerbiaPlannerSectionProps {
   language: string;
   lowSignalMode?: boolean;
+  countryId?: CountryId;
   onOpenProducer: (producerId: string) => void;
 }
 
@@ -96,13 +98,14 @@ export function resolveEffectiveProducerPlanState(
 export const MadeInSerbiaPlannerSection: React.FC<MadeInSerbiaPlannerSectionProps> = ({
   language,
   lowSignalMode = false,
+  countryId = 'serbia',
   onOpenProducer,
 }) => {
-  const copy = useMemo(() => getMadeInSerbiaCopy(language), [language]);
-  const [items, setItems] = useState<SavedProducerPlanItem[]>(() => getSavedProducerPlanItems());
+  const copy = useMemo(() => getMadeInCountryCopy(language, countryId), [language, countryId]);
+  const [allItems, setAllItems] = useState<SavedProducerPlanItem[]>(() => getSavedProducerPlanItems());
 
   useEffect(() => {
-    const sync = () => setItems(getSavedProducerPlanItems());
+    const sync = () => setAllItems(getSavedProducerPlanItems());
     sync();
     if (typeof window !== 'undefined') {
       window.addEventListener(MADE_IN_SERBIA_PLANNER_UPDATED_EVENT, sync);
@@ -113,6 +116,21 @@ export const MadeInSerbiaPlannerSection: React.FC<MadeInSerbiaPlannerSectionProp
       };
     }
   }, []);
+
+  const items = useMemo(
+    () =>
+      allItems.filter((item) => {
+        const pid = String(item.producerId || '');
+        const isMe = pid.startsWith('mim-');
+        const isHr = pid.startsWith('mic-');
+        const isHu = pid.startsWith('mih-');
+        if (countryId === 'montenegro') return isMe;
+        if (countryId === 'croatia') return isHr;
+        if (countryId === 'hungary') return isHu;
+        return !isMe && !isHr && !isHu;
+      }),
+    [allItems, countryId]
+  );
 
   if (items.length === 0) return null;
 
@@ -203,7 +221,7 @@ export const MadeInSerbiaPlannerSection: React.FC<MadeInSerbiaPlannerSectionProp
 
                     <button
                       type="button"
-                      onClick={() => setItems(removeSavedProducerPlanItem(item.id))}
+                      onClick={() => setAllItems(removeSavedProducerPlanItem(item.id))}
                       aria-label={copy.plannerRemove}
                       className="min-w-[36px] min-h-[36px] -mt-1 -mr-1 rounded-lg flex items-center justify-center text-[#7A776B] hover:text-[#800020] hover:bg-[#FAF9F5] transition-colors cursor-pointer"
                     >

@@ -23,9 +23,11 @@ import {
   Tag,
   User,
 } from 'lucide-react';
+import type { CountryId } from '../config/countries';
 import {
   CANONICAL_REGION_IDS,
   TRANSPORT_CAPACITY_CATEGORIES,
+  getCanonicalRegionIdsForCountry,
   offersTransport,
   resolveEffectiveTransportCapacities,
   sanitizeServiceCoverageRegions,
@@ -68,6 +70,7 @@ export type PassportSectionId =
 export interface PartnerPassportWorkspaceProps {
   section: PassportSectionId;
   onSelectSection: (section: PassportSectionId) => void;
+  selectedCountryId?: CountryId;
   activePassportLang: string;
   isSr: boolean;
   tPassport: (key: string) => string;
@@ -172,7 +175,7 @@ export interface PartnerPassportWorkspaceProps {
   onSubmitForReview: () => Promise<void>;
 }
 
-const OPERATIONAL_LANGUAGES = [
+const SERBIA_OPERATIONAL_LANGUAGES = [
   'Serbian',
   'English',
   'German',
@@ -180,6 +183,39 @@ const OPERATIONAL_LANGUAGES = [
   'Italian',
   'French',
   'Spanish',
+  'Chinese',
+];
+
+const MONTENEGRO_OPERATIONAL_LANGUAGES = [
+  'Montenegrin',
+  'English',
+  'German',
+  'Russian',
+  'Italian',
+  'French',
+  'Spanish',
+  'Chinese',
+];
+
+const CROATIA_OPERATIONAL_LANGUAGES = [
+  'Croatian',
+  'English',
+  'German',
+  'Italian',
+  'French',
+  'Spanish',
+  'Russian',
+  'Chinese',
+];
+
+const HUNGARY_OPERATIONAL_LANGUAGES = [
+  'Hungarian',
+  'English',
+  'German',
+  'French',
+  'Italian',
+  'Spanish',
+  'Russian',
   'Chinese',
 ];
 
@@ -209,6 +245,7 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
   const {
     section,
     onSelectSection,
+    selectedCountryId = 'serbia',
     activePassportLang,
     isSr,
     tPassport,
@@ -386,19 +423,38 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
             ? 'Opciono · Za licencirane klinike i lekare'
             : 'Optional · For licensed clinics & doctors',
       },
-      {
-        id: 'made_in_serbia',
-        testId: 'passport-row-made-in-serbia',
-        icon: Store,
-        title: isSr ? 'Stvoreno u Srbiji' : 'Made in Serbia',
-        summary: buildMadeInSerbiaSummary({
-          lang: activePassportLang,
-          enabledRoles: madeInSerbiaSummary?.enabledRoles || [],
-          linkedProductsCount: madeInSerbiaSummary?.linkedProductsCount || 0,
-          verifiedCount: madeInSerbiaSummary?.verifiedCount || 0,
-          pendingCount: madeInSerbiaSummary?.pendingCount || 0,
-        }),
-      },
+      ...(selectedCountryId === 'serbia' || selectedCountryId === 'montenegro' || selectedCountryId === 'croatia' || selectedCountryId === 'hungary'
+        ? [
+            {
+              id: 'made_in_serbia' as PassportSectionId,
+              testId: 'passport-row-made-in-serbia',
+              icon: Store,
+              title:
+                selectedCountryId === 'montenegro'
+                  ? isSr
+                    ? 'Stvoreno u Crnoj Gori'
+                    : 'Made in Montenegro'
+                  : selectedCountryId === 'croatia'
+                    ? isSr
+                      ? 'Stvoreno u Hrvatskoj'
+                      : 'Made in Croatia'
+                    : selectedCountryId === 'hungary'
+                      ? isSr
+                        ? 'Stvoreno u Mađarskoj'
+                        : 'Made in Hungary'
+                      : isSr
+                        ? 'Stvoreno u Srbiji'
+                        : 'Made in Serbia',
+              summary: buildMadeInSerbiaSummary({
+                lang: activePassportLang,
+                enabledRoles: madeInSerbiaSummary?.enabledRoles || [],
+                linkedProductsCount: madeInSerbiaSummary?.linkedProductsCount || 0,
+                verifiedCount: madeInSerbiaSummary?.verifiedCount || 0,
+                pendingCount: madeInSerbiaSummary?.pendingCount || 0,
+              }),
+            },
+          ]
+        : []),
     ];
 
     return (
@@ -602,6 +658,23 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
   /* ======================== EDITOR 4: PODRUČJE RADA (SERVICE AREA) ======================== */
   if (section === 'service_area') {
     const isNationwide = serviceCoverageScope === 'nationwide';
+    const isMontenegro = selectedCountryId === 'montenegro';
+    const isCroatia = selectedCountryId === 'croatia';
+    const isHungary = selectedCountryId === 'hungary';
+    const activeCountryRegionIds = getCanonicalRegionIdsForCountry(selectedCountryId);
+    const nationwideLabel = isHungary
+      ? isSr
+        ? 'Cela Mađarska'
+        : 'All of Hungary'
+      : isCroatia
+        ? isSr
+          ? 'Cijela Hrvatska'
+          : 'All of Croatia'
+        : isMontenegro
+          ? isSr
+            ? 'Cijela Crna Gora'
+            : 'All of Montenegro'
+          : tPassport('partner_passport_coverage_nationwide');
 
     return (
       <div className="text-left space-y-4 animate-fade-in" data-testid="partner-service-area-editor">
@@ -624,7 +697,11 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
               id="partner-base-region-select"
               data-testid="partner-base-region-select"
               aria-label={tPassport('partner_passport_base_question')}
-              value={canonicalRegion}
+              value={
+                activeCountryRegionIds.includes(canonicalRegion as CanonicalRegionId)
+                  ? canonicalRegion
+                  : activeCountryRegionIds[0]
+              }
               onChange={(e) => {
                 setCanonicalRegion(e.target.value);
                 setPassportModified(true);
@@ -632,7 +709,7 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
               }}
               className="w-full min-h-[46px] appearance-none pl-3.5 pr-10 py-2 bg-[#FAF9F5] border border-[#2D3025]/35 focus:border-[#800020] rounded-[10px] text-[15px] font-normal text-[#2D3025] outline-none transition-colors cursor-pointer"
             >
-              {CANONICAL_REGION_IDS.map((regionId) => (
+              {activeCountryRegionIds.map((regionId) => (
                 <option key={regionId} value={regionId}>
                   {getRegionLabel(regionId)}
                 </option>
@@ -659,7 +736,7 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
             aria-label={tPassport('partner_passport_coverage_label')}
             className="divide-y divide-[#2D3025]/18 border-b border-[#2D3025]/18"
           >
-            {/* Exclusive Nationwide Option: Cela Srbija */}
+            {/* Exclusive Nationwide Option */}
             <button
               type="button"
               role="checkbox"
@@ -690,12 +767,12 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
                 {isNationwide && <Check size={14} strokeWidth={2.8} />}
               </span>
               <span className="text-[15px] leading-snug text-[#2D3025]">
-                {tPassport('partner_passport_coverage_nationwide')}
+                {nationwideLabel}
               </span>
             </button>
 
-            {/* Canonical Serbian Regions */}
-            {CANONICAL_REGION_IDS.map((regionId) => {
+            {/* Canonical Regions for Active Country */}
+            {activeCountryRegionIds.map((regionId) => {
               const isSelected =
                 !isNationwide &&
                 serviceCoverageScope === 'regional' &&
@@ -717,7 +794,7 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
                         : [];
                     const nextRegions = isSelected
                       ? currentRegions.filter((r) => r !== regionId)
-                      : sanitizeServiceCoverageRegions([...currentRegions, regionId]);
+                      : sanitizeServiceCoverageRegions([...currentRegions, regionId], selectedCountryId);
                     if (nextRegions.length > 0) {
                       setServiceCoverageScope('regional');
                       setServiceCoverageRegions(nextRegions);
@@ -1090,8 +1167,17 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
 
   /* ======================== EDITOR 2: KONTAKT I LICENCE ======================== */
   if (section === 'contact_licence') {
+    const isMontenegro = selectedCountryId === 'montenegro';
+    const isCroatia = selectedCountryId === 'croatia';
+    const isHungary = selectedCountryId === 'hungary';
     const pibTrimmed = passportPib.trim();
-    const pibValid = /^\d{9}$/.test(pibTrimmed);
+    const pibValid = isHungary
+      ? /^\d{8}$|^\d{11}$/.test(pibTrimmed)
+      : isCroatia
+        ? /^\d{11}$/.test(pibTrimmed)
+        : isMontenegro
+          ? /^\d{8,9}$/.test(pibTrimmed)
+          : /^\d{9}$/.test(pibTrimmed);
 
     return (
       <div className="text-left space-y-6 animate-fade-in" data-testid="partner-contact-licence-editor">
@@ -1115,7 +1201,7 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
             <input
               id="partner-contact-phone"
               type="tel"
-              placeholder="+381 64 1234567"
+              placeholder={isHungary ? '+36 30 123 4567' : isCroatia ? '+385 91 123 4567' : isMontenegro ? '+382 67 123 456' : '+381 64 1234567'}
               value={profContactPhone}
               onChange={(e) => {
                 setProfContactPhone(e.target.value);
@@ -1132,7 +1218,7 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
             <input
               id="partner-contact-email"
               type="email"
-              placeholder="contact@serbiaguide.rs"
+              placeholder={isHungary ? 'contact@hungaryguide.hu' : isCroatia ? 'contact@croatiaguide.hr' : isMontenegro ? 'contact@montenegroguide.me' : 'contact@serbiaguide.rs'}
               value={profContactEmail}
               onChange={(e) => {
                 setProfContactEmail(e.target.value);
@@ -1151,7 +1237,7 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
                 id="partner-guide-licence"
                 data-testid="partner-guide-licence-input"
                 type="text"
-                placeholder="RS-VOD-0129"
+                placeholder={isHungary ? 'HU-VOD-0129' : isCroatia ? 'HR-VOD-0129' : isMontenegro ? 'ME-VOD-0129' : 'RS-VOD-0129'}
                 value={passportGuideLicence}
                 onChange={(e) => {
                   setPassportGuideLicence(e.target.value);
@@ -1170,7 +1256,7 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
                   id="partner-org-website"
                   data-testid="partner-org-website-input"
                   type="url"
-                  placeholder="https://example.rs"
+                  placeholder={isHungary ? 'https://example.hu' : isCroatia ? 'https://example.hr' : isMontenegro ? 'https://example.me' : 'https://example.rs'}
                   value={passportWebsite}
                   onChange={(e) => {
                     setPassportWebsite(e.target.value);
@@ -1183,7 +1269,21 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
               <div className="space-y-1.5">
                 <div className="flex items-baseline justify-between gap-2 flex-wrap">
                   <label htmlFor="partner-org-pib" className="text-[14.5px] font-bold text-[#2D3025]">
-                    {isSr ? 'PIB (9 cifara)' : 'PIB / Tax ID (9 digits)'}
+                    {isHungary
+                      ? isSr
+                        ? 'Adószám (8 ili 11 cifara)'
+                        : 'Adószám / Tax ID (8 or 11 digits)'
+                      : isCroatia
+                        ? isSr
+                          ? 'OIB (11 znamenki)'
+                          : 'OIB / Tax ID (11 digits)'
+                        : isMontenegro
+                          ? isSr
+                            ? 'PIB (8 cifara)'
+                            : 'PIB / Tax ID (8 digits)'
+                          : isSr
+                            ? 'PIB (9 cifara)'
+                            : 'PIB / Tax ID (9 digits)'}
                   </label>
                   {pibTrimmed && (
                     <span
@@ -1191,12 +1291,34 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
                       className={`text-[12.5px] font-medium ${pibValid ? 'text-[#1F4E2F]' : 'text-[#800020]'}`}
                     >
                       {pibValid
-                        ? isSr
-                          ? '✓ Validan PIB'
-                          : '✓ Valid 9-digit PIB'
-                        : isSr
-                          ? 'Unesite tačno 9 cifara'
-                          : 'Enter exactly 9 digits'}
+                        ? isHungary
+                          ? isSr
+                            ? '✓ Validan Adószám'
+                            : '✓ Valid Adószám'
+                          : isCroatia
+                            ? isSr
+                              ? '✓ Valjan OIB'
+                              : '✓ Valid 11-digit OIB'
+                            : isSr
+                              ? '✓ Validan PIB'
+                              : isMontenegro
+                                ? '✓ Valid PIB'
+                                : '✓ Valid 9-digit PIB'
+                        : isHungary
+                          ? isSr
+                            ? 'Unesite 8 ili 11 cifara'
+                            : 'Enter 8 or 11 digits'
+                          : isCroatia
+                            ? isSr
+                              ? 'Unesite točno 11 znamenki'
+                              : 'Enter exactly 11 digits'
+                            : isMontenegro
+                              ? isSr
+                                ? 'Unesite 8 cifara'
+                                : 'Enter 8 digits'
+                              : isSr
+                                ? 'Unesite tačno 9 cifara'
+                                : 'Enter exactly 9 digits'}
                     </span>
                   )}
                 </div>
@@ -1205,8 +1327,8 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
                   data-testid="partner-org-pib-input"
                   type="text"
                   inputMode="numeric"
-                  maxLength={9}
-                  placeholder="101234567"
+                  maxLength={isCroatia || isHungary ? 11 : 9}
+                  placeholder={isHungary ? '12345678241' : isCroatia ? '12345678901' : isMontenegro ? '02123456' : '101234567'}
                   value={passportPib}
                   onChange={(e) => {
                     setPassportPib(e.target.value.replace(/\D/g, ''));
@@ -1410,7 +1532,14 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
             {isSr ? 'Jezici vođenja i komunikacije' : 'Languages offered'}
           </div>
           <div className="grid grid-cols-2 gap-2">
-            {OPERATIONAL_LANGUAGES.map((lang) => {
+            {(selectedCountryId === 'montenegro'
+              ? MONTENEGRO_OPERATIONAL_LANGUAGES
+              : selectedCountryId === 'croatia'
+                ? CROATIA_OPERATIONAL_LANGUAGES
+                : selectedCountryId === 'hungary'
+                  ? HUNGARY_OPERATIONAL_LANGUAGES
+                  : SERBIA_OPERATIONAL_LANGUAGES
+            ).map((lang) => {
               const isSelected = passportLanguages.includes(lang);
               const display = localizeLanguageName(lang, activePassportLang);
               const labelText = display.charAt(0).toUpperCase() + display.slice(1);
@@ -1607,7 +1736,21 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
             <div className="space-y-4 pt-2 border-t border-[#2D3025]/15">
               <div className="space-y-1.5">
                 <label htmlFor="medical-ministry-license" className="block text-[14.5px] font-bold text-[#2D3025]">
-                  {isSr ? 'Rešenje / Licenca Ministarstva zdravlja RS' : 'Serbian Ministry of Health License Number'}
+                  {selectedCountryId === 'montenegro'
+                    ? isSr
+                      ? 'Rešenje / Licenca Ministarstva zdravlja CG'
+                      : 'Montenegro Ministry of Health License Number'
+                    : selectedCountryId === 'croatia'
+                      ? isSr
+                        ? 'Rješenje / Licenca Ministarstva zdravstva RH'
+                        : 'Croatian Ministry of Health License Number'
+                      : selectedCountryId === 'hungary'
+                        ? isSr
+                          ? 'Licenca Nacionalnog centra za javno zdravlje Mađarske (NNGYK)'
+                          : 'Hungarian National Public Health Center (NNGYK) License Number'
+                        : isSr
+                          ? 'Rešenje / Licenca Ministarstva zdravlja RS'
+                          : 'Serbian Ministry of Health License Number'}
                 </label>
                 <input
                   id="medical-ministry-license"
@@ -1856,17 +1999,34 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
     );
   }
 
-  /* ======================== EDITOR 6: MADE IN SERBIA (OPTIONAL) ======================== */
-  if (section === 'made_in_serbia') {
+  /* ======================== EDITOR 6: MADE IN SERBIA / MONTENEGRO / CROATIA / HUNGARY ======================== */
+  if (section === 'made_in_serbia' && (selectedCountryId === 'serbia' || selectedCountryId === 'montenegro' || selectedCountryId === 'croatia' || selectedCountryId === 'hungary')) {
     return (
       <div className="text-left space-y-5 animate-fade-in">
         <PartnerPassportBackHeader
-          title={isSr ? 'Stvoreno u Srbiji' : 'Made in Serbia'}
+          title={
+            selectedCountryId === 'montenegro'
+              ? isSr
+                ? 'Stvoreno u Crnoj Gori'
+                : 'Made in Montenegro'
+              : selectedCountryId === 'croatia'
+                ? isSr
+                  ? 'Stvoreno u Hrvatskoj'
+                  : 'Made in Croatia'
+                : selectedCountryId === 'hungary'
+                  ? isSr
+                    ? 'Stvoreno u Mađarskoj'
+                    : 'Made in Hungary'
+                  : isSr
+                    ? 'Stvoreno u Srbiji'
+                    : 'Made in Serbia'
+          }
           backLabel={tPassport('partner_passport_back')}
           onBack={handleBackToOverview}
         />
         <PartnerMadeInSerbiaSection
           isSr={isSr}
+          countryId={selectedCountryId}
           activePassportLang={activePassportLang}
           isDemoPartner={isDemoPartner}
           passportLanguages={passportLanguages}

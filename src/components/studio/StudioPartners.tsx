@@ -41,14 +41,20 @@ import { StudioUserSession } from './types';
 import { StudioPassportReviewView } from './StudioPassportReviewView';
 import { StudioPartnerCarousel } from './StudioPartnerCarousel';
 import { StudioInquiryMonitor } from './StudioInquiryMonitor';
+import { CountryIsoCode, COUNTRY_BY_CODE } from '../../config/countries';
+import { isRecordForCountry } from '../../lib/destinationIsolation';
+import { countryCodeToId } from '../../lib/studioCountryScopeService';
 
 interface StudioPartnersProps {
+  activeCountryCode?: CountryIsoCode;
   targetPartnerId?: string;
   session?: StudioUserSession;
   initialSubTab?: 'directory' | 'passport-review' | 'gateway-carousel' | 'inquiry-monitor';
 }
 
-export function StudioPartners({ targetPartnerId, session, initialSubTab = 'directory' }: StudioPartnersProps) {
+export function StudioPartners({ activeCountryCode = 'RS', targetPartnerId, session, initialSubTab = 'directory' }: StudioPartnersProps) {
+  const activeCountryId = countryCodeToId(activeCountryCode);
+  const activeCountryMeta = COUNTRY_BY_CODE[activeCountryCode] || COUNTRY_BY_CODE.RS;
   const [partnerList, setPartnerList] = useState<Partner[]>(() => getAllPartners());
   const [selectedPartnerId, setSelectedPartnerId] = useState<string>('P-001');
   const [activeSubTab, setActiveSubTab] = useState<'directory' | 'passport-review' | 'gateway-carousel' | 'inquiry-monitor'>(initialSubTab);
@@ -114,9 +120,20 @@ export function StudioPartners({ targetPartnerId, session, initialSubTab = 'dire
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [editingPartner, setEditingPartner] = useState<Partner | null>(null);
 
+  // Country-scoped Partners (strictly isolated so Serbia partners never bleed into Montenegro/Croatia)
+  const countryScopedPartners = useMemo(() => {
+    return partnerList.filter((p) =>
+      isRecordForCountry(activeCountryId, p as any, {
+        isKnownCanonicalSerbiaRecord: activeCountryCode === 'RS' && INITIAL_PARTNERS.some((sp) => sp.id === p.id),
+        idCandidates: [p.id],
+        textCandidates: [p.locationEn, p.locationSr, p.nameEn],
+      })
+    );
+  }, [partnerList, activeCountryCode, activeCountryId]);
+
   // Filtered Partners
   const filteredPartners = useMemo(() => {
-    return partnerList.filter(p => {
+    return countryScopedPartners.filter(p => {
       const q = searchQuery.toLowerCase();
       const matchesSearch = 
         !searchQuery ||
@@ -141,11 +158,12 @@ export function StudioPartners({ targetPartnerId, session, initialSubTab = 'dire
 
       return true;
     });
-  }, [partnerList, searchQuery, selectedStageFilter]);
+  }, [countryScopedPartners, searchQuery, selectedStageFilter]);
 
   const activePartner = useMemo(() => {
-    return partnerList.find(p => p.id === selectedPartnerId) || partnerList[0] || INITIAL_PARTNERS[0];
-  }, [partnerList, selectedPartnerId]);
+    if (countryScopedPartners.length === 0) return undefined;
+    return countryScopedPartners.find(p => p.id === selectedPartnerId) || countryScopedPartners[0];
+  }, [countryScopedPartners, selectedPartnerId]);
 
   const handleCreateNew = () => {
     setEditingPartner(null);
@@ -180,10 +198,10 @@ export function StudioPartners({ targetPartnerId, session, initialSubTab = 'dire
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="font-serif text-2xl font-bold text-[#1E2E20] tracking-tight">
-            Partner Management Studio
+            {activeCountryMeta.brandTitle} — Partner Management Studio
           </h1>
           <p className="text-[#8C8A7D] text-xs sm:text-sm font-sans mt-0.5">
-            Operational desk for experience provider onboarding, recommendation mapping, and inquiry routing.
+            Operational desk for {activeCountryMeta.name.en} experience provider onboarding, recommendation mapping, and inquiry routing.
           </p>
         </div>
 
@@ -197,7 +215,7 @@ export function StudioPartners({ targetPartnerId, session, initialSubTab = 'dire
           </button>
 
           <span className="px-3 py-2 rounded-xl bg-white border border-[#E5E3DB] font-bold text-[#1E2E20]">
-            Total Partners: {partnerList.length}
+            {activeCountryCode} Partners: {countryScopedPartners.length}
           </span>
         </div>
       </div>
@@ -759,6 +777,7 @@ export function StudioPartners({ targetPartnerId, session, initialSubTab = 'dire
       {/* Modal */}
       <PartnerEditorModal
         isOpen={isEditorOpen}
+        activeCountryCode={activeCountryCode}
         initialPartner={editingPartner}
         onClose={() => setIsEditorOpen(false)}
         onSave={handleSavePartner}

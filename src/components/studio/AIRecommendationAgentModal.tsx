@@ -7,10 +7,13 @@ import React, { useState } from 'react';
 import { Sparkles, X, Compass, Image as ImageIcon, Link as LinkIcon, FileText, CheckCircle2, AlertCircle, Loader2, ArrowRight, Shield } from 'lucide-react';
 import { ServiceAreaOption, SERVICE_AREA_OPTIONS } from '../../lib/recommendationWorkflowService';
 import { AgentProposalInput, compileRecommendationProposal, AgentCompilationResult } from '../../lib/recommendationAgentService';
+import { CountryIsoCode, COUNTRY_BY_CODE } from '../../config/countries';
+import { getCountryServiceAreaSeeds } from '../../lib/studioCountryScopeService';
 
 interface AIRecommendationAgentModalProps {
   isOpen: boolean;
   onClose: () => void;
+  activeCountryCode?: CountryIsoCode;
   serviceAreas: ServiceAreaOption[];
   onApplyProposal: (result: AgentCompilationResult) => void;
 }
@@ -18,9 +21,11 @@ interface AIRecommendationAgentModalProps {
 export const AIRecommendationAgentModal: React.FC<AIRecommendationAgentModalProps> = ({
   isOpen,
   onClose,
+  activeCountryCode = 'RS',
   serviceAreas,
   onApplyProposal,
 }) => {
+  const activeCountryMeta = COUNTRY_BY_CODE[activeCountryCode] || COUNTRY_BY_CODE.RS;
   const [nameOrTitle, setNameOrTitle] = useState('');
   const [destinationOrLocation, setDestinationOrLocation] = useState('');
   const [selectedServiceAreaId, setSelectedServiceAreaId] = useState('');
@@ -67,6 +72,7 @@ export const AIRecommendationAgentModal: React.FC<AIRecommendationAgentModalProp
       setCompilationProgress('Evaluating Concierge Partner Intelligence and coverage...');
 
       const input: AgentProposalInput = {
+        countryCode: activeCountryCode,
         nameOrTitle: nameOrTitle.trim(),
         destinationOrLocation: destinationOrLocation.trim() || undefined,
         targetServiceAreaId: selectedServiceAreaId || undefined,
@@ -81,7 +87,11 @@ export const AIRecommendationAgentModal: React.FC<AIRecommendationAgentModalProp
         } : undefined,
       };
 
-      const result = await compileRecommendationProposal(input, serviceAreas);
+      const effectiveAreas =
+        serviceAreas && serviceAreas.length > 0
+          ? serviceAreas
+          : getCountryServiceAreaSeeds(activeCountryCode);
+      const result = await compileRecommendationProposal(input, effectiveAreas);
       
       setCompilationProgress('Proposal compiled into canonical 6-step structure. Transferring to human review...');
       await new Promise(r => setTimeout(r, 400));
@@ -107,10 +117,10 @@ export const AIRecommendationAgentModal: React.FC<AIRecommendationAgentModalProp
             </div>
             <div>
               <span className="font-mono text-[9px] uppercase tracking-widest text-[#C5A059] font-bold block">
-                IDEMO PROPOSAL AGENT (V9-STUDIO-AI-REC-01)
+                IDEMO PROPOSAL AGENT · {activeCountryMeta.brandTitle.toUpperCase()} ({activeCountryCode})
               </span>
               <h2 className="font-serif text-lg font-bold text-white leading-tight">
-                AI Recommendation Proposal Agent
+                AI Recommendation Proposal Agent — {activeCountryMeta.name.en}
               </h2>
             </div>
           </div>
@@ -154,7 +164,15 @@ export const AIRecommendationAgentModal: React.FC<AIRecommendationAgentModalProp
                 required
                 value={nameOrTitle}
                 onChange={(e) => setNameOrTitle(e.target.value)}
-                placeholder="e.g., Kalemegdan Fortress Sunset Walk or Vinarija Zvonko Bogdan Tasting"
+                placeholder={
+                  activeCountryCode === 'ME'
+                    ? 'e.g., Our Lady of the Rocks Perast or Lovćen Mausoleum Sunset'
+                    : activeCountryCode === 'HR'
+                      ? 'e.g., Dubrovnik City Walls Walk or Rovinj Old Town Harbor'
+                      : activeCountryCode === 'HU'
+                        ? 'e.g., Buda Castle Fisherman’s Bastion or Tokaj Volcanic Cellar Tasting'
+                        : 'e.g., Kalemegdan Fortress Sunset Walk or Vinarija Zvonko Bogdan Tasting'
+                }
                 className="w-full h-11 px-3.5 bg-white border border-[#E5E3DB] focus:border-[#23251E] rounded-xl text-sm font-serif font-bold text-[#1E2E20] outline-none"
               />
             </div>
@@ -162,10 +180,15 @@ export const AIRecommendationAgentModal: React.FC<AIRecommendationAgentModalProp
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block font-mono text-[10.5px] uppercase font-bold text-[#8C8A7D] mb-1">
-                  Authoritative Service Area
+                  Authoritative Service Area ({activeCountryCode})
                 </label>
                 {(() => {
-                  const activeAreas = serviceAreas && serviceAreas.length > 0 ? serviceAreas : SERVICE_AREA_OPTIONS;
+                  const activeAreas =
+                    serviceAreas && serviceAreas.length > 0
+                      ? serviceAreas
+                      : activeCountryCode === 'RS'
+                        ? SERVICE_AREA_OPTIONS
+                        : getCountryServiceAreaSeeds(activeCountryCode);
                   return (
                     <select
                       value={selectedServiceAreaId}
@@ -197,7 +220,15 @@ export const AIRecommendationAgentModal: React.FC<AIRecommendationAgentModalProp
                   type="text"
                   value={destinationOrLocation}
                   onChange={(e) => setDestinationOrLocation(e.target.value)}
-                  placeholder="e.g., Belgrade Upper Town, Subotica Palić, Tara"
+                  placeholder={
+                    activeCountryCode === 'ME'
+                      ? 'e.g., Kotor Old Town, Perast, Durmitor, Skadar Lake'
+                      : activeCountryCode === 'HR'
+                        ? 'e.g., Dubrovnik, Split, Rovinj, Hvar'
+                        : activeCountryCode === 'HU'
+                          ? 'e.g., Budapest, Lake Balaton, Tokaj, Eger, Pécs, Pannonhalma'
+                          : 'e.g., Belgrade Upper Town, Subotica Palić, Tara'
+                  }
                   className="w-full h-11 px-3.5 bg-white border border-[#E5E3DB] focus:border-[#23251E] rounded-xl text-xs font-mono font-bold text-[#1E2E20] outline-none"
                 />
               </div>

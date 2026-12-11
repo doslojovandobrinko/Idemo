@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import type { Recommendation } from '../types';
+import type { CountryId } from '../config/countries';
 import {
   MadeInSerbiaLang,
   MadeInSerbiaProducer,
@@ -30,7 +31,7 @@ import {
   getExpiredPublishedTastingSessions,
   getLinkedRecommendationsForProducer,
   getLocalizedProducerFields,
-  getMadeInSerbiaCopy,
+  getMadeInCountryCopy,
   getPrimaryProducerAction,
   normalizeMadeInSerbiaLang,
 } from '../lib/madeInSerbiaConfig';
@@ -53,6 +54,7 @@ interface MadeInSerbiaDetailViewProps {
   allRecommendations: Recommendation[];
   language: string;
   lowSignalMode?: boolean;
+  countryId?: CountryId;
   onBack: () => void;
   onOpenLinkedRecommendation: (recommendationId: string) => void;
   onSubmitProducerEnquiry: (
@@ -182,17 +184,32 @@ export const MadeInSerbiaDetailView: React.FC<MadeInSerbiaDetailViewProps> = ({
   allRecommendations,
   language,
   lowSignalMode = false,
+  countryId,
   onBack,
   onOpenLinkedRecommendation,
   onSubmitProducerEnquiry,
   onOpenPlanner,
 }) => {
-  const copy = useMemo(() => getMadeInSerbiaCopy(language), [language]);
+  const effectiveCountryId: CountryId =
+    countryId ||
+    producer.countryId ||
+    (String(producer.id || '').startsWith('mim-')
+      ? 'montenegro'
+      : String(producer.id || '').startsWith('mic-')
+        ? 'croatia'
+        : String(producer.id || '').startsWith('mih-')
+          ? 'hungary'
+          : 'serbia');
+  const copy = useMemo(
+    () => getMadeInCountryCopy(language, effectiveCountryId),
+    [language, effectiveCountryId]
+  );
   const lang = normalizeMadeInSerbiaLang(language);
   const loc = useMemo(() => getLocalizedProducerFields(producer, language), [producer, language]);
   const replyCopy = REPLY_WINDOW_COPY[lang] || REPLY_WINDOW_COPY.en;
 
-  const supabaseReadActive = isMadeInSerbiaSupabaseReadActive();
+  const supabaseReadActive =
+    effectiveCountryId === 'serbia' ? isMadeInSerbiaSupabaseReadActive() : false;
   const replyWindowHours = getMadeInSerbiaReplyWindowHours();
 
   const [now] = useState<Date>(() => new Date());

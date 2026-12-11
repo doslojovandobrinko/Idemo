@@ -26,9 +26,13 @@ import { fetchPartnerProfileReviewQueue, PartnerProfileQueueItem } from '../../l
 import { getPartnerRecommendationProposals } from '../../lib/partnerProposalService';
 import { getLocalStudioDrafts } from '../../lib/recommendationWorkflowService';
 import { getSupabaseClient } from '../../lib/supabaseClient';
+import { CountryIsoCode, COUNTRY_BY_CODE } from '../../config/countries';
+import { isRecordForCountry } from '../../lib/destinationIsolation';
+import { countryCodeToId } from '../../lib/studioCountryScopeService';
 
 interface StudioDashboardProps {
   session: StudioUserSession;
+  activeCountryCode?: CountryIsoCode;
   onNavigateTab: (tab: StudioTab, itemId?: string) => void;
   recommendationCount?: number;
   partnerCount?: number;
@@ -38,12 +42,15 @@ interface StudioDashboardProps {
 
 export function StudioDashboard({
   session,
+  activeCountryCode = 'RS',
   onNavigateTab,
   recommendationCount = 113,
   partnerCount = 5,
   customRecommendations = [],
   editorialStatuses = {}
 }: StudioDashboardProps) {
+  const activeCountryId = countryCodeToId(activeCountryCode);
+  const activeCountryMeta = COUNTRY_BY_CODE[activeCountryCode] || COUNTRY_BY_CODE.RS;
   const [partnerQueue, setPartnerQueue] = useState<PartnerProfileQueueItem[]>([]);
   const [refreshRevision, setRefreshRevision] = useState(0);
 
@@ -75,7 +82,7 @@ export function StudioDashboard({
     };
   }, []);
 
-  // Aggregated recommendations pool (including locally persisted Studio & Partner Proposal drafts)
+  // Aggregated recommendations pool (strictly isolated to active country)
   const allRecs = useMemo(() => {
     let localDrafts: Recommendation[] = [];
     try {
@@ -83,13 +90,24 @@ export function StudioDashboard({
     } catch {
       localDrafts = [];
     }
-    const combined = [...localDrafts, ...customRecommendations, ...INITIAL_RECOMMENDATIONS, ...draftExpansionPool];
+    const basePool = activeCountryCode === 'RS'
+      ? [...localDrafts, ...customRecommendations, ...INITIAL_RECOMMENDATIONS, ...draftExpansionPool]
+      : [...localDrafts, ...customRecommendations];
+
     const map = new Map<string, Recommendation>();
-    combined.forEach(r => {
-      if (r && r.id && !map.has(r.id)) map.set(r.id, r);
+    basePool.forEach(r => {
+      if (!r || !r.id || map.has(r.id)) return;
+      const belongs = isRecordForCountry(activeCountryId, r as any, {
+        isKnownCanonicalSerbiaRecord: activeCountryCode === 'RS' && INITIAL_RECOMMENDATIONS.some((i) => i.id === r.id),
+        idCandidates: [r.id, r.serviceAreaId],
+        textCandidates: [r.location, r.title],
+      });
+      if (belongs) {
+        map.set(r.id, r);
+      }
     });
     return Array.from(map.values());
-  }, [customRecommendations, refreshRevision]);
+  }, [customRecommendations, refreshRevision, activeCountryCode, activeCountryId]);
 
   // Aggregate live proposals
   const proposals = useMemo(() => {
@@ -128,29 +146,35 @@ export function StudioDashboard({
       <div className="bg-white border border-[#E5E3DB] rounded-3xl p-6 sm:p-8 relative overflow-hidden shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 relative z-10">
           <div>
-            <div className="flex items-center gap-2 mb-2">
+            <div className="flex items-center gap-2 mb-2 flex-wrap">
               <span className="px-2.5 py-1 rounded-md bg-[#23251E] text-white font-mono text-[9px] uppercase tracking-widest font-bold">
-                IDEMO STUDIO OPERATIONAL DESK
+                {activeCountryMeta.brandTitle.toUpperCase()} · STUDIO DESK
               </span>
-              <span className="px-2.5 py-1 rounded-md bg-[#E8F5E9] border border-[#C8E6C9] text-[#2E7D32] font-mono text-[9px] uppercase tracking-widest font-bold">
-                SYSTEM HEALTHY
+              <span className={`px-2.5 py-1 rounded-md font-mono text-[9px] uppercase tracking-widest font-bold border ${
+                activeCountryMeta.publicLaunchStatus === 'LIVE'
+                  ? 'bg-[#E8F5E9] border-[#C8E6C9] text-[#2E7D32]'
+                  : 'bg-[#FFF8E1] border-[#FFE082] text-[#B45309]'
+              }`}>
+                {activeCountryMeta.publicLaunchStatus === 'LIVE' ? 'LIVE · SYSTEM HEALTHY' : `${activeCountryMeta.publicLaunchStatus} · PRIVATE CURATION`}
               </span>
             </div>
             <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#1E2E20] tracking-tight">
               Welcome, {session.name}
             </h1>
             <p className="text-[#8C8A7D] text-xs sm:text-sm font-sans mt-1 max-w-2xl leading-relaxed">
-              Business operational workspace for destination curation, recommendation completeness audits, partner readiness verification, and package publishing.
+              {activeCountryCode === 'RS'
+                ? 'Business operational workspace for destination curation, recommendation completeness audits, partner readiness verification, and package publishing.'
+                : `Isolated ${activeCountryMeta.brandTitle} curation workspace (${activeCountryMeta.currencySymbol}, ${activeCountryMeta.phonePrefix}). All drafts remain private to IDEMO Studio until formally published by IDEMO Group.`}
             </p>
           </div>
 
           <div className="flex items-center gap-3">
             <button
-              onClick={() => onNavigateTab('publications')}
+              onClick={() => onNavigateTab(activeCountryCode === 'RS' ? 'publications' : 'recommendations')}
               className="px-4 py-2.5 rounded-xl bg-[#23251E] hover:bg-[#32352B] text-white font-mono text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer shadow-sm active:scale-95"
             >
               <PackageCheck size={14} className="text-[#C5A059]" />
-              <span>Publishing Console</span>
+              <span>{activeCountryCode === 'RS' ? 'Publishing Console' : `Curate ${activeCountryMeta.name.en}`}</span>
             </button>
           </div>
         </div>
@@ -172,11 +196,17 @@ export function StudioDashboard({
             </div>
           </div>
           <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-3xl font-serif font-bold text-[#1E2E20]">5</span>
-            <span className="text-xs text-[#2E7D32] font-semibold">Active Regions</span>
+            <span className="text-3xl font-serif font-bold text-[#1E2E20]">
+              {activeCountryCode === 'RS' ? 5 : activeCountryMeta.serviceAreas.length}
+            </span>
+            <span className="text-xs text-[#2E7D32] font-semibold">
+              {activeCountryCode === 'RS' ? 'Active Regions' : 'Canonical Regions'}
+            </span>
           </div>
-          <p className="text-[11px] text-[#8C8A7D] mt-1 font-sans">
-            Belgrade, Novi Sad, Zlatibor, Niš, Subotica
+          <p className="text-[11px] text-[#8C8A7D] mt-1 font-sans truncate">
+            {activeCountryCode === 'RS'
+              ? 'Belgrade, Novi Sad, Zlatibor, Niš, Subotica'
+              : activeCountryMeta.serviceAreas.map((s) => s.nameEn).slice(0, 4).join(', ')}
           </p>
         </div>
 
@@ -194,17 +224,27 @@ export function StudioDashboard({
             </div>
           </div>
           <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-3xl font-serif font-bold text-[#1E2E20]">{allRecs.length || recommendationCount}</span>
-            <span className="text-xs text-[#2E7D32] font-semibold">64 Approved</span>
+            <span className="text-3xl font-serif font-bold text-[#1E2E20]">
+              {activeCountryCode === 'RS' ? (allRecs.length || recommendationCount) : allRecs.length}
+            </span>
+            <span className="text-xs text-[#2E7D32] font-semibold">
+              {activeCountryCode === 'RS'
+                ? '64 Approved'
+                : `${allRecs.filter((r) => editorialStatuses[r.id] === 'APPROVED' || r.publicationStatus === 'PUBLISHED').length} Approved`}
+            </span>
           </div>
-          {pendingProposals.length > 0 ? (
+          {activeCountryCode === 'RS' && pendingProposals.length > 0 ? (
             <p className="text-[11px] text-[#B45309] font-bold mt-1 font-sans flex items-center gap-1">
               <AlertTriangle size={12} className="text-[#B45309] shrink-0" />
               <span>{pendingProposals.length} Partner {pendingProposals.length === 1 ? 'Proposal' : 'Proposals'} Pending</span>
             </p>
           ) : (
             <p className="text-[11px] text-[#8C8A7D] mt-1 font-sans">
-              49 Draft Expansion candidates
+              {activeCountryCode === 'RS'
+                ? '49 Draft Expansion candidates'
+                : allRecs.length === 0
+                  ? `Ready for Agent 007 ${activeCountryMeta.name.en} curation`
+                  : `${allRecs.length} isolated ${activeCountryCode} drafts`}
             </p>
           )}
         </div>

@@ -63,6 +63,22 @@ import {
   DID_YOU_KNOW
 } from './data/constants';
 import {
+  MONTENEGRO_USEFUL_TIPS,
+  MONTENEGRO_DID_YOU_KNOW,
+  MONTENEGRO_SEASONAL_TIPS,
+  getLanguagesForCountry,
+} from './data/montenegroCultureData';
+import {
+  CROATIA_USEFUL_TIPS,
+  CROATIA_DID_YOU_KNOW,
+  CROATIA_SEASONAL_TIPS,
+} from './data/croatiaCultureData';
+import {
+  HUNGARY_USEFUL_TIPS,
+  HUNGARY_DID_YOU_KNOW,
+  HUNGARY_SEASONAL_TIPS,
+} from './data/hungaryCultureData';
+import {
   UI_TRANSLATIONS as TRANSLATIONS,
   ensureUiTranslationLoaded,
   subscribeUiTranslations
@@ -80,6 +96,7 @@ import { getSupabaseClient } from './lib/supabaseClient';
 import {
   formatCopyableItinerary,
   getCopyItineraryUiLabels,
+  getLocalizedCategoryTips,
   getLocalizedKnowBeforeYouGoBullets,
   getLocalizedPreviewCopy,
   getLocalizedWeatherForecast,
@@ -113,6 +130,37 @@ import {
   ExploreMoodOrbitModal,
   MoodOrbitSummaryBox
 } from './components/ExploreMoodOrbitModal';
+import { CountrySelectorScreen } from './components/CountrySelectorScreen';
+import {
+  CountryId,
+  getCountryConfig,
+  getPersistedCountryId,
+  normalizeCountryId,
+  setPersistedCountryId,
+  shouldShowPublicCountrySelector,
+} from './config/countries';
+import {
+  COUNTRY_SWITCH_COPY,
+  getWelcomeDailyCollectionForCountry,
+  getWelcomeHeadlineForCountry,
+} from './config/countryWelcomeContent';
+import {
+  COUNTRY_FOOTER_COPY,
+  MONTENEGRO_ESSENTIALS_NOTES,
+  MONTENEGRO_LOCAL_EXPRESSIONS,
+  MONTENEGRO_UI_COPY,
+} from './config/montenegroEditorialContent';
+import {
+  CROATIA_ESSENTIALS_NOTES,
+  CROATIA_LOCAL_EXPRESSIONS,
+  CROATIA_UI_COPY,
+} from './config/croatiaEditorialContent';
+import {
+  HUNGARY_ESSENTIALS_NOTES,
+  HUNGARY_LOCAL_EXPRESSIONS,
+  HUNGARY_UI_COPY,
+} from './config/hungaryEditorialContent';
+import { isRecordForCountry } from './lib/destinationIsolation';
 import { isExploreCategoryCarouselEnabled } from './lib/featureFlags';
 import {
   PREFERRED_LANGUAGE_STORAGE_KEY,
@@ -132,14 +180,17 @@ import { MadeInSerbiaCategoryView } from './components/MadeInSerbiaCategoryView'
 import { MadeInSerbiaDetailView } from './components/MadeInSerbiaDetailView';
 import { MadeInSerbiaPlannerSection } from './components/MadeInSerbiaPlannerSection';
 import {
+  type MadeInCountryRegionId,
   type MadeInSerbiaProducer,
-  type MadeInSerbiaRegionId,
   type ProducerEnquiryDraftPayload,
   getLinkedProducersForRecommendation,
   getLocalizedProducerFields,
-  getMadeInSerbiaCopy,
+  getMadeInCountryCopy,
   resolveRecommendationMadeInSerbiaLinks,
 } from './lib/madeInSerbiaConfig';
+import { DEFAULT_MADE_IN_MONTENEGRO_PRODUCERS } from './data/madeInMontenegroProducers';
+import { DEFAULT_MADE_IN_CROATIA_PRODUCERS } from './data/madeInCroatiaProducers';
+import { DEFAULT_MADE_IN_HUNGARY_PRODUCERS } from './data/madeInHungaryProducers';
 import {
   MADE_IN_SERBIA_UPDATED_EVENT,
   getMadeInSerbiaProducers,
@@ -384,7 +435,15 @@ export const HERO_DAILY_COLLECTION: DailyHeroCard[] = [
 const ContextEnginePanel = React.lazy(() => import('./components/ContextEnginePanel').then(m => ({ default: m.ContextEnginePanel })));
 import { routeOutboundAction, copyToClipboardSafely, registerWebHandoffHandler, unregisterWebHandoffHandler } from './lib/outboundRouter';
 import { VibeSettings, DEFAULT_VIBE_SETTINGS, calculateVibeMatch, VibeCalibrationDashboard } from './components/VibeCalibration';
-import { REGIONS, isLocationInRegion, calculateDistance, BASE_HUBS, getTaxiEstimation } from './lib/areaAndTransitHelper';
+import {
+  REGIONS,
+  isLocationInRegion,
+  getRegionsForCountry,
+  isLocationInCountryRegion,
+  calculateDistance,
+  BASE_HUBS,
+  getTaxiEstimation,
+} from './lib/areaAndTransitHelper';
 import { locationService, LocationState, LocationHubId, formatDynamicTravelTime, getLocalizedAbroadNotice, getLocalizedLocationError } from './lib/locationService';
 import MoodOrbit from './components/MoodOrbit';
 import { 
@@ -1122,12 +1181,18 @@ interface NavigationHistoryEntry {
 }
 
 export const ONBOARDING_DISPLAY_USAGES = [1, 2, 4] as const;
+// Per Creator directive: Intro cards are now strictly on-demand via the tactile "How IDEMO Works"
+// button next to the Mood ORB (no forced intro gate at app launch).
+export const ONBOARDING_AUTO_LAUNCH_ENABLED = false;
 
 export function shouldShowOnboardingForUsage(openCount: number): boolean {
   return (ONBOARDING_DISPLAY_USAGES as readonly number[]).includes(openCount);
 }
 
 function determineShowOnboarding(): boolean {
+  if (!ONBOARDING_AUTO_LAUNCH_ENABLED) {
+    return false;
+  }
   try {
     let openCount: number;
     if (typeof window !== 'undefined' && window.sessionStorage) {
@@ -1149,16 +1214,16 @@ function determineShowOnboarding(): boolean {
       safeStorage.setItem('idemo_app_open_count_v1', openCount.toString());
     }
 
-    // Per Creator rule: Show 3 intro cards after selecting the landing card image ONLY on the 1st, 2nd, and 4th app usages
     return shouldShowOnboardingForUsage(openCount);
   } catch {
-    return true;
+    return false;
   }
 }
 
 export default function App() {
   const isDirectToHomeLaunch = useMemo(() => resolveDirectToHomeLaunch(), []);
   const [currentScreen, setCurrentScreen] = useState<AppScreen>(() => resolveInitialScreen());
+  const [selectedCountryId, setSelectedCountryId] = useState<CountryId>(() => getPersistedCountryId());
   const [selectedRecId, setSelectedRecId] = useState<string | null>(null);
   const [selectedCollectionId, setSelectedCollectionId] = useState<string | null>(null);
   const [editorialCollections, setEditorialCollections] = useState<EditorialCollection[]>([]);
@@ -1180,6 +1245,17 @@ export default function App() {
   useEffect(() => {
     return locationService.subscribe(() => setLocationTicker(prev => prev + 1));
   }, []);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.title = selectedCountryId === 'montenegro'
+      ? 'IDEMO Montenegro Concierge & Planner'
+      : selectedCountryId === 'croatia'
+        ? 'IDEMO Croatia Concierge & Planner'
+        : selectedCountryId === 'hungary'
+          ? 'IDEMO Hungary Concierge & Planner'
+          : 'IDEMO Serbia Concierge & Planner';
+  }, [selectedCountryId]);
 
   // Synchronous state refs for rock-solid history event handling
   const currentScreenRef = useRef<AppScreen>(currentScreen);
@@ -1722,7 +1798,17 @@ export default function App() {
       const recIdParam = qParams.get('rec_id') || qParams.get('recId') || qParams.get('recommendation');
       const collectionParam = qParams.get('collection');
       const misReviewParam = qParams.get('mis_review');
+      const selectorPreviewParam = qParams.get('selector_preview');
+      const countryParam = qParams.get('country');
       const proposalInquiryIdParam = qParams.get('proposal_inquiry_id') || qParams.get('inquiry_id');
+
+      if (countryParam) {
+        const requestedCountry = normalizeCountryId(countryParam);
+        const requestedConfig = getCountryConfig(requestedCountry);
+        if (requestedConfig.publicLaunchStatus === 'LIVE' || isPreviewParam || selectorPreviewParam === 'true' || selectorPreviewParam === '1') {
+          setSelectedCountryId(requestedCountry);
+        }
+      }
 
       if (proposalInquiryIdParam && getVisitorCredential(proposalInquiryIdParam)) {
         // Notification tap navigation: open My Planner and focus the relevant proposal
@@ -1736,6 +1822,14 @@ export default function App() {
             (targetEl as HTMLElement).scrollIntoView({ behavior: 'smooth', block: 'center' });
           }
         }, 350);
+      } else if (selectorPreviewParam === 'true' || selectorPreviewParam === '1') {
+        setIsPreviewMode(true);
+        setCurrentScreen('country-selector');
+        setShowOnboarding(false);
+      } else if (countryParam && isPreviewParam && !screenParam && !recIdParam) {
+        setIsPreviewMode(true);
+        setCurrentScreen('landing');
+        setShowOnboarding(false);
       } else if (misReviewParam === 'true' || misReviewParam === '1') {
         setIsPreviewMode(true);
         setCurrentScreen('mis-review');
@@ -1747,7 +1841,7 @@ export default function App() {
         safeStorage.setItem('idemo_onboarded_v3', 'true');
         setShowOnboarding(false);
       } else if (screenParam) {
-        const validScreens: AppScreen[] = ['landing', 'home', 'explore', 'plan', 'profile'];
+        const validScreens: AppScreen[] = ['country-selector', 'landing', 'home', 'explore', 'plan', 'profile'];
         if (validScreens.includes(screenParam as AppScreen)) {
           setCurrentScreen(screenParam as AppScreen);
           safeStorage.setItem('idemo_onboarded_v3', 'true');
@@ -2745,6 +2839,13 @@ export default function App() {
 
   const userFacingRecommendations = useMemo(() => {
     return allRecommendations.filter(r => {
+      const inActiveCountry = isRecordForCountry(selectedCountryId, r as Record<string, any>, {
+        isKnownCanonicalSerbiaRecord: !r.countryCode,
+        idCandidates: [r.id],
+        textCandidates: [r.location, (r as any).region, r.title],
+      });
+      if (!inActiveCountry) return false;
+
       const explicitStatus = editorialStatuses[r.id];
       if (explicitStatus) {
         return explicitStatus === 'APPROVED';
@@ -2754,7 +2855,7 @@ export default function App() {
       }
       return false;
     });
-  }, [allRecommendations, editorialStatuses, liveIdsSet]);
+  }, [allRecommendations, editorialStatuses, liveIdsSet, selectedCountryId]);
 
   const resolvedScheduledItems = React.useMemo(() => {
     return resolvePlannerItems(scheduledItems, userFacingRecommendations);
@@ -2763,7 +2864,7 @@ export default function App() {
   const rankedRecommendations = getRankedRecommendations(userFacingRecommendations, prefs);
 
   const welcomeCarouselRecommendations = useMemo(() => {
-    if (hasRecalibratedInSession || customOrbit !== null) {
+    if (selectedCountryId !== 'serbia' || hasRecalibratedInSession || customOrbit !== null) {
       return rankedRecommendations;
     }
     const firstImpressionIds = ['1', '12', '9'];
@@ -2781,7 +2882,7 @@ export default function App() {
       r => !firstImpressionIds.includes(String(r.id).trim())
     );
     return [...pinned, ...remaining];
-  }, [hasRecalibratedInSession, rankedRecommendations, userFacingRecommendations, allRecommendations]);
+  }, [selectedCountryId, hasRecalibratedInSession, rankedRecommendations, userFacingRecommendations, allRecommendations]);
 
   const t = TRANSLATIONS[language] || TRANSLATIONS['en'];
 
@@ -3139,6 +3240,18 @@ export default function App() {
     }
   }, []);
 
+  const activeCountryProducers = useMemo(
+    () =>
+      selectedCountryId === 'montenegro'
+        ? DEFAULT_MADE_IN_MONTENEGRO_PRODUCERS
+        : selectedCountryId === 'croatia'
+          ? DEFAULT_MADE_IN_CROATIA_PRODUCERS
+          : selectedCountryId === 'hungary'
+            ? DEFAULT_MADE_IN_HUNGARY_PRODUCERS
+            : madeInSerbiaProducers,
+    [selectedCountryId, madeInSerbiaProducers]
+  );
+
   const exploreViewStateRef = useRef<{
     searchQuery: string;
     selectedCategory: string | null;
@@ -3146,7 +3259,7 @@ export default function App() {
     selectedVibes: string[];
     sortBy: 'featured' | 'shortest' | 'longest';
     scrollTop: number;
-    selectedProducerRegion?: MadeInSerbiaRegionId;
+    selectedProducerRegion?: MadeInCountryRegionId;
     selectedProducerId?: string | null;
   }>({
     searchQuery: '',
@@ -3198,7 +3311,12 @@ export default function App() {
             (r) => String(r.id).trim() === String(payload.linkedRecommendationId).trim()
           )
         : undefined;
-      const producerRecord = madeInSerbiaProducers.find((p) => p.id === payload.producerId);
+      const producerRecord =
+        activeCountryProducers.find((p) => p.id === payload.producerId) ||
+        madeInSerbiaProducers.find((p) => p.id === payload.producerId) ||
+        DEFAULT_MADE_IN_MONTENEGRO_PRODUCERS.find((p) => p.id === payload.producerId) ||
+        DEFAULT_MADE_IN_CROATIA_PRODUCERS.find((p) => p.id === payload.producerId) ||
+        DEFAULT_MADE_IN_HUNGARY_PRODUCERS.find((p) => p.id === payload.producerId);
 
       const res = await submitInquiry({
         recommendation: linkedRec,
@@ -3226,12 +3344,20 @@ export default function App() {
         scheduleItem(linkedRec, payload.preferredDate, true);
       }
 
+      const fallbackHeroImage = payload.producerId.startsWith('mim-')
+        ? '/media/made-in-montenegro/crmnica_vranac_cellar.jpg'
+        : payload.producerId.startsWith('mic-')
+          ? '/media/made-in-croatia/peljesac_dingac_wine.jpg'
+          : payload.producerId.startsWith('mih-')
+            ? '/media/made-in-hungary/tokaji_aszu_cellar.jpg'
+            : '/media/made-in-serbia/karlovci_bermet_cellar.jpg';
+
       upsertSavedProducerPlanItem({
         id: `${payload.kind}_${payload.producerId}_${payload.sessionId}`,
         producerId: payload.producerId,
         producerName: payload.producerName,
         originDisplay: payload.originDisplay,
-        heroImage: producerRecord?.heroImage || '/media/made-in-serbia/karlovci_bermet_cellar.jpg',
+        heroImage: producerRecord?.heroImage || fallbackHeroImage,
         kind: payload.kind,
         state: 'requested',
         savedAt: new Date().toISOString(),
@@ -3249,7 +3375,7 @@ export default function App() {
 
       return { success: true, referenceCode: res.referenceCode };
     },
-    [allRecommendations, madeInSerbiaProducers, scheduleItem]
+    [allRecommendations, activeCountryProducers, madeInSerbiaProducers, scheduleItem]
   );
 
   const isAfterSunset = React.useMemo(() => {
@@ -3271,9 +3397,35 @@ export default function App() {
         style={{ transform: 'translate3d(0, 0, 0)' }}
       >
       <AnimatePresence mode="wait">
+        {currentScreen === 'country-selector' && (
+          <CountrySelectorScreen
+            key="country-selector"
+            initialCountryId={selectedCountryId}
+            language={language}
+            setLanguage={setLanguage}
+            isPreviewMode={isPreviewMode}
+            onEmblemTap={handleStudioEmblemTap}
+            triggerHaptic={triggerHaptic}
+            onSelectCountry={(countryId) => {
+              setSelectedCountryId(countryId);
+              setPersistedCountryId(countryId);
+              navigateToScreen('landing');
+            }}
+          />
+        )}
+
         {currentScreen === 'landing' && (
           <LandingScreen 
-            key="landing"
+            key={`landing-${selectedCountryId}`}
+            selectedCountryId={selectedCountryId}
+            onOpenCountrySelector={
+              isPreviewMode || shouldShowPublicCountrySelector()
+                ? () => {
+                    triggerHaptic(8);
+                    navigateToScreen('country-selector');
+                  }
+                : undefined
+            }
             onStart={() => {
               if (isOnboardingDiagEnabled()) {
                 setShowOnboarding(true);
@@ -3293,7 +3445,15 @@ export default function App() {
             }}
             language={language}
             setLanguage={setLanguage}
-            seasonalTips={SEASONAL_TIPS}
+            seasonalTips={
+              selectedCountryId === 'montenegro'
+                ? MONTENEGRO_SEASONAL_TIPS
+                : selectedCountryId === 'croatia'
+                  ? CROATIA_SEASONAL_TIPS
+                  : selectedCountryId === 'hungary'
+                    ? HUNGARY_SEASONAL_TIPS
+                    : SEASONAL_TIPS
+            }
             landingImage={landingImage}
             triggerHaptic={triggerHaptic}
             hasUnreadBadge={hasUnreadPartnerProposal || hasPartnerUnseenBadge}
@@ -3303,6 +3463,20 @@ export default function App() {
         {currentScreen === 'home' && (
           <HomeScreen 
             key="home"
+            selectedCountryId={selectedCountryId}
+            onOpenCountrySelector={
+              isPreviewMode || shouldShowPublicCountrySelector()
+                ? () => {
+                    triggerHaptic(8);
+                    navigateToScreen('country-selector');
+                  }
+                : undefined
+            }
+            onSwitchToSerbia={() => {
+              triggerHaptic(8);
+              setSelectedCountryId('serbia');
+              setPersistedCountryId('serbia');
+            }}
             likedIds={likedIds}
             language={language}
             setLanguage={setLanguage}
@@ -3322,7 +3496,15 @@ export default function App() {
                     navigateToScreen('landing');
                   }
             }
-            seasonalTips={SEASONAL_TIPS}
+            seasonalTips={
+              selectedCountryId === 'montenegro'
+                ? MONTENEGRO_SEASONAL_TIPS
+                : selectedCountryId === 'croatia'
+                  ? CROATIA_SEASONAL_TIPS
+                  : selectedCountryId === 'hungary'
+                    ? HUNGARY_SEASONAL_TIPS
+                    : SEASONAL_TIPS
+            }
             onSelectRec={handleSelectRec}
             vibeSettings={currentArchetype.targetVibe}
             orbitX={orbitX}
@@ -3379,6 +3561,7 @@ export default function App() {
         {currentScreen === 'details' && selectedRec && (
           <DetailsScreen 
             key="details"
+            selectedCountryId={selectedCountryId}
             recommendation={selectedRec}
             language={language}
             isLiked={likedIds.has(selectedRec.id)}
@@ -3397,12 +3580,28 @@ export default function App() {
             onConfirmAccuracy={() => handleOpenAccuracyModal(selectedRec)}
             onNestedModalStateChange={handleDetailNestedModalStateChange}
             onExploreRecoveryPlans={(rec: Recommendation) => {
+              const fallbackCenter =
+                selectedCountryId === 'montenegro'
+                  ? { lat: 42.4247, lng: 18.7712 }
+                  : selectedCountryId === 'croatia'
+                    ? { lat: 42.6507, lng: 18.0944 }
+                    : selectedCountryId === 'hungary'
+                      ? { lat: 47.4979, lng: 19.0402 }
+                      : { lat: 44.8154, lng: 20.4607 };
+              const fallbackLabel =
+                selectedCountryId === 'montenegro'
+                  ? 'Kotor, Montenegro'
+                  : selectedCountryId === 'croatia'
+                    ? 'Dubrovnik, Croatia'
+                    : selectedCountryId === 'hungary'
+                      ? 'Budapest, Hungary'
+                      : 'Belgrade';
               const coords = rec.coordinates && rec.coordinates.lat !== 0 && rec.coordinates.lng !== 0
                 ? rec.coordinates
-                : { lat: 44.8154, lng: 20.4607 };
+                : fallbackCenter;
               const pace = rec.medicalClinic?.recoveryPace === 'indoor_uv_safe' ? 'indoor_uv_safe' : 'gentle_calm';
               setMedicalRecoveryAnchor({
-                originLabel: getLocalizedValue(rec, 'location', language) || rec.location || 'Belgrade',
+                originLabel: getLocalizedValue(rec, 'location', language) || rec.location || fallbackLabel,
                 coords,
                 recoveryPace: pace,
                 clinicTitle: getLocalizedValue(rec, 'title', language) || rec.title,
@@ -3410,8 +3609,16 @@ export default function App() {
               triggerHaptic(10);
               navigateToScreen('plan');
             }}
-            madeInSerbiaProducers={madeInSerbiaProducers}
-            onOpenMadeInSerbiaProducer={handleOpenMadeInSerbiaProducer}
+            madeInSerbiaProducers={
+              selectedCountryId === 'serbia' || selectedCountryId === 'montenegro' || selectedCountryId === 'croatia' || selectedCountryId === 'hungary'
+                ? activeCountryProducers
+                : []
+            }
+            onOpenMadeInSerbiaProducer={
+              selectedCountryId === 'serbia' || selectedCountryId === 'montenegro' || selectedCountryId === 'croatia' || selectedCountryId === 'hungary'
+                ? handleOpenMadeInSerbiaProducer
+                : undefined
+            }
             triggerHaptic={triggerHaptic}
           />
         )}
@@ -3419,6 +3626,7 @@ export default function App() {
         {currentScreen === 'plan' && (
           <PlanScreen 
             key="plan"
+            selectedCountryId={selectedCountryId}
             scheduledItems={resolvedScheduledItems}
             language={language}
             setLanguage={setLanguage}
@@ -3462,7 +3670,12 @@ export default function App() {
                 console.warn('Failed to persist Mood Orbit from Planner:', err);
               }
             }}
-            onOpenMadeInSerbiaProducer={handleOpenMadeInSerbiaProducer}
+            onOpenMadeInSerbiaProducer={
+              selectedCountryId === 'serbia' || selectedCountryId === 'montenegro' || selectedCountryId === 'croatia' || selectedCountryId === 'hungary'
+                ? handleOpenMadeInSerbiaProducer
+                : undefined
+            }
+            onOpenIntroCards={handleOpenIntroCards}
             triggerHaptic={triggerHaptic}
           />
         )}
@@ -3470,6 +3683,7 @@ export default function App() {
         {currentScreen === 'explore' && (
           <ExploreScreen 
             key="explore"
+            selectedCountryId={selectedCountryId}
             language={language}
             setLanguage={setLanguage}
             onEmblemTap={handleStudioEmblemTap}
@@ -3527,7 +3741,8 @@ export default function App() {
                 console.warn('Failed to persist Mood Orbit from Explore:', err);
               }
             }}
-            madeInSerbiaProducers={madeInSerbiaProducers}
+            madeInSerbiaProducers={activeCountryProducers}
+            onOpenIntroCards={handleOpenIntroCards}
             allRecommendations={allRecommendations}
             onSubmitMadeInSerbiaEnquiry={handleSubmitMadeInSerbiaEnquiry}
             onOpenPlanner={() => {
@@ -3542,6 +3757,7 @@ export default function App() {
           <React.Suspense fallback={<div className="min-h-[60vh] flex items-center justify-center font-mono text-xs text-brand-charcoal/40 animate-pulse">Loading...</div>}>
             <PartnersScreen 
               key="partners"
+              selectedCountryId={selectedCountryId}
               language={language}
               setLanguage={setLanguage}
               onEmblemTap={handleStudioEmblemTap}
@@ -3557,6 +3773,7 @@ export default function App() {
           <React.Suspense fallback={<div className="min-h-[60vh] flex items-center justify-center font-mono text-xs text-brand-charcoal/40 animate-pulse">Loading...</div>}>
             <ProfileScreen 
               key="profile"
+              selectedCountryId={selectedCountryId}
               language={language}
               setLanguage={setLanguage}
               budget={budget} setBudget={(b: number) => { setHasRecalibratedInSession(true); setBudget(b); }}
@@ -4189,6 +4406,7 @@ export default function App() {
             }}
             renderDetailsScreen={(rec: any, onBack: () => void) => (
               <DetailsScreen 
+                selectedCountryId={selectedCountryId}
                 recommendation={rec}
                 language={language}
                 isLiked={likedIds.has(rec.id)}
@@ -4257,13 +4475,13 @@ export default function App() {
         <div className="fixed inset-0 z-[120] bg-[#F5F4EE] flex items-center justify-center p-6 text-center">
           <div className="max-w-xs w-full bg-white rounded-3xl p-7 shadow-xl border border-brand-charcoal/10 space-y-4">
             <div className="text-[10px] font-black tracking-[0.2em] uppercase text-[#800020]">
-              IDEMO SERBIA
+              {getCountryConfig(selectedCountryId).brandTitle.toUpperCase()}
             </div>
             <h2 className="text-lg font-serif font-bold text-brand-charcoal leading-snug">
               Connect once to get IDEMO ready for offline use.
             </h2>
             <p className="text-xs text-brand-charcoal/70 leading-relaxed">
-              Once loaded online, your Serbia recommendations and saved plans remain available without internet.
+              {(COUNTRY_FOOTER_COPY[selectedCountryId] || COUNTRY_FOOTER_COPY.serbia).offlineBanner}
             </p>
             <button
               type="button"
@@ -4282,6 +4500,7 @@ export default function App() {
           <OnboardingOverlay 
             key={`onboarding-overlay-${onboardingKey}`}
             language={language}
+            countryId={selectedCountryId}
             recommendations={userFacingRecommendations}
             onClose={() => {
               setShowOnboarding(false);
@@ -4643,18 +4862,38 @@ export default function App() {
           fontFamily: '"Playfair Display", serif'
         }}
       >
-        {language === 'sr' 
-          ? 'СРБИЈА • БЕОГРАД • ВИНЧА • ТЕСЛА' 
-          : 'SERBIA • BELGRADE • VINCA • TESLA'}
+        {selectedCountryId === 'montenegro'
+          ? (language === 'sr'
+              ? 'CRNA GORA • BOKA • LOVĆEN • DURMITOR'
+              : 'MONTENEGRO • BOKA • LOVĆEN • DURMITOR')
+          : selectedCountryId === 'croatia'
+            ? (language === 'sr'
+                ? 'HRVATSKA • DUBROVNIK • SPLIT • ISTRA'
+                : 'CROATIA • DUBROVNIK • SPLIT • ISTRIA')
+            : selectedCountryId === 'hungary'
+              ? (language === 'sr'
+                  ? 'MAĐARSKA • BUDIMPEŠTA • BALATON • TOKAJ'
+                  : 'HUNGARY • BUDAPEST • BALATON • TOKAJ')
+              : language === 'sr' 
+                ? 'СРБИЈА • БЕОГРАД • ВИНЧА • ТЕСЛА' 
+                : 'SERBIA • BELGRADE • VINCA • TESLA'}
       </div>
 
       {/* Crisp Header Box */}
       <div className="bg-white border border-[#E0DDD5] border-b-[3px] border-b-[#1E2E20] p-6 mb-6 rounded-lg relative">
         <div className="text-[8px] uppercase tracking-[0.4em] text-[#8F8B73] font-bold mb-1.5">
-          {language === 'sr' ? 'ИДЕМО • ЛИЧНИ ПЛАН ПУТОВАЊА' : 'IDEMO • PERSONAL TRAVEL PLAN'}
+          {language === 'sr'
+            ? (selectedCountryId === 'croatia' ? 'IDEMO • OSOBNI PLAN PUTOVANJA' : selectedCountryId === 'hungary' ? 'IDEMO • LIČNI PLAN PUTOVANJA' : 'ИДЕМО • ЛИЧНИ ПЛАН ПУТОВАЊА')
+            : 'IDEMO • PERSONAL TRAVEL PLAN'}
         </div>
         <h1 className="font-serif text-[26px] font-bold text-[#1E2E20] tracking-tight leading-none mb-2">
-          {language === 'sr' ? 'ВАШЕ ЛИЧНО ПУТОВАЊЕ КРОЗ СРБИЈУ' : 'YOUR PERSONAL SERBIA JOURNEY'}
+          {selectedCountryId === 'montenegro'
+            ? (language === 'sr' ? 'VAŠE LIČNO PUTOVANJE KROZ CRNU GORU' : 'YOUR PERSONAL MONTENEGRO JOURNEY')
+            : selectedCountryId === 'croatia'
+              ? (language === 'sr' ? 'VAŠE OSOBNO PUTOVANJE KROZ HRVATSKU' : 'YOUR PERSONAL CROATIA JOURNEY')
+              : selectedCountryId === 'hungary'
+                ? (language === 'sr' ? 'VAŠE LIČNO PUTOVANJE KROZ MAĐARSKU' : 'YOUR PERSONAL HUNGARY JOURNEY')
+                : (language === 'sr' ? 'ВАШЕ ЛИЧНО ПУТОВАЊЕ КРОЗ СРБИЈУ' : 'YOUR PERSONAL SERBIA JOURNEY')}
         </h1>
         <p className="text-[10px] italic text-[#5C5E54] max-w-[80%] leading-relaxed">
           {language === 'sr' 
@@ -4719,7 +4958,13 @@ export default function App() {
                 <td className="py-1 font-black text-[#8C8A7D] uppercase text-[7.5px] tracking-wider w-[40%]">
                   {language === 'sr' ? 'Валута' : 'Currency'}
                 </td>
-                <td className="py-1 text-[#2F3126]">RSD (Srpski dinar)</td>
+                <td className="py-1 text-[#2F3126]">
+                  {selectedCountryId === 'hungary'
+                    ? 'HUF (Ft Forint)'
+                    : selectedCountryId === 'montenegro' || selectedCountryId === 'croatia'
+                      ? 'EUR (€ Euro)'
+                      : 'RSD (Srpski dinar)'}
+                </td>
               </tr>
               <tr className="border-b border-[#F3F1ED]">
                 <td className="py-1 font-black text-[#8C8A7D] uppercase text-[7.5px] tracking-wider">
@@ -4732,16 +4977,34 @@ export default function App() {
                   {language === 'sr' ? 'Хитне службе' : 'Emergency'}
                 </td>
                 <td className="py-1 text-[#2F3126]">
-                  {language === 'sr' 
-                    ? '192 (Полиција) / 193 (Ватрогасци) / 194 (Хитна)' 
-                    : '192 (Police) / 193 (Fire) / 194 (Ambulance)'}
+                  {selectedCountryId === 'montenegro'
+                    ? (language === 'sr'
+                        ? '112 / 122 (Policija) / 123 (Vatrogasci) / 124 (Hitna)'
+                        : '112 / 122 (Police) / 123 (Fire) / 124 (Ambulance)')
+                    : selectedCountryId === 'croatia'
+                      ? (language === 'sr'
+                          ? '112 / 192 (Policija) / 193 (Vatrogasci) / 194 (Hitna) / 195 (More)'
+                          : '112 / 192 (Police) / 193 (Fire) / 194 (Ambulance) / 195 (Sea Rescue)')
+                      : selectedCountryId === 'hungary'
+                        ? (language === 'sr'
+                            ? '112 / 107 (Policija) / 105 (Vatrogasci) / 104 (Hitna)'
+                            : '112 / 107 (Police) / 105 (Fire) / 104 (Ambulance)')
+                        : (language === 'sr' 
+                            ? '192 (Полиција) / 193 (Ватрогасци) / 194 (Хитна)' 
+                            : '192 (Police) / 193 (Fire) / 194 (Ambulance)')}
                 </td>
               </tr>
               <tr className="border-b border-[#F3F1ED]">
                 <td className="py-1 font-black text-[#8C8A7D] uppercase text-[7.5px] tracking-wider">
                   {language === 'sr' ? 'Слово' : 'Alphabet'}
                 </td>
-                <td className="py-1 text-[#2F3126]">{language === 'sr' ? 'Ћирилица' : 'Cyrillic & Latin'}</td>
+                <td className="py-1 text-[#2F3126]">
+                  {selectedCountryId === 'montenegro'
+                    ? (language === 'sr' ? 'Latinica i ćirilica' : 'Latin & Cyrillic')
+                    : selectedCountryId === 'croatia' || selectedCountryId === 'hungary'
+                      ? (language === 'sr' ? 'Latinica' : 'Latin')
+                      : (language === 'sr' ? 'Ћирилица' : 'Cyrillic & Latin')}
+                </td>
               </tr>
             </tbody>
           </table>
@@ -4839,13 +5102,13 @@ export default function App() {
       {/* Footer info and Disclaimer */}
       <div className="border-t border-dashed border-[#E0DDD5] pt-4 mt-8 flex justify-between items-center text-[8.5px] text-[#8C8A7D] uppercase tracking-wider">
         <span>IDEMO • CONCIERGE BRIEF</span>
-        <span>EXPO 2027 • REPUBLIC OF SERBIA</span>
+        <span>{(COUNTRY_FOOTER_COPY[selectedCountryId] || COUNTRY_FOOTER_COPY.serbia).editionBadge}</span>
       </div>
 
       <p className="text-[8px] text-[#A3A195] text-center max-w-[90%] mx-auto mt-5 leading-normal">
         {language === 'sr'
-          ? 'Независни водич и лични уређај за планирање. Није повезан са званичним организаторима ЕКСПО 2027 у Београду.'
-          : 'Independent guide and personal planner portfolio. Not affiliated with the official organizers of EXPO 2027 in Belgrade.'}
+          ? (COUNTRY_FOOTER_COPY[selectedCountryId] || COUNTRY_FOOTER_COPY.serbia).disclaimerSr
+          : (COUNTRY_FOOTER_COPY[selectedCountryId] || COUNTRY_FOOTER_COPY.serbia).disclaimerEn}
       </p>
     </div>
 
@@ -4927,7 +5190,18 @@ const OFFLINE_EXPLORE_LABELS: Record<string, string> = {
   zh: '离线探索',
 };
 
-function LandingScreen({ onStart, onExploreOffline, language, setLanguage, landingImage, onEmblemTap, triggerHaptic: propHaptic, hasUnreadBadge }: any) {
+function LandingScreen({
+  selectedCountryId = 'serbia',
+  onOpenCountrySelector,
+  onStart,
+  onExploreOffline,
+  language,
+  setLanguage,
+  landingImage,
+  onEmblemTap,
+  triggerHaptic: propHaptic,
+  hasUnreadBadge,
+}: any) {
   const safeHaptic = (pattern: number | number[] = 10) => {
     try {
       if (typeof propHaptic === 'function') propHaptic(pattern);
@@ -4938,11 +5212,25 @@ function LandingScreen({ onStart, onExploreOffline, language, setLanguage, landi
   const [showPrivacy, setShowPrivacy] = useState(false);
   const t = TRANSLATIONS[language] || TRANSLATIONS['en'];
 
+  const activeCountryId: CountryId = selectedCountryId || 'serbia';
+  const activeCountryConfig = getCountryConfig(activeCountryId);
+  const activeCollection = getWelcomeDailyCollectionForCountry(activeCountryId, HERO_DAILY_COLLECTION);
+  const switchCopy = COUNTRY_SWITCH_COPY[language] || COUNTRY_SWITCH_COPY.en;
+  const welcomeHeadline = getWelcomeHeadlineForCountry(activeCountryId, language, {
+    line1: t.serbia_subheadline_line1_l1,
+    line2: t.serbia_subheadline_line1_l2,
+  });
+
   // Default day index (0 = Sunday, 1 = Monday ... 6 = Saturday)
-  const defaultDayIndex = new Date().getDay();
+  const defaultDayIndex = new Date().getDay() % activeCollection.length;
   const [activeHeroIndex, setActiveHeroIndex] = useState<number>(defaultDayIndex);
 
-  const activeCard = HERO_DAILY_COLLECTION[activeHeroIndex] || HERO_DAILY_COLLECTION[0];
+  useEffect(() => {
+    setActiveHeroIndex(new Date().getDay() % activeCollection.length);
+  }, [activeCountryId, activeCollection.length]);
+
+  const safeHeroIndex = activeHeroIndex % activeCollection.length;
+  const activeCard = activeCollection[safeHeroIndex] || activeCollection[0];
 
   const subData = {
     en: {
@@ -4992,16 +5280,37 @@ function LandingScreen({ onStart, onExploreOffline, language, setLanguage, landi
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0, scale: 0.95 }}
+      data-testid={`landing-screen-${activeCountryId}`}
       className="flex-1 flex flex-col justify-between items-center py-2 xs:py-2.5 px-3.5 relative h-full max-h-full overflow-hidden bg-[#FAF9F5] select-none gap-y-1.5"
     >
       {/* 1. Top Section (Promotional Statement - Oxblood #800020, Scaled -20% for 1-Screen Precision & Extra BOLD) */}
       <div className="flex-shrink-0 flex flex-col justify-center items-center max-w-[360px] mx-auto w-full pt-1 pb-1 z-20 relative">
+        {onOpenCountrySelector && (
+          <div className="w-full flex items-center justify-between pb-1 mb-0.5">
+            <button
+              type="button"
+              data-testid="welcome-country-switch-btn"
+              onClick={() => {
+                safeHaptic(8);
+                onOpenCountrySelector();
+              }}
+              className="inline-flex items-center gap-1 min-h-[34px] px-2 -ml-1 text-[11px] font-sans font-semibold text-[#5C5A4D] hover:text-[#800020] transition-colors cursor-pointer touch-manipulation"
+            >
+              <span aria-hidden="true">‹</span>
+              <span>{switchCopy.switchLabel}</span>
+              <span aria-hidden="true" className="text-[#8C8A7D]">·</span>
+              <span className="text-[#800020] font-bold">
+                {activeCountryConfig.name[language] || activeCountryConfig.name.en}
+              </span>
+            </button>
+          </div>
+        )}
         <div className="text-center w-full flex flex-col justify-center items-center gap-y-0.5 px-2">
           <p className="font-sans text-[15px] xs:text-[18px] sm:text-[21px] text-[#800020] font-black uppercase tracking-[0.03em] xs:tracking-[0.04em] text-center leading-[1.2]">
-            {t.serbia_subheadline_line1_l1}
+            {welcomeHeadline.line1}
           </p>
           <p className="font-sans text-[15px] xs:text-[18px] sm:text-[21px] text-[#800020] font-black uppercase tracking-[0.03em] xs:tracking-[0.04em] text-center leading-[1.2]">
-            {t.serbia_subheadline_line1_l2}
+            {welcomeHeadline.line2}
           </p>
         </div>
       </div>
@@ -5049,7 +5358,7 @@ function LandingScreen({ onStart, onExploreOffline, language, setLanguage, landi
               <div className="relative w-full h-full flex items-center justify-center overflow-hidden">
                 <AnimatePresence mode="wait">
                   <motion.div
-                    key={activeHeroIndex}
+                    key={`${activeCountryId}-${safeHeroIndex}`}
                     initial={{ opacity: 0.85, scale: 0.98 }}
                     animate={{ opacity: 1, scale: 1 }}
                     exit={{ opacity: 0.85, scale: 0.98 }}
@@ -5059,7 +5368,7 @@ function LandingScreen({ onStart, onExploreOffline, language, setLanguage, landi
                     {activeCard.isCustomHeroPng ? (
                       <img 
                         src={activeCard.src} 
-                        alt="IDEMO" 
+                        alt={activeCountryConfig.brandTitle} 
                         className="w-full h-full object-contain select-none pointer-events-none drop-shadow-[0_8px_24px_rgba(35,37,30,0.06)] mix-blend-multiply"
                         style={{ imageRendering: "-webkit-optimize-contrast" }}
                         draggable={false}
@@ -5067,7 +5376,7 @@ function LandingScreen({ onStart, onExploreOffline, language, setLanguage, landi
                     ) : (
                       <div className="relative w-full h-full rounded-[20px] overflow-hidden border border-[#23251E]/12 shadow-[0_6px_24px_rgba(0,0,0,0.08)] bg-stone-900 group">
                         <img 
-                          src={activeCard.src} 
+                          src={getOptimizedImageUrl(activeCard.src)} 
                           alt={activeCard.titleEn} 
                           className="w-full h-full object-cover select-none pointer-events-none transition-transform duration-700 group-hover:scale-105"
                           draggable={false}
@@ -5088,7 +5397,7 @@ function LandingScreen({ onStart, onExploreOffline, language, setLanguage, landi
                   </motion.div>
                 </AnimatePresence>
 
-                {/* 7 Daily Rotating Carousel Controls */}
+                {/* Daily Rotating Carousel Controls */}
                 <div 
                   onClick={(e) => e.stopPropagation()}
                   onMouseDown={(e) => e.stopPropagation()}
@@ -5100,7 +5409,7 @@ function LandingScreen({ onStart, onExploreOffline, language, setLanguage, landi
                     onClick={(e) => {
                       e.stopPropagation();
                       safeHaptic(6);
-                      setActiveHeroIndex((prev) => (prev === 0 ? 6 : prev - 1));
+                      setActiveHeroIndex((prev) => (prev - 1 + activeCollection.length) % activeCollection.length);
                     }}
                     onMouseDown={(e) => e.stopPropagation()}
                     onTouchStart={(e) => e.stopPropagation()}
@@ -5109,8 +5418,8 @@ function LandingScreen({ onStart, onExploreOffline, language, setLanguage, landi
                   >
                     ‹
                   </button>
-                  {HERO_DAILY_COLLECTION.map((card, idx) => {
-                    const isActive = idx === activeHeroIndex;
+                  {activeCollection.map((card, idx) => {
+                    const isActive = idx === safeHeroIndex;
                     const isToday = idx === defaultDayIndex;
                     const localizedIndicatorCard = getLocalizedHeroCard(card, language);
                     const todayLabel = language === 'sr' ? ' (Danas)' : language === 'es' ? ' (Hoy)' : language === 'de' ? ' (Heute)' : language === 'ru' ? ' (Сегодня)' : language === 'zh' ? ' (今天)' : ' (Today)';
@@ -5147,7 +5456,7 @@ function LandingScreen({ onStart, onExploreOffline, language, setLanguage, landi
                     onClick={(e) => {
                       e.stopPropagation();
                       safeHaptic(6);
-                      setActiveHeroIndex((prev) => (prev === 6 ? 0 : prev + 1));
+                      setActiveHeroIndex((prev) => (prev + 1) % activeCollection.length);
                     }}
                     onMouseDown={(e) => e.stopPropagation()}
                     onTouchStart={(e) => e.stopPropagation()}
@@ -5189,7 +5498,7 @@ function LandingScreen({ onStart, onExploreOffline, language, setLanguage, landi
         {/* Language Selector (Exact match to IMG_8431.png reference) */}
         <div className="w-full max-w-[280px] px-1.5 z-50">
           <div className="flex justify-between p-[3px] bg-white/40 rounded-full border border-[#E2DFD6]/80 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
-            {LANGUAGES.map((lang) => {
+            {getLanguagesForCountry(activeCountryId).map((lang) => {
               const isSelected = language === lang.code;
               return (
                 <motion.button
@@ -5207,7 +5516,7 @@ function LandingScreen({ onStart, onExploreOffline, language, setLanguage, landi
                   style={{ touchAction: 'manipulation' }}
                   id={`premium-lang-${lang.code}`}
                 >
-                  <span className="relative z-10">{lang.code.toUpperCase()}</span>
+                  <span className="relative z-10">{lang.badge}</span>
                 </motion.button>
               );
             })}
@@ -5219,7 +5528,34 @@ function LandingScreen({ onStart, onExploreOffline, language, setLanguage, landi
       <div className="flex-shrink-0 w-full max-w-[340px] mx-auto pt-0 pb-1">
         <div className="text-center space-y-2 bg-[#F5F4EC]/60 border border-[#E5E3DB]/60 rounded-[16px] py-3.5 px-4 shadow-2xs backdrop-blur-xs flex flex-col items-center justify-center" id="refined-disclaimer-card">
           <p className="text-[9.5px] xs:text-[10px] font-medium uppercase tracking-[0.08em] text-[#8C8A7D] leading-normal">
-            {t.disclaimer_1}
+            {activeCountryId === 'montenegro'
+              ? (({
+                  en: 'INDEPENDENT CURATED GUIDE TO MONTENEGRO. PRIVACY-FIRST TRAVEL COMPANION.',
+                  sr: 'NEZAVISNI KURIRANI VODIČ ZA CRNU GORU. PUTNI SAPUTNIK BEZ PRAĆENJA.',
+                  es: 'GUÍA CURADA INDEPENDIENTE DE MONTENEGRO. COMPAÑERO DE VIAJE PRIVADO.',
+                  de: 'UNABHÄNGIGER KURATIERTER REISEFÜHRER FÜR MONTENEGRO. DATENSCHUTZFREUNDLICHER BEGLEITER.',
+                  ru: 'НЕЗАВИСИМЫЙ КУРИРУЕМЫЙ ПУТЕВОДИТЕЛЬ ПО ЧЕРНОГОРИИ. ПРИВАТНЫЙ СПУТНИК В ПУТЕШЕСТВИИ.',
+                  zh: '独立精选黑山旅行指南。注重隐私的专属旅伴。',
+                } as Record<string, string>)[language] || 'INDEPENDENT CURATED GUIDE TO MONTENEGRO. PRIVACY-FIRST TRAVEL COMPANION.')
+              : activeCountryId === 'croatia'
+                ? (({
+                    en: 'INDEPENDENT CURATED GUIDE TO CROATIA. PRIVACY-FIRST TRAVEL COMPANION.',
+                    sr: 'NEOVISNI KURIRANI VODIČ ZA HRVATSKU. PUTNI SUPUTNIK BEZ PRAĆENJA.',
+                    es: 'GUÍA CURADA INDEPENDIENTE DE CROACIA. COMPAÑERO DE VIAJE PRIVADO.',
+                    de: 'UNABHÄNGIGER KURATIERTER REISEFÜHRER FÜR KROATIEN. DATENSCHUTZFREUNDLICHER BEGLEITER.',
+                    ru: 'НЕЗАВИСИМЫЙ КУРИРУЕМЫЙ ПУТЕВОДИТЕЛЬ ПО ХОРВАТИИ. ПРИВАТНЫЙ СПУТНИК В ПУТЕШЕСТВИИ.',
+                    zh: '独立精选克罗地亚旅行指南。注重隐私的专属旅伴。',
+                  } as Record<string, string>)[language] || 'INDEPENDENT CURATED GUIDE TO CROATIA. PRIVACY-FIRST TRAVEL COMPANION.')
+                : activeCountryId === 'hungary'
+                  ? (({
+                      en: 'INDEPENDENT CURATED GUIDE TO HUNGARY. PRIVACY-FIRST TRAVEL COMPANION.',
+                      sr: 'NEZAVISNI KURIRANI VODIČ ZA MAĐARSKU. PUTNI SAPUTNIK BEZ PRAĆENJA.',
+                      es: 'GUÍA CURADA INDEPENDIENTE DE HUNGRÍA. COMPAÑERO DE VIAJE PRIVADO.',
+                      de: 'UNABHÄNGIGER KURATIERTER REISEFÜHRER FÜR UNGARN. DATENSCHUTZFREUNDLICHER BEGLEITER.',
+                      ru: 'НЕЗАВИСИМЫЙ КУРИРУЕМЫЙ ПУТЕВОДИТЕЛЬ ПО ВЕНГРИИ. ПРИВАТНЫЙ СПУТНИК В ПУТЕШЕСТВИИ.',
+                      zh: '独立精选匈牙利旅行指南。注重隐私的专属旅伴。',
+                    } as Record<string, string>)[language] || 'INDEPENDENT CURATED GUIDE TO HUNGARY. PRIVACY-FIRST TRAVEL COMPANION.')
+                  : t.disclaimer_1}
           </p>
           <p className="text-[9px] xs:text-[9.5px] font-medium uppercase tracking-[0.07em] text-[#8C8A7D] leading-normal">
             {t.disclaimer_2}
@@ -5267,7 +5603,7 @@ function LandingScreen({ onStart, onExploreOffline, language, setLanguage, landi
               </div>
               <div className="flex-1 overflow-y-auto py-4 space-y-4 text-left pb-6">
                 <React.Suspense fallback={<div className="py-12 text-center font-mono text-xs text-brand-charcoal/50 animate-pulse">Loading...</div>}>
-                  <PrivacyPolicyContent language={language} />
+                  <PrivacyPolicyContent language={language} countryId={activeCountryId} />
                 </React.Suspense>
               </div>
               <button
@@ -5532,7 +5868,11 @@ function PulsatingProfileButton({
   );
 }
 
-function HomeScreen({ likedIds, onSelectRec, language, setLanguage, recommendations, allRecommendations, onNavigateToProfile, onOpenQuickPlans, seasonalTips, vibeSettings, orbitX, orbitY, isCustomOrbit, ratings, lowSignalMode, onToggleLowSignal, onEmblemTap, onOpenExternalLink, triggerHaptic: propHaptic, budget, time, onBackToLanding, isSeasonalGreetingReady = true }: any) {
+function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwitchToSerbia, likedIds, onSelectRec, language, setLanguage, recommendations, allRecommendations, onNavigateToProfile, onOpenQuickPlans, seasonalTips, vibeSettings, orbitX, orbitY, isCustomOrbit, ratings, lowSignalMode, onToggleLowSignal, onEmblemTap, onOpenExternalLink, triggerHaptic: propHaptic, budget, time, onBackToLanding, isSeasonalGreetingReady = true }: any) {
+  const activeCountryId: CountryId = selectedCountryId || 'serbia';
+  const activeCountryConfig = getCountryConfig(activeCountryId);
+  const switchCopy = COUNTRY_SWITCH_COPY[language] || COUNTRY_SWITCH_COPY.en;
+  const isExpansionCurationEmpty = activeCountryId !== 'serbia' && recommendations.length === 0;
   const triggerHaptic = (pattern: number | number[] = 10) => {
     try {
       if (typeof propHaptic === 'function') propHaptic(pattern);
@@ -5547,6 +5887,35 @@ function HomeScreen({ likedIds, onSelectRec, language, setLanguage, recommendati
   const [selectedTip, setSelectedTip] = useState<any | null>(null);
   const [selectedFact, setSelectedFact] = useState<any | null>(null);
   const [activeBriefingTab, setActiveBriefingTab] = useState<'stories' | 'wisdom' | 'slang' | 'quiz'>('stories');
+  const isMontenegro = activeCountryId === 'montenegro';
+  const isCroatia = activeCountryId === 'croatia';
+  const isHungary = activeCountryId === 'hungary';
+  const activeUsefulTips = isMontenegro
+    ? MONTENEGRO_USEFUL_TIPS
+    : isCroatia
+      ? CROATIA_USEFUL_TIPS
+      : isHungary
+        ? HUNGARY_USEFUL_TIPS
+        : USEFUL_TIPS;
+  const activeDidYouKnow = isMontenegro
+    ? MONTENEGRO_DID_YOU_KNOW
+    : isCroatia
+      ? CROATIA_DID_YOU_KNOW
+      : isHungary
+        ? HUNGARY_DID_YOU_KNOW
+        : DID_YOU_KNOW;
+  const activeSeasonalTips = isMontenegro
+    ? MONTENEGRO_SEASONAL_TIPS
+    : isCroatia
+      ? CROATIA_SEASONAL_TIPS
+      : isHungary
+        ? HUNGARY_SEASONAL_TIPS
+        : seasonalTips;
+
+  useEffect(() => {
+    setSelectedTip(null);
+    setSelectedFact(null);
+  }, [activeCountryId]);
   const [showDiscoveryBanner, setShowDiscoveryBanner] = useState<boolean>(() => {
     try {
       return safeStorage.getItem('idemo_discovery_dismissed_v1') !== 'true';
@@ -5655,6 +6024,7 @@ function HomeScreen({ likedIds, onSelectRec, language, setLanguage, recommendati
           triggerHaptic={triggerHaptic}
           t={t}
           testIdPrefix="home"
+          selectedCountryId={activeCountryId}
           seasonalBannerSlot={
             <HomeSeasonalGreeting
               language={language}
@@ -5706,7 +6076,71 @@ function HomeScreen({ likedIds, onSelectRec, language, setLanguage, recommendati
           <ChevronRight size={19} className="text-[#23251E] shrink-0 stroke-[1.8]" aria-hidden="true" />
         </button>
 
-        {/* 3. Prominent Destination Carousel + Tightly Grouped Pagination Dots */}
+        {/* 3. Prominent Destination Carousel (or clean Editorial Curation Preview for non-Serbia draft countries) */}
+        {isExpansionCurationEmpty ? (
+          <section
+            data-testid={`country-curation-empty-${activeCountryId}`}
+            className="mt-4 rounded-[18px] border border-[#23251E]/15 bg-white/85 overflow-hidden shadow-[0_8px_24px_rgba(35,37,30,0.06)]"
+          >
+            <div className="relative h-44 w-full overflow-hidden bg-[#1D1F19]">
+              <img
+                src={getOptimizedImageUrl(activeCountryConfig.wheelImage)}
+                alt={activeCountryConfig.wheelImageAlt}
+                className="w-full h-full object-cover"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent" />
+              <div className="absolute inset-x-4 bottom-3.5 text-left">
+                <p className="text-[10px] font-mono font-semibold tracking-[0.12em] uppercase text-[#E4C98A]">
+                  {switchCopy.curationKicker}
+                </p>
+                <h2 className="font-serif text-[22px] font-bold text-white leading-tight mt-0.5">
+                  {switchCopy.curationTitle(activeCountryConfig.name[language] || activeCountryConfig.name.en)}
+                </h2>
+              </div>
+            </div>
+            <div className="p-4 space-y-3.5 text-left">
+              <p className="text-[13.5px] font-sans text-[#3E4036] leading-relaxed">
+                {switchCopy.curationBody(activeCountryConfig.name[language] || activeCountryConfig.name.en)}
+              </p>
+              <div className="pt-2.5 border-t border-[#23251E]/10">
+                <p className="text-[10.5px] font-sans font-semibold text-[#7A786C] uppercase tracking-[0.08em] mb-1">
+                  {switchCopy.regionsLabel}
+                </p>
+                <p className="text-[12.5px] font-sans text-[#1D1F19] leading-relaxed">
+                  {activeCountryConfig.serviceAreas
+                    .map((area) => (language === 'sr' ? area.nameLocal : area.nameEn))
+                    .join(' · ')}
+                </p>
+              </div>
+              <div className="flex flex-col gap-2 pt-1">
+                {onOpenCountrySelector && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(8);
+                      onOpenCountrySelector();
+                    }}
+                    className="w-full min-h-[44px] rounded-[12px] bg-[#800020] hover:bg-[#6A001A] text-white text-[13px] font-sans font-bold tracking-wide transition-all active:translate-y-[1px] cursor-pointer"
+                  >
+                    {switchCopy.switchCountryCta}
+                  </button>
+                )}
+                {onSwitchToSerbia && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(8);
+                      onSwitchToSerbia();
+                    }}
+                    className="w-full min-h-[44px] rounded-[12px] border border-[#23251E]/25 bg-[#FAF9F5] hover:bg-[#F2EFE6] text-[#1D1F19] text-[13px] font-sans font-semibold transition-all active:translate-y-[1px] cursor-pointer"
+                  >
+                    {switchCopy.exploreSerbiaCta}
+                  </button>
+                )}
+              </div>
+            </div>
+          </section>
+        ) : (
         <section id="recommendations-section" className="relative -mx-5 mt-3.5">
           <PremiumCarousel
             variant="editorial"
@@ -5751,8 +6185,55 @@ function HomeScreen({ likedIds, onSelectRec, language, setLanguage, recommendati
             );
           })()}
         </section>
+        )}
 
         {/* 4. Thin Divider + Insider Discoveries Section */}
+        {!isExpansionCurationEmpty && (() => {
+          const isMontenegroHome = activeCountryId === 'montenegro';
+          const isCroatiaHome = activeCountryId === 'croatia';
+          const isHungaryHome = activeCountryId === 'hungary';
+          const isNonSerbiaHome = activeCountryId !== 'serbia';
+          const meHomeCopy = MONTENEGRO_UI_COPY[language] || MONTENEGRO_UI_COPY.en;
+          const hrHomeCopy = CROATIA_UI_COPY[language] || CROATIA_UI_COPY.en;
+          const huHomeCopy = HUNGARY_UI_COPY[language] || HUNGARY_UI_COPY.en;
+          const featuredThumb = isMontenegroHome
+            ? meHomeCopy.featuredThumb
+            : isCroatiaHome
+              ? hrHomeCopy.featuredThumb
+              : isHungaryHome
+                ? huHomeCopy.featuredThumb
+                : isNonSerbiaHome
+                  ? '/assets/countries/hungary.jpg'
+                  : kafanaDiscoveryThumb;
+          const activeCountryNameEn = activeCountryConfig.brandTitle.replace(/^IDEMO\s+/i, '');
+          const featuredTitle = isMontenegroHome
+            ? meHomeCopy.featuredTitle
+            : isCroatiaHome
+              ? hrHomeCopy.featuredTitle
+              : isHungaryHome
+                ? huHomeCopy.featuredTitle
+                : isNonSerbiaHome
+                  ? `Heritage table & local wine in ${activeCountryNameEn}`
+                  : (t.home_discovery_kafana || 'A night in a kafana');
+          const vistaTitle = isMontenegroHome
+            ? meHomeCopy.vistaTitle
+            : isCroatiaHome
+              ? hrHomeCopy.vistaTitle
+              : isHungaryHome
+                ? huHomeCopy.vistaTitle
+                : isNonSerbiaHome
+                  ? `Hidden panoramic vista in ${activeCountryNameEn}`
+                  : (t.home_discovery_vista || 'Hidden summit vista');
+          const eveningTitle = isMontenegroHome
+            ? meHomeCopy.eveningTitle
+            : isCroatiaHome
+              ? hrHomeCopy.eveningTitle
+              : isHungaryHome
+                ? huHomeCopy.eveningTitle
+                : isNonSerbiaHome
+                  ? `Old Town evenings in ${activeCountryNameEn}`
+                  : (t.home_discovery_after_hours || 'After-hours Belgrade');
+          return (
         <section
           data-testid="home-insider-section"
           className="mt-2.5 pt-2.5 border-t border-[#23251E]/75"
@@ -5764,7 +6245,7 @@ function HomeScreen({ likedIds, onSelectRec, language, setLanguage, recommendati
             {t.home_insider_discoveries || 'Insider discoveries'}
           </h2>
 
-          {/* Featured First Discovery Row (Compact Thumbnail + Title + Chevron, wired to real Kafana discovery) */}
+          {/* Featured First Discovery Row */}
           <button
             type="button"
             data-testid="home-first-discovery-row"
@@ -5777,8 +6258,8 @@ function HomeScreen({ likedIds, onSelectRec, language, setLanguage, recommendati
           >
             <div className="w-[78px] h-[50px] rounded-[8px] overflow-hidden shrink-0 bg-[#E6E2D6] border border-[#23251E]/10">
               <LazyImage
-                src={kafanaDiscoveryThumb}
-                alt={t.home_discovery_kafana || 'A night in a kafana'}
+                src={featuredThumb}
+                alt={featuredTitle}
                 loading="eager"
                 containerClassName="w-full h-full bg-[#E6E2D6]"
                 className="w-full h-full object-cover object-center"
@@ -5790,12 +6271,12 @@ function HomeScreen({ likedIds, onSelectRec, language, setLanguage, recommendati
               />
             </div>
             <span className="flex-1 min-w-0 text-[15.5px] font-sans font-bold text-[#1D1F19] leading-snug truncate">
-              {t.home_discovery_kafana || 'A night in a kafana'}
+              {featuredTitle}
             </span>
             <ChevronRight size={19} className="text-[#23251E] shrink-0 stroke-[1.8]" aria-hidden="true" />
           </button>
 
-          {/* Remaining Real Insider Discoveries (Summit Vista & After-Hours) cleanly reachable on scroll */}
+          {/* Remaining Real Insider Discoveries (Summit Vista & Evening) cleanly reachable on scroll */}
           <div className="mt-12 space-y-2.5">
             <button
               type="button"
@@ -5811,7 +6292,7 @@ function HomeScreen({ likedIds, onSelectRec, language, setLanguage, recommendati
                   <EditorialSummitVapourIcon size={18} className="text-brand-charcoal shrink-0" />
                 </span>
                 <span className="text-[14.5px] font-sans font-semibold text-[#1D1F19] leading-tight">
-                  {t.home_discovery_vista || 'Hidden summit vista'}
+                  {vistaTitle}
                 </span>
               </span>
               <ChevronRight size={17} className="text-[#5A584F] shrink-0" aria-hidden="true" />
@@ -5831,13 +6312,13 @@ function HomeScreen({ likedIds, onSelectRec, language, setLanguage, recommendati
                   <EditorialAfterHoursIcon size={18} className="text-brand-charcoal shrink-0" />
                 </span>
                 <span className="text-[14.5px] font-sans font-semibold text-[#1D1F19] leading-tight">
-                  {t.home_discovery_after_hours || 'After-hours Belgrade'}
+                  {eveningTitle}
                 </span>
               </span>
               <ChevronRight size={17} className="text-[#5A584F] shrink-0" aria-hidden="true" />
             </button>
 
-            {typeof onOpenQuickPlans === 'function' && (
+            {(!isNonSerbiaHome || isMontenegroHome || isCroatiaHome) && typeof onOpenQuickPlans === 'function' && (
               <button
                 type="button"
                 data-testid="home-quick-plans-entry"
@@ -5863,17 +6344,41 @@ function HomeScreen({ likedIds, onSelectRec, language, setLanguage, recommendati
                                 : 'Free for a few hours?'}
                     </span>
                     <span className="block text-[12px] font-sans text-[#5A584F] leading-tight mt-0.5 truncate">
-                      {language === 'sr'
-                        ? 'Spremni planovi · npr. 4h, Novi Beograd, bez auta'
-                        : language === 'es'
-                          ? 'Planes listos · ej. 4h, Nuevo Belgrado, sin coche'
-                          : language === 'de'
-                            ? 'Fertige Pläne · z. B. 4 Std., Neu-Belgrad, ohne Auto'
-                            : language === 'ru'
-                              ? 'Готовые планы · напр. 4ч, Новый Белград, без авто'
-                              : language === 'zh'
-                                ? '即用编辑行程 · 如 4小时、新贝尔格莱德、无车'
-                                : 'Ready-made plans · e.g. 4h, New Belgrade, no car'}
+                      {isMontenegroHome
+                        ? (language === 'sr'
+                            ? 'Spremni planovi · npr. 4h, Boka Kotorska, bez auta'
+                            : language === 'es'
+                              ? 'Planes listos · ej. 4h, Bahía de Kotor, sin coche'
+                              : language === 'de'
+                                ? 'Fertige Pläne · z. B. 4 Std., Bucht von Kotor, ohne Auto'
+                                : language === 'ru'
+                                  ? 'Готовые планы · напр. 4ч, Бока-Которска, без авто'
+                                  : language === 'zh'
+                                    ? '即用精选行程 · 如 4小时、科托尔湾、无车'
+                                    : 'Ready-made plans · e.g. 4h, Kotor Bay, no car')
+                        : isCroatiaHome
+                          ? (language === 'sr'
+                              ? 'Spremni planovi · npr. 4h, Dubrovnik, bez auta'
+                              : language === 'es'
+                                ? 'Planes listos · ej. 4h, Dubrovnik, sin coche'
+                                : language === 'de'
+                                  ? 'Fertige Pläne · z. B. 4 Std., Dubrovnik, ohne Auto'
+                                  : language === 'ru'
+                                    ? 'Готовые планы · напр. 4ч, Дубровник, без авто'
+                                    : language === 'zh'
+                                      ? '即用精选行程 · 如 4小时、杜布罗夫尼克、无车'
+                                      : 'Ready-made plans · e.g. 4h, Dubrovnik, no car')
+                          : (language === 'sr'
+                              ? 'Spremni planovi · npr. 4h, Novi Beograd, bez auta'
+                              : language === 'es'
+                                ? 'Planes listos · ej. 4h, Nuevo Belgrado, sin coche'
+                                : language === 'de'
+                                  ? 'Fertige Pläne · z. B. 4 Std., Neu-Belgrad, ohne Auto'
+                                  : language === 'ru'
+                                    ? 'Готовые планы · напр. 4ч, Новый Белград, без авто'
+                                    : language === 'zh'
+                                      ? '即用编辑行程 · 如 4小时、新贝尔格莱德、无车'
+                                      : 'Ready-made plans · e.g. 4h, New Belgrade, no car')}
                     </span>
                   </span>
                 </span>
@@ -5881,7 +6386,53 @@ function HomeScreen({ likedIds, onSelectRec, language, setLanguage, recommendati
               </button>
             )}
           </div>
+
+          {(isMontenegroHome || isCroatiaHome) && (
+            <div className="mt-6 pt-5 border-t border-[#E2DDD1] space-y-4">
+              <div>
+                <p className="text-[10px] font-mono uppercase tracking-[0.2em] font-black text-[#800020]">
+                  {isCroatiaHome
+                    ? (language === 'sr' ? 'HRVATSKA — UREDNIČKE BILJEŠKE' : 'CROATIA DECODED')
+                    : isHungaryHome
+                      ? (language === 'sr' ? 'MAĐARSKA — UREDNIČKE BELEŠKE' : 'HUNGARY DECODED')
+                      : (language === 'sr' ? 'CRNA GORA — UREDNIČKE BELEŠKE' : 'MONTENEGRO DECODED')}
+                </p>
+                <h3 className="font-serif text-[19px] font-bold text-[#1D1F19] mt-0.5">
+                  {language === 'sr' ? 'Korisni saveti i lokalni izrazi' : 'Essential Field Notes & Local Rhythm'}
+                </h3>
+              </div>
+              <div className="space-y-2.5">
+                {(isCroatiaHome ? CROATIA_ESSENTIALS_NOTES : isHungaryHome ? HUNGARY_ESSENTIALS_NOTES : MONTENEGRO_ESSENTIALS_NOTES).map((note) => (
+                  <div
+                    key={note.titleEn}
+                    className="rounded-2xl bg-white border border-[#E5E2D8] p-3.5 space-y-1 text-left"
+                  >
+                    <p className="text-[13px] font-bold text-[#1D1F19]">
+                      {language === 'sr' ? note.titleSr : note.titleEn}
+                    </p>
+                    <p className="text-[12px] leading-relaxed text-[#555348]">
+                      {language === 'sr' ? note.bodySr : note.bodyEn}
+                    </p>
+                  </div>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {(isCroatiaHome ? CROATIA_LOCAL_EXPRESSIONS : isHungaryHome ? HUNGARY_LOCAL_EXPRESSIONS : MONTENEGRO_LOCAL_EXPRESSIONS).map((expr) => (
+                  <div
+                    key={expr.term}
+                    className="rounded-2xl bg-[#F5F2EA] border border-[#E5E2D8] p-3 text-left space-y-0.5"
+                  >
+                    <p className="font-serif text-[14px] font-black text-[#800020]">{expr.term}</p>
+                    <p className="text-[11px] font-bold text-[#23251E]">{expr.meaning}</p>
+                    <p className="text-[10.5px] leading-snug text-[#5A584F]">{expr.context}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </section>
+          );
+        })()}
       </div>
 
       {/* Dynamic Dispatch Modal Reveal */}
@@ -5932,10 +6483,34 @@ function HomeScreen({ likedIds, onSelectRec, language, setLanguage, recommendati
                   <div className="space-y-2">
                     <span className="text-[10px] uppercase tracking-[0.3em] font-black text-accent-red">SECRET NO: {openedEnvelope === 'sunset' ? '01' : openedEnvelope === 'gastronomy' ? '02' : '03'}</span>
                     <h4 className="text-xl font-serif text-brand-charcoal">
-                      {openedEnvelope === 'sunset' ? "The Summit & Vapour Link" : openedEnvelope === 'gastronomy' ? "The Kafana Code Link" : "The Gilded After-Hours Link"}
+                      {activeCountryId === 'hungary'
+                        ? openedEnvelope === 'sunset'
+                          ? 'The Danube & Hilltop Vista'
+                          : openedEnvelope === 'gastronomy'
+                            ? 'The Csárda & Cellar Dispatch'
+                            : 'The Thermal & Evening Dispatch'
+                        : activeCountryId !== 'serbia'
+                          ? openedEnvelope === 'sunset'
+                            ? 'The Coast & Mountain Vista'
+                            : openedEnvelope === 'gastronomy'
+                              ? 'The Konoba & Cellar Dispatch'
+                              : 'The Old Town Evening Dispatch'
+                          : openedEnvelope === 'sunset'
+                            ? 'The Summit & Vapour Link'
+                            : openedEnvelope === 'gastronomy'
+                              ? 'The Kafana Code Link'
+                              : 'The Gilded After-Hours Link'}
                     </h4>
                     <p className="text-xs text-brand-charcoal/60 leading-relaxed max-w-[240px] mx-auto">
-                      This sealed dispatch contains a personalized recommendation aligned with your active vibe match matrix and the Belgrade Waterfront spring calendar.
+                      {activeCountryId === 'montenegro'
+                        ? (MONTENEGRO_UI_COPY[language] || MONTENEGRO_UI_COPY.en).dispatchSubtitle
+                        : activeCountryId === 'croatia'
+                          ? (CROATIA_UI_COPY[language] || CROATIA_UI_COPY.en).dispatchSubtitle
+                          : activeCountryId === 'hungary'
+                            ? (HUNGARY_UI_COPY[language] || HUNGARY_UI_COPY.en).dispatchSubtitle
+                            : activeCountryId !== 'serbia'
+                              ? `This sealed dispatch selects a curated ${activeCountryConfig.brandTitle.replace(/^IDEMO\s+/i, '')} experience matched to your active Mood Orbit.`
+                              : 'This sealed dispatch contains a personalized recommendation aligned with your active vibe match matrix and the Belgrade Waterfront spring calendar.'}
                     </p>
                   </div>
 
@@ -5968,7 +6543,7 @@ function HomeScreen({ likedIds, onSelectRec, language, setLanguage, recommendati
                           <h4 className="text-2xl font-serif text-brand-charcoal tracking-tight">
                             {mystery.title || 'Exclusive Secret'}
                           </h4>
-                          {CYRILLIC_DICTIONARY[mysteryId] && (
+                          {activeCountryId === 'serbia' && CYRILLIC_DICTIONARY[mysteryId] && (
                             <p className="text-xs font-serif italic text-[#8C8A7D] mt-1">
                               Serbian: {CYRILLIC_DICTIONARY[mysteryId].cyrillic}
                             </p>
@@ -5979,7 +6554,7 @@ function HomeScreen({ likedIds, onSelectRec, language, setLanguage, recommendati
                           <div className="p-4 bg-[#F5F4EE] rounded-2xl border border-border-main/40 text-xs text-[#3A3D32] leading-relaxed relative">
                             <p className="font-serif italic text-brand-charcoal/80 mb-2 font-medium font-bold text-accent-red">Concierge Secret Note:</p>
                             <p className="font-sans font-light">
-                              {CYRILLIC_DICTIONARY[mysteryId]?.tip || mystery.shortDescription || 'Calibrated experience.'}
+                              {(activeCountryId === 'serbia' ? CYRILLIC_DICTIONARY[mysteryId]?.tip : null) || mystery.insiderTip || mystery.shortDescription || 'Calibrated experience.'}
                             </p>
                           </div>
 
@@ -6239,20 +6814,88 @@ function HomeScreen({ likedIds, onSelectRec, language, setLanguage, recommendati
       <section className="space-y-4 pt-2 border-t border-border-main/20">
         <div className="space-y-1">
           <h3 className="text-xl font-serif tracking-tight text-brand-charcoal">
-            {language === 'sr' ? 'Kulturni brifinzi' : language === 'zh' ? '文化简报' : 'Cultural Briefings'}
+            {isMontenegro || isCroatia
+              ? language === 'sr'
+                ? 'Kulturni brifinzi'
+                : language === 'es'
+                ? 'Informes Culturales'
+                : language === 'de'
+                ? 'Kultur-Briefings'
+                : language === 'ru'
+                ? 'Культурные заметки'
+                : language === 'zh'
+                ? '文化简报'
+                : 'Cultural Briefings'
+              : language === 'sr'
+              ? 'Kulturni brifinzi'
+              : language === 'zh'
+              ? '文化简报'
+              : 'Cultural Briefings'}
           </h3>
           <p className="text-[12px] uppercase tracking-[0.2em] font-extrabold text-[#5C5A4D]">
-            {language === 'sr' ? 'SVE ŠTO TREBA DA ZNATE O SRBIJI' : language === 'zh' ? '帮助您深入了解塞尔维亚的专属窗口' : 'WHAT SHOULD I KNOW ABOUT SERBIA?'}
+            {isMontenegro
+              ? language === 'sr'
+                ? 'SVE ŠTO TREBA DA ZNATE O CRNOJ GORI'
+                : language === 'es'
+                ? '¿QUÉ DEBO SABER SOBRE MONTENEGRO?'
+                : language === 'de'
+                ? 'WAS SOLLTE ICH ÜBER MONTENEGRO WISSEN?'
+                : language === 'ru'
+                ? 'ЧТО СТОИТ ЗНАТЬ О ЧЕРНОГОРИИ?'
+                : language === 'zh'
+                ? '深入了解黑山风土的专属窗口'
+                : 'WHAT SHOULD I KNOW ABOUT MONTENEGRO?'
+              : isCroatia
+                ? language === 'sr'
+                  ? 'SVE ŠTO TREBATE ZNATI O HRVATSKOJ'
+                  : language === 'es'
+                  ? '¿QUÉ DEBO SABER SOBRE CROACIA?'
+                  : language === 'de'
+                  ? 'WAS SOLLTE ICH ÜBER KROATIEN WISSEN?'
+                  : language === 'ru'
+                  ? 'ЧТО СТОИТ ЗНАТЬ О ХОРВАТИИ?'
+                  : language === 'zh'
+                  ? '深入了解克罗地亚风土的专属窗口'
+                  : 'WHAT SHOULD I KNOW ABOUT CROATIA?'
+                : language === 'sr'
+                ? 'SVE ŠTO TREBA DA ZNATE O SRBIJI'
+                : language === 'zh'
+                ? '帮助您深入了解塞尔维亚的专属窗口'
+                : 'WHAT SHOULD I KNOW ABOUT SERBIA?'}
           </p>
         </div>
 
         {/* Tab switcher */}
         <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1 pt-1 border-b border-border-main/10">
           {[
-            { id: 'stories', label: language === 'sr' ? 'Priče i običaji' : language === 'zh' ? '故事与习俗' : 'Stories & Customs', icon: <EditorialStoriesCustomsIcon size={18} /> },
-            { id: 'quiz', label: language === 'sr' ? 'Kulturni kviz' : language === 'zh' ? '文化问答' : 'Cultural Quiz', icon: '✨' },
-            { id: 'wisdom', label: language === 'sr' ? 'Lokalna mudrost' : language === 'zh' ? '地方智慧' : 'Local Wisdom', icon: <EditorialLocalWisdomIcon size={18} /> },
-            { id: 'slang', label: language === 'sr' ? 'Sleng i bonton' : language === 'zh' ? '社交礼仪与方言' : 'Social Codes & Slang', icon: '💬' }
+            {
+              id: 'stories',
+              label: isMontenegro || isCroatia
+                ? language === 'sr' ? 'Priče i običaji' : language === 'es' ? 'Historias y Costumbres' : language === 'de' ? 'Geschichten & Bräuche' : language === 'ru' ? 'Истории и обычаи' : language === 'zh' ? '故事与习俗' : 'Stories & Customs'
+                : language === 'sr' ? 'Priče i običaji' : language === 'zh' ? '故事与习俗' : 'Stories & Customs',
+              icon: <EditorialStoriesCustomsIcon size={18} />
+            },
+            {
+              id: 'quiz',
+              label: isMontenegro || isCroatia
+                ? language === 'sr' ? 'Kulturni kviz' : language === 'es' ? 'Cuestionario Cultural' : language === 'de' ? 'Kultur-Quiz' : language === 'ru' ? 'Культурная викторина' : language === 'zh' ? '文化问答' : 'Cultural Quiz'
+                : language === 'sr' ? 'Kulturni kviz' : language === 'zh' ? '文化问答' : 'Cultural Quiz',
+              icon: '✨'
+            },
+            {
+              id: 'wisdom',
+              label: isMontenegro || isCroatia
+                ? language === 'sr' ? 'Lokalna mudrost' : language === 'es' ? 'Sabiduría Local' : language === 'de' ? 'Lokale Weisheit' : language === 'ru' ? 'Местная мудрость' : language === 'zh' ? '地方智慧' : 'Local Wisdom'
+                : language === 'sr' ? 'Lokalna mudrost' : language === 'zh' ? '地方智慧' : 'Local Wisdom',
+              icon: <EditorialLocalWisdomIcon size={18} />
+            },
+            {
+              id: 'slang',
+              label: isMontenegro || isCroatia
+                ? language === 'sr' ? 'Sleng i bonton' : language === 'es' ? 'Códigos y Jerga' : language === 'de' ? 'Knigge & Slang' : language === 'ru' ? 'Этикет и сленг' : language === 'zh' ? '社交礼仪与方言' : 'Social Codes & Slang'
+                : language === 'sr' ? 'Sleng i bonton' : language === 'zh' ? '社交礼仪与方言' : 'Social Codes & Slang',
+              icon: '💬'
+            }
           ].map(tab => (
             <button
               key={tab.id}
@@ -6276,7 +6919,7 @@ function HomeScreen({ likedIds, onSelectRec, language, setLanguage, recommendati
         <AnimatePresence mode="wait">
           {activeBriefingTab === 'stories' && (
             <motion.div 
-              key="briefing-stories"
+              key={`briefing-stories-${activeCountryId}`}
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
@@ -6285,11 +6928,11 @@ function HomeScreen({ likedIds, onSelectRec, language, setLanguage, recommendati
             >
               <div className="relative -mx-6">
                 <PremiumCarousel 
-                  items={USEFUL_TIPS}
+                  items={activeUsefulTips}
                   height="430px"
                   itemWidth={280}
                   onSelect={(id) => {
-                    const tip = USEFUL_TIPS.find(t => t.id === id);
+                    const tip = activeUsefulTips.find(t => t.id === id);
                     if (tip) {
                       setSelectedTip(tip);
                       triggerHaptic(15);
@@ -6304,7 +6947,7 @@ function HomeScreen({ likedIds, onSelectRec, language, setLanguage, recommendati
                       <div className="w-full">
                         <div className="flex justify-between items-start mb-2">
                           <span className="text-[12px] uppercase tracking-widest text-accent-red font-bold">{formatCategory(tip.category, t)}</span>
-                          <span className="text-[15px] font-serif italic text-brand-charcoal/40">{tip.id.padStart(2, '0')}</span>
+                          <span className="text-[15px] font-serif italic text-brand-charcoal/40">{tip.id.replace(/^(me|hr)-/, '').padStart(2, '0')}</span>
                         </div>
                         <h4 className="text-[24px] font-serif font-bold leading-tight text-brand-charcoal mb-2">{getLocalizedValue(tip, 'title', language)}</h4>
                         <p className="text-[21px] text-brand-charcoal/70 leading-relaxed font-normal line-clamp-4">{getLocalizedValue(tip, 'description', language)}</p>
@@ -6400,7 +7043,7 @@ function HomeScreen({ likedIds, onSelectRec, language, setLanguage, recommendati
 
           {activeBriefingTab === 'quiz' && (
             <motion.div 
-              key="briefing-quiz"
+              key={`briefing-quiz-${activeCountryId}`}
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
@@ -6410,6 +7053,7 @@ function HomeScreen({ likedIds, onSelectRec, language, setLanguage, recommendati
               <React.Suspense fallback={<div className="min-h-[220px] flex items-center justify-center font-mono text-xs text-brand-charcoal/40 animate-pulse">Loading Quiz...</div>}>
                 <CulturalQuiz
                   language={language}
+                  selectedCountryId={activeCountryId}
                   allRecommendations={allRecommendations || recommendations || []}
                   onSelectRec={onSelectRec}
                   triggerHaptic={triggerHaptic}
@@ -6420,7 +7064,7 @@ function HomeScreen({ likedIds, onSelectRec, language, setLanguage, recommendati
 
           {activeBriefingTab === 'wisdom' && (
             <motion.div 
-              key="briefing-wisdom"
+              key={`briefing-wisdom-${activeCountryId}`}
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
@@ -6429,11 +7073,11 @@ function HomeScreen({ likedIds, onSelectRec, language, setLanguage, recommendati
             >
               <div className="relative -mx-6">
                 <PremiumCarousel 
-                  items={DID_YOU_KNOW}
+                  items={activeDidYouKnow}
                   height="430px"
                   itemWidth={280}
                   onSelect={(id) => {
-                    const item = DID_YOU_KNOW.find(k => k.id === id);
+                    const item = activeDidYouKnow.find(k => k.id === id);
                     if (item) {
                       setSelectedFact(item);
                       triggerHaptic(15);
@@ -6470,7 +7114,7 @@ function HomeScreen({ likedIds, onSelectRec, language, setLanguage, recommendati
 
           {activeBriefingTab === 'slang' && (
             <motion.div 
-              key="briefing-slang"
+              key={`briefing-slang-${activeCountryId}`}
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
@@ -6478,7 +7122,7 @@ function HomeScreen({ likedIds, onSelectRec, language, setLanguage, recommendati
               className="pt-1"
             >
               <React.Suspense fallback={<div className="min-h-[160px] flex items-center justify-center font-mono text-xs text-brand-charcoal/40 animate-pulse">Loading Slang...</div>}>
-                <SlangCrypt language={language} />
+                <SlangCrypt language={language} selectedCountryId={activeCountryId} />
               </React.Suspense>
             </motion.div>
           )}
@@ -6490,39 +7134,106 @@ function HomeScreen({ likedIds, onSelectRec, language, setLanguage, recommendati
         <div className="flex items-end justify-between">
           <div className="space-y-1">
             <p className="text-[10px] uppercase tracking-[0.4em] text-accent-red font-black">
-              {language === 'sr' ? 'AKTUELNA SEZONA U SRBIJI' : language === 'zh' ? '本季限定游览精选' : 'THIS SEASON IN SERBIA'}
+              {isMontenegro
+                ? language === 'sr'
+                  ? 'AKTUELNA SEZONA U CRNOJ GORI'
+                  : language === 'es'
+                  ? 'ESTA TEMPORADA EN MONTENEGRO'
+                  : language === 'de'
+                  ? 'DIESE SAISON IN MONTENEGRO'
+                  : language === 'ru'
+                  ? 'ЭТОТ СЕЗОН В ЧЕРНОГОРИИ'
+                  : language === 'zh'
+                  ? '黑山本季限定游览精选'
+                  : 'THIS SEASON IN MONTENEGRO'
+                : isCroatia
+                ? language === 'sr'
+                  ? 'OVA SEZONA U HRVATSKOJ'
+                  : language === 'es'
+                  ? 'ESTA TEMPORADA EN CROACIA'
+                  : language === 'de'
+                  ? 'DIESE SAISON IN KROATIEN'
+                  : language === 'ru'
+                  ? 'ЭТОТ СЕЗОН В ХОРВАТИИ'
+                  : language === 'zh'
+                  ? '克罗地亚本季限定游览精选'
+                  : 'THIS SEASON IN CROATIA'
+                : language === 'sr'
+                ? 'AKTUELNA SEZONA U SRBIJI'
+                : language === 'zh'
+                ? '本季限定游览精选'
+                : 'THIS SEASON IN SERBIA'}
             </p>
             <h2 className="text-3xl font-serif text-brand-charcoal tracking-tighter">
-              {language === 'sr' ? 'Sezonski noviteti' : language === 'zh' ? '季节限定推荐' : 'Seasonal Highlights'}
+              {isMontenegro || isCroatia
+                ? language === 'sr'
+                  ? isCroatia
+                    ? 'Sezonski kalendar'
+                    : 'Sezonski noviteti'
+                  : language === 'es'
+                  ? 'Calendario de Eventos'
+                  : language === 'de'
+                  ? 'Saison-Highlights'
+                  : language === 'ru'
+                  ? 'Сезонный календарь'
+                  : language === 'zh'
+                  ? '季节限定推荐'
+                  : 'Seasonal Highlights'
+                : language === 'sr'
+                ? 'Sezonski noviteti'
+                : language === 'zh'
+                ? '季节限定推荐'
+                : 'Seasonal Highlights'}
             </h2>
           </div>
         </div>
 
         <div className="relative -mx-6">
-          <PremiumCarousel 
-            items={seasonalTips}
+          <PremiumCarousel
+            key={`seasonal-calendar-${activeCountryId}`}
+            items={activeSeasonalTips}
             height="505px"
             itemWidth={310}
-            renderItem={(tip, isCenter) => (
+            renderItem={(tip, isCenter) => {
+              const localizedTip = (tip as any).translations?.[language];
+              const cardTitle = localizedTip?.title || tip.title;
+              const cardSubtitle = localizedTip?.subtitle || tip.subtitle;
+              const cardMood = localizedTip?.mood || tip.mood;
+              const curatedLabel =
+                isMontenegro || isCroatia
+                  ? language === 'sr'
+                    ? 'Odabrani događaji i mjesta'
+                    : language === 'es'
+                    ? 'Eventos y Experiencias'
+                    : language === 'de'
+                    ? 'Events & Erlebnisse'
+                    : language === 'ru'
+                    ? 'События и маршруты'
+                    : language === 'zh'
+                    ? '精选节庆与目的地'
+                    : 'Curated Experiences'
+                  : 'Curated Experiences';
+
+              return (
               <div 
                 className={`relative h-[480px] rounded-[40px] overflow-hidden shadow-xl transition-all duration-500 border border-border-main group ${isCenter ? 'scale-100 opacity-100' : 'scale-95 opacity-50'}`}
               >
                 <LazyImage 
                   src={tip.image} 
-                  alt={tip.title} 
+                  alt={cardTitle} 
                   className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
                 />
                 <div className="absolute inset-0 bg-black/30 group-hover:bg-black/20 transition-colors" />
                 
                 <div className="absolute inset-0 p-6 flex flex-col justify-between text-white backdrop-blur-[1px]">
                   <div className="space-y-1">
-                    <p className="text-[11px] uppercase tracking-[0.4em] font-black opacity-80">{tip.subtitle}</p>
-                    <h3 className="text-4xl font-serif tracking-tighter leading-none font-bold">{tip.title}</h3>
+                    <p className="text-[11px] uppercase tracking-[0.4em] font-black opacity-80">{cardSubtitle}</p>
+                    <h3 className="text-4xl font-serif tracking-tighter leading-none font-bold">{cardTitle}</h3>
                   </div>
 
                   <div className="space-y-4">
                     <div className="space-y-2">
-                      <p className="text-[10px] uppercase tracking-[0.3em] font-bold opacity-60">Curated Experiences</p>
+                      <p className="text-[10px] uppercase tracking-[0.3em] font-bold opacity-60">{curatedLabel}</p>
                       <div className="grid grid-cols-2 gap-2">
                         {tip.highlights.map((h: any) => (
                           <button 
@@ -6539,12 +7250,13 @@ function HomeScreen({ likedIds, onSelectRec, language, setLanguage, recommendati
                       </div>
                     </div>
                     <div className="pt-3 border-t border-white/20 flex items-center justify-between">
-                      <p className="text-[10px] uppercase tracking-[0.3em] font-bold opacity-60 italic">{tip.mood}</p>
+                      <p className="text-[10px] uppercase tracking-[0.3em] font-bold opacity-60 italic">{cardMood}</p>
                     </div>
                   </div>
                 </div>
               </div>
-            )}
+              );
+            }}
           />
         </div>
       </section>
@@ -6847,8 +7559,17 @@ export const CONCIERGE_T: Record<string, any> = {
   }
 };
 
-export const getConciergePhone = (rec: any): string => {
-  return "+381 62 187 3260"; // All concierge inquiries shall go to WhatsApp account +381 62 187 3260
+export const getConciergePhone = (rec: any, countryId?: CountryId): string => {
+  const isMe =
+    countryId === 'montenegro' ||
+    String(rec?.countryCode || '').toUpperCase() === 'ME' ||
+    String(rec?.id || '').startsWith('me-');
+  if (isMe) {
+    const raw = String(rec?.phone || '').trim();
+    if (raw.startsWith('+382')) return raw;
+    return '';
+  }
+  return "+381 62 187 3260"; // All Serbia concierge inquiries route to WhatsApp account +381 62 187 3260
 };
 
 export const getCompactTransportIndicator = (transportStr: string, lang: string): string => {
@@ -7158,7 +7879,21 @@ function DetailsCTA({
   );
 }
 
-function DetailsScreen({ recommendation, isLiked, onToggleLike, onBack, onSchedule, onNavigate, onRemove, language, rating, onSaveRating, vibeSettings, onSelectRec, lowSignalMode, allRecommendations, isAdminPreview = false, onConfirmAccuracy, onNestedModalStateChange, onExploreRecoveryPlans, madeInSerbiaProducers = [], onOpenMadeInSerbiaProducer, triggerHaptic: propHaptic }: any) {
+function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, onToggleLike, onBack, onSchedule, onNavigate, onRemove, language, rating, onSaveRating, vibeSettings, onSelectRec, lowSignalMode, allRecommendations, isAdminPreview = false, onConfirmAccuracy, onNestedModalStateChange, onExploreRecoveryPlans, madeInSerbiaProducers = [], onOpenMadeInSerbiaProducer, triggerHaptic: propHaptic }: any) {
+  const activeCountryId: CountryId =
+    recommendation?.countryCode === 'ME'
+      ? 'montenegro'
+      : recommendation?.countryCode === 'HR'
+        ? 'croatia'
+        : recommendation?.countryCode === 'HU'
+          ? 'hungary'
+          : selectedCountryId === 'montenegro' || selectedCountryId === 'croatia' || selectedCountryId === 'hungary'
+            ? selectedCountryId
+            : 'serbia';
+  const isNonSerbiaDetail = activeCountryId !== 'serbia';
+  const meDetailCopy = MONTENEGRO_UI_COPY[language] || MONTENEGRO_UI_COPY.en;
+  const hrDetailCopy = CROATIA_UI_COPY[language] || CROATIA_UI_COPY.en;
+  const huDetailCopy = HUNGARY_UI_COPY[language] || HUNGARY_UI_COPY.en;
   const triggerHaptic = (pattern: number | number[] = 10) => {
     try {
       if (typeof propHaptic === 'function') propHaptic(pattern);
@@ -7555,7 +8290,7 @@ function DetailsScreen({ recommendation, isLiked, onToggleLike, onBack, onSchedu
                 </button>
               </div>
 
-              {transit.isAbroad && (
+              {!isNonSerbiaDetail && transit.isAbroad && (
                 <div data-testid="details-abroad-notice" className="text-[10.5px] font-bold text-amber-800 bg-amber-50/80 border border-amber-300/40 px-2.5 py-1.5 rounded-xl flex items-center gap-1.5 select-none">
                   <Info size={12} className="shrink-0 text-amber-700" />
                   <span>{getLocalizedAbroadNotice(transit.distanceFromBelgradeKm, language)}</span>
@@ -8010,12 +8745,12 @@ function DetailsScreen({ recommendation, isLiked, onToggleLike, onBack, onSchedu
                     }}
                   />
                 )}
-                {recommendation.phone && (
+                {recommendation.phone && getConciergePhone(recommendation, activeCountryId) && (
                   <DetailStatSmall 
                     icon={<Phone size={14} />} 
                     label={`${t.phone || 'Phone'} (VIP)`} 
-                    value={getConciergePhone(recommendation)} 
-                    link={`tel:${getConciergePhone(recommendation).replace(/\s+/g, '').replace('+3810', '+381')}`}
+                    value={getConciergePhone(recommendation, activeCountryId)} 
+                    link={`tel:${getConciergePhone(recommendation, activeCountryId).replace(/\s+/g, '').replace('+3810', '+381')}`}
                   />
                 )}
               </div>
@@ -8074,6 +8809,7 @@ function DetailsScreen({ recommendation, isLiked, onToggleLike, onBack, onSchedu
                 <LocalTransitCard
                   recommendation={recommendation}
                   language={language}
+                  countryId={activeCountryId}
                 />
               </React.Suspense>
             </div>
@@ -8120,6 +8856,7 @@ function DetailsScreen({ recommendation, isLiked, onToggleLike, onBack, onSchedu
                 <PrepEtiquetteGuide
                   recommendation={recommendation}
                   language={language}
+                  countryId={activeCountryId}
                 />
               </React.Suspense>
             </div>
@@ -8202,15 +8939,31 @@ function DetailsScreen({ recommendation, isLiked, onToggleLike, onBack, onSchedu
             </AccordionSection>
           )}
 
-          {/* 4A. BIDIRECTIONAL MADE IN SERBIA REGIONAL PRODUCERS LINK (TWO-TIER SAFE CROSS-REFERENCE) */}
-          {(() => {
+          {/* 4A. BIDIRECTIONAL MADE IN SERBIA / MONTENEGRO / CROATIA / HUNGARY REGIONAL PRODUCERS LINK (TWO-TIER SAFE CROSS-REFERENCE) */}
+          {(activeCountryId === 'serbia' || activeCountryId === 'montenegro' || activeCountryId === 'croatia' || activeCountryId === 'hungary') && (() => {
+            const crosslinkProducers =
+              activeCountryId === 'montenegro'
+                ? (Array.isArray(madeInSerbiaProducers) && madeInSerbiaProducers.length > 0
+                    ? madeInSerbiaProducers
+                    : DEFAULT_MADE_IN_MONTENEGRO_PRODUCERS)
+                : activeCountryId === 'croatia'
+                  ? (Array.isArray(madeInSerbiaProducers) && madeInSerbiaProducers.length > 0
+                      ? madeInSerbiaProducers
+                      : DEFAULT_MADE_IN_CROATIA_PRODUCERS)
+                  : activeCountryId === 'hungary'
+                    ? (Array.isArray(madeInSerbiaProducers) && madeInSerbiaProducers.length > 0
+                        ? madeInSerbiaProducers
+                        : DEFAULT_MADE_IN_HUNGARY_PRODUCERS)
+                    : (Array.isArray(madeInSerbiaProducers)
+                        ? madeInSerbiaProducers
+                        : getMadeInSerbiaProducers());
             const crosslink = resolveRecommendationMadeInSerbiaLinks(
               recommendation,
-              Array.isArray(madeInSerbiaProducers) ? madeInSerbiaProducers : getMadeInSerbiaProducers(),
-              { maxCurated: 2, maxRegional: 1 }
+              crosslinkProducers,
+              { maxCurated: 2, maxRegional: 1, countryId: activeCountryId }
             );
             if (crosslink.producers.length === 0 || !onOpenMadeInSerbiaProducer) return null;
-            const misCopy = getMadeInSerbiaCopy(language);
+            const misCopy = getMadeInCountryCopy(language, activeCountryId);
             const headingText =
               crosslink.tier === 'curated'
                 ? misCopy.relatedProducersHeading
@@ -8352,7 +9105,15 @@ function DetailsScreen({ recommendation, isLiked, onToggleLike, onBack, onSchedu
               icon="🏛️"
               title={detailT.history_title}
               preview={
-                language === 'sr'
+                isNonSerbiaDetail
+                  ? activeCountryId === 'montenegro'
+                    ? meDetailCopy.heritageCardSubtitle
+                    : activeCountryId === 'croatia'
+                      ? hrDetailCopy.heritageCardSubtitle
+                      : activeCountryId === 'hungary'
+                        ? huDetailCopy.heritageCardSubtitle
+                        : `Explore the heritage and culture of ${getCountryConfig(activeCountryId).brandTitle.replace(/^IDEMO\s+/i, '')}`
+                  : language === 'sr'
                   ? "Saznajte više o istorijskom nasleđu ove beogradske lokacije"
                   : language === 'zh'
                   ? "深入了解此贝尔格莱德地标的丰富历史与人文底蕴"
@@ -8370,6 +9131,19 @@ function DetailsScreen({ recommendation, isLiked, onToggleLike, onBack, onSchedu
                 </div>
                 <div className="font-serif italic text-brand-charcoal text-[13.5px] leading-relaxed space-y-2.5">
                   {(() => {
+                    if (isNonSerbiaDetail) {
+                      return (
+                        <p>
+                          {activeCountryId === 'montenegro'
+                            ? meDetailCopy.heritageFallbackBody
+                            : activeCountryId === 'croatia'
+                              ? hrDetailCopy.heritageFallbackBody
+                              : activeCountryId === 'hungary'
+                                ? huDetailCopy.heritageFallbackBody
+                                : `${getCountryConfig(activeCountryId).brandTitle.replace(/^IDEMO\s+/i, '')} blends centuries of architectural heritage, craft, and living culinary traditions.`}
+                        </p>
+                      );
+                    }
                     const recId = recommendation.id;
                     if (recId === '7' || recommendation.title?.toLowerCase().includes('tesla')) {
                       return language === 'sr' ? (
@@ -8637,7 +9411,15 @@ function DetailsScreen({ recommendation, isLiked, onToggleLike, onBack, onSchedu
                         {submissionProgress < 35 
                           ? 'Initializing premium proxy secure brokering...' 
                           : submissionProgress < 70 
-                          ? 'Securing connection to designated Belgrade VIP hotline...' 
+                          ? (isNonSerbiaDetail
+                              ? (activeCountryId === 'montenegro'
+                                  ? meDetailCopy.vipHotlineNotice
+                                  : activeCountryId === 'croatia'
+                                    ? hrDetailCopy.vipHotlineNotice
+                                    : activeCountryId === 'hungary'
+                                      ? huDetailCopy.vipHotlineNotice
+                                      : `Connecting to vetted ${getCountryConfig(activeCountryId).brandTitle.replace(/^IDEMO\s+/i, '')} local concierge...`)
+                              : 'Securing connection to designated Belgrade VIP hotline...') 
                           : 'Registering referral broker handshake...'}
                       </p>
                     </div>
@@ -8871,7 +9653,15 @@ function DetailsScreen({ recommendation, isLiked, onToggleLike, onBack, onSchedu
                         {t.details_save_plan_help_title || 'Save to My Event Planner'}
                       </h3>
                       <p className="text-[13.5px] font-sans text-[#5A584F] leading-snug">
-                        {t.details_save_plan_help_subtitle || 'Collect places you love, schedule dates, and build your personal Serbia itinerary.'}
+                        {isNonSerbiaDetail
+                          ? activeCountryId === 'montenegro'
+                            ? meDetailCopy.savePlanHelpSubtitle
+                            : activeCountryId === 'croatia'
+                              ? hrDetailCopy.savePlanHelpSubtitle
+                              : activeCountryId === 'hungary'
+                                ? huDetailCopy.savePlanHelpSubtitle
+                                : `Collect places you love, schedule dates, and build your personal ${getCountryConfig(activeCountryId).brandTitle.replace(/^IDEMO\s+/i, '')} itinerary.`
+                          : (t.details_save_plan_help_subtitle || 'Collect places you love, schedule dates, and build your personal Serbia itinerary.')}
                       </p>
                     </div>
                     <button
@@ -8991,7 +9781,15 @@ function DetailsScreen({ recommendation, isLiked, onToggleLike, onBack, onSchedu
   );
 }
 
-function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, language, setLanguage, onEmblemTap, onExplore, currentArchetype, sortedMonths, onAddBundle, lowSignalMode, allRecommendations, budget, time, days, timeOfDay, selectedCats = [], orbitX, orbitY, hasAppliedMoodOrbit = false, currentWeather = 'Sunny', openQuickPlansSignal = 0, recoveryAnchor = null, onClearRecoveryAnchor, onApplyMoodOrbit, onOpenMadeInSerbiaProducer, triggerHaptic: propHaptic }: any) {
+function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, onSelectRec, onUpdateDate, onRemove, language, setLanguage, onEmblemTap, onExplore, currentArchetype, sortedMonths, onAddBundle, lowSignalMode, allRecommendations, budget, time, days, timeOfDay, selectedCats = [], orbitX, orbitY, hasAppliedMoodOrbit = false, currentWeather = 'Sunny', openQuickPlansSignal = 0, recoveryAnchor = null, onClearRecoveryAnchor, onApplyMoodOrbit, onOpenMadeInSerbiaProducer, onOpenIntroCards, triggerHaptic: propHaptic }: any) {
+  const activeCountryId: CountryId =
+    selectedCountryId === 'montenegro' || selectedCountryId === 'croatia' || selectedCountryId === 'hungary'
+      ? selectedCountryId
+      : 'serbia';
+  const isNonSerbiaPlan = activeCountryId !== 'serbia';
+  const mePlanCopy = MONTENEGRO_UI_COPY[language] || MONTENEGRO_UI_COPY.en;
+  const hrPlanCopy = CROATIA_UI_COPY[language] || CROATIA_UI_COPY.en;
+  const huPlanCopy = HUNGARY_UI_COPY[language] || HUNGARY_UI_COPY.en;
   const triggerHaptic = (pattern: number | number[] = 10) => {
     try {
       if (typeof propHaptic === 'function') propHaptic(pattern);
@@ -9179,7 +9977,7 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
   const handleCopyItinerary = async () => {
     if (!isItineraryApproved || scheduledItems.length === 0) return;
     triggerHaptic(10);
-    const formattedText = formatCopyableItinerary(scheduledItems, language);
+    const formattedText = formatCopyableItinerary(scheduledItems, language, activeCountryId);
 
     try {
       if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
@@ -9207,14 +10005,25 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
   const handleSyncCalendar = async () => {
     triggerHaptic(5);
     
-    const calendarEmptyMsgs: Record<string, string> = {
-      en: 'Your Event Planner is empty. Find and save some Serbian wonders first!',
-      sr: 'Vaš planer događaja je prazan. Pronađite i sačuvajte srpska čuda prvo!',
-      de: 'Ihr Event-Planer ist leer. Finden und speichern Sie zuerst serbische Wunder!',
-      es: '¡Tu planificador está vacío. Encuentra y guarda maravillas serbias primero!',
-      ru: 'Ваш планировщик пуст. Сначала найдите и сохраните сербские чудеса!',
-      zh: '您的行程计划为空，请先发现并保存您心仪的塞尔维亚景点！'
-    };
+    const activePlanCountryNameEn = getCountryConfig(activeCountryId).brandTitle.replace(/^IDEMO\s+/i, '');
+    const activePlanCountryNameLocal = getCountryConfig(activeCountryId).nativeName;
+    const calendarEmptyMsgs: Record<string, string> = isNonSerbiaPlan
+      ? {
+          en: activeCountryId === 'montenegro' ? mePlanCopy.emptyPlanMessage : activeCountryId === 'croatia' ? hrPlanCopy.emptyPlanMessage : activeCountryId === 'hungary' ? huPlanCopy.emptyPlanMessage : `Your ${activePlanCountryNameEn} Planner is empty. Save your favorite places first.`,
+          sr: activeCountryId === 'montenegro' ? MONTENEGRO_UI_COPY.sr.emptyPlanMessage : activeCountryId === 'croatia' ? CROATIA_UI_COPY.sr.emptyPlanMessage : activeCountryId === 'hungary' ? HUNGARY_UI_COPY.sr.emptyPlanMessage : `Vaš planer za ${activePlanCountryNameLocal} je prazan. Sačuvajte omiljena mesta prvo.`,
+          de: activeCountryId === 'montenegro' ? MONTENEGRO_UI_COPY.de.emptyPlanMessage : activeCountryId === 'croatia' ? CROATIA_UI_COPY.de.emptyPlanMessage : activeCountryId === 'hungary' ? HUNGARY_UI_COPY.de.emptyPlanMessage : `Ihr ${activePlanCountryNameEn}-Planer ist leer.`,
+          es: activeCountryId === 'montenegro' ? MONTENEGRO_UI_COPY.es.emptyPlanMessage : activeCountryId === 'croatia' ? CROATIA_UI_COPY.es.emptyPlanMessage : activeCountryId === 'hungary' ? HUNGARY_UI_COPY.es.emptyPlanMessage : `Tu planificador de ${activePlanCountryNameEn} está vacío.`,
+          ru: activeCountryId === 'montenegro' ? MONTENEGRO_UI_COPY.ru.emptyPlanMessage : activeCountryId === 'croatia' ? CROATIA_UI_COPY.ru.emptyPlanMessage : activeCountryId === 'hungary' ? HUNGARY_UI_COPY.ru.emptyPlanMessage : `Ваш планировщик пуст.`,
+          zh: activeCountryId === 'montenegro' ? MONTENEGRO_UI_COPY.zh.emptyPlanMessage : activeCountryId === 'croatia' ? CROATIA_UI_COPY.zh.emptyPlanMessage : activeCountryId === 'hungary' ? HUNGARY_UI_COPY.zh.emptyPlanMessage : `您的行程计划为空，请先收藏喜欢的地点。`,
+        }
+      : {
+          en: 'Your Event Planner is empty. Find and save some Serbian wonders first!',
+          sr: 'Vaš planer događaja je prazan. Pronađite i sačuvajte srpska čuda prvo!',
+          de: 'Ihr Event-Planer ist leer. Finden und speichern Sie zuerst serbische Wunder!',
+          es: '¡Tu planificador está vacío. Encuentra y guarda maravillas serbias primero!',
+          ru: 'Ваш планировщик пуст. Сначала найдите и сохраните сербские чудеса!',
+          zh: '您的行程计划为空，请先发现并保存您心仪的塞尔维亚景点！'
+        };
 
     const calendarErrorMsgs: Record<string, string> = {
       en: 'Failed to sync calendar. Please check browser permissions and try again.',
@@ -9957,6 +10766,9 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
   const getCategoryTips = (cat: string, lang: string): string[] => {
     const isSR = lang === 'sr';
     const norm = String(cat).toLowerCase();
+    if (isNonSerbiaPlan) {
+      return getLocalizedCategoryTips(cat, lang, activeCountryId);
+    }
     if (norm.includes('gastro') || norm.includes('drink') || norm.includes('food')) {
       return [
         isSR 
@@ -9998,6 +10810,9 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
   };
 
   const getWeatherForecast = (month: number, lang: string) => {
+    if (isNonSerbiaPlan) {
+      return getLocalizedWeatherForecast(month, lang, activeCountryId);
+    }
     let tempRange = '';
     let advise = '';
     let day1 = '';
@@ -10264,16 +11079,23 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
       bulletsList.push(categoryTips[1]);
     }
     
+    const defaultRegionLabel = activeCountryId === 'montenegro'
+      ? (isSR ? 'Crna Gora' : isRU ? 'Chernogoriya' : 'Montenegro')
+      : activeCountryId === 'croatia'
+        ? (isSR ? 'Hrvatska' : isDE ? 'Kroatien' : isRU ? 'Horvatiya' : isES ? 'Croacia' : 'Croatia')
+        : activeCountryId === 'hungary'
+          ? (isSR ? 'Mađarska' : isDE ? 'Ungarn' : isRU ? 'Vengriya' : isES ? 'Hungría' : 'Hungary')
+          : (isSR ? 'Srbija' : isDE ? 'Serbien' : isRU ? 'Serbiya' : 'Serbia');
     if (isSR) {
-      bulletsList.push(`Ova lokacija se nalazi u regiji ${recItem.location || 'Srbija'}. Planirajte u skladu sa tim.`);
+      bulletsList.push(`Ova lokacija se nalazi u regiji ${recItem.location || defaultRegionLabel}. Planirajte u skladu sa tim.`);
     } else if (isDE) {
-      bulletsList.push(`Dieser Ort befindet sich in der Region ${recItem.location || 'Serbien'}. Planen Sie entsprechend.`);
+      bulletsList.push(`Dieser Ort befindet sich in der Region ${recItem.location || defaultRegionLabel}. Planen Sie entsprechend.`);
     } else if (isRU) {
-      bulletsList.push(`Eto mesto nahoditsya v regione ${recItem.location || 'Serbiya'}. Zaplanirujte zaranee.`);
+      bulletsList.push(`Eto mesto nahoditsya v regione ${recItem.location || defaultRegionLabel}. Zaplanirujte zaranee.`);
     } else if (isES) {
-      bulletsList.push(`Este lugar se encuentra en la region de ${recItem.location || 'Serbia'}. Planifique en consecuencia.`);
+      bulletsList.push(`Este lugar se encuentra en la region de ${recItem.location || defaultRegionLabel}. Planifique en consecuencia.`);
     } else {
-      bulletsList.push(`This location is situated in ${recItem.location || 'Serbia'}. Please plan accordingly.`);
+      bulletsList.push(`This location is situated in ${recItem.location || defaultRegionLabel}. Please plan accordingly.`);
     }
     
     return bulletsList;
@@ -11005,7 +11827,21 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(5.8);
       doc.setTextColor(92, 94, 84);
-      const emDesc = pdfLang === 'sr' ? 'Univerzalni broj za hitne slucajeve u celoj Srbiji.' : 'Universal emergency dispatch throughout Serbia.';
+      const emDesc = activeCountryId === 'croatia'
+        ? (pdfLang === 'sr'
+            ? 'Univerzalni broj za hitne slucajeve sirom Hrvatske (112; pomoc na moru 195).'
+            : 'Universal emergency dispatch throughout Croatia (112; Sea Rescue 195).')
+        : activeCountryId === 'hungary'
+          ? (pdfLang === 'sr'
+              ? 'Univerzalni broj za hitne slucajeve sirom Madjarske (112 / 107 / 105 / 104).'
+              : 'Universal emergency dispatch throughout Hungary (112 / 107 / 105 / 104).')
+          : isNonSerbiaPlan
+            ? (pdfLang === 'sr'
+                ? 'Univerzalni broj za hitne slucajeve sirom Crne Gore (112 / 122).'
+                : 'Universal emergency dispatch throughout Montenegro (112 / 122).')
+            : (pdfLang === 'sr'
+                ? 'Univerzalni broj za hitne slucajeve u celoj Srbiji.'
+                : 'Universal emergency dispatch throughout Serbia.');
       doc.text(doc.splitTextToSize(sanitizePdfText(emDesc), 36.5), colX1 + 3, colY + 17);
 
       // Card 2: MONEY
@@ -11017,40 +11853,56 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
 
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(10);
-      doc.text('RSD', colX2 + 3, colY + 12);
+      doc.text(activeCountryId === 'hungary' ? 'HUF' : isNonSerbiaPlan ? 'EUR' : 'RSD', colX2 + 3, colY + 12);
 
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(5.8);
       doc.setTextColor(92, 94, 84);
-      const moneyDesc = pdfLang === 'sr'
-        ? 'Srpski dinar. Kartice se prihvataju, ponesite kes za pijace.'
-        : 'Serbian Dinar. Cards widely accepted; carry cash for artisan markets.';
+      const moneyDesc = activeCountryId === 'croatia'
+        ? (pdfLang === 'sr'
+            ? 'Euro (EUR). Kartice se prihvacaju; ponesite gotovinu za konobe i otoke.'
+            : 'Euro (EUR). Cards widely accepted; carry small Euro notes for konobas and islands.')
+        : activeCountryId === 'hungary'
+          ? (pdfLang === 'sr'
+              ? 'Madjarska forinta (HUF). Kartice se prihvataju; uvek birajte naplatu u HUF.'
+              : 'Hungarian Forint (HUF). Cards widely accepted; always pay in HUF on terminals.')
+          : isNonSerbiaPlan
+            ? (pdfLang === 'sr'
+                ? 'Evro (EUR). Kartice se prihvataju; ponesite kes za konobe i camce.'
+                : 'Euro (EUR). Cards widely accepted; carry small Euro notes for konobas and boats.')
+            : (pdfLang === 'sr'
+                ? 'Srpski dinar. Kartice se prihvataju, ponesite kes za pijace.'
+                : 'Serbian Dinar. Cards widely accepted; carry cash for artisan markets.');
       doc.text(doc.splitTextToSize(sanitizePdfText(moneyDesc), 36.5), colX2 + 3, colY + 17);
 
-      // Card 3: USEFUL SERBIAN
+      // Card 3: USEFUL LOCAL PHRASES
       const colX3 = 15 + 2 * (cardWidth + gap);
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(6.2);
       doc.setTextColor(30, 46, 32);
       doc.text(sanitizePdfText(pL.usefulPhrases), colX3 + 3, colY + 5);
 
+      const phrase1 = activeCountryId === 'hungary' ? 'Jo napot' : 'Dobar dan';
+      const phrase2 = activeCountryId === 'hungary' ? 'Koszonom' : 'Hvala';
+      const phrase3 = activeCountryId === 'hungary' ? 'A szamlat kerem' : 'Racun, molim';
+
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(5.8);
-      doc.text('Dobar dan', colX3 + 3, colY + 10);
+      doc.text(phrase1, colX3 + 3, colY + 10);
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(5.2);
       doc.text('— Good day', colX3 + 3, colY + 12.5);
 
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(5.8);
-      doc.text('Hvala', colX3 + 3, colY + 16.5);
+      doc.text(phrase2, colX3 + 3, colY + 16.5);
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(5.2);
       doc.text('— Thank you', colX3 + 3, colY + 19);
 
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(5.8);
-      doc.text('Racun, molim', colX3 + 3, colY + 23);
+      doc.text(phrase3, colX3 + 3, colY + 23);
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(5.2);
       doc.text('— Bill, please', colX3 + 3, colY + 25.5);
@@ -11088,7 +11940,35 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(5.2);
       doc.setTextColor(140, 138, 125);
-      const disclaimerText = `${activeT.legal_disclaimer}: ${activeT.disclaimer_1} ${activeT.disclaimer_2}`;
+      const effectiveDisclaimer1 = activeCountryId === 'croatia'
+        ? (({
+            en: 'INDEPENDENT CURATED GUIDE TO CROATIA. PRIVACY-FIRST TRAVEL COMPANION.',
+            sr: 'NEOVISNI KURIRANI VODIČ ZA HRVATSKU. PUTNI SUPUTNIK BEZ PRAĆENJA.',
+            es: 'GUÍA CURADA INDEPENDIENTE DE CROACIA. COMPAÑERO DE VIAJE PRIVADO.',
+            de: 'UNABHÄNGIGER KURATIERTER REISEFÜHRER FÜR KROATIEN. DATENSCHUTZFREUNDLICHER BEGLEITER.',
+            ru: 'НЕЗАВИСИМЫЙ КУРИРУЕМЫЙ ПУТЕВОДИТЕЛЬ ПО ХОРВАТИИ. ПРИВАТНЫЙ СПУТНИК В ПУТЕШЕСТВИИ.',
+            zh: '独立精选克罗地亚旅行指南。注重隐私的专属旅伴。',
+          } as Record<string, string>)[pdfLang] || 'INDEPENDENT CURATED GUIDE TO CROATIA. PRIVACY-FIRST TRAVEL COMPANION.')
+        : activeCountryId === 'hungary'
+          ? (({
+              en: 'INDEPENDENT CURATED GUIDE TO HUNGARY. PRIVACY-FIRST TRAVEL COMPANION.',
+              sr: 'NEZAVISNI KURIRANI VODIČ ZA MAĐARSKU. PUTNI SAPUTNIK BEZ PRAĆENJA.',
+              es: 'GUÍA CURADA INDEPENDIENTE DE HUNGRÍA. COMPAÑERO DE VIAJE PRIVADO.',
+              de: 'UNABHÄNGIGER KURATIERTER REISEFÜHRER FÜR UNGARN. DATENSCHUTZFREUNDLICHER BEGLEITER.',
+              ru: 'НЕЗАВИСИМЫЙ КУРИРУЕМЫЙ ПУТЕВОДИТЕЛЬ ПО ВЕНГРИИ. ПРИВАТНЫЙ СПУТНИК В ПУТЕШЕСТВИИ.',
+              zh: '独立精选匈牙利旅行指南。注重隐私的专属旅伴。',
+            } as Record<string, string>)[pdfLang] || 'INDEPENDENT CURATED GUIDE TO HUNGARY. PRIVACY-FIRST TRAVEL COMPANION.')
+          : isNonSerbiaPlan
+            ? (({
+                en: 'INDEPENDENT CURATED GUIDE TO MONTENEGRO. PRIVACY-FIRST TRAVEL COMPANION.',
+                sr: 'NEZAVISNI KURIRANI VODIČ ZA CRNU GORU. PUTNI SAPUTNIK BEZ PRAĆENJA.',
+                es: 'GUÍA CURADA INDEPENDIENTE DE MONTENEGRO. COMPAÑERO DE VIAJE PRIVADO.',
+                de: 'UNABHÄNGIGER KURATIERTER REISEFÜHRER FÜR MONTENEGRO. DATENSCHUTZFREUNDLICHER BEGLEITER.',
+                ru: 'НЕЗАВИСИМЫЙ КУРИРУЕМЫЙ ПУТЕВОДИТЕЛЬ ПО ЧЕРНОГОРИИ. ПРИВАТНЫЙ СПУТНИК В ПУТЕШЕСТВИИ.',
+                zh: '独立精选黑山旅行指南。注重隐私的专属旅伴。',
+              } as Record<string, string>)[pdfLang] || 'INDEPENDENT CURATED GUIDE TO MONTENEGRO. PRIVACY-FIRST TRAVEL COMPANION.')
+            : activeT.disclaimer_1;
+      const disclaimerText = `${activeT.legal_disclaimer}: ${effectiveDisclaimer1} ${activeT.disclaimer_2}`;
       const wrappedDisclaimer = doc.splitTextToSize(sanitizePdfText(disclaimerText), 180);
       doc.text(wrappedDisclaimer.slice(0, 2), 15, legalY + 3.5);
 
@@ -11100,7 +11980,15 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(6.5);
       doc.setTextColor(140, 138, 125);
-      const footerText1 = sanitizePdfText('IDEMO BESPOKE TRAVEL DOSSIER • SERBIA PRIVATE CONCIERGE');
+      const footerText1 = sanitizePdfText(
+        activeCountryId === 'croatia'
+          ? 'IDEMO BESPOKE TRAVEL DOSSIER • CROATIA PRIVATE CONCIERGE'
+          : activeCountryId === 'hungary'
+            ? 'IDEMO BESPOKE TRAVEL DOSSIER • HUNGARY PRIVATE CONCIERGE'
+            : isNonSerbiaPlan
+              ? 'IDEMO BESPOKE TRAVEL DOSSIER • MONTENEGRO PRIVATE CONCIERGE'
+              : 'IDEMO BESPOKE TRAVEL DOSSIER • SERBIA PRIVATE CONCIERGE'
+      );
       const footerText2 = sanitizePdfText(`${pL.planItem.toUpperCase()} ${idx + 1} OF ${scheduledItems.length}`);
       doc.text(footerText1, 15, pageHeight - 10.5);
       doc.text(footerText2, pageWidth - 15 - doc.getTextWidth(footerText2), pageHeight - 10.5);
@@ -11109,10 +11997,19 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
     return doc;
   };
 
+  const pdfFileName =
+    activeCountryId === 'croatia'
+      ? 'idemo-croatia-travel-plan.pdf'
+      : activeCountryId === 'hungary'
+        ? 'idemo-hungary-travel-plan.pdf'
+        : isNonSerbiaPlan
+          ? 'idemo-montenegro-travel-plan.pdf'
+          : 'idemo-travel-plan.pdf';
+
   const handleDownloadPDF = async () => {
     const doc = await generatePdfDocument();
     if (doc) {
-      doc.save('idemo-travel-plan.pdf');
+      doc.save(pdfFileName);
     }
   };
 
@@ -11125,13 +12022,23 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
         const doc = await generatePdfDocument();
         if (doc) {
           const pdfBlob = doc.output('blob');
-          const pdfFile = new File([pdfBlob], 'idemo-travel-plan.pdf', { type: 'application/pdf' });
+          const pdfFile = new File(
+            [pdfBlob],
+            pdfFileName,
+            { type: 'application/pdf' }
+          );
           if (navigator.canShare({ files: [pdfFile] })) {
             try {
               await navigator.share({
                 files: [pdfFile],
-                title: language === 'sr' ? 'IDEMO Planer Događaja' : 'IDEMO Event Planner',
-                text: language === 'sr' ? 'Pogledaj moj skrojeni plan za Srbiju!' : 'Check out my custom itinerary for Serbia!'
+                title: language === 'sr' ? 'IDEMO Planer Putovanja' : 'IDEMO Travel Planner',
+                text: activeCountryId === 'croatia'
+                  ? (language === 'sr' ? 'Pogledaj moj skrojeni plan za Hrvatsku!' : 'Check out my custom itinerary for Croatia!')
+                  : activeCountryId === 'hungary'
+                    ? (language === 'sr' ? 'Pogledaj moj skrojeni plan za Mađarsku!' : 'Check out my custom itinerary for Hungary!')
+                    : isNonSerbiaPlan
+                      ? (language === 'sr' ? 'Pogledaj moj skrojeni plan za Crnu Goru!' : 'Check out my custom itinerary for Montenegro!')
+                      : (language === 'sr' ? 'Pogledaj moj skrojeni plan za Srbiju!' : 'Check out my custom itinerary for Serbia!')
               });
               return;
             } catch (shareErr: any) {
@@ -11154,7 +12061,7 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
       console.warn('Direct window.print blocked in iframe, downloading PDF instead', pErr);
       const doc = await generatePdfDocument();
       if (doc) {
-        doc.save('idemo-travel-plan.pdf');
+        doc.save(pdfFileName);
       }
     }
   };
@@ -11201,36 +12108,46 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
           triggerHaptic={triggerHaptic}
           t={t}
           testIdPrefix="planner"
+          selectedCountryId={selectedCountryId}
         />
       </div>
 
-      {/* 2. "What can I do today?" — Calm Editorial Single-Card Outing Carousel */}
-      <TimeBoxedPlanComposer
-        allRecommendations={allRecommendations || []}
-        scheduledItemIds={scheduledItemIds}
-        language={language}
-        orbitX={orbitX}
-        orbitY={orbitY}
-        hasAppliedMoodOrbit={hasAppliedMoodOrbit}
-        budget={budget}
-        selectedCategories={selectedCats}
-        currentWeather={currentWeather}
-        lowSignalMode={lowSignalMode}
-        recoveryAnchor={recoveryAnchor}
-        onClearRecoveryAnchor={onClearRecoveryAnchor}
-        onSavePlan={handleSaveTimeBoxedPlan}
-        onViewInPlanner={handleViewInPlanner}
-        onAskLocalToTailor={handleAskLocalToTailorPlan}
-        onSelectRec={onSelectRec}
-        onOpenProducer={onOpenMadeInSerbiaProducer}
-        onOpenMoodOrbit={() => {
-          triggerHaptic(8);
-          setMoodOrbitModalOpen(true);
-        }}
-      />
+      {/* 2. "What can I do today?" — Calm Editorial Single-Card Outing Carousel (Country-Aware Hubs) */}
+      {(selectedCountryId === 'serbia' || selectedCountryId === 'montenegro' || selectedCountryId === 'croatia' || selectedCountryId === 'hungary') && (
+        <>
+          <TimeBoxedPlanComposer
+            allRecommendations={allRecommendations || []}
+            scheduledItemIds={scheduledItemIds}
+            language={language}
+            selectedCountryId={selectedCountryId}
+            orbitX={orbitX}
+            orbitY={orbitY}
+            hasAppliedMoodOrbit={hasAppliedMoodOrbit}
+            budget={budget}
+            selectedCategories={selectedCats}
+            currentWeather={currentWeather}
+            lowSignalMode={lowSignalMode}
+            recoveryAnchor={recoveryAnchor}
+            onClearRecoveryAnchor={onClearRecoveryAnchor}
+            onSavePlan={handleSaveTimeBoxedPlan}
+            onViewInPlanner={handleViewInPlanner}
+            onAskLocalToTailor={handleAskLocalToTailorPlan}
+            onSelectRec={onSelectRec}
+            onOpenProducer={
+              activeCountryId === 'serbia' || activeCountryId === 'montenegro' || activeCountryId === 'croatia' || activeCountryId === 'hungary'
+                ? onOpenMadeInSerbiaProducer
+                : undefined
+            }
+            onOpenMoodOrbit={() => {
+              triggerHaptic(8);
+              setMoodOrbitModalOpen(true);
+            }}
+          />
 
-      {/* Fine Editorial Hairline Divider */}
-      <div className="h-[1px] w-full bg-[#DFDAD0]" aria-hidden="true" />
+          {/* Fine Editorial Hairline Divider */}
+          <div className="h-[1px] w-full bg-[#DFDAD0]" aria-hidden="true" />
+        </>
+      )}
 
       {/* 3. Your Itinerary Section */}
       <div id="planner-itinerary-section" className="scroll-mt-4 space-y-3">
@@ -11297,8 +12214,9 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
           >
             {t.planner_itinerary_empty_quiet || 'Your saved plans will appear here.'}
           </p>
-          {onOpenMadeInSerbiaProducer && (
+          {(activeCountryId === 'serbia' || activeCountryId === 'montenegro' || activeCountryId === 'croatia' || activeCountryId === 'hungary') && onOpenMadeInSerbiaProducer && (
             <MadeInSerbiaPlannerSection
+              countryId={activeCountryId}
               language={language}
               lowSignalMode={lowSignalMode}
               onOpenProducer={onOpenMadeInSerbiaProducer}
@@ -11339,8 +12257,9 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
              ))}
            </AnimatePresence>
 
-           {onOpenMadeInSerbiaProducer && (
+           {(activeCountryId === 'serbia' || activeCountryId === 'montenegro' || activeCountryId === 'croatia' || activeCountryId === 'hungary') && onOpenMadeInSerbiaProducer && (
              <MadeInSerbiaPlannerSection
+               countryId={activeCountryId}
                language={language}
                lowSignalMode={lowSignalMode}
                onOpenProducer={onOpenMadeInSerbiaProducer}
@@ -11444,7 +12363,7 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
                     <div id="print-preview-document" className="flex-1 overflow-y-auto p-3 sm:p-5 pb-20 relative select-text no-scrollbar scroll-smooth space-y-6 bg-[#EFECE4]">
                       {(() => {
                         const previewLang = language;
-                        const pL = getLocalizedPreviewCopy(previewLang);
+                        const pL = getLocalizedPreviewCopy(previewLang, activeCountryId);
                         const activeT = TRANSLATIONS[previewLang] || TRANSLATIONS['en'];
                         const previewOrbitX = orbitX !== undefined ? orbitX : 0.5;
                         const previewOrbitY = orbitY !== undefined ? orbitY : 0.5;
@@ -11509,8 +12428,8 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
                           const normRecX = hasRecCoords ? Math.max(0.05, Math.min(0.95, (item.coordinateX + 5) / 10)) : 0.5;
                           const normRecY = hasRecCoords ? Math.max(0.05, Math.min(0.95, (5 - item.coordinateY) / 10)) : 0.5;
 
-                          const knowBullets = getLocalizedKnowBeforeYouGoBullets(item, previewLang);
-                          const wx = getLocalizedWeatherForecast(month, previewLang);
+                          const knowBullets = getLocalizedKnowBeforeYouGoBullets(item, previewLang, activeCountryId);
+                          const wx = getLocalizedWeatherForecast(month, previewLang, activeCountryId);
                           const hasVerifiedFact = !!(
                             item.fact &&
                             typeof item.fact === 'string' &&
@@ -11836,7 +12755,9 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
                                   </div>
                                   <div className="bg-[#FCFBF8] border border-[#DCDAD0] rounded p-2">
                                     <span className="font-bold text-[#1E2E20] uppercase block">{pL.moneyPayment}</span>
-                                    <span className="text-[10px] font-black text-[#1E2E20] block my-0.5">RSD</span>
+                                    <span className="text-[10px] font-black text-[#1E2E20] block my-0.5">
+                                      {isNonSerbiaPlan ? 'EUR' : 'RSD'}
+                                    </span>
                                     <span className="text-[#5C5E54] leading-tight block">
                                       {pL.moneyDesc}
                                     </span>
@@ -11859,7 +12780,34 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
                               {/* 5. RUNNING FOOTER & LEGAL DISCLAIMER */}
                               <div className="border-t border-[#DCDAD0] pt-2 space-y-1 text-[6.5px] text-[#8C8A7D]">
                                 <p className="leading-snug">
-                                  {activeT.legal_disclaimer}: {activeT.disclaimer_1} {activeT.disclaimer_2}
+                                  {activeT.legal_disclaimer}: {activeCountryId === 'croatia'
+                                    ? (({
+                                        en: 'INDEPENDENT CURATED GUIDE TO CROATIA. PRIVACY-FIRST TRAVEL COMPANION.',
+                                        sr: 'NEOVISNI KURIRANI VODIČ ZA HRVATSKU. PUTNI SUPUTNIK BEZ PRAĆENJA.',
+                                        es: 'GUÍA CURADA INDEPENDIENTE DE CROACIA. COMPAÑERO DE VIAJE PRIVADO.',
+                                        de: 'UNABHÄNGIGER KURATIERTER REISEFÜHRER FÜR KROATIEN. DATENSCHUTZFREUNDLICHER BEGLEITER.',
+                                        ru: 'НЕЗАВИСИМЫЙ КУРИРУЕМЫЙ ПУТЕВОДИТЕЛЬ ПО ХОРВАТИИ. ПРИВАТНЫЙ СПУТНИК В ПУТЕШЕСТВИИ.',
+                                        zh: '独立精选克罗地亚旅行指南。注重隐私的专属旅伴。',
+                                      } as Record<string, string>)[previewLang] || 'INDEPENDENT CURATED GUIDE TO CROATIA. PRIVACY-FIRST TRAVEL COMPANION.')
+                                    : activeCountryId === 'hungary'
+                                      ? (({
+                                          en: 'INDEPENDENT CURATED GUIDE TO HUNGARY. PRIVACY-FIRST TRAVEL COMPANION.',
+                                          sr: 'NEZAVISNI KURIRANI VODIČ ZA MAĐARSKU. PUTNI SAPUTNIK BEZ PRAĆENJA.',
+                                          es: 'GUÍA CURADA INDEPENDIENTE DE HUNGRÍA. COMPAÑERO DE VIAJE PRIVADO.',
+                                          de: 'UNABHÄNGIGER KURATIERTER REISEFÜHRER FÜR UNGARN. DATENSCHUTZFREUNDLICHER BEGLEITER.',
+                                          ru: 'НЕЗАВИСИМЫЙ КУРИРУЕМЫЙ ПУТЕВОДИТЕЛЬ ПО ВЕНГРИИ. ПРИВАТНЫЙ СПУТНИК В ПУТЕШЕСТВИИ.',
+                                          zh: '独立精选匈牙利旅行指南。注重隐私的专属旅伴。',
+                                        } as Record<string, string>)[previewLang] || 'INDEPENDENT CURATED GUIDE TO HUNGARY. PRIVACY-FIRST TRAVEL COMPANION.')
+                                      : isNonSerbiaPlan
+                                        ? (({
+                                            en: 'INDEPENDENT CURATED GUIDE TO MONTENEGRO. PRIVACY-FIRST TRAVEL COMPANION.',
+                                            sr: 'NEZAVISNI KURIRANI VODIČ ZA CRNU GORU. PUTNI SAPUTNIK BEZ PRAĆENJA.',
+                                            es: 'GUÍA CURADA INDEPENDIENTE DE MONTENEGRO. COMPAÑERO DE VIAJE PRIVADO.',
+                                            de: 'UNABHÄNGIGER KURATIERTER REISEFÜHRER FÜR MONTENEGRO. DATENSCHUTZFREUNDLICHER BEGLEITER.',
+                                            ru: 'НЕЗАВИСИМЫЙ КУРИРУЕМЫЙ ПУТЕВОДИТЕЛЬ ПО ЧЕРНОГОРИИ. ПРИВАТНЫЙ СПУТНИК В ПУТЕШЕСТВИИ.',
+                                            zh: '独立精选黑山旅行指南。注重隐私的专属旅伴。',
+                                          } as Record<string, string>)[previewLang] || 'INDEPENDENT CURATED GUIDE TO MONTENEGRO. PRIVACY-FIRST TRAVEL COMPANION.')
+                                        : activeT.disclaimer_1} {activeT.disclaimer_2}
                                 </p>
                                 <div className="border-t border-[#EBE9E0] pt-1.5 flex justify-between items-center font-bold uppercase tracking-wider">
                                   <span>{pL.footerBrandLine}</span>
@@ -12392,6 +13340,7 @@ function PlanScreen({ scheduledItems, onSelectRec, onUpdateDate, onRemove, langu
         onApply={(x, y, b, tVal) => {
           onApplyMoodOrbit?.(x, y, b, tVal);
         }}
+        onOpenIntroCards={onOpenIntroCards}
         triggerHaptic={triggerHaptic}
       />
     </motion.div>
@@ -12602,6 +13551,7 @@ const SORT_TRANSLATIONS: Record<string, any> = {
 };
 
 function ExploreScreen({ 
+  selectedCountryId = 'serbia',
   language, 
   setLanguage,
   onEmblemTap,
@@ -12641,11 +13591,17 @@ function ExploreScreen({
   hasAppliedMoodOrbit = false,
   onApplyMoodOrbit,
   madeInSerbiaProducers = [],
+  onOpenIntroCards,
   allRecommendations = [],
   onSubmitMadeInSerbiaEnquiry,
   onOpenPlanner,
   triggerHaptic: propHaptic
 }: any) {
+  const activeCountryId: CountryId =
+    selectedCountryId === 'montenegro' || selectedCountryId === 'croatia' || selectedCountryId === 'hungary'
+      ? selectedCountryId
+      : 'serbia';
+  const activeRegions = useMemo(() => getRegionsForCountry(activeCountryId), [activeCountryId]);
   const triggerHaptic = (pattern: number | number[] = 10) => {
     try {
       if (typeof propHaptic === 'function') propHaptic(pattern);
@@ -12653,27 +13609,68 @@ function ExploreScreen({
     } catch (e) {}
   };
   const t = TRANSLATIONS[language] || TRANSLATIONS['en'];
-  const madeInSerbiaCopy = useMemo(() => getMadeInSerbiaCopy(language), [language]);
+  const supportsMadeInCountry =
+    activeCountryId === 'serbia' || activeCountryId === 'montenegro' || activeCountryId === 'croatia' || activeCountryId === 'hungary';
+  const madeInSerbiaCopy = useMemo(
+    () => getMadeInCountryCopy(language, activeCountryId),
+    [language, activeCountryId]
+  );
   const useCategoryCarousel = isExploreCategoryCarouselEnabled();
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const latestScrollTopRef = useRef<number>(persistedState?.scrollTop ?? 0);
 
-  const [selectedCategory, setSelectedCategory] = useState<string | null>(persistedState?.selectedCategory ?? null);
-  const [selectedProducerRegion, setSelectedProducerRegion] = useState<MadeInSerbiaRegionId>(
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(() => {
+    const initial = persistedState?.selectedCategory ?? null;
+    if (!supportsMadeInCountry && initial === Category.MADE_IN_SERBIA) return null;
+    return initial;
+  });
+  const [selectedProducerRegion, setSelectedProducerRegion] = useState<MadeInCountryRegionId>(
     persistedState?.selectedProducerRegion ?? 'all'
   );
   const [selectedProducerId, setSelectedProducerId] = useState<string | null>(
     persistedState?.selectedProducerId ?? null
   );
   const [selectedMedicalSubcategory, setSelectedMedicalSubcategory] = useState<MedicalSubcategoryId | 'all'>('all');
-  const [selectedAreaId, setSelectedAreaId] = useState<string | null>(persistedState?.selectedAreaId ?? null);
+  const [selectedAreaId, setSelectedAreaId] = useState<string | null>(() => {
+    const initial = persistedState?.selectedAreaId ?? null;
+    return initial && activeRegions.some((r) => r.id === initial) ? initial : null;
+  });
   const [scanOpen, setScanOpen] = useState(false);
   const [selectedVibes, setSelectedVibes] = useState<string[]>(Array.isArray(persistedState?.selectedVibes) ? persistedState.selectedVibes : []);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [moodOrbitModalOpen, setMoodOrbitModalOpen] = useState(false);
   const [sortBy, setSortBy] = useState<'featured' | 'shortest' | 'longest'>(persistedState?.sortBy ?? 'featured');
   const [searchQuery, setSearchQuery] = useState<string>(persistedState?.searchQuery ?? '');
-  const [leadingCarouselCategoryKey, setLeadingCarouselCategoryKey] = useState<string>(persistedState?.selectedCategory ?? 'all');
+  const [leadingCarouselCategoryKey, setLeadingCarouselCategoryKey] = useState<string>(() => {
+    const initial = persistedState?.selectedCategory ?? 'all';
+    return !supportsMadeInCountry && initial === Category.MADE_IN_SERBIA ? 'all' : initial;
+  });
+
+  const prevExploreCountryRef = useRef<CountryId>(activeCountryId);
+
+  useEffect(() => {
+    const countryChanged = prevExploreCountryRef.current !== activeCountryId;
+    prevExploreCountryRef.current = activeCountryId;
+
+    if (!supportsMadeInCountry && selectedCategory === Category.MADE_IN_SERBIA) {
+      setSelectedCategory(null);
+      setLeadingCarouselCategoryKey('all');
+    }
+    if (selectedAreaId && !activeRegions.some((r) => r.id === selectedAreaId)) {
+      setSelectedAreaId(null);
+    }
+    if (selectedProducerId) {
+      const producerExistsInCountry = (Array.isArray(madeInSerbiaProducers) ? madeInSerbiaProducers : []).some(
+        (p: MadeInSerbiaProducer) => p.id === selectedProducerId
+      );
+      if (!producerExistsInCountry) {
+        setSelectedProducerId(null);
+      }
+    }
+    if (countryChanged) {
+      setSelectedProducerRegion('all');
+    }
+  }, [activeCountryId, activeRegions, supportsMadeInCountry, selectedCategory, selectedAreaId, selectedProducerId, madeInSerbiaProducers]);
 
   useEffect(() => {
     onPersistState?.({
@@ -12759,7 +13756,9 @@ function ExploreScreen({
   const categories = [
     { id: Category.GASTRONOMY, icon: <Utensils size={15} />, label: "Gastronomy" },
     { id: Category.HISTORY, icon: <Theater size={15} />, label: "History" },
-    { id: Category.MADE_IN_SERBIA, icon: <Sparkles size={15} />, label: madeInSerbiaCopy.categoryTitle },
+    ...(supportsMadeInCountry
+      ? [{ id: Category.MADE_IN_SERBIA, icon: <Sparkles size={15} />, label: madeInSerbiaCopy.categoryTitle }]
+      : []),
     { id: Category.NATURE, icon: <MapPin size={15} />, label: "Nature" },
     { id: Category.WELLBEING, icon: <Heart size={15} />, label: "Wellbeing" },
     { id: Category.MEDICAL, icon: <ShieldCheck size={15} />, label: "Medical" },
@@ -12769,7 +13768,7 @@ function ExploreScreen({
 
   const getCategoryCount = useCallback((catId: string | null) => {
     if (!catId) return recommendations.length;
-    if (catId === Category.MADE_IN_SERBIA) return publishedMadeInSerbiaCount;
+    if (catId === Category.MADE_IN_SERBIA) return supportsMadeInCountry ? publishedMadeInSerbiaCount : 0;
     return recommendations.filter((r: any) => {
       if (!r.category) return false;
       const rCats = typeof r.category === "string"
@@ -12777,20 +13776,19 @@ function ExploreScreen({
         : [r.category];
       return rCats.includes(catId);
     }).length;
-  }, [recommendations, publishedMadeInSerbiaCount]);
+  }, [recommendations, publishedMadeInSerbiaCount, supportsMadeInCountry]);
 
   const getAreaCount = useCallback((regId: string | null) => {
     if (!regId) return recommendations.length;
     return recommendations.filter((r: any) => {
-      if (!r.location) return false;
-      return isLocationInRegion(r.location, regId);
+      return isLocationInCountryRegion(r.location || '', regId, activeCountryId, r.id);
     }).length;
-  }, [recommendations]);
+  }, [recommendations, activeCountryId]);
 
   const filteredRecs = showEverything
     ? recommendations
     : recommendations.filter((r: any) => {
-        if (selectedCategory) {
+        if (selectedCategory && (supportsMadeInCountry || selectedCategory !== Category.MADE_IN_SERBIA)) {
           if (!r.category) return false;
           const rCats = typeof r.category === 'string'
             ? r.category.split(',').map((s: string) => s.trim())
@@ -12801,7 +13799,7 @@ function ExploreScreen({
           }
         }
         if (selectedAreaId) {
-          if (!r.location || !isLocationInRegion(r.location, selectedAreaId)) return false;
+          if (!isLocationInCountryRegion(r.location || '', selectedAreaId, activeCountryId, r.id)) return false;
         }
         return true;
       });
@@ -12850,7 +13848,7 @@ function ExploreScreen({
     if (selectedCategory) {
       const areaVibeScoped = indexedAllRecs.filter((entry) => {
         const r: any = entry.item;
-        if (selectedAreaId && (!r.location || !isLocationInRegion(r.location, selectedAreaId))) {
+        if (selectedAreaId && !isLocationInCountryRegion(r.location || '', selectedAreaId, activeCountryId, r.id)) {
           return false;
         }
         if (selectedVibes.length > 0) {
@@ -13146,7 +14144,43 @@ function ExploreScreen({
           {t.no_explore_matches || 'No experiences match these filters'}
         </h4>
         <p className="text-[13px] text-[#5C5A52] leading-relaxed max-w-[260px] mx-auto">
-          {t.no_explore_matches_desc || 'Try clearing a filter or broadening your search to view more curated Serbia experiences.'}
+          {activeCountryId === 'montenegro'
+            ? (language === 'sr'
+                ? 'Pokušajte da uklonite neki filter ili proširite pretragu za više odabranih iskustava u Crnoj Gori.'
+                : language === 'es'
+                  ? 'Pruebe a quitar un filtro o ampliar la búsqueda para ver más experiencias en Montenegro.'
+                  : language === 'de'
+                    ? 'Entfernen Sie einen Filter oder erweitern Sie Ihre Suche für weitere Erlebnisse in Montenegro.'
+                    : language === 'ru'
+                      ? 'Снимите фильтр или расширьте поиск, чтобы увидеть больше впечатлений в Черногории.'
+                      : language === 'zh'
+                        ? '请尝试清除筛选条件或放宽搜索，以查看更多黑山精选体验。'
+                        : 'Try clearing a filter or broadening your search to view more curated Montenegro experiences.')
+            : activeCountryId === 'croatia'
+              ? (language === 'sr'
+                  ? 'Pokušajte ukloniti neki filter ili proširiti pretragu za više odabranih iskustava u Hrvatskoj.'
+                  : language === 'es'
+                    ? 'Pruebe a quitar un filtro o ampliar la búsqueda para ver más experiencias en Croacia.'
+                    : language === 'de'
+                      ? 'Entfernen Sie einen Filter oder erweitern Sie Ihre Suche für weitere Erlebnisse in Kroatien.'
+                      : language === 'ru'
+                        ? 'Снимите фильтр или расширьте поиск, чтобы увидеть больше впечатлений в Хорватии.'
+                        : language === 'zh'
+                          ? '请尝试清除筛选条件或放宽搜索，以查看更多克罗地亚精选体验。'
+                          : 'Try clearing a filter or broadening your search to view more curated Croatia experiences.')
+              : activeCountryId === 'hungary'
+                ? (language === 'sr'
+                    ? 'Pokušajte da uklonite neki filter ili proširite pretragu za više odabranih iskustava u Mađarskoj.'
+                    : language === 'es'
+                      ? 'Pruebe a quitar un filtro o ampliar la búsqueda para ver más experiencias en Hungría.'
+                      : language === 'de'
+                        ? 'Entfernen Sie einen Filter oder erweitern Sie Ihre Suche für weitere Erlebnisse in Ungarn.'
+                        : language === 'ru'
+                          ? 'Снимите фильтр или расширьте поиск, чтобы увидеть больше впечатлений в Венгрии.'
+                          : language === 'zh'
+                            ? '请尝试清除筛选条件或放宽搜索，以查看更多匈牙利精选体验。'
+                            : 'Try clearing a filter or broadening your search to view more curated Hungary experiences.')
+                : (t.no_explore_matches_desc || 'Try clearing a filter or broadening your search to view more curated Serbia experiences.')}
         </p>
         <button
           type="button"
@@ -13216,13 +14250,15 @@ function ExploreScreen({
           triggerHaptic={triggerHaptic}
           t={t}
           testIdPrefix="explore"
+          selectedCountryId={activeCountryId}
         />
 
-        {selectedCategory === Category.MADE_IN_SERBIA ? (
+        {supportsMadeInCountry && selectedCategory === Category.MADE_IN_SERBIA ? (
           activeProducer ? (
             <MadeInSerbiaDetailView
               producer={activeProducer}
               allRecommendations={allRecommendations.length > 0 ? allRecommendations : recommendations}
+              countryId={activeCountryId}
               language={language}
               lowSignalMode={lowSignalMode}
               onBack={() => {
@@ -13245,6 +14281,7 @@ function ExploreScreen({
           ) : (
             <MadeInSerbiaCategoryView
               producers={madeInSerbiaProducers}
+              countryId={activeCountryId}
               selectedRegion={selectedProducerRegion}
               onSelectRegion={(region) => {
                 triggerHaptic(8);
@@ -13268,12 +14305,48 @@ function ExploreScreen({
           )
         ) : (
         <>
-        {/* 2. Explore Serbia Serif Heading */}
+        {/* 2. Explore Serif Heading (Country-aware) */}
         <h1
           data-testid="explore-heading"
           className="font-serif text-[36px] font-normal leading-[1.06] tracking-[-0.02em] text-[#1D1F19] pt-0.5"
         >
-          {t.explore_serbia || 'Explore Serbia'}
+          {activeCountryId === 'montenegro'
+            ? (language === 'sr'
+                ? 'Istraži Crnu Goru'
+                : language === 'es'
+                  ? 'Explorar Montenegro'
+                  : language === 'de'
+                    ? 'Montenegro entdecken'
+                    : language === 'ru'
+                      ? 'Открыть Черногорию'
+                      : language === 'zh'
+                        ? '探索黑山'
+                        : 'Explore Montenegro')
+            : activeCountryId === 'croatia'
+              ? (language === 'sr'
+                  ? 'Istraži Hrvatsku'
+                  : language === 'es'
+                    ? 'Explorar Croacia'
+                    : language === 'de'
+                      ? 'Kroatien entdecken'
+                      : language === 'ru'
+                        ? 'Открыть Хорватию'
+                        : language === 'zh'
+                          ? '探索克罗地亚'
+                          : 'Explore Croatia')
+              : activeCountryId === 'hungary'
+                ? (language === 'sr'
+                    ? 'Istraži Mađarsku'
+                    : language === 'es'
+                      ? 'Explorar Hungría'
+                      : language === 'de'
+                        ? 'Ungarn entdecken'
+                        : language === 'ru'
+                          ? 'Открыть Венгрию'
+                          : language === 'zh'
+                            ? '探索匈牙利'
+                            : 'Explore Hungary')
+                : (t.explore_serbia || 'Explore Serbia')}
         </h1>
 
         {/* 3. Search Field (matching reference, with unobtrusive Filters trigger preserving all filters) */}
@@ -13338,6 +14411,7 @@ function ExploreScreen({
               getCategoryCount={getCategoryCount}
               translations={t}
               recommendations={recommendations}
+              countryId={activeCountryId}
               lowSignalMode={lowSignalMode}
               onLeadingCategoryChange={setLeadingCarouselCategoryKey}
             />
@@ -13520,11 +14594,47 @@ function ExploreScreen({
                 </button>
               </div>
 
-              {/* Belgrade Areas */}
+              {/* Country Regions */}
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-[13px] font-semibold text-[#2D3025]">
-                    {t.areas_label || 'Belgrade Areas'}
+                    {activeCountryId === 'montenegro'
+                      ? (language === 'sr'
+                          ? 'Regije Crne Gore'
+                          : language === 'es'
+                            ? 'Regiones de Montenegro'
+                            : language === 'de'
+                              ? 'Regionen Montenegros'
+                              : language === 'ru'
+                                ? 'Регионы Черногории'
+                                : language === 'zh'
+                                  ? '黑山地区'
+                                  : 'Montenegro Regions')
+                      : activeCountryId === 'croatia'
+                        ? (language === 'sr'
+                            ? 'Regije Hrvatske'
+                            : language === 'es'
+                              ? 'Regiones de Croacia'
+                              : language === 'de'
+                                ? 'Regionen Kroatiens'
+                                : language === 'ru'
+                                  ? 'Регионы Хорватии'
+                                  : language === 'zh'
+                                    ? '克罗地亚地区'
+                                    : 'Croatia Regions')
+                        : activeCountryId === 'hungary'
+                          ? (language === 'sr'
+                              ? 'Regije Mađarske'
+                              : language === 'es'
+                                ? 'Regiones de Hungría'
+                                : language === 'de'
+                                  ? 'Regionen Ungarns'
+                                  : language === 'ru'
+                                    ? 'Регионы Венгрии'
+                                    : language === 'zh'
+                                      ? '匈牙利地区'
+                                      : 'Hungary Regions')
+                          : (t.areas_label || 'Belgrade Areas')}
                   </span>
                   {selectedAreaId && (
                     <button
@@ -13557,7 +14667,7 @@ function ExploreScreen({
                       {getAreaCount(null)}
                     </span>
                   </button>
-                  {REGIONS.map((reg) => {
+                  {activeRegions.map((reg) => {
                     const isActive = selectedAreaId === reg.id;
                     return (
                       <button
@@ -13738,6 +14848,7 @@ function ExploreScreen({
         onApply={(x, y, b, tVal) => {
           onApplyMoodOrbit?.(x, y, b, tVal);
         }}
+        onOpenIntroCards={onOpenIntroCards}
         triggerHaptic={triggerHaptic}
       />
     </div>

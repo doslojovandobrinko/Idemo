@@ -5,7 +5,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ChevronRight, Move, Maximize2, RotateCw, X } from 'lucide-react';
+import { ChevronRight, Compass, Move, Maximize2, RotateCw, X } from 'lucide-react';
 import MoodOrbit from './MoodOrbit';
 import { ONBOARDING_TRANSLATIONS } from './OnboardingOverlay';
 import { deriveArchetype, getMoodQuadrantTheme, MoodAxisQuadrant } from '../lib/archetypeHelper';
@@ -257,6 +257,7 @@ interface ExploreMoodOrbitModalProps {
   time: number;
   selectedCats?: Category[];
   onApply: (x: number, y: number, budget: number, time: number) => void;
+  onOpenIntroCards?: () => void;
   triggerHaptic?: (pattern?: number | number[]) => void;
 }
 
@@ -271,6 +272,7 @@ export const ExploreMoodOrbitModal: React.FC<ExploreMoodOrbitModalProps> = ({
   time,
   selectedCats = [],
   onApply,
+  onOpenIntroCards,
   triggerHaptic,
 }) => {
   const [activeMode, setActiveMode] = useState<'move' | 'resize' | 'rotate'>('move');
@@ -371,6 +373,36 @@ export const ExploreMoodOrbitModal: React.FC<ExploreMoodOrbitModalProps> = ({
                 <X size={20} />
               </button>
             </div>
+
+            {onOpenIntroCards && (
+              <div className="flex justify-end -mt-1">
+                <button
+                  type="button"
+                  data-testid="explore-mood-orbit-how-idemo-works"
+                  onClick={() => {
+                    triggerHaptic?.(6);
+                    onClose();
+                    onOpenIntroCards();
+                  }}
+                  className="min-h-[44px] px-3.5 py-2 rounded-[14px] bg-[#FAF9F5] border border-[#23251E]/70 shadow-[0_2px_0_rgba(29,31,25,0.16),0_1px_3px_rgba(29,31,25,0.08)] hover:bg-[#EFECE3] active:translate-y-[1.5px] active:shadow-[inset_0_1px_3px_rgba(0,0,0,0.18)] text-[#1D1F19] inline-flex items-center gap-1.5 transition-all cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#800020]"
+                >
+                  <Compass size={15} className="text-[#800020] shrink-0 stroke-[2.1]" />
+                  <span className="text-[11.5px] font-sans font-bold tracking-[0.01em] whitespace-nowrap">
+                    {language === 'sr'
+                      ? 'Kako IDEMO radi'
+                      : language === 'zh'
+                      ? '了解 IDEMO'
+                      : language === 'es'
+                      ? 'Cómo funciona IDEMO'
+                      : language === 'de'
+                      ? 'So funktioniert IDEMO'
+                      : language === 'ru'
+                      ? 'Как работает IDEMO'
+                      : 'How IDEMO Works'}
+                  </span>
+                </button>
+              </div>
+            )}
 
             <MoodOrbit
               language={language}

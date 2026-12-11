@@ -17,10 +17,12 @@ import {
   Hub,
   BASE_HUBS,
   REGIONS,
+  getBaseHubsForCountry,
   isLocationInRegion,
   calculateDistance,
   getTaxiEstimation
 } from '../lib/areaAndTransitHelper';
+import { CountryId } from '../config/countries';
 
 export type { Hub };
 export {
@@ -33,11 +35,16 @@ export {
 
 export function LocalTransitCard({ 
   recommendation, 
-  language 
+  language,
+  countryId = 'serbia',
 }: { 
   recommendation: Recommendation; 
-  language: string; 
+  language: string;
+  countryId?: CountryId;
 }) {
+  const isNonSerbia = countryId !== 'serbia';
+  const activeHubs = getBaseHubsForCountry(countryId);
+  const [selectedLocalHubId, setSelectedLocalHubId] = useState<string>(activeHubs[0]?.id || 'kotor_old_town');
   const [locState, setLocState] = useState<LocationState>(() => locationService.getState());
   const [copied, setCopied] = useState(false);
   const [addressCopied, setAddressCopied] = useState(false);
@@ -46,15 +53,31 @@ export function LocalTransitCard({
     return locationService.subscribe(setLocState);
   }, []);
 
+  useEffect(() => {
+    setSelectedLocalHubId(activeHubs[0]?.id || 'kotor_old_town');
+  }, [countryId]);
+
   const handleRequestDeviceLocation = () => {
     triggerHaptic(20);
     locationService.requestDeviceLocation();
   };
 
-  const recCoords = recommendation.coordinates || { lat: 44.8154, lng: 20.4607 };
+  const defaultCoords =
+    countryId === 'montenegro'
+      ? { lat: 42.4247, lng: 18.7712 }
+      : countryId === 'croatia'
+        ? { lat: 42.6412, lng: 18.1086 }
+        : countryId === 'hungary'
+          ? { lat: 47.4979, lng: 19.0402 }
+          : { lat: 44.8154, lng: 20.4607 };
+
+  const recCoords = recommendation.coordinates || defaultCoords;
   const transit = locationService.calculateTransitTo(recCoords);
-  const distance = transit.distanceKm;
-  const taxiEst = transit.taxi;
+  const selectedLocalHub = activeHubs.find((h) => h.id === selectedLocalHubId) || activeHubs[0];
+  const distance = isNonSerbia
+    ? calculateDistance(selectedLocalHub.coordinates.lat, selectedLocalHub.coordinates.lng, recCoords.lat, recCoords.lng)
+    : transit.distanceKm;
+  const taxiEst = isNonSerbia ? getTaxiEstimation(distance, countryId) : transit.taxi;
 
   const handleCopyCoords = () => {
     const coordString = `${recCoords.lat}, ${recCoords.lng}`;
@@ -255,24 +278,46 @@ export function LocalTransitCard({
       </div>
 
       <div className="space-y-3">
-        <label className="text-[13px] uppercase tracking-[0.15em] text-[#5C5A4D] font-extrabold block">{l.transit_from}</label>
+        <label className="text-[13px] uppercase tracking-[0.15em] text-[#5C5A4D] font-extrabold block">
+          {isNonSerbia
+            ? countryId === 'montenegro'
+              ? language === 'sr'
+                ? 'Izaberite polaznu tačku u Crnoj Gori:'
+                : 'Set Current Montenegro Hub:'
+              : countryId === 'croatia'
+                ? language === 'sr'
+                  ? 'Odaberite polaznu točku u Hrvatskoj:'
+                  : 'Set Current Croatia Hub:'
+                : language === 'sr'
+                  ? 'Izaberite polaznu tačku u Mađarskoj:'
+                  : 'Set Current Hungary Hub:'
+            : l.transit_from}
+        </label>
         <div className="grid grid-cols-4 gap-1.5">
-          {BASE_HUBS.map(hub => (
-            <button
-              key={hub.id}
-              onClick={() => {
-                locationService.setSelectedHub(hub.id as LocationHubId);
-                triggerHaptic(10);
-              }}
-              className={`p-2 rounded-xl border text-center font-bold text-[11px] uppercase tracking-wider transition-all cursor-pointer min-h-[46px] flex items-center justify-center leading-none ${
-                locState.selectedHubId === hub.id 
-                  ? 'bg-brand-charcoal border-brand-charcoal text-white shadow-sm font-black scale-[1.02]' 
-                  : 'bg-white border-[#E7E4DB] text-[#5C5A4D] hover:bg-brand-pearl hover:text-brand-charcoal'
-              }`}
-            >
-              {hub.id === 'republic_square' ? '📍' : hub.id === 'expo_hub' ? '✦' : '🧱'} {hub.name[language as keyof typeof hub.name]?.split(' ')[0] || hub.name.en.split(' ')[0]}
-            </button>
-          ))}
+          {activeHubs.map((hub, idx) => {
+            const isSelected = isNonSerbia ? selectedLocalHubId === hub.id : locState.selectedHubId === hub.id;
+            return (
+              <button
+                key={hub.id}
+                onClick={() => {
+                  if (isNonSerbia) {
+                    setSelectedLocalHubId(hub.id);
+                  } else {
+                    locationService.setSelectedHub(hub.id as LocationHubId);
+                  }
+                  triggerHaptic(10);
+                }}
+                className={`p-2 rounded-xl border text-center font-bold text-[11px] uppercase tracking-wider transition-all cursor-pointer min-h-[46px] flex items-center justify-center leading-none ${
+                  isSelected
+                    ? 'bg-brand-charcoal border-brand-charcoal text-white shadow-sm font-black scale-[1.02]'
+                    : 'bg-white border-[#E7E4DB] text-[#5C5A4D] hover:bg-brand-pearl hover:text-brand-charcoal'
+                }`}
+              >
+                {idx === 0 ? '📍' : idx === 1 ? '✦' : '🏔️'}{' '}
+                {hub.name[language as keyof typeof hub.name]?.split(' ')[0] || hub.name.en.split(' ')[0]}
+              </button>
+            );
+          })}
           <button
             onClick={handleRequestDeviceLocation}
             className={`p-2 rounded-xl border text-center font-bold text-[11px] uppercase tracking-wider transition-all cursor-pointer min-h-[46px] flex items-center justify-center gap-1 leading-none ${
@@ -284,7 +329,7 @@ export function LocalTransitCard({
             {locState.isLocating ? '⏳...' : '🧭 GPS'}
           </button>
         </div>
-        {locState.isAbroad && (
+        {!isNonSerbia && locState.isAbroad && (
           <div className="text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-300/40 p-2.5 rounded-xl flex items-center gap-1.5 leading-tight mt-2 select-none">
             <Info size={13} className="shrink-0 text-amber-700" />
             <span>{getLocalizedAbroadNotice(locState.distanceFromBelgradeKm, language)}</span>
@@ -321,13 +366,19 @@ export function LocalTransitCard({
       <div className="bg-white border border-[#E7E4DB] p-4 rounded-2xl space-y-2.5 shadow-xs relative overflow-hidden">
         <p className="text-[13px] uppercase tracking-wider text-[#155e5b] font-black">{l.scam_free_taxi}</p>
         <div className="flex items-baseline justify-between select-none">
-          <span className="text-2xl font-serif font-black text-brand-charcoal">{taxiEst.rsd}</span>
-          <span className="text-sm font-extrabold text-[#5C5A4D]">({taxiEst.eur})</span>
+          <span className="text-2xl font-serif font-black text-brand-charcoal">
+            {isNonSerbia ? taxiEst.eur : taxiEst.rsd}
+          </span>
+          {!isNonSerbia && <span className="text-sm font-extrabold text-[#5C5A4D]">({taxiEst.eur})</span>}
         </div>
         <div className="pt-2.5 border-t border-[#F0EDE6] flex gap-2 items-start mt-1">
           <AlertCircle size={14} className="text-accent-red shrink-0 mt-0.5" />
           <p className="text-[13px] leading-relaxed text-[#4C4A3D] font-bold italic">
-            {l.warning_scam}
+            {isNonSerbia
+              ? language === 'sr'
+                ? 'Uvek koristite licencirani taksi sa taksimetrom ili dogovorenu cenu u evrima (€) unapred.'
+                : 'Use an official licensed taxi with an active meter or agree on the EUR (€) fare before departure.'
+              : l.warning_scam}
           </p>
         </div>
       </div>
@@ -344,7 +395,9 @@ export function LocalTransitCard({
         </div>
         
         <div className="bg-brand-pearl p-4 rounded-xl border border-[#FAF9F5] select-all">
-          <p className="text-[12px] font-mono font-bold text-[#5C5A4D]/70 uppercase mb-1">Serbian Prompt:</p>
+          <p className="text-[12px] font-mono font-bold text-[#5C5A4D]/70 uppercase mb-1">
+            {isNonSerbia ? 'Local Driver Prompt:' : 'Serbian Prompt:'}
+          </p>
           <p className="text-base md:text-lg font-serif text-brand-charcoal font-black italic tracking-wide leading-snug">
             "{l.prompt_driver}: {getSerbianAddress()}"
           </p>
@@ -359,7 +412,15 @@ export function LocalTransitCard({
           }`}
         >
           {addressCopied ? <Check size={14} /> : <Copy size={14} />}
-          <span>{addressCopied ? l.address_copied : l.copy_address}</span>
+          <span>
+            {addressCopied
+              ? l.address_copied
+              : isNonSerbia
+                ? language === 'sr'
+                  ? 'Kopiraj uputstvo za vozača'
+                  : 'Copy Local Direction Cue'
+                : l.copy_address}
+          </span>
         </button>
       </div>
 

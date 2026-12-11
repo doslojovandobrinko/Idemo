@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { StudioSidebar } from './StudioSidebar';
 import { StudioDashboard } from './StudioDashboard';
 import { StudioDestinations } from './StudioDestinations';
@@ -12,7 +12,16 @@ import { StudioSettings } from './StudioSettings';
 import { StudioMadeInSerbia } from './StudioMadeInSerbia';
 import { StudioTab, StudioUserSession } from './types';
 import { Recommendation } from '../../types';
-import { ShieldCheck, ArrowLeft, Lock, Menu } from 'lucide-react';
+import { CountryIsoCode, COUNTRY_BY_CODE } from '../../config/countries';
+import {
+  StudioCountryScopeResult,
+  buildFallbackStudioCountryScope,
+  fetchMyStudioCountryScope,
+} from '../../lib/studioCountryScopeService';
+import { safeStorage } from '../../lib/safeStorage';
+import { ShieldCheck, ArrowLeft, Lock, Menu, Globe } from 'lucide-react';
+
+const STUDIO_ACTIVE_COUNTRY_STORAGE_KEY = 'idemo_studio_active_country_v1';
 
 interface StudioLayoutProps {
   session: StudioUserSession;
@@ -38,6 +47,56 @@ export function StudioLayout({
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
   const [targetRecId, setTargetRecId] = useState<string | undefined>();
   const [targetPartnerId, setTargetPartnerId] = useState<string | undefined>();
+
+  // Multi-country Studio scope (RS / ME / HR) bounded by IDEMO Group RBAC
+  const [countryScope, setCountryScope] = useState<StudioCountryScopeResult>(() =>
+    buildFallbackStudioCountryScope(session.role)
+  );
+  const [activeCountryCode, setActiveCountryCode] = useState<CountryIsoCode>(() => {
+    try {
+      const saved = safeStorage.getItem(STUDIO_ACTIVE_COUNTRY_STORAGE_KEY);
+      if (saved === 'RS' || saved === 'ME' || saved === 'HR' || saved === 'HU') return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return 'RS';
+  });
+
+  const refreshCountryScope = useCallback(async () => {
+    const scope = await fetchMyStudioCountryScope(session.role);
+    setCountryScope(scope);
+    if (scope.allowedCountries.length > 0) {
+      setActiveCountryCode((prev) => {
+        const stillAllowed = scope.allowedCountries.some((c) => c.countryCode === prev);
+        return stillAllowed ? prev : scope.allowedCountries[0].countryCode;
+      });
+    }
+  }, [session.role]);
+
+  useEffect(() => {
+    refreshCountryScope();
+  }, [refreshCountryScope]);
+
+  const handleSelectCountry = (nextCode: CountryIsoCode) => {
+    const allowed = countryScope.allowedCountries.some((c) => c.countryCode === nextCode);
+    if (!allowed) return;
+    setActiveCountryCode(nextCode);
+    setTargetRecId(undefined);
+    setTargetPartnerId(undefined);
+    if (nextCode !== 'RS' && activeTab === 'made-in-serbia') {
+      setActiveTab('dashboard');
+    }
+    try {
+      safeStorage.setItem(STUDIO_ACTIVE_COUNTRY_STORAGE_KEY, nextCode);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const activeCountryMeta = COUNTRY_BY_CODE[activeCountryCode] || COUNTRY_BY_CODE.RS;
+  const activeCountryAccess = countryScope.allowedCountries.find(
+    (c) => c.countryCode === activeCountryCode
+  );
 
   // Keep mobile drawer state and scroll lock consistent when crossing mobile/desktop widths (768px)
   useEffect(() => {
@@ -106,16 +165,23 @@ export function StudioLayout({
         return (
           <StudioDashboard
             session={session}
+            activeCountryCode={activeCountryCode}
             onNavigateTab={handleNavigateTab}
             customRecommendations={customRecommendations}
             editorialStatuses={editorialStatuses}
           />
         );
       case 'destinations':
-        return <StudioDestinations />;
+        return (
+          <StudioDestinations
+            activeCountryCode={activeCountryCode}
+            customRecommendations={customRecommendations}
+          />
+        );
       case 'recommendations':
         return (
           <StudioRecommendations
+            activeCountryCode={activeCountryCode}
             customRecommendations={customRecommendations}
             editorialStatuses={editorialStatuses}
             onUpdateEditorialStatuses={onUpdateEditorialStatuses}
@@ -137,7 +203,13 @@ export function StudioLayout({
           />
         );
       case 'partners':
-        return <StudioPartners session={session} targetPartnerId={targetPartnerId} />;
+        return (
+          <StudioPartners
+            session={session}
+            activeCountryCode={activeCountryCode}
+            targetPartnerId={targetPartnerId}
+          />
+        );
       case 'partner-coverage':
         return <StudioPartnerCoverage session={session} />;
       case 'publications':
@@ -145,11 +217,20 @@ export function StudioLayout({
       case 'operations':
         return <StudioOperations />;
       case 'settings':
-        return <StudioSettings session={session} />;
+        return (
+          <StudioSettings
+            session={session}
+            activeCountryCode={activeCountryCode}
+            countryScope={countryScope}
+            onSelectCountry={handleSelectCountry}
+            onRefreshCountryScope={refreshCountryScope}
+          />
+        );
       default:
         return (
-          <StudioDashboard 
-            session={session} 
+          <StudioDashboard
+            session={session}
+            activeCountryCode={activeCountryCode}
             onNavigateTab={handleNavigateTab}
             customRecommendations={customRecommendations}
             editorialStatuses={editorialStatuses}
@@ -189,17 +270,45 @@ export function StudioLayout({
             </button>
           )}
 
-          <div className="hidden sm:flex items-center gap-2 px-3 py-1 bg-white/5 rounded-full border border-white/10 text-[10px] font-mono text-white/70 shrink-0">
+          {/* Authoritative Active Country Workspace Switcher */}
+          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/10 border border-[#C5A059]/40 text-xs font-mono shrink-0">
+            <Globe size={14} className="text-[#C5A059] shrink-0" />
+            {countryScope.allowedCountries.length > 1 ? (
+              <select
+                aria-label="Active IDEMO Country Workspace"
+                value={activeCountryCode}
+                onChange={(e) => handleSelectCountry(e.target.value as CountryIsoCode)}
+                className="bg-transparent text-white font-bold uppercase tracking-wider text-[11px] outline-none cursor-pointer pr-1"
+              >
+                {countryScope.allowedCountries.map((c) => (
+                  <option key={c.countryCode} value={c.countryCode} className="bg-[#23251E] text-white">
+                    {c.countryCode} · {c.nameEn.toUpperCase()} ({c.publicLaunchStatus === 'LIVE' ? 'LIVE' : 'DRAFT'})
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span className="text-white font-bold uppercase tracking-wider text-[11px]">
+                {activeCountryCode} · {activeCountryMeta.name.en}
+              </span>
+            )}
+          </div>
+
+          <div className="hidden lg:flex items-center gap-2 px-3 py-1 bg-white/5 rounded-full border border-white/10 text-[10px] font-mono text-white/70 shrink-0">
             <Lock size={12} className="text-[#C5A059]" />
             <span>FROZEN CORE ARCHITECTURE v1.2</span>
           </div>
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-          <div className="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 bg-white/10 rounded-full border border-white/15 text-[11px] font-mono text-white min-w-0 max-w-[180px] sm:max-w-none">
+          {activeCountryCode !== 'RS' && (
+            <span className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-full bg-[#C5A059]/20 border border-[#C5A059]/50 text-[#F3E2B8] text-[10px] font-mono font-bold uppercase tracking-wider shrink-0">
+              {activeCountryAccess?.publicLaunchStatus || activeCountryMeta.publicLaunchStatus} · ISOLATED
+            </span>
+          )}
+          <div className="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 bg-white/10 rounded-full border border-white/15 text-[11px] font-mono text-white min-w-0 max-w-[160px] sm:max-w-none">
             <ShieldCheck size={14} className="text-[#C5A059] shrink-0" />
             <span className="font-bold truncate">{session.role}</span>
-            <span className="hidden xs:inline sm:inline text-white/50 truncate">({session.name})</span>
+            <span className="hidden sm:inline text-white/50 truncate">({session.name})</span>
           </div>
         </div>
       </header>
@@ -216,6 +325,9 @@ export function StudioLayout({
           onToggleCollapse={() => setIsSidebarCollapsed((prev) => !prev)}
           isMobileDrawerOpen={isMobileDrawerOpen}
           onCloseMobileDrawer={() => setIsMobileDrawerOpen(false)}
+          activeCountryCode={activeCountryCode}
+          allowedCountries={countryScope.allowedCountries}
+          onSelectCountry={handleSelectCountry}
         />
 
         {/* Work Canvas Area — Full width on mobile, independent vertical scrolling, zero page-level horizontal overflow */}
@@ -232,4 +344,5 @@ export function StudioLayout({
     </div>
   );
 }
+
 

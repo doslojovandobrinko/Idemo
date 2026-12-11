@@ -10,6 +10,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { Recommendation } from '../types';
+import type { CountryId } from '../config/countries';
 import { getOnboardingVideoCdnUrl, isTrustedOnboardingVideoUrl } from '../utils/assetHelper';
 
 export const triggerHaptic = (pattern: number | number[] = 10) => {
@@ -420,14 +421,115 @@ interface DiagSnapshot {
   lastPlayResult: string;
 }
 
+const MONTENEGRO_ONBOARDING_OVERRIDES: Record<string, { card0Title: string; start: string; expo_disclosure: string }> = {
+  en: {
+    card0Title: "Discover Montenegro. Your way.",
+    start: "Explore Montenegro",
+    expo_disclosure: "Independent curated Montenegro guide.",
+  },
+  sr: {
+    card0Title: "Otkrijte Crnu Goru. Na vaš način.",
+    start: "Istraži Crnu Goru",
+    expo_disclosure: "Nezavisan kurirani vodič za Crnu Goru.",
+  },
+  es: {
+    card0Title: "Descubre Montenegro. A tu manera.",
+    start: "Explorar Montenegro",
+    expo_disclosure: "Guía independiente curada de Montenegro.",
+  },
+  de: {
+    card0Title: "Entdecken Sie Montenegro. Auf Ihre Weise.",
+    start: "Montenegro entdecken",
+    expo_disclosure: "Unabhängiger kuratierter Reiseführer für Montenegro.",
+  },
+  ru: {
+    card0Title: "Откройте Черногорию. По-своему.",
+    start: "Открыть Черногорию",
+    expo_disclosure: "Независимый курируемый гид по Черногории.",
+  },
+  zh: {
+    card0Title: "探索黑山，由您做主。",
+    start: "探索黑山",
+    expo_disclosure: "独立精选黑山旅行指南。",
+  },
+};
+
+const CROATIA_ONBOARDING_OVERRIDES: Record<string, { card0Title: string; start: string; expo_disclosure: string }> = {
+  en: {
+    card0Title: "Discover Croatia. Your way.",
+    start: "Explore Croatia",
+    expo_disclosure: "Independent curated Croatia guide.",
+  },
+  sr: {
+    card0Title: "Otkrijte Hrvatsku. Na vaš način.",
+    start: "Istraži Hrvatsku",
+    expo_disclosure: "Nezavisan kurirani vodič za Hrvatsku.",
+  },
+  es: {
+    card0Title: "Descubre Croacia. A tu manera.",
+    start: "Explorar Croacia",
+    expo_disclosure: "Guía independiente curada de Croacia.",
+  },
+  de: {
+    card0Title: "Entdecken Sie Kroatien. Auf Ihre Weise.",
+    start: "Kroatien entdecken",
+    expo_disclosure: "Unabhängiger kuratierter Reiseführer für Kroatien.",
+  },
+  ru: {
+    card0Title: "Откройте Хорватию. По-своему.",
+    start: "Открыть Хорватию",
+    expo_disclosure: "Независимый курируемый гид по Хорватии.",
+  },
+  zh: {
+    card0Title: "探索克罗地亚，由您做主。",
+    start: "探索克罗地亚",
+    expo_disclosure: "独立精选克罗地亚旅行指南。",
+  },
+};
+
+const HUNGARY_ONBOARDING_OVERRIDES: Record<string, { card0Title: string; start: string; expo_disclosure: string }> = {
+  en: {
+    card0Title: "Discover Hungary. Your way.",
+    start: "Explore Hungary",
+    expo_disclosure: "Independent curated Hungary guide.",
+  },
+  sr: {
+    card0Title: "Otkrijte Mađarsku. Na vaš način.",
+    start: "Istraži Mađarsku",
+    expo_disclosure: "Nezavisan kurirani vodič za Mađarsku.",
+  },
+  es: {
+    card0Title: "Descubre Hungría. A tu manera.",
+    start: "Explorar Hungría",
+    expo_disclosure: "Guía independiente curada de Hungría.",
+  },
+  de: {
+    card0Title: "Entdecken Sie Ungarn. Auf Ihre Weise.",
+    start: "Ungarn entdecken",
+    expo_disclosure: "Unabhängiger kuratierter Reiseführer für Ungarn.",
+  },
+  ru: {
+    card0Title: "Откройте Венгрию. По-своему.",
+    start: "Открыть Венгрию",
+    expo_disclosure: "Независимый курируемый гид по Венгрии.",
+  },
+  zh: {
+    card0Title: "探索匈牙利，由您做主。",
+    start: "探索匈牙利",
+    expo_disclosure: "独立精选匈牙利旅行指南。",
+  },
+};
+
 export function OnboardingOverlay({
   language,
+  countryId = 'serbia',
   recommendations: _recommendations,
   onClose,
   onBackToLanding,
   onRegisterBackHandler
 }: {
   language: string;
+  countryId?: CountryId;
   recommendations?: Recommendation[];
   onClose: () => void;
   onBackToLanding?: () => void;
@@ -476,7 +578,25 @@ export function OnboardingOverlay({
   const lastPlaybackErrorRef = useRef('none');
   const lastPlayResultRef = useRef('idle');
 
-  const t = ONBOARDING_TRANSLATIONS[language] || ONBOARDING_TRANSLATIONS['en'];
+  const baseT = ONBOARDING_TRANSLATIONS[language] || ONBOARDING_TRANSLATIONS['en'];
+  const countryOverride =
+    countryId === 'montenegro'
+      ? (MONTENEGRO_ONBOARDING_OVERRIDES[language] || MONTENEGRO_ONBOARDING_OVERRIDES.en)
+      : countryId === 'croatia'
+        ? (CROATIA_ONBOARDING_OVERRIDES[language] || CROATIA_ONBOARDING_OVERRIDES.en)
+        : countryId === 'hungary'
+          ? (HUNGARY_ONBOARDING_OVERRIDES[language] || HUNGARY_ONBOARDING_OVERRIDES.en)
+          : null;
+  const t = countryOverride
+    ? {
+        ...baseT,
+        start: countryOverride.start,
+        expo_disclosure: countryOverride.expo_disclosure,
+        cards: baseT.cards.map((card: any, idx: number) =>
+          idx === 0 ? { ...card, title: countryOverride.card0Title } : card
+        ),
+      }
+    : baseT;
   const current = t.cards[cardIndex] || t.cards[0];
   const media = ONBOARDING_MEDIA_ASSETS[cardIndex] || ONBOARDING_MEDIA_ASSETS[0];
   const cachedBlobUrl = resolvedSrcByAsset[media.videoSrc] || null;

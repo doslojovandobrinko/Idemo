@@ -76,30 +76,37 @@ function run() {
     'Pirot kilim must include verified wool packing/handling guidance'
   );
 
-  // 2. Local bundled generated imagery resolves without Supabase CDN hijack
-  assert.equal(
-    getOptimizedImageUrl('/media/made-in-serbia/made_in_serbia_tile.jpg'),
-    '/media/made-in-serbia/made_in_serbia_tile.jpg'
+  // 2. Made in Serbia imagery resolves to canonical Supabase Storage CDN (idemo-public-assets)
+  const expectedCdnPrefix = '/storage/v1/object/public/idemo-public-assets/media/made-in-serbia/';
+  assert.ok(
+    getOptimizedImageUrl('/media/made-in-serbia/made_in_serbia_tile.jpg').endsWith(
+      `${expectedCdnPrefix}made_in_serbia_tile.jpg`
+    )
   );
-  assert.equal(
-    getOptimizedImageUrl(bermet.heroImage),
-    '/media/made-in-serbia/karlovci_bermet_cellar.jpg'
+  assert.ok(
+    getOptimizedImageUrl(bermet.heroImage).endsWith(
+      `${expectedCdnPrefix}karlovci_bermet_cellar.jpg`
+    )
   );
-  assert.equal(
-    getOptimizedImageUrl(prsuta.heroImage),
-    '/media/made-in-serbia/mackat_prsuta_board.jpg'
+  assert.ok(
+    getOptimizedImageUrl(prsuta.heroImage).endsWith(
+      `${expectedCdnPrefix}mackat_prsuta_board.jpg`
+    )
   );
-  assert.equal(
-    getOptimizedImageUrl(rakia.heroImage),
-    '/media/made-in-serbia/sumadija_plum_rakia.jpg'
+  assert.ok(
+    getOptimizedImageUrl(rakia.heroImage).endsWith(
+      `${expectedCdnPrefix}sumadija_plum_rakia.jpg`
+    )
   );
-  assert.equal(
-    getOptimizedImageUrl(kilim.heroImage),
-    '/media/made-in-serbia/pirot_kilim_loom.jpg'
+  assert.ok(
+    getOptimizedImageUrl(kilim.heroImage).endsWith(
+      `${expectedCdnPrefix}pirot_kilim_loom.jpg`
+    )
   );
-  assert.equal(
-    getOptimizedImageUrl(honey.heroImage),
-    '/media/made-in-serbia/homolje_mountain_honey.jpg'
+  assert.ok(
+    getOptimizedImageUrl(honey.heroImage).endsWith(
+      `${expectedCdnPrefix}homolje_mountain_honey.jpg`
+    )
   );
 
   // 3. Single-primary-action hierarchy across all 4 offer combinations

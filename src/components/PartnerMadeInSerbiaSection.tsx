@@ -35,9 +35,14 @@ import {
   updatePartnerMadeInSerbiaOfferStatus,
 } from '../lib/madeInSerbiaService';
 import { DEFAULT_MADE_IN_SERBIA_PRODUCERS } from '../data/madeInSerbiaProducers';
+import { DEFAULT_MADE_IN_MONTENEGRO_PRODUCERS } from '../data/madeInMontenegroProducers';
+import { DEFAULT_MADE_IN_CROATIA_PRODUCERS } from '../data/madeInCroatiaProducers';
+import { DEFAULT_MADE_IN_HUNGARY_PRODUCERS } from '../data/madeInHungaryProducers';
+import type { CountryId } from '../config/countries';
 
 interface PartnerMadeInSerbiaSectionProps {
   isSr: boolean;
+  countryId?: CountryId;
   activePassportLang?: string;
   isDemoPartner?: boolean;
   passportLanguages?: string[];
@@ -97,12 +102,24 @@ const VISIT_POLICY_OPTIONS: Array<{
 
 export const PartnerMadeInSerbiaSection: React.FC<PartnerMadeInSerbiaSectionProps> = ({
   isSr,
+  countryId = 'serbia',
   isDemoPartner = false,
   passportLanguages = [],
   canonicalRegion = '',
   passportNoticeWindow = '',
   onSummaryChange,
 }) => {
+  const isMontenegro = countryId === 'montenegro';
+  const isCroatia = countryId === 'croatia';
+  const isHungary = countryId === 'hungary';
+  const defaultProducers = isMontenegro
+    ? DEFAULT_MADE_IN_MONTENEGRO_PRODUCERS
+    : isCroatia
+      ? DEFAULT_MADE_IN_CROATIA_PRODUCERS
+      : isHungary
+        ? DEFAULT_MADE_IN_HUNGARY_PRODUCERS
+        : DEFAULT_MADE_IN_SERBIA_PRODUCERS;
+
   const [loading, setLoading] = useState(!isDemoPartner);
   const [error, setError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -112,7 +129,7 @@ export const PartnerMadeInSerbiaSection: React.FC<PartnerMadeInSerbiaSectionProp
   const [productRoles, setProductRoles] = useState<PartnerMisProductRoleRecord[]>([]);
   const [offers, setOffers] = useState<PartnerMisOfferRecord[]>([]);
   const [availableProducts, setAvailableProducts] = useState<PartnerMisAvailableProduct[]>(() =>
-    DEFAULT_MADE_IN_SERBIA_PRODUCERS.map((p) => ({
+    defaultProducers.map((p) => ({
       id: p.dbId || p.id,
       slug: p.id,
       product_name_en: p.productName,
@@ -121,6 +138,19 @@ export const PartnerMadeInSerbiaSection: React.FC<PartnerMadeInSerbiaSectionProp
       origin_region_code: p.originRegionId,
     }))
   );
+
+  useEffect(() => {
+    setAvailableProducts(
+      defaultProducers.map((p) => ({
+        id: p.dbId || p.id,
+        slug: p.id,
+        product_name_en: p.productName,
+        named_maker: p.makerVerified ? (p.namedMaker || null) : null,
+        origin_locality: p.originPlace,
+        origin_region_code: p.originRegionId,
+      }))
+    );
+  }, [defaultProducers]);
 
   // Local editable venue fields for Q3
   const [retailVenueName, setRetailVenueName] = useState('');
@@ -178,22 +208,30 @@ export const PartnerMadeInSerbiaSection: React.FC<PartnerMadeInSerbiaSectionProp
     if (!res.success) {
       setError(
         res.error ||
-          (isSr
-            ? 'Nije moguće učitati Stvoreno u Srbiji podatke.'
-            : 'Could not load Made in Serbia Passport details.')
+          (isMontenegro
+            ? isSr
+              ? 'Nije moguće učitati Stvoreno u Crnoj Gori podatke.'
+              : 'Could not load Made in Montenegro Passport details.'
+            : isCroatia
+              ? isSr
+                ? 'Nije moguće učitati Stvoreno u Hrvatskoj podatke.'
+                : 'Could not load Made in Croatia Passport details.'
+              : isSr
+                ? 'Nije moguće učitati Stvoreno u Srbiji podatke.'
+                : 'Could not load Made in Serbia Passport details.')
       );
     } else {
       const caps = res.capabilities || [];
       setCapabilities(caps);
       setProductRoles(res.product_roles || []);
       setOffers(res.offers || []);
-      if (Array.isArray(res.available_products) && res.available_products.length > 0) {
+      if (!isMontenegro && !isCroatia && Array.isArray(res.available_products) && res.available_products.length > 0) {
         setAvailableProducts(res.available_products);
       }
       hydrateFormsFromCapabilities(caps);
     }
     setLoading(false);
-  }, [hydrateFormsFromCapabilities, isDemoPartner, isSr]);
+  }, [hydrateFormsFromCapabilities, isDemoPartner, isMontenegro, isCroatia, isSr]);
 
   useEffect(() => {
     void loadPassportData();
@@ -475,7 +513,19 @@ export const PartnerMadeInSerbiaSection: React.FC<PartnerMadeInSerbiaSectionProp
     return (
       <div className="p-5 rounded-xl bg-white border border-[#E6E0D6] flex items-center gap-3 text-sm text-[#6E675F]">
         <RefreshCw className="w-4 h-4 animate-spin" />
-        <span>{isSr ? 'Učitavanje Stvoreno u Srbiji sekcije…' : 'Loading Made in Serbia section…'}</span>
+        <span>
+          {isMontenegro
+            ? isSr
+              ? 'Učitavanje Stvoreno u Crnoj Gori sekcije…'
+              : 'Loading Made in Montenegro section…'
+            : isCroatia
+              ? isSr
+                ? 'Učitavanje Stvoreno u Hrvatskoj sekcije…'
+                : 'Loading Made in Croatia section…'
+              : isSr
+                ? 'Učitavanje Stvoreno u Srbiji sekcije…'
+                : 'Loading Made in Serbia section…'}
+        </span>
       </div>
     );
   }
@@ -486,12 +536,32 @@ export const PartnerMadeInSerbiaSection: React.FC<PartnerMadeInSerbiaSectionProp
       <div className="p-4 rounded-xl bg-[#FAF8F4] border border-[#E6E0D6] space-y-2">
         <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#800020]">
           <Sparkles className="w-3.5 h-3.5" />
-          <span>{isSr ? 'Opciono · Stvoreno u Srbiji' : 'Optional · Made in Serbia'}</span>
+          <span>
+            {isMontenegro
+              ? isSr
+                ? 'Opciono · Stvoreno u Crnoj Gori'
+                : 'Optional · Made in Montenegro'
+              : isCroatia
+                ? isSr
+                  ? 'Opcionalno · Stvoreno u Hrvatskoj'
+                  : 'Optional · Made in Croatia'
+                : isSr
+                  ? 'Opciono · Stvoreno u Srbiji'
+                  : 'Optional · Made in Serbia'}
+          </span>
         </div>
         <p className="text-sm text-[#2C2825] leading-relaxed">
-          {isSr
-            ? 'Prijavite se ako proizvodite, prodajete ili organizujete degustacije autentičnih srpskih proizvoda. IDEMO Studio uređuje javne priče, poreklo i fotografije, a svaku vezu proizvod–uloga verifikuje nezavisno.'
-            : 'Complete this optional section if you produce, stock, or host tastings for regional Serbian crafts. IDEMO Studio owns public maker attribution, origin copy, and approved photography, and verifies each product–role link independently.'}
+          {isMontenegro
+            ? isSr
+              ? 'Prijavite se ako proizvodite, prodajete ili organizujete degustacije autentičnih crnogorskih proizvoda. IDEMO Studio uređuje javne priče, poreklo i fotografije, a svaku vezu proizvod–uloga verifikuje nezavisno.'
+              : 'Complete this optional section if you produce, stock, or host tastings for regional Montenegrin crafts. IDEMO Studio owns public maker attribution, origin copy, and approved photography, and verifies each product–role link independently.'
+            : isCroatia
+              ? isSr
+                ? 'Ispunite ovaj opcionalni odjeljak ako proizvodite, prodajete ili organizirate kušanja autentičnih hrvatskih proizvoda. IDEMO Studio uređuje javne priče, podrijetlo i odobrene fotografije te neovisno potvrđuje svaku vezu proizvod–uloga.'
+                : 'Complete this optional section if you produce, stock, or host tastings for regional Croatian crafts. IDEMO Studio owns public maker attribution, origin copy, and approved photography, and verifies each product–role link independently.'
+              : isSr
+                ? 'Prijavite se ako proizvodite, prodajete ili organizujete degustacije autentičnih srpskih proizvoda. IDEMO Studio uređuje javne priče, poreklo i fotografije, a svaku vezu proizvod–uloga verifikuje nezavisno.'
+                : 'Complete this optional section if you produce, stock, or host tastings for regional Serbian crafts. IDEMO Studio owns public maker attribution, origin copy, and approved photography, and verifies each product–role link independently.'}
         </p>
       </div>
 
@@ -554,7 +624,17 @@ export const PartnerMadeInSerbiaSection: React.FC<PartnerMadeInSerbiaSectionProp
                   </span>
                 </div>
                 <p className="text-xs text-[#6E675F] mt-1.5 leading-snug">
-                  {isSr ? roleDef.descSr : roleDef.descEn}
+                  {roleDef.id === 'producer' && isMontenegro
+                    ? isSr
+                      ? 'Proizvodite autentičan proizvod u Crnoj Gori.'
+                      : 'You make the product in Montenegro.'
+                    : roleDef.id === 'producer' && isCroatia
+                      ? isSr
+                        ? 'Proizvodite autentičan proizvod u Hrvatskoj.'
+                        : 'You make the product in Croatia.'
+                      : isSr
+                        ? roleDef.descSr
+                        : roleDef.descEn}
                 </p>
                 {active && cap && (
                   <div className="mt-2">{statusBadge(cap.verification_status)}</div>

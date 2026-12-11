@@ -1,5 +1,10 @@
 import { Recommendation, Category } from '../types';
 import { getLocalPreferenceBoost, LocalPreferenceProfile } from './preferenceEngine';
+import {
+  isOutdoorRecommendation,
+  getRecommendationSeasonalProfile,
+  isRecommendationInSeason,
+} from './weatherAdvisoryService';
 
 export interface UserPreferences {
   budget: number;
@@ -15,6 +20,7 @@ export interface UserPreferences {
   currentWeather?: 'Sunny' | 'Rainy' | 'Snowy' | 'Cloudy';
   currentDayOfWeek?: 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday' | 'Sunday';
   currentTimeMinutes?: number;
+  currentMonth?: number; // 1..12 calendar month for seasonal suitability
   proximityReference?: 'expo' | 'hotel' | 'zemun' | 'none';
   maxWalkingDistanceKm?: number;
   orbitX?: number;
@@ -38,25 +44,7 @@ export function calculateDistance(lat1: number, lon1: number, lat2: number, lon2
   return Math.round(R * c * 10) / 10;
 }
 
-// Quiet, context-aware helper to analyze if a recommendation represents an outdoor item
-const isOutdoorRecommendation = (rec: Recommendation): boolean => {
-  const category = (rec.category || '').toLowerCase();
-  const locationText = (rec.location || '').toLowerCase();
-  const titleText = (rec.title || '').toLowerCase();
-  
-  if (category.includes('nature') || (category.includes('clubbing') && locationText.includes('riverfront'))) {
-    return true;
-  }
-  
-  const outdoorKeywords = [
-    'fortress', 'park', 'canyon', 'mountain', 'lake', 'river', 'gorge', 'wilderness', 
-    'confluence', 'silosi', 'belgrade fortress', 'tara', 'uvac', 'tvrđava', 'dunav', 
-    'danube', 'sava riverfront', 'savamala', 'gold gondola', 'kopaonik', 'waterfront',
-    'viewpoint', 'hike'
-  ];
-  
-  return outdoorKeywords.some(kw => titleText.includes(kw) || locationText.includes(kw));
-};
+// Authoritative indoor/outdoor classification is imported from weatherAdvisoryService.ts
 
 export function scoreRecommendation(rec: Recommendation, prefs: UserPreferences): number {
   let score = 0;
@@ -277,6 +265,28 @@ export function scoreRecommendation(rec: Recommendation, prefs: UserPreferences)
     }
   } else if (weather === 'Cloudy') {
     ambientScore += 15; // Balanced general boost
+  }
+
+  // A2. Seasonal & Mountain / Indoor-Outdoor Suitability (May–Sep mountain window, Apr–Oct warm water/cave window)
+  const activeMonth =
+    typeof prefs.currentMonth === 'number' && prefs.currentMonth >= 1 && prefs.currentMonth <= 12
+      ? Math.round(prefs.currentMonth)
+      : !prefs.isPlanningContext
+        ? new Date().getMonth() + 1
+        : undefined;
+
+  if (activeMonth !== undefined) {
+    const seasonalProfile = getRecommendationSeasonalProfile(rec);
+    const inSeason = isRecommendationInSeason(rec, activeMonth);
+    if (!inSeason) {
+      ambientScore -= 110; // Push out-of-season mountain (Oct–Apr) & closed water/cave venues below open options
+    } else if (seasonalProfile.seasonWindow === 'mountain_may_sep') {
+      ambientScore += 20; // Peak alpine/mountain operating window boost (May–Sep)
+    }
+    const isCoolSeasonMonth = activeMonth >= 11 || activeMonth <= 3;
+    if (!isOutdoor && isCoolSeasonMonth) {
+      ambientScore += 20; // Favor sheltered indoor cultural, wine & culinary sanctuaries in winter
+    }
   }
 
   // B. Day of the Week Context

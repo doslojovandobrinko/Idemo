@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import type { CountryIsoCode } from '../../config/countries';
 import { 
   X, 
   Save, 
@@ -44,12 +45,13 @@ export type PartnerLifecycleStage = 'Candidate' | 'Verification' | 'Approved' | 
 
 interface PartnerEditorModalProps {
   initialPartner?: Partner | null;
+  activeCountryCode?: CountryIsoCode;
   isOpen: boolean;
   onClose: () => void;
   onSave: (partner: Partner, stage: PartnerLifecycleStage) => void;
 }
 
-const SERVICE_AREA_OPTIONS = [
+const SERBIA_SERVICE_AREA_OPTIONS = [
   'Belgrade',
   'Novi Sad & Fruška Gora',
   'Zlatibor & Tara',
@@ -60,7 +62,17 @@ const SERVICE_AREA_OPTIONS = [
   'Kopaonik & Raška Region'
 ];
 
-const LANGUAGE_OPTIONS = [
+const MONTENEGRO_SERVICE_AREA_OPTIONS = [
+  'Boka Bay & Kotor',
+  'Budva & Coastal Riviera',
+  'Lovćen & Cetinje',
+  'Durmitor & Tara North',
+  'Skadar Lake & Podgorica',
+  'Ulcinj & Bar Coast',
+  'All of Montenegro'
+];
+
+const SERBIA_LANGUAGE_OPTIONS = [
   'English',
   'Serbian',
   'German',
@@ -69,6 +81,17 @@ const LANGUAGE_OPTIONS = [
   'Italian',
   'French',
   'Spanish'
+];
+
+const MONTENEGRO_LANGUAGE_OPTIONS = [
+  'English',
+  'Montenegrin',
+  'German',
+  'Russian',
+  'Italian',
+  'French',
+  'Spanish',
+  'Chinese'
 ];
 
 const CATEGORY_OPTIONS = [
@@ -83,14 +106,27 @@ const CATEGORY_OPTIONS = [
 
 export function PartnerEditorModal({
   initialPartner,
+  activeCountryCode = 'RS',
   isOpen,
   onClose,
   onSave
 }: PartnerEditorModalProps) {
   const isEditing = !!initialPartner;
+  const effectiveCountryCode: CountryIsoCode =
+    (initialPartner?.countryCode as CountryIsoCode | undefined) || activeCountryCode;
+  const isMontenegro = effectiveCountryCode === 'ME';
+  const serviceAreaOptions = isMontenegro
+    ? MONTENEGRO_SERVICE_AREA_OPTIONS
+    : SERBIA_SERVICE_AREA_OPTIONS;
+  const languageOptions = isMontenegro
+    ? MONTENEGRO_LANGUAGE_OPTIONS
+    : SERBIA_LANGUAGE_OPTIONS;
 
   const [form, setForm] = useState<Partial<Partner>>({
-    id: `P-${Math.floor(100 + Math.random() * 900)}`,
+    id: isMontenegro
+      ? `P-ME-${Math.floor(100 + Math.random() * 900)}`
+      : `P-${Math.floor(100 + Math.random() * 900)}`,
+    countryCode: effectiveCountryCode,
     nameEn: '',
     nameSr: '',
     nameZh: '',
@@ -98,11 +134,11 @@ export function PartnerEditorModal({
     partnerType: 'Individual',
     candidateType: 'Individual',
     operationalRole: 'Concierge / Service Partner Candidate',
-    verificationStatus: 'Public contact verified',
+    verificationStatus: 'unverified',
     lastVerified: new Date().toISOString().split('T')[0],
-    verificationDetails: 'Verified in operational registry.',
-    routingRole: 'Eligible for concierge dispatch subject to active status and availability',
-    conciergeRoutingEligible: 'Yes',
+    verificationDetails: 'Awaiting manual editorial verification.',
+    routingRole: 'Pending Admin verification before concierge routing',
+    conciergeRoutingEligible: 'No',
     directContactAvailable: 'Yes',
     phone: '',
     whatsApp: '',
@@ -112,14 +148,18 @@ export function PartnerEditorModal({
     directBookingWhatsApp: '',
     directBookingEmail: '',
     directBookingUrl: '',
-    directBookingNotes: 'Direct booking available via phone/email.',
+    directBookingNotes: '',
     expertise: [],
     linkedRecommendations: []
   });
 
-  const [lifecycleStage, setLifecycleStage] = useState<PartnerLifecycleStage>('Active');
-  const [selectedServiceAreas, setSelectedServiceAreas] = useState<string[]>(['Belgrade']);
-  const [selectedLanguages, setSelectedLanguages] = useState<string[]>(['English', 'Serbian']);
+  const [lifecycleStage, setLifecycleStage] = useState<PartnerLifecycleStage>('Candidate');
+  const [selectedServiceAreas, setSelectedServiceAreas] = useState<string[]>([
+    isMontenegro ? 'Boka Bay & Kotor' : 'Belgrade',
+  ]);
+  const [selectedLanguages, setSelectedLanguages] = useState<string[]>(
+    isMontenegro ? ['English', 'Montenegrin'] : ['English', 'Serbian']
+  );
   const [notificationChannel, setNotificationChannel] = useState<'Email' | 'WhatsApp' | 'SMS' | 'Webhook'>('Email');
   const [notificationFrequency, setNotificationFrequency] = useState<'Immediate' | 'Daily Digest'>('Immediate');
   const [expertiseInput, setExpertiseInput] = useState<string>('');
@@ -133,15 +173,31 @@ export function PartnerEditorModal({
     setSyncFeedback(null);
     setIsSyncingRemote(false);
     if (initialPartner) {
-      setForm({ ...initialPartner });
+      setForm({ ...initialPartner, countryCode: initialPartner.countryCode || effectiveCountryCode });
       const st = getPartnerLifecycleState(initialPartner);
       setLifecycleStage(st.stage);
+      if (Array.isArray(initialPartner.serviceAreas) && initialPartner.serviceAreas.length > 0) {
+        setSelectedServiceAreas(initialPartner.serviceAreas);
+      } else {
+        setSelectedServiceAreas([isMontenegro ? 'Boka Bay & Kotor' : 'Belgrade']);
+      }
+      if (Array.isArray(initialPartner.languages) && initialPartner.languages.length > 0) {
+        setSelectedLanguages(initialPartner.languages);
+      } else {
+        setSelectedLanguages(isMontenegro ? ['English', 'Montenegrin'] : ['English', 'Serbian']);
+      }
       setExpertiseInput((initialPartner.expertise || []).join('\n'));
       setLinkedRecsInput((initialPartner.linkedRecommendations || []).join('\n'));
     } else {
-      const newId = `P-${Math.floor(100 + Math.random() * 900)}`;
+      const newId = isMontenegro
+        ? `P-ME-${Math.floor(100 + Math.random() * 900)}`
+        : `P-${Math.floor(100 + Math.random() * 900)}`;
+      const defaultRecExample = isMontenegro
+        ? 'Perast & Our Lady of the Rocks'
+        : 'Belgrade Fortress & Kalemegdan Park';
       setForm({
         id: newId,
+        countryCode: effectiveCountryCode,
         nameEn: '',
         nameSr: '',
         nameZh: '',
@@ -154,6 +210,8 @@ export function PartnerEditorModal({
         status: 'invited',
         conciergeRoutingEligible: 'No',
         directContactAvailable: 'Yes',
+        locationEn: isMontenegro ? 'Boka Bay & Kotor' : 'Belgrade',
+        locationSr: isMontenegro ? 'Boka Kotorska i Kotor' : 'Beograd',
         phone: '',
         whatsApp: '',
         email: '',
@@ -164,13 +222,15 @@ export function PartnerEditorModal({
         directBookingUrl: '',
         directBookingNotes: '',
         expertise: ['Licensed tourist guide service'],
-        linkedRecommendations: ['Belgrade Fortress & Kalemegdan Park']
+        linkedRecommendations: [defaultRecExample]
       });
+      setSelectedServiceAreas([isMontenegro ? 'Boka Bay & Kotor' : 'Belgrade']);
+      setSelectedLanguages(isMontenegro ? ['English', 'Montenegrin'] : ['English', 'Serbian']);
       setLifecycleStage('Candidate');
       setExpertiseInput('Licensed tourist guide service');
-      setLinkedRecsInput('Belgrade Fortress & Kalemegdan Park');
+      setLinkedRecsInput(defaultRecExample);
     }
-  }, [initialPartner, isOpen]);
+  }, [initialPartner, isOpen, effectiveCountryCode, isMontenegro]);
 
   if (!isOpen) return null;
 
@@ -374,12 +434,16 @@ export function PartnerEditorModal({
     const updatedPartner: Partner = {
       ...form,
       id: resolvedId,
+      countryCode: form.countryCode || effectiveCountryCode,
       nameEn: form.nameEn || 'New Partner',
       nameSr: form.nameSr || form.nameEn || 'Novi Partner',
       nameZh: form.nameZh || form.nameEn || '',
       category: form.category || 'Tourist Guide',
       partnerType: form.partnerType || 'Individual',
       pinHash: form.pinHash || '0000000000000000000000000000000000000000000000000000000000000000',
+      serviceAreas: selectedServiceAreas,
+      languages: selectedLanguages,
+      locationEn: form.locationEn || selectedServiceAreas[0] || (isMontenegro ? 'Boka Bay & Kotor' : 'Belgrade'),
       expertise: updatedExpertise,
       linkedRecommendations: updatedLinkedRecs
     } as Partner;
@@ -590,7 +654,7 @@ export function PartnerEditorModal({
                   Regional Service Areas
                 </label>
                 <div className="flex flex-wrap gap-2">
-                  {SERVICE_AREA_OPTIONS.map((area) => {
+                  {serviceAreaOptions.map((area) => {
                     const isSelected = selectedServiceAreas.includes(area);
                     return (
                       <button
@@ -616,7 +680,7 @@ export function PartnerEditorModal({
                   Spoken Languages
                 </label>
                 <div className="flex flex-wrap gap-2">
-                  {LANGUAGE_OPTIONS.map((lang) => {
+                  {languageOptions.map((lang) => {
                     const isSelected = selectedLanguages.includes(lang);
                     return (
                       <button
@@ -664,7 +728,7 @@ export function PartnerEditorModal({
                     type="email"
                     value={form.email || ''}
                     onChange={(e) => setForm({ ...form, email: e.target.value })}
-                    placeholder="reservation@partner.rs"
+                    placeholder={isMontenegro ? 'reservation@partner.me' : 'reservation@partner.rs'}
                     className="w-full h-10 px-3 bg-[#FAF9F5] border border-[#E5E3DB] focus:border-[#23251E] rounded-xl text-xs font-mono text-[#1E2E20] outline-none"
                   />
                 </div>
@@ -677,7 +741,7 @@ export function PartnerEditorModal({
                     type="text"
                     value={form.phone || ''}
                     onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                    placeholder="+381 64 123 4567"
+                    placeholder={isMontenegro ? '+382 67 123 456' : '+381 64 123 4567'}
                     className="w-full h-10 px-3 bg-[#FAF9F5] border border-[#E5E3DB] focus:border-[#23251E] rounded-xl text-xs font-mono text-[#1E2E20] outline-none"
                   />
                 </div>
@@ -692,7 +756,7 @@ export function PartnerEditorModal({
                     type="text"
                     value={form.whatsApp || ''}
                     onChange={(e) => setForm({ ...form, whatsApp: e.target.value })}
-                    placeholder="+381 64 123 4567"
+                    placeholder={isMontenegro ? '+382 67 123 456' : '+381 64 123 4567'}
                     className="w-full h-10 px-3 bg-[#FAF9F5] border border-[#E5E3DB] focus:border-[#23251E] rounded-xl text-xs font-mono text-[#1E2E20] outline-none"
                   />
                 </div>
@@ -705,7 +769,7 @@ export function PartnerEditorModal({
                     type="url"
                     value={form.website || ''}
                     onChange={(e) => setForm({ ...form, website: e.target.value })}
-                    placeholder="https://partner.rs"
+                    placeholder={isMontenegro ? 'https://partner.me' : 'https://partner.rs'}
                     className="w-full h-10 px-3 bg-[#FAF9F5] border border-[#E5E3DB] focus:border-[#23251E] rounded-xl text-xs font-mono text-[#1E2E20] outline-none"
                   />
                 </div>
@@ -784,7 +848,11 @@ export function PartnerEditorModal({
                   rows={4}
                   value={linkedRecsInput}
                   onChange={(e) => setLinkedRecsInput(e.target.value)}
-                  placeholder="Belgrade Fortress & Kalemegdan Park&#10;Saint Sava Temple (Hram Svetog Save)"
+                  placeholder={
+                    isMontenegro
+                      ? 'Perast & Our Lady of the Rocks\nLovćen Mausoleum & Serpentine'
+                      : 'Belgrade Fortress & Kalemegdan Park\nSaint Sava Temple (Hram Svetog Save)'
+                  }
                   className="w-full p-3 bg-[#FAF9F5] border border-[#E5E3DB] focus:border-[#23251E] rounded-xl text-xs font-mono text-[#1E2E20] outline-none leading-relaxed"
                 />
                 <p className="text-[10px] text-[#8C8A7D] font-mono mt-1">

@@ -32,6 +32,7 @@ export type RecommendationLifecycleStatus =
 export interface Recommendation {
   id: string;
   dbId?: string;
+  countryCode?: 'RS' | 'ME' | 'HR' | 'HU';
   draftReservationId?: string;
   workflowWorkItemId?: string;
   title: string;
@@ -142,6 +143,7 @@ export interface Recommendation {
 
 export interface Partner {
   id: string;
+  countryCode?: 'RS' | 'ME' | 'HR' | 'HU';
   pinHash: string;
   nameEn: string;
   nameSr: string;
@@ -224,7 +226,7 @@ export interface DidYouKnow {
   }>;
 }
 
-export type AppScreen = 'landing' | 'home' | 'details' | 'plan' | 'explore' | 'profile' | 'partners' | 'studio' | 'collection' | 'mis-review';
+export type AppScreen = 'country-selector' | 'landing' | 'home' | 'details' | 'plan' | 'explore' | 'profile' | 'partners' | 'studio' | 'collection' | 'mis-review';
 
 export interface CachedProposalRecord {
   match_id: string;

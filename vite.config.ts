@@ -124,9 +124,17 @@ export default defineConfig({
     port: 3000,
     host: '0.0.0.0',
     allowedHosts: true,
-    warmup: {
-      clientFiles: ['./src/main.tsx', './src/App.tsx']
-    }
+    hmr: false,
+    watch: {
+      ignored: [
+        '**/dist/**',
+        '**/docs/**',
+        '**/governance/**',
+        '**/supabase/**',
+        '**/public/**',
+        '**/scripts/**',
+      ],
+    },
   },
   build: {
     target: 'es2020',

@@ -3,23 +3,37 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import type { CountryId } from '../config/countries';
+import { MONTENEGRO_CULTURAL_QUIZ_POOL } from './montenegroCultureData';
+import { CROATIA_CULTURAL_QUIZ_POOL } from './croatiaCultureData';
+import { HUNGARY_CULTURAL_QUIZ_POOL } from './hungaryCultureData';
+
 export interface QuizQuestion {
   id: string;
   category: string;
   question: {
     en: string;
     sr: string;
+    es?: string;
+    de?: string;
+    ru?: string;
     zh?: string;
   };
   options: {
     en: string[];
     sr: string[];
+    es?: string[];
+    de?: string[];
+    ru?: string[];
     zh?: string[];
   };
   correctAnswerIndex: number;
   explanation: {
     en: string;
     sr: string;
+    es?: string;
+    de?: string;
+    ru?: string;
     zh?: string;
   };
   recommendedRecIds: string[];
@@ -665,6 +679,26 @@ export const CULTURAL_QUIZ_POOL: QuizQuestion[] = [
  */
 export function sampleRandomQuizQuestions(count: number = 6): QuizQuestion[] {
   const poolCopy = [...CULTURAL_QUIZ_POOL];
+  for (let i = poolCopy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [poolCopy[i], poolCopy[j]] = [poolCopy[j], poolCopy[i]];
+  }
+  return poolCopy.slice(0, Math.min(count, poolCopy.length));
+}
+
+export function sampleRandomQuizQuestionsForCountry(
+  count: number = 6,
+  countryId: CountryId = 'serbia'
+): QuizQuestion[] {
+  const sourcePool =
+    countryId === 'montenegro'
+      ? MONTENEGRO_CULTURAL_QUIZ_POOL
+      : countryId === 'croatia'
+        ? CROATIA_CULTURAL_QUIZ_POOL
+        : countryId === 'hungary'
+          ? HUNGARY_CULTURAL_QUIZ_POOL
+          : CULTURAL_QUIZ_POOL;
+  const poolCopy = [...sourcePool];
   for (let i = poolCopy.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [poolCopy[i], poolCopy[j]] = [poolCopy[j], poolCopy[i]];

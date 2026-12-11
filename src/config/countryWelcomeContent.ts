@@ -1,0 +1,701 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * IDEMO Group — Country Welcome Card Content Registry (Step 4)
+ *
+ * Preserves Serbia's frozen Welcome Card standard 100% untouched while providing
+ * localized 2-line oxblood headlines, 7-day rotating Montenegro regional hero
+ * portraits, and clean editorial preview states for expansion countries
+ * (Montenegro & Croatia) before their first published recommendations arrive.
+ */
+
+import { CountryId } from './countries';
+
+export interface CountryDailyHeroCard {
+  dayIndex: number;
+  dayNameEn: string;
+  dayNameSr: string;
+  dayNameEs?: string;
+  dayNameDe?: string;
+  dayNameRu?: string;
+  dayNameZh?: string;
+  titleEn: string;
+  titleSr: string;
+  titleEs?: string;
+  titleDe?: string;
+  titleRu?: string;
+  titleZh?: string;
+  locationEn: string;
+  locationSr: string;
+  locationEs?: string;
+  locationDe?: string;
+  locationRu?: string;
+  locationZh?: string;
+  src: string;
+  isCustomHeroPng?: boolean;
+}
+
+export interface TwoLineHeadline {
+  line1: string;
+  line2: string;
+}
+
+export const COUNTRY_WELCOME_HEADLINES: Record<
+  Exclude<CountryId, 'serbia'>,
+  Record<string, TwoLineHeadline>
+> = {
+  montenegro: {
+    en: {
+      line1: 'BECAUSE THE BEST OF MONTENEGRO',
+      line2: 'SHOULD BE EASY TO FIND',
+    },
+    sr: {
+      line1: 'ZATO ŠTO NAJBOLJE IZ CRNE GORE',
+      line2: 'TREBA DA BUDE LAKO PRONAĆI',
+    },
+    es: {
+      line1: 'PORQUE LO MEJOR DE MONTENEGRO',
+      line2: 'DEBERÍA SER FÁCIL DE ENCONTRAR',
+    },
+    de: {
+      line1: 'WEIL DAS BESTE MONTENEGROS',
+      line2: 'LEICHT ZU FINDEN SEIN SOLLTE',
+    },
+    ru: {
+      line1: 'ПОТОМУ ЧТО ЛУЧШЕЕ В ЧЕРНОГОРИИ',
+      line2: 'ДОЛЖНО БЫТЬ ЛЕГКО НАЙТИ',
+    },
+    zh: {
+      line1: '因为黑山最美好的一切',
+      line2: '本应触手可及',
+    },
+  },
+  croatia: {
+    en: {
+      line1: 'BECAUSE THE BEST OF CROATIA',
+      line2: 'SHOULD BE EASY TO FIND',
+    },
+    sr: {
+      line1: 'ZATO ŠTO NAJBOLJE IZ HRVATSKE',
+      line2: 'TREBA DA BUDE LAKO PRONAĆI',
+    },
+    es: {
+      line1: 'PORQUE LO MEJOR DE CROACIA',
+      line2: 'DEBERÍA SER FÁCIL DE ENCONTRAR',
+    },
+    de: {
+      line1: 'WEIL DAS BESTE KROATIENS',
+      line2: 'LEICHT ZU FINDEN SEIN SOLLTE',
+    },
+    ru: {
+      line1: 'ПОТОМУ ЧТО ЛУЧШЕЕ В ХОРВАТИИ',
+      line2: 'ДОЛЖНО БЫТЬ ЛЕГКО НАЙТИ',
+    },
+    zh: {
+      line1: '因为克罗地亚最美好的一切',
+      line2: '本应触手可及',
+    },
+  },
+  hungary: {
+    en: {
+      line1: 'BECAUSE THE BEST OF HUNGARY',
+      line2: 'SHOULD BE EASY TO FIND',
+    },
+    sr: {
+      line1: 'ZATO ŠTO NAJBOLJE IZ MAĐARSKE',
+      line2: 'TREBA DA BUDE LAKO PRONAĆI',
+    },
+    es: {
+      line1: 'PORQUE LO MEJOR DE HUNGRÍA',
+      line2: 'DEBERÍA SER FÁCIL DE ENCONTRAR',
+    },
+    de: {
+      line1: 'WEIL DAS BESTE UNGARNS',
+      line2: 'LEICHT ZU FINDEN SEIN SOLLTE',
+    },
+    ru: {
+      line1: 'ПОТОМУ ЧТО ЛУЧШЕЕ В ВЕНГРИИ',
+      line2: 'ДОЛЖНО БЫТЬ ЛЕГКО НАЙТИ',
+    },
+    zh: {
+      line1: '因为匈牙利最美好的一切',
+      line2: '本应触手可及',
+    },
+  },
+};
+
+export const MONTENEGRO_HERO_DAILY_COLLECTION: CountryDailyHeroCard[] = [
+  {
+    dayIndex: 0, // Sunday — Universal IDEMO Swiss Army Knife Emblem
+    dayNameEn: 'SUNDAY FEATURE',
+    dayNameSr: 'NEDELJA IZDVAJAMO',
+    dayNameEs: 'DESTACADO DEL DOMINGO',
+    dayNameDe: 'SONNTAGS-HIGHLIGHT',
+    dayNameRu: 'ВОСКРЕСЕНЬЕ В ФОКУСЕ',
+    dayNameZh: '周日精选',
+    titleEn: 'Master Montenegro Travel Pass Map',
+    titleSr: 'Glavna Karta Crne Gore i Putna Propusnica',
+    titleEs: 'Mapa Maestro y Pase de Viaje de Montenegro',
+    titleDe: 'Master-Karte Montenegro & Reisepass',
+    titleRu: 'Главная Карта Черногории и Проездной',
+    titleZh: '黑山全景旅行通票地图',
+    locationEn: 'National Montenegro Network',
+    locationSr: 'Nacionalna Mreža Crne Gore',
+    locationEs: 'Red Nacional de Montenegro',
+    locationDe: 'Nationales Netzwerk Montenegro',
+    locationRu: 'Национальная Сеть Черногории',
+    locationZh: '黑山国家网络',
+    src: '/idemo_hero_custom.png?v=2',
+    isCustomHeroPng: true,
+  },
+  {
+    dayIndex: 1, // Monday — Boka Bay & Kotor
+    dayNameEn: 'MONDAY HIGHLIGHT',
+    dayNameSr: 'PONEDELJAK IZDVAJAMO',
+    dayNameEs: 'DESTACADO DEL LUNES',
+    dayNameDe: 'MONTAGS-HIGHLIGHT',
+    dayNameRu: 'ПОНЕДЕЛЬНИК В ФОКУСЕ',
+    dayNameZh: '周一亮点',
+    titleEn: 'Perast & Our Lady of the Rocks',
+    titleSr: 'Perast i Gospa od Škrpjela',
+    titleEs: 'Perast y Nuestra Señora de las Rocas',
+    titleDe: 'Perast & Maria am Felsen',
+    titleRu: 'Пераст и Остров Богородицы на Рифе',
+    titleZh: '佩拉斯特与岩石圣母岛',
+    locationEn: 'Boka Bay & Kotor',
+    locationSr: 'Boka Kotorska i Kotor',
+    locationEs: 'Bahía de Kotor',
+    locationDe: 'Bucht von Kotor',
+    locationRu: 'Которский Залив',
+    locationZh: '科托尔湾',
+    src: '/assets/countries/montenegro-hero/boka.jpg',
+  },
+  {
+    dayIndex: 2, // Tuesday — Budva & Coastal Riviera
+    dayNameEn: 'TUESDAY HIGHLIGHT',
+    dayNameSr: 'UTORAK IZDVAJAMO',
+    dayNameEs: 'DESTACADO DEL MARTES',
+    dayNameDe: 'DIENSTAGS-HIGHLIGHT',
+    dayNameRu: 'ВТОРНИК В ФОКУСЕ',
+    dayNameZh: '周二亮点',
+    titleEn: 'Sveti Stefan Adriatic Peninsula',
+    titleSr: 'Poluostrvo Sveti Stefan',
+    titleEs: 'Península de Sveti Stefan',
+    titleDe: 'Halbinsel Sveti Stefan',
+    titleRu: 'Полуостров Свети-Стефан',
+    titleZh: '圣斯特凡亚得里亚半岛',
+    locationEn: 'Budva & Coastal Riviera',
+    locationSr: 'Budva i Primorje',
+    locationEs: 'Riviera de Budva',
+    locationDe: 'Budva & Küstenriviera',
+    locationRu: 'Будванская Ривьера',
+    locationZh: '布德瓦海岸线',
+    src: '/assets/countries/montenegro-hero/budva.jpg',
+  },
+  {
+    dayIndex: 3, // Wednesday — Lovćen & Cetinje
+    dayNameEn: 'WEDNESDAY HIGHLIGHT',
+    dayNameSr: 'SREDA IZDVAJAMO',
+    dayNameEs: 'DESTACADO DEL MIÉRCOLES',
+    dayNameDe: 'MITTWOCHS-HIGHLIGHT',
+    dayNameRu: 'СРЕДА В ФОКУСЕ',
+    dayNameZh: '周三亮点',
+    titleEn: 'Mount Lovćen & Kotor Serpentine',
+    titleSr: 'Lovćen i Kotorske Serpentine',
+    titleEs: 'Monte Lovćen y Serpentina de Kotor',
+    titleDe: 'Berg Lovćen & Kotor-Serpentinen',
+    titleRu: 'Гора Ловчен и Серпантин Котора',
+    titleZh: '洛夫琴山与科托尔盘山公路',
+    locationEn: 'Lovćen & Cetinje',
+    locationSr: 'Lovćen i Cetinje',
+    locationEs: 'Lovćen y Cetiña',
+    locationDe: 'Lovćen & Cetinje',
+    locationRu: 'Ловчен и Цетине',
+    locationZh: '洛夫琴与采蒂涅',
+    src: '/assets/countries/montenegro-hero/lovcen.jpg',
+  },
+  {
+    dayIndex: 4, // Thursday — Durmitor & Tara North
+    dayNameEn: 'THURSDAY HIGHLIGHT',
+    dayNameSr: 'ČETVRTAK IZDVAJAMO',
+    dayNameEs: 'DESTACADO DEL JUEVES',
+    dayNameDe: 'DONNERSTAGS-HIGHLIGHT',
+    dayNameRu: 'ЧЕТВЕРГ В ФОКУСЕ',
+    dayNameZh: '周四亮点',
+    titleEn: 'Black Lake & Durmitor Peaks',
+    titleSr: 'Crno Jezero i Vrhovi Durmitora',
+    titleEs: 'Lago Negro y Cumbres de Durmitor',
+    titleDe: 'Schwarzer See & Durmitor-Gipfel',
+    titleRu: 'Чёрное Озеро и Вершины Дурмитора',
+    titleZh: '黑湖与杜米托尔山峰',
+    locationEn: 'Durmitor & Tara North',
+    locationSr: 'Durmitor i Kanjon Tare',
+    locationEs: 'Parque Nacional Durmitor y Tara',
+    locationDe: 'Nationalpark Durmitor & Tara',
+    locationRu: 'Дурмитор и Каньон Тары',
+    locationZh: '杜米托尔与塔拉峡谷',
+    src: '/assets/countries/montenegro-hero/durmitor.jpg',
+  },
+  {
+    dayIndex: 5, // Friday — Skadar Lake & Podgorica
+    dayNameEn: 'FRIDAY HIGHLIGHT',
+    dayNameSr: 'PETAK IZDVAJAMO',
+    dayNameEs: 'DESTACADO DEL VIERNES',
+    dayNameDe: 'FREITAGS-HIGHLIGHT',
+    dayNameRu: 'ПЯТНИЦА В ФОКУСЕ',
+    dayNameZh: '周五亮点',
+    titleEn: 'Pavlova Strana & Lake Skadar',
+    titleSr: 'Pavlova Strana i Skadarsko Jezero',
+    titleEs: 'Pavlova Strana y Lago Skadar',
+    titleDe: 'Pavlova Strana & Skutarisee',
+    titleRu: 'Павлова Страна и Скадарское Озеро',
+    titleZh: '帕夫洛瓦河湾与斯库台湖',
+    locationEn: 'Skadar Lake & Podgorica',
+    locationSr: 'Skadarsko Jezero i Podgorica',
+    locationEs: 'Lago Skadar y Podgorica',
+    locationDe: 'Skutarisee & Podgorica',
+    locationRu: 'Скадарское Озеро и Подгорица',
+    locationZh: '斯库台湖与波德戈里察',
+    src: '/assets/countries/montenegro-hero/skadar.jpg',
+  },
+  {
+    dayIndex: 6, // Saturday — Ulcinj & Bar Coast
+    dayNameEn: 'SATURDAY HIGHLIGHT',
+    dayNameSr: 'SUBOTA IZDVAJAMO',
+    dayNameEs: 'DESTACADO DEL SÁBADO',
+    dayNameDe: 'SAMSTAGS-HIGHLIGHT',
+    dayNameRu: 'СУББОТА В ФОКУСЕ',
+    dayNameZh: '周六亮点',
+    titleEn: 'Stari Bar Citadel & Olive Groves',
+    titleSr: 'Stari Bar i Drevni Maslinjaci',
+    titleEs: 'Ciudadela de Stari Bar y Olivares',
+    titleDe: 'Zitadelle Stari Bar & Olivenhaine',
+    titleRu: 'Цитадель Старый Бар и Оливковые Рощи',
+    titleZh: '老巴尔古堡与千年橄榄林',
+    locationEn: 'Ulcinj & Bar Coast',
+    locationSr: 'Ulcinj i Barsko Primorje',
+    locationEs: 'Costa de Ulcinj y Bar',
+    locationDe: 'Küste von Ulcinj & Bar',
+    locationRu: 'Побережье Улциня и Бара',
+    locationZh: '乌尔齐尼与巴尔海岸',
+    src: '/assets/countries/montenegro-hero/ulcinj.jpg',
+  },
+];
+
+export const CROATIA_HERO_DAILY_COLLECTION: CountryDailyHeroCard[] = [
+  {
+    dayIndex: 0, // Sunday — Universal IDEMO Swiss Army Knife Emblem
+    dayNameEn: 'SUNDAY FEATURE',
+    dayNameSr: 'NEDJELJA IZDVAJAMO',
+    dayNameEs: 'DESTACADO DEL DOMINGO',
+    dayNameDe: 'SONNTAGS-HIGHLIGHT',
+    dayNameRu: 'ВОСКРЕСЕНЬЕ В ФОКУСЕ',
+    dayNameZh: '周日精选',
+    titleEn: 'Master Croatia Travel Pass Map',
+    titleSr: 'Glavna Karta Hrvatske i Putna Propusnica',
+    titleEs: 'Mapa Maestro y Pase de Viaje de Croacia',
+    titleDe: 'Master-Karte Kroatien & Reisepass',
+    titleRu: 'Главная Карта Хорватии и Проездной',
+    titleZh: '克罗地亚全景旅行通票地图',
+    locationEn: 'National Croatia Network',
+    locationSr: 'Nacionalna Mreža Hrvatske',
+    locationEs: 'Red Nacional de Croacia',
+    locationDe: 'Nationales Netzwerk Kroatien',
+    locationRu: 'Национальная Сеть Хорватии',
+    locationZh: '克罗地亚国家网络',
+    src: '/idemo_hero_custom.png?v=2',
+    isCustomHeroPng: true,
+  },
+  {
+    dayIndex: 1, // Monday — Dubrovnik & South Dalmatia
+    dayNameEn: 'MONDAY HIGHLIGHT',
+    dayNameSr: 'PONEDJELJAK IZDVAJAMO',
+    dayNameEs: 'DESTACADO DEL LUNES',
+    dayNameDe: 'MONTAGS-HIGHLIGHT',
+    dayNameRu: 'ПОНЕДЕЛЬНИК В ФОКУСЕ',
+    dayNameZh: '周一亮点',
+    titleEn: 'Dubrovnik Walls & Lokrum Island',
+    titleSr: 'Dubrovačke Zidine i Otok Lokrum',
+    titleEs: 'Murallas de Dubrovnik e Isla de Lokrum',
+    titleDe: 'Stadtmauern von Dubrovnik & Insel Lokrum',
+    titleRu: 'Стены Дубровника и Остров Локрум',
+    titleZh: '杜布罗夫尼克古城墙与洛克鲁姆岛',
+    locationEn: 'Dubrovnik & South Dalmatia',
+    locationSr: 'Dubrovnik i Južna Dalmacija',
+    locationEs: 'Dubrovnik y Dalmacia Sur',
+    locationDe: 'Dubrovnik & Süddalmatien',
+    locationRu: 'Дубровник и Южная Далмация',
+    locationZh: '杜布罗夫尼克与南达尔马提亚',
+    src: '/assets/countries/croatia-hero/dubrovnik.jpg',
+  },
+  {
+    dayIndex: 2, // Tuesday — Split & Central Islands
+    dayNameEn: 'TUESDAY HIGHLIGHT',
+    dayNameSr: 'UTORAK IZDVAJAMO',
+    dayNameEs: 'DESTACADO DEL MARTES',
+    dayNameDe: 'DIENSTAGS-HIGHLIGHT',
+    dayNameRu: 'ВТОРНИК В ФОКУСЕ',
+    dayNameZh: '周二亮点',
+    titleEn: 'Diocletian’s Palace & Dalmatian Islands',
+    titleSr: 'Dioklecijanova Palača i Dalmatinski Otoci',
+    titleEs: 'Palacio de Diocleciano e Islas Dálmatas',
+    titleDe: 'Diokletianpalast & Dalmatinische Inseln',
+    titleRu: 'Дворец Диоклетиана и Острова Далмации',
+    titleZh: '戴克里先宫与达尔马提亚群岛',
+    locationEn: 'Split & Central Islands',
+    locationSr: 'Split i Srednja Dalmacija',
+    locationEs: 'Split e Islas Centrales',
+    locationDe: 'Split & Mitteldalmatien',
+    locationRu: 'Сплит и Центральные Острова',
+    locationZh: '斯普利特与中部群岛',
+    src: '/assets/countries/croatia-hero/split.jpg',
+  },
+  {
+    dayIndex: 3, // Wednesday — Istria
+    dayNameEn: 'WEDNESDAY HIGHLIGHT',
+    dayNameSr: 'SRIJEDA IZDVAJAMO',
+    dayNameEs: 'DESTACADO DEL MIÉRCOLES',
+    dayNameDe: 'MITTWOCHS-HIGHLIGHT',
+    dayNameRu: 'СРЕДА В ФОКУСЕ',
+    dayNameZh: '周三亮点',
+    titleEn: 'Rovinj Campanile & Venetian Harbour',
+    titleSr: 'Rovinjski Zvonik i Mletačka Luka',
+    titleEs: 'Campanario de Rovinj y Puerto Veneciano',
+    titleDe: 'Rovinj Glockenturm & Venezianischer Hafen',
+    titleRu: 'Колокольня Ровиня и Венецианская Гавань',
+    titleZh: '罗维尼钟楼与威尼斯海港',
+    locationEn: 'Istria',
+    locationSr: 'Istra',
+    locationEs: 'Istria',
+    locationDe: 'Istrien',
+    locationRu: 'Истрия',
+    locationZh: '伊斯特拉半岛',
+    src: '/assets/countries/croatia-hero/istria.jpg',
+  },
+  {
+    dayIndex: 4, // Thursday — Zagreb & Zagorje
+    dayNameEn: 'THURSDAY HIGHLIGHT',
+    dayNameSr: 'ČETVRTAK IZDVAJAMO',
+    dayNameEs: 'DESTACADO DEL JUEVES',
+    dayNameDe: 'DONNERSTAGS-HIGHLIGHT',
+    dayNameRu: 'ЧЕТВЕРГ В ФОКУСЕ',
+    dayNameZh: '周四亮点',
+    titleEn: 'Zagreb Upper Town & St. Mark’s Roof',
+    titleSr: 'Gornji Grad i Crkva Sv. Marka',
+    titleEs: 'Ciudad Alta de Zagreb y San Marcos',
+    titleDe: 'Zagreber Oberstadt & St.-Markus-Kirche',
+    titleRu: 'Верхний Город Загреба и Церковь Св. Марка',
+    titleZh: '萨格勒布上城与圣马可教堂',
+    locationEn: 'Zagreb & Zagorje',
+    locationSr: 'Zagreb i Zagorje',
+    locationEs: 'Zagreb y Zagorje',
+    locationDe: 'Zagreb & Zagorje',
+    locationRu: 'Загреб и Загорье',
+    locationZh: '萨格勒布与扎戈列',
+    src: '/assets/countries/croatia-hero/zagreb.jpg',
+  },
+  {
+    dayIndex: 5, // Friday — Kvarner & Opatija
+    dayNameEn: 'FRIDAY HIGHLIGHT',
+    dayNameSr: 'PETAK IZDVAJAMO',
+    dayNameEs: 'DESTACADO DEL VIERNES',
+    dayNameDe: 'FREITAGS-HIGHLIGHT',
+    dayNameRu: 'ПЯТНИЦА В ФОКУСЕ',
+    dayNameZh: '周五亮点',
+    titleEn: 'Opatija Lungomare & Kvarner Villas',
+    titleSr: 'Opatijski Lungomare i Kvarnerske Vile',
+    titleEs: 'Paseo Lungomare de Opatija y Kvarner',
+    titleDe: 'Opatija Lungomare & Kvarner Villen',
+    titleRu: 'Набережная Лунгомаре в Опатии и Кварнер',
+    titleZh: '奥帕蒂亚海滨长廊与克瓦内尔海湾',
+    locationEn: 'Kvarner & Opatija',
+    locationSr: 'Kvarner i Opatija',
+    locationEs: 'Kvarner y Opatija',
+    locationDe: 'Kvarner & Opatija',
+    locationRu: 'Кварнер и Опатия',
+    locationZh: '克瓦内尔与奥帕蒂亚',
+    src: '/assets/countries/croatia-hero/kvarner.jpg',
+  },
+  {
+    dayIndex: 6, // Saturday — Zadar & Plitvice Lakes
+    dayNameEn: 'SATURDAY HIGHLIGHT',
+    dayNameSr: 'SUBOTA IZDVAJAMO',
+    dayNameEs: 'DESTACADO DEL SÁBADO',
+    dayNameDe: 'SAMSTAGS-HIGHLIGHT',
+    dayNameRu: 'СУББОТА В ФОКУСЕ',
+    dayNameZh: '周六亮点',
+    titleEn: 'Plitvice Lakes Travertine Waterfalls',
+    titleSr: 'Plitvička Jezera i Sedreni Slapovi',
+    titleEs: 'Lagos de Plitvice y Cascadas de Travertino',
+    titleDe: 'Plitvicer Seen & Travertin-Wasserfälle',
+    titleRu: 'Плитвицкие Озёра и Водопады',
+    titleZh: '普利特维采湖群与钙华瀑布',
+    locationEn: 'Zadar & Plitvice Lakes',
+    locationSr: 'Zadar i Plitvička Jezera',
+    locationEs: 'Zadar y Lagos de Plitvice',
+    locationDe: 'Zadar & Plitvicer Seen',
+    locationRu: 'Задар и Плитвицкие Озёра',
+    locationZh: '扎达尔与普利特维采湖',
+    src: '/assets/countries/croatia-hero/zadar.jpg',
+  },
+];
+
+export const HUNGARY_HERO_DAILY_COLLECTION: CountryDailyHeroCard[] = [
+  {
+    dayIndex: 0, // Sunday — Universal IDEMO Swiss Army Knife Emblem
+    dayNameEn: 'SUNDAY FEATURE',
+    dayNameSr: 'NEDELJA IZDVAJAMO',
+    dayNameEs: 'DESTACADO DEL DOMINGO',
+    dayNameDe: 'SONNTAGS-HIGHLIGHT',
+    dayNameRu: 'ВОСКРЕСЕНЬЕ В ФОКУСЕ',
+    dayNameZh: '周日精选',
+    titleEn: 'Master Hungary Travel Pass Map',
+    titleSr: 'Glavna Karta Mađarske i Putna Propusnica',
+    titleEs: 'Mapa Maestro y Pase de Viaje de Hungría',
+    titleDe: 'Master-Karte Ungarn & Reisepass',
+    titleRu: 'Главная Карта Венгрии и Проездной',
+    titleZh: '匈牙利全景旅行通票地图',
+    locationEn: 'National Hungary Network',
+    locationSr: 'Nacionalna Mreža Mađarske',
+    locationEs: 'Red Nacional de Hungría',
+    locationDe: 'Nationales Netzwerk Ungarn',
+    locationRu: 'Национальная Сеть Венгрии',
+    locationZh: '匈牙利国家网络',
+    src: '/idemo_hero_custom.png?v=2',
+    isCustomHeroPng: true,
+  },
+  {
+    dayIndex: 1, // Monday — Budapest & Danube Bend
+    dayNameEn: 'MONDAY HIGHLIGHT',
+    dayNameSr: 'PONEDELJAK IZDVAJAMO',
+    dayNameEs: 'DESTACADO DEL LUNES',
+    dayNameDe: 'MONTAGS-HIGHLIGHT',
+    dayNameRu: 'ПОНЕДЕЛЬНИК В ФОКУСЕ',
+    dayNameZh: '周一亮点',
+    titleEn: 'Budapest Parliament & Castle Hill',
+    titleSr: 'Budimpeštanski Parlament i Budimski zamak',
+    titleEs: 'Parlamento de Budapest y Colina del Castillo',
+    titleDe: 'Parlament Budapest & Burgviertel',
+    titleRu: 'Парламент Будапешта и Крепостная гора',
+    titleZh: '布达佩斯国会大厦与城堡山',
+    locationEn: 'Budapest & Danube Bend',
+    locationSr: 'Budimpešta i okućnica Dunava',
+    locationEs: 'Budapest y Recodo del Danubio',
+    locationDe: 'Budapest & Donauknie',
+    locationRu: 'Будапешт и Излучина Дуная',
+    locationZh: '布达佩斯与多瑙河湾',
+    src: '/assets/countries/hungary-hero/budapest.jpg',
+  },
+  {
+    dayIndex: 2, // Tuesday — Lake Balaton & Tihany
+    dayNameEn: 'TUESDAY HIGHLIGHT',
+    dayNameSr: 'UTORAK IZDVAJAMO',
+    dayNameEs: 'DESTACADO DEL MARTES',
+    dayNameDe: 'DIENSTAGS-HIGHLIGHT',
+    dayNameRu: 'ВТОРНИК В ФОКУСЕ',
+    dayNameZh: '周二亮点',
+    titleEn: 'Tihany Abbey & Lake Balaton Sailboats',
+    titleSr: 'Opatija Tihanj i jedrilice na Balatonu',
+    titleEs: 'Abadía de Tihany y Lago Balatón',
+    titleDe: 'Abtei Tihany & Plattensee',
+    titleRu: 'Аббатство Тихань и озеро Балатон',
+    titleZh: '蒂豪尼修道院与巴拉顿湖',
+    locationEn: 'Lake Balaton & Tihany',
+    locationSr: 'Jezero Balaton i Tihanj',
+    locationEs: 'Lago Balatón y Tihany',
+    locationDe: 'Balaton & Tihany',
+    locationRu: 'Озеро Балатон и Тихань',
+    locationZh: '巴拉顿湖与蒂豪尼半岛',
+    src: '/assets/countries/hungary-hero/balaton.jpg',
+  },
+  {
+    dayIndex: 3, // Wednesday — Tokaj & Zemplén Wine Country
+    dayNameEn: 'WEDNESDAY HIGHLIGHT',
+    dayNameSr: 'SREDA IZDVAJAMO',
+    dayNameEs: 'DESTACADO DEL MIÉRCOLES',
+    dayNameDe: 'MITTWOCHS-HIGHLIGHT',
+    dayNameRu: 'СРЕДА В ФОКУСЕ',
+    dayNameZh: '周三亮点',
+    titleEn: 'Tokaj Volcanic Vineyards & Aszú Cellars',
+    titleSr: 'Vinogradi Tokaja i podrumi Aszú vina',
+    titleEs: 'Viñedos Volcánicos de Tokaj y Bodegas Aszú',
+    titleDe: 'Weinberge von Tokaj & Aszú-Keller',
+    titleRu: 'Вулканические виноградники Токая',
+    titleZh: '托卡伊火山葡萄园与贵腐酒窖',
+    locationEn: 'Tokaj & Zemplén Wine Country',
+    locationSr: 'Tokaj i vinska regija Zemplen',
+    locationEs: 'Tokaj y Zemplén',
+    locationDe: 'Tokaj & Zemplén',
+    locationRu: 'Токай и Земплен',
+    locationZh: '托卡伊与泽姆普伦酒乡',
+    src: '/assets/countries/hungary-hero/tokaj.jpg',
+  },
+  {
+    dayIndex: 4, // Thursday — Eger, Bükk & Hortobágy
+    dayNameEn: 'THURSDAY HIGHLIGHT',
+    dayNameSr: 'ČETVRTAK IZDVAJAMO',
+    dayNameEs: 'DESTACADO DEL JUEVES',
+    dayNameDe: 'DONNERSTAGS-HIGHLIGHT',
+    dayNameRu: 'ЧЕТВЕРГ В ФОКУСЕ',
+    dayNameZh: '周四亮点',
+    titleEn: 'Eger Baroque Citadel & Hortobágy Puszta',
+    titleSr: 'Barokni Eger i ravnica Hortobađ',
+    titleEs: 'Ciudadela Barroca de Eger y Puszta de Hortobágy',
+    titleDe: 'Barockstadt Eger & Hortobágy-Puszta',
+    titleRu: 'Барочный Эгер и пуста Хортобадь',
+    titleZh: '埃格尔巴洛克古城与霍尔托巴吉草原',
+    locationEn: 'Eger, Bükk & Hortobágy',
+    locationSr: 'Eger, Bik i Hortobađ',
+    locationEs: 'Eger, Bükk y Hortobágy',
+    locationDe: 'Eger, Bükk & Hortobágy',
+    locationRu: 'Эгер, Бюкк и Хортобадь',
+    locationZh: '埃格尔、比克山与霍尔托巴吉',
+    src: '/assets/countries/hungary-hero/eger.jpg',
+  },
+  {
+    dayIndex: 5, // Friday — Pécs & Villány South
+    dayNameEn: 'FRIDAY HIGHLIGHT',
+    dayNameSr: 'PETAK IZDVAJAMO',
+    dayNameEs: 'DESTACADO DEL VIERNES',
+    dayNameDe: 'FREITAGS-HIGHLIGHT',
+    dayNameRu: 'ПЯТНИЦА В ФОКУСЕ',
+    dayNameZh: '周五亮点',
+    titleEn: 'Pécs Zsolnay Quarter & Villány Cellars',
+    titleSr: 'Kvart Žolnai u Pečuju i podrumi Vilanja',
+    titleEs: 'Barrio Zsolnay de Pécs y Bodegas de Villány',
+    titleDe: 'Zsolnay-Viertel Pécs & Villány-Weinkeller',
+    titleRu: 'Квартал Жолнаи в Пече и Виллань',
+    titleZh: '佩奇乔纳伊艺术区与维拉尼酒窖',
+    locationEn: 'Pécs & Villány South',
+    locationSr: 'Pečuj i Vilanj',
+    locationEs: 'Pécs y Villány',
+    locationDe: 'Pécs & Villány',
+    locationRu: 'Печ и Виллань',
+    locationZh: '佩奇与维拉尼南部',
+    src: '/assets/countries/hungary-hero/pecs.jpg',
+  },
+  {
+    dayIndex: 6, // Saturday — Győr, Pannonhalma & Sopron
+    dayNameEn: 'SATURDAY HIGHLIGHT',
+    dayNameSr: 'SUBOTA IZDVAJAMO',
+    dayNameEs: 'DESTACADO DEL SÁBADO',
+    dayNameDe: 'SAMSTAGS-HIGHLIGHT',
+    dayNameRu: 'СУББОТА В ФОКУСЕ',
+    dayNameZh: '周六亮点',
+    titleEn: 'Pannonhalma Archabbey & Fertőd Palace',
+    titleSr: 'Opatija Panonhalma i dvorac Esterhazi',
+    titleEs: 'Archiabadía de Pannonhalma y Palacio Fertőd',
+    titleDe: 'Erzabtei Pannonhalma & Schloss Esterházy',
+    titleRu: 'Аббатство Паннонхалма и дворец Эстерхази',
+    titleZh: '潘诺恩哈尔马千年修道院与埃斯特哈齐宫',
+    locationEn: 'Győr, Pannonhalma & Sopron',
+    locationSr: 'Đer, Panonhalma i Šopron',
+    locationEs: 'Győr, Pannonhalma y Sopron',
+    locationDe: 'Győr, Pannonhalma & Sopron',
+    locationRu: 'Дьёр, Паннонхалма и Шопрон',
+    locationZh: '杰尔、潘诺恩哈尔马与肖普朗',
+    src: '/assets/countries/hungary-hero/pannonhalma.jpg',
+  },
+];
+
+export function getWelcomeHeadlineForCountry(
+  countryId: CountryId,
+  language: string,
+  serbiaFallback: TwoLineHeadline
+): TwoLineHeadline {
+  if (countryId === 'serbia') {
+    return serbiaFallback;
+  }
+  const byCountry = COUNTRY_WELCOME_HEADLINES[countryId];
+  return byCountry?.[language] || byCountry?.en || serbiaFallback;
+}
+
+export function getWelcomeDailyCollectionForCountry<T extends CountryDailyHeroCard>(
+  countryId: CountryId,
+  serbiaCollection: T[]
+): CountryDailyHeroCard[] {
+  if (countryId === 'montenegro') {
+    return MONTENEGRO_HERO_DAILY_COLLECTION;
+  }
+  if (countryId === 'croatia') {
+    return CROATIA_HERO_DAILY_COLLECTION;
+  }
+  if (countryId === 'hungary') {
+    return HUNGARY_HERO_DAILY_COLLECTION;
+  }
+  return serbiaCollection;
+}
+
+export interface CountrySwitchCopy {
+  switchLabel: string;
+  curationKicker: string;
+  curationTitle: (countryName: string) => string;
+  curationBody: (countryName: string) => string;
+  regionsLabel: string;
+  switchCountryCta: string;
+  exploreSerbiaCta: string;
+}
+
+export const COUNTRY_SWITCH_COPY: Record<string, CountrySwitchCopy> = {
+  en: {
+    switchLabel: 'Countries',
+    curationKicker: 'IDEMO Studio · Active Curation',
+    curationTitle: (name) => `${name} Editorial Edition`,
+    curationBody: (name) =>
+      `${name} is active in our curation studio. As vetted local recommendations and partners are published, they appear here automatically—with zero cross-country bleed.`,
+    regionsLabel: 'Canonical regions',
+    switchCountryCta: 'Switch Country',
+    exploreSerbiaCta: 'Explore Serbia Live',
+  },
+  sr: {
+    switchLabel: 'Države',
+    curationKicker: 'IDEMO Studio · Aktivna selekcija',
+    curationTitle: (name) => `${name} — Uredničko izdanje`,
+    curationBody: (name) =>
+      `${name} je aktivna u našem uredničkom studiju. Čim proverene lokalne preporuke i partneri budu objavljeni, automatski se prikazuju ovde.`,
+    regionsLabel: 'Kanonizovane regije',
+    switchCountryCta: 'Promeni državu',
+    exploreSerbiaCta: 'Istraži Srbiju uživo',
+  },
+  es: {
+    switchLabel: 'Países',
+    curationKicker: 'IDEMO Studio · Curaduría activa',
+    curationTitle: (name) => `Edición Editorial · ${name}`,
+    curationBody: (name) =>
+      `${name} está activa en nuestro estudio editorial. Las recomendaciones y socios verificados aparecerán aquí automáticamente en cuanto se publiquen.`,
+    regionsLabel: 'Regiones canónicas',
+    switchCountryCta: 'Cambiar país',
+    exploreSerbiaCta: 'Explorar Serbia en vivo',
+  },
+  de: {
+    switchLabel: 'Länder',
+    curationKicker: 'IDEMO Studio · Aktive Kuration',
+    curationTitle: (name) => `Redaktionsausgabe · ${name}`,
+    curationBody: (name) =>
+      `${name} ist in unserem Kurationsstudio aktiv. Geprüfte Empfehlungen und lokale Partner erscheinen hier automatisch nach der Veröffentlichung.`,
+    regionsLabel: 'Kanonische Regionen',
+    switchCountryCta: 'Land wechseln',
+    exploreSerbiaCta: 'Serbien live entdecken',
+  },
+  ru: {
+    switchLabel: 'Страны',
+    curationKicker: 'IDEMO Studio · Активный отбор',
+    curationTitle: (name) => `Редакция · ${name}`,
+    curationBody: (name) =>
+      `${name} активна в редакционной студии. Проверенные рекомендации и партнёры появятся здесь автоматически после публикации.`,
+    regionsLabel: 'Основные регионы',
+    switchCountryCta: 'Сменить страну',
+    exploreSerbiaCta: 'Открыть Сербию',
+  },
+  zh: {
+    switchLabel: '国家',
+    curationKicker: 'IDEMO Studio · 精选筹备中',
+    curationTitle: (name) => `${name} 编辑精选版`,
+    curationBody: (name) =>
+      `${name} 已在编辑工作室启用。经审核的本地推荐与合作伙伴发布后将自动呈现于此。`,
+    regionsLabel: '核心区域',
+    switchCountryCta: '切换国家',
+    exploreSerbiaCta: '探索塞尔维亚实时指南',
+  },
+};

@@ -16,6 +16,8 @@ import {
   X
 } from 'lucide-react';
 import { StudioTab, StudioUserSession, StudioNavSection } from './types';
+import { CountryIsoCode, COUNTRY_BY_CODE } from '../../config/countries';
+import { StudioCountryAccessEntry } from '../../lib/studioCountryScopeService';
 import IdemoLogo from '../IdemoLogo';
 
 interface StudioSidebarProps {
@@ -27,6 +29,9 @@ interface StudioSidebarProps {
   onToggleCollapse: () => void;
   isMobileDrawerOpen?: boolean;
   onCloseMobileDrawer?: () => void;
+  activeCountryCode?: CountryIsoCode;
+  allowedCountries?: StudioCountryAccessEntry[];
+  onSelectCountry?: (code: CountryIsoCode) => void;
 }
 
 export const NAV_ITEMS: StudioNavSection[] = [
@@ -50,8 +55,33 @@ export function StudioSidebar({
   isCollapsed,
   onToggleCollapse,
   isMobileDrawerOpen = false,
-  onCloseMobileDrawer
+  onCloseMobileDrawer,
+  activeCountryCode = 'RS',
+  allowedCountries = [],
+  onSelectCountry
 }: StudioSidebarProps) {
+  const activeCountryMeta = COUNTRY_BY_CODE[activeCountryCode] || COUNTRY_BY_CODE.RS;
+  const visibleNavItems = NAV_ITEMS.filter((item) => {
+    if (item.id === 'made-in-serbia' && activeCountryCode !== 'RS') {
+      return false;
+    }
+    return true;
+  }).map((item) => {
+    if (activeCountryCode === 'RS') return item;
+    if (item.id === 'destinations') {
+      return { ...item, badge: `${activeCountryMeta.serviceAreas.length} Regions` };
+    }
+    if (item.id === 'recommendations') {
+      return { ...item, badge: activeCountryCode };
+    }
+    if (item.id === 'partners') {
+      return { ...item, badge: activeCountryCode };
+    }
+    if (item.id === 'publications') {
+      return { ...item, badge: 'Draft' };
+    }
+    return item;
+  });
   const getIcon = (id: StudioTab) => {
     switch (id) {
       case 'dashboard': return <LayoutDashboard size={18} />;
@@ -146,6 +176,34 @@ export function StudioSidebar({
               <ShieldCheck size={16} className="text-[#C5A059] shrink-0" />
             </div>
           )}
+
+          {/* Active Country Workspace Quick Switcher */}
+          {!collapsed && allowedCountries.length > 0 && (
+            <div className="mx-3 mt-2 p-2 rounded-xl bg-white/5 border border-[#C5A059]/30">
+              <p className="text-[8.5px] font-mono uppercase tracking-widest text-[#C5A059] font-bold mb-1.5 px-1">
+                Country Workspace
+              </p>
+              <div className="grid grid-cols-3 gap-1">
+                {allowedCountries.map((entry) => {
+                  const isSelected = entry.countryCode === activeCountryCode;
+                  return (
+                    <button
+                      key={entry.countryCode}
+                      type="button"
+                      onClick={() => onSelectCountry?.(entry.countryCode)}
+                      className={`min-h-[34px] px-1.5 py-1 rounded-lg font-mono text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer ${
+                        isSelected
+                          ? 'bg-[#C5A059] text-[#23251E] shadow-xs'
+                          : 'bg-white/5 text-white/75 hover:bg-white/15 hover:text-white'
+                      }`}
+                    >
+                      {entry.countryCode}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Independently Vertically Scrollable Navigation Items */}
@@ -153,9 +211,9 @@ export function StudioSidebar({
           aria-label={mode === 'mobile' ? 'Studio mobile navigation' : 'Studio desktop navigation'}
           className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2 space-y-1 mt-1"
         >
-          {NAV_ITEMS.map((item, idx) => {
+          {visibleNavItems.map((item, idx) => {
             const isActive = activeTab === item.id;
-            const prevGroup = idx > 0 ? NAV_ITEMS[idx - 1].group : undefined;
+            const prevGroup = idx > 0 ? visibleNavItems[idx - 1].group : undefined;
             const showGroupHeader = Boolean(item.group && item.group !== prevGroup);
 
             return (

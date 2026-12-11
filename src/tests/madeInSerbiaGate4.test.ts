@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { getOptimizedImageUrl } from '../utils/assetHelper';
 import { DEFAULT_MADE_IN_SERBIA_PRODUCERS } from '../data/madeInSerbiaProducers';
 import {
   buildProducerEnquiryPayload,
@@ -346,9 +347,10 @@ function runGate4Tests() {
     'pirot_kilim_loom.jpg',
     'homolje_mountain_honey.jpg',
   ]) {
+    const resolvedUrl = getOptimizedImageUrl(`/media/made-in-serbia/${imgFile}`);
     assert.ok(
-      fs.existsSync(path.join(ROOT, 'public/media/made-in-serbia', imgFile)),
-      `Editorial asset public/media/made-in-serbia/${imgFile} must exist`
+      resolvedUrl.includes(`/storage/v1/object/public/idemo-public-assets/media/made-in-serbia/${imgFile}`),
+      `Editorial asset /media/made-in-serbia/${imgFile} must resolve to Supabase Storage CDN, got ${resolvedUrl}`
     );
   }
 

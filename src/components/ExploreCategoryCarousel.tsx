@@ -6,6 +6,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Sparkles } from 'lucide-react';
 import { Category } from '../types';
+import type { CountryId } from '../config/countries';
 import { LazyImage } from './LazyImage';
 
 export interface ExploreCategoryDef {
@@ -37,6 +38,42 @@ export const APPROVED_CATEGORY_COVER_IMAGES: Record<string, string> = {
   [Category.MADE_IN_SERBIA]: '/media/made-in-serbia/made_in_serbia_tile.jpg',
 };
 
+export const MONTENEGRO_CATEGORY_COVER_IMAGES: Record<string, string> = {
+  all: '/assets/countries/montenegro/me-boka-01.jpg',
+  [Category.GASTRONOMY]: '/assets/countries/montenegro/me-skadar-02.jpg',
+  [Category.HISTORY]: '/assets/countries/montenegro/me-budva-02.jpg',
+  [Category.MADE_IN_SERBIA]: '/media/made-in-montenegro/made_in_montenegro_tile.jpg',
+  [Category.NATURE]: '/assets/countries/montenegro/me-durmitor-01.jpg',
+  [Category.WELLBEING]: '/assets/countries/montenegro/me-budva-01.jpg',
+  [Category.MEDICAL]: '/assets/countries/montenegro/me-boka-05.jpg',
+  [Category.TRAVEL]: '/assets/countries/montenegro/me-lovcen-04.jpg',
+  [Category.CLUBBING]: '/assets/countries/montenegro/me-boka-05.jpg',
+};
+
+export const CROATIA_CATEGORY_COVER_IMAGES: Record<string, string> = {
+  all: '/assets/countries/croatia/hr-dubrovnik-01.jpg',
+  [Category.GASTRONOMY]: '/assets/countries/croatia/hr-istria-03.jpg',
+  [Category.HISTORY]: '/assets/countries/croatia/hr-split-01.jpg',
+  [Category.MADE_IN_SERBIA]: '/media/made-in-croatia/made_in_croatia_tile.jpg',
+  [Category.NATURE]: '/assets/countries/croatia/hr-zadar-01.jpg',
+  [Category.WELLBEING]: '/assets/countries/croatia/hr-kvarner-04.jpg',
+  [Category.MEDICAL]: '/assets/countries/croatia/hr-kvarner-01.jpg',
+  [Category.TRAVEL]: '/assets/countries/croatia/hr-zadar-03.jpg',
+  [Category.CLUBBING]: '/assets/countries/croatia/hr-split-03.jpg',
+};
+
+export const HUNGARY_CATEGORY_COVER_IMAGES: Record<string, string> = {
+  all: '/assets/countries/hungary/hu-budapest-01.jpg',
+  [Category.GASTRONOMY]: '/assets/countries/hungary/hu-tokaj-01.jpg',
+  [Category.HISTORY]: '/assets/countries/hungary/hu-gyor-01.jpg',
+  [Category.MADE_IN_SERBIA]: '/media/made-in-hungary/made_in_hungary_tile.jpg',
+  [Category.NATURE]: '/assets/countries/hungary/hu-balaton-01.jpg',
+  [Category.WELLBEING]: '/assets/countries/hungary/hu-balaton-03.jpg',
+  [Category.MEDICAL]: '/assets/countries/hungary/hu-budapest-02.jpg',
+  [Category.TRAVEL]: '/assets/countries/hungary/hu-eger-03.jpg',
+  [Category.CLUBBING]: '/assets/countries/hungary/hu-budapest-03.jpg',
+};
+
 function findFirstLocalRecommendationImage(recommendations: any[], catId: string | null): string {
   if (!Array.isArray(recommendations) || recommendations.length === 0) return '';
   const match = catId
@@ -58,6 +95,7 @@ export function buildExploreCategoryItems(params: {
   getCategoryCount: (catId: string | null) => number;
   translations: Record<string, string>;
   recommendations?: any[];
+  countryId?: CountryId;
 }): ExploreCategoryCarouselItem[] {
   const {
     categories,
@@ -65,8 +103,17 @@ export function buildExploreCategoryItems(params: {
     getCategoryCount,
     translations,
     recommendations = [],
+    countryId = 'serbia',
   } = params;
 
+  const coverMap =
+    countryId === 'montenegro'
+      ? MONTENEGRO_CATEGORY_COVER_IMAGES
+      : countryId === 'croatia'
+        ? CROATIA_CATEGORY_COVER_IMAGES
+        : countryId === 'hungary'
+          ? HUNGARY_CATEGORY_COVER_IMAGES
+          : APPROVED_CATEGORY_COVER_IMAGES;
   const allFallback = findFirstLocalRecommendationImage(recommendations, null);
   const items: ExploreCategoryCarouselItem[] = [
     {
@@ -75,7 +122,7 @@ export function buildExploreCategoryItems(params: {
       label: translations.all || 'All',
       count: getCategoryCount(null),
       isActive: !selectedCategory,
-      image: APPROVED_CATEGORY_COVER_IMAGES.all || allFallback,
+      image: coverMap.all || allFallback,
       fallbackImage: allFallback,
       icon: <Sparkles size={11} />,
     },
@@ -83,13 +130,17 @@ export function buildExploreCategoryItems(params: {
 
   for (const cat of categories) {
     const recFallback = findFirstLocalRecommendationImage(recommendations, cat.id);
+    const resolvedLabel =
+      cat.id === Category.MADE_IN_SERBIA
+        ? cat.label
+        : translations['category_' + cat.id.toLowerCase()] || cat.label;
     items.push({
       id: cat.id,
       key: cat.id,
-      label: translations['category_' + cat.id.toLowerCase()] || cat.label,
+      label: resolvedLabel,
       count: getCategoryCount(cat.id),
       isActive: selectedCategory === cat.id,
-      image: APPROVED_CATEGORY_COVER_IMAGES[cat.id] || recFallback || APPROVED_CATEGORY_COVER_IMAGES.all,
+      image: coverMap[cat.id] || recFallback || coverMap.all,
       fallbackImage: recFallback,
       icon: cat.icon,
     });
@@ -106,6 +157,7 @@ interface ExploreCategoryCarouselProps {
   translations: Record<string, string>;
   recommendations: any[];
   lowSignalMode?: boolean;
+  countryId?: CountryId;
   onLeadingCategoryChange?: (categoryKey: string) => void;
 }
 
@@ -117,6 +169,7 @@ export const ExploreCategoryCarousel: React.FC<ExploreCategoryCarouselProps> = (
   translations,
   recommendations,
   lowSignalMode = false,
+  countryId = 'serbia',
   onLeadingCategoryChange,
 }) => {
   const items = buildExploreCategoryItems({
@@ -125,6 +178,7 @@ export const ExploreCategoryCarousel: React.FC<ExploreCategoryCarouselProps> = (
     getCategoryCount,
     translations,
     recommendations,
+    countryId,
   });
 
   const scrollTrackRef = useRef<HTMLDivElement | null>(null);

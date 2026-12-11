@@ -7,20 +7,17 @@ import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronDown, ChevronLeft } from 'lucide-react';
 import IdemoLogo from './IdemoLogo';
+import type { CountryId } from '../config/countries';
+import {
+  getLanguagesForCountry,
+  getLanguageBadgeForCountry,
+} from '../data/montenegroCultureData';
 
 export interface IdemoMastheadLanguageOption {
   code: string;
   label: string;
+  badge?: string;
 }
-
-const MASTHEAD_LANGUAGES: IdemoMastheadLanguageOption[] = [
-  { code: 'sr', label: 'Srpski' },
-  { code: 'en', label: 'English' },
-  { code: 'es', label: 'Español' },
-  { code: 'de', label: 'Deutsch' },
-  { code: 'ru', label: 'Русский' },
-  { code: 'zh', label: '中文' },
-];
 
 export interface IdemoScreenMastheadProps {
   language: string;
@@ -47,6 +44,11 @@ export interface IdemoScreenMastheadProps {
    * Prefix for data-testid attributes (defaults to 'home' for backward compatibility).
    */
   testIdPrefix?: string;
+  /**
+   * Active country context (defaults to 'serbia'). Used to render country-authentic
+   * local language label (e.g., Crnogorski / ME on Montenegro, Srpski / SR on Serbia).
+   */
+  selectedCountryId?: CountryId;
 }
 
 export const IdemoScreenMasthead: React.FC<IdemoScreenMastheadProps> = ({
@@ -60,7 +62,9 @@ export const IdemoScreenMasthead: React.FC<IdemoScreenMastheadProps> = ({
   onBack,
   backAriaLabel,
   testIdPrefix = 'home',
+  selectedCountryId = 'serbia',
 }) => {
+  const mastheadLanguages = getLanguagesForCountry(selectedCountryId);
   const [showLangMenu, setShowLangMenu] = useState(false);
   const langMenuRef = useRef<HTMLDivElement | null>(null);
 
@@ -129,7 +133,7 @@ export const IdemoScreenMasthead: React.FC<IdemoScreenMastheadProps> = ({
             }}
             className="min-h-[40px] pl-3 pr-0 inline-flex items-center gap-1 text-[15px] font-sans font-medium tracking-[0.04em] text-[#1D1F19] hover:text-[#800020] transition-colors cursor-pointer select-none"
           >
-            <span>{String(language || 'en').toUpperCase()}</span>
+            <span>{getLanguageBadgeForCountry(language || 'en', selectedCountryId)}</span>
             <ChevronDown
               size={15}
               className={`stroke-[1.9] transition-transform duration-150 ${showLangMenu ? 'rotate-180' : ''}`}
@@ -147,7 +151,7 @@ export const IdemoScreenMasthead: React.FC<IdemoScreenMastheadProps> = ({
                 data-testid={`${testIdPrefix}-lang-menu`}
                 className="absolute right-0 top-[42px] z-[130] w-[164px] rounded-[12px] bg-[#FAF9F5] border border-[#23251E]/25 shadow-[0_12px_32px_rgba(29,31,25,0.14)] py-1.5 overflow-hidden"
               >
-                {MASTHEAD_LANGUAGES.map((lang) => {
+                {mastheadLanguages.map((lang) => {
                   const active = language === lang.code;
                   return (
                     <button
@@ -171,7 +175,7 @@ export const IdemoScreenMasthead: React.FC<IdemoScreenMastheadProps> = ({
                     >
                       <span>{lang.label}</span>
                       <span className="text-[11px] font-mono tracking-wider opacity-75">
-                        {lang.code.toUpperCase()}
+                        {lang.badge}
                       </span>
                     </button>
                   );

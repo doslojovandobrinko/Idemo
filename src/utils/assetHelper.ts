@@ -74,11 +74,24 @@ function isLocalPartnerSubpath(pathStr: string): boolean {
   );
 }
 
+function encodeStorageSubpath(relPath: string): string {
+  return relPath
+    .replace(/^\/+/, '')
+    .split('/')
+    .filter(Boolean)
+    .map(encodeURIComponent)
+    .join('/');
+}
+
 /**
  * Returns the canonical public URL for baseline static images:
  * - Local partner vector assets (/assets/images/partners/*) stay bundled locally.
- * - All 153 canonical baseline images resolve to Supabase Storage public CDN
+ * - All 153 Serbia baseline images resolve to Supabase Storage public CDN
  *   (https://<project>.supabase.co/storage/v1/object/public/idemo-public-assets/<file>).
+ * - All 75 multi-country images (/assets/countries/*) resolve to Supabase Storage public CDN
+ *   (https://<project>.supabase.co/storage/v1/object/public/idemo-public-assets/countries/<subpath>).
+ * - All 18 Made-in-Serbia/Montenegro/Croatia images (/media/made-in-<country>/<file>) resolve to Supabase Storage public CDN
+ *   (https://<project>.supabase.co/storage/v1/object/public/idemo-public-assets/media/made-in-<country>/<file>).
  */
 export function getDirectStaticImageUrl(src: string): string {
   if (!src) return '';
@@ -93,17 +106,39 @@ export function getDirectStaticImageUrl(src: string): string {
     return cleanPartnerPath;
   }
 
-  if (src.startsWith('/media/made-in-serbia/') || src.startsWith('media/made-in-serbia/')) {
-    return src.startsWith('/') ? src : `/${src}`;
-  }
   if (src.includes('made_in_serbia_tile_1796578596856.jpg')) {
-    return '/media/made-in-serbia/made_in_serbia_tile.jpg';
+    return `${getPublicAssetsCdnBase()}/media/made-in-serbia/made_in_serbia_tile.jpg`;
   }
   if (src.includes('karlovci_bermet_cellar_1796578597443.jpg')) {
-    return '/media/made-in-serbia/karlovci_bermet_cellar.jpg';
+    return `${getPublicAssetsCdnBase()}/media/made-in-serbia/karlovci_bermet_cellar.jpg`;
   }
   if (src.includes('mackat_prsuta_board_1796578598459.jpg')) {
-    return '/media/made-in-serbia/mackat_prsuta_board.jpg';
+    return `${getPublicAssetsCdnBase()}/media/made-in-serbia/mackat_prsuta_board.jpg`;
+  }
+
+  if (
+    src.startsWith('/media/made-in-serbia/') ||
+    src.startsWith('media/made-in-serbia/') ||
+    src.startsWith('/media/made-in-montenegro/') ||
+    src.startsWith('media/made-in-montenegro/') ||
+    src.startsWith('/media/made-in-croatia/') ||
+    src.startsWith('media/made-in-croatia/') ||
+    src.startsWith('/media/made-in-hungary/') ||
+    src.startsWith('media/made-in-hungary/')
+  ) {
+    return `${getPublicAssetsCdnBase()}/${encodeStorageSubpath(src)}`;
+  }
+
+  if (
+    src.startsWith('/assets/countries/') ||
+    src.startsWith('assets/countries/') ||
+    src.startsWith('/src/assets/countries/') ||
+    src.startsWith('src/assets/countries/')
+  ) {
+    const relAfterCountries = src.replace(/^\/?(?:src\/)?assets\/countries\//, '');
+    if (relAfterCountries) {
+      return `${getPublicAssetsCdnBase()}/countries/${encodeStorageSubpath(relAfterCountries)}`;
+    }
   }
 
   const parts = src.split('/');

@@ -22,6 +22,26 @@ const ACTIVE_PACKAGE_STORAGE_KEY = 'idemo_active_destination_package_v1';
 const PREVIOUS_PACKAGE_STORAGE_KEY = 'idemo_previous_destination_package_v1';
 const SYNC_STATUS_STORAGE_KEY = 'idemo_sync_status_v1';
 
+/**
+ * Returns country-scoped storage keys while preserving Serbia's exact legacy key
+ * so existing Serbia offline caches remain seamlessly intact.
+ */
+export function getPackageStorageKeys(destinationId: string = 'serbia') {
+  const clean = String(destinationId || 'serbia').trim().toLowerCase();
+  if (!clean || clean === 'serbia' || clean === 'rs') {
+    return {
+      activeKey: ACTIVE_PACKAGE_STORAGE_KEY,
+      previousKey: PREVIOUS_PACKAGE_STORAGE_KEY,
+      syncKey: SYNC_STATUS_STORAGE_KEY,
+    };
+  }
+  return {
+    activeKey: `${ACTIVE_PACKAGE_STORAGE_KEY}_${clean}`,
+    previousKey: `${PREVIOUS_PACKAGE_STORAGE_KEY}_${clean}`,
+    syncKey: `${SYNC_STATUS_STORAGE_KEY}_${clean}`,
+  };
+}
+
 const CURRENT_APP_VERSION = '1.2.0';
 
 /**
@@ -174,8 +194,10 @@ export async function validateDestinationPackage(pkg: DestinationPackage): Promi
  * 3. If invalid or missing, attempt rollback to previous package.
  * 4. As ultimate guarantee, load canonical bundled baseline package.
  */
-export async function getActiveDestinationPackage(): Promise<DestinationPackage> {
-  const cachedJson = safeStorage.getItem(ACTIVE_PACKAGE_STORAGE_KEY);
+export async function getActiveDestinationPackage(destinationId: string = 'serbia'): Promise<DestinationPackage> {
+  const { activeKey, previousKey } = getPackageStorageKeys(destinationId);
+  const normalizedDest = String(destinationId || 'serbia').trim().toLowerCase();
+  const cachedJson = safeStorage.getItem(activeKey);
   if (cachedJson) {
     try {
       const parsed: DestinationPackage = JSON.parse(cachedJson);
@@ -193,7 +215,7 @@ export async function getActiveDestinationPackage(): Promise<DestinationPackage>
   }
 
   // Fallback to previous valid package
-  const prevJson = safeStorage.getItem(PREVIOUS_PACKAGE_STORAGE_KEY);
+  const prevJson = safeStorage.getItem(previousKey);
   if (prevJson) {
     try {
       const parsedPrev: DestinationPackage = JSON.parse(prevJson);
@@ -208,6 +230,29 @@ export async function getActiveDestinationPackage(): Promise<DestinationPackage>
     }
   }
 
+  // Non-Serbia countries fail closed to an empty draft shell until their first published package is synced
+  if (normalizedDest !== 'serbia' && normalizedDest !== 'rs') {
+    const emptyHash = await calculatePackageHash({ recommendations: [], collections: [], partners: [] });
+    return {
+      manifest: {
+        destinationId: normalizedDest,
+        destinationName: normalizedDest.charAt(0).toUpperCase() + normalizedDest.slice(1),
+        contentVersion: '0.1.0',
+        packageVersion: '0.1.0',
+        schemaVersion: '1.0',
+        publishedAt: new Date().toISOString(),
+        minSupportedAppVersion: '1.0.0',
+        sha256: emptyHash,
+        packageSizeBytes: 0,
+        itemCount: { recommendations: 0, collections: 0, partners: 0 },
+        status: 'draft',
+      },
+      recommendations: [],
+      editorialCollections: [],
+      partners: [],
+    };
+  }
+
   // Default to built-in canonical Serbia package
   const canonicalPkg = await buildCanonicalSerbiaPackage();
   await activateDestinationPackage(canonicalPkg, false);
@@ -216,7 +261,7 @@ export async function getActiveDestinationPackage(): Promise<DestinationPackage>
 
 /**
  * Atomically activates a new Destination Package.
- * Backs up the current active package into PREVIOUS_PACKAGE_STORAGE_KEY before overwriting.
+ * Backs up the current active package into the country-scoped previous key before overwriting.
  */
 export async function activateDestinationPackage(pkg: DestinationPackage, createRollbackBackup = true): Promise<boolean> {
   const validation = await validateDestinationPackage(pkg);
@@ -225,14 +270,16 @@ export async function activateDestinationPackage(pkg: DestinationPackage, create
     return false;
   }
 
+  const { activeKey, previousKey } = getPackageStorageKeys(pkg.manifest.destinationId);
+
   if (createRollbackBackup) {
-    const currentActive = safeStorage.getItem(ACTIVE_PACKAGE_STORAGE_KEY);
+    const currentActive = safeStorage.getItem(activeKey);
     if (currentActive) {
-      safeStorage.setItem(PREVIOUS_PACKAGE_STORAGE_KEY, currentActive);
+      safeStorage.setItem(previousKey, currentActive);
     }
   }
 
-  safeStorage.setItem(ACTIVE_PACKAGE_STORAGE_KEY, JSON.stringify(pkg));
+  safeStorage.setItem(activeKey, JSON.stringify(pkg));
   console.log(`[DestinationPackageManager] Activated destination package ${pkg.manifest.destinationId} v${pkg.manifest.packageVersion} (${pkg.manifest.sha256.substring(0, 10)}...)`);
   return true;
 }
@@ -240,15 +287,16 @@ export async function activateDestinationPackage(pkg: DestinationPackage, create
 /**
  * Rollbacks to the previous stored valid package if available.
  */
-export async function rollbackToPreviousPackage(): Promise<boolean> {
-  const prevJson = safeStorage.getItem(PREVIOUS_PACKAGE_STORAGE_KEY);
+export async function rollbackToPreviousPackage(destinationId: string = 'serbia'): Promise<boolean> {
+  const { activeKey, previousKey } = getPackageStorageKeys(destinationId);
+  const prevJson = safeStorage.getItem(previousKey);
   if (!prevJson) return false;
 
   try {
     const parsed: DestinationPackage = JSON.parse(prevJson);
     const val = await validateDestinationPackage(parsed);
     if (val.valid) {
-      safeStorage.setItem(ACTIVE_PACKAGE_STORAGE_KEY, prevJson);
+      safeStorage.setItem(activeKey, prevJson);
       console.log('[DestinationPackageManager] Rollback successful! Reverted to version', parsed.manifest.packageVersion);
       return true;
     }

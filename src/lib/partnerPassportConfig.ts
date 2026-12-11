@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import type { CountryId } from '../config/countries';
+
 export type TransportArrangement =
   | 'own_fleet'
   | 'licensed_carriers'
@@ -41,7 +43,80 @@ export const CANONICAL_REGION_IDS = [
   'sa-south-006',
 ] as const;
 
-export type CanonicalRegionId = (typeof CANONICAL_REGION_IDS)[number];
+export const MONTENEGRO_CANONICAL_REGION_IDS = [
+  'sa-me-boka-kotor',
+  'sa-me-budva-riviera',
+  'sa-me-lovcen-cetinje',
+  'sa-me-durmitor-tara',
+  'sa-me-skadar-podgorica',
+  'sa-me-ulcinj-bar',
+] as const;
+
+export const CROATIA_CANONICAL_REGION_IDS = [
+  'sa-hr-dubrovnik-south',
+  'sa-hr-split-dalmatia',
+  'sa-hr-istria-rovinj',
+  'sa-hr-zagreb-continental',
+  'sa-hr-kvarner-opatija',
+  'sa-hr-zadar-plitvice',
+] as const;
+
+export const HUNGARY_CANONICAL_REGION_IDS = [
+  'sa-hu-budapest-danube',
+  'sa-hu-balaton-tihany',
+  'sa-hu-tokaj-northeast',
+  'sa-hu-eger-bukk',
+  'sa-hu-pecs-villany',
+  'sa-hu-gyor-pannonhalma',
+] as const;
+
+export const ALL_CANONICAL_REGION_IDS = [
+  ...CANONICAL_REGION_IDS,
+  ...MONTENEGRO_CANONICAL_REGION_IDS,
+  ...CROATIA_CANONICAL_REGION_IDS,
+  ...HUNGARY_CANONICAL_REGION_IDS,
+] as const;
+
+export type SerbiaCanonicalRegionId = (typeof CANONICAL_REGION_IDS)[number];
+export type MontenegroCanonicalRegionId = (typeof MONTENEGRO_CANONICAL_REGION_IDS)[number];
+export type CroatiaCanonicalRegionId = (typeof CROATIA_CANONICAL_REGION_IDS)[number];
+export type HungaryCanonicalRegionId = (typeof HUNGARY_CANONICAL_REGION_IDS)[number];
+export type CanonicalRegionId = (typeof ALL_CANONICAL_REGION_IDS)[number];
+
+export function getCanonicalRegionIdsForCountry(countryId: CountryId = 'serbia'): readonly CanonicalRegionId[] {
+  if (countryId === 'montenegro') return MONTENEGRO_CANONICAL_REGION_IDS;
+  if (countryId === 'croatia') return CROATIA_CANONICAL_REGION_IDS;
+  if (countryId === 'hungary') return HUNGARY_CANONICAL_REGION_IDS;
+  return CANONICAL_REGION_IDS;
+}
+
+export function getDefaultCanonicalRegionForCountry(countryId: CountryId = 'serbia'): CanonicalRegionId {
+  if (countryId === 'montenegro') return 'sa-me-boka-kotor';
+  if (countryId === 'croatia') return 'sa-hr-dubrovnik-south';
+  if (countryId === 'hungary') return 'sa-hu-budapest-danube';
+  return 'sa-belgrade-001';
+}
+
+export function isMontenegroCanonicalRegionId(value: unknown): value is MontenegroCanonicalRegionId {
+  return (
+    typeof value === 'string' &&
+    (MONTENEGRO_CANONICAL_REGION_IDS as readonly string[]).includes(value)
+  );
+}
+
+export function isCroatiaCanonicalRegionId(value: unknown): value is CroatiaCanonicalRegionId {
+  return (
+    typeof value === 'string' &&
+    (CROATIA_CANONICAL_REGION_IDS as readonly string[]).includes(value)
+  );
+}
+
+export function isHungaryCanonicalRegionId(value: unknown): value is HungaryCanonicalRegionId {
+  return (
+    typeof value === 'string' &&
+    (HUNGARY_CANONICAL_REGION_IDS as readonly string[]).includes(value)
+  );
+}
 
 const TRANSPORT_CAPACITY_ORDER: Record<TransportCapacityCategory, number> = {
   '1-4': 1,
@@ -76,7 +151,7 @@ export function isServiceCoverageScope(value: unknown): value is ServiceCoverage
 export function isCanonicalRegionId(value: unknown): value is CanonicalRegionId {
   return (
     typeof value === 'string' &&
-    (CANONICAL_REGION_IDS as readonly string[]).includes(value)
+    (ALL_CANONICAL_REGION_IDS as readonly string[]).includes(value)
   );
 }
 
@@ -115,17 +190,21 @@ export function sanitizeServiceCoverageScope(
 }
 
 export function sanitizeServiceCoverageRegions(
-  values: unknown
+  values: unknown,
+  countryId?: CountryId
 ): CanonicalRegionId[] {
   if (!Array.isArray(values)) return [];
+  const allowedOrder: readonly CanonicalRegionId[] = countryId
+    ? getCanonicalRegionIdsForCountry(countryId)
+    : ALL_CANONICAL_REGION_IDS;
   const seen = new Set<CanonicalRegionId>();
   for (const raw of values) {
     const trimmed = typeof raw === 'string' ? raw.trim() : '';
-    if (isCanonicalRegionId(trimmed)) {
+    if (isCanonicalRegionId(trimmed) && allowedOrder.includes(trimmed)) {
       seen.add(trimmed);
     }
   }
-  return CANONICAL_REGION_IDS.filter((id) => seen.has(id));
+  return allowedOrder.filter((id) => seen.has(id));
 }
 
 export function offersTransport(arrangement: TransportArrangement | null): boolean {
@@ -227,11 +306,22 @@ export interface PassportTransportAndCoverageValidation {
  * Strictly preserves legacy null states when the partner has not yet confirmed the new fields.
  */
 export function validateAndNormalizePassportTransportAndCoverage(
-  input: PassportTransportAndCoverageState
+  input: PassportTransportAndCoverageState,
+  countryId?: CountryId
 ): PassportTransportAndCoverageValidation {
+  const inferredCountry: CountryId =
+    countryId ||
+    (isMontenegroCanonicalRegionId(input.canonicalRegion)
+      ? 'montenegro'
+      : isCroatiaCanonicalRegionId(input.canonicalRegion)
+        ? 'croatia'
+        : isHungaryCanonicalRegionId(input.canonicalRegion)
+          ? 'hungary'
+          : 'serbia');
+  const defaultRegion = getDefaultCanonicalRegionForCountry(inferredCountry);
   const canonicalRegion = isCanonicalRegionId(input.canonicalRegion)
     ? input.canonicalRegion
-    : 'sa-belgrade-001';
+    : defaultRegion;
 
   const arrangement = sanitizeTransportArrangement(input.transportArrangement);
   let normalizedCapacities: TransportCapacityCategory[] | null;

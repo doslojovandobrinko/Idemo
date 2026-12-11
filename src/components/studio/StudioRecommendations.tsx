@@ -11,8 +11,12 @@ import { calculateRecommendationCompleteness } from './utils/scoring';
 import { getLocalStudioDrafts, saveLocalStudioDraft, removeLocalStudioDraft, sanitizeStudioDraft, STUDIO_DRAFT_SCHEMA_VERSION, STORAGE_KEY_DRAFT_SCHEMA_VERSION } from '../../lib/recommendationWorkflowService';
 import { safeStorage } from '../../lib/safeStorage';
 import { isPublishedRecommendation } from '../../lib/idemo007v2/dayPlanComposer';
+import { CountryIsoCode, COUNTRY_BY_CODE } from '../../config/countries';
+import { isRecordForCountry } from '../../lib/destinationIsolation';
+import { countryCodeToId } from '../../lib/studioCountryScopeService';
 
 interface StudioRecommendationsProps {
+  activeCountryCode?: CountryIsoCode;
   customRecommendations?: Recommendation[];
   editorialStatuses?: Record<string, 'CANDIDATE' | 'NEEDS RESEARCH' | 'APPROVED' | 'MERGE CANDIDATE' | 'RETIRED'>;
   onUpdateEditorialStatuses?: (statuses: Record<string, 'CANDIDATE' | 'NEEDS RESEARCH' | 'APPROVED' | 'MERGE CANDIDATE' | 'RETIRED'>) => void;
@@ -22,6 +26,7 @@ interface StudioRecommendationsProps {
 }
 
 export function StudioRecommendations({
+  activeCountryCode = 'RS',
   customRecommendations = [],
   editorialStatuses = {},
   onUpdateEditorialStatuses,
@@ -29,6 +34,8 @@ export function StudioRecommendations({
   targetRecId,
   onPreviewInTravelerApp
 }: StudioRecommendationsProps) {
+  const activeCountryId = countryCodeToId(activeCountryCode);
+  const activeCountryMeta = COUNTRY_BY_CODE[activeCountryCode] || COUNTRY_BY_CODE.RS;
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
@@ -121,17 +128,27 @@ export function StudioRecommendations({
     }
   }, []);
 
-  // Combine recommendations (local drafts take precedence to preserve local AMBER edits)
+  // Combine recommendations strictly isolated to the active country workspace
   const allRecs = useMemo(() => {
-    const combined = [...localCustomRecs, ...customRecommendations, ...INITIAL_RECOMMENDATIONS, ...draftExpansionPool];
+    const combined =
+      activeCountryCode === 'RS'
+        ? [...localCustomRecs, ...customRecommendations, ...INITIAL_RECOMMENDATIONS, ...draftExpansionPool]
+        : [...localCustomRecs, ...customRecommendations];
+
     const map = new Map<string, Recommendation>();
     combined.forEach(r => {
-      if (r && r.id && !map.has(r.id)) {
+      if (!r || !r.id || map.has(r.id)) return;
+      const belongs = isRecordForCountry(activeCountryId, r as any, {
+        isKnownCanonicalSerbiaRecord: activeCountryCode === 'RS' && INITIAL_RECOMMENDATIONS.some((i) => i.id === r.id),
+        idCandidates: [r.id, r.serviceAreaId],
+        textCandidates: [r.location, r.title],
+      });
+      if (belongs) {
         map.set(r.id, r);
       }
     });
     return Array.from(map.values());
-  }, [customRecommendations, localCustomRecs]);
+  }, [customRecommendations, localCustomRecs, activeCountryCode, activeCountryId]);
 
   // Preset Count Memos
   const planningPoolCount = useMemo(() => {
@@ -242,12 +259,18 @@ export function StudioRecommendations({
       return;
     }
 
+    const countryTaggedRec: Recommendation = {
+      ...savedRec,
+      countryCode: savedRec.countryCode || activeCountryCode,
+    };
+
     // Persist to safeStorage as Studio draft
     try {
-      saveLocalStudioDraft(savedRec);
+      saveLocalStudioDraft(countryTaggedRec);
     } catch (err) {
       console.warn('[StudioRecommendations] Failed to save local draft:', err);
     }
+    savedRec = countryTaggedRec;
 
     // If candidate was proposed by a partner and Curator approves it, strictly lock & co-assign proposing partner only
     if (status === 'APPROVED') {
@@ -579,8 +602,22 @@ export function StudioRecommendations({
             })}
 
             {filteredRecs.length === 0 && (
-              <div className="p-8 text-center text-[#8C8A7D] font-mono text-xs">
-                No recommendations match your query filter.
+              <div className="p-8 text-center space-y-3">
+                <p className="text-[#8C8A7D] font-mono text-xs">
+                  {activeCountryCode !== 'RS' && allRecs.length === 0
+                    ? `No ${activeCountryMeta.brandTitle} recommendations curated yet. Start by creating your first draft or running Agent 007 for ${activeCountryMeta.name.en}.`
+                    : 'No recommendations match your query filter.'}
+                </p>
+                {activeCountryCode !== 'RS' && allRecs.length === 0 && (
+                  <button
+                    type="button"
+                    onClick={handleCreateNew}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#23251E] hover:bg-[#32352B] text-white font-mono text-xs font-bold uppercase tracking-wider cursor-pointer"
+                  >
+                    <Sparkles size={14} className="text-[#C5A059]" />
+                    <span>Create First {activeCountryMeta.name.en} Recommendation</span>
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -839,6 +876,7 @@ export function StudioRecommendations({
       {/* Recommendation Editor Modal */}
       <RecommendationEditorModal
         isOpen={isEditorOpen}
+        activeCountryCode={activeCountryCode}
         initialRecommendation={editingRec}
         currentStatus={editingRec ? (editorialStatuses[editingRec.id] as any || (INITIAL_RECOMMENDATIONS.some(i => i.id === editingRec.id && (i.publicationStatus === 'CANONICAL' || i.publicationStatus === 'PUBLISHED')) ? 'APPROVED' : 'CANDIDATE')) : 'CANDIDATE'}
         onClose={() => setIsEditorOpen(false)}

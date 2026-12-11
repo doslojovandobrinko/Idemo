@@ -1,13 +1,19 @@
 import React from 'react';
 import { routeOutboundAction } from '../lib/outboundRouter';
+import type { CountryId } from '../config/countries';
 
 interface PrivacyPolicyContentProps {
   language: string;
+  countryId?: CountryId;
 }
 
-export default function PrivacyPolicyContent({ language }: PrivacyPolicyContentProps) {
+export default function PrivacyPolicyContent({ language, countryId = 'serbia' }: PrivacyPolicyContentProps) {
   const isSr = language === 'sr';
   const isZh = language === 'zh';
+  const isMontenegro = countryId === 'montenegro';
+  const isCroatia = countryId === 'croatia';
+  const isHungary = countryId === 'hungary';
+  const isSerbia = countryId === 'serbia';
 
   if (isSr) {
     return (
@@ -17,7 +23,7 @@ export default function PrivacyPolicyContent({ language }: PrivacyPolicyContentP
         </p>
 
         <p className="font-semibold text-brand-charcoal text-[11.5px]">
-          IDEMO Srbija („IDEMO“, „mi“, „naš“ ili „nas“) poštuje vašu privatnost i posvećen je zaštiti vaših podataka. IDEMO je dizajniran oko filozofije na prvom mestu privatnosti, pružajući preporuke za putovanja i vođenje u stilu konsijerža bez potrebe za korisničkim nalozima, registracijama ili ličnim profilima.
+          {isHungary ? 'IDEMO Mađarska' : isCroatia ? 'IDEMO Hrvatska' : isMontenegro ? 'IDEMO Crna Gora' : 'IDEMO Srbija'} („IDEMO“, „mi“, „naš“ ili „nas“) poštuje vašu privatnost i posvećen je zaštiti vaših podataka. IDEMO je dizajniran oko filozofije na prvom mestu privatnosti, pružajući preporuke za putovanja i vođenje u stilu konsijerža bez potrebe za korisničkim nalozima, registracijama ili ličnim profilima.
         </p>
 
         <div className="space-y-3 pt-2">
@@ -165,9 +171,11 @@ export default function PrivacyPolicyContent({ language }: PrivacyPolicyContentP
             <p className="text-[#23251E] font-medium">
               Email: <button type="button" onClick={() => routeOutboundAction({ url: "mailto:idemoconsierge@gmail.com", type: 'EXTERNAL_INTENT', fallbackData: { copyText: "idemoconsierge@gmail.com" } })} className="text-[#1B6B68] hover:underline font-bold cursor-pointer bg-transparent border-none p-0 inline">idemoconsierge@gmail.com</button>
             </p>
-            <p className="text-[#23251E] font-medium">
-              Sajt: <button type="button" onClick={() => routeOutboundAction({ url: "https://www.2027expo.com", type: 'WEB', title: "EXPO 2027 Belgrade" })} className="text-[#1B6B68] hover:underline font-bold cursor-pointer bg-transparent border-none p-0 inline">https://www.2027expo.com</button>
-            </p>
+            {isSerbia && (
+              <p className="text-[#23251E] font-medium">
+                Sajt: <button type="button" onClick={() => routeOutboundAction({ url: "https://www.2027expo.com", type: 'WEB', title: "EXPO 2027 Belgrade" })} className="text-[#1B6B68] hover:underline font-bold cursor-pointer bg-transparent border-none p-0 inline">https://www.2027expo.com</button>
+              </p>
+            )}
           </div>
 
           <div className="pt-2 border-t border-border-main/30 text-[10.5px] italic text-[#23251E] font-medium">
@@ -186,7 +194,7 @@ export default function PrivacyPolicyContent({ language }: PrivacyPolicyContentP
         </p>
 
         <p className="font-semibold text-brand-charcoal text-[11.5px]">
-          IDEMO 塞尔维亚（下称“IDEMO”、“我们”、“我们的”或“本司”）尊重并致力于保护您的隐私。IDEMO 秉承隐私至上的设计理念，在无需创建用户账户、注册或填写个人资料的情况下，为您提供量身定制的旅行推荐和专属管家式指导。
+          {isHungary ? 'IDEMO 匈牙利' : isCroatia ? 'IDEMO 克罗地亚' : isMontenegro ? 'IDEMO 黑山' : 'IDEMO 塞尔维亚'}（下称“IDEMO”、“我们”、“我们的”或“本司”）尊重并致力于保护您的隐私。IDEMO 秉承隐私至上的设计理念，在无需创建用户账户、注册或填写个人资料的情况下，为您提供量身定制的旅行推荐和专属管家式指导。
         </p>
 
         <div className="space-y-3 pt-2">
@@ -334,9 +342,11 @@ export default function PrivacyPolicyContent({ language }: PrivacyPolicyContentP
             <p className="text-[#23251E] font-medium">
               电子邮件：<button type="button" onClick={() => routeOutboundAction({ url: "mailto:idemoconsierge@gmail.com", type: 'EXTERNAL_INTENT', fallbackData: { copyText: "idemoconsierge@gmail.com" } })} className="text-[#1B6B68] hover:underline font-bold cursor-pointer bg-transparent border-none p-0 inline">idemoconsierge@gmail.com</button>
             </p>
-            <p className="text-[#23251E] font-medium">
-              官方网站：<button type="button" onClick={() => routeOutboundAction({ url: "https://www.2027expo.com", type: 'WEB', title: "EXPO 2027 Belgrade" })} className="text-[#1B6B68] hover:underline font-bold cursor-pointer bg-transparent border-none p-0 inline">https://www.2027expo.com</button>
-            </p>
+            {isSerbia && (
+              <p className="text-[#23251E] font-medium">
+                官方网站：<button type="button" onClick={() => routeOutboundAction({ url: "https://www.2027expo.com", type: 'WEB', title: "EXPO 2027 Belgrade" })} className="text-[#1B6B68] hover:underline font-bold cursor-pointer bg-transparent border-none p-0 inline">https://www.2027expo.com</button>
+              </p>
+            )}
           </div>
 
           <div className="pt-2 border-t border-border-main/30 text-[10.5px] italic text-[#23251E] font-medium">
@@ -355,7 +365,7 @@ export default function PrivacyPolicyContent({ language }: PrivacyPolicyContentP
       </p>
 
       <p className="font-semibold text-brand-charcoal text-[11.5px]">
-        IDEMO Serbia (“IDEMO”, “we”, “our”, or “us”) respects your privacy and is committed to protecting your information. IDEMO is designed around a privacy-first philosophy, providing travel recommendations and concierge-style guidance without requiring user accounts, registrations, or personal profiles.
+        {isHungary ? 'IDEMO Hungary' : isCroatia ? 'IDEMO Croatia' : isMontenegro ? 'IDEMO Montenegro' : 'IDEMO Serbia'} (“IDEMO”, “we”, “our”, or “us”) respects your privacy and is committed to protecting your information. IDEMO is designed around a privacy-first philosophy, providing travel recommendations and concierge-style guidance without requiring user accounts, registrations, or personal profiles.
       </p>
 
       <div className="space-y-3 pt-2">
@@ -503,9 +513,11 @@ export default function PrivacyPolicyContent({ language }: PrivacyPolicyContentP
           <p className="text-[#23251E] font-medium">
             Email: <button type="button" onClick={() => routeOutboundAction({ url: "mailto:idemoconsierge@gmail.com", type: 'EXTERNAL_INTENT', fallbackData: { copyText: "idemoconsierge@gmail.com" } })} className="text-[#1B6B68] hover:underline font-bold cursor-pointer bg-transparent border-none p-0 inline">idemoconsierge@gmail.com</button>
           </p>
-          <p className="text-[#23251E] font-medium">
-            Website: <button type="button" onClick={() => routeOutboundAction({ url: "https://www.2027expo.com", type: 'WEB', title: "EXPO 2027 Belgrade" })} className="text-[#1B6B68] hover:underline font-bold cursor-pointer bg-transparent border-none p-0 inline">https://www.2027expo.com</button>
-          </p>
+          {isSerbia && (
+            <p className="text-[#23251E] font-medium">
+              Website: <button type="button" onClick={() => routeOutboundAction({ url: "https://www.2027expo.com", type: 'WEB', title: "EXPO 2027 Belgrade" })} className="text-[#1B6B68] hover:underline font-bold cursor-pointer bg-transparent border-none p-0 inline">https://www.2027expo.com</button>
+            </p>
+          )}
         </div>
 
         <div className="pt-2 border-t border-border-main/30 text-[10.5px] italic text-[#23251E] font-medium">

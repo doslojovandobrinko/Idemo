@@ -1,0 +1,2217 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * IDEMO Hungary — Exclusive Cultural Briefings, Quiz, Local Wisdom,
+ * Social Codes & Hungarian Expressions, and 12-Month Calendar.
+ *
+ * Strictly Hungary-only: zero references to Serbia, Montenegro, Croatia,
+ * Belgrade, Kotor, Dubrovnik, RSD, or EXPO 2027.
+ */
+
+import type { UsefulTip, DidYouKnow } from '../types';
+import type { QuizQuestion } from './culturalQuizData';
+import type { SlangTerm } from '../components/SlangCrypt';
+
+// ============================================================================
+// 1. HUNGARY CULTURAL QUIZ POOL (18 Questions across all 6 Regions)
+// ============================================================================
+export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
+  {
+    id: 'hu-quiz-01-budapest-unification',
+    category: 'Budapest Heritage',
+    question: {
+      en: 'In 1873, which three historic Danube settlements united to form modern Budapest?',
+      sr: 'Koja su se tri istorijska dunavska naselja ujedinila 1873. godine u savremenu Budimpeštu?',
+      es: 'En 1873, ¿qué tres asentamientos históricos a orillas del Danubio se unieron para formar Budapest?',
+      de: 'Welche drei historischen Donausiedlungen vereinten sich 1873 zum modernen Budapest?',
+      ru: 'Какие три исторических дунайских поселения объединились в 1873 году, образовав Будапешт?',
+      zh: '1873年，多瑙河畔哪三座历史城镇合并成为了现代布达佩斯？',
+    },
+    options: {
+      en: ['Buda, Pest, and Óbuda', 'Buda, Pest, and Szentendre', 'Buda, Visegrád, and Pest', 'Pest, Esztergom, and Óbuda'],
+      sr: ['Budim, Pešta i Obuda', 'Budim, Pešta i Sentandreja', 'Budim, Višegrad i Pešta', 'Pešta, Ostrogon i Obuda'],
+      es: ['Buda, Pest y Óbuda', 'Buda, Pest y Szentendre', 'Buda, Visegrád y Pest', 'Pest, Esztergom y Óbuda'],
+      de: ['Buda, Pest und Óbuda', 'Buda, Pest und Szentendre', 'Buda, Visegrád und Pest', 'Pest, Esztergom und Óbuda'],
+      ru: ['Буда, Пешт и Обуда', 'Буда, Пешт и Сентендре', 'Буда, Вишеград и Пешт', 'Пешт, Эстергом и Обуда'],
+      zh: ['布达、佩斯与老布达（Óbuda）', '布达、佩斯与圣安德烈', '布达、维谢格拉德与佩斯', '佩斯、埃斯泰尔戈姆与老布达'],
+    },
+    correctAnswerIndex: 0,
+    explanation: {
+      en: 'Hilly royal Buda, ancient Roman-rooted Óbuda on the west bank, and commercial Pest on the flat east bank officially merged on 17 November 1873.',
+      sr: 'Brdoviti kraljevski Budim, antička Obuda na zapadnoj obali i trgovačka Pešta na istočnoj obali zvanično su se ujedinili 17. novembra 1873. godine.',
+      es: 'La colina real de Buda, la antigua Óbuda en la orilla oeste y la comercial Pest en la orilla este se fusionaron oficialmente el 17 de noviembre de 1873.',
+      de: 'Das hügelige Buda, das römisch geprägte Óbuda am Westufer und das lebendige Pest am Ostufer verschmolzen am 17. November 1873 zu einer Metropole.',
+      ru: 'Холмистая королевская Буда, античная Обуда на западном берегу и торговый Пешт на восточном официально объединились 17 ноября 1873 года.',
+      zh: '1873年11月17日，西岸的王城布达、古罗马遗址老布达与东岸繁华的佩斯正式合并为布达佩斯。',
+    },
+    recommendedRecIds: ['hu-budapest-01', 'hu-budapest-03'],
+  },
+  {
+    id: 'hu-quiz-02-thermal-springs',
+    category: 'Thermal Culture',
+    question: {
+      en: 'Why does Budapest hold the title "City of Spas", with historic baths like Széchenyi and Ottoman-era Rudas?',
+      sr: 'Zašto Budimpešta nosi titulu „Grad banja“ sa istorijskim kupatilima poput Sečenjija i turskog Rudaša?',
+      es: '¿Por qué Budapest recibe el título de «Ciudad de los Balnearios», con termas como Széchenyi y Rudas?',
+      de: 'Warum trägt Budapest den Titel „Stadt der Bäder“ mit historischen Thermen wie Széchenyi und Rudas?',
+      ru: 'Почему Будапешт называют «городом купален» со знаменитыми термами Сечени и Рудаш?',
+      zh: '为何布达佩斯被誉为“温泉之城”，拥有塞切尼与奥斯曼时期鲁达什等百年浴场？',
+    },
+    options: {
+      en: [
+        'It sits directly on a geological fault line feeding over 120 natural thermal springs',
+        'Water is pumped from Lake Balaton by nineteenth-century aqueducts',
+        'Thermal pools are heated exclusively by Danube hydro-stations',
+        'It was built atop a single volcanic crater',
+      ],
+      sr: [
+        'Leži na geološkom rasedu koji hrani više od 120 prirodnih termalnih izvora',
+        'Voda se dovodi sa Balatona akvaduktima iz 19. veka',
+        'Bazeni se greju isključivo hidroelektranama na Dunavu',
+        'Grad je podignut u jednom vulkanskom krateru',
+      ],
+      es: [
+        'Se asienta sobre una falla geológica que alimenta más de 120 manantiales termales naturales',
+        'El agua llega del lago Balatón mediante acueductos del siglo XIX',
+        'Las piscinas se calientan con centrales del Danubio',
+        'Se construyó dentro de un único cráter volcánico',
+      ],
+      de: [
+        'Es liegt direkt auf einer geologischen Verwerfung mit über 120 natürlichen Thermalquellen',
+        'Das Wasser wird über Aquädukte vom Balaton herangeführt',
+        'Die Becken werden von Donaukraftwerken beheizt',
+        'Die Stadt entstand in einem einzelnen Vulkankrater',
+      ],
+      ru: [
+        'Город стоит на геологическом разломе, питающем более 120 природных термальных источников',
+        'Вода подаётся с Балатона по акведукам XIX века',
+        'Бассейны подогреваются дунайскими станциями',
+        'Город построен внутри единого вулканического кратера',
+      ],
+      zh: [
+        '城市坐落于地质断裂带上，天然涌出超过120眼温泉泉眼',
+        '温泉水由19世纪水渠从巴拉顿湖引入',
+        '所有浴池均由多瑙河水电站加热',
+        '整座城市建于单一火山口之内',
+      ],
+    },
+    correctAnswerIndex: 0,
+    explanation: {
+      en: 'A karstic fault line runs right beneath the Danube between the Buda hills and Pest plain, releasing tens of millions of litres of mineral-rich thermal water daily—enjoyed since Roman Aquincum and Ottoman times.',
+      sr: 'Kraški rased prolazi tačno ispod Dunava između budimskih brda i peštanske ravnice, oslobađajući desetine miliona litara mineralne termalne vode dnevno još od rimskog Akvinkuma.',
+      es: 'Una falla kárstica bajo el Danubio libera decenas de millones de litros diarios de agua mineral caliente, aprovechada desde la época romana y otomana.',
+      de: 'Eine Karstverwerfung direkt unter der Donau speist täglich zig Millionen Liter mineralreiches Thermalwasser, das seit den Römern und Osmanen genutzt wird.',
+      ru: 'Карстовый разлом под Дунаем ежедневно выводит десятки миллионов литров минеральной термальной воды, которой пользовались ещё римляне и османы.',
+      zh: '多瑙河底的喀斯特断裂带每日涌出数千万升富含矿物质的天然温泉，自古罗马阿昆库姆与奥斯曼时期沿用至今。',
+    },
+    recommendedRecIds: ['hu-budapest-02'],
+  },
+  {
+    id: 'hu-quiz-03-metro-line-1',
+    category: 'Budapest Architecture',
+    question: {
+      en: 'Opened in 1896 beneath Andrássy Avenue, Budapest’s yellow Metro Line M1 holds what European distinction?',
+      sr: 'Otvorena 1896. ispod Avenije Andraši, žuta linija budimpeštanskog metroa M1 ima koje evropsko prvenstvo?',
+      es: 'Inaugurada en 1896 bajo la Avenida Andrássy, ¿qué hito europeo ostenta la línea amarilla M1 de Budapest?',
+      de: 'Welchen europäischen Meilenstein hält Budapests gelbe Metrolinie M1 von 1896 unter der Andrássy-Allee?',
+      ru: 'Какое европейское первенство принадлежит жёлтой ветке будапештского метро M1, открытой в 1896 году?',
+      zh: '1896年通车于安德拉什大街地下的布达佩斯黄色地铁1号线（M1）在欧洲创下了哪项历史纪录？',
+    },
+    options: {
+      en: [
+        'Continental Europe’s oldest underground railway (and UNESCO World Heritage site)',
+        'Europe’s deepest river-crossing tunnel',
+        'The first steam-powered alpine rail',
+        'The longest circular subway loop in Europe',
+      ],
+      sr: [
+        'Najstarija podzemna železnica kontinentalne Evrope i UNESCO spomenik',
+        'Najdublji rečni tunel u Evropi',
+        'Prva parna alpska železnica',
+        'Najduža kružna linija metroa u Evropi',
+      ],
+      es: [
+        'El metro subterráneo más antiguo de Europa continental y Patrimonio de la UNESCO',
+        'El túnel fluvial más profundo de Europa',
+        'El primer ferrocarril alpino de vapor',
+        'La línea circular más larga de Europa',
+      ],
+      de: [
+        'Die älteste U-Bahn Kontinentaleuropas und UNESCO-Welterbe',
+        'Der tiefste Flusstunnel Europas',
+        'Die erste dampfbetriebene Gebirgsbahn',
+        'Die längste Ringlinie Europas',
+      ],
+      ru: [
+        'Старейшая линия метрополитена континентальной Европы и объект ЮНЕСКО',
+        'Самый глубокий речной тоннель Европы',
+        'Первая паровая горная железная дорога',
+        'Самая длинная кольцевая ветка Европы',
+      ],
+      zh: [
+        '欧洲大陆最古老的地下铁路，并入选世界文化遗产',
+        '欧洲最深的跨河地铁隧道',
+        '欧洲首条蒸汽山地铁路',
+        '欧洲最长的环线地铁',
+      ],
+    },
+    correctAnswerIndex: 0,
+    explanation: {
+      en: 'Built for Hungary’s 1896 Millennium celebrations, the Millennium Underground (M1) is continental Europe’s oldest metro—still clad in original cream-and-brown Zsolnay ceramic tiles.',
+      sr: 'Izgrađen za milenijumske proslave 1896, Milenijumski metro (M1) najstariji je na evropskom kontinentu i i dalje je obložen originalnim Zsolnay keramičkim pločicama.',
+      es: 'Inaugurado para el Milenio de 1896, el metro M1 es el más antiguo de Europa continental y conserva sus azulejos originales de Zsolnay.',
+      de: 'Zur Millenniumsfeier 1896 erbaut, ist die Linie M1 die älteste U-Bahn Kontinentaleuropas – noch heute mit originalen Zsolnay-Kacheln verkleidet.',
+      ru: 'Построенная к тысячелетию Венгрии в 1896 году, ветка M1 стала первым метро континентальной Европы и сохранила историческую плитку Zsolnay.',
+      zh: '建于1896年匈牙利建国千年庆典的M1线是欧陆最早的地铁，站台至今保留着复古的乔尔瑙伊瓷砖。',
+    },
+    recommendedRecIds: ['hu-budapest-03', 'hu-budapest-02'],
+  },
+  {
+    id: 'hu-quiz-04-balaton-size',
+    category: 'Lake Balaton',
+    question: {
+      en: 'Lake Balaton is affectionately called the "Hungarian Sea" because it holds what geographic distinction?',
+      sr: 'Jezero Balaton se s ljubavlju naziva „Mađarsko more“ zbog koje geografske osobenosti?',
+      es: '¿Por qué el lago Balatón recibe el apodo cariñoso de «Mar de Hungría»?',
+      de: 'Warum wird der Balaton liebevoll das „Ungarische Meer“ genannt?',
+      ru: 'Почему озеро Балатон ласково называют «Венгерским морем»?',
+      zh: '巴拉顿湖为何被亲切地称为“匈牙利之海”？',
+    },
+    options: {
+      en: [
+        'It is the largest freshwater lake in Central Europe, stretching 77 km',
+        'It is a saltwater lagoon linked to the Adriatic',
+        'It is the deepest glacial fjord lake in Europe',
+        'It never drops below 25 °C even in January',
+      ],
+      sr: [
+        'Najveće je slatkovodno jezero u Srednjoj Evropi, dugo 77 km',
+        'Slana je laguna povezana sa Jadranom',
+        'Najdublje je glečersko jezero u Evropi',
+        'Temperatura vode nikad ne pada ispod 25 °C ni zimi',
+      ],
+      es: [
+        'Es el mayor lago de agua dulce de Europa Central, con 77 km de longitud',
+        'Es una laguna salada conectada con el Adriático',
+        'Es el lago glaciar más profundo de Europa',
+        'Nunca baja de 25 °C ni en invierno',
+      ],
+      de: [
+        'Er ist mit 77 km Länge der größte Süßwassersee Mitteleuropas',
+        'Er ist eine Salzwasserlagune mit Verbindung zur Adria',
+        'Er ist der tiefste Gletschersee Europas',
+        'Seine Temperatur sinkt selbst im Januar nie unter 25 °C',
+      ],
+      ru: [
+        'Это крупнейшее пресноводное озеро Центральной Европы длиной 77 км',
+        'Это солёная лагуна, соединённая с Адриатикой',
+        'Это самое глубокое ледниковое озеро Европы',
+        'Вода в нём никогда не остывает ниже 25 °C',
+      ],
+      zh: [
+        '它是中欧最大的淡水湖，绵延达77公里',
+        '它是与海相连的咸水潟湖',
+        '它是欧洲最深的冰川峡湾湖',
+        '即便在一月湖水也恒温25°C以上',
+      ],
+    },
+    correctAnswerIndex: 0,
+    explanation: {
+      en: 'Covering nearly 600 square kilometres, Lake Balaton’s shallow turquoise-green water warms rapidly in summer, framed by extinct volcanic cones like Badacsony on the north shore.',
+      sr: 'Sa skoro 600 kvadratnih kilometara površine, plitka tirkizno-zelena voda Balatona brzo se zagreva leti, uokvirena ugašenim vulkanskim kupama poput Badačonja na severnoj obali.',
+      es: 'Con casi 600 km², sus aguas poco profundas se templan rápido en verano, enmarcadas por los conos volcánicos de Badacsony en la orilla norte.',
+      de: 'Mit fast 600 km² Fläche erwärmt sich das flache, türkisgrüne Wasser im Sommer rasch – überragt von den erloschenen Vulkanbergen wie dem Badacsony am Nordufer.',
+      ru: 'При площади почти 600 км² мелководный бирюзово-зелёный Балатон быстро прогревается летом, а северный берег украшают вулканические холмы Бадачонь.',
+      zh: '巴拉顿湖面积近600平方公里，浅水区夏季迅速回暖，北岸则是巴达乔尼等壮丽的古火山丘陵与梯田葡萄园。',
+    },
+    recommendedRecIds: ['hu-balaton-01', 'hu-balaton-02'],
+  },
+  {
+    id: 'hu-quiz-05-tihany-charter',
+    category: 'Tihany & Language',
+    question: {
+      en: 'Founded in 1055 atop the peninsula overlooking Lake Balaton, Tihany Benedictine Abbey preserves what linguistic treasure?',
+      sr: 'Osnovana 1055. na poluostrvu iznad Balatona, benediktinska opatija Tihanj čuva koje jezičko blago?',
+      es: 'Fundada en 1055 sobre el lago Balatón, ¿qué tesoro lingüístico conserva la Abadía de Tihany?',
+      de: 'Welchen sprachlichen Schatz bewahrt die 1055 gegründete Benediktinerabtei Tihany über dem Balaton?',
+      ru: 'Какой уникальный языковой памятник связан с основанным в 1055 году бенедиктинским аббатством Тихань?',
+      zh: '始建于1055年、俯瞰巴拉顿湖的蒂豪尼本笃会修道院保存了哪件匈牙利语言史瑰宝？',
+    },
+    options: {
+      en: [
+        'The oldest surviving written record containing Hungarian words and phrases',
+        'The first printed Hungarian opera score',
+        'A Roman treaty written in Greek',
+        'The first Hungarian-English pocket dictionary',
+      ],
+      sr: [
+        'Najstariji sačuvani pisani dokument sa mađarskim rečima i rečenicama',
+        'Prvu štampanu partituru mađarske opere',
+        'Rimski ugovor pisan na grčkom jeziku',
+        'Prvi mađarsko-engleski džepni rečnik',
+      ],
+      es: [
+        'El documento escrito más antiguo conservado con palabras y frases en húngaro',
+        'La primera partitura impresa de ópera húngara',
+        'Un tratado romano escrito en griego',
+        'El primer diccionario húngaro-inglés',
+      ],
+      de: [
+        'Die älteste erhaltene Urkunde mit ungarischen Wörtern und Wendungen',
+        'Die erste gedruckte ungarische Opernpartitur',
+        'Einen römischen Vertrag auf Griechisch',
+        'Das erste ungarisch-englische Wörterbuch',
+      ],
+      ru: [
+        'Древнейший сохранившийся письменный документ с венгерскими словами и фразами',
+        'Первую печатную партитуру венгерской оперы',
+        'Римский договор на греческом языке',
+        'Первый венгерско-английский словарь',
+      ],
+      zh: [
+        '现存最早包含匈牙利语词汇与短句的书面文献（1055年建院宪章）',
+        '第一部印刷版匈牙利歌剧总谱',
+        '用希腊语书写的古罗马条约',
+        '第一本匈英袖珍词典',
+      ],
+    },
+    correctAnswerIndex: 0,
+    explanation: {
+      en: 'King Andrew I’s 1055 Founding Charter of Tihany Abbey—written mainly in Latin—contains 58 Hungarian words, including the famous phrase "feheruuaru rea meneh hodu utu rea" ("along the military road to Fehérvár").',
+      sr: 'Osnivačka povelja kralja Andraša I iz 1055. godine, pisana na latinskom, sadrži 58 mađarskih reči i predstavlja najstariji sačuvani pisani trag mađarskog jezika.',
+      es: 'La Carta Fundacional de 1055 del rey Andrés I, redactada en latín, incluye 58 palabras húngaras y constituye el testimonio escrito más antiguo del idioma.',
+      de: 'Die Gründungsurkunde König Andreas’ I. von 1055 enthält im lateinischen Text 58 ungarische Wörter – das älteste erhaltene Zeugnis der ungarischen Sprache.',
+      ru: 'Учредительная грамота короля Андраша I от 1055 года содержит 58 венгерских слов и фраз — древнейший сохранившийся памятник венгерского языка.',
+      zh: '安德烈一世于1055年颁布的蒂豪尼修道院拉丁文建院宪章中夹杂了58个古匈牙利语词句，是现存最早的匈牙利语书面见证。',
+    },
+    recommendedRecIds: ['hu-balaton-01'],
+  },
+  {
+    id: 'hu-quiz-06-heviz-lake',
+    category: 'Wellbeing & Nature',
+    question: {
+      en: 'What makes Lake Hévíz near the western tip of Lake Balaton unique in Europe?',
+      sr: 'Po čemu je jezero Heviz nadomak zapadne obale Balatona jedinstveno u Evropi?',
+      es: '¿Qué hace único en Europa al lago Hévíz, cerca del extremo occidental del Balatón?',
+      de: 'Was macht den Hévízer See nahe dem Westufer des Balaton in Europa einzigartig?',
+      ru: 'Чем озеро Хевиз у западной оконечности Балатона уникально в Европе?',
+      zh: '紧邻巴拉顿湖西端的赫维兹湖在全欧洲有何独特之处？',
+    },
+    options: {
+      en: [
+        'It is the world’s largest biologically active natural thermal lake suitable for year-round swimming',
+        'It is Europe’s highest alpine crater lake',
+        'It dries up every winter and refills with snowmelt',
+        'It is an indoor glass-domed lagoon',
+      ],
+      sr: [
+        'Najveće je biološki aktivno prirodno termalno jezero na svetu u kojem se pliva tokom cele godine',
+        'Najviše je alpsko kratersko jezero u Evropi',
+        'Svake zime presušuje i puni se otopljenim snegom',
+        'Zatvorena je laguna pod staklenom kupolom',
+      ],
+      es: [
+        'Es el mayor lago termal natural biológicamente activo del mundo apto para bañarse todo el año',
+        'Es el lago alpino más alto de Europa',
+        'Se seca cada invierno y se llena con el deshielo',
+        'Es una laguna interior cubierta de cristal',
+      ],
+      de: [
+        'Er ist der weltweit größte biologisch aktive natürliche Thermalsee zum ganzjährigen Baden',
+        'Er ist der höchstgelegene Bergsee Europas',
+        'Er trocknet im Winter aus und füllt sich mit Schmelzwasser',
+        'Er ist eine überdachte Glaslagune',
+      ],
+      ru: [
+        'Это крупнейшее в мире биологически активное природное термальное озеро, пригодное для купания круглый год',
+        'Это самое высокогорное озеро Европы',
+        'Оно пересыхает каждую зиму',
+        'Это крытая лагуна под стеклянным куполом',
+      ],
+      zh: [
+        '它是世界上最大的具有生物活性、全年可天然畅游的露天温泉湖',
+        '它是欧洲海拔最高的高山火山湖',
+        '它每年冬季干涸并在春季由融雪注满',
+        '它是一座全封闭玻璃穹顶温泉池',
+      ],
+    },
+    correctAnswerIndex: 0,
+    explanation: {
+      en: 'Fed by a deep geothermal spring discharging 410 litres per second, Lake Hévíz stays 24–38 °C even amid winter snow—crowned by blooming red Indian water lilies.',
+      sr: 'Napajano dubokim geotermalnim izvorom sa protokom od 410 litara u sekundi, jezero Heviz ostaje na 24–38 °C i usred zime, ukrašeno crvenim lokvanjima.',
+      es: 'Alimentado por un manantial geotérmico profundo, el lago Hévíz mantiene entre 24 y 38 °C incluso en invierno, adornado con nenúfares rojos.',
+      de: 'Gespeist von einer tiefen Thermalquelle mit 410 Litern pro Sekunde bleibt der Hévízer See selbst im Winter 24–38 °C warm, geschmückt von roten Seerosen.',
+      ru: 'Подземный источник с подачей 410 литров в секунду поддерживает температуру воды 24–38 °C даже зимой, когда над озером с кувшинками клубится пар.',
+      zh: '深层地热泉眼每秒涌出约410升矿泉水，使赫维兹湖即便隆冬降雪时仍保持24–38°C，湖面盛开着热带红睡莲。',
+    },
+    recommendedRecIds: ['hu-balaton-03'],
+  },
+  {
+    id: 'hu-quiz-07-tokaj-1737',
+    category: 'Tokaj Wine Heritage',
+    question: {
+      en: 'Tokaj-Hegyalja in northeastern Hungary holds what milestone in global wine history?',
+      sr: 'Tokaj-Heđalja na severoistoku Mađarske nosi koji istorijski prvenac u svetskom vinarstvu?',
+      es: '¿Qué hito mundial en la historia del vino ostenta Tokaj-Hegyalja, en el noreste de Hungría?',
+      de: 'Welchen Meilenstein der weltweiten Weingeschichte hält die Region Tokaj-Hegyalja?',
+      ru: 'Какое историческое первенство в мировом виноделии принадлежит региону Токай-Хедьялья?',
+      zh: '位于匈牙利东北部的托卡伊-黑吉奥尧（Tokaj-Hegyalja）在世界葡萄酒史上创下了哪项里程碑？',
+    },
+    options: {
+      en: [
+        'The world’s first officially delimited and classified wine appellation (Royal Decree of 1737)',
+        'The first region to invent champagne corks',
+        'The only European region growing Pinot Noir',
+        'The highest-altitude vineyards in Europe',
+      ],
+      sr: [
+        'Prva zvanično omeđena i klasifikovana vinska regija na svetu (Kraljevski dekret iz 1737.)',
+        'Prva regija u kojoj su izumljeni čepovi za šampanjac',
+        'Jedina evropska regija koja gaji Pino Noar',
+        'Vinogradi na najvećoj nadmorskoj visini u Evropi',
+      ],
+      es: [
+        'La primera denominación vinícola delimitada y clasificada del mundo (Decreto Real de 1737)',
+        'La primera región en inventar los corchos de champán',
+        'La única región europea con Pinot Noir',
+        'Los viñedos de mayor altitud de Europa',
+      ],
+      de: [
+        'Die weltweit erste gesetzlich abgegrenzte und klassifizierte Weinregion (Königliches Dekret 1737)',
+        'Die Erfindung des Champagnerkorkens',
+        'Das einzige Anbaugebiet für Pinot Noir in Europa',
+        'Die höchstgelegenen Weinberge Europas',
+      ],
+      ru: [
+        'Первый в мире официально разграниченный и классифицированный винный апелласьон (указ 1737 года)',
+        'Место изобретения пробки для шампанского',
+        'Единственный регион Пино Нуар в Европе',
+        'Самые высокогорные виноградники Европы',
+      ],
+      zh: [
+        '世界上首个经王室法令正式划界并分级的葡萄酒法定产区（1737年）',
+        '率先发明香槟软木塞的产区',
+        '欧洲唯一出产黑皮诺的产区',
+        '欧洲海拔最高的葡萄园',
+      ],
+    },
+    correctAnswerIndex: 0,
+    explanation: {
+      en: 'In 1737, a royal decree officially defined the Tokaj wine district and classified its volcanic hillside vineyards—predating both Douro and Bordeaux’s 1855 classification.',
+      sr: 'Kraljevskim dekretom iz 1737. zvanično je omeđen tokajski vinogradarski okrug i klasifikovani su njegovi vulkanski vinogradi — znatno pre Bordoa 1855.',
+      es: 'En 1737, un decreto real delimitó y clasificó los viñedos volcánicos de Tokaj, más de un siglo antes de la clasificación de Burdeos de 1855.',
+      de: '1737 legte ein königliches Dekret die Grenzen und Lagenklassifizierung von Tokaj fest – über ein Jahrhundert vor Bordeaux 1855.',
+      ru: 'Королевский указ 1737 года официально очертил границы Токая и классифицировал виноградники — на столетие раньше классификации Бордо 1855 года.',
+      zh: '1737年王室法令正式确立了托卡伊法定产区范围与葡萄园分级，比波尔多1855年分级早了一个多世纪。',
+    },
+    recommendedRecIds: ['hu-tokaj-01', 'hu-tokaj-05'],
+  },
+  {
+    id: 'hu-quiz-08-hercegkut-cellars',
+    category: 'Tokaj & Zemplén',
+    question: {
+      en: 'In the UNESCO village of Hercegkút near Tokaj, why do the rows of grass-covered triangular cellar entrances resemble miniature Hobbit hills?',
+      sr: 'U UNESCO selu Hercegkut kod Tokaja, zašto redovi travnatih trouglastih ulaza u podrume podsećaju na bajkovita brdašca?',
+      es: 'En la aldea UNESCO de Hercegkút cerca de Tokaj, ¿para qué sirven las hileras de entradas triangulares cubiertas de hierba?',
+      de: 'Wozu dienen die grasbedeckten dreieckigen Kellereingänge im UNESCO-Dorf Hercegkút bei Tokaj?',
+      ru: 'Для чего служат ряды треугольных входов в погреба под зелёными холмами в деревне Херцегкут близ Токая?',
+      zh: '在托卡伊附近的联合国世界遗产村赫尔采格库特（Hercegkút），成排覆草的三角形洞门其实是做什么用的？',
+    },
+    options: {
+      en: [
+        'They are multi-tier underground volcanic-tuff wine cellars preserving constant cool humidity',
+        'They are medieval ice houses for the Danube fleet',
+        'They are nineteenth-century railway tunnels',
+        'They are underground sheep shelters',
+      ],
+      sr: [
+        'To su višespratni podzemni vinski podrumi u vulkanskom tufu koji čuvaju stalnu vlažnost i temperaturu',
+        'Srednjovekovne ledare za dunavsku flotu',
+        'Železnički tuneli iz 19. veka',
+        'Podzemna skloništa za ovce',
+      ],
+      es: [
+        'Son bodegas subterráneas de varios niveles en toba volcánica que mantienen humedad y temperatura constantes',
+        'Neveras medievales para la flota del Danubio',
+        'Túneles ferroviarios del siglo XIX',
+        'Refugios subterráneos para ovejas',
+      ],
+      de: [
+        'Es sind mehrstöckige Weinkeller im vulkanischen Tuffstein mit ganzjährig konstantem Klima',
+        'Mittelalterliche Eiskeller der Donauflotte',
+        'Eisenbahntunnel aus dem 19. Jahrhundert',
+        'Unterirdische Schafställe',
+      ],
+      ru: [
+        'Это многоярусные винные погреба в вулканическом туфе с круглогодичным стабильным микроклиматом',
+        'Средневековые ледники для дунайского флота',
+        'Железнодорожные тоннели XIX века',
+        'Подземные овчарни',
+      ],
+      zh: [
+        '它们是凿入火山凝灰岩的多层地下酒窖，终年保持恒温恒湿以陈酿托卡伊佳酿',
+        '中世纪多瑙河舰队的藏冰库',
+        '19世纪的铁路隧道',
+        '地下绵羊避寒所',
+      ],
+    },
+    correctAnswerIndex: 0,
+    explanation: {
+      en: 'Swabian winemakers carved Gombos-hegy and Kőporos into three- and four-level volcanic-tuff cellar rows where Tokaji wines mature naturally at 10–12 °C year-round.',
+      sr: 'Vinari su na brdima Gomboš-heđ i Keporoš uklesali podrume u tri i četiri nivoa gde tokajska vina prirodno odležavaju na stalnih 10–12 °C tokom cele godine.',
+      es: 'Los viticultores excavaron hasta cuatro niveles de bodegas en la colina de Gombos-hegy donde el vino de Tokaj envejece a 10–12 °C todo el año.',
+      de: 'Winzer gruben am Gombos-hegy mehrstöckige Kellerreihen in den Tuffstein, in denen Tokajer Weine ganzjährig bei 10–12 °C reifen.',
+      ru: 'Виноделы выдолбили на холме Гомбош-хедь многоярусные погреба, где токайские вина естественно выдерживаются при 10–12 °C круглый год.',
+      zh: '酿酒师在贡博什山凿出三至四层凝灰岩酒窖，使托卡伊美酒全年自然恒温在10–12°C陈化。',
+    },
+    recommendedRecIds: ['hu-tokaj-04'],
+  },
+  {
+    id: 'hu-quiz-09-eger-bikaver',
+    category: 'Eger & Wine Lore',
+    question: {
+      en: 'According to Eger’s famed 1552 siege legend, how did the red blend "Egri Bikavér" ("Bull’s Blood") earn its dramatic name?',
+      sr: 'Prema čuvenoj legendi o opsadi Egera 1552. godine, kako je crveno vino „Egri Bikavér“ („Bikova krv“) dobilo ime?',
+      es: 'Según la famosa leyenda del asedio de Eger en 1552, ¿cómo obtuvo su nombre el vino tinto «Egri Bikavér» («Sangre de Toro»)?',
+      de: 'Wie erhielt der Rotwein „Egri Bikavér“ („Stierblut“) laut der berühmten Belagerungslegende von 1552 seinen Namen?',
+      ru: 'Как, согласно легенде об осаде Эгера 1552 года, знаменитое красное вино «Эгри Бикавер» («Бычья кровь») получило своё название?',
+      zh: '根据1552年埃格尔围城战的著名传说，红葡萄酒“Egri Bikavér（公牛血）”是如何得名的？',
+    },
+    options: {
+      en: [
+        'Defenders drank dark red wine staining their beards, convincing besiegers they drank bull’s blood for strength',
+        'It was aged exclusively in bull-shaped oak barrels',
+        'It was fermented with wild mountain berries',
+        'It was named after a constellation above Eger Castle',
+      ],
+      sr: [
+        'Branioci su pili tamno crveno vino koje im je bojilo brade, pa su osvajači poverovali da piju bikovu krv za snagu',
+        'Odležavalo je isključivo u buradima u obliku bika',
+        'Fermentisalo se sa divljim planinskim bobicama',
+        'Dobilo je ime po sazvežđu iznad Egerske tvrđave',
+      ],
+      es: [
+        'Los defensores bebieron vino tinto oscuro que tiñó sus barbas, haciendo creer a los sitiadores que bebían sangre de toro',
+        'Se criaba en barricas con forma de toro',
+        'Se fermentaba con bayas silvestres',
+        'Recibió el nombre de una constelación sobre el castillo',
+      ],
+      de: [
+        'Die Verteidiger tranken dunklen Rotwein, der ihre Bärte färbte – die Belagerer glaubten, sie tränken Stierblut',
+        'Es reifte in stierförmigen Eichenfässern',
+        'Es wurde mit wilden Waldbeeren vergoren',
+        'Es wurde nach einem Sternbild über der Burg benannt',
+      ],
+      ru: [
+        'Защитники пили густое красное вино, окрашивавшее бороды, и осаждающие решили, что они пьют бычью кровь для силы',
+        'Его выдерживали в бочках в форме быка',
+        'Его сбраживали с горными ягодами',
+        'Его назвали в честь созвездия над крепостью',
+      ],
+      zh: [
+        '守城将士畅饮深红葡萄酒染红了胡须，令围城敌军误以为他们饮用了增添神力的公牛血',
+        '它仅在牛形橡木桶中陈酿',
+        '它加入了野生山莓发酵',
+        '它以埃格尔城堡上空的星座命名',
+      ],
+    },
+    correctAnswerIndex: 0,
+    explanation: {
+      en: 'Captain István Dobó’s small garrison successfully defended Eger Castle in 1552. Today Egri Bikavér is an EU-protected Kékfrankos-led dry red blend matured in Szépasszony-völgy’s tuff cellars.',
+      sr: 'Kapetan Ištvan Dobo sa malobrojnom posadom odbranio je Egersku tvrđavu 1552. Danas je Egri Bikavér EU-zaštićena suva crvena kupaža na bazi Kekfrankoša iz podruma Doline lepih žena.',
+      es: 'La pequeña guarnición de István Dobó defendió Eger en 1552. Hoy el Egri Bikavér es un tinto seco con DOP europea a base de Kékfrankos, madurado en las bodegas de Szépasszony-völgy.',
+      de: 'Hauptmann István Dobó verteidigte die Burg 1552 erfolgreich. Heute ist Egri Bikavér eine g.U.-geschützte Rotweincuvée auf Kékfrankos-Basis aus den Kellern des Tals der Schönen Frauen.',
+      ru: 'Гарнизон Иштвана Добо отстоял крепость в 1552 году. Сегодня Эгри Бикавер — сухой красный купаж на основе Кекфранкоша, выдержанный в туфовых погребах Долины красавиц.',
+      zh: '1552年守将多博·伊什特万率孤军成功守住埃格尔城堡。如今“公牛血”是以蓝法兰克葡萄为主的欧盟法定干红混酿，陈酿于美人谷凝灰岩酒窖。',
+    },
+    recommendedRecIds: ['hu-eger-01', 'hu-eger-02'],
+  },
+  {
+    id: 'hu-quiz-10-hortobagy-puszta',
+    category: 'Great Plain & Nature',
+    question: {
+      en: 'Hortobágy National Park in eastern Hungary protects what remarkable UNESCO cultural landscape?',
+      sr: 'Nacionalni park Hortobađ na istoku Mađarske čuva koji izuzetan UNESCO kulturni pejzaž?',
+      es: '¿Qué extraordinario paisaje cultural UNESCO protege el Parque Nacional de Hortobágy en el este de Hungría?',
+      de: 'Welche außergewöhnliche UNESCO-Kulturlandschaft schützt der Nationalpark Hortobágy im Osten Ungarns?',
+      ru: 'Какой уникальный культурный ландшафт ЮНЕСКО охраняет национальный парк Хортобадь на востоке Венгрии?',
+      zh: '位于匈牙利东部的霍尔托巴吉国家公园保护着哪片非凡的联合国世界文化景观？',
+    },
+    options: {
+      en: [
+        'Europe’s largest continuous natural pastoral grassland (Puszta), iconic Nine-Hole Bridge, and csikós horsemen',
+        'Europe’s largest sub-arctic birch tundra',
+        'A coastal salt-marsh archipelago',
+        'A network of granite canyons',
+      ],
+      sr: [
+        'Najveća neprekinuta prirodna stepska ravnica u Evropi (Pusta), Devetolučni most i konjanici čikoši',
+        'Najveća subarktička tundra u Evropi',
+        'Primorski slani arhipelag',
+        'Mreža granitnih kanjona',
+      ],
+      es: [
+        'La mayor estepa pastoril natural continua de Europa (Puszta), su Puente de Nueve Arcos y los jinetes csikós',
+        'La mayor tundra subártica de Europa',
+        'Un archipiélago de marismas costeras',
+        'Una red de cañones de granito',
+      ],
+      de: [
+        'Europas größtes zusammenhängendes Naturgrasland (Puszta), die Neunbogenbrücke und traditionelle Csikós-Reiter',
+        'Europas größte subarktische Tundra',
+        'Ein Küsten-Salzwiesenarchipel',
+        'Ein Netz aus Granitschluchten',
+      ],
+      ru: [
+        'Крупнейшую в Европе непрерывную природную степь (Пусту), Девятиарочный мост и традиции конных пастухов чикошей',
+        'Крупнейшую субарктическую тундру Европы',
+        'Прибрежный архипелаг солончаков',
+        'Систему гранитных каньонов',
+      ],
+      zh: [
+        '欧洲最大的连片天然草原（普斯陶 Puszta）、标志性九孔石桥与传统草原骑手文化',
+        '欧洲最大的亚北极桦树苔原',
+        '沿海盐沼群岛',
+        '花岗岩峡谷网络',
+      ],
+    },
+    correctAnswerIndex: 0,
+    explanation: {
+      en: 'Hortobágy’s sweeping alkaline grasslands shelter Hungarian Grey cattle, Racka twisted-horn sheep, migrating cranes, and an International Dark Sky Park.',
+      sr: 'Prostrane ravnice Hortobađa dom su mađarskog sivog govečeta, ovaca racka sa spiralnim rogovima, ždralova u seobi i međunarodnog parka tamnog neba.',
+      es: 'La Puszta de Hortobágy alberga ganado gris húngaro, ovejas Racka de cuernos en espiral, grullas migratorias y un Parque Internacional de Cielo Oscuro.',
+      de: 'Die weite Puszta beherbergt Ungarische Graurinder, Racka-Schafe mit gedrehten Hörnern, ziehende Kraniche und einen internationalen Sternenpark.',
+      ru: 'Степь Хортобадь — дом венгерского серого скота, овец рацка со спиральными рогами, перелётных журавлей и заповедника тёмного неба.',
+      zh: '辽阔的霍尔托巴吉草原栖息着匈牙利灰牛、螺旋角拉茨卡绵羊与迁徙灰鹤，同时也是国际暗夜星空保护区。',
+    },
+    recommendedRecIds: ['hu-eger-04'],
+  },
+  {
+    id: 'hu-quiz-11-holloko-unesco',
+    category: 'Living Folk Heritage',
+    question: {
+      en: 'What makes the northern hillside village of Hollókő one of Hungary’s earliest UNESCO World Heritage sites (inscribed 1987)?',
+      sr: 'Šta čini severno brdsko selo Holoke jednim od najranijih mađarskih UNESCO lokaliteta (upisano 1987.)?',
+      es: '¿Qué convierte al pueblo norteño de Hollókő en uno de los primeros sitios Patrimonio UNESCO de Hungría (1987)?',
+      de: 'Was macht das nordungarische Dorf Hollókő seit 1987 zu einem der ersten UNESCO-Welterbestätten Ungarns?',
+      ru: 'Почему северная деревня Холлокё стала одним из первых объектов ЮНЕСКО в Венгрии (1987)?',
+      zh: '位于匈牙利北部的山村霍洛克（Hollókő）为何早在1987年便入选世界文化遗产？',
+    },
+    options: {
+      en: [
+        'It is a living Palóc village preserving 17th–18th-century whitewashed timber houses and living folk crafts',
+        'It was the site of Hungary’s first industrial steel mill',
+        'It is built entirely on stilts over a thermal river',
+        'It is an abandoned Roman amphitheatre',
+      ],
+      sr: [
+        'Živo je paločko selo koje čuva bele drvene kuće iz 17–18. veka i žive narodne zanate',
+        'Mesto prve industrijske čeličane u Mađarskoj',
+        'Podignuto je na stubovima iznad termalne reke',
+        'Napušteni je rimski amfiteatar',
+      ],
+      es: [
+        'Es una aldea viva palóc con casas encaladas de los siglos XVII–XVIII y oficios tradicionales activos',
+        'Fue la primera acería industrial de Hungría',
+        'Está construida sobre pilotes en un río termal',
+        'Es un anfiteatro romano abandonado',
+      ],
+      de: [
+        'Es ist ein lebendiges Palóc-Dorf mit weiß getünchten Fachwerkhäusern des 17.–18. Jahrhunderts und aktivem Kunsthandwerk',
+        'Standort des ersten ungarischen Stahlwerks',
+        'Vollständig auf Pfählen über einem Thermalfluss erbaut',
+        'Ein verlassenes römisches Amphitheater',
+      ],
+      ru: [
+        'Это живая деревня палоцев с побелёнными домами XVII–XVIII веков и сохранившимися народными ремёслами',
+        'Место первого сталелитейного завода Венгрии',
+        'Построена на сваях над термальной рекой',
+        'Заброшенный римский амфитеатр',
+      ],
+      zh: [
+        '它是一座依然有人居住的帕洛茨传统村落，完整保留了17–18世纪白墙木屋与活态民间工艺',
+        '它是匈牙利第一座钢铁厂遗址',
+        '它完全建在温泉河上的木桩之上',
+        '它是一座废弃的古罗马圆形剧场',
+      ],
+    },
+    correctAnswerIndex: 0,
+    explanation: {
+      en: 'Rather than an open-air museum, Hollókő’s 67 protected whitewashed houses with wooden porches remain home to local families, weavers, potters, and a medieval hilltop castle.',
+      sr: 'Umesto muzeja na otvorenom, 67 zaštićenih belih kuća sa drvenim tremovima i dalje su dom lokalnim porodicama, tkaljama i grnčarima pod srednjovekovnom tvrđavom.',
+      es: 'Lejos de ser un museo vacío, sus 67 casas encaladas con porches de madera siguen habitadas por familias, tejedoras y artesanos bajo su castillo medieval.',
+      de: 'Kein leeres Freilichtmuseum: Die 67 denkmalgeschützten Häuser mit Holzveranden sind bis heute von Familien, Webern und Töpfern bewohnt.',
+      ru: 'Это не безлюдный музей: в 67 охраняемых побелённых домах с резными верандами до сих пор живут семьи, ткачи и гончары под средневековой крепостью.',
+      zh: '霍洛克并非无人居住的露天博物馆，67座带木制门廊的白墙传统民居至今仍住着当地居民、织工与陶匠。',
+    },
+    recommendedRecIds: ['hu-eger-05'],
+  },
+  {
+    id: 'hu-quiz-12-pecs-necropolis',
+    category: 'Pécs Heritage',
+    question: {
+      en: 'Beneath the sunlit squares of Pécs in southern Hungary lies what 4th-century UNESCO World Heritage complex?',
+      sr: 'Ispod sunčanih trgova Pečuja na jugu Mađarske nalazi se koji UNESCO kompleks iz 4. veka?',
+      es: 'Bajo las soleadas plazas de Pécs, en el sur de Hungría, ¿qué conjunto UNESCO del siglo IV se conserva?',
+      de: 'Welcher UNESCO-Welterbekomplex aus dem 4. Jahrhundert verbirgt sich unter den sonnigen Plätzen von Pécs?',
+      ru: 'Какой комплекс ЮНЕСКО IV века скрывается под солнечными площадями Печа на юге Венгрии?',
+      zh: '在匈牙利南部古城佩奇（Pécs）阳光明媚的广场地下，隐藏着哪座公元4世纪的世界文化遗产建筑群？',
+    },
+    options: {
+      en: [
+        'The painted Early Christian Necropolis of Roman Sopianae',
+        'A network of medieval silver mines',
+        'An underground Ottoman aqueduct',
+        'A baroque royal salt vault',
+      ],
+      sr: [
+        'Oslikana ranohrišćanska nekropola rimskog grada Sopianae',
+        'Mreža srednjovekovnih rudnika srebra',
+        'Podzemni osmanski akvadukt',
+        'Barokna kraljevska riznica soli',
+      ],
+      es: [
+        'La Necrópolis Paleocristiana pintada de la romana Sopianae',
+        'Una red de minas medievales de plata',
+        'Un acueducto otomano subterráneo',
+        'Una bóveda barroca de sal',
+      ],
+      de: [
+        'Die bemalte frühchristliche Nekropole des römischen Sopianae',
+        'Ein Netz mittelalterlicher Silberminen',
+        'Ein unterirdisches osmanisches Aquädukt',
+        'Ein barockes Salzgewölbe',
+      ],
+      ru: [
+        'Расписанный раннехристианский некрополь римского города Сопиана',
+        'Сеть средневековых серебряных рудников',
+        'Подземный османский акведук',
+        'Барочное соляное хранилище',
+      ],
+      zh: [
+        '古罗马索皮阿奈（Sopianae）彩绘早期基督教地下墓室群',
+        '中世纪银矿隧道网',
+        '奥斯曼地下输水渠',
+        '巴洛克皇家盐库',
+      ],
+    },
+    correctAnswerIndex: 0,
+    explanation: {
+      en: 'The underground burial chambers of Sopianae feature remarkably preserved 4th-century biblical frescoes—steps away from Pécs’s iconic 16th-century domed Mosque-Church on Széchenyi Square.',
+      sr: 'Podzemne grobne odaje grada Sopianae čuvaju izuzetne biblijske freske iz 4. veka — na nekoliko koraka od čuvene kupolaste džamije-crkve iz 16. veka na trgu Sečenji.',
+      es: 'Las cámaras subterráneas de Sopianae conservan frescos bíblicos del siglo IV a pocos pasos de la célebre iglesia-mezquita con cúpula de la plaza Széchenyi.',
+      de: 'Die unterirdischen Grabkammern von Sopianae bewahren außergewöhnliche Fresken des 4. Jahrhunderts – nur Schritte von der Kuppelkirche-Moschee am Széchenyi-Platz entfernt.',
+      ru: 'Подземные усыпальницы Сопианы хранят редчайшие фрески IV века — в нескольких шагах от знаменитой мечети-церкви на площади Сечени.',
+      zh: '索皮阿奈地下墓室保存着精美的公元4世纪圣经壁画，几步之遥便是塞切尼广场上标志性的16世纪穹顶清真寺教堂。',
+    },
+    recommendedRecIds: ['hu-pecs-01'],
+  },
+  {
+    id: 'hu-quiz-13-zsolnay-eosin',
+    category: 'Pécs & Craft',
+    question: {
+      en: 'What breakthrough ceramic technique made Pécs’s Zsolnay manufactory famous across Central Europe’s Art Nouveau skylines?',
+      sr: 'Koja revolucionarna keramička tehnika je proslavila pečujsku manufakturu Zsolnay širom srednjoevropske secesije?',
+      es: '¿Qué innovadora técnica cerámica hizo célebre a la manufactura Zsolnay de Pécs en la arquitectura modernista centroeuropea?',
+      de: 'Welche bahnbrechende Keramiktechnik machte die Zsolnay-Manufaktur in Pécs im mitteleuropäischen Jugendstil weltberühmt?',
+      ru: 'Какая новаторская керамическая технология прославила мануфактуру Жолнаи из Печа в архитектуре модерна Центральной Европы?',
+      zh: '佩奇乔尔瑙伊（Zsolnay）瓷厂凭借哪项陶瓷工艺突破闻名中欧新艺术建筑天际线？',
+    },
+    options: {
+      en: [
+        'Iridescent metallic eosin glaze and frost-proof architectural pyrogranite roof tiles',
+        'Translucent blown Venetian crystal glass',
+        'Volcanic basalt stone carving',
+        'Wrought-iron filigree enamelling',
+      ],
+      sr: [
+        'Prelivajuća metalik eozin glazura i na mraz otporni arhitektonski pirogranitni crepovi',
+        'Providni duvani venecijanski kristal',
+        'Klesanje vulkanskog bazalta',
+        'Emajliranje kovanog gvožđa',
+      ],
+      es: [
+        'Esmalte metálico iridiscente eosina y tejas arquitectónicas de pirogranito resistentes a las heladas',
+        'Cristal veneciano soplado',
+        'Talla en piedra de basalto',
+        'Esmaltado de filigrana de hierro',
+      ],
+      de: [
+        'Metallisch schimmernde Eosinglasur und frostbeständige Architektur-Pyrogranitziegel',
+        'Mundgeblasenes venezianisches Kristallglas',
+        'Schnitzerei aus Vulkanbasalt',
+        'Schmiedeeiserne Emaille-Filigranarbeit',
+      ],
+      ru: [
+        'Переливчатая металлическая глазурь эозин и морозостойкий архитектурный пирогранит для крыш',
+        'Выдувное венецианское хрустальное стекло',
+        'Резьба по вулканическому базальту',
+        'Эмалирование кованого железа',
+      ],
+      zh: [
+        '虹彩金属光泽 Eosin 釉料与抗冻耐磨的建筑彩釉陶瓦（Pyrogranite）',
+        '吹制威尼斯水晶玻璃',
+        '火山玄武岩雕刻',
+        '锻铁镂空珐琅',
+      ],
+    },
+    correctAnswerIndex: 0,
+    explanation: {
+      en: 'Zsolnay’s weatherproof colourful pyrogranite tiles adorn Budapest’s Matthias Church, Great Market Hall, and Museum of Applied Arts—while the restored factory in Pécs is now a lively Cultural Quarter.',
+      sr: 'Zsolnay pirogranitni crepovi krase Matijinu crkvu, Veliku pijacu i Muzej primenjene umetnosti u Budimpešti, dok je obnovljena fabrika u Pečuju danas živopisan kulturni kvart.',
+      es: 'Las tejas de pirogranito Zsolnay coronan la Iglesia de Matías y el Mercado Central de Budapest, mientras la antigua fábrica en Pécs brilla hoy como barrio cultural.',
+      de: 'Zsolnay-Pyrogranitziegel krönen die Matthiaskirche und die Große Markthalle in Budapest, während das historische Werk in Pécs heute ein lebendiges Kulturviertel bildet.',
+      ru: 'Черепица Zsolnay украшает церковь Матьяша и Центральный рынок в Будапеште, а бывший завод в Пече превратился в оживлённый культурный квартал.',
+      zh: '乔尔瑙伊防冻彩釉瓦装点着布达佩斯马加什教堂与中央大市场屋顶，而佩奇原厂区已焕新为迷人的文化艺术街区。',
+    },
+    recommendedRecIds: ['hu-pecs-02', 'hu-budapest-01'],
+  },
+  {
+    id: 'hu-quiz-14-villany-cabernet-franc',
+    category: 'Villány Wine Country',
+    question: {
+      en: 'Sun-drenched Villány at Hungary’s southern tip has won international acclaim for which signature dry red varietal ("Villányi Franc")?',
+      sr: 'Sunčani Vilanj na samom jugu Mađarske stekao je svetski ugled po kojoj prepoznatljivoj suvoj crvenoj sorti („Villányi Franc“)?',
+      es: 'La soleada región de Villány, en el extremo sur de Hungría, es aclamada internacionalmente por qué uva tinta emblemática («Villányi Franc»)?',
+      de: 'Für welche charakteristische trockene Rotweinrebsorte („Villányi Franc“) genießt das sonnige Villány im Süden Ungarns Weltruf?',
+      ru: 'Каким знаковым сухим красным сортом («Villányi Franc») прославился солнечный винный край Виллань на юге Венгрии?',
+      zh: '地处匈牙利最南端、阳光充沛的维拉尼（Villány）凭借哪款标志性干红葡萄品种（Villányi Franc）蜚声国际？',
+    },
+    options: {
+      en: ['Cabernet Franc', 'Riesling', 'Prosecco Glera', 'Pinot Grigio'],
+      sr: ['Kaberne Frank (Cabernet Franc)', 'Rizling', 'Glera', 'Pino Griđo'],
+      es: ['Cabernet Franc', 'Riesling', 'Glera', 'Pinot Grigio'],
+      de: ['Cabernet Franc', 'Riesling', 'Glera', 'Pinot Grigio'],
+      ru: ['Каберне Фран', 'Рислинг', 'Глера', 'Пино Гриджо'],
+      zh: ['品丽珠（Cabernet Franc）', '雷司令', '格莱拉', '灰皮诺'],
+    },
+    correctAnswerIndex: 0,
+    explanation: {
+      en: 'Sheltered by the Villány Hills with a sub-Mediterranean microclimate, Villány created Hungary’s first single-varietal origin-protected Cabernet Franc classification (Villányi Franc).',
+      sr: 'Zaštićen Vilanjskim brdima sa submediteranskom mikroklimom, Vilanj je stvorio prvu zaštićenu sortnu klasifikaciju Kaberne Franka u Mađarskoj.',
+      es: 'Resguardada por las colinas de Villány con clima submediterráneo, la región creó la clasificación Villányi Franc para su Cabernet Franc de alta gama.',
+      de: 'Geschützt durch die Villányer Hügel mit submediterranem Mikroklima schuf Villány die herkunftsgeschützte Spitzenkategorie „Villányi Franc“ für Cabernet Franc.',
+      ru: 'Защищённый холмами Виллань с субсредиземноморским микроклиматом, регион создал защищённую категорию Villányi Franc для выдержанного Каберне Фран.',
+      zh: '得益于维拉尼山丘庇护下的亚地中海微气候，当地创立了匈牙利首个单一品种原产地保护级别 Villányi Franc。',
+    },
+    recommendedRecIds: ['hu-pecs-03'],
+  },
+  {
+    id: 'hu-quiz-15-pannonhalma-996',
+    category: 'Pannonhalma Heritage',
+    question: {
+      en: 'Founded in 996 AD atop St. Martin’s Hill near Győr, what makes Pannonhalma Archabbey a cornerstone of Central European heritage?',
+      sr: 'Osnovana 996. godine na brdu Svetog Martina kod Đera, po čemu je nadopatija Panonhalma temelj srednjoevropskog nasleđa?',
+      es: 'Fundada en el año 996 sobre la colina de San Martín cerca de Győr, ¿qué distingue a la Archiabadía de Pannonhalma?',
+      de: 'Was macht die im Jahr 996 gegründete Erzabtei Pannonhalma nahe Győr zu einem Eckpfeiler Mitteleuropas?',
+      ru: 'Чем основанное в 996 году эрзаббатство Паннонхальма близ Дьёра выделяется среди памятников Центральной Европы?',
+      zh: '始建于公元996年、矗立于杰尔近郊圣马丁山顶的潘诺恩哈尔马大修道院为何是中欧文明的基石？',
+    },
+    options: {
+      en: [
+        'Over 1,000 years of continuous Benedictine monastic life, a 400,000-volume library, lavender gardens, and UNESCO status',
+        'It was built as a 19th-century summer opera theatre',
+        'It is Hungary’s oldest maritime lighthouse',
+        'It houses the Hungarian Parliament chambers',
+      ],
+      sr: [
+        'Preko 1.000 godina neprekidnog benediktinskog života, biblioteka sa 400.000 knjiga, polja lavande i UNESCO status',
+        'Izgrađena je kao letnje opersko pozorište u 19. veku',
+        'Najstariji je pomorski svetionik u Mađarskoj',
+        'U njoj zaseda mađarski parlament',
+      ],
+      es: [
+        'Más de 1.000 años de vida benedictina ininterrumpida, biblioteca de 400.000 volúmenes, lavanda y sello UNESCO',
+        'Se construyó como teatro de ópera en el siglo XIX',
+        'Es el faro marítimo más antiguo de Hungría',
+        'Alberga el Parlamento húngaro',
+      ],
+      de: [
+        'Über 1.000 Jahre ununterbrochenes Benediktinerleben, eine 400.000-Bände-Bibliothek, Lavendelgärten und UNESCO-Welterbe',
+        'Ein Sommer-Opernhaus des 19. Jahrhunderts',
+        'Ungarns ältester Leuchtturm',
+        'Der Sitz des ungarischen Parlaments',
+      ],
+      ru: [
+        'Более 1000 лет непрерывной бенедиктинской традиции, библиотека на 400 000 томов, лавандовые сады и статус ЮНЕСКО',
+        'Построено как летний оперный театр XIX века',
+        'Старейший маяк Венгрии',
+        'Здесь заседает парламент Венгрии',
+      ],
+      zh: [
+        '逾千年未曾中断的本笃会修道生活、藏书40万册的古典图书馆、薰衣草园及世界文化遗产地位',
+        '它建于19世纪作为夏季歌剧院',
+        '它是匈牙利最古老的灯塔',
+        '它是匈牙利议会大厅所在地',
+      ],
+    },
+    correctAnswerIndex: 0,
+    explanation: {
+      en: 'Pannonhalma’s Classical library hall holds medieval codices including the 1055 Tihany Charter, while the surrounding hillside still produces acclaimed monastic wines and lavender distillations.',
+      sr: 'Klasicistička biblioteka Panonhalme čuva srednjovekovne kodekse uključujući Tihanjsku povelju iz 1055, dok brdo i danas daje čuvena manastirska vina i ulje lavande.',
+      es: 'Su biblioteca neoclásica guarda códices medievales como la Carta de Tihany de 1055, mientras sus laderas siguen produciendo vinos monásticos y destilados de lavanda.',
+      de: 'Der klassizistische Bibliothekssaal bewahrt mittelalterliche Handschriften samt der Tihany-Urkunde von 1055, und die Abtei pflegt bis heute Weinbau und Lavendeldestillation.',
+      ru: 'Классический зал библиотеки хранит средневековые кодексы, включая Тиханьскую грамоту 1055 года, а на склонах по-прежнему делают монастырское вино и лавандовое масло.',
+      zh: '修道院古典图书馆珍藏着包括1055年蒂豪尼宪章在内的中世纪手抄本，山坡至今仍出产享有盛誉的修道院佳酿与薰衣草精油。',
+    },
+    recommendedRecIds: ['hu-gyor-01', 'hu-gyor-03'],
+  },
+  {
+    id: 'hu-quiz-16-esterhazy-haydn',
+    category: 'Western Hungary & Music',
+    question: {
+      en: 'Which celebrated Classical composer spent nearly three decades as court Kapellmeister at Fertőd’s opulent Esterházy Palace?',
+      sr: 'Koji čuveni kompozitor klasicizma je proveo skoro tri decenije kao dvorski kapelmajstor u raskošnom dvorcu Esterhazi u Fertedu?',
+      es: '¿Qué célebre compositor clásico pasó casi tres décadas como maestro de capilla en el Palacio Esterházy de Fertőd?',
+      de: 'Welcher berühmte Komponist der Wiener Klassik wirkte fast drei Jahrzehnte als Hofkapellmeister im Schloss Esterházy in Fertőd?',
+      ru: 'Какой знаменитый композитор-классик провёл почти три десятилетия при дворе во дворце Эстерхази в Фертёде?',
+      zh: '哪位古典主义作曲大师曾在费尔特德（Fertőd）富丽堂皇的埃斯特哈齐宫担任宫廷乐长近三十年？',
+    },
+    options: {
+      en: ['Joseph Haydn', 'Antonio Vivaldi', 'Claude Debussy', 'Giuseppe Verdi'],
+      sr: ['Jozef Hajdn', 'Antonio Vivaldi', 'Klod Debisi', 'Đuzepe Verdi'],
+      es: ['Joseph Haydn', 'Antonio Vivaldi', 'Claude Debussy', 'Giuseppe Verdi'],
+      de: ['Joseph Haydn', 'Antonio Vivaldi', 'Claude Debussy', 'Giuseppe Verdi'],
+      ru: ['Йозеф Гайдн', 'Антонио Вивальди', 'Клод Дебюсси', 'Джузеппе Верди'],
+      zh: ['约瑟夫·海顿（Joseph Haydn）', '安东尼奥·维瓦尔第', '克劳德·德彪西', '朱塞佩·威尔第'],
+    },
+    correctAnswerIndex: 0,
+    explanation: {
+      en: 'Known as the "Hungarian Versailles", Esterházy Palace in Fertőd is where Joseph Haydn composed his Farewell Symphony and dozens of string quartets for Prince Miklós Esterházy.',
+      sr: 'Poznat kao „Mađarski Versaj“, dvorac Esterhazi u Fertedu mesto je gde je Jozef Hajdn komponovao čuvenu „Oproštajnu simfoniju“ i desetine gudačkih kvarteta.',
+      es: 'Conocido como el «Versalles húngaro», el Palacio Esterházy vio nacer la Sinfonía de los Adioses y decenas de cuartetos de Haydn.',
+      de: 'Im „Ungarischen Versailles“ von Fertőd komponierte Joseph Haydn unter anderem die berühmte Abschiedssinfonie und zahlreiche Streichquartette.',
+      ru: 'В «венгерском Версале» Фертёда Йозеф Гайдн создал знаменитую «Прощальную симфонию» и десятки струнных квартетов.',
+      zh: '被誉为“匈牙利凡尔赛宫”的埃斯特哈齐宫，正是海顿创作《告别交响曲》及数十部弦乐四重奏的音乐圣地。',
+    },
+    recommendedRecIds: ['hu-gyor-05'],
+  },
+  {
+    id: 'hu-quiz-17-hungarian-language',
+    category: 'Language & Identity',
+    question: {
+      en: 'Unlike its Slavic and Germanic neighbours, the Hungarian language (Magyar) belongs to which ancient language family?',
+      sr: 'Za razliku od slovenskih i germanskih suseda, mađarski jezik pripada kojoj drevnoj jezičkoj porodici?',
+      es: 'A diferencia de sus vecinos eslavos y germánicos, ¿a qué familia lingüística pertenece el húngaro (magyar)?',
+      de: 'Zu welcher Sprachfamilie gehört das Ungarische (Magyar), ganz anders als seine slawischen und germanischen Nachbarn?',
+      ru: 'В отличие от славянских и германских соседей, к какой языковой семье относится венгерский язык (мадьярский)?',
+      zh: '与周边的斯拉夫语和日耳曼语邻国截然不同，匈牙利语（Magyar）属于哪一古老语系？',
+    },
+    options: {
+      en: ['The Uralic (Finno-Ugric) language family', 'The Romance language family', 'The Celtic language family', 'The Baltic language family'],
+      sr: ['Uralskoj (ugro-finskoj) jezičkoj porodici', 'Romanskoj jezičkoj porodici', 'Keltskoj jezičkoj porodici', 'Baltičkoj jezičkoj porodici'],
+      es: ['La familia lingüística urálica (fino-ugria)', 'La familia romance', 'La familia celta', 'La familia báltica'],
+      de: ['Der uralischen (finno-ugrischen) Sprachfamilie', 'Der romanischen Sprachfamilie', 'Der keltischen Sprachfamilie', 'Der baltischen Sprachfamilie'],
+      ru: ['Уральской (финно-угорской) языковой семье', 'Романской языковой семье', 'Кельтской языковой семье', 'Балтийской языковой семье'],
+      zh: ['乌拉尔语系（芬兰-乌戈尔语族）', '罗曼语族', '凯尔特语族', '波罗的语族'],
+    },
+    correctAnswerIndex: 0,
+    explanation: {
+      en: 'Magyar is distantly related to Finnish and Estonian, uses vowel harmony and expressive suffixes, and places family names before given names (e.g., Liszt Ferenc).',
+      sr: 'Mađarski je u dalekom srodstvu sa finskim i estonskim, koristi harmoniju samoglasnika i stavlja prezime ispred imena (npr. Liszt Ferenc).',
+      es: 'El húngaro está lejanamente emparentado con el finés y el estonio, emplea armonía vocálica y coloca el apellido antes del nombre propio (p. ej. Liszt Ferenc).',
+      de: 'Das Ungarische ist entfernt mit dem Finnischen und Estnischen verwandt, nutzt Vokalharmonie und stellt den Familiennamen vor den Vornamen (z. B. Liszt Ferenc).',
+      ru: 'Венгерский отдалённо родственен финскому и эстонскому, строится на гармонии гласных и ставит фамилию перед именем (например, Liszt Ferenc).',
+      zh: '匈牙利语与芬兰语、爱沙尼亚语同属远亲，拥有元音和谐规律，且像中文一样姓氏在前、名字在后（如李斯特·费伦茨 Liszt Ferenc）。',
+    },
+    recommendedRecIds: ['hu-budapest-04', 'hu-gyor-02'],
+  },
+  {
+    id: 'hu-quiz-18-hungarian-inventions',
+    category: 'Innovation & Culture',
+    question: {
+      en: 'Which everyday global icons were invented by Hungarian minds—Ernő Rubik and László Bíró?',
+      sr: 'Koje svakodnevne svetske ikone su izumeli mađarski umovi Erne Rubik i Laslo Biro?',
+      es: '¿Qué iconos mundiales cotidianos fueron inventados por los húngaros Ernő Rubik y László Bíró?',
+      de: 'Welche weltbekannten Alltagserfindungen stammen von den Ungarn Ernő Rubik und László Bíró?',
+      ru: 'Какие всемирно известные изобретения создали венгры Эрнё Рубик и Ласло Биро?',
+      zh: '匈牙利发明家鲁比克（Ernő Rubik）与比罗（László Bíró）分别发明了哪两件风靡全球的日常经典？',
+    },
+    options: {
+      en: [
+        'The Rubik’s Cube and the modern ballpoint pen',
+        'The espresso machine and the mechanical wristwatch',
+        'The folding umbrella and the bicycle chain',
+        'The compass and the pocket telescope',
+      ],
+      sr: [
+        'Rubikova kocka i moderna hemijska olovka',
+        'Espreso aparat i mehanički ručni sat',
+        'Sklopivi kišobran i lanac za bicikl',
+        'Kompas i džepni teleskop',
+      ],
+      es: [
+        'El cubo de Rubik y el bolígrafo moderno',
+        'La máquina de expreso y el reloj de pulsera',
+        'El paraguas plegable y la cadena de bicicleta',
+        'La brújula y el telescopio de bolsillo',
+      ],
+      de: [
+        'Der Zauberwürfel (Rubik’s Cube) und der moderne Kugelschreiber',
+        'Die Espressomaschine und die mechanische Armbanduhr',
+        'Der Taschenschirm und die Fahrradkette',
+        'Der Kompass und das Taschenteleskop',
+      ],
+      ru: [
+        'Кубик Рубика и современная шариковая ручка',
+        'Кофемашина и механические наручные часы',
+        'Складной зонт и велосипедная цепь',
+        'Компас и карманный телескоп',
+      ],
+      zh: [
+        '魔方（Rubik’s Cube）与现代圆珠笔',
+        '意式浓缩咖啡机与机械腕表',
+        '折叠雨伞与自行车链条',
+        '指南针与袖珍望远镜',
+      ],
+    },
+    correctAnswerIndex: 0,
+    explanation: {
+      en: 'Architecture professor Ernő Rubik invented the Magic Cube in Budapest in 1974 to teach spatial geometry, while journalist László Bíró patented the ballpoint pen in 1938—part of a remarkable tradition of Hungarian inventors and Nobel laureates.',
+      sr: 'Profesor arhitekture Erne Rubik stvorio je kocku u Budimpešti 1974. za nastavu prostorne geometrije, dok je novinar Laslo Biro 1938. patentirao hemijsku olovku.',
+      es: 'Ernő Rubik creó el cubo en Budapest en 1974 para enseñar geometría espacial, y el periodista László Bíró patentó el bolígrafo en 1938.',
+      de: 'Architekturprofessor Ernő Rubik entwickelte den Würfel 1974 in Budapest für die Raumgeometrie, und Journalist László Bíró patentierte 1938 den Kugelschreiber.',
+      ru: 'Профессор архитектуры Эрнё Рубик создал куб в Будапеште в 1974 году для обучения геометрии, а журналист Ласло Биро запатентовал шариковую ручку в 1938 году.',
+      zh: '建筑教授鲁比克于1974年在布达佩斯发明魔方用于空间几何教学，而记者比罗于1938年取得圆珠笔专利，彰显了匈牙利深厚的科学创造传统。',
+    },
+    recommendedRecIds: ['hu-budapest-01', 'hu-pecs-02'],
+  },
+];
+
+// ============================================================================
+// 2. HUNGARY USEFUL TIPS (12 Practical Cultural & Travel Briefings)
+// ============================================================================
+export const HUNGARY_USEFUL_TIPS: UsefulTip[] = [
+  {
+    id: 'hu-01',
+    category: 'Culture',
+    title: 'Historic Thermal Bath Etiquette',
+    description: 'Hungary’s thermal baths—from Budapest’s grand neo-Baroque Széchenyi to Ottoman-era Rudas and natural Lake Hévíz—are everyday social rituals, not hurried tourist stops. Bring swimwear, flip-flops (mandatory poolside), and a towel (or rent on site), and check single-sex versus co-ed weekday hours at Rudas before heading out.',
+    translations: {
+      sr: {
+        title: 'Bonton u istorijskim termalnim banjama',
+        description: 'Mađarske termalne banje — od raskošnog Sečenjija do turskog Rudaša i jezera Heviz — svakodnevni su društveni ritual. Ponesite kupaći kostim, papuče (obavezne kraj bazena) i peškir, a za Rudaš proverite mešovite i odvojene termine radnim danima.',
+      },
+      es: {
+        title: 'Etiqueta en los balnearios termales históricos',
+        description: 'Los baños termales de Hungría —de Széchenyi a Rudas y el lago Hévíz— son rituales cotidianos. Lleve bañador, chanclas (obligatorias junto a la piscina) y toalla, y verifique los días mixtos en Rudas antes de ir.',
+      },
+      de: {
+        title: 'Etikette in historischen Thermalbädern',
+        description: 'Ungarns Thermalbäder – von Széchenyi über das osmanische Rudas bis zum Hévízer See – sind gelebter Alltag. Badekleidung, Badeschlappen (Pflicht am Beckenrand) und Handtuch einpacken und im Rudas die gemischten Tage prüfen.',
+      },
+      ru: {
+        title: 'Этикет в исторических термальных купальнях',
+        description: 'Венгерские купальни — от Сечени и османского Рудаша до озера Хевиз — повседневный ритуал. Возьмите купальник, шлёпанцы (обязательны у воды) и полотенце, а в Рудаше заранее уточните смешанные дни.',
+      },
+      zh: {
+        title: '历史温泉浴场礼仪',
+        description: '从塞切尼、奥斯曼鲁达什到天然赫维兹湖，泡温泉是匈牙利人的日常社交仪式。请备泳衣、拖鞋（池边必备）与毛巾，前往鲁达什浴场前请确认男女混浴开放日。',
+      },
+    },
+  },
+  {
+    id: 'hu-02',
+    category: 'Money',
+    title: 'Forint (HUF), Cards & "Always Pay in Local Currency"',
+    description: 'Hungary uses the Hungarian Forint (HUF / Ft). Contactless cards are legally supported almost everywhere, from Pest cafés to Tokaj wineries. Whenever a card terminal or ATM asks whether to charge in your home currency or HUF, always choose HUF to avoid high dynamic-conversion markups.',
+    translations: {
+      sr: {
+        title: 'Forinta (HUF), kartice i plaćanje u lokalnoj valuti',
+        description: 'Mađarska koristi mađarsku forintu (HUF / Ft). Beskontaktne kartice su zakonski dostupne gotovo svuda. Kad terminal ili bankomat ponudi naplatu u vašoj valuti ili HUF, uvek izaberite HUF da izbegnete lošiji kurs.',
+      },
+      es: {
+        title: 'Florín (HUF), tarjetas y pago en moneda local',
+        description: 'Hungría utiliza el florín húngaro (HUF / Ft). Las tarjetas se aceptan casi en cualquier lugar. Cuando un datáfono o cajero pregunte si cobrar en su divisa o en HUF, elija siempre HUF para evitar recargos.',
+      },
+      de: {
+        title: 'Forint (HUF), Karten & stets in Landeswährung zahlen',
+        description: 'In Ungarn gilt der Ungarische Forint (HUF / Ft). Kartenzahlung ist fast überall üblich. Wählen Sie an Kartenterminals und Geldautomaten stets die Abrechnung in HUF statt in Ihrer Heimatwährung.',
+      },
+      ru: {
+        title: 'Форинт (HUF), карты и оплата в местной валюте',
+        description: 'В Венгрии используется форинт (HUF / Ft), а карты принимают почти повсюду. Если терминал или банкомат предлагает выбор валюты, всегда выбирайте HUF, чтобы избежать завышенной конвертации.',
+      },
+      zh: {
+        title: '福林（HUF）、刷卡与当地货币结算',
+        description: '匈牙利使用福林（HUF / Ft），几乎所有商户均依法支持刷卡。当 POS 机或 ATM 询问按本国货币还是 HUF 结算时，请始终选择 HUF 以免产生高额动态汇损。',
+      },
+    },
+  },
+  {
+    id: 'hu-03',
+    category: 'Dining',
+    title: 'Check for "Szervizdíj" (Service Charge) Before Tipping',
+    description: 'Many Hungarian restaurants automatically include a 10–15% service charge ("szervizdíj") on the printed bill. When it is already included, no extra tip is expected. If it is not listed, rounding up by 10%—spoken politely when handing over cash or paying by card—is warmly appreciated.',
+    translations: {
+      sr: {
+        title: 'Proverite „szervizdíj“ (naknadu za uslugu) pre bakšiša',
+        description: 'Mnogi mađarski restorani automatski dodaju 10–15% naknade za uslugu („szervizdíj“) na račun. Ako je već uračunata, dodatni bakšiš nije potreban; u suprotnom je uobičajeno ostaviti oko 10%.',
+      },
+      es: {
+        title: 'Revise el «szervizdíj» (servicio) antes de dejar propina',
+        description: 'Muchos restaurantes húngaros incluyen un 10–15 % de servicio («szervizdíj») en la cuenta. Si ya figura, no hace falta propina adicional; si no, un 10 % es el gesto habitual.',
+      },
+      de: {
+        title: 'Vor dem Trinkgeld auf „Szervizdíj“ (Servicegebühr) achten',
+        description: 'Viele ungarische Restaurants weisen 10–15 % Servicegebühr („szervizdíj“) direkt auf der Rechnung aus. Ist sie enthalten, genügt das; andernfalls sind rund 10 % üblich.',
+      },
+      ru: {
+        title: 'Проверьте строку «szervizdíj» (сервисный сбор) в счёте',
+        description: 'Многие рестораны в Венгрии уже включают 10–15% за обслуживание («szervizdíj») в чек. Если сбор включён, дополнительные чаевые не обязательны; если нет — принято оставить около 10%.',
+      },
+      zh: {
+        title: '结账前留意账单上的服务费（Szervizdíj）',
+        description: '许多匈牙利餐厅会在账单中自动计入 10–15% 的服务费（szervizdíj），此时无需额外给小费；若账单未含服务费，可礼貌追加约 10% 小费。',
+      },
+    },
+  },
+  {
+    id: 'hu-04',
+    category: 'Transport',
+    title: 'Regulated Yellow Budapest Taxis & BudapestGO',
+    description: 'Every licensed Budapest taxi is yellow with fixed municipal tariffs posted on the door (1,100 HUF base + 440 HUF/km + 110 HUF/min). Hail via official apps (Bolt or Főtaxi) or hotel concierge rather than unmarked cars. For trams, metros, and Danube buses, buy digital passes in the official BudapestGO app and validate on boarding.',
+    translations: {
+      sr: {
+        title: 'Zvanični žuti taksi i BudapestGO aplikacija',
+        description: 'Svi licencirani taksiji u Budimpešti su žute boje sa jedinstvenom gradskom tarifom (1.100 HUF start + 440 HUF/km). Naručujte preko Bolt ili Főtaxi aplikacije, a za metro i tramvaje koristite zvaničnu aplikaciju BudapestGO.',
+      },
+      es: {
+        title: 'Taxis amarillos regulados y BudapestGO',
+        description: 'Todos los taxis oficiales de Budapest son amarillos con tarifa municipal única (1.100 HUF bajada + 440 HUF/km). Solicítelos por Bolt o Főtaxi, y use la app BudapestGO para tranvías y metro.',
+      },
+      de: {
+        title: 'Regulierte gelbe Taxis & BudapestGO',
+        description: 'Offizielle Budapester Taxis sind gelb mit festem Stadttarif (1.100 HUF Grundgebühr + 440 HUF/km). Nutzen Sie Bolt oder Főtaxi sowie die offizielle BudapestGO-App für Tram und Metro.',
+      },
+      ru: {
+        title: 'Официальные жёлтые такси и приложение BudapestGO',
+        description: 'Все лицензированные такси Будапешта жёлтого цвета и работают по единому тарифу (1 100 HUF посадка + 440 HUF/км). Заказывайте через Bolt или Főtaxi, а билеты на метро и трамвай покупайте в BudapestGO.',
+      },
+      zh: {
+        title: '官方黄色出租车与 BudapestGO 交通应用',
+        description: '布达佩斯合规出租车均为黄色且全市统一计价（起步 1,100 HUF + 每公里 440 HUF），建议通过 Bolt 或 Főtaxi 叫车；乘坐地铁电车可使用官方 BudapestGO 应用购票并扫码验票。',
+      },
+    },
+  },
+  {
+    id: 'hu-05',
+    category: 'Culture',
+    title: 'Eye Contact When Toasting ("Egészségedre!")',
+    description: 'When raising a glass of Tokaji Furmint, Egri Bikavér, or fruit Pálinka, always make warm eye contact with everyone at the table and say "Egészségedre!" ("To your health!"). Some traditionalists still prefer not to clink beer mugs—a quiet echo of 1848 history—though wine glasses are always clinked freely.',
+    translations: {
+      sr: {
+        title: 'Pogled u oči pri nazdravljanju („Egészségedre!“)',
+        description: 'Kada dižete čašu tokajskog Furminta, Egri Bikavera ili palinke, uvek pogledajte sagovornike u oči uz „Egészségedre!“. Neki tradicionalisti i dalje izbegavaju kucanje kriglama piva, ali vinske čaše se uvek radosno kucaju.',
+      },
+      es: {
+        title: 'Contacto visual al brindar («¡Egészségedre!»)',
+        description: 'Al brindar con Tokaji, Egri Bikavér o pálinka, mire a los ojos y diga «¡Egészségedre!». Algunos tradicionalistas evitan chocar jarras de cerveza por recuerdo de 1848, aunque las copas de vino se chocan siempre.',
+      },
+      de: {
+        title: 'Blickkontakt beim Anstoßen („Egészségedre!“)',
+        description: 'Halten Sie beim Anstoßen mit Tokajer, Egri Bikavér oder Pálinka stets Blickkontakt und sagen Sie „Egészségedre!“. Manche Traditionalisten stoßen bei Bierkrügen noch immer nicht an – bei Wein jedoch jederzeit.',
+      },
+      ru: {
+        title: 'Зрительный контакт за тостом («Egészségedre!»)',
+        description: 'Поднимая бокал токайского вина или палинки, обязательно смотрите в глаза и говорите «Egészségedre!». Пивными кружками иногда по традиции не чокаются, а винными бокалами — с удовольствием.',
+      },
+      zh: {
+        title: '举杯眼神交流（Egészségedre!）',
+        description: '举杯品尝托卡伊、公牛血或帕林卡时，请与同桌宾客保持眼神交流并道一声“Egészségedre!（祝您健康）”。部分传统人士受1848年历史典故影响喝啤酒时不碰杯，但品酒时碰杯完全自然。',
+      },
+    },
+  },
+  {
+    id: 'hu-06',
+    category: 'Transport',
+    title: 'Zero-Tolerance Driving Law & E-Matrica Motorway Vignettes',
+    description: 'Hungary enforces a strict 0.00% blood-alcohol limit for all drivers—arrange a private driver or stay overnight when visiting Tokaj, Villány, or Badacsony cellars. Driving on Hungarian motorways (M1–M7) requires a digital e-Matrica vignette linked to your licence plate before entering the toll road.',
+    translations: {
+      sr: {
+        title: 'Nulta tolerancija na alkohol u vožnji i e-Matrica vinjeta',
+        description: 'U Mađarskoj važi stroga 0,00% tolerancija na alkohol za vozače — za vinske ture u Tokaju, Vilanju ili Badačonju angažujte vozača ili prenoćite. Za autoputeve je obavezna digitalna vinjeta (e-Matrica) pre ulaska.',
+      },
+      es: {
+        title: 'Tolerancia cero al volante y viñeta digital e-Matrica',
+        description: 'Hungría aplica un límite estricto de 0,00 % de alcohol al conducir: contrate traslado privado para visitas a bodegas. Las autopistas (M1–M7) exigen una viñeta electrónica e-Matrica antes de acceder.',
+      },
+      de: {
+        title: '0,0-Promille-Grenze & digitale Autobahn-Vignette (e-Matrica)',
+        description: 'In Ungarn gilt am Steuer eine strikte 0,0-Promille-Grenze – buchen Sie für Weintouren einen Fahrer oder übernachten Sie vor Ort. Für Autobahnen ist vorab die digitale e-Matrica erforderlich.',
+      },
+      ru: {
+        title: 'Нулевое промилле за рулём и электронная виньетка e-Matrica',
+        description: 'В Венгрии действует строгое правило 0,00‰ алкоголя для водителей — для винных поездок в Токай или Виллань заказывайте трансфер. Для платных трасс заранее оформите электронную виньетку e-Matrica.',
+      },
+      zh: {
+        title: '酒驾零容忍与高速公路电子通行费（e-Matrica）',
+        description: '匈牙利对驾车实行严格的 0.00% 酒精零容忍法规，探访托卡伊或维拉尼酒窖请安排专车或就近留宿。驶入 M1–M7 高速前须提前购买绑定车牌的电子通行费 e-Matrica。',
+      },
+    },
+  },
+  {
+    id: 'hu-07',
+    category: 'Culture',
+    title: 'Budapest’s Historic Grand Coffeehouses & Pastry Culture',
+    description: 'From gilded New York Café and Central Grand Café to centuries-old Ruszwurm in Buda Castle, coffeehouses shaped Hungarian literature and civic life. Order an Eszpresszó or Melange with Dobos Torte (caramel-topped sponge) or Esterházy walnut cake, and linger unhurriedly.',
+    translations: {
+      sr: {
+        title: 'Velike budimpeštanske kafane i poslastičarnice',
+        description: 'Od raskošnog New York Caféa i Centrala do vekovnog Ruszwurma u Budimskom zamku, kafane su oblikovale mađarsku književnost. Naručite espreso uz Doboš tortu ili Esterhazi tortu i uživajte bez žurbe.',
+      },
+      es: {
+        title: 'Grandes cafés históricos y repostería clásica',
+        description: 'Desde el señorial Central Grand Café hasta la histórica pastelería Ruszwurm en Buda, los cafés forjaron la vida literaria húngara. Pida un café acompañado de tarta Dobos o tarta Esterházy.',
+      },
+      de: {
+        title: 'Traditionelle Budapester Kaffeehäuser & Konditoreikunst',
+        description: 'Vom historischen Central Café bis zur kleinen Konditorei Ruszwurm im Burgviertel prägten Kaffeehäuser das geistige Leben. Genießen Sie dazu eine Dobos- oder Esterházy-Torte.',
+      },
+      ru: {
+        title: 'Исторические кофейни и кондитерское искусство',
+        description: 'От знаменитых кафе Пешта до старинной кондитерской Ruszwurm в Будайской крепости — кофейни сформировали культуру города. Попробуйте торт Добош или торт Эстерхази с чашкой эспрессо.',
+      },
+      zh: {
+        title: '百年古典咖啡馆与经典糕点文化',
+        description: '从金碧辉煌的佩斯百年咖啡馆到布达城堡区的 Ruszwurm 老牌甜品店，咖啡馆孕育了匈牙利文学与艺术。不妨点一杯浓缩配多博什焦糖蛋糕或埃斯特哈齐核桃蛋糕，从容小坐。',
+      },
+    },
+  },
+  {
+    id: 'hu-08',
+    category: 'Culture',
+    title: 'Book Parliament & State Opera Tickets Well Ahead',
+    description: 'Timed guided tours inside Budapest’s neo-Gothic Parliament (home of the Holy Crown of Hungary) and evening performances at the restored Hungarian State Opera regularly sell out days or weeks ahead. Reserve directly through official box offices and bring photo ID for Parliament entry.',
+    translations: {
+      sr: {
+        title: 'Unapred rezervišite Parlament i Državnu operu',
+        description: 'Vođene posete mađarskom Parlamentu (gde se čuva Sveta kruna) i večernje predstave u obnovljenoj Državnoj operi rasprodaju se danima unapred. Rezervišite zvanično i ponesite lični dokument za Parlament.',
+      },
+      es: {
+        title: 'Reserve con antelación el Parlamento y la Ópera Estatal',
+        description: 'Las visitas guiadas al Parlamento de Budapest y las funciones en la Ópera Estatal suelen agotarse con días de antelación. Reserve en taquillas oficiales y lleve documento de identidad para el Parlamento.',
+      },
+      de: {
+        title: 'Parlament & Staatsoper rechtzeitig vorab buchen',
+        description: 'Führungen durch das Budapester Parlament und Vorstellungen in der Ungarischen Staatsoper sind oft Tage im Voraus ausverkauft. Offiziell vorbuchen und fürs Parlament einen Ausweis mitbringen.',
+      },
+      ru: {
+        title: 'Бронируйте билеты в Парламент и Оперу заранее',
+        description: 'Экскурсии в здание Парламента (где хранится корона Святого Иштвана) и спектакли в Государственной опере часто раскупаются за недели. Покупайте билеты на официальных сайтах и берите паспорт в Парламент.',
+      },
+      zh: {
+        title: '提前预订国会大厦与国家歌剧院门票',
+        description: '布达佩斯新哥特式国会大厦（珍藏圣伊什特万王冠）导览及国家歌剧院演出常提前数日售罄，请尽早通过官方渠道购票，参观国会须携带有效身份证件。',
+      },
+    },
+  },
+  {
+    id: 'hu-09',
+    category: 'Nature',
+    title: 'Lake Balaton’s North vs. South Shore Character',
+    description: 'Lake Balaton has two distinct personalities: the volcanic North Shore (Tihany, Balatonfüred, Badacsony, Keszthely) offers steep vineyard hills, sailing marinas, and historic abbeys, while the South Shore features shallow sandy beaches ideal for families. Frequent ferries link Szántód and Tihany in under 10 minutes.',
+    translations: {
+      sr: {
+        title: 'Severna i južna obala Balatona — dva različita karaktera',
+        description: 'Severna obala Balatona (Tihanj, Balatonfired, Badačonj, Kesthelj) donosi vulkanska brda, vinograde i opatije, dok južna obala ima plitke peščane plaže. Trajekt spaja Santod i Tihanj za manje od 10 minuta.',
+      },
+      es: {
+        title: 'Orilla norte vs. orilla sur del lago Balatón',
+        description: 'La orilla norte (Tihany, Badacsony, Keszthely) ofrece colinas volcánicas, viñedos y abadías; la orilla sur destaca por playas poco profundas. El ferry entre Szántód y Tihany cruza en menos de 10 minutos.',
+      },
+      de: {
+        title: 'Nordufer vs. Südufer des Balaton',
+        description: 'Das vulkanische Nordufer (Tihany, Badacsony, Keszthely) lockt mit Weinbergen und Abteien, das Südufer mit flachen Badestränden. Die Autofähre zwischen Szántód und Tihany quert in unter 10 Minuten.',
+      },
+      ru: {
+        title: 'Северный и южный берега Балатона',
+        description: 'Северный берег (Тихань, Бадачонь, Кестхей) славится вулканическими холмами, виноградниками и аббатствами, а южный — пологими пляжами. Паром между Сантодом и Тиханью идёт менее 10 минут.',
+      },
+      zh: {
+        title: '巴拉顿湖南北两岸迥异风情',
+        description: '北岸（蒂豪尼、巴达乔尼、凯斯特海伊）以火山丘陵、梯田酒庄与古修道院著称；南岸则水浅沙细。蒂豪尼与桑托德之间的渡轮不到十分钟即可横跨湖面。',
+      },
+    },
+  },
+  {
+    id: 'hu-10',
+    category: 'Dining',
+    title: 'Real Hungarian Goulash Is a Rich Soup, Not a Thick Stew',
+    description: 'Order "Gulyásleves" expecting a fragrant, slow-simmered broth of tender beef, root vegetables, caraway, and sweet crimson paprika—traditionally cooked over wood fire in a bogrács cauldron. If you crave a thick, velvety paprika stew served with nokedli dumplings, ask for "Pörkölt" or "Paprikás".',
+    translations: {
+      sr: {
+        title: 'Pravi mađarski gulaš je bogata čorba, dok je pörkölt gusti paprikaš',
+        description: '„Gulyásleves“ je mirisna, sporo kuvana čorba od junetine, povrća, kima i slatke crvene paprike. Ako želite gusti, baršunasti paprikaš sa noklicama (nokedli), naručite „Pörkölt“ ili „Paprikás“.',
+      },
+      es: {
+        title: 'El auténtico Gulyás es una sopa aromática; el estofado es Pörkölt',
+        description: 'Pida «Gulyásleves» para disfrutar de un caldo sustancioso de ternera, verduras y pimentón dulce. Si prefiere un estofado espeso servido con pasta nokedli, pida «Pörkölt» o «Paprikás».',
+      },
+      de: {
+        title: 'Echtes Gulyás ist eine Suppe – das dicke Schmorgericht heißt Pörkölt',
+        description: '„Gulyásleves“ ist eine aromatische Suppe aus Rindfleisch, Wurzelgemüse, Kümmel und Paprika. Für ein sämiges Schmorgericht mit Nockerln (Nokedli) bestellen Sie „Pörkölt“ oder „Paprikás“.',
+      },
+      ru: {
+        title: 'Настоящий венгерский гуляш — это суп, а густое рагу называется пёркёльт',
+        description: '«Gulyásleves» — насыщенный ароматный суп с говядиной, овощами, тмином и сладкой паприкой. Если хочется густого тушёного мяса с клёцками нокедли, заказывайте «Pörkölt» или «Paprikás».',
+      },
+      zh: {
+        title: '正宗匈牙利古拉什是浓郁炖汤，浓稠炖肉请点 Pörkölt',
+        description: '正宗“Gulyásleves”是以牛肉、根茎蔬菜、葛缕子与红甜椒慢炖的浓香汤品；若偏爱配小面疙瘩（nokedli）的浓郁酱汁炖肉，请点“Pörkölt”或“Paprikás”。',
+      },
+    },
+  },
+  {
+    id: 'hu-11',
+    category: 'Safety',
+    title: 'Monday Museum Closures & Tap Water Quality',
+    description: 'Most state museums across Budapest, Pécs, Eger, and Győr close on Mondays (thermal baths, parks, and wine cellars stay open). Tap water throughout Hungary is clean, mineral-rich, and safe to drink—bring a refillable bottle on walking days.',
+    translations: {
+      sr: {
+        title: 'Muzeji ponedeljkom i odličan kvalitet pijaće vode',
+        description: 'Većina državnih muzeja u Budimpešti, Pečuju, Egeru i Đeru ne radi ponedeljkom (termalne banje i podrumi rade). Voda iz česme širom Mađarske je čista i potpuno bezbedna za piće.',
+      },
+      es: {
+        title: 'Cierre de museos los lunes y agua del grifo',
+        description: 'La mayoría de los museos estatales cierran los lunes (las termas y bodegas permanecen abiertas). El agua del grifo en toda Hungría es limpia y segura para beber.',
+      },
+      de: {
+        title: 'Museen am Montag & hervorragendes Trinkwasser',
+        description: 'Die meisten staatlichen Museen schließen montags (Thermalbäder und Weinkeller bleiben geöffnet). Leitungswasser in ganz Ungarn hat ausgezeichnete Trinkqualität.',
+      },
+      ru: {
+        title: 'Выходной в музеях по понедельникам и чистая питьевая вода',
+        description: 'Большинство государственных музеев закрыты по понедельникам (купальни и парки открыты). Водопроводная вода по всей Венгрии чистая и безопасна для питья.',
+      },
+      zh: {
+        title: '博物馆周一闭馆与直饮自来水',
+        description: '布达佩斯、佩奇、埃格尔与杰尔的多数国立博物馆周一闭馆（温泉浴场与公园照常开放）。匈牙利全境自来水洁净可直饮，步行观光时可随身携带水壶。',
+      },
+    },
+  },
+  {
+    id: 'hu-12',
+    category: 'Culture',
+    title: 'Rail Travel & Danube Bend Day Escapes',
+    description: 'Hungary’s radial MÁV railway network and suburban HÉV trains connect Budapest’s historic Nyugati, Keleti, and Déli stations effortlessly to Szentendre (40 min), Győr (1h15), Lake Balaton (1h30–2h), Eger (2h), Pécs (2h45), and Tokaj (2h45)—ideal for relaxed car-free regional journeys.',
+    translations: {
+      sr: {
+        title: 'Vozovi i izleti bez automobila duž Dunava i regiona',
+        description: 'Mreža mađarskih železnica MÁV i prigradski HÉV vozovi lako spajaju Budimpeštu sa Sentandrejom (40 min), Đerom (1h15), Balatonom, Egerom, Pečujem i Tokajem — savršeno za putovanja bez automobila.',
+      },
+      es: {
+        title: 'Trenes MÁV y escapadas sin coche desde Budapest',
+        description: 'La red ferroviaria MÁV y el tren suburbano HÉV enlazan fácilmente Budapest con Szentendre (40 min), Győr, el lago Balatón, Eger, Pécs y Tokaj para viajes cómodos sin coche.',
+      },
+      de: {
+        title: 'Entspannte Bahnreisen & Ausflüge ins Donauknie',
+        description: 'Das MÁV-Bahnnetz und die HÉV-Vorortbahn verbinden Budapest bequem mit Szentendre (40 Min.), Győr, dem Balaton, Eger, Pécs und Tokaj – ideal für entspanntes Reisen ohne Auto.',
+      },
+      ru: {
+        title: 'Поезда MÁV и поездки без автомобиля',
+        description: 'Железные дороги MÁV и пригородный поезд HÉV легко связывают Будапешт с Сентендре (40 мин), Дьёром, Балатоном, Эгером, Печем и Токаем — удобно для путешествий без машины.',
+      },
+      zh: {
+        title: '便捷铁路与无车漫游多瑙河弯',
+        description: '匈牙利 MÁV 铁路与 HÉV 郊区轻轨从布达佩斯便捷直达圣安德烈（40分钟）、杰尔、巴拉顿湖、埃格尔、佩奇与托卡伊，非常适合轻松无车慢游。',
+      },
+    },
+  },
+];
+
+// ============================================================================
+// 3. HUNGARY DID YOU KNOW (10 Verified Curated Facts)
+// ============================================================================
+export const HUNGARY_DID_YOU_KNOW: DidYouKnow[] = [
+  {
+    id: 'hu-fact-01',
+    fact: 'Budapest is the only capital city in the world sitting atop more than 120 natural thermal mineral springs.',
+    whyItMatters: 'You can soak beneath 16th-century Ottoman domes at Rudas in the morning and steam outdoors amid neo-Baroque yellow colonnades at Széchenyi after dusk.',
+    translations: {
+      sr: {
+        fact: 'Budimpešta je jedina prestonica na svetu koja leži na više od 120 prirodnih termalnih izvora.',
+        whyItMatters: 'Ujutru možete uživati pod osmanskom kupolom Rudaša iz 16. veka, a uveče u otvorenom toplom bazenu Sečenjija.',
+      },
+      es: {
+        fact: 'Budapest es la única capital del mundo asentada sobre más de 120 manantiales termales naturales.',
+        whyItMatters: 'Puede sumergirse bajo cúpulas otomanas del siglo XVI en Rudas por la mañana y relajarse al aire libre en Széchenyi al caer la noche.',
+      },
+      de: {
+        fact: 'Budapest ist die einzige Hauptstadt der Welt mit über 120 natürlichen Thermalquellen im Stadtgebiet.',
+        whyItMatters: 'Morgens unter der osmanischen Kuppel im Rudas baden und abends im dampfenden Außenbecken von Széchenyi entspannen.',
+      },
+      ru: {
+        fact: 'Будапешт — единственная столица мира, расположенная более чем на 120 природных термальных источниках.',
+        whyItMatters: 'Утром можно искупаться под османским куполом Рудаша XVI века, а вечером — в тёплом открытом бассейне Сечени.',
+      },
+      zh: {
+        fact: '布达佩斯是全球唯一坐落于超过120眼天然矿泉温泉之上的首都城市。',
+        whyItMatters: '清晨可在16世纪奥斯曼穹顶下的鲁达什浴场静泡，暮色降临后再置身塞切尼露天热汤仰望星空。',
+      },
+    },
+  },
+  {
+    id: 'hu-fact-02',
+    fact: 'Tokaj-Hegyalja became the world’s first officially classified wine region by royal decree in 1737—118 years before Bordeaux.',
+    whyItMatters: 'Its volcanic soils and Bodrog river mists still produce both bone-dry mineral Furmint and legendary honeyed Aszú.',
+    translations: {
+      sr: {
+        fact: 'Tokaj-Heđalja postala je prva zvanično klasifikovana vinska regija na svetu 1737. godine — 118 godina pre Bordoa.',
+        whyItMatters: 'Njeno vulkansko tlo i magle reke Bodrog i danas daju i vrhunski suvi mineralni Furmint i čuveni slatki Asu.',
+      },
+      es: {
+        fact: 'Tokaj-Hegyalja se convirtió en 1737 en la primera región vinícola clasificada del mundo, 118 años antes que Burdeos.',
+        whyItMatters: 'Sus suelos volcánicos y nieblas fluviales siguen dando tanto Furmint seco mineral como el legendario Aszú.',
+      },
+      de: {
+        fact: 'Tokaj-Hegyalja wurde 1737 als weltweit erste Weinregion klassifiziert – 118 Jahre vor Bordeaux.',
+        whyItMatters: 'Vulkanböden und Flussnebel bringen heute trockenen mineralischen Furmint ebenso hervor wie legendären Aszú.',
+      },
+      ru: {
+        fact: 'Токай-Хедьялья стал первым официально классифицированным винным регионом мира в 1737 году — на 118 лет раньше Бордо.',
+        whyItMatters: 'Вулканические почвы и туманы Бодрога рождают как строгий сухой Фурминт, так и легендарный янтарный Асу.',
+      },
+      zh: {
+        fact: '托卡伊-黑吉奥尧早在1737年便成为世界首个法定分级葡萄酒产区，比波尔多早了118年。',
+        whyItMatters: '火山土壤与河谷晨雾至今孕育着令人惊艳的干型矿物感 Furmint 以及传奇贵腐甜酒 Aszú。',
+      },
+    },
+  },
+  {
+    id: 'hu-fact-03',
+    fact: 'Budapest’s Millennium Underground (Line M1, opened 1896) is continental Europe’s oldest metro.',
+    whyItMatters: 'Riding its compact yellow vintage-style carriages between Vörösmarty Square and Széchenyi Bath takes just ten atmospheric minutes.',
+    translations: {
+      sr: {
+        fact: 'Budimpeštanski Milenijumski metro (linija M1 iz 1896.) najstarija je podzemna železnica kontinentalne Evrope.',
+        whyItMatters: 'Vožnja njegovim žutim vagonima između trga Verešmarti i banje Sečenji traje samo deset minuta kroz živu istoriju.',
+      },
+      es: {
+        fact: 'El Metro del Milenio de Budapest (línea M1, 1896) es el subterráneo más antiguo de Europa continental.',
+        whyItMatters: 'Recorrer en diez minutos sus vagones amarillos entre la plaza Vörösmarty y los baños Széchenyi es viajar en el tiempo.',
+      },
+      de: {
+        fact: 'Budapests Millenniums-U-Bahn (Linie M1, 1896) ist die älteste Untergrundbahn Kontinentaleuropas.',
+        whyItMatters: 'Die zehnminütige Fahrt in den kompakten gelben Wagen vom Vörösmarty-Platz zum Széchenyi-Bad ist ein kleines Zeitreise-Erlebnis.',
+      },
+      ru: {
+        fact: 'Линия M1 будапештского метро (1896) — старейший метрополитен континентальной Европы.',
+        whyItMatters: 'Поездка в жёлтых вагонах от площади Вёрёшмарти до купален Сечени занимает всего десять минут и сама по себе является достопримечательностью.',
+      },
+      zh: {
+        fact: '1896年通车的布达佩斯千年地铁（M1线）是欧洲大陆最古老的地铁。',
+        whyItMatters: '搭乘复古黄色车厢从弗洛斯马提广场直抵塞切尼浴场，短短十分钟便如穿梭19世纪末。',
+      },
+    },
+  },
+  {
+    id: 'hu-fact-04',
+    fact: 'Lake Hévíz is the world’s largest biologically active natural thermal lake where visitors swim outdoors even in midwinter snow.',
+    whyItMatters: 'Its entire water volume naturally refreshes every 72 hours from a deep geothermal karst spring.',
+    translations: {
+      sr: {
+        fact: 'Jezero Heviz je najveće biološki aktivno prirodno termalno jezero na svetu u kojem se pliva napolju i zimi.',
+        whyItMatters: 'Čitava zapremina vode prirodno se potpuno obnovi svaka 72 sata iz dubokog geotermalnog izvora.',
+      },
+      es: {
+        fact: 'El lago Hévíz es el mayor lago termal natural biológicamente activo del mundo, apto para nadar al aire libre incluso bajo la nieve.',
+        whyItMatters: 'Todo su volumen de agua se renueva de forma natural cada 72 horas desde un manantial geotérmico profundo.',
+      },
+      de: {
+        fact: 'Der Hévízer See ist der weltweit größte biologisch aktive natürliche Thermalsee für das Baden im Freien selbst im Winter.',
+        whyItMatters: 'Sein gesamtes Wasservolumen erneuert sich alle 72 Stunden auf natürliche Weise aus einer tiefen Karstquelle.',
+      },
+      ru: {
+        fact: 'Озеро Хевиз — крупнейшее в мире биологически активное природное термальное озеро, где купаются под открытым небом даже зимой.',
+        whyItMatters: 'Весь объём воды полностью обновляется естественным путём каждые 72 часа из глубокого геотермального источника.',
+      },
+      zh: {
+        fact: '赫维兹湖是世界最大的天然生物活性温泉湖，隆冬飘雪时亦可露天畅游。',
+        whyItMatters: '深层地热泉眼每72小时便会将整座湖泊的湖水自然完全更新一次。',
+      },
+    },
+  },
+  {
+    id: 'hu-fact-05',
+    fact: 'Pannonhalma Archabbey has operated continuously atop St. Martin’s Hill since 996 AD—older than the Kingdom of Hungary itself.',
+    whyItMatters: 'Its serene cloisters, lavender gardens, and 400,000-volume classical library sit just 20 minutes south of baroque Győr.',
+    translations: {
+      sr: {
+        fact: 'Nadopatija Panonhalma neprekidno radi na brdu Svetog Martina od 996. godine — starija od same mađarske kraljevine.',
+        whyItMatters: 'Njeni mirni klaustri, polja lavande i biblioteka sa 400.000 knjiga nalaze se na samo 20 minuta južno od Đera.',
+      },
+      es: {
+        fact: 'La Archiabadía de Pannonhalma funciona ininterrumpidamente desde el año 996, siendo anterior al propio Reino de Hungría.',
+        whyItMatters: 'Sus claustros, campos de lavanda y biblioteca de 400.000 volúmenes están a solo 20 minutos de la barroca Győr.',
+      },
+      de: {
+        fact: 'Die Erzabtei Pannonhalma besteht seit dem Jahr 996 ununterbrochen – älter als das Königreich Ungarn selbst.',
+        whyItMatters: 'Ihre Kreuzgänge, Lavendelfelder und die 400.000-Bände-Bibliothek liegen nur 20 Minuten südlich von Győr.',
+      },
+      ru: {
+        fact: 'Эрзаббатство Паннонхальма непрерывно действует с 996 года — оно старше самого Венгерского королевства.',
+        whyItMatters: 'Его тихие клуатры, лавандовые сады и библиотека на 400 000 томов находятся всего в 20 минутах от барочного Дьёра.',
+      },
+      zh: {
+        fact: '潘诺恩哈尔马大修道院自公元996年延续至今未曾中断，历史比匈牙利王国本身更为悠久。',
+        whyItMatters: '距离巴洛克名城杰尔仅20分钟车程，即可漫步于千年回廊、薰衣草田与40万册藏书的古典图书馆。',
+      },
+    },
+  },
+  {
+    id: 'hu-fact-06',
+    fact: 'Hungary has produced an extraordinary number of Nobel Prize laureates per capita—including Vitamin C discoverer Albert Szent-Györgyi and mRNA pioneer Katalin Karikó.',
+    whyItMatters: 'You will feel that intellectual vitality everywhere, from Budapest’s historic cafés and university squares to Pécs and Szeged.',
+    translations: {
+      sr: {
+        fact: 'Mađarska ima izuzetno veliki broj nobelovaca po glavi stanovnika — od Alberta Sent-Đerđija (vitamin C) do Katalin Kariko.',
+        whyItMatters: 'Tu intelektualnu živost osetićete svuda — od budimpeštanskih kafana i univerzitetskih trgova do Pečuja i Segedina.',
+      },
+      es: {
+        fact: 'Hungría cuenta con una extraordinaria proporción de premios Nobel, desde Albert Szent-Györgyi (vitamina C) hasta Katalin Karikó.',
+        whyItMatters: 'Esa vitalidad intelectual se respira en los cafés históricos de Budapest y en ciudades universitarias como Pécs.',
+      },
+      de: {
+        fact: 'Ungarn zählt pro Kopf zu den Ländern mit den meisten Nobelpreisträgern – von Albert Szent-Györgyi (Vitamin C) bis Katalin Karikó.',
+        whyItMatters: 'Diese geistige Lebendigkeit prägt bis heute die Kaffeehäuser Budapests ebenso wie Universitätsstädte wie Pécs.',
+      },
+      ru: {
+        fact: 'Венгрия подарила миру выдающееся число нобелевских лауреатов — от первооткрывателя витамина C Альберта Сент-Дьёрди до Каталин Карико.',
+        whyItMatters: 'Эту интеллектуальную атмосферу легко почувствовать в кофейнях Будапешта и университетских кварталах Печа.',
+      },
+      zh: {
+        fact: '匈牙利人均诺贝尔奖得主数量位居世界前列，涵盖维生素C发现者圣捷尔吉与mRNA先驱卡塔琳·考里科。',
+        whyItMatters: '从布达佩斯百年咖啡馆到佩奇的大学广场，这份深厚的科学人文底蕴随处可见。',
+      },
+    },
+  },
+  {
+    id: 'hu-fact-07',
+    fact: 'The Hungarian Parliament Building in Budapest uses 40 kilograms of 22–23-karat gold leaf across its staircases and halls and contains 691 rooms.',
+    whyItMatters: 'Its symmetrical neo-Gothic silhouette illuminated after dusk from the Buda riverbank is one of Europe’s finest architectural panoramas.',
+    translations: {
+      sr: {
+        fact: 'Zgrada mađarskog Parlamenta ukrašena je sa 40 kilograma 22–23-karatnog zlata i ima 691 prostoriju.',
+        whyItMatters: 'Njena simetrična neogotička silueta osvetljena uveče sa budimske obale jedan je od najlepših prizora u Evropi.',
+      },
+      es: {
+        fact: 'El Parlamento de Budapest empleó 40 kilos de pan de oro de 22–23 quilates en sus salones y cuenta con 691 estancias.',
+        whyItMatters: 'Su silueta neogótica iluminada al anochecer desde la orilla de Buda es una de las grandes panorámicas de Europa.',
+      },
+      de: {
+        fact: 'Im Budapester Parlament wurden 40 Kilogramm 22- bis 23-karätiges Blattgold verarbeitet – verteilt auf 691 Räume.',
+        whyItMatters: 'Seine abends beleuchtete neugotische Silhouette vom Budaer Ufer aus zählt zu den eindrucksvollsten Ansichten Europas.',
+      },
+      ru: {
+        fact: 'На отделку залов будапештского Парламента ушло 40 килограммов золота 22–23 карат, а внутри насчитывается 691 помещение.',
+        whyItMatters: 'Его симметричный неоготический силуэт в вечерней подсветке с будайского берега — одна из лучших панорам Европы.',
+      },
+      zh: {
+        fact: '布达佩斯国会大厦内部装饰耗用40公斤22–23K金箔，共拥有691个厅室。',
+        whyItMatters: '夜幕降临后从布达河岸隔江远眺其璀璨的新哥特倒影，堪称欧洲最具魅力的城市夜景之一。',
+      },
+    },
+  },
+  {
+    id: 'hu-fact-08',
+    fact: 'Pécs’s Zsolnay manufactory invented weatherproof architectural pyrogranite tiles that still gleam across Budapest’s rooftops a century later.',
+    whyItMatters: 'Walking Pécs’s restored Zsolnay Cultural Quarter lets you see the original kilns, eosin glazes, and Art Nouveau tilework up close.',
+    translations: {
+      sr: {
+        fact: 'Pečujska manufaktura Zsolnay izumela je pirogranitne krovne pločice koje i posle jednog veka blistaju na krovovima Budimpešte.',
+        whyItMatters: 'Šetnja obnovljenim Zsolnay kvartom u Pečuju otkriva originalne peći, eozin glazure i secesijske mozaike izbliza.',
+      },
+      es: {
+        fact: 'La fábrica Zsolnay de Pécs creó tejas de pirogranito resistentes al clima que aún brillan sobre los tejados de Budapest tras más de un siglo.',
+        whyItMatters: 'Recorrer el Barrio Cultural Zsolnay en Pécs permite ver de cerca los hornos históricos y su esmalte iridiscente.',
+      },
+      de: {
+        fact: 'Die Zsolnay-Manufaktur in Pécs entwickelte witterungsbeständige Pyrogranitziegel, die noch nach über hundert Jahren auf Budapests Dächern leuchten.',
+        whyItMatters: 'Im restaurierten Zsolnay-Viertel in Pécs erleben Sie historische Brennöfen, Eosinglasuren und Jugendstilkeramik hautnah.',
+      },
+      ru: {
+        fact: 'Мануфактура Жолнаи в Пече изобрела погодостойкую пирогранитную черепицу, которая спустя век сияет на крышах Будапешта.',
+        whyItMatters: 'Прогулка по кварталу Жолнаи в Пече позволяет увидеть старинные печи, эозиновую глазурь и керамику модерна вблизи.',
+      },
+      zh: {
+        fact: '佩奇乔尔瑙伊瓷厂发明的耐候彩釉陶瓦，历经百余年风雨至今仍在布达佩斯屋顶熠熠生辉。',
+        whyItMatters: '漫步佩奇焕新的乔尔瑙伊文化区，可近距离欣赏百年窑炉、Eosin 虹彩釉与新艺术瓷艺。',
+      },
+    },
+  },
+  {
+    id: 'hu-fact-09',
+    fact: 'In Hungarian, family names always come first—so composer Franz Liszt is written "Liszt Ferenc" and streets honour people surname-first.',
+    whyItMatters: 'Knowing this makes reading street signs, concert programmes, and airport names (Budapest Liszt Ferenc) instantly intuitive.',
+    translations: {
+      sr: {
+        fact: 'U mađarskom jeziku prezime uvek dolazi prvo — pa se Franc List piše „Liszt Ferenc“, a i ulice slede isti redosled.',
+        whyItMatters: 'Kada to znate, čitanje tabli sa nazivima ulica, koncertnih programa i naziva aerodroma postaje potpuno jasno.',
+      },
+      es: {
+        fact: 'En húngaro el apellido precede siempre al nombre: Franz Liszt se escribe «Liszt Ferenc», igual que en las placas de calles.',
+        whyItMatters: 'Conocer esta regla hace mucho más intuitivo orientarse por direcciones, programas de conciertos y el aeropuerto de Budapest.',
+      },
+      de: {
+        fact: 'Im Ungarischen steht der Familienname stets vor dem Vornamen – aus Franz Liszt wird „Liszt Ferenc“, auch auf Straßenschildern.',
+        whyItMatters: 'Wer das weiß, findet sich bei Straßennamen, Konzertprogrammen und am Flughafen Budapest Liszt Ferenc sofort zurecht.',
+      },
+      ru: {
+        fact: 'В венгерском языке фамилия всегда стоит перед именем — поэтому Ференц Лист пишется «Liszt Ferenc», в том числе на указателях улиц.',
+        whyItMatters: 'Зная эту особенность, легко ориентироваться в названиях улиц, концертных афишах и имени будапештского аэропорта.',
+      },
+      zh: {
+        fact: '匈牙利语与中文一样采用“姓在前、名在后”的顺序——音乐家李斯特写作 Liszt Ferenc，街道标牌亦遵循此规则。',
+        whyItMatters: '了解这一习惯后，阅读匈牙利街牌、音乐会节目单与机场名称都会倍感亲切直观。',
+      },
+    },
+  },
+  {
+    id: 'hu-fact-10',
+    fact: 'Fertőd’s baroque Esterházy Palace was Joseph Haydn’s creative home for almost 30 years and borders the transboundary UNESCO Lake Fertő reedlands.',
+    whyItMatters: 'You can pair chamber music in a candlelit palace hall with quiet cycling paths and birdwatching around Central Europe’s westernmost steppe lake.',
+    translations: {
+      sr: {
+        fact: 'Barokni dvorac Esterhazi u Fertedu bio je stvaralački dom Jozefa Hajdna skoro 30 godina, tik uz UNESCO jezero Ferte.',
+        whyItMatters: 'Lako možete spojiti kamerni koncert u dvorcu sa mirnom vožnjom bicikla i posmatranjem ptica uz stepsko jezero.',
+      },
+      es: {
+        fact: 'El Palacio Esterházy de Fertőd fue el hogar creativo de Joseph Haydn durante casi 30 años, junto a los cañaverales UNESCO del lago Fertő.',
+        whyItMatters: 'Permite combinar música de cámara en salones barrocos con rutas ciclistas tranquilas junto al lago estepario.',
+      },
+      de: {
+        fact: 'Schloss Esterházy in Fertőd war fast 30 Jahre lang Joseph Haydns Wirkungsstätte – direkt am UNESCO-Schilfgürtel des Neusiedler Sees (Fertő).',
+        whyItMatters: 'Kammermusik im Barocksaal lässt sich wunderbar mit ruhigen Radwegen und Vogelbeobachtung am Steppensee verbinden.',
+      },
+      ru: {
+        fact: 'Барочный дворец Эстерхази в Фертёде почти 30 лет был творческим домом Йозефа Гайдна рядом с заповедным озером Фертё.',
+        whyItMatters: 'Камерный концерт в дворцовом зале здесь легко совместить с тихой велопрогулкой вдоль степного озера.',
+      },
+      zh: {
+        fact: '费尔特德的埃斯特哈齐宫曾是海顿近30年的创作家园，毗邻跨国世界自然文化遗产费尔特湖芦苇湿地。',
+        whyItMatters: '一天之内即可将巴洛克宫廷室内乐与中欧最西端草原湖泊的静谧骑行观鸟完美结合。',
+      },
+    },
+  },
+];
+
+// ============================================================================
+// 4. HUNGARY SLANG & SOCIAL EXPRESSIONS (8 Authentic Expressions)
+// ============================================================================
+export const HUNGARY_SLANG_TERMS: SlangTerm[] = [
+  {
+    id: 'szia',
+    word: 'Szia / Sziasztok',
+    cyrillic: 'Szia',
+    phonetic: 'SEE-ah / SEE-ahs-tok',
+    meaning: {
+      en: 'Hello / Goodbye (informal, warm everyday greeting)',
+      sr: 'Ćao / Zdravo (prijateljski pozdrav pri dolasku i odlasku)',
+      es: 'Hola / Adiós (saludo cotidiano cercano)',
+      de: 'Hallo / Tschüss (herzlicher Alltags-Gruß)',
+      ru: 'Привет / Пока (дружелюбное повседневное приветствие)',
+      zh: '你好 / 再见（亲切的日常问候）',
+    },
+    nuance: {
+      en: '"Szia" works for both hello and goodbye when addressing one person informally (and "Sziasztok" for a group). For elders, boutiques, or formal greetings, switch to "Jó napot kívánok!" ("Good day!").',
+      sr: '„Szia“ važi i pri susretu i na rastanku u neformalnom obraćanju jednoj osobi (a „Sziasztok“ za više ljudi). U formalnim situacijama i radnjama koristite „Jó napot kívánok!“.',
+      es: '«Szia» sirve tanto para saludar como para despedirse de forma cercana («Sziasztok» en plural). En contextos formales o tiendas, use «Jó napot kívánok!» («Buenos días»).',
+      de: '„Szia“ gilt für Hallo und Tschüss im Du-Umgang („Sziasztok“ für mehrere Personen). In Geschäften oder formell sagt man „Jó napot kívánok!“ (Guten Tag).',
+      ru: '«Szia» подходит и для «привет», и для «пока» на «ты» («Sziasztok» — для компании). В магазинах и с людьми старшего возраста вежливее сказать «Jó napot kívánok!».',
+      zh: '“Szia”用于熟人或年轻人之间打招呼与道别（对多人说“Sziasztok”）；在商店或面对长辈时，使用正式问候“Jó napot kívánok!（日安）”尤为得体。',
+    },
+    etiquetteTips: {
+      en: 'Using "Jó napot!" when stepping into a Budapest bakery, wine cellar, or Pécs ceramics shop immediately earns a warm smile.',
+      sr: 'Pozdrav „Jó napot!“ pri ulasku u pekaru, vinariju ili galeriju odmah donosi srdačan osmeh domaćina.',
+      es: 'Saludar con «Jó napot!» al entrar en una panadería, bodega o galería genera al instante una sonrisa cálida.',
+      de: 'Ein freundliches „Jó napot!“ beim Betreten einer Bäckerei oder eines Weinkellers zaubert sofort ein Lächeln hervor.',
+      ru: 'Вежливое «Jó napot!» при входе в пекарню, винный погреб или лавку сразу располагает хозяев.',
+      zh: '走进面包房、酒窖或瓷器店时微笑道一声“Jó napot!”，立刻能赢得主人的热情回应。',
+    },
+    example: {
+      en: 'Jó napot kívánok! / Szia, köszönöm! (Good day! / Hi, thank you!)',
+      sr: 'Jó napot kívánok! / Szia, köszönöm! (Dobar dan! / Ćao, hvala!)',
+      es: 'Jó napot kívánok! / Szia, köszönöm! (¡Buenos días! / ¡Hola, gracias!)',
+      de: 'Jó napot kívánok! / Szia, köszönöm! (Guten Tag! / Hallo, danke!)',
+      ru: 'Jó napot kívánok! / Szia, köszönöm! (Добрый день! / Привет, спасибо!)',
+      zh: 'Jó napot kívánok! / Szia, köszönöm!（您好！/ 嗨，谢谢！）',
+    },
+  },
+  {
+    id: 'egeszsegedre',
+    word: 'Egészségedre!',
+    cyrillic: 'Egészségedre!',
+    phonetic: 'EH-gaysh-shay-ged-reh',
+    meaning: {
+      en: 'Cheers! / To your health! (Also said after a sneeze)',
+      sr: 'Živeli! / Na zdravlje! (Koristi se i pri nazdravljanju i kad neko kine)',
+      es: '¡Salud! (Tanto para brindar como cuando alguien estornuda)',
+      de: 'Prost! / Zum Wohl! (Auch „Gesundheit!“ beim Niesen)',
+      ru: 'На здоровье! / Ваше здоровье! (И для тоста, и когда кто-то чихнул)',
+      zh: '干杯！/ 祝您健康！（祝酒或对方打喷嚏时皆适用）',
+    },
+    nuance: {
+      en: 'Literally "to your wholeness/health", this cheerful toast accompanies every glass of Tokaji, Egri Bikavér, or Villány red. Formal plural is "Egészségükre!".',
+      sr: 'Doslovno „za tvoje zdravlje“ — neizostavan pozdrav uz čašu tokajskog vina, Egri Bikavera ili palinke. U formalnom obraćanju kaže se „Egészségükre!“.',
+      es: 'Literalmente «a tu salud», acompaña cada copa de Tokaji o vino de Villány. En trato formal se dice «Egészségükre!».',
+      de: 'Wörtlich „auf deine Gesundheit“ – begleitet jedes Glas Tokajer, Egri Bikavér oder Pálinka. Formell heißt es „Egészségükre!“.',
+      ru: 'Буквально «на твоё здоровье» — главный тост за бокалом токайского, Эгри Бикавер или палинки. Вежливая форма — «Egészségükre!».',
+      zh: '字面意为“祝你安康”，举杯托卡伊、公牛血或维拉尼红酒时必说；敬语形式为“Egészségükre!”。',
+    },
+    etiquetteTips: {
+      en: 'Maintain friendly eye contact as you raise your wine glass—looking down while toasting is considered poor form.',
+      sr: 'Održavajte srdačan kontakt očima dok podižete čašu vina — spuštanje pogleda pri nazdravljanju ne smatra se lepim običajem.',
+      es: 'Mantenga un cálido contacto visual al alzar su copa de vino.',
+      de: 'Halten Sie beim Anstoßen freundlichen Blickkontakt.',
+      ru: 'Поднимая бокал вина, обязательно смотрите собеседнику в глаза.',
+      zh: '举杯时请与对方保持友好眼神交流。',
+    },
+    example: {
+      en: 'Egészségedre a tokaji borra! (Cheers to Tokaj wine!)',
+      sr: 'Egészségedre a tokaji borra! (Živeli za tokajsko vino!)',
+      es: 'Egészségedre a tokaji borra! (¡Salud por el vino de Tokaj!)',
+      de: 'Egészségedre a tokaji borra! (Zum Wohl auf den Tokajer Wein!)',
+      ru: 'Egészségedre a tokaji borra! (За токайское вино!)',
+      zh: 'Egészségedre a tokaji borra!（为托卡伊美酒干杯！）',
+    },
+  },
+  {
+    id: 'koszonom',
+    word: 'Köszönöm / Köszi',
+    cyrillic: 'Köszönöm',
+    phonetic: 'KUH-suh-nuhm / KUH-see',
+    meaning: {
+      en: 'Thank you / Thanks (warm casual form: Köszi)',
+      sr: 'Hvala / Hvala lepo (neformalno: Köszi)',
+      es: 'Gracias (versión cercana: Köszi)',
+      de: 'Danke / Dankeschön (locker: Köszi)',
+      ru: 'Спасибо (разговорное: Köszi)',
+      zh: '谢谢 / 多谢（口语亲切形式：Köszi）',
+    },
+    nuance: {
+      en: 'Add "szépen" ("Köszönöm szépen!") to say "Thank you very much"—literally "I thank you beautifully", reflecting the poetic tone of Hungarian politeness.',
+      sr: 'Dodajte „szépen“ („Köszönöm szépen!“) za „hvala lepo“ — doslovno „lepo zahvaljujem“.',
+      es: 'Añada «szépen» («Köszönöm szépen!») para expresar «muchas gracias» con calidez.',
+      de: 'Mit „szépen“ („Köszönöm szépen!“) sagen Sie besonders herzlich „Vielen Dank“.',
+      ru: 'Добавьте «szépen» («Köszönöm szépen!»), чтобы поблагодарить особенно тепло — «большое спасибо».',
+      zh: '加上“szépen”（Köszönöm szépen!）即“非常感谢”，字面意为“美好地致谢”，极富礼貌温度。',
+    },
+    etiquetteTips: {
+      en: 'The standard gracious reply you will hear in return is "Szívesen!" ("Gladly / You’re welcome!").',
+      sr: 'Uobičajen ljubazan odgovor koji ćete čuti jeste „Szívesen!“ („Sa zadovoljstvom / Nema na čemu!“).',
+      es: 'La respuesta cordial habitual que escuchará es «Szívesen!» («Con mucho gusto»).',
+      de: 'Die herzliche Antwort lautet fast immer „Szívesen!“ (Sehr gern!).',
+      ru: 'В ответ вам почти всегда улыбнутся и скажут «Szívesen!» («Пожалуйста / С удовольствием!»).',
+      zh: '对方通常会微笑回应“Szívesen!（不客气 / 乐意之至）”。',
+    },
+    example: {
+      en: 'Köszönöm szépen! — Szívesen! (Thank you very much! — You’re welcome!)',
+      sr: 'Köszönöm szépen! — Szívesen! (Hvala lepo! — Nema na čemu!)',
+      es: 'Köszönöm szépen! — Szívesen! (¡Muchas gracias! — ¡Con gusto!)',
+      de: 'Köszönöm szépen! — Szívesen! (Vielen herzlichen Dank! — Sehr gern!)',
+      ru: 'Köszönöm szépen! — Szívesen! (Большое спасибо! — На здоровье / Пожалуйста!)',
+      zh: 'Köszönöm szépen! — Szívesen!（非常感谢！— 不客气！）',
+    },
+  },
+  {
+    id: 'froccs',
+    word: 'Fröccs',
+    cyrillic: 'Fröccs',
+    phonetic: 'FRUHCH',
+    meaning: {
+      en: 'Hungarian wine spritzer (dry wine + crisp soda water)',
+      sr: 'Špricer — mađarski letnji klasik od suvog vina i sode',
+      es: 'Spritzer húngaro de vino seco y agua con gas',
+      de: 'Ungarische Weinschorle aus trockenem Wein und Sodawasser',
+      ru: 'Фрёч — венгерский летний шпритцер из сухого вина и содовой',
+      zh: '匈牙利气泡葡萄酒（干型葡萄酒配冰爽苏打水）',
+    },
+    nuance: {
+      en: 'Named in 1842 by poet Mihály Vörösmarty after physicist Ányos Jedlik perfected the soda siphon, "fröccs" has over a dozen exact ratios: Kisfröccs (1 dl wine + 1 dl soda), Nagyfröccs (2+1), and Hosszúlépés ("Long step": 1+2).',
+      sr: 'Nazvan 1842. po izumu sifona za sodu Anjoša Jedlika, „fröccs“ ima precizne razmere: Kisfröccs (1+1), Nagyfröccs (2+1) i Hosszúlépés (1+2).',
+      es: 'Bautizado en 1842 tras inventarse el sifón de soda, tiene medidas exactas: Kisfröccs (1:1), Nagyfröccs (2:1) y Hosszúlépés (1:2).',
+      de: '1842 nach der Erfindung des Sodasiphons benannt, kennt der „Fröccs“ exakte Mischungen: Kisfröccs (1:1), Nagyfröccs (2:1) und Hosszúlépés (1:2).',
+      ru: 'Названный в 1842 году после изобретения содового сифона, «фрёч» имеет точные пропорции: Kisfröccs (1:1), Nagyfröccs (2:1) и Hosszúlépés (1:2).',
+      zh: '1842年随苏打虹吸瓶在匈牙利普及而诞生，并细分为十余种精确比例：Kisfröccs（1:1）、Nagyfröccs（2酒1水）与 Hosszúlépés（1酒2水）。',
+    },
+    etiquetteTips: {
+      en: 'Order a crisp white Balaton Olaszrizling or dry rosé fröccs on a warm terrace in Budapest, Pécs, or Tihany.',
+      sr: 'Naručite osvežavajući beli balatonski Olaszrizling ili roze fröccs na letnjoj terasi u Budimpešti, Pečuju ili Tihanju.',
+      es: 'Pida un fröccs de Olaszrizling blanco del Balatón o rosado seco en cualquier terraza soleada.',
+      de: 'Bestellen Sie auf einer Sommerterrasse einen frischen Balaton-Olaszrizling- oder Rosé-Fröccs.',
+      ru: 'В жаркий день закажите на террасе фрёч на основе сухого балатонского Оласрислинга или розе.',
+      zh: '夏日露台不妨点一杯巴拉顿白葡萄或干桃红调制的冰爽 Fröccs。',
+    },
+    example: {
+      en: 'Egy nagyfröccsöt kérek szépen. (One large wine spritzer, please.)',
+      sr: 'Egy nagyfröccsöt kérek szépen. (Jedan veliki špricer, molim.)',
+      es: 'Egy nagyfröccsöt kérek szépen. (Un nagyfröccs, por favor.)',
+      de: 'Egy nagyfröccsöt kérek szépen. (Einen Nagyfröccs, bitte.)',
+      ru: 'Egy nagyfröccsöt kérek szépen. (Один большой фрёч, пожалуйста.)',
+      zh: 'Egy nagyfröccsöt kérek szépen.（请来一杯大杯气泡葡萄酒。）',
+    },
+  },
+  {
+    id: 'romkocsma',
+    word: 'Romkocsma',
+    cyrillic: 'Romkocsma',
+    phonetic: 'ROHM-koch-mah',
+    meaning: {
+      en: 'Ruin pub — bohemian courtyard bar inside historic Pest buildings',
+      sr: 'Ruin pab — boemski dvorišni bar u istorijskim zgradama Pešte',
+      es: 'Bar en ruinas — patio bohemio en edificios históricos de Pest',
+      de: 'Ruinenkneipe – künstlerische Hofbar in historischen Pester Altbauten',
+      ru: 'Руин-паб — богемный бар во дворах исторических зданий Пешта',
+      zh: '废墟酒吧——隐匿于佩斯历史老建筑中庭的波西米亚风格文化空间',
+    },
+    nuance: {
+      en: 'Born in Budapest’s 7th District in the early 2000s, ruin pubs transformed neglected 19th-century courtyard tenements into eclectic arts spaces, daytime farmers’ markets, and lively evening gathering spots.',
+      sr: 'Nastali u 7. okrugu Budimpešte početkom 2000-ih, ruin pabovi pretvorili su stara dvorišta u umetničke prostore, vikend pijace i živa večernja okupljališta.',
+      es: 'Nacidos en el Distrito VII de Budapest, los romkocsmas convirtieron antiguos patios decimonónicos en centros culturales, mercados diurnos y bares con encanto.',
+      de: 'Im Budapester VII. Bezirk entstanden, verwandelten Ruinenkneipen alte Innenhöfe in kreative Kunstorte, Sonntags-Bauernmärkte und stimmungsvolle Abendtreffpunkte.',
+      ru: 'Появившиеся в VII районе Будапешта, руин-пабы превратили старинные доходные дворы в арт-пространства, воскресные фермерские рынки и уютные бары.',
+      zh: '诞生于布达佩斯第七区，将老旧19世纪院落改造为充满艺术装置、周日农夫市集与夜间社交活力的独特地标。',
+    },
+    etiquetteTips: {
+      en: 'Visit Szimpla Kert on a quiet Sunday morning for its local farmers’ market if you prefer relaxed daytime atmosphere over late-night crowds.',
+      sr: 'Posetite Szimpla Kert u mirno nedeljno jutro tokom lokalne pijace ako volite opuštenu dnevnu atmosferu bez noćne gužve.',
+      es: 'Visite Szimpla Kert un domingo por la mañana durante su mercado agrícola si prefiere un ambiente diurno relajado.',
+      de: 'Besuchen Sie das Szimpla Kert sonntagmorgens beim Bauernmarkt für entspannte Atmosphäre ohne Nachttrubel.',
+      ru: 'Загляните в Szimpla Kert в спокойное воскресное утро на фермерский рынок, если предпочитаете дневную атмосферу.',
+      zh: '若偏爱从容氛围，推荐周日上午前往 Szimpla Kert 逛逛本地农夫市集。',
+    },
+    example: {
+      en: 'Találkozzunk egy csendes romkocsma udvarán. (Let’s meet in a quiet ruin-pub courtyard.)',
+      sr: 'Találkozzunk egy csendes romkocsma udvarán. (Nađimo se u mirnom dvorištu ruin paba.)',
+      es: 'Találkozzunk egy csendes romkocsma udvarán. (Quedemos en el patio de un romkocsma tranquilo.)',
+      de: 'Találkozzunk egy csendes romkocsma udvarán. (Treffen wir uns im ruhigen Hof einer Ruinenkneipe.)',
+      ru: 'Találkozzunk egy csendes romkocsma udvarán. (Встретимся в тихом дворике руин-паба.)',
+      zh: 'Találkozzunk egy csendes romkocsma udvarán.（我们在安静的废墟酒吧中庭碰面吧。）',
+    },
+  },
+  {
+    id: 'puszta',
+    word: 'Puszta',
+    cyrillic: 'Puszta',
+    phonetic: 'POOS-tah',
+    meaning: {
+      en: 'The Great Plain — Hungary’s vast pastoral steppe & endless horizon',
+      sr: 'Pusta — beskrajna mađarska stepska ravnica i horizont',
+      es: 'La Puszta — la vasta estepa pastoril y horizonte infinito de Hungría',
+      de: 'Die Puszta – Ungarns weite Steppenlandschaft und endloser Horizont',
+      ru: 'Пуста — бескрайняя венгерская степь и пастушеская равнина',
+      zh: '普斯陶大草原——匈牙利辽阔无垠的牧野与地平线',
+    },
+    nuance: {
+      en: 'More than geography, the Puszta evokes timeless pastoral stillness—sweeps of golden grass, shadoof timber wells (gémeskút), grazing Grey cattle, and star-filled night skies in Hortobágy.',
+      sr: 'Više od geografije, Pusta označava bezvremeni mir ravnice — đeram bunare, stada sivog govečeta i zvezdano nebo Hortobađa.',
+      es: 'Más que un término geográfico, la Puszta evoca calma atemporal, pozos tradicionales gémeskút y cielos estrellados en Hortobágy.',
+      de: 'Mehr als Geografie steht die Puszta für zeitlose Weite, Ziehbrunnen (Gémeskút), Graurinder und sternenklare Nächte im Hortobágy.',
+      ru: 'Больше чем география, Пуста символизирует тишину степи, колодцы-журавли, стада серого скота и звёздное небо Хортобадя.',
+      zh: '不仅指大平原地理概念，更象征着桔槔古井、灰牛群与霍尔托巴吉满天繁星交织的辽阔诗意。',
+    },
+    etiquetteTips: {
+      en: 'Late afternoon golden hour and autumn crane migrations (October) reveal the Puszta at its most atmospheric.',
+      sr: 'Zlatni sat kasnog popodneva i jesenja seoba ždralova u oktobru otkrivaju Pustu u najlepšem svetlu.',
+      es: 'El atardecer y la migración otoñal de grullas en octubre muestran la Puszta en su máximo esplendor.',
+      de: 'Das späte Nachmittagslicht und der herbstliche Kranichzug im Oktober zeigen die Puszta am eindrucksvollsten.',
+      ru: 'Закатный час и осенний перелёт журавлей в октябре раскрывают Пусту во всей красоте.',
+      zh: '傍晚金色时刻与十月灰鹤迁徙季是领略普斯陶草原最动人的时节。',
+    },
+    example: {
+      en: 'A hortobágyi puszta naplementekor varázslatos. (The Hortobágy Puszta is magical at sunset.)',
+      sr: 'A hortobágyi puszta naplementekor varázslatos. (Hortobađska pusta je čarobna u zalazak sunca.)',
+      es: 'A hortobágyi puszta naplementekor varázslatos. (La Puszta de Hortobágy es mágica al atardecer.)',
+      de: 'A hortobágyi puszta naplementekor varázslatos. (Die Hortobágy-Puszta ist bei Sonnenuntergang zauberhaft.)',
+      ru: 'A hortobágyi puszta naplementekor varázslatos. (Степь Хортобадь волшебна на закате.)',
+      zh: 'A hortobágyi puszta naplementekor varázslatos.（日落时分的霍尔托巴吉大草原如梦似幻。）',
+    },
+  },
+  {
+    id: 'jo-etvagyat',
+    word: 'Jó étvágyat!',
+    cyrillic: 'Jó étvágyat!',
+    phonetic: 'YOH AYT-vah-dyaht',
+    meaning: {
+      en: 'Enjoy your meal! / Bon appétit!',
+      sr: 'Prijatno!',
+      es: '¡Buen provecho!',
+      de: 'Guten Appetit!',
+      ru: 'Приятного аппетита!',
+      zh: '祝您用餐愉快！',
+    },
+    nuance: {
+      en: 'Always exchanged warmly before eating at Hungarian tables, family csárdas, and wine-cellar dinners—even between neighbouring tables in smaller inns.',
+      sr: 'Uvek se srdačno izgovara pre jela za mađarskim stolom, u čardama i na večerama u vinskim podrumima.',
+      es: 'Se desea siempre con calidez antes de comer en restaurantes, csárdas y cenas en bodegas.',
+      de: 'Wird vor jedem Essen am ungarischen Tisch und in traditionellen Csárdas herzlich gewünscht.',
+      ru: 'Обязательное тёплое пожелание перед трапезой в венгерских чардах и винных погребах.',
+      zh: '在匈牙利传统餐馆（Csárda）和酒窖晚宴开餐前必说的温暖祝福。',
+    },
+    etiquetteTips: {
+      en: 'Wait until everyone at your table has been served and "Jó étvágyat!" is exchanged before beginning.',
+      sr: 'Sačekajte da svi za stolom budu posluženi i razmenite „Jó étvágyat!“ pre početka obroka.',
+      es: 'Espere a que todos en la mesa estén servidos para intercambiar «Jó étvágyat!» antes de empezar.',
+      de: 'Warten Sie, bis alle am Tisch bedient sind, und wünschen Sie einander „Jó étvágyat!“.',
+      ru: 'Дождитесь, пока подадут блюда всем за столом, и обменяйтесь пожеланием «Jó étvágyat!».',
+      zh: '待同桌所有宾客上菜齐备、互道“Jó étvágyat!”后再动刀叉尤为得体。',
+    },
+    example: {
+      en: 'Jó étvágyat kívánok! (I wish you a wonderful meal!)',
+      sr: 'Jó étvágyat kívánok! (Želim vam prijatno jelo!)',
+      es: 'Jó étvágyat kívánok! (¡Le deseo muy buen provecho!)',
+      de: 'Jó étvágyat kívánok! (Ich wünsche Ihnen guten Appetit!)',
+      ru: 'Jó étvágyat kívánok! (Желаю приятного аппетита!)',
+      zh: 'Jó étvágyat kívánok!（祝您尽享美食！）',
+    },
+  },
+  {
+    id: 'bocs',
+    word: 'Elnézést / Bocsánat',
+    cyrillic: 'Elnézést',
+    phonetic: 'EL-nay-zaysht / BOH-chah-naht',
+    meaning: {
+      en: 'Excuse me / Pardon me (polite all-purpose phrase)',
+      sr: 'Izvinite / Oprostite (ljubazan izraz za svaku priliku)',
+      es: 'Disculpe / Con permiso (expresión cortés multiuso)',
+      de: 'Entschuldigung / Verzeihung (höflicher Allrounder)',
+      ru: 'Извините / Простите (вежливое обращение в любой ситуации)',
+      zh: '打扰一下 / 抱歉（通用礼貌表达）',
+    },
+    nuance: {
+      en: 'Use "Elnézést!" to get a waiter’s attention, pass gently on a busy tram, or ask for directions; "Bocsánat" is slightly softer for apologising if you bump someone.',
+      sr: 'Koristite „Elnézést!“ kada želite da pitate za pravac ili prođete u tramvaju, a „Bocsánat“ kao blago izvinjenje.',
+      es: 'Use «Elnézést!» para pedir paso o preguntar una dirección, y «Bocsánat» para disculparse con suavidad.',
+      de: '„Elnézést!“ eignet sich bestens für Fragen nach dem Weg oder im Tram-Gedränge; „Bocsánat“ ist eine sanfte Entschuldigung.',
+      ru: '«Elnézést!» удобно использовать, чтобы обратиться к официанту или спросить дорогу, а «Bocsánat» — чтобы мягко извиниться.',
+      zh: '问路、在电车上借过或招呼服务员时用“Elnézést!”，轻度致歉时则用“Bocsánat”。',
+    },
+    etiquetteTips: {
+      en: 'Pair "Elnézést!" with a smile before switching to English—most locals in Budapest, Pécs, and Balaton gladly assist.',
+      sr: 'Započnite sa „Elnézést!“ i osmehom pre nego što pređete na engleski — većina lokalaca rado će pomoći.',
+      es: 'Comience con «Elnézést!» y una sonrisa antes de continuar en inglés.',
+      de: 'Ein freundliches „Elnézést!“ als Einstieg öffnet sofort Türen, bevor man ins Englische oder Deutsche wechselt.',
+      ru: 'Начните разговор с улыбки и слова «Elnézést!», прежде чем перейти на английский — местные охотно помогут.',
+      zh: '开口用英语问路前先微笑道一声“Elnézést!”，当地人都会格外热情相助。',
+    },
+    example: {
+      en: 'Elnézést, merre van a Duna-part? (Excuse me, which way to the Danube promenade?)',
+      sr: 'Elnézést, merre van a Duna-part? (Izvinite, kuda se ide ka dunavskom keju?)',
+      es: 'Elnézést, merre van a Duna-part? (Disculpe, ¿por dónde se va al paseo del Danubio?)',
+      de: 'Elnézést, merre van a Duna-part? (Entschuldigung, wie geht es zur Donaupromenade?)',
+      ru: 'Elnézést, merre van a Duna-part? (Извините, как пройти к набережной Дуная?)',
+      zh: 'Elnézést, merre van a Duna-part?（打扰一下，多瑙河畔怎么走？）',
+    },
+  },
+];
+
+// ============================================================================
+// 5. HUNGARY 12-MONTH EDITORIAL CALENDAR (Jan–Dec)
+// ============================================================================
+export interface HungaryMonthlyCalendarCard {
+  id: string;
+  monthIndex: number; // 0 = Jan .. 11 = Dec
+  setting: 'indoor_thermal' | 'spring_blossom' | 'summer_lake' | 'autumn_harvest';
+  title: string;
+  subtitle: string;
+  image: string;
+  highlights: Array<{ label: string; linkId: string }>;
+  mood: string;
+  translations: Record<
+    'sr' | 'es' | 'de' | 'ru' | 'zh',
+    { title: string; subtitle: string; mood: string }
+  >;
+}
+
+export const HUNGARY_SEASONAL_TIPS: HungaryMonthlyCalendarCard[] = [
+  {
+    id: 'hu-january',
+    monthIndex: 0,
+    setting: 'indoor_thermal',
+    title: 'JANUARY 2027',
+    subtitle: 'STEAMING THERMAL BATHS & WINTER CONCERT HALLS',
+    image: '/assets/countries/hungary/hu-budapest-02.jpg',
+    highlights: [
+      { label: 'Széchenyi & Rudas Thermal Baths', linkId: 'hu-budapest-02' },
+      { label: 'Lake Hévíz Winter Steam', linkId: 'hu-balaton-03' },
+      { label: 'Festetics Palace Helikon Library', linkId: 'hu-balaton-05' },
+      { label: 'Pannonhalma Abbey Library', linkId: 'hu-gyor-01' },
+      { label: 'Great Market Hall & Cafés', linkId: 'hu-budapest-04' },
+      { label: 'Tokaj Volcanic Tuff Cellars', linkId: 'hu-tokaj-01' },
+    ],
+    mood: 'Steaming outdoor thermal pools in crisp winter air, baroque libraries & candlelit wine vaults',
+    translations: {
+      sr: { title: 'JANUAR 2027', subtitle: 'TERMALNE BANJE I ZIMSKI KONCERTI', mood: 'Otvoreni termalni bazeni pod zimskom parom, barokne biblioteke i topli vinski podrumi' },
+      es: { title: 'ENERO 2027', subtitle: 'TERMAS HUMEANTES Y SALAS DE CONCIERTO', mood: 'Piscinas termales al aire libre en invierno, bibliotecas barrocas y bodegas históricas' },
+      de: { title: 'JANUAR 2027', subtitle: 'DAMPFENDE THERMEN & KONZERTSÄLE', mood: 'Dampfende Thermalbecken in klarer Winterluft, Barockbibliotheken & historische Weinkeller' },
+      ru: { title: 'ЯНВАРЬ 2027', subtitle: 'ТЕРМАЛЬНЫЕ КУПАЛЬНИ И ЗИМНИЕ ЗАЛЫ', mood: 'Тёплые открытые термы на морозном воздухе, барочные библиотеки и винные погреба' },
+      zh: { title: '2027年1月', subtitle: '冬日热气温泉与古典音乐殿堂', mood: '凛冽冬日里热气腾腾的露天温泉、巴洛克图书馆与烛光酒窖' },
+    },
+  },
+  {
+    id: 'hu-february',
+    monthIndex: 1,
+    setting: 'indoor_thermal',
+    title: 'FEBRUARY 2027',
+    subtitle: 'FARSANG CARNIVAL & GRAND COFFEEHOUSES',
+    image: '/assets/countries/hungary/hu-pecs-01.jpg',
+    highlights: [
+      { label: 'Pécs Southern Winter Sun', linkId: 'hu-pecs-01' },
+      { label: 'Zsolnay Cultural Quarter', linkId: 'hu-pecs-02' },
+      { label: 'Harkány Sulfur Thermal Baths', linkId: 'hu-pecs-05' },
+      { label: 'Villány Historic Red Cellars', linkId: 'hu-pecs-03' },
+      { label: 'Budapest Classic Coffeehouses', linkId: 'hu-budapest-04' },
+      { label: 'Eger Tuff Wine Cellars', linkId: 'hu-eger-02' },
+    ],
+    mood: 'Carnival doughnuts, warming Villány reds, Zsolnay porcelain halls & steam-wrapped baths',
+    translations: {
+      sr: { title: 'FEBRUAR 2027', subtitle: 'KARNEVAL FARSANG I VELIKE KAFANE', mood: 'Karnevalske krofne, topla crvena vina Vilanja, Zsolnay galerije i termalne kupke' },
+      es: { title: 'FEBRERO 2027', subtitle: 'CARNAVAL FARSANG Y GRANDES CAFÉS', mood: 'Tradiciones de carnaval, tintos de Villány, porcelana Zsolnay y termas relajantes' },
+      de: { title: 'FEBRUAR 2027', subtitle: 'FARSANG-FASCHING & KAFFEEHÄUSER', mood: 'Faschingskrapfen, kräftige Villányer Rotweine, Zsolnay-Kunst und warme Thermalbäder' },
+      ru: { title: 'ФЕВРАЛЬ 2027', subtitle: 'КАРНАВАЛ ФАРШАНГ И СТАРИННЫЕ КОФЕЙНИ', mood: 'Пышки Фаршанга, выдержанные вина Вилланя, галереи Жолнаи и термальные купальни' },
+      zh: { title: '2027年2月', subtitle: '狂欢节传统与百年咖啡馆', mood: '传统狂欢节甜点、醇厚维拉尼红酒、乔尔瑙伊艺术区与暖冬温泉' },
+    },
+  },
+  {
+    id: 'hu-march',
+    monthIndex: 2,
+    setting: 'spring_blossom',
+    title: 'MARCH 2027',
+    subtitle: 'ALMOND BLOSSOMS & SPRING ARCHITECTURE',
+    image: '/assets/countries/hungary/hu-budapest-01.jpg',
+    highlights: [
+      { label: 'Buda Castle & Fisherman’s Bastion', linkId: 'hu-budapest-01' },
+      { label: 'Hungarian Parliament Promenade', linkId: 'hu-budapest-03' },
+      { label: 'Pécs Mediterranean Squares', linkId: 'hu-pecs-01' },
+      { label: 'Eger Baroque Old Town', linkId: 'hu-eger-01' },
+      { label: 'Győr Chapter Hill', linkId: 'hu-gyor-02' },
+      { label: 'Sopron Medieval Firewatch Tower', linkId: 'hu-gyor-04' },
+    ],
+    mood: 'Early spring blossoms on Buda Hill and Mecsek slopes, crisp museum mornings & cafés',
+    translations: {
+      sr: { title: 'MART 2027', subtitle: 'BADEMOV CVET I PROLEĆNA ARHITEKTURA', mood: 'Prvi prolećni cvetovi na Budimskom brdu i Mečeku, mirna muzejska jutra i terase' },
+      es: { title: 'MARZO 2027', subtitle: 'ALMENDROS EN FLOR Y ARQUITECTURA', mood: 'Almendros en flor en Buda y Pécs, mañanas serenas de museos y cafés históricos' },
+      de: { title: 'MÄRZ 2027', subtitle: 'MANDELBLÜTE & FRÜHLINGSARCHITEKTUR', mood: 'Erste Frühlingsblüten am Burgberg und in Pécs, ruhige Museen und Kaffeehäuser' },
+      ru: { title: 'МАРТ 2027', subtitle: 'ЦВЕТЕНИЕ МИНДАЛЯ И ВЕСЕННИЕ ГОРОДА', mood: 'Весенние сады на Будайском холме и в Пече, тихие музеи и уютные кофейни' },
+      zh: { title: '2027年3月', subtitle: '杏花初绽与春日建筑漫步', mood: '布达山与梅切克山杏花盛开，清爽博物馆晨光与古典咖啡馆' },
+    },
+  },
+  {
+    id: 'hu-april',
+    monthIndex: 3,
+    setting: 'spring_blossom',
+    title: 'APRIL 2027',
+    subtitle: 'HOLLÓKŐ EASTER & DANUBE BEND SPRING',
+    image: '/assets/countries/hungary/hu-eger-05.jpg',
+    highlights: [
+      { label: 'Hollókő Palóc Old Village', linkId: 'hu-eger-05' },
+      { label: 'Szentendre & Visegrád Danube Bend', linkId: 'hu-budapest-05' },
+      { label: 'Fertőd Esterházy Palace Gardens', linkId: 'hu-gyor-05' },
+      { label: 'Lillafüred Forest Waterfalls', linkId: 'hu-eger-03' },
+      { label: 'Sárospatak Rákóczi Castle', linkId: 'hu-tokaj-03' },
+      { label: 'Pannonhalma Abbey Arboretum', linkId: 'hu-gyor-01' },
+    ],
+    mood: 'UNESCO village folk costumes, blooming palace parterres, emerald Bükk valleys & mild walks',
+    translations: {
+      sr: { title: 'APRIL 2027', subtitle: 'USKRS U HOLOKEU I PROLEĆE NA DUNAVU', mood: 'Narodne nošnje u Holokeu, rascvetali vrtovi dvoraca i zelene šume planine Bik' },
+      es: { title: 'ABRIL 2027', subtitle: 'PASCUA EN HOLLÓKŐ Y CURVA DEL DANUBIO', mood: 'Tradición folclórica UNESCO, jardines palaciegos en flor y senderos verdes en Bükk' },
+      de: { title: 'APRIL 2027', subtitle: 'OSTERN IN HOLLÓKŐ & DONAUKNIE', mood: 'Lebendige UNESCO-Trachten, blühende Schlossgärten und frisches Grün im Bükk-Gebirge' },
+      ru: { title: 'АПРЕЛЬ 2027', subtitle: 'ПАСХА В ХОЛЛОКЁ И ВЕСНА НА ДУНАЕ', mood: 'Народные традиции Холлокё, цветущие дворцовые парки и свежая зелень Бюкка' },
+      zh: { title: '2027年4月', subtitle: '霍洛克复活节民俗与多瑙河弯春色', mood: '世界遗产村传统盛装、绽放的宫殿花园与翠绿比克山谷' },
+    },
+  },
+  {
+    id: 'hu-may',
+    monthIndex: 4,
+    setting: 'spring_blossom',
+    title: 'MAY 2027',
+    subtitle: 'VINEYARD TERRACES & PUSZTA WILDFLOWERS',
+    image: '/assets/countries/hungary/hu-balaton-04.jpg',
+    highlights: [
+      { label: 'Balaton Uplands & Kali Basin', linkId: 'hu-balaton-04' },
+      { label: 'Hortobágy Puszta Wildflowers', linkId: 'hu-eger-04' },
+      { label: 'Bodrogzug River Wetlands', linkId: 'hu-tokaj-02' },
+      { label: 'Mecsek Forest & Orfű Lakes', linkId: 'hu-pecs-04' },
+      { label: 'Mád Historic Wine Village', linkId: 'hu-tokaj-05' },
+      { label: 'Badacsony Volcanic Terraces', linkId: 'hu-balaton-02' },
+    ],
+    mood: 'Bright green vineyards, calm pre-summer lake breezes, cycling lanes & open-air tastings',
+    translations: {
+      sr: { title: 'MAJ 2027', subtitle: 'VINOGRADI I PROLEĆNA PUSTA', mood: 'Zeleni vinogradi Balatona, mirni povetarac pre leta, biciklističke staze i degustacije na otvorenom' },
+      es: { title: 'MAYO 2027', subtitle: 'VIÑEDOS VERDES Y FLORES EN LA PUSZTA', mood: 'Viñedos luminosos, brisas suaves en el Balatón, rutas en bici y catas al aire libre' },
+      de: { title: 'MAI 2027', subtitle: 'WEINTERRASSEN & BLÜHENDE PUSZTA', mood: 'Sattgrüne Weinberge, entspannte Balaton-Brisen, Radwege und Verkostungen im Freien' },
+      ru: { title: 'МАЙ 2027', subtitle: 'ЗЕЛЁНЫЕ ВИНОГРАДНИКИ И ЦВЕТУЩАЯ ПУСТА', mood: 'Свежие виноградники, мягкий бриз Балатона, велодорожки и дегустации на террасах' },
+      zh: { title: '2027年5月', subtitle: '翠绿梯田酒庄与草原野花季', mood: '初夏清爽湖风、生机盎然的葡萄园梯田、湖畔骑行与露天品鉴' },
+    },
+  },
+  {
+    id: 'hu-june',
+    monthIndex: 5,
+    setting: 'summer_lake',
+    title: 'JUNE 2027',
+    subtitle: 'TIHANY & PANNONHALMA LAVENDER BLOOM',
+    image: '/assets/countries/hungary/hu-balaton-01.jpg',
+    highlights: [
+      { label: 'Tihany Abbey & Lavender Fields', linkId: 'hu-balaton-01' },
+      { label: 'Pannonhalma Abbey Lavender Harvest', linkId: 'hu-gyor-03' },
+      { label: 'Lake Fertő Cycling & Reedlands', linkId: 'hu-gyor-05' },
+      { label: 'Szentendre Riverside Galleries', linkId: 'hu-budapest-05' },
+      { label: 'Hercegkút Cellar Rows', linkId: 'hu-tokaj-04' },
+      { label: 'Budapest Danube Evening Walk', linkId: 'hu-budapest-03' },
+    ],
+    mood: 'Purple lavender hillsides overlooking Balaton and Pannonhalma, long sunlit evenings & fröccs',
+    translations: {
+      sr: { title: 'JUN 2027', subtitle: 'CVETANJE LAVANDE U TIHANJU I PANONHALMI', mood: 'Ljubičasta polja lavande iznad Balatona i Panonhalme, duge sunčane večeri i špricer' },
+      es: { title: 'JUNIO 2027', subtitle: 'FLORACIÓN DE LAVANDA EN TIHANY Y PANNONHALMA', mood: 'Colinas violetas de lavanda junto al Balatón, tardes luminosas y terrazas con fröccs' },
+      de: { title: 'JUNI 2027', subtitle: 'LAVENDELBLÜTE IN TIHANY & PANNONHALMA', mood: 'Duftende Lavendelfelder über dem Balaton und in Pannonhalma, lange Sommerabende & Fröccs' },
+      ru: { title: 'ИЮНЬ 2027', subtitle: 'ЦВЕТЕНИЕ ЛАВАНДЫ В ТИХАНИ И ПАННОНХАЛЬМЕ', mood: 'Сиреневые склоны лаванды над Балатоном и в Паннонхальме, долгие летние вечера и фрёч' },
+      zh: { title: '2027年6月', subtitle: '蒂豪尼与潘诺恩哈尔马薰衣草花季', mood: '巴拉顿湖与千年修道院的紫色薰衣草花海、漫长暖暮与冰爽气泡酒' },
+    },
+  },
+  {
+    id: 'hu-july',
+    monthIndex: 6,
+    setting: 'summer_lake',
+    title: 'JULY 2027',
+    subtitle: 'BALATON SAILING & SHADED FOREST LAKES',
+    image: '/assets/countries/hungary/hu-balaton-02.jpg',
+    highlights: [
+      { label: 'Badacsony Sunset Wine Terraces', linkId: 'hu-balaton-02' },
+      { label: 'Lake Balaton Sailing & Tihany', linkId: 'hu-balaton-01' },
+      { label: 'Lillafüred Cool Mountain Lake', linkId: 'hu-eger-03' },
+      { label: 'Orfű Karst Lakes & Mecsek Shade', linkId: 'hu-pecs-04' },
+      { label: 'Bodrogzug Morning Kayak', linkId: 'hu-tokaj-02' },
+      { label: 'Győr Riverfront Terraces', linkId: 'hu-gyor-02' },
+    ],
+    mood: 'Warm lake swims, white sails across Balaton, cool beech-forest retreats & starry patios',
+    translations: {
+      sr: { title: 'JUL 2027', subtitle: 'JEDRENJE NA BALATONU I ŠUMSKA JEZERA', mood: 'Kupanje u toplom Balatonu, bela jedra, sveže bukove šume i letnje vinske terase' },
+      es: { title: 'JULIO 2027', subtitle: 'VELA EN EL BALATÓN Y LAGOS DE BOSQUE', mood: 'Baños estivales en el Balatón, velas blancas, bosques frescos y cenas bajo las estrellas' },
+      de: { title: 'JULI 2027', subtitle: 'SEGELN AM BALATON & WALDSEEN', mood: 'Warmes Seewasser, weiße Segel auf dem Balaton, schattige Buchenwälder & Sommerterrassen' },
+      ru: { title: 'ИЮЛЬ 2027', subtitle: 'ПАРУСА БАЛАТОНА И ЛЕСНЫЕ ОЗЁРА', mood: 'Тёплое купание на Балатоне, белые паруса, прохладные буковые леса и летние веранды' },
+      zh: { title: '2027年7月', subtitle: '巴拉顿白帆盛夏与林间避暑湖', mood: '温暖湖泊畅游、巴拉顿白帆点点、清凉山毛榉森林与星空露台' },
+    },
+  },
+  {
+    id: 'hu-august',
+    monthIndex: 7,
+    setting: 'summer_lake',
+    title: 'AUGUST 2027',
+    subtitle: 'ST. STEPHEN’S DAY & LATE-SUMMER FESTIVALS',
+    image: '/assets/countries/hungary/hu-budapest-03.jpg',
+    highlights: [
+      { label: 'Danube 20 August Celebrations', linkId: 'hu-budapest-03' },
+      { label: 'Buda Castle Craft Festival', linkId: 'hu-budapest-01' },
+      { label: 'Keszthely Palace Summer Concerts', linkId: 'hu-balaton-05' },
+      { label: 'Fertőd Haydn Chamber Evenings', linkId: 'hu-gyor-05' },
+      { label: 'Kali Basin Late-Summer Harvest', linkId: 'hu-balaton-04' },
+      { label: 'Harkány Open-Air Thermal Park', linkId: 'hu-pecs-05' },
+    ],
+    mood: 'Festive Danube nights on 20 August, castle artisan fairs, chamber music & warm lake dusk',
+    translations: {
+      sr: { title: 'AVGUST 2027', subtitle: 'DAN SVETOG IŠTVANA I LETNJI FESTIVALI', mood: 'Svečano veče na Dunavu 20. avgusta, zanatski sabor na Budimskom zamku i letnji koncerti' },
+      es: { title: 'AGOSTO 2027', subtitle: 'DÍA DE SAN ESTEBAN Y FESTIVALES DE VERANO', mood: 'Noches festivas en el Danubio el 20 de agosto, ferias artesanales y música de cámara' },
+      de: { title: 'AUGUST 2027', subtitle: 'STEPHANSTAG & SOMMERFESTIVALS', mood: 'Festlicher 20. August an der Donau, Kunsthandwerk im Burgviertel & Schlosskonzerte' },
+      ru: { title: 'АВГУСТ 2027', subtitle: 'ДЕНЬ СВЯТОГО ИШТВАНА И ЛЕТНИЕ ФЕСТИВАЛИ', mood: 'Праздничный вечер 20 августа на Дунае, ярмарка мастеров в замке и камерные концерты' },
+      zh: { title: '2027年8月', subtitle: '圣伊什特万国庆与仲夏艺术节', mood: '8月20日多瑙河盛大庆典、布达城堡手工艺市集与夏夜宫廷室内乐' },
+    },
+  },
+  {
+    id: 'hu-september',
+    monthIndex: 8,
+    setting: 'autumn_harvest',
+    title: 'SEPTEMBER 2027',
+    subtitle: 'THE GREAT VINTAGE HARVEST (SZÜRET)',
+    image: '/assets/countries/hungary/hu-tokaj-01.jpg',
+    highlights: [
+      { label: 'Tokaj & Mád Harvest Cellars', linkId: 'hu-tokaj-01' },
+      { label: 'Villány Red Wine Harvest', linkId: 'hu-pecs-03' },
+      { label: 'Eger Szépasszony-völgy Vintage', linkId: 'hu-eger-02' },
+      { label: 'Badacsony Harvest Hills', linkId: 'hu-balaton-02' },
+      { label: 'Sopron Kékfrankos Cellars', linkId: 'hu-gyor-04' },
+      { label: 'Budapest Wine Festival (Castle)', linkId: 'hu-budapest-01' },
+    ],
+    mood: 'Golden harvest light across Hungary’s great wine hills, fresh must tastings & warm days',
+    translations: {
+      sr: { title: 'SEPTEMBAR 2027', subtitle: 'VELIKA BERBA GROŽĐA (SZÜRET)', mood: 'Zlatno svetlo berbe u Tokaju, Vilanju, Egeru i Badačonju uz degustacije mladog vina' },
+      es: { title: 'SEPTIEMBRE 2027', subtitle: 'LA GRAN VENDIMIA HÚNGARA (SZÜRET)', mood: 'Luz dorada en Tokaj, Villány, Eger y Badacsony con fiestas de vendimia y catas' },
+      de: { title: 'SEPTEMBER 2027', subtitle: 'GROSSE WEINLESE (SZÜRET)', mood: 'Goldenes Herbstlicht in Tokaj, Villány, Eger und Badacsony – die schönste Reisezeit für Weinliebhaber' },
+      ru: { title: 'СЕНТЯБРЬ 2027', subtitle: 'БОЛЬШОЙ СБОР ВИНОГРАДА (СЮРЕТ)', mood: 'Золотой сезон виноделия в Токае, Виллане, Эгере и Бадачоне с праздниками урожая' },
+      zh: { title: '2027年9月', subtitle: '匈牙利金秋葡萄采收季（Szüret）', mood: '托卡伊、维拉尼、埃格尔与巴达乔尼迎来璀璨采收季，葡萄园欢庆与新酒品鉴正当时' },
+    },
+  },
+  {
+    id: 'hu-october',
+    monthIndex: 9,
+    setting: 'autumn_harvest',
+    title: 'OCTOBER 2027',
+    subtitle: 'ASZÚ HARVEST, BÜKK FOLIAGE & CRANE MIGRATION',
+    image: '/assets/countries/hungary/hu-eger-04.jpg',
+    highlights: [
+      { label: 'Hortobágy Crane Migration', linkId: 'hu-eger-04' },
+      { label: 'Lillafüred Autumn Beech Forests', linkId: 'hu-eger-03' },
+      { label: 'Tokaj Noble-Rot Aszú Picking', linkId: 'hu-tokaj-05' },
+      { label: 'Hercegkút Cellar Tastings', linkId: 'hu-tokaj-04' },
+      { label: 'Visegrád Crimson Danube Bend', linkId: 'hu-budapest-05' },
+      { label: 'Lake Hévíz Autumn Steam', linkId: 'hu-balaton-03' },
+    ],
+    mood: 'Tens of thousands of cranes over golden Hortobágy, crimson Bükk valleys & Tokaj morning mist',
+    translations: {
+      sr: { title: 'OKTOBAR 2027', subtitle: 'BERBA ASUA, JESEN NA BIKU I ŽDRALOVI', mood: 'Hiljade ždralova nad zlatnim Hortobađom, crvene šume Bika i jutarnje magle Tokaja' },
+      es: { title: 'OCTUBRE 2027', subtitle: 'VENDIMIA ASZÚ, BOSQUES DE BÜKK Y GRULLAS', mood: 'Migración de grullas en Hortobágy, bosques cobrizos de Bükk y brumas en Tokaj' },
+      de: { title: 'OKTOBER 2027', subtitle: 'ASZÚ-LESE, HERBSTWÄLDER & KRANICHE', mood: 'Zehntausende Kraniche über dem Hortobágy, goldene Bükk-Wälder und Tokajer Morgennebel' },
+      ru: { title: 'ОКТЯБРЬ 2027', subtitle: 'СБОР АСУ, ОСЕННИЙ БЮКК И ЖУРАВЛИ', mood: 'Десятки тысяч журавлей над золотым Хортобадем, багряные леса Бюкка и туманы Токая' },
+      zh: { title: '2027年10月', subtitle: '贵腐采摘、比克红叶与灰鹤南迁', mood: '数万只灰鹤掠过金色霍尔托巴吉草原、比克山层林尽染与托卡伊晨雾' },
+    },
+  },
+  {
+    id: 'hu-november',
+    monthIndex: 10,
+    setting: 'indoor_thermal',
+    title: 'NOVEMBER 2027',
+    subtitle: 'ST. MARTIN’S DAY GOOSE & NEW WINE (MÁRTON-NAP)',
+    image: '/assets/countries/hungary/hu-gyor-01.jpg',
+    highlights: [
+      { label: 'Pannonhalma St. Martin’s Hill', linkId: 'hu-gyor-01' },
+      { label: 'Pannonhalma Abbey Winery', linkId: 'hu-gyor-03' },
+      { label: 'Villány New-Wine Cellars', linkId: 'hu-pecs-03' },
+      { label: 'Eger New Vintage Tastings', linkId: 'hu-eger-02' },
+      { label: 'Széchenyi & Rudas Thermal Soak', linkId: 'hu-budapest-02' },
+      { label: 'Great Market Hall Autumn Produce', linkId: 'hu-budapest-04' },
+    ],
+    mood: 'Crisp roast goose & young-wine feasts around 11 November, misty hills & steaming baths',
+    translations: {
+      sr: { title: 'NOVEMBAR 2027', subtitle: 'MARTINDAN, MLADO VINO I TERMALNE BANJE', mood: 'Tradicionalna guščja pečenka i mlado vino oko 11. novembra, brdo Panonhalma i tople kupke' },
+      es: { title: 'NOVIEMBRE 2027', subtitle: 'SAN MARTÍN, VINO NUEVO Y TERMAS', mood: 'Fiestas gastronómicas de San Martín el 11 de noviembre, vinos jóvenes y balnearios' },
+      de: { title: 'NOVEMBER 2027', subtitle: 'MARTINIGANS & JUNGWEIN (MÁRTON-NAP)', mood: 'Traditionelles Martinigans-Essen und Jungweinverkostung um den 11. November & Thermen' },
+      ru: { title: 'НОЯБРЬ 2027', subtitle: 'ДЕНЬ СВЯТОГО МАРТИНА И МОЛОДОЕ ВИНО', mood: 'Традиционный гусь и молодое вино 11 ноября, холм Паннонхальма и согревающие купальни' },
+      zh: { title: '2027年11月', subtitle: '圣马丁节烤鹅与新酒品鉴', mood: '11月11日圣马丁节烤鹅与新酒盛宴、潘诺恩哈尔马静谧山丘与暖汤' },
+    },
+  },
+  {
+    id: 'hu-december',
+    monthIndex: 11,
+    setting: 'indoor_thermal',
+    title: 'DECEMBER 2027',
+    subtitle: 'ADVENT MARKETS, KURTŐSKALÁCS & WINTER LIGHTS',
+    image: '/assets/countries/hungary/hu-gyor-02.jpg',
+    highlights: [
+      { label: 'Budapest Basilica & Vörösmarty Advent', linkId: 'hu-budapest-04' },
+      { label: 'Győr Baroque Advent Square', linkId: 'hu-gyor-02' },
+      { label: 'Pécs Advent Fair & Cathedral', linkId: 'hu-pecs-01' },
+      { label: 'Eger Dobó Square Winter Lights', linkId: 'hu-eger-01' },
+      { label: 'Sopron Medieval Advent Lanes', linkId: 'hu-gyor-04' },
+      { label: 'Széchenyi Outdoor Winter Steam', linkId: 'hu-budapest-02' },
+    ],
+    mood: 'Glowing Advent squares, cinnamon chimney cake, mulled Bikavér & steam rising over thermal pools',
+    translations: {
+      sr: { title: 'DECEMBAR 2027', subtitle: 'ADVENTSKI SAJMOVI I ZIMSKI SJAJ', mood: 'Osvetljeni adventski trgovi, kurtoš kolač, kuvano vino i para iznad otvorenih termalnih bazena' },
+      es: { title: 'DICIEMBRE 2027', subtitle: 'MERCADOS DE ADVIENTO Y LUCES DE INVIERNO', mood: 'Plazas iluminadas de Adviento, kürtőskalács de canela, vino caliente y termas humeantes' },
+      de: { title: 'DEZEMBER 2027', subtitle: 'ADVENTSMÄRKTE & WINTERLICHTER', mood: 'Festliche Adventsplätze, frischer Baumstriezel, Glühwein und dampfende Thermalbecken' },
+      ru: { title: 'ДЕКАБРЬ 2027', subtitle: 'РОЖДЕСТВЕНСКИЕ ЯРМАРКИ И ЗИМНИЕ ОГНИ', mood: 'Праздничные площади Адвента, ароматный кюртошкалач, глинтвейн и пар над термами' },
+      zh: { title: '2027年12月', subtitle: '圣诞市集、烟囱卷与冬日华灯', mood: '璀璨的圣史蒂芬大教堂与巴洛克广场圣诞市集、肉桂烟囱卷、热红酒与雪中温泉' },
+    },
+  },
+];

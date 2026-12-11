@@ -10,6 +10,14 @@ import { calculateRoadDistanceKm, locationService } from './locationService';
 export type WeatherCategory = 'Sunny' | 'Cloudy' | 'Rainy' | 'Snowy';
 export type AdvisorySeverity = 'favorable' | 'advisory' | 'warning';
 export type RiverFlowStatus = 'normal' | 'elevated' | 'high';
+export type SeasonWindow = 'year_round' | 'mountain_may_sep' | 'warm_water_apr_oct' | 'winter_ski';
+
+export interface RecommendationSeasonalProfile {
+  setting: 'indoor' | 'outdoor';
+  seasonWindow: SeasonWindow;
+  suitableMonths: number[]; // 1..12
+  seasonLabelEn: string;
+}
 
 export interface DailyWeatherEntry {
   date: string; // YYYY-MM-DD
@@ -70,6 +78,9 @@ export interface EvaluatedWeatherAdvisory {
   riverRatio: number | null;
   riverNote: string | null;
   shouldSuggestIndoors: boolean;
+  seasonWindow?: SeasonWindow;
+  isOutOfSeason?: boolean;
+  seasonalNote?: string | null;
   disclaimer: string;
 }
 
@@ -143,6 +154,17 @@ export function isOutdoorRecommendation(rec: Partial<Recommendation> | null | un
     'wilderness', 'confluence', 'silosi', 'gold gondola', 'viewpoint', 'hike', 'trail',
     'meander', 'waterfall', 'vodopad', 'beer fest', 'wetlands', 'waterfront', 'riverfront',
     'architecture route', 'modernism route',
+    // Montenegro outdoor, alpine, coastal & water-activity cues
+    'durmitor', 'sedlo', 'katun', 'highland', 'rainforest', 'biogradska', 'crno jezero',
+    'black lake', 'rafting', 'cable car', 'switchback', 'mausoleum', 'jezerski',
+    'san giovanni', 'blue cave', 'citadel', 'rampart', 'aqueduct', 'olive tree',
+    'olive grove', 'pine walk', 'red-cliff', 'salina', 'lagoon', 'valdanos',
+    'ada bojana', 'stilt-house', 'boat', 'karst cave', 'lipa', 'sveti stefan',
+    // Croatia outdoor, coastal, island, mountain & heritage-walk cues
+    'city walls', 'lovrijenac', 'lokrum', 'salt pans', 'promenade', 'lungomare',
+    'amphitheatre', 'amphitheater', 'cycling', 'truffle hunt', 'sea organ',
+    'sailing', 'boardwalk', 'vojak', 'učka', 'ucka', 'pakleni', 'stiniva',
+    'kornati', 'brijuni', 'plitvice', 'dry-walls',
   ];
   if (explicitOutdoorTitleKeywords.some((kw) => titleText.includes(kw))) {
     return true;
@@ -154,6 +176,12 @@ export function isOutdoorRecommendation(rec: Partial<Recommendation> | null | un
     'museum', 'gallery', 'residence', 'temple', 'mosque', 'restaurant', 'caffè', 'caffe',
     'cucina', 'salon', 'kafana', 'lounge', 'spa', 'clinic', 'theatre', 'theater', 'cellar',
     'atelier', 'design district', 'drugstore', 'bar', 'šešira', 'sesira',
+    // Montenegro indoor heritage, wine, culinary & sanctuary cues
+    'wine vault', 'smokehouse', 'pršut', 'prsut', 'konoba', 'monastery', 'palace',
+    'embassies', 'royal capital', 'podrum', 'vinarija',
+    // Croatia indoor heritage, cellar, culinary & artisan cues
+    'substructures', 'cathedral', 'olive oil mill', 'stonemasonry', 'castle',
+    'dairy', 'coffee ritual', 'kremšnita', 'kremsnita',
   ];
   if ((normalizedWd === null || normalizedWd <= 0.4) && indoorVenueKeywords.some((kw) => titleText.includes(kw))) {
     return false;
@@ -166,6 +194,12 @@ export function isOutdoorRecommendation(rec: Partial<Recommendation> | null | un
     'zlatibor', 'waterfront', 'riverfront', 'viewpoint', 'hike', 'trail', 'meander',
     'waterfall', 'vodopad', 'đerdap', 'djerdap', 'golubac', 'ada ciganlija', 'avala',
     'fruška', 'fruska', 'reserve', 'klisura', 'jezero', 'ovčar', 'ovcar', 'kablar',
+    // Montenegro alpine & outdoor regions
+    'durmitor', 'žabljak', 'zabljak', 'lovćen', 'lovcen', 'biogradska', 'ada bojana',
+    'luštica', 'lustica', 'valdanos', 'salina',
+    // Croatia alpine, island & national-park outdoor regions
+    'učka', 'ucka', 'plitvice', 'plitvička', 'plitvicka', 'kornati', 'brijuni',
+    'lokrum', 'pakleni', 'stiniva',
   ];
 
   return outdoorLocationKeywords.some((kw) => titleText.includes(kw) || locationText.includes(kw));
@@ -184,6 +218,12 @@ export function isWaterActivityRecommendation(rec: Partial<Recommendation> | nul
     'confluence', 'ada ciganlija', 'đerdap', 'djerdap', 'golubac', 'splav',
     'krupajsko', 'zaovine', 'perućac', 'perucac', 'srebrno', 'waterfall', 'vodopad',
     'meander', 'klisura', 'silosi', 'iron gate', 'tara river', 'lim', 'morava',
+    // Montenegro bay, lake, cove & river-sea cues
+    'skadar', 'blue cave', 'ada bojana', 'rijeka crnojevića', 'rijeka crnojevica',
+    'pavlova strana', 'crno jezero', 'black lake', 'oyster', 'mussel', 'barka',
+    // Croatia Adriatic sailing, island cove, bay & waterfall cues
+    'kornati', 'pakleni', 'stiniva', 'lokrum', 'sailing', 'batana',
+    'mali ston', 'sea organ', 'plitvice', 'plitvička', 'plitvicka',
   ];
   return waterKeywords.some((kw) => combined.includes(kw));
 }
@@ -195,7 +235,194 @@ export function isWaterActivityRecommendation(rec: Partial<Recommendation> | nul
 export function isWinterMountainRecommendation(rec: Partial<Recommendation> | null | undefined): boolean {
   if (!rec) return false;
   const combined = `${rec.title || ''} ${rec.location || ''}`.toLowerCase();
-  return combined.includes('kopaonik') || combined.includes('stara planina') || combined.includes('ski');
+  return (
+    combined.includes('kopaonik') ||
+    combined.includes('stara planina') ||
+    /\bski(ing|s|\s+resort|\s+center|\s+centre|\s+slope|\s+lift)?\b/i.test(combined)
+  );
+}
+
+const MOUNTAIN_MAY_SEP_IDS = new Set<string>([
+  'me-durmitor-01',
+  'me-durmitor-02',
+  'me-durmitor-03',
+  'me-durmitor-04',
+  'me-durmitor-05',
+  'me-lovcen-01',
+  'me-lovcen-04',
+  // Croatia high-mountain / alpine summit (May–Sep)
+  'hr-kvarner-05',
+]);
+
+const WARM_WATER_APR_OCT_IDS = new Set<string>([
+  'me-boka-03',
+  'me-boka-04',
+  'me-lovcen-05',
+  'me-skadar-01',
+  'me-skadar-03',
+  'me-ulcinj-03',
+  'me-ulcinj-05',
+  // Croatia open-sea island boat, coastal cycling & icy-winter boardwalk excursions (Apr–Oct)
+  'hr-dubrovnik-02',
+  'hr-split-03',
+  'hr-split-05',
+  'hr-istria-05',
+  'hr-zadar-01',
+  'hr-zadar-03',
+  // Hungary warm-season river wetlands, open Puszta steppe & karst lake outdoor excursions (Apr–Oct)
+  'hu-tokaj-02',
+  'hu-eger-04',
+  'hu-pecs-04',
+]);
+
+/**
+ * Single authoritative indoor/outdoor + seasonality profile for recommendations.
+ * - Mountain / high-altitude alpine passes, peaks, katuns, rainforests, cable cars & alpine rafting: May – September (months 5–9)
+ * - Warm-season boat, kayak, karst cave & river-sea cove excursions: April – October (months 4–10)
+ * - Winter ski resorts: December – March (months 12, 1, 2, 3)
+ * - Indoor venues & mild coastal/city heritage: Year-round (months 1–12)
+ */
+export function getRecommendationSeasonalProfile(
+  rec: Partial<Recommendation> | null | undefined
+): RecommendationSeasonalProfile {
+  if (!rec) {
+    return {
+      setting: 'indoor',
+      seasonWindow: 'year_round',
+      suitableMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+      seasonLabelEn: 'Year-round',
+    };
+  }
+
+  const id = String(rec.id || '').toLowerCase();
+  const isOutdoor = isOutdoorRecommendation(rec);
+  const setting: 'indoor' | 'outdoor' = isOutdoor ? 'outdoor' : 'indoor';
+
+  if (isWinterMountainRecommendation(rec)) {
+    return {
+      setting: 'outdoor',
+      seasonWindow: 'winter_ski',
+      suitableMonths: [12, 1, 2, 3],
+      seasonLabelEn: 'December – March',
+    };
+  }
+
+  const titleLoc = `${rec.title || ''} ${rec.location || ''}`.toLowerCase();
+  const rawSeasonality = String(rec.seasonality || '').toLowerCase().trim();
+  const isMountainMaySepCue =
+    MOUNTAIN_MAY_SEP_IDS.has(id) ||
+    rawSeasonality === 'may-sep' ||
+    [
+      'durmitor',
+      'sedlo pass',
+      'bobotov',
+      'crno jezero',
+      'black lake',
+      'biogradska',
+      'katun',
+      'jezerski peak',
+      'njegoš mausoleum',
+      'njegos mausoleum',
+      'lovćen panoramic cable car',
+      'lovcen panoramic cable car',
+      'kotor–lovćen',
+      'kotor-lovcen',
+      'tara river canyon',
+      'đurđevića',
+      'djurdjevica',
+      'prokletije',
+      'bjelasica',
+      'sinjajevina',
+      'učka',
+      'ucka',
+      'vojak',
+      'velebit',
+      'biokovo',
+      'paklenica',
+      'risnjak',
+      'dinara',
+      'alpine drive',
+      'alpine pass',
+      'mountain peak',
+      'mountain summit',
+      'highland',
+      'rainforest',
+    ].some((kw) => titleLoc.includes(kw));
+
+  if (isMountainMaySepCue) {
+    return {
+      setting: 'outdoor',
+      seasonWindow: 'mountain_may_sep',
+      suitableMonths: [5, 6, 7, 8, 9],
+      seasonLabelEn: 'May – September',
+    };
+  }
+
+  const isWarmWaterAprOctCue =
+    WARM_WATER_APR_OCT_IDS.has(id) ||
+    (isOutdoor && (rawSeasonality === 'apr-oct' || rawSeasonality === 'may-oct')) ||
+    (isOutdoor &&
+      [
+        'blue cave',
+        'kayak',
+        'lipa karst cave',
+        'lipa cave',
+        'pavlova strana',
+        'rijeka crnojevića',
+        'rijeka crnojevica',
+        'lake skadar',
+        'skadar lake',
+        'ada bojana',
+        'oyster & mussel boat',
+        'valdanos cove',
+        'kornati',
+        'pakleni',
+        'stiniva',
+        'lokrum',
+        'brijuni',
+        'plitvice',
+        'plitvička',
+        'plitvicka',
+      ].some((kw) => titleLoc.includes(kw)));
+
+  if (isWarmWaterAprOctCue) {
+    return {
+      setting: 'outdoor',
+      seasonWindow: 'warm_water_apr_oct',
+      suitableMonths: [4, 5, 6, 7, 8, 9, 10],
+      seasonLabelEn: 'April – October',
+    };
+  }
+
+  // Respect explicit editorial 'summer' seasonality on outdoor nature items (May–September)
+  if (isOutdoor && rawSeasonality === 'summer') {
+    return {
+      setting: 'outdoor',
+      seasonWindow: 'mountain_may_sep',
+      suitableMonths: [5, 6, 7, 8, 9],
+      seasonLabelEn: 'May – September',
+    };
+  }
+
+  return {
+    setting,
+    seasonWindow: 'year_round',
+    suitableMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    seasonLabelEn: 'Year-round',
+  };
+}
+
+/**
+ * Checks whether a recommendation is within its recommended operating / weather season
+ * for the given 1-indexed calendar month (1 = January .. 12 = December).
+ */
+export function isRecommendationInSeason(
+  rec: Partial<Recommendation> | null | undefined,
+  month1to12: number
+): boolean {
+  const m = Math.max(1, Math.min(12, Math.round(month1to12)));
+  const profile = getRecommendationSeasonalProfile(rec);
+  return profile.suitableMonths.includes(m);
 }
 
 /**
@@ -345,6 +572,10 @@ function getLocalizedCopy(language: string) {
     waterElevatedGuidance: string;
     indoorRefugeHeadline: string;
     indoorRefugeGuidance: string;
+    mountainOffSeasonHeadline: string;
+    mountainOffSeasonGuidance: string;
+    warmWaterOffSeasonHeadline: string;
+    warmWaterOffSeasonGuidance: string;
     disclaimer: string;
   }> = {
     en: {
@@ -381,6 +612,10 @@ function getLocalizedCopy(language: string) {
       waterElevatedGuidance: 'Water levels are running above seasonal average. Confirm river excursions locally or consider an indoor alternative.',
       indoorRefugeHeadline: 'Great Indoor Choice Today',
       indoorRefugeGuidance: 'Unsettled weather outside makes this indoor destination an ideal shelter.',
+      mountainOffSeasonHeadline: 'Seasonal Mountain Window: May – September',
+      mountainOffSeasonGuidance: 'High-altitude passes, trails, katuns, and alpine excursions operate safely between May and September. Outside this window, snow or closures are common — consider an indoor or coastal alternative below.',
+      warmWaterOffSeasonHeadline: 'Warm-Season Window: April – October',
+      warmWaterOffSeasonGuidance: 'This boat, kayak, or cave experience is best suited to April–October. In cooler months, confirm seasonal operation locally or choose an indoor experience below.',
       disclaimer: 'Informational forecast via Open-Meteo. Always verify mountain, trail, and river conditions locally.',
     },
     sr: {
@@ -417,6 +652,10 @@ function getLocalizedCopy(language: string) {
       waterElevatedGuidance: 'Vodostaj je iznad sezonskog proseka. Proverite dostupnost vožnje čamcem ili razmotrite zatvorenu alternativu.',
       indoorRefugeHeadline: 'Odličan izbor za loše vreme',
       indoorRefugeGuidance: 'Nestabilno vreme napolju čini ovaj zatvoreni prostor idealnim izborom.',
+      mountainOffSeasonHeadline: 'Planinska sezona: Maj – Septembar',
+      mountainOffSeasonGuidance: 'Planinski prevoji, staze, katuni i izleti na velikoj nadmorskoj visini najbezbedniji su od maja do septembra. Van sezone mogući su sneg ili zatvaranja — razmotrite zatvorene ili primorske predloge ispod.',
+      warmWaterOffSeasonHeadline: 'Topla sezona: April – Oktobar',
+      warmWaterOffSeasonGuidance: 'Vožnje brodom, kajak i obilasci pećina preporučuju se od aprila do oktobra. U hladnijim mesecima proverite radno vreme ili izaberite zatvorenu alternativu ispod.',
       disclaimer: 'Informativna prognoza (Open-Meteo). Uvek proverite uslove na planinama i rekama na licu mesta.',
     },
     es: {
@@ -453,6 +692,10 @@ function getLocalizedCopy(language: string) {
       waterElevatedGuidance: 'El nivel fluvial está por encima de lo habitual. Confirme salidas acuáticas o pruebe una opción en interior.',
       indoorRefugeHeadline: 'Excelente opción bajo techo hoy',
       indoorRefugeGuidance: 'El clima inestable hace que esta visita en interior sea ideal.',
+      mountainOffSeasonHeadline: 'Temporada de montaña: Mayo – Septiembre',
+      mountainOffSeasonGuidance: 'Los puertos de montaña, senderos alpinos y katuns son aptos de mayo a septiembre. Fuera de temporada puede haber nieve o cierres — explore opciones interiores o costeras abajo.',
+      warmWaterOffSeasonHeadline: 'Temporada cálida: Abril – Octubre',
+      warmWaterOffSeasonGuidance: 'Esta experiencia en barco, kayak o cueva opera mejor entre abril y octubre. En meses fríos confirme horarios o elija una opción bajo techo.',
       disclaimer: 'Pronóstico informativo vía Open-Meteo. Confirme siempre las condiciones locales en montaña y ríos.',
     },
     de: {
@@ -489,6 +732,10 @@ function getLocalizedCopy(language: string) {
       waterElevatedGuidance: 'Überdurchschnittlicher Wasserstand. Bootstouren lokal bestätigen oder Indoor-Alternative wählen.',
       indoorRefugeHeadline: 'Ideale Indoor-Wahl heute',
       indoorRefugeGuidance: 'Bei unbeständigem Wetter bietet dieser Innenbereich optimalen Komfort.',
+      mountainOffSeasonHeadline: 'Bergsaison: Mai – September',
+      mountainOffSeasonGuidance: 'Hochgebirgspässe, Bergpfade und Almen sind zwischen Mai und September sicher begehbar. Außerhalb dieser Saison empfehlen sich Indoor- oder Küstenalternativen unten.',
+      warmWaterOffSeasonHeadline: 'Warme Saison: April – Oktober',
+      warmWaterOffSeasonGuidance: 'Diese Boots-, Kajak- oder Höhlentour eignet sich von April bis Oktober. In kühleren Monaten lokal prüfen oder eine Indoor-Alternative wählen.',
       disclaimer: 'Unverbindliche Prognose über Open-Meteo. Berg- und Flussbedingungen stets lokal prüfen.',
     },
     ru: {
@@ -525,6 +772,10 @@ function getLocalizedCopy(language: string) {
       waterElevatedGuidance: 'Уровень воды выше сезонной нормы. Подтвердите водные экскурсии на месте или выберите помещение.',
       indoorRefugeHeadline: 'Отличный выбор в помещении',
       indoorRefugeGuidance: 'Непогода на улице делает это закрытое пространство идеальным вариантом.',
+      mountainOffSeasonHeadline: 'Горный сезон: Май – Сентябрь',
+      mountainOffSeasonGuidance: 'Высокогорные перевалы, тропы и катуны открыты и безопасны с мая по сентябрь. Вне сезона возможны снег и закрытия — рассмотрите крытые или прибрежные варианты ниже.',
+      warmWaterOffSeasonHeadline: 'Тёплый сезон: Апрель – Октябрь',
+      warmWaterOffSeasonGuidance: 'Прогулки на лодке, каякинг и экскурсии в пещеру лучше всего подходят для апреля–октября. В холодные месяцы выберите вариант в помещении ниже.',
       disclaimer: 'Информационный прогноз Open-Meteo. Всегда уточняйте условия в горах и на реках на месте.',
     },
     zh: {
@@ -561,6 +812,10 @@ function getLocalizedCopy(language: string) {
       waterElevatedGuidance: '当前水流量高于季节平均水平，请提前确认水上项目或参考下方室内方案。',
       indoorRefugeHeadline: '今日理想的室内之选',
       indoorRefugeGuidance: '户外天气欠佳，此处室内空间舒适宜人。',
+      mountainOffSeasonHeadline: '山地适宜季节：5月至9月',
+      mountainOffSeasonGuidance: '高山山口、徒步路线、山地牧场及峡谷漂流适宜在5月至9月进行。非开放季节可能积雪或封路，建议参考下方室内或沿海替代体验。',
+      warmWaterOffSeasonHeadline: '暖季适宜窗口：4月至10月',
+      warmWaterOffSeasonGuidance: '该游船、皮划艇或溶洞体验最适宜在4月至10月进行。低温季节建议提前确认开放情况或选择下方室内体验。',
       disclaimer: '预报数据由 Open-Meteo 提供仅供参考，山区及河道出行前请务必确认当地实时情况。',
     },
   };
@@ -884,6 +1139,13 @@ export function evaluateWeatherAdvisory(
   const windAdvisoryThreshold = isWaterActivity ? 26 : 32;
   const coldWarningThreshold = isWinterResort ? -15 : -6;
 
+  const seasonalProfile = getRecommendationSeasonalProfile(recommendation);
+  const resolvedDateStr = activeDay?.date || normalizedTargetDate || new Date().toISOString().slice(0, 10);
+  const seasonalDateStr = normalizedTargetDate || activeDay?.date || new Date().toISOString().slice(0, 10);
+  const parsedMonthMatch = seasonalDateStr.match(/^\d{4}-(\d{2})-\d{2}/);
+  const targetMonth = parsedMonthMatch ? Number(parsedMonthMatch[1]) : new Date().getMonth() + 1;
+  const isOutOfSeason = !isRecommendationInSeason(recommendation, targetMonth);
+
   // Indoor recommendations: never raise outdoor alarm; instead reassure when outside weather is poor
   if (!isOutdoor) {
     const roughOutside = isStorm || isHeavyPrecip || isRain || isSnow || windGustsKmh >= 45 || tempMaxC >= 35 || tempMinC <= -5;
@@ -894,7 +1156,7 @@ export function evaluateWeatherAdvisory(
       isWaterActivity: false,
       isWinterResort: false,
       isTargetDateForecast,
-      targetDate: activeDay?.date || new Date().toISOString().slice(0, 10),
+      targetDate: resolvedDateStr,
       tempC,
       tempMinC,
       tempMaxC,
@@ -908,6 +1170,9 @@ export function evaluateWeatherAdvisory(
       riverRatio: null,
       riverNote: null,
       shouldSuggestIndoors: false,
+      seasonWindow: seasonalProfile.seasonWindow,
+      isOutOfSeason: false,
+      seasonalNote: null,
       disclaimer: copy.disclaimer,
     };
   }
@@ -916,6 +1181,15 @@ export function evaluateWeatherAdvisory(
   let severity: AdvisorySeverity = 'favorable';
   let headline = copy.favorableOutdoorHeadline;
   let guidance = isWaterActivity ? copy.favorableWaterGuidance : copy.favorableOutdoorGuidance;
+  let seasonalNote: string | null = null;
+
+  if (isOutOfSeason) {
+    if (seasonalProfile.seasonWindow === 'mountain_may_sep') {
+      seasonalNote = copy.mountainOffSeasonGuidance;
+    } else if (seasonalProfile.seasonWindow === 'warm_water_apr_oct') {
+      seasonalNote = copy.warmWaterOffSeasonGuidance;
+    }
+  }
 
   if (isStorm) {
     severity = 'warning';
@@ -941,6 +1215,14 @@ export function evaluateWeatherAdvisory(
     severity = 'warning';
     headline = copy.coldWarningHeadline;
     guidance = copy.coldWarningGuidance;
+  } else if (isOutOfSeason && seasonalProfile.seasonWindow === 'mountain_may_sep') {
+    severity = 'advisory';
+    headline = copy.mountainOffSeasonHeadline;
+    guidance = copy.mountainOffSeasonGuidance;
+  } else if (isOutOfSeason && seasonalProfile.seasonWindow === 'warm_water_apr_oct') {
+    severity = 'advisory';
+    headline = copy.warmWaterOffSeasonHeadline;
+    guidance = copy.warmWaterOffSeasonGuidance;
   } else if (riverStatus === 'elevated') {
     severity = 'advisory';
     headline = copy.waterElevatedHeadline;
@@ -965,7 +1247,9 @@ export function evaluateWeatherAdvisory(
 
   const shouldSuggestIndoors =
     isOutdoor &&
-    (severity === 'warning' || (severity === 'advisory' && !(isWinterResort && isSnow)));
+    (isOutOfSeason ||
+      severity === 'warning' ||
+      (severity === 'advisory' && !(isWinterResort && isSnow)));
 
   return {
     severity,
@@ -974,7 +1258,7 @@ export function evaluateWeatherAdvisory(
     isWaterActivity,
     isWinterResort,
     isTargetDateForecast,
-    targetDate: activeDay?.date || new Date().toISOString().slice(0, 10),
+    targetDate: resolvedDateStr,
     tempC,
     tempMinC,
     tempMaxC,
@@ -988,6 +1272,9 @@ export function evaluateWeatherAdvisory(
     riverRatio,
     riverNote,
     shouldSuggestIndoors,
+    seasonWindow: seasonalProfile.seasonWindow,
+    isOutOfSeason,
+    seasonalNote,
     disclaimer: copy.disclaimer,
   };
 }
@@ -1020,6 +1307,49 @@ const TOWN_MATCHERS: Array<{ town: string; patterns: string[] }> = [
   { town: 'vrsac', patterns: ['vršac', 'vrsac'] },
   { town: 'zrenjanin', patterns: ['zrenjanin'] },
   { town: 'zasavica', patterns: ['zasavica', 'sremska mitrovica'] },
+  // Montenegro municipalities & alpine hubs (for strict same-town nearby indoor matching)
+  { town: 'perast', patterns: ['perast', 'ljuta'] },
+  { town: 'kotor', patterns: ['kotor', 'san giovanni', 'dobrota'] },
+  { town: 'tivat', patterns: ['tivat', 'porto montenegro', 'luštica', 'lustica'] },
+  { town: 'petrovac', patterns: ['petrovac', 'reževići', 'rezevici', 'paštrovići', 'pastrovici'] },
+  { town: 'budva', patterns: ['budva', 'sveti stefan', 'miločer', 'milocer'] },
+  { town: 'njegusi', patterns: ['njeguši', 'njegusi'] },
+  { town: 'cetinje', patterns: ['cetinje', 'lipa cave', 'lipa karst', 'lovćen', 'lovcen'] },
+  { town: 'zabljak', patterns: ['žabljak', 'zabljak', 'durmitor', 'crno jezero', 'sedlo', 'đurđevića', 'djurdjevica'] },
+  { town: 'kolasin', patterns: ['kolašin', 'kolasin', 'biogradska'] },
+  { town: 'virpazar', patterns: ['virpazar', 'crmnica', 'rijeka crnojevića', 'rijeka crnojevica', 'pavlova strana'] },
+  { town: 'podgorica', patterns: ['podgorica', 'šipčanik', 'sipcanik', 'ostrog', 'danilovgrad'] },
+  { town: 'bar', patterns: ['stari bar', ', bar', 'bar coast', 'bar, montenegro'] },
+  { town: 'ulcinj', patterns: ['ulcinj', 'ada bojana', 'valdanos', 'salina'] },
+  // Croatia municipalities & island hubs (for strict same-town nearby indoor matching)
+  { town: 'dubrovnik', patterns: ['dubrovnik', 'lokrum', 'lovrijenac', 'stradun'] },
+  { town: 'ston', patterns: ['mali ston', 'veliki ston', 'stonske', ' ston ', ' ston,', ', ston'] },
+  { town: 'peljesac', patterns: ['pelješac', 'peljesac', 'dingač', 'dingac', 'potomje'] },
+  { town: 'korcula', patterns: ['korčula', 'korcula', 'moreška', 'moreska'] },
+  { town: 'trogir', patterns: ['trogir'] },
+  { town: 'hvar', patterns: ['hvar', 'pakleni'] },
+  { town: 'brac', patterns: ['brač', 'brac', 'pučišća', 'pucisca', 'škrip', 'skrip'] },
+  { town: 'vis', patterns: ['stiniva', 'otok vis', 'vis island', ', vis'] },
+  { town: 'split', patterns: ['split', 'diocletian', 'dioklecijan', 'peristyle', 'peristil'] },
+  { town: 'rovinj', patterns: ['rovinj', 'batana', 'euphemia', 'eufemija'] },
+  { town: 'brijuni', patterns: ['brijuni', 'fažana', 'fazana'] },
+  { town: 'pula', patterns: ['pula', 'sergii', 'sergijevaca'] },
+  { town: 'motovun', patterns: ['motovun'] },
+  { town: 'groznjan', patterns: ['grožnjan', 'groznjan'] },
+  { town: 'samobor', patterns: ['samobor', 'plešivica', 'plesivica'] },
+  { town: 'trakoscan', patterns: ['trakošćan', 'trakoscan', 'zagorje'] },
+  { town: 'varazdin', patterns: ['varaždin', 'varazdin'] },
+  { town: 'zagreb', patterns: ['zagreb', 'gornji grad', 'dolac', 'ban jelačić', 'ban jelacic'] },
+  { town: 'volosko', patterns: ['volosko'] },
+  { town: 'opatija', patterns: ['opatija', 'lungomare', 'angiolina'] },
+  { town: 'krk', patterns: ['vrbnik', 'krk'] },
+  { town: 'losinj', patterns: ['lošinj', 'losinj', 'apoxyomenos', 'apoksiomen'] },
+  { town: 'ucka', patterns: ['učka', 'ucka', 'vojak'] },
+  { town: 'plitvice', patterns: ['plitvice', 'plitvička', 'plitvicka'] },
+  { town: 'kornati', patterns: ['kornati', 'murter'] },
+  { town: 'sibenik', patterns: ['šibenik', 'sibenik'] },
+  { town: 'pag', patterns: ['otok pag', 'pag island', 'paški', 'paski', ', pag'] },
+  { town: 'zadar', patterns: ['zadar', 'sea organ', 'morske orgulje'] },
   {
     town: 'belgrade',
     patterns: [

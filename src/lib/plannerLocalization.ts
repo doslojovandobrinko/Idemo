@@ -5,6 +5,7 @@
 
 import { getLocalizedValue } from './utils';
 import { parseLocalCalendarDate } from './plannerDates';
+import type { CountryId } from '../config/countries';
 
 export type SupportedPlannerLang = 'en' | 'sr' | 'de' | 'es' | 'ru' | 'zh';
 
@@ -481,8 +482,167 @@ export function normalizePlannerLang(lang: string): SupportedPlannerLang {
   return 'en';
 }
 
-export function getLocalizedPreviewCopy(lang: string): PlannerPreviewLabels {
-  return PREVIEW_LABELS[normalizePlannerLang(lang)];
+const MONTENEGRO_PREVIEW_OVERRIDES: Record<
+  SupportedPlannerLang,
+  Partial<PlannerPreviewLabels>
+> = {
+  en: {
+    serbiaConciergeLabel: 'Montenegro Concierge',
+    emergencyDesc: 'Universal emergency dispatch throughout Montenegro (112 / 122).',
+    moneyDesc: 'Euro (€). Cards widely accepted; carry small Euro notes for konobas and boats.',
+    usefulPhrases: 'USEFUL LOCAL PHRASES',
+    footerBrandLine: 'IDEMO BESPOKE TRAVEL DOSSIER • MONTENEGRO PRIVATE CONCIERGE',
+  },
+  sr: {
+    serbiaConciergeLabel: 'Crna Gora Konsijerž',
+    emergencyDesc: 'Univerzalni broj za hitne slučajeve širom Crne Gore (112 / 122).',
+    moneyDesc: 'Evro (€). Kartice se prihvataju; ponesite sitniji keš za konobe i čamce.',
+    usefulPhrases: 'KORISNI IZRAZI',
+    footerBrandLine: 'IDEMO KUSTOSKI PLAN PUTA • PRIVATNI KONSIJERŽ CRNA GORA',
+  },
+  de: {
+    serbiaConciergeLabel: 'Montenegro Concierge',
+    emergencyDesc: 'Einheitlicher Notruf in ganz Montenegro (112 / 122).',
+    moneyDesc: 'Euro (€). Karten werden akzeptiert; etwas Bargeld für Konobas & Boote mitnehmen.',
+    usefulPhrases: 'NÜTZLICHE AUSDRÜCKE',
+    footerBrandLine: 'IDEMO REISE-DOSSIER • PRIVATER CONCIERGE MONTENEGRO',
+  },
+  es: {
+    serbiaConciergeLabel: 'Concierge Montenegro',
+    emergencyDesc: 'Número universal de emergencias en todo Montenegro (112 / 122).',
+    moneyDesc: 'Euro (€). Se aceptan tarjetas; lleve efectivo pequeño para konobas y barcos.',
+    usefulPhrases: 'FRASES LOCALES ÚTILES',
+    footerBrandLine: 'IDEMO DOSSIER DE VIAJE • CONCIERGE PRIVADO MONTENEGRO',
+  },
+  ru: {
+    serbiaConciergeLabel: 'Консьерж Черногории',
+    emergencyDesc: 'Единый номер экстренных служб по всей Черногории (112 / 122).',
+    moneyDesc: 'Евро (€). Карты принимаются широко; возьмите мелкие купюры для коноб и лодок.',
+    usefulPhrases: 'ПОЛЕЗНЫЕ ФРАЗЫ',
+    footerBrandLine: 'IDEMO ПЕРСОНАЛЬНОЕ ДОСЬЕ • ЧАСТНЫЙ КОНСЬЕРЖ ЧЕРНОГОРИИ',
+  },
+  zh: {
+    serbiaConciergeLabel: '黑山私人礼宾',
+    emergencyDesc: '黑山全境通用紧急求助热线（112 / 122）。',
+    moneyDesc: '欧元（€）。银行卡普及，建议备少量欧元现金用于家族酒馆与木船。',
+    usefulPhrases: '常用当地表达',
+    footerBrandLine: 'IDEMO 专属旅行档案 • 黑山私人礼宾',
+  },
+};
+
+const CROATIA_PREVIEW_OVERRIDES: Record<
+  SupportedPlannerLang,
+  Partial<PlannerPreviewLabels>
+> = {
+  en: {
+    serbiaConciergeLabel: 'Croatia Concierge',
+    emergencyDesc: 'Universal EU emergency dispatch throughout Croatia (112; Sea Rescue 195).',
+    moneyDesc: 'Euro (€). Cards widely accepted; carry small Euro notes for konobas, island boats, and markets.',
+    usefulPhrases: 'USEFUL CROATIAN PHRASES',
+    footerBrandLine: 'IDEMO BESPOKE TRAVEL DOSSIER • CROATIA PRIVATE CONCIERGE',
+  },
+  sr: {
+    serbiaConciergeLabel: 'Hrvatska Konsijerž',
+    emergencyDesc: 'Jedinstveni europski broj za hitne slučajeve u Hrvatskoj (112; spašavanje na moru 195).',
+    moneyDesc: 'Euro (€). Kartice su široko prihvaćene; ponesite sitnije eure za konobe, otočne čamce i tržnice.',
+    usefulPhrases: 'KORISNI HRVATSKI IZRAZI',
+    footerBrandLine: 'IDEMO KUSTOSKI PLAN PUTA • PRIVATNI KONSIJERŽ HRVATSKA',
+    months: ['SIJEČANJ', 'VELJAČA', 'OŽUJAK', 'TRAVANJ', 'SVIBANJ', 'LIPANJ', 'SRPANJ', 'KOLOVOZ', 'RUJAN', 'LISTOPAD', 'STUDENI', 'PROSINAC'],
+  },
+  de: {
+    serbiaConciergeLabel: 'Kroatien Concierge',
+    emergencyDesc: 'Einheitlicher EU-Notruf in ganz Kroatien (112; Seenotrettung 195).',
+    moneyDesc: 'Euro (€). Karten werden akzeptiert; etwas Bargeld für Konobas, Inselboote & Märkte mitnehmen.',
+    usefulPhrases: 'NÜTZLICHE KROATISCHE AUSDRÜCKE',
+    footerBrandLine: 'IDEMO REISE-DOSSIER • PRIVATER CONCIERGE KROATIEN',
+  },
+  es: {
+    serbiaConciergeLabel: 'Concierge Croacia',
+    emergencyDesc: 'Número universal de emergencias de la UE en Croacia (112; rescate marítimo 195).',
+    moneyDesc: 'Euro (€). Se aceptan tarjetas; lleve efectivo pequeño para konobas, barcos e islas.',
+    usefulPhrases: 'FRASES ÚTILES EN CROATA',
+    footerBrandLine: 'IDEMO DOSSIER DE VIAJE • CONCIERGE PRIVADO CROACIA',
+  },
+  ru: {
+    serbiaConciergeLabel: 'Консьерж Хорватии',
+    emergencyDesc: 'Единый номер экстренных служб ЕС по всей Хорватии (112; морская служба 195).',
+    moneyDesc: 'Евро (€). Карты принимаются широко; возьмите мелкие купюры для коноб, катеров и рынков.',
+    usefulPhrases: 'ПОЛЕЗНЫЕ ФРАЗЫ НА ХОРВАТСКОМ',
+    footerBrandLine: 'IDEMO ПЕРСОНАЛЬНОЕ ДОСЬЕ • ЧАСТНЫЙ КОНСЬЕРЖ ХОРВАТИИ',
+  },
+  zh: {
+    serbiaConciergeLabel: '克罗地亚私人礼宾',
+    emergencyDesc: '克罗地亚全境通用欧盟紧急求助热线（112；海上救援 195）。',
+    moneyDesc: '欧元（€）。银行卡普及，建议备少量欧元现金用于家族小馆、岛屿小船与市集。',
+    usefulPhrases: '常用克罗地亚语',
+    footerBrandLine: 'IDEMO 专属旅行档案 • 克罗地亚私人礼宾',
+  },
+};
+
+const HUNGARY_PREVIEW_OVERRIDES: Record<
+  SupportedPlannerLang,
+  Partial<PlannerPreviewLabels>
+> = {
+  en: {
+    serbiaConciergeLabel: 'Hungary Concierge',
+    emergencyDesc: 'Universal EU emergency dispatch throughout Hungary (112; Police 107, Ambulance 104).',
+    moneyDesc: 'Hungarian Forint (HUF / Ft). Contactless cards are legally required at nearly all shops; choose HUF on terminals.',
+    usefulPhrases: 'USEFUL HUNGARIAN PHRASES',
+    footerBrandLine: 'IDEMO BESPOKE TRAVEL DOSSIER • HUNGARY PRIVATE CONCIERGE',
+  },
+  sr: {
+    serbiaConciergeLabel: 'Mađarska Konsijerž',
+    emergencyDesc: 'Jedinstveni evropski broj za hitne slučajeve širom Mađarske (112; Policija 107, Hitna pomoć 104).',
+    moneyDesc: 'Mađarska forinta (HUF / Ft). Beskontaktne kartice primaju skoro svi; na terminalu uvek izaberite naplatu u HUF.',
+    usefulPhrases: 'KORISNI MAĐARSKI IZRAZI',
+    footerBrandLine: 'IDEMO KUSTOSKI PLAN PUTA • PRIVATNI KONSIJERŽ MAĐARSKA',
+  },
+  de: {
+    serbiaConciergeLabel: 'Ungarn Concierge',
+    emergencyDesc: 'Einheitlicher EU-Notruf in ganz Ungarn (112; Polizei 107, Rettung 104).',
+    moneyDesc: 'Ungarischer Forint (HUF / Ft). Kartenzahlung ist fast überall Pflicht; am Terminal stets in HUF abrechnen.',
+    usefulPhrases: 'NÜTZLICHE UNGARISCHE AUSDRÜCKE',
+    footerBrandLine: 'IDEMO REISE-DOSSIER • PRIVATER CONCIERGE UNGARN',
+  },
+  es: {
+    serbiaConciergeLabel: 'Concierge Hungría',
+    emergencyDesc: 'Número universal de emergencias de la UE en Hungría (112; Policía 107, Ambulancia 104).',
+    moneyDesc: 'Florín húngaro (HUF / Ft). Tarjetas aceptadas casi en todas partes; elija siempre cobrar en HUF.',
+    usefulPhrases: 'FRASES ÚTILES EN HÚNGARO',
+    footerBrandLine: 'IDEMO DOSSIER DE VIAJE • CONCIERGE PRIVADO HUNGRÍA',
+  },
+  ru: {
+    serbiaConciergeLabel: 'Консьерж Венгрии',
+    emergencyDesc: 'Единый номер экстренных служб ЕС по всей Венгрии (112; полиция 107, скорая 104).',
+    moneyDesc: 'Венгерский форинт (HUF / Ft). Карты принимают почти повсюду; на терминале всегда выбирайте оплату в HUF.',
+    usefulPhrases: 'ПОЛЕЗНЫЕ ФРАЗЫ НА ВЕНГЕРСКОМ',
+    footerBrandLine: 'IDEMO ПЕРСОНАЛЬНОЕ ДОСЬЕ • ЧАСТНЫЙ КОНСЬЕРЖ ВЕНГРИИ',
+  },
+  zh: {
+    serbiaConciergeLabel: '匈牙利私人礼宾',
+    emergencyDesc: '匈牙利全境通用欧盟紧急求助热线（112；报警 107，急救 104）。',
+    moneyDesc: '匈牙利福林（HUF / Ft）。几乎所有商户均支持刷卡，刷卡时请务必选择以 HUF 结算。',
+    usefulPhrases: '常用匈牙利语',
+    footerBrandLine: 'IDEMO 专属旅行档案 • 匈牙利私人礼宾',
+  },
+};
+
+export function getLocalizedPreviewCopy(
+  lang: string,
+  countryId: CountryId = 'serbia'
+): PlannerPreviewLabels {
+  const safeLang = normalizePlannerLang(lang);
+  const base = PREVIEW_LABELS[safeLang];
+  if (countryId === 'montenegro') {
+    return { ...base, ...MONTENEGRO_PREVIEW_OVERRIDES[safeLang] };
+  }
+  if (countryId === 'croatia') {
+    return { ...base, ...CROATIA_PREVIEW_OVERRIDES[safeLang] };
+  }
+  if (countryId === 'hungary') {
+    return { ...base, ...HUNGARY_PREVIEW_OVERRIDES[safeLang] };
+  }
+  return base;
 }
 
 function isUsableText(value: unknown): value is string {
@@ -579,11 +739,105 @@ export function resolveLocalizedPlanField(
   return DEFAULT_BEST_TIMES[safeLang];
 }
 
-export function getLocalizedCategoryTips(cat: string, lang: string): string[] {
+export function getLocalizedCategoryTips(
+  cat: string,
+  lang: string,
+  countryId: CountryId = 'serbia'
+): string[] {
   const safeLang = normalizePlannerLang(lang);
   const norm = String(cat || '').toLowerCase();
+  const isMontenegro = countryId === 'montenegro';
+  const isCroatia = countryId === 'croatia';
+  const isHungary = countryId === 'hungary';
 
   if (norm.includes('gastro') || norm.includes('drink') || norm.includes('food')) {
+    if (isHungary) {
+      const huMap: Record<SupportedPlannerLang, string[]> = {
+        en: [
+          'Contactless cards are accepted across Hungary; always select HUF (Forint) on payment terminals and check whether a 10–15% szervizdíj (service fee) is already on the bill.',
+          'When toasting with Tokaji Furmint, Egri Bikavér, or Villány Cabernet Franc, make eye contact and say "Egészségedre!"',
+        ],
+        sr: [
+          'Beskontaktne kartice su prihvaćene širom Mađarske; na terminalu uvek izaberite naplatu u HUF i proverite da li je 10–15% naknade za uslugu (szervizdíj) već uračunato.',
+          'Pri nazdravljanju uz tokajski Furmint, Egri Bikavér ili vilanjški Kaberne Frank pogledajte sagovornika u oči i recite „Egészségedre!“.',
+        ],
+        de: [
+          'Kartenzahlung ist in ganz Ungarn üblich; am Terminal stets in HUF abrechnen und prüfen, ob 10–15 % Servicegebühr (szervizdíj) bereits auf der Rechnung stehen.',
+          'Beim Anstoßen mit Tokajer Furmint, Egri Bikavér oder Villányer Rotwein Blickkontakt halten und „Egészségedre!“ sagen.',
+        ],
+        es: [
+          'Las tarjetas se aceptan en casi toda Hungría; elija siempre cobrar en HUF y revise si el 10–15 % de servicio (szervizdíj) ya está incluido.',
+          'Al brindar con Furmint de Tokaj, Egri Bikavér o vino de Villány, mire a los ojos y diga «¡Egészségedre!».',
+        ],
+        ru: [
+          'Карты принимают почти по всей Венгрии; всегда выбирайте оплату в форинтах (HUF) и проверяйте, включён ли сервисный сбор 10–15% (szervizdíj).',
+          'Поднимая бокал токайского Фурминта, Эгри Бикавер или вина из Вилланя, смотрите в глаза и говорите «Egészségedre!».',
+        ],
+        zh: [
+          '匈牙利普遍支持非接触式刷卡，结算时请始终选择当地货币 HUF，并留意账单是否已含 10–15% 服务费（szervizdíj）。',
+          '举杯品尝托卡伊 Furmint、埃格尔公牛血或维拉尼红酒时，可注视对方并道一声 “Egészségedre!”。',
+        ],
+      };
+      return huMap[safeLang];
+    }
+    if (isCroatia) {
+      const hrMap: Record<SupportedPlannerLang, string[]> = {
+        en: [
+          'Small Euro (€) notes are handy at family konobas, island olive mills, and local markets.',
+          'Embrace the unhurried coastal pace ("pomalo") and ask hosts for Istrian Malvazija, Pelješac Plavac Mali, or daily Adriatic catch.',
+        ],
+        sr: [
+          'Sitniji euri (€) korisni su u obiteljskim konobama, otočnim uljarama i na lokalnim tržnicama.',
+          'Uživajte bez žurbe („pomalo“) i pitajte domaćine za istarsku Malvaziju, pelješki Plavac Mali ili svježi ulov dana.',
+        ],
+        de: [
+          'Kleine Euro-Scheine (€) sind in Familien-Konobas, Ölmühlen und auf Inselmärkten praktisch.',
+          'Genießen Sie das entspannte Küstentempo („pomalo“) und fragen Sie nach istrischer Malvazija, Plavac Mali oder Tagesfang.',
+        ],
+        es: [
+          'Llevar billetes pequeños de euro (€) es útil en konobas familiares, almazaras y mercados locales.',
+          'Disfrute el ritmo pausado («pomalo») y pregunte por Malvazija de Istria, Plavac Mali o pesca fresca.',
+        ],
+        ru: [
+          'Мелкие купюры евро (€) пригодятся в семейных конобах, маслобойнях и на рынках.',
+          'Наслаждайтесь трапезой без спешки («помало») и спрашивайте истрийскую Мальвазию, Плавац Мали или свежий улов.',
+        ],
+        zh: [
+          '在家族小馆（Konoba）、海岛橄榄油坊及市集建议备少量小额欧元（€）现金。',
+          '放慢节奏享受海岸时光（Pomalo），不妨询问伊斯特拉 Malvazija 白酒、Plavac Mali 红酒或当日海鲜。',
+        ],
+      };
+      return hrMap[safeLang];
+    }
+    if (isMontenegro) {
+      const meMap: Record<SupportedPlannerLang, string[]> = {
+        en: [
+          'Small Euro (€) cash notes are handy at family konobas, village wine cellars, and coastal boat piers.',
+          'Take meals unhurriedly ("polako") and ask hosts for house Vranac or seasonal Adriatic catch.',
+        ],
+        sr: [
+          'Sitniji evri (€) su korisni u porodičnim konobama, vinarijama i na pristaništima.',
+          'Uživajte bez žurbe („polako“) i pitajte domaćine za domaći Vranac ili svježi ulov dana.',
+        ],
+        de: [
+          'Kleine Euro-Scheine (€) sind in Familien-Konobas, Weinkellern und an Bootsanlegern praktisch.',
+          'Genießen Sie Mahlzeiten ganz entspannt („polako“) und fragen Sie nach lokalem Vranac oder Tagesfang.',
+        ],
+        es: [
+          'Llevar billetes pequeños de euro (€) es útil en konobas familiares, bodegas y embarcaderos.',
+          'Disfrute la mesa sin prisas («polako») y pregunte por Vranac local o pesca fresca del día.',
+        ],
+        ru: [
+          'Мелкие купюры евро (€) пригодятся в семейных конобах, винодельнях и у лодочных причалов.',
+          'Наслаждайтесь трапезой не спеша («полако») и спрашивайте местный Вранац или свежий улов.',
+        ],
+        zh: [
+          '在家族酒馆（Konoba）、村落酒窖及码头建议备少量小额欧元（€）现金。',
+          '放慢节奏享受餐桌时光（Polako），不妨向主理人询问自酿 Vranac 红酒或当日海鲜。',
+        ],
+      };
+      return meMap[safeLang];
+    }
     const map: Record<SupportedPlannerLang, string[]> = {
       en: [
         'Cash in Dinars (RSD) is helpful for smaller traditional kafanas. Cover charge (kuver) may apply.',
@@ -673,6 +927,96 @@ export function getLocalizedCategoryTips(cat: string, lang: string): string[] {
     return map[safeLang];
   }
 
+  if (isHungary) {
+    const huFallback: Record<SupportedPlannerLang, string[]> = {
+      en: [
+        'Use official yellow Budapest taxis (regulated meter: 1,100 HUF base + 440 HUF/km) or BudapestGO / MÁV rail tickets for regional hops.',
+        'Official currency is the Hungarian Forint (HUF); pay in HUF by card and keep small Forint notes for market halls and village cellars.',
+      ],
+      sr: [
+        'Koristite zvanične žute taksije u Budimpešti (regulisana tarifa: 1.100 HUF start + 440 HUF/km) ili BudapestGO / MÁV vozove za regionalne izlete.',
+        'Zvanična valuta je mađarska forinta (HUF); plaćajte karticom u HUF i ponesite manju gotovinu za pijace i seoske podrume.',
+      ],
+      de: [
+        'Nutzen Sie offizielle gelbe Budapester Taxis (regulierter Tarif: 1.100 HUF Grundgebühr + 440 HUF/km) oder BudapestGO / MÁV-Züge für Ausflüge.',
+        'Landeswährung ist der Ungarische Forint (HUF); per Karte stets in HUF zahlen und etwas Bargeld für Markthallen und Weinkeller mitnehmen.',
+      ],
+      es: [
+        'Use taxis amarillos oficiales en Budapest (tarifa regulada: 1.100 HUF bajada + 440 HUF/km) o billetes BudapestGO / trenes MÁV.',
+        'La moneda oficial es el florín húngaro (HUF); pague con tarjeta en HUF y lleve efectivo pequeño para mercados y bodegas.',
+      ],
+      ru: [
+        'Пользуйтесь официальными жёлтыми такси в Будапеште (единый тариф: 1 100 HUF посадка + 440 HUF/км) или поездами MÁV / BudapestGO.',
+        'Официальная валюта — форинт (HUF); оплачивайте картой в HUF и держите немного наличных для рынков и сельских погребов.',
+      ],
+      zh: [
+        '布达佩斯建议乘坐官方黄色出租车（统一计价：起步 1,100 HUF + 每公里 440 HUF），跨城可选用 BudapestGO 或 MÁV 铁路。',
+        '官方货币为匈牙利福林（HUF）；刷卡请选 HUF 结算，并在大市场与酒窖备少量零钱。',
+      ],
+    };
+    return huFallback[safeLang];
+  }
+
+  if (isCroatia) {
+    const hrFallback: Record<SupportedPlannerLang, string[]> = {
+      en: [
+        'Use licensed Croatian taxis or book coastal catamarans (Jadrolinija / Krilo) ahead during summer months.',
+        'Official currency is the Euro (€); carry small notes for island piers, national park shuttles, and village cafés.',
+      ],
+      sr: [
+        'Koristite licencirani taksi ili na vrijeme rezervirajte katamarane (Jadrolinija / Krilo) u ljetnim mjesecima.',
+        'Službena valuta je euro (€); ponesite sitnije novčanice za otočna pristaništa, nacionalne parkove i kafiće.',
+      ],
+      de: [
+        'Nutzen Sie lizenzierte Taxis und buchen Sie Insel-Katamarane (Jadrolinija / Krilo) im Sommer rechtzeitig.',
+        'Offizielle Währung ist der Euro (€); etwas Kleingeld für Häfen, Nationalparks und Cafés mitnehmen.',
+      ],
+      es: [
+        'Utilice taxis oficiales y reserve catamaranes insulares (Jadrolinija / Krilo) con antelación en verano.',
+        'La moneda oficial es el euro (€); lleve billetes pequeños para embarcaderos, parques nacionales y cafés.',
+      ],
+      ru: [
+        'Пользуйтесь лицензированным такси и заранее бронируйте катамараны на острова (Jadrolinija / Krilo) летом.',
+        'Официальная валюта — евро (€); мелкие купюры пригодятся на причалах, в нацпарках и кафе.',
+      ],
+      zh: [
+        '建议使用正规出租车，夏季跨岛出行请提前预订双体快船（Jadrolinija / Krilo）。',
+        '官方货币为欧元（€），建议备少量零钱用于海岛码头、国家公园及咖啡馆。',
+      ],
+    };
+    return hrFallback[safeLang];
+  }
+
+  if (isMontenegro) {
+    const meFallback: Record<SupportedPlannerLang, string[]> = {
+      en: [
+        'Agree on metered or fixed transfer fares with licensed coastal/city taxis before departure.',
+        'Official currency is the Euro (€); carry small notes for parking, national park gates, and village stops.',
+      ],
+      sr: [
+        'Dogovorite taksimetar ili fiksnu cenu sa licenciranim taksijem pre polaska.',
+        'Zvanična valuta je evro (€); ponesite sitnije novčanice za parking, nacionalne parkove i lokalne radnje.',
+      ],
+      de: [
+        'Vereinbaren Sie vor Abfahrt einen Taxameter- oder Festpreis bei lizenzierten Taxis.',
+        'Offizielle Währung ist der Euro (€); etwas Kleingeld für Parkplätze, Nationalparks und Dörfer mitnehmen.',
+      ],
+      es: [
+        'Acuerde taxímetro o tarifa fija con taxis oficiales antes de salir.',
+        'La moneda oficial es el euro (€); lleve billetes pequeños para estacionamientos, parques y aldeas.',
+      ],
+      ru: [
+        'Заранее уточняйте тариф по счётчику или фиксированную цену у лицензированного такси.',
+        'Официальная валюта — евро (€); мелкие купюры пригодятся для парковок, нацпарков и деревень.',
+      ],
+      zh: [
+        '出发前请与正规出租车确认打表或固定车费。',
+        '官方货币为欧元（€），建议备少量零钱用于停车、国家公园门票及村落小店。',
+      ],
+    };
+    return meFallback[safeLang];
+  }
+
   const fallback: Record<SupportedPlannerLang, string[]> = {
     en: [
       'Use official taxi stands or licensed local taxi apps for transparent city fares.',
@@ -702,10 +1046,14 @@ export function getLocalizedCategoryTips(cat: string, lang: string): string[] {
   return fallback[safeLang];
 }
 
-export function getLocalizedKnowBeforeYouGoBullets(recItem: any, lang: string): string[] {
+export function getLocalizedKnowBeforeYouGoBullets(
+  recItem: any,
+  lang: string,
+  countryId: CountryId = 'serbia'
+): string[] {
   const safeLang = normalizePlannerLang(lang);
   const bullets: string[] = [];
-  const tips = getLocalizedCategoryTips(recItem?.category, safeLang);
+  const tips = getLocalizedCategoryTips(recItem?.category, safeLang, countryId);
   if (tips[0]) bullets.push(tips[0]);
 
   if (recItem?.preferredTransport) {
@@ -722,7 +1070,15 @@ export function getLocalizedKnowBeforeYouGoBullets(recItem: any, lang: string): 
     bullets.push(tips[1]);
   }
 
-  const localizedLoc = getLocalizedValue(recItem, 'location', safeLang) || recItem?.location || 'Serbia';
+  const fallbackCountryName =
+    countryId === 'montenegro'
+      ? 'Montenegro'
+      : countryId === 'croatia'
+        ? 'Croatia'
+        : countryId === 'hungary'
+          ? 'Hungary'
+          : 'Serbia';
+  const localizedLoc = getLocalizedValue(recItem, 'location', safeLang) || recItem?.location || fallbackCountryName;
   const locSentences: Record<SupportedPlannerLang, string> = {
     en: `Location: ${localizedLoc}. Plan transfer time accordingly.`,
     sr: `Lokacija: ${localizedLoc}. Planirajte vreme dolaska u skladu sa tim.`,
@@ -735,7 +1091,11 @@ export function getLocalizedKnowBeforeYouGoBullets(recItem: any, lang: string): 
   return bullets;
 }
 
-export function getLocalizedWeatherForecast(month: number, lang: string): {
+export function getLocalizedWeatherForecast(
+  month: number,
+  lang: string,
+  countryId: CountryId = 'serbia'
+): {
   tempRange: string;
   advise: string;
   day1: string;
@@ -743,14 +1103,71 @@ export function getLocalizedWeatherForecast(month: number, lang: string): {
   day3: string;
 } {
   const safeLang = normalizePlannerLang(lang);
+  const isMontenegro = countryId === 'montenegro';
+  const isCroatia = countryId === 'croatia';
+  const isHungary = countryId === 'hungary';
   if (month >= 5 && month <= 8) {
     const map: Record<SupportedPlannerLang, { tempRange: string; advise: string }> = {
-      en: { tempRange: '26 – 32 °C (Warm & Sunny)', advise: 'Light breathable clothing, sunglasses, and steady hydration suit warm Serbian afternoons.' },
-      sr: { tempRange: '26 – 32 °C (Toplo i sunčano)', advise: 'Preporučuju se lagana odeća, naočare za sunce i dobra hidratacija tokom toplih popodneva.' },
-      de: { tempRange: '26 – 32 °C (Warm & sonnig)', advise: 'Leichte Kleidung, Sonnenbrille und ausreichend Wasser sind an warmen Nachmittagen ideal.' },
-      es: { tempRange: '26 – 32 °C (Cálido y soleado)', advise: 'Ropa ligera, gafas de sol e hidratación constante son ideales para tardes cálidas.' },
-      ru: { tempRange: '26 – 32 °C (Тепло и солнечно)', advise: 'Лёгкая дышащая одежда, солнцезащитные очки и вода комфортны для тёплых дней.' },
-      zh: { tempRange: '26 – 32 °C（晴暖）', advise: '建议穿着轻便透气衣物，佩戴太阳镜并注意及时补水。' },
+      en: {
+        tempRange: '26 – 32 °C (Warm & Sunny)',
+        advise: isCroatia
+          ? 'Light breathable clothing, sun protection, and an extra layer if heading inland to Plitvice Lakes or Mount Učka.'
+          : isMontenegro
+            ? 'Light breathable clothing, sun protection, and an extra layer if ascending from the Adriatic coast to Lovćen or Durmitor.'
+            : isHungary
+              ? 'Light breathable clothing, sun protection for Lake Balaton and Danube promenades, plus swimwear for historic thermal baths.'
+              : 'Light breathable clothing, sunglasses, and steady hydration suit warm Serbian afternoons.',
+      },
+      sr: {
+        tempRange: '26 – 32 °C (Toplo i sunčano)',
+        advise: isCroatia
+          ? 'Lagana odjeća i zaštita od sunca za obalu i otoke, uz dodatni sloj za Plitvice ili vrh Učke.'
+          : isMontenegro
+            ? 'Lagana odeća i zaštita od sunca za primorje, uz dodatni sloj ako idete ka Lovćenu ili Durmitoru.'
+            : isHungary
+              ? 'Lagana odeća i zaštita od sunca za Balaton i šetališta uz Dunav, uz kupaći kostim za istorijske termalne banje.'
+              : 'Preporučuju se lagana odeća, naočare za sunce i dobra hidratacija tokom toplih popodneva.',
+      },
+      de: {
+        tempRange: '26 – 32 °C (Warm & sonnig)',
+        advise: isCroatia
+          ? 'Leichte Kleidung und Sonnenschutz für Küste und Inseln sowie eine Schicht für die Plitvicer Seen oder den Učka.'
+          : isMontenegro
+            ? 'Leichte Kleidung und Sonnenschutz für die Adriaküste sowie eine Schicht für kühlere Höhen im Lovćen oder Durmitor.'
+            : isHungary
+              ? 'Leichte Kleidung und Sonnenschutz für den Balaton und die Donaupromenaden sowie Badekleidung für historische Thermalbäder.'
+              : 'Leichte Kleidung, Sonnenbrille und ausreichend Wasser sind an warmen Nachmittagen ideal.',
+      },
+      es: {
+        tempRange: '26 – 32 °C (Cálido y soleado)',
+        advise: isCroatia
+          ? 'Ropa ligera y protección solar para la costa y las islas, más una capa extra si visita Plitvice o el monte Učka.'
+          : isMontenegro
+            ? 'Ropa ligera y protección solar para la costa adriática, más una capa extra si sube a Lovćen o Durmitor.'
+            : isHungary
+              ? 'Ropa ligera y protección solar para el lago Balatón y el Danubio, además de bañador para los balnearios termales.'
+              : 'Ropa ligera, gafas de sol e hidratación constante son ideales para tardes cálidas.',
+      },
+      ru: {
+        tempRange: '26 – 32 °C (Тепло и солнечно)',
+        advise: isCroatia
+          ? 'Лёгкая одежда и защита от солнца на побережье и островах, а также кофта для Плитвицких озёр или горы Учка.'
+          : isMontenegro
+            ? 'Лёгкая одежда и защита от солнца на побережье, а также кофта при подъёме в Ловчен или Дурмитор.'
+            : isHungary
+              ? 'Лёгкая одежда и защита от солнца для Балатона и набережных Дуная, а также купальник для исторических термальных купален.'
+              : 'Лёгкая дышащая одежда, солнцезащитные очки и вода комфортны для тёплых дней.',
+      },
+      zh: {
+        tempRange: '26 – 32 °C（晴暖）',
+        advise: isCroatia
+          ? '海岸与岛屿建议穿着轻便透气防晒衣物，如前往普利特维采湖区或乌奇卡山请多备一件外套。'
+          : isMontenegro
+            ? '亚得里亚海沿岸建议穿着轻便透气防晒衣物，如前往洛夫琴或杜米托尔山区请多备一件外套。'
+            : isHungary
+              ? '巴拉顿湖与多瑙河畔建议穿着轻便透气防晒衣物，并随身备好泳衣体验历史温泉浴场。'
+              : '建议穿着轻便透气衣物，佩戴太阳镜并注意及时补水。',
+      },
     };
     return { ...map[safeLang], day1: '28 °C', day2: '31 °C', day3: '29 °C' };
   }
@@ -776,15 +1193,58 @@ export function getLocalizedWeatherForecast(month: number, lang: string): {
     };
     return { ...map[safeLang], day1: '13 °C', day2: '16 °C', day3: '12 °C' };
   }
+  const isAdriatic = isMontenegro || isCroatia;
   const winterMap: Record<SupportedPlannerLang, { tempRange: string; advise: string }> = {
-    en: { tempRange: '0 – 6 °C (Cold & Crisp)', advise: 'Warm coat, gloves, and scarf are recommended for winter city walks.' },
-    sr: { tempRange: '0 – 6 °C (Hladno i zimsko)', advise: 'Zimski kaput, rukavice i topao šal preporučuju se za zimske šetnje gradom.' },
-    de: { tempRange: '0 – 6 °C (Kalt & winterlich)', advise: 'Warmer Mantel, Handschuhe und Schal für winterliche Stadtspaziergänge.' },
-    es: { tempRange: '0 – 6 °C (Frío e invernal)', advise: 'Abrigo térmico, guantes y bufanda para pasear cómodamente en invierno.' },
-    ru: { tempRange: '0 – 6 °C (Холодно, зима)', advise: 'Тёплое пальто, перчатки и шарф пригодятся для зимних прогулок по городу.' },
-    zh: { tempRange: '0 – 6 °C（寒冷）', advise: '冬季出行请备厚外套、手套与围巾。' },
+    en: {
+      tempRange: isAdriatic ? '6 – 14 °C Coast / Cold Inland' : '0 – 6 °C (Cold & Crisp)',
+      advise: isCroatia
+        ? 'Mild waterproof jacket for Dubrovnik, Split, and Istria; warm winter coat for Zagreb and Plitvice Lakes.'
+        : isMontenegro
+          ? 'Mild waterproof jacket for coastal old towns; alpine roads and mountain passes require winter gear.'
+          : 'Warm coat, gloves, and scarf are recommended for winter city walks.',
+    },
+    sr: {
+      tempRange: isAdriatic ? '6 – 14 °C Obala / Hladno u unutrašnjosti' : '0 – 6 °C (Hladno i zimsko)',
+      advise: isCroatia
+        ? 'Lagana nepromočiva jakna za obalu; topao zimski kaput za Zagreb i Plitvice.'
+        : isMontenegro
+          ? 'Lagana nepromočiva jakna za primorje; planinski prevoji zahtevaju zimsku opremu.'
+          : 'Zimski kaput, rukavice i topao šal preporučuju se za zimske šetnje gradom.',
+    },
+    de: {
+      tempRange: isAdriatic ? '6 – 14 °C Küste / Kalt im Landesinneren' : '0 – 6 °C (Kalt & winterlich)',
+      advise: isCroatia
+        ? 'Regenfeste Jacke für die Adriaküste; warmer Wintermantel für Zagreb und die Plitvicer Seen.'
+        : isMontenegro
+          ? 'Regenfeste Jacke für die Küstenstädte; Bergpässe erfordern Winterausrüstung.'
+          : 'Warmer Mantel, Handschuhe und Schal für winterliche Stadtspaziergänge.',
+    },
+    es: {
+      tempRange: isAdriatic ? '6 – 14 °C Costa / Frío interior' : '0 – 6 °C (Frío e invernal)',
+      advise: isCroatia
+        ? 'Chaqueta impermeable ligera para la costa; abrigo de invierno para Zagreb y Plitvice.'
+        : isMontenegro
+          ? 'Chaqueta impermeable ligera para la costa; los puertos de montaña requieren equipo de invierno.'
+          : 'Abrigo térmico, guantes y bufanda para pasear cómodamente en invierno.',
+    },
+    ru: {
+      tempRange: isAdriatic ? '6 – 14 °C Побережье / Холодно в глубине' : '0 – 6 °C (Холодно, зима)',
+      advise: isCroatia
+        ? 'Непромокаемая куртка для побережья; тёплое зимнее пальто для Загреба и Плитвицких озёр.'
+        : isMontenegro
+          ? 'Непромокаемая куртка для побережья; для горных перевалов требуется зимнее снаряжение.'
+          : 'Тёплое пальто, перчатки и шарф пригодятся для зимних прогулок по городу.',
+    },
+    zh: {
+      tempRange: isAdriatic ? '6 – 14 °C 沿海 / 内陆寒冷' : '0 – 6 °C（寒冷）',
+      advise: isCroatia
+        ? '沿海古城备防风防雨外套；前往萨格勒布或普利特维采湖区请备厚冬装。'
+        : isMontenegro
+          ? '沿海古城备防风防雨外套；山区垭口冬季请准备防寒装备。'
+          : '冬季出行请备厚外套、手套与围巾。',
+    },
   };
-  return { ...winterMap[safeLang], day1: '2 °C', day2: '-1 °C', day3: '3 °C' };
+  return { ...winterMap[safeLang], day1: isAdriatic ? '11 °C' : '2 °C', day2: isAdriatic ? '12 °C' : '-1 °C', day3: isAdriatic ? '10 °C' : '3 °C' };
 }
 
 export function getPdfEnglishFallbackDisclosure(lang: string): {
@@ -875,13 +1335,26 @@ export function getCopyItineraryUiLabels(lang: string): {
   return map[safeLang];
 }
 
-export function buildPublicMapLink(item: any, localizedTitle: string, localizedLocation: string): string {
+export function buildPublicMapLink(
+  item: any,
+  localizedTitle: string,
+  localizedLocation: string,
+  countryId: CountryId = 'serbia'
+): string {
   const lat = item?.coordinates?.lat;
   const lng = item?.coordinates?.lng;
   if (typeof lat === 'number' && typeof lng === 'number' && Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0)) {
     return `https://www.google.com/maps/search/?api=1&query=${lat.toFixed(6)},${lng.toFixed(6)}`;
   }
-  const query = [localizedTitle, localizedLocation, 'Serbia'].filter(Boolean).join(', ');
+  const countryLabel =
+    countryId === 'montenegro'
+      ? 'Montenegro'
+      : countryId === 'croatia'
+        ? 'Croatia'
+        : countryId === 'hungary'
+          ? 'Hungary'
+          : 'Serbia';
+  const query = [localizedTitle, localizedLocation, countryLabel].filter(Boolean).join(', ');
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }
 
@@ -892,6 +1365,33 @@ const COPY_HEADER_LABELS: Record<SupportedPlannerLang, { title: string; mapLabel
   es: { title: 'IDEMO Serbia — Itinerario', mapLabel: 'Mapa', timeLabel: 'Horario', durationLabel: 'Duración', footer: 'Solo enlaces públicos de mapas. Verifique horarios antes de salir.' },
   ru: { title: 'IDEMO Сербия — Маршрут', mapLabel: 'Карта', timeLabel: 'Время', durationLabel: 'Длительность', footer: 'Только публичные ссылки на карты. Уточняйте часы работы перед выходом.' },
   zh: { title: 'IDEMO 塞尔维亚 — 行程安排', mapLabel: '地图', timeLabel: '时间', durationLabel: '建议时长', footer: '仅含公开地图链接，出发前请核实开放时间。' },
+};
+
+const MONTENEGRO_COPY_TITLES: Record<SupportedPlannerLang, string> = {
+  en: 'IDEMO Montenegro — Itinerary',
+  sr: 'IDEMO Crna Gora — Plan puta',
+  de: 'IDEMO Montenegro — Reiseplan',
+  es: 'IDEMO Montenegro — Itinerario',
+  ru: 'IDEMO Черногория — Маршрут',
+  zh: 'IDEMO 黑山 — 行程安排',
+};
+
+const CROATIA_COPY_TITLES: Record<SupportedPlannerLang, string> = {
+  en: 'IDEMO Croatia — Itinerary',
+  sr: 'IDEMO Hrvatska — Plan puta',
+  de: 'IDEMO Kroatien — Reiseplan',
+  es: 'IDEMO Croacia — Itinerario',
+  ru: 'IDEMO Хорватия — Маршрут',
+  zh: 'IDEMO 克罗地亚 — 行程安排',
+};
+
+const HUNGARY_COPY_TITLES: Record<SupportedPlannerLang, string> = {
+  en: 'IDEMO Hungary — Itinerary',
+  sr: 'IDEMO Mađarska — Plan puta',
+  de: 'IDEMO Ungarn — Reiseplan',
+  es: 'IDEMO Hungría — Itinerario',
+  ru: 'IDEMO Венгрия — Маршрут',
+  zh: 'IDEMO 匈牙利 — 行程安排',
 };
 
 const DATE_LOCALE_BY_LANG: Record<SupportedPlannerLang, string> = {
@@ -907,12 +1407,24 @@ const DATE_LOCALE_BY_LANG: Record<SupportedPlannerLang, string> = {
  * Formats an approved planner itinerary as clean localized plain text.
  * Strictly excludes visitor inputs and partner contact details (Principle 41).
  */
-export function formatCopyableItinerary(scheduledItems: any[], lang: string): string {
+export function formatCopyableItinerary(
+  scheduledItems: any[],
+  lang: string,
+  countryId: CountryId = 'serbia'
+): string {
   const safeLang = normalizePlannerLang(lang);
   const labels = COPY_HEADER_LABELS[safeLang];
-  const locale = DATE_LOCALE_BY_LANG[safeLang];
+  const headerTitle =
+    countryId === 'montenegro'
+      ? MONTENEGRO_COPY_TITLES[safeLang]
+      : countryId === 'croatia'
+        ? CROATIA_COPY_TITLES[safeLang]
+        : countryId === 'hungary'
+          ? HUNGARY_COPY_TITLES[safeLang]
+          : labels.title;
+  const locale = countryId === 'croatia' && safeLang === 'sr' ? 'hr-HR' : DATE_LOCALE_BY_LANG[safeLang];
 
-  const lines: string[] = [labels.title, ''];
+  const lines: string[] = [headerTitle, ''];
 
   (scheduledItems || []).forEach((item, idx) => {
     const title = getLocalizedValue(item, 'title', safeLang) || item?.title || `Stop ${idx + 1}`;
@@ -934,7 +1446,7 @@ export function formatCopyableItinerary(scheduledItems: any[], lang: string): st
     }
     const rawTime = typeof item?.scheduledTime === 'string' ? item.scheduledTime.trim() : '';
     const timeSummary = [dateTimePart, rawTime].filter(Boolean).join(' · ');
-    const mapUrl = buildPublicMapLink(item, title, location);
+    const mapUrl = buildPublicMapLink(item, title, location, countryId);
 
     lines.push(`${idx + 1}. ${title}${location ? ` (${location})` : ''}`);
     if (timeSummary) {

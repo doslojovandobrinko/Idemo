@@ -8,8 +8,38 @@ import { getSupabaseClient, isSupabaseConfigured } from './supabaseClient';
 import { CANONICAL_PRIMARY_MEDIA_MAP } from '../data/canonicalPrimaryMediaMap';
 import { getActiveDestinationPackage } from './destinationPackageManager';
 import { getApprovedPrimaryMedia } from './recommendationMediaService';
-import { isSerbiaDestinationRecord } from './destinationIsolation';
+import { isRecordForCountry, isSerbiaDestinationRecord } from './destinationIsolation';
 import { safeStorage } from './safeStorage';
+import { CountryIsoCode } from '../config/countries';
+
+function normalizeLoadedCountryCode(raw: unknown, recId?: string): CountryIsoCode {
+  const clean = String(raw || '').trim().toUpperCase();
+  if (clean === 'ME' || clean === 'MNE' || clean === 'MONTENEGRO') return 'ME';
+  if (clean === 'HR' || clean === 'HRV' || clean === 'CROATIA') return 'HR';
+  if (clean === 'HU' || clean === 'HUN' || clean === 'HUNGARY') return 'HU';
+  if (clean === 'RS' || clean === 'SRB' || clean === 'SERBIA') return 'RS';
+  const idClean = String(recId || '').trim().toLowerCase();
+  if (/^(me|mne|cg)[-_]/.test(idClean)) return 'ME';
+  if (/^(hr|hrv|cro)[-_]/.test(idClean)) return 'HR';
+  if (/^(hu|hun)[-_]/.test(idClean)) return 'HU';
+  return 'RS';
+}
+
+function isSupportedGroupRecord(
+  row: Record<string, any>,
+  options: {
+    isKnownCanonicalSerbiaRecord?: boolean;
+    idCandidates?: Array<string | null | undefined>;
+    textCandidates?: Array<string | null | undefined>;
+  }
+): boolean {
+  return (
+    isSerbiaDestinationRecord(row, options) ||
+    isRecordForCountry('montenegro', row, options) ||
+    isRecordForCountry('croatia', row, options) ||
+    isRecordForCountry('hungary', row, options)
+  );
+}
 
 let lazyStaticRecsMapPromise: Promise<Map<string, Recommendation>> | null = null;
 
@@ -52,7 +82,7 @@ export function readCachedRecommendationsSnapshot(): Recommendation[] | null {
       }
       if (item.id === 'G-09') continue;
       if (
-        !isSerbiaDestinationRecord(item as unknown as Record<string, any>, {
+        !isSupportedGroupRecord(item as unknown as Record<string, any>, {
           isKnownCanonicalSerbiaRecord: Boolean(CANONICAL_PRIMARY_MEDIA_MAP[item.id]),
           idCandidates: [item.id],
           textCandidates: [item.location, item.translations?.sr?.location],
@@ -206,6 +236,19 @@ function mergeRecommendationTranslations(
     }
   }
 
+  const existingEn = merged.en || {};
+  if (row.best_time_to_visit_en || row.insider_tip_en || Object.keys(existingEn).length > 0) {
+    merged.en = {
+      ...existingEn,
+      title: row.title_en || existingEn.title,
+      shortDescription: row.short_description_en || existingEn.shortDescription,
+      longDescription: row.long_description_en || existingEn.longDescription,
+      location: row.location_en || existingEn.location,
+      bestTimeToVisit: row.best_time_to_visit_en || existingEn.bestTimeToVisit,
+      insiderTip: row.insider_tip_en || existingEn.insiderTip,
+    };
+  }
+
   const existingSr = merged.sr || {};
   merged.sr = {
     ...existingSr,
@@ -213,6 +256,8 @@ function mergeRecommendationTranslations(
     shortDescription: row.short_description_sr || existingSr.shortDescription,
     longDescription: row.long_description_sr || existingSr.longDescription,
     location: row.location_sr || existingSr.location,
+    bestTimeToVisit: row.best_time_to_visit_sr || existingSr.bestTimeToVisit,
+    insiderTip: row.insider_tip_sr || existingSr.insiderTip,
   };
 
   return merged as Recommendation['translations'];
@@ -266,21 +311,39 @@ export const loadRecommendations = async (): Promise<LoadRecommendationsResult> 
     const moodCoordColumns = 'coordinate_x, coordinate_y';
     const proprietaryColumns = 'exclusive_partner_id, is_partner_proprietary, source_proposal_id';
     const ssotJsonColumns = 'metadata, translations, truth_curation';
+    const multiCountryColumn = 'country_code';
 
     let { data, error } = await supabase
       .from('recommendations')
-      .select(`${baseSelectColumns}, ${moodCoordColumns}, ${proprietaryColumns}, ${ssotJsonColumns}`)
+      .select(`${baseSelectColumns}, ${multiCountryColumn}, ${moodCoordColumns}, ${proprietaryColumns}, ${ssotJsonColumns}`)
       .eq('is_published', true);
 
-    // Backward-compatible progressive fallback if Phase 2 SSOT columns (metadata/translations/truth_curation)
-    // or earlier migrations have not yet been applied on live Supabase.
-    if (error && /metadata|translations|truth_curation|42703/i.test(error.message || '')) {
-      const retryWithoutSsotJson = await supabase
+    // Progressive fallback if multi-country or Phase 2 SSOT columns are not yet present
+    if (error && /country_code|metadata|translations|truth_curation|42703/i.test(error.message || '')) {
+      const retryWithCountryOnly = await supabase
         .from('recommendations')
-        .select(`${baseSelectColumns}, ${moodCoordColumns}, ${proprietaryColumns}`)
+        .select(`${baseSelectColumns}, ${multiCountryColumn}, ${moodCoordColumns}, ${proprietaryColumns}`)
         .eq('is_published', true);
-      data = retryWithoutSsotJson.data as any;
-      error = retryWithoutSsotJson.error;
+      data = retryWithCountryOnly.data as any;
+      error = retryWithCountryOnly.error;
+
+      if (error && /country_code|42703/i.test(error.message || '')) {
+        const retryWithoutCountry = await supabase
+          .from('recommendations')
+          .select(`${baseSelectColumns}, ${moodCoordColumns}, ${proprietaryColumns}, ${ssotJsonColumns}`)
+          .eq('is_published', true);
+        data = retryWithoutCountry.data as any;
+        error = retryWithoutCountry.error;
+      }
+
+      if (error && /metadata|translations|truth_curation|42703/i.test(error.message || '')) {
+        const retryWithoutSsotJson = await supabase
+          .from('recommendations')
+          .select(`${baseSelectColumns}, ${moodCoordColumns}, ${proprietaryColumns}`)
+          .eq('is_published', true);
+        data = retryWithoutSsotJson.data as any;
+        error = retryWithoutSsotJson.error;
+      }
     }
 
     if (error && /coordinate_x|coordinate_y|exclusive_partner_id|is_partner_proprietary|source_proposal_id|42703/i.test(error.message || '')) {
@@ -339,10 +402,10 @@ export const loadRecommendations = async (): Promise<LoadRecommendationsResult> 
       const staticMatch = staticRecsMap.get(recId);
       const isKnownCanonical = Boolean(CANONICAL_PRIMARY_MEDIA_MAP[recId] || staticMatch);
 
-      // Multi-Country Destination Isolation Guard:
-      // Strictly exclude Montenegro, Croatia, North Macedonia, Bulgaria, and any other non-Serbia rows
+      // Multi-Country Group Guard:
+      // Allow verified IDEMO Group countries (RS, ME, HR) and reject foreign/unconfigured destinations
       if (
-        !isSerbiaDestinationRecord(row as Record<string, any>, {
+        !isSupportedGroupRecord(row as Record<string, any>, {
           isKnownCanonicalSerbiaRecord: isKnownCanonical,
           idCandidates: [recId],
           textCandidates: [row.location_en, row.location_sr],
@@ -350,6 +413,24 @@ export const loadRecommendations = async (): Promise<LoadRecommendationsResult> 
       ) {
         continue;
       }
+
+      const rowCountryCode = normalizeLoadedCountryCode((row as any).country_code, recId);
+      const fallbackCountryLabel =
+        rowCountryCode === 'ME'
+          ? 'Montenegro'
+          : rowCountryCode === 'HR'
+            ? 'Croatia'
+            : rowCountryCode === 'HU'
+              ? 'Hungary'
+              : 'Serbia';
+      const fallbackCountryImage =
+        rowCountryCode === 'ME'
+          ? '/assets/countries/montenegro.jpg'
+          : rowCountryCode === 'HR'
+            ? '/assets/countries/croatia.jpg'
+            : rowCountryCode === 'HU'
+              ? '/assets/countries/hungary.jpg'
+              : '/src/assets/images/uvac_meanders_1778841048759.png';
 
       const fallbackCoords = deriveCategoryFallbackCoordinates(row.category);
       const parseMoodCoord = (value: unknown): number | null => {
@@ -376,12 +457,13 @@ export const loadRecommendations = async (): Promise<LoadRecommendationsResult> 
         row.image_url ||
         CANONICAL_PRIMARY_MEDIA_MAP[recId] ||
         staticMatch?.image ||
-        '/src/assets/images/uvac_meanders_1778841048759.png';
+        fallbackCountryImage;
       const approvedImage = getApprovedPrimaryMedia(recId, candidateImage);
 
       mappedRecommendations.push({
         id: recId,
         dbId: row.id,
+        countryCode: rowCountryCode,
         title: row.title_en,
         category: row.category,
         shortDescription: row.short_description_en,
@@ -390,7 +472,7 @@ export const loadRecommendations = async (): Promise<LoadRecommendationsResult> 
         duration: row.duration || staticMatch?.duration || '2-4 hours',
         travelTime: row.travel_time || staticMatch?.travelTime || '1-2 hours',
         travelTimeMinutes: row.travel_time_minutes ?? staticMatch?.travelTimeMinutes ?? 60,
-        location: row.location_en || staticMatch?.location || 'Serbia',
+        location: row.location_en || staticMatch?.location || fallbackCountryLabel,
         estimatedCost: row.estimated_cost || staticMatch?.estimatedCost || 'Moderate',
         preferredTransport: row.preferred_transport || staticMatch?.preferredTransport || 'Car',
         coordinateX: coordX,
@@ -420,6 +502,11 @@ export const loadRecommendations = async (): Promise<LoadRecommendationsResult> 
         exclusivePartnerId: row.exclusive_partner_id ?? null,
         isPartnerProprietary: Boolean(row.is_partner_proprietary || row.exclusive_partner_id),
         sourceProposalId: row.source_proposal_id ?? null,
+        bestTimeToVisitEn: row.best_time_to_visit_en || staticMatch?.bestTimeToVisitEn,
+        bestTimeToVisitSr: row.best_time_to_visit_sr || staticMatch?.bestTimeToVisitSr,
+        insiderTipEn: row.insider_tip_en || staticMatch?.insiderTipEn,
+        insiderTipSr: row.insider_tip_sr || staticMatch?.insiderTipSr,
+        moods: Array.isArray(row.moods) && row.moods.length > 0 ? row.moods : staticMatch?.moods,
         truthCuration: hasPopulatedObject(row.truth_curation) ? row.truth_curation : staticMatch?.truthCuration,
         translations: mergeRecommendationTranslations(row, staticMatch?.translations),
       });
@@ -427,7 +514,7 @@ export const loadRecommendations = async (): Promise<LoadRecommendationsResult> 
 
     if (mappedRecommendations.length === 0) {
       return resolveLocalFallbackRecommendations(
-        `MAPPER_REJECTION: ${rows.length} database row(s) returned, but none matched Serbia validation (${rejectedRowCount} row(s) rejected). Preserved local recommendations.`
+        `MAPPER_REJECTION: ${rows.length} database row(s) returned, but none matched IDEMO destination validation (${rejectedRowCount} row(s) rejected). Preserved local recommendations.`
       );
     }
 

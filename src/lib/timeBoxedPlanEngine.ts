@@ -4,15 +4,49 @@
  */
 
 import type { Recommendation } from '../types';
+import type { CountryId } from '../config/countries';
 import { calculateRoadDistanceKm, calculateTaxiFare, locationService } from './locationService';
 import { scoreRecommendation } from './recommendationEngine';
+import {
+  getRecommendationSeasonalProfile,
+  isOutdoorRecommendation,
+  isRecommendationInSeason,
+} from './weatherAdvisoryService';
 
 export type PlanTimeWindowHours = 2 | 4 | 6 | 8;
-export type PlanStartHubId = 'new_belgrade' | 'expo_2027' | 'city_center' | 'zemun' | 'live_gps';
+export type SerbiaStartHubId = 'new_belgrade' | 'expo_2027' | 'city_center' | 'zemun';
+export type MontenegroStartHubId =
+  | 'kotor_old_town'
+  | 'budva_riviera'
+  | 'tivat_porto'
+  | 'podgorica_hub'
+  | 'zabljak_durmitor'
+  | 'ulcinj_bar';
+export type CroatiaStartHubId =
+  | 'dubrovnik_old_town'
+  | 'split_riva'
+  | 'rovinj_harbour'
+  | 'zagreb_ban_jelacic'
+  | 'opatija_lungomare'
+  | 'zadar_peninsula';
+export type HungaryStartHubId =
+  | 'budapest_deak'
+  | 'balaton_tihany_hub'
+  | 'tokaj_square'
+  | 'eger_dobo_square'
+  | 'pecs_szechenyi'
+  | 'gyor_baroque_center';
+export type PlanStartHubId =
+  | SerbiaStartHubId
+  | MontenegroStartHubId
+  | CroatiaStartHubId
+  | HungaryStartHubId
+  | 'live_gps';
 export type PlanMobilityMode = 'no_car' | 'with_car';
 
 export interface StartHubOption {
   id: PlanStartHubId;
+  countryId?: CountryId;
   coords: { lat: number; lng: number };
   labels: Record<string, string>;
 }
@@ -20,6 +54,7 @@ export interface StartHubOption {
 export const PLAN_START_HUBS: Record<Exclude<PlanStartHubId, 'live_gps'>, StartHubOption> = {
   new_belgrade: {
     id: 'new_belgrade',
+    countryId: 'serbia',
     coords: { lat: 44.8125, lng: 20.4139 }, // Ušće / Sava Center / New Belgrade business hub
     labels: {
       en: 'New Belgrade',
@@ -32,6 +67,7 @@ export const PLAN_START_HUBS: Record<Exclude<PlanStartHubId, 'live_gps'>, StartH
   },
   expo_2027: {
     id: 'expo_2027',
+    countryId: 'serbia',
     coords: { lat: 44.7176, lng: 20.2794 }, // EXPO 2027 Belgrade Complex (Surčin)
     labels: {
       en: 'EXPO 2027',
@@ -44,6 +80,7 @@ export const PLAN_START_HUBS: Record<Exclude<PlanStartHubId, 'live_gps'>, StartH
   },
   city_center: {
     id: 'city_center',
+    countryId: 'serbia',
     coords: { lat: 44.8154, lng: 20.4607 }, // Republic Square
     labels: {
       en: 'City Center',
@@ -56,6 +93,7 @@ export const PLAN_START_HUBS: Record<Exclude<PlanStartHubId, 'live_gps'>, StartH
   },
   zemun: {
     id: 'zemun',
+    countryId: 'serbia',
     coords: { lat: 44.8415, lng: 20.4136 }, // Zemun Old Quarter
     labels: {
       en: 'Zemun',
@@ -66,9 +104,292 @@ export const PLAN_START_HUBS: Record<Exclude<PlanStartHubId, 'live_gps'>, StartH
       zh: '泽蒙老城',
     },
   },
+  kotor_old_town: {
+    id: 'kotor_old_town',
+    countryId: 'montenegro',
+    coords: { lat: 42.4247, lng: 18.7712 }, // Kotor Sea Gate / Old Town
+    labels: {
+      en: 'Kotor Old Town',
+      sr: 'Stari grad Kotor',
+      es: 'Casco Antiguo de Kotor',
+      de: 'Altstadt Kotor',
+      ru: 'Старый город Котор',
+      zh: '科托尔古城',
+    },
+  },
+  budva_riviera: {
+    id: 'budva_riviera',
+    countryId: 'montenegro',
+    coords: { lat: 42.2864, lng: 18.8400 }, // Budva Old Town & Marina
+    labels: {
+      en: 'Budva Riviera',
+      sr: 'Budvanska rivijera',
+      es: 'Riviera de Budva',
+      de: 'Riviera von Budva',
+      ru: 'Будванская ривьера',
+      zh: '布德瓦海岸',
+    },
+  },
+  tivat_porto: {
+    id: 'tivat_porto',
+    countryId: 'montenegro',
+    coords: { lat: 42.4352, lng: 18.6961 }, // Tivat & Porto Montenegro
+    labels: {
+      en: 'Tivat & Porto Montenegro',
+      sr: 'Tivat i Porto Montenegro',
+      es: 'Tivat y Porto Montenegro',
+      de: 'Tivat & Porto Montenegro',
+      ru: 'Тиват и Порто Монтенегро',
+      zh: '蒂瓦特与黑山港',
+    },
+  },
+  podgorica_hub: {
+    id: 'podgorica_hub',
+    countryId: 'montenegro',
+    coords: { lat: 42.4411, lng: 19.2636 }, // Podgorica City Centre & Skadar Gateway
+    labels: {
+      en: 'Podgorica & Skadar',
+      sr: 'Podgorica i Skadar',
+      es: 'Podgorica y Skadar',
+      de: 'Podgorica & Skadar',
+      ru: 'Подгорица и Скадар',
+      zh: '波德戈里察与斯库台湖',
+    },
+  },
+  zabljak_durmitor: {
+    id: 'zabljak_durmitor',
+    countryId: 'montenegro',
+    coords: { lat: 43.1542, lng: 19.1233 }, // Žabljak / Durmitor Alpine Hub
+    labels: {
+      en: 'Žabljak & Durmitor',
+      sr: 'Žabljak i Durmitor',
+      es: 'Žabljak y Durmitor',
+      de: 'Žabljak & Durmitor',
+      ru: 'Жабляк и Дурмитор',
+      zh: '扎布利亚克与杜米托尔',
+    },
+  },
+  ulcinj_bar: {
+    id: 'ulcinj_bar',
+    countryId: 'montenegro',
+    coords: { lat: 41.9294, lng: 19.2244 }, // Ulcinj Old Town & Bar Southern Coast
+    labels: {
+      en: 'Ulcinj & Bar Coast',
+      sr: 'Ulcinj i Bar',
+      es: 'Costa de Ulcinj y Bar',
+      de: 'Küste von Ulcinj & Bar',
+      ru: 'Побережье Улциня и Бара',
+      zh: '乌尔齐尼与巴尔海岸',
+    },
+  },
+  dubrovnik_old_town: {
+    id: 'dubrovnik_old_town',
+    countryId: 'croatia',
+    coords: { lat: 42.6412, lng: 18.1072 }, // Pile Gate / Stradun, Dubrovnik Old Town
+    labels: {
+      en: 'Dubrovnik Old Town',
+      sr: 'Stari grad Dubrovnik',
+      es: 'Casco Antiguo de Dubrovnik',
+      de: 'Altstadt Dubrovnik',
+      ru: 'Старый город Дубровник',
+      zh: '杜布罗夫尼克古城',
+    },
+  },
+  split_riva: {
+    id: 'split_riva',
+    countryId: 'croatia',
+    coords: { lat: 43.5081, lng: 16.4402 }, // Split Riva & Diocletian's Palace
+    labels: {
+      en: 'Split & Diocletian’s Palace',
+      sr: 'Split i Riva',
+      es: 'Split y Palacio de Diocleciano',
+      de: 'Split & Diokletianpalast',
+      ru: 'Сплит и дворец Диоклетиана',
+      zh: '斯普利特与戴克里先宫',
+    },
+  },
+  rovinj_harbour: {
+    id: 'rovinj_harbour',
+    countryId: 'croatia',
+    coords: { lat: 45.0812, lng: 13.6387 }, // Rovinj Harbour & Istria Gateway
+    labels: {
+      en: 'Rovinj & Istria',
+      sr: 'Rovinj i Istra',
+      es: 'Rovinj e Istria',
+      de: 'Rovinj & Istrien',
+      ru: 'Ровинь и Истрия',
+      zh: '罗维尼与伊斯特拉',
+    },
+  },
+  zagreb_ban_jelacic: {
+    id: 'zagreb_ban_jelacic',
+    countryId: 'croatia',
+    coords: { lat: 45.8131, lng: 15.9773 }, // Ban Jelačić Square, Zagreb
+    labels: {
+      en: 'Zagreb City Centre',
+      sr: 'Zagreb — Trg bana Jelačića',
+      es: 'Centro de Zagreb',
+      de: 'Zentrum Zagreb',
+      ru: 'Центр Загреба',
+      zh: '萨格勒布市中心',
+    },
+  },
+  opatija_lungomare: {
+    id: 'opatija_lungomare',
+    countryId: 'croatia',
+    coords: { lat: 45.3376, lng: 14.3052 }, // Opatija Lungomare & Kvarner Bay
+    labels: {
+      en: 'Opatija & Kvarner Bay',
+      sr: 'Opatija i Kvarner',
+      es: 'Opatija y Bahía de Kvarner',
+      de: 'Opatija & Kvarner Bucht',
+      ru: 'Опатия и залив Кварнер',
+      zh: '奥帕蒂亚与克瓦内尔湾',
+    },
+  },
+  zadar_peninsula: {
+    id: 'zadar_peninsula',
+    countryId: 'croatia',
+    coords: { lat: 44.1157, lng: 15.2248 }, // Zadar Old Peninsula & Roman Forum
+    labels: {
+      en: 'Zadar & Plitvice Gateway',
+      sr: 'Zadar i Poluotok',
+      es: 'Zadar y Puerta a Plitvice',
+      de: 'Zadar & Tor zu Plitvice',
+      ru: 'Задар и ворота Плитвиц',
+      zh: '扎达尔与十六湖门户',
+    },
+  },
+  budapest_deak: {
+    id: 'budapest_deak',
+    countryId: 'hungary',
+    coords: { lat: 47.4979, lng: 19.0540 }, // Deák Ferenc tér, Central Budapest
+    labels: {
+      en: 'Budapest City Centre',
+      sr: 'Budimpešta — Deák tér',
+      es: 'Centro de Budapest',
+      de: 'Zentrum Budapest',
+      ru: 'Центр Будапешта',
+      zh: '布达佩斯市中心',
+    },
+  },
+  balaton_tihany_hub: {
+    id: 'balaton_tihany_hub',
+    countryId: 'hungary',
+    coords: { lat: 46.9136, lng: 17.8892 }, // Tihany Peninsula & Lake Balaton North Shore
+    labels: {
+      en: 'Tihany & Lake Balaton',
+      sr: 'Tihanj i Balaton',
+      es: 'Tihany y Lago Balatón',
+      de: 'Tihany & Balaton',
+      ru: 'Тихань и озеро Балатон',
+      zh: '蒂豪尼与巴拉顿湖',
+    },
+  },
+  tokaj_square: {
+    id: 'tokaj_square',
+    countryId: 'hungary',
+    coords: { lat: 48.1225, lng: 21.4094 }, // Tokaj Town Square & Bodrog Confluence
+    labels: {
+      en: 'Tokaj Wine Country',
+      sr: 'Tokaj — vinska regija',
+      es: 'Tokaj y Zemplén',
+      de: 'Weinregion Tokaj',
+      ru: 'Токай и Земплен',
+      zh: '托卡伊酒乡',
+    },
+  },
+  eger_dobo_square: {
+    id: 'eger_dobo_square',
+    countryId: 'hungary',
+    coords: { lat: 47.9025, lng: 20.3772 }, // Dobó István tér, Eger
+    labels: {
+      en: 'Eger & Bükk Hills',
+      sr: 'Eger i planine Bik',
+      es: 'Eger y Montes Bükk',
+      de: 'Eger & Bükk-Gebirge',
+      ru: 'Эгер и горы Бюкк',
+      zh: '埃格尔与比克山',
+    },
+  },
+  pecs_szechenyi: {
+    id: 'pecs_szechenyi',
+    countryId: 'hungary',
+    coords: { lat: 46.0764, lng: 18.2280 }, // Széchenyi tér, Pécs
+    labels: {
+      en: 'Pécs & Villány South',
+      sr: 'Pečuj i Vilanj',
+      es: 'Pécs y Villány',
+      de: 'Pécs & Villány',
+      ru: 'Печ и Виллань',
+      zh: '佩奇与维拉尼',
+    },
+  },
+  gyor_baroque_center: {
+    id: 'gyor_baroque_center',
+    countryId: 'hungary',
+    coords: { lat: 47.6875, lng: 17.6344 }, // Széchenyi tér, Győr & Pannonhalma Gateway
+    labels: {
+      en: 'Győr & Pannonhalma',
+      sr: 'Đer i Panonhalma',
+      es: 'Győr y Pannonhalma',
+      de: 'Győr & Pannonhalma',
+      ru: 'Дьёр и Паннонхальма',
+      zh: '杰尔与潘诺恩哈尔马',
+    },
+  },
 };
 
+export function getDefaultStartHubForCountry(
+  countryId: CountryId = 'serbia'
+): Exclude<PlanStartHubId, 'live_gps'> {
+  if (countryId === 'montenegro') return 'kotor_old_town';
+  if (countryId === 'croatia') return 'dubrovnik_old_town';
+  if (countryId === 'hungary') return 'budapest_deak';
+  return 'new_belgrade';
+}
+
+export function getPlanStartHubsForCountry(countryId: CountryId = 'serbia'): StartHubOption[] {
+  if (countryId === 'montenegro') {
+    return [
+      PLAN_START_HUBS.kotor_old_town,
+      PLAN_START_HUBS.budva_riviera,
+      PLAN_START_HUBS.tivat_porto,
+      PLAN_START_HUBS.podgorica_hub,
+      PLAN_START_HUBS.zabljak_durmitor,
+      PLAN_START_HUBS.ulcinj_bar,
+    ];
+  }
+  if (countryId === 'croatia') {
+    return [
+      PLAN_START_HUBS.dubrovnik_old_town,
+      PLAN_START_HUBS.split_riva,
+      PLAN_START_HUBS.rovinj_harbour,
+      PLAN_START_HUBS.zagreb_ban_jelacic,
+      PLAN_START_HUBS.opatija_lungomare,
+      PLAN_START_HUBS.zadar_peninsula,
+    ];
+  }
+  if (countryId === 'hungary') {
+    return [
+      PLAN_START_HUBS.budapest_deak,
+      PLAN_START_HUBS.balaton_tihany_hub,
+      PLAN_START_HUBS.tokaj_square,
+      PLAN_START_HUBS.eger_dobo_square,
+      PLAN_START_HUBS.pecs_szechenyi,
+      PLAN_START_HUBS.gyor_baroque_center,
+    ];
+  }
+  return [
+    PLAN_START_HUBS.new_belgrade,
+    PLAN_START_HUBS.expo_2027,
+    PLAN_START_HUBS.city_center,
+    PLAN_START_HUBS.zemun,
+  ];
+}
+
 export interface TimeBoxedPlanRequest {
+  countryId?: CountryId;
   hours: PlanTimeWindowHours;
   startHubId: PlanStartHubId;
   mobility: PlanMobilityMode;
@@ -79,6 +400,7 @@ export interface TimeBoxedPlanRequest {
   budget?: number;
   selectedCategories?: string[];
   currentWeather?: 'Sunny' | 'Rainy' | 'Snowy' | 'Cloudy';
+  targetMonth?: number; // 1..12 calendar month for seasonal mountain & indoor/outdoor suitability
   customOrigin?: { coords: { lat: number; lng: number }; label: string };
   recoveryPace?: 'gentle_calm' | 'indoor_uv_safe';
 }
@@ -117,9 +439,11 @@ function getLang(language: string): string {
 
 export function getStartHubOrigin(
   startHubId: PlanStartHubId,
-  language: string
+  language: string,
+  countryId: CountryId = 'serbia'
 ): { coords: { lat: number; lng: number }; label: string } {
   const lang = getLang(language);
+  const defaultHubId = getDefaultStartHubForCountry(countryId);
   if (startHubId === 'live_gps') {
     const active = locationService.getActiveOrigin();
     if (active.isLiveGps) {
@@ -130,8 +454,8 @@ export function getStartHubOrigin(
     }
   }
   const hub =
-    PLAN_START_HUBS[startHubId === 'live_gps' ? 'new_belgrade' : startHubId] ||
-    PLAN_START_HUBS.new_belgrade;
+    PLAN_START_HUBS[startHubId === 'live_gps' ? defaultHubId : startHubId] ||
+    PLAN_START_HUBS[defaultHubId];
   return {
     coords: hub.coords,
     label: hub.labels[lang] || hub.labels.en,
@@ -209,11 +533,22 @@ export function parseEstimatedSpendEur(
 
   if (nums.length === 0) return null;
 
-  // Guard against RSD values accidentally parsed as EUR if 'rsd' or 'din' is explicitly stated without €
+  // Guard against RSD or HUF values accidentally parsed as EUR if explicitly stated without €
   if ((text.includes('rsd') || text.includes('din')) && !text.includes('€') && !text.includes('eur')) {
     const minEur = Math.round(nums[0] / 117);
     const maxEur = Math.round((nums[1] ?? nums[0]) / 117);
     return { min: minEur, max: Math.max(minEur, maxEur), isFree: false };
+  }
+  if ((text.includes('huf') || /\bft\b/.test(text)) && !text.includes('€') && !text.includes('eur')) {
+    const rawMatches = text.match(/\d[\d\s,.]*/g) || [];
+    const hufNums = rawMatches
+      .map((m) => parseFloat(m.replace(/[\s,]/g, '')))
+      .filter((n) => Number.isFinite(n) && n >= 100);
+    if (hufNums.length > 0) {
+      const minEur = Math.round(hufNums[0] / 395);
+      const maxEur = Math.round((hufNums[1] ?? hufNums[0]) / 395);
+      return { min: minEur, max: Math.max(minEur, maxEur), isFree: false };
+    }
   }
 
   const min = Math.round(nums[0]);
@@ -357,7 +692,8 @@ export function detectAdvanceConfirmation(
 function estimateLegMinutes(
   from: { lat: number; lng: number },
   to: { lat: number; lng: number },
-  mobility: PlanMobilityMode
+  mobility: PlanMobilityMode,
+  countryId: CountryId = 'serbia'
 ): { roadKm: number; mins: number; mode: 'walk' | 'taxi' | 'car'; taxiEur: number } {
   const { roadKm } = calculateRoadDistanceKm(from.lat, from.lng, to.lat, to.lng);
   if (roadKm <= 1.5) {
@@ -368,9 +704,21 @@ function estimateLegMinutes(
       taxiEur: 0,
     };
   }
-  const avgSpeed = roadKm > 35 ? 76 : 34;
+  const isAdriaticMountain = countryId === 'montenegro' || countryId === 'croatia';
+  const avgSpeed = isAdriaticMountain
+    ? roadKm > 45
+      ? 58
+      : 36
+    : roadKm > 35
+      ? 76
+      : 34;
   const mins = Math.max(8, Math.round((roadKm / avgSpeed) * 60));
-  const taxi = mobility === 'no_car' ? calculateTaxiFare(roadKm).eurNum : 0;
+  const taxi =
+    mobility === 'no_car'
+      ? isAdriaticMountain
+        ? Math.max(5, Math.round(1.5 + roadKm * 1.15))
+        : calculateTaxiFare(roadKm).eurNum
+      : 0;
   return {
     roadKm,
     mins,
@@ -838,6 +1186,479 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
   },
 ];
 
+const MONTENEGRO_STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
+  {
+    match: /perast|our\s+lady\s+of\s+the\s+rocks|gospa\s+od\s+[šs]krpjela/i,
+    paired: {
+      en: 'Perast & the baroque bay',
+      sr: 'Perast i Gospa od Škrpjela',
+      es: 'Perast y la bahía barroca',
+      de: 'Perast & die Barockbucht',
+      ru: 'Пераст и барочная бухта',
+      zh: '佩拉斯特与巴洛克海湾',
+    },
+    solo: {
+      en: 'Baroque waterfront in Perast',
+      sr: 'Barokna obala Perasta',
+      es: 'Frente barroco de Perast',
+      de: 'Barockes Ufer in Perast',
+      ru: 'Барочная набережная Пераста',
+      zh: '佩拉斯特巴洛克海岸时光',
+    },
+  },
+  {
+    match: /kotor\s+old\s+town|san\s+giovanni|st\.\s*john|ladder\s+of\s+kotor/i,
+    paired: {
+      en: 'Kotor ramparts & Old Town',
+      sr: 'kotorske zidine i Stari grad',
+      es: 'murallas y casco antiguo de Kotor',
+      de: 'Festungsmauern & Altstadt Kotor',
+      ru: 'крепостные стены Котора',
+      zh: '科托尔古城与城墙',
+    },
+    solo: {
+      en: 'Venetian stone & heights of Kotor',
+      sr: 'Venecijanski kamen i visine Kotora',
+      es: 'Piedra veneciana y alturas de Kotor',
+      de: 'Venezianischer Stein über Kotor',
+      ru: 'Венецианский камень Котора',
+      zh: '科托尔威尼斯古城与全景',
+    },
+  },
+  {
+    match: /lov[ćc]en|njego[šs]|serpentine/i,
+    paired: {
+      en: 'the Lovćen mountain crest',
+      sr: 'vrh Lovćena i serpentine',
+      es: 'la cresta alpina de Lovćen',
+      de: 'die Höhen des Lovćen',
+      ru: 'вершина горы Ловчен',
+      zh: '洛夫琴山巅观景',
+    },
+    solo: {
+      en: 'Above the bay on Mount Lovćen',
+      sr: 'Iznad zaliva na Lovćenu',
+      es: 'Sobre la bahía en el Monte Lovćen',
+      de: 'Über der Bucht am Berg Lovćen',
+      ru: 'Над заливом на горе Ловчен',
+      zh: '登临洛夫琴山俯瞰海湾',
+    },
+  },
+  {
+    match: /cetinje|njegu[šs]i/i,
+    paired: {
+      en: 'royal Cetinje & highland heritage',
+      sr: 'kraljevsko Cetinje i Njeguši',
+      es: 'Cetinje real y tradición de montaña',
+      de: 'königliches Cetinje & Bergtradition',
+      ru: 'королевский Цетине и Негуши',
+      zh: '采蒂涅王室遗韵与高地风味',
+    },
+    solo: {
+      en: 'Montenegro’s old royal capital',
+      sr: 'Stara prijestonica Cetinje',
+      es: 'La antigua capital real de Montenegro',
+      de: 'Montenegros alte Königsstadt',
+      ru: 'Старая королевская столица Цетине',
+      zh: '黑山古王都采蒂涅漫游',
+    },
+  },
+  {
+    match: /sveti\s+stefan|milo[čc]er|pr[žz]no/i,
+    paired: {
+      en: 'pine coves of Sveti Stefan',
+      sr: 'borove uvale Svetog Stefana',
+      es: 'calas de pinos en Sveti Stefan',
+      de: 'Pinienbuchten von Sveti Stefan',
+      ru: 'сосновые бухты Свети-Стефана',
+      zh: '圣斯特凡松林海湾',
+    },
+    solo: {
+      en: 'Coastal pines & Sveti Stefan',
+      sr: 'Primorski borovi i Sveti Stefan',
+      es: 'Pinos costeros y Sveti Stefan',
+      de: 'Küstenpinien & Sveti Stefan',
+      ru: 'Прибрежные сосны и Свети-Стефан',
+      zh: '圣斯特凡海岸松林漫步',
+    },
+  },
+  {
+    match: /budva|mogren|petrovac/i,
+    paired: {
+      en: 'Budva Old Town & Adriatic coves',
+      sr: 'Stari grad Budva i uvale',
+      es: 'Budva antigua y calas del Adriático',
+      de: 'Altstadt Budva & Adriabuchten',
+      ru: 'Старый город Будвы и бухты',
+      zh: '布德瓦古城与海湾',
+    },
+    solo: {
+      en: 'Adriatic stone & coves of Budva',
+      sr: 'Jadranski kamen i uvale Budve',
+      es: 'Piedra adriática y calas de Budva',
+      de: 'Adriastein & Buchten von Budva',
+      ru: 'Адриатический камень Будвы',
+      zh: '布德瓦古城与海岸时光',
+    },
+  },
+  {
+    match: /skadar|virpazar|rijeka\s+crnojevi[ćc]a|pavlova\s+strana/i,
+    paired: {
+      en: 'Skadar Lake water-lily channels',
+      sr: 'lokvanji i kanali Skadarskog jezera',
+      es: 'canales de nenúfares en el lago Skadar',
+      de: 'Seerosenkanäle des Skutarisees',
+      ru: 'каналы Скадарского озера',
+      zh: '斯库台湖睡莲水道',
+    },
+    solo: {
+      en: 'Quiet waters of Lake Skadar',
+      sr: 'Mirne vode Skadarskog jezera',
+      es: 'Aguas serenas del lago Skadar',
+      de: 'Stille Wasser des Skutarisees',
+      ru: 'Тихие воды Скадарского озера',
+      zh: '斯库台湖静谧水乡之旅',
+    },
+  },
+  {
+    match: /black\s+lake|crno\s+jezero|durmitor|bobotov|sedlo/i,
+    paired: {
+      en: 'glacial pines of Durmitor',
+      sr: 'glečerski borovi Durmitora',
+      es: 'pinos glaciares de Durmitor',
+      de: 'Gletscherkiefern im Durmitor',
+      ru: 'ледниковые озёра Дурмитора',
+      zh: '杜米托尔冰川林海',
+    },
+    solo: {
+      en: 'Alpine stillness at Durmitor',
+      sr: 'Planinski mir Durmitora',
+      es: 'Quietud alpina en Durmitor',
+      de: 'Alpine Stille im Durmitor',
+      ru: 'Альпийская тишина Дурмитора',
+      zh: '杜米托尔高山秘境',
+    },
+  },
+  {
+    match: /tara\s+canyon|[đd]ur[đd]evi[ćc]a|biogradska/i,
+    paired: {
+      en: 'Tara Canyon & emerald gorges',
+      sr: 'kanjon Tare i smaragdne rijeke',
+      es: 'cañón del Tara y aguas esmeralda',
+      de: 'Tara-Schlucht & Smaragdflüsse',
+      ru: 'каньон Тары и изумрудные воды',
+      zh: '塔拉峡谷与翡翠河谷',
+    },
+    solo: {
+      en: 'High over the Tara River Gorge',
+      sr: 'Iznad kanjona rijeke Tare',
+      es: 'Sobre el cañón del río Tara',
+      de: 'Hoch über der Tara-Schlucht',
+      ru: 'Над каньоном реки Тара',
+      zh: '俯瞰塔拉河大峡谷',
+    },
+  },
+  {
+    match: /ulcinj|ada\s+bojana|valdanos|stari\s+bar|olive\s+tree/i,
+    paired: {
+      en: 'southern olive groves & Adriatic sands',
+      sr: 'južni maslinjaci i obala',
+      es: 'olivares del sur y costa adriática',
+      de: 'südliche Olivenhaine & Adriaküste',
+      ru: 'южные оливковые рощи и побережье',
+      zh: '南部橄榄林与亚得里亚海岸',
+    },
+    solo: {
+      en: 'Ancient olives & southern coast',
+      sr: 'Drevne masline i južna obala',
+      es: 'Olivos milenarios y costa sur',
+      de: 'Uralte Olivenbäume & Südküste',
+      ru: 'Древние оливы и южный берег',
+      zh: '千年古橄榄与南部海岸',
+    },
+  },
+];
+
+const CROATIA_STOP_EDITORIAL_PHRASES: Array<{
+  match: RegExp;
+  paired: Record<string, string>;
+  solo: Record<string, string>;
+}> = [
+  {
+    match: /dubrovnik|lovrijenac|lokrum/i,
+    paired: {
+      en: 'Dubrovnik stone ramparts & sea coves',
+      sr: 'dubrovačke zidine i morske uvale',
+      es: 'murallas de Dubrovnik y calas turquesa',
+      de: 'Dubrovniks Stadtmauern & Buchten',
+      ru: 'стены Дубровника и бирюзовые бухты',
+      zh: '杜布罗夫尼克古城墙与碧蓝海湾',
+    },
+    solo: {
+      en: 'Stone ramparts of Dubrovnik',
+      sr: 'Kamene zidine Dubrovnika',
+      es: 'Murallas de piedra de Dubrovnik',
+      de: 'Steinerne Mauern von Dubrovnik',
+      ru: 'Каменные стены Дубровника',
+      zh: '杜布罗夫尼克古城墙晨行',
+    },
+  },
+  {
+    match: /ston|pelje[šs]ac|dinga[čc]|kor[čc]ula/i,
+    paired: {
+      en: 'Pelješac vineyards & Mali Ston bay',
+      sr: 'vinogradi Pelješca i zaljev Malog Stona',
+      es: 'viñedos de Pelješac y ostras de Ston',
+      de: 'Pelješac-Weinberge & Bucht von Ston',
+      ru: 'виноградники Пелешаца и бухта Стона',
+      zh: '佩列沙茨酒庄与马利斯通海湾',
+    },
+    solo: {
+      en: 'Oysters, salt & Pelješac wine country',
+      sr: 'Kamenice, sol i vinogradi Pelješca',
+      es: 'Ostras, salinas y vinos de Pelješac',
+      de: 'Austern, Salinen & Pelješac-Wein',
+      ru: 'Устрицы, соль и вина Пелешаца',
+      zh: '佩列沙茨海湾生蚝与佳酿之旅',
+    },
+  },
+  {
+    match: /diocletian|dioklecijan|split|trogir/i,
+    paired: {
+      en: 'Diocletian’s Roman stone & Dalmatian quays',
+      sr: 'Dioklecijanov kamen i dalmatinska riva',
+      es: 'piedra romana en Split y muelles de Trogir',
+      de: 'Diokletians Palast & dalmatinische Kais',
+      ru: 'римские своды Сплита и набережные',
+      zh: '戴克里先宫罗马石廊与达尔马提亚港湾',
+    },
+    solo: {
+      en: 'Roman vaults & marble lanes of Split',
+      sr: 'Rimski svodovi i kamene ulice Splita',
+      es: 'Bóvedas romanas y piedra de Split',
+      de: 'Römische Gewölbe & Gassen von Split',
+      ru: 'Римские своды и улочки Сплита',
+      zh: '斯普利特罗马拱廊与石巷漫步',
+    },
+  },
+  {
+    match: /hvar|pakleni|bra[čc]|pu[čc]i[šs][ćc]a|vis|stiniva/i,
+    paired: {
+      en: 'Dalmatian islands & turquoise coves',
+      sr: 'dalmatinski otoci i tirkizne uvale',
+      es: 'islas dálmatas y calas escondidas',
+      de: 'dalmatinische Inseln & stille Buchten',
+      ru: 'далматинские острова и тихие бухты',
+      zh: '达尔马提亚群岛与秘境海湾',
+    },
+    solo: {
+      en: 'Island stone & coves of central Dalmatia',
+      sr: 'Otočni kamen i uvale srednje Dalmacije',
+      es: 'Piedra isleña y calas de Dalmacia',
+      de: 'Inselstein & Buchten Mitteldalmatiens',
+      ru: 'Острова и бухты Средней Далмации',
+      zh: '达尔马提亚海岛石村与海湾时光',
+    },
+  },
+  {
+    match: /rovinj|pula|motovun|gro[žz]njan|brijuni/i,
+    paired: {
+      en: 'Istrian hilltops, truffles & Adriatic bays',
+      sr: 'istarski brežuljci, tartufi i uvale',
+      es: 'colinas de Istria, trufas y bahías',
+      de: 'istrische Hügel, Trüffel & Küstenbuchten',
+      ru: 'холмы Истрии, трюфели и бухты',
+      zh: '伊斯特拉山城、松露与海岸',
+    },
+    solo: {
+      en: 'Venetian harbours & hilltops of Istria',
+      sr: 'Mletačke luke i brežuljci Istre',
+      es: 'Puertos venecianos y colinas de Istria',
+      de: 'Venezianische Häfen & Hügel Istriens',
+      ru: 'Венецианские гавани и холмы Истрии',
+      zh: '伊斯特拉威尼斯渔港与山顶古镇',
+    },
+  },
+  {
+    match: /zagreb|dolac|trako[šs][ćc]an|samobor|ple[šs]ivica|vara[žz]din/i,
+    paired: {
+      en: 'Zagreb café rituals & baroque hills',
+      sr: 'zagrebačke kavane i barokni brežuljci',
+      es: 'cafés de Zagreb y colinas barrocas',
+      de: 'Zagreber Kaffeehäuser & Barockhügel',
+      ru: 'кофейни Загреба и барочные холмы',
+      zh: '萨格勒布咖啡馆与巴洛克山丘',
+    },
+    solo: {
+      en: 'Upper Town lanes & Zagorje castles',
+      sr: 'Gornji grad, dvorci i vinogradi Zagorja',
+      es: 'Ciudad Alta de Zagreb y castillos verdes',
+      de: 'Oberstadt Zagreb & Schlösser im Zagorje',
+      ru: 'Верхний город Загреба и замки Загорья',
+      zh: '萨格勒布上城与扎戈列城堡酒庄',
+    },
+  },
+  {
+    match: /opatija|volosko|vrbnik|krk|lo[šs]inj|u[čc]ka|vojak/i,
+    paired: {
+      en: 'Kvarner Lungomare & island wine cliffs',
+      sr: 'kvarnerski Lungomare i otočni podrumi',
+      es: 'paseo Lungomare y acantilados de Kvarner',
+      de: 'Kvarner Lungomare & Inselweinkeller',
+      ru: 'набережная Лунгомаре и скалы Кварнера',
+      zh: '克瓦内尔海滨步道与海岛酒窖',
+    },
+    solo: {
+      en: 'Seafront villas & pine islands of Kvarner',
+      sr: 'Obalne vile i borovi otoci Kvarnera',
+      es: 'Villas costeras e islas de Kvarner',
+      de: 'Küstenvillen & Kieferninseln im Kvarner',
+      ru: 'Виллы Опатии и хвойные острова Кварнера',
+      zh: '克瓦内尔海滨别墅与松林海岛',
+    },
+  },
+  {
+    match: /plitvice|plitvi[čc]k|zadar|kornati|[šs]ibenik|pag/i,
+    paired: {
+      en: 'Plitvice cascades & northern Dalmatia',
+      sr: 'Plitvički slapovi i sjeverna Dalmacija',
+      es: 'cascadas de Plitvice y Dalmacia norte',
+      de: 'Plitvicer Wasserfälle & Norddalmatien',
+      ru: 'водопады Плитвиц и Северная Далмация',
+      zh: '十六湖瀑布与北达尔马提亚海岸',
+    },
+    solo: {
+      en: 'Travertine waterfalls & Zadar sea light',
+      sr: 'Sedreni slapovi i zadarski zalazak',
+      es: 'Cascadas de travertino y costa de Zadar',
+      de: 'Travertin-Wasserfälle & Zadar-Küste',
+      ru: 'Травертиновые водопады и закат Задара',
+      zh: '喀斯特瀑布与扎达尔海风琴日落',
+    },
+  },
+];
+
+const HUNGARY_STOP_EDITORIAL_PHRASES: Array<{
+  match: RegExp;
+  paired: Record<string, string>;
+  solo: Record<string, string>;
+}> = [
+  {
+    match: /budapest|castle|fisherman|sz[ée]chenyi|gell[ée]rt|parliament|szentendre|visegr[áa]d|esztergom|market hall/i,
+    paired: {
+      en: 'Buda bastions & Danube thermal rituals',
+      sr: 'budimski bedemi i termalne banje Dunava',
+      es: 'bastiones de Buda y baños termales',
+      de: 'Budaer Bastionen & Thermalbäder',
+      ru: 'бастионы Буды и термальные купальни',
+      zh: '布达城堡与多瑙河温泉浴场',
+    },
+    solo: {
+      en: 'Danube skyline & grand thermal halls',
+      sr: 'Panorama Dunava i carske termalne banje',
+      es: 'Panorámica del Danubio y termas históricas',
+      de: 'Donaupanorama & historische Thermalbäder',
+      ru: 'Панорама Дуная и исторические термы',
+      zh: '多瑙河天际线与百年温泉礼堂',
+    },
+  },
+  {
+    match: /balaton|tihany|badacsony|h[ée]v[íi]z|keszthely|festetics/i,
+    paired: {
+      en: 'Balaton volcanic hills & lakeside abbeys',
+      sr: 'vulkanska brda Balatona i obala Tihanja',
+      es: 'colinas volcánicas del Balatón y abadías',
+      de: 'Vulkanhügel am Balaton & Tihany-Abtei',
+      ru: 'вулканические холмы Балатона и Тихань',
+      zh: '巴拉顿火山丘陵与湖畔修道院',
+    },
+    solo: {
+      en: 'Tihany lavender ridges & Balaton wine terraces',
+      sr: 'Polja lavande Tihanja i vinogradi Balatona',
+      es: 'Lavanda de Tihany y terrazas del Balatón',
+      de: 'Lavendel von Tihany & Balaton-Weinterrassen',
+      ru: 'Лаванда Тихани и виноградники Балатона',
+      zh: '蒂豪尼薰衣草半岛与巴拉顿酒庄',
+    },
+  },
+  {
+    match: /tokaj|m[áa]d|tarcal|bodrog|zempl[ée]n|s[áa]rospatak|hercegk[úu]t|aggtelek/i,
+    paired: {
+      en: 'Tokaj cellar labyrinths & Zemplén valleys',
+      sr: 'tokajski podrumi i doline Zemplena',
+      es: 'bodegas de Tokaj y valles de Zemplén',
+      de: 'Tokajer Kellerlabyrinthe & Zemplén-Täler',
+      ru: 'погреба Токая и долины Земплена',
+      zh: '托卡伊酒窖迷宫与泽姆普伦山谷',
+    },
+    solo: {
+      en: 'Noble-rot Furmint cellars & volcanic slopes',
+      sr: 'Podrumi tokajskog asua i vulkanske padine',
+      es: 'Bodegas de Aszú y laderas volcánicas',
+      de: 'Aszú-Weinkeller & vulkanische Hänge',
+      ru: 'Погреба токайского асу и вулканические склоны',
+      zh: '托卡伊贵腐酒窖与火山坡葡萄园',
+    },
+  },
+  {
+    match: /eger|sz[ée]passzony|b[üu]kk|lillaf[üu]red|hortob[áa]gy|holl[óo]k[őo]/i,
+    paired: {
+      en: 'Eger baroque squares & Bükk forest valleys',
+      sr: 'barokni trgovi Egera i šume Bika',
+      es: 'plazas barrocas de Eger y bosques de Bükk',
+      de: 'Barockes Eger & Wälder des Bükk',
+      ru: 'барочный Эгер и лесные долины Бюкка',
+      zh: '埃格尔巴洛克古城与比克森林山谷',
+    },
+    solo: {
+      en: 'Eger tuff cellars & Great Plain horizons',
+      sr: 'Vinski podrumi Egera i prostranstva Hortobađa',
+      es: 'Bodegas de toba de Eger y llanura de Hortobágy',
+      de: 'Tuffsteinkeller von Eger & Weite der Puszta',
+      ru: 'Туфовые погреба Эгера и степь Хортобадь',
+      zh: '埃格尔凝灰岩酒窖与大平原风光',
+    },
+  },
+  {
+    match: /p[ée]cs|zsolnay|vill[áa]ny|mecsek|sikl[óo]s|hark[áa]ny/i,
+    paired: {
+      en: 'Pécs Zsolnay tiles & Villány red cellars',
+      sr: 'pečujska Zsolnay keramika i podrumi Vilanja',
+      es: 'cerámica Zsolnay de Pécs y bodegas de Villány',
+      de: 'Zsolnay-Keramik in Pécs & Villányer Keller',
+      ru: 'керамика Жолнаи в Пече и погреба Вилланя',
+      zh: '佩奇乔尔瑙伊釉瓷与维拉尼红酒窖',
+    },
+    solo: {
+      en: 'Mediterranean Pécs squares & Villány slopes',
+      sr: 'Mediteranski trgovi Pečuja i padine Vilanja',
+      es: 'Plazas mediterráneas de Pécs y viñas de Villány',
+      de: 'Mediterranes Pécs & Weinberge von Villány',
+      ru: 'Южный Печ и виноградники Вилланя',
+      zh: '佩奇南欧风情广场与维拉尼酒坡',
+    },
+  },
+  {
+    match: /gy[őo]r|pannonhalma|sopron|fert[őo]|esterh[áa]zy|k[őo]szeg/i,
+    paired: {
+      en: 'Pannonhalma abbey hills & baroque Sopron',
+      sr: 'opatija Panonhalma i barokni Šopron',
+      es: 'abadía de Pannonhalma y Sopron barroco',
+      de: 'Erzabtei Pannonhalma & barockes Sopron',
+      ru: 'аббатство Паннонхальма и барочный Шопрон',
+      zh: '潘诺恩哈尔马千年修道院与肖普朗古城',
+    },
+    solo: {
+      en: 'Millennial Benedictine abbey & Esterházy palaces',
+      sr: 'Milenijumska opatija i dvorac Esterhazi',
+      es: 'Abadía benedictina milenaria y palacio Esterházy',
+      de: 'Tausendjährige Benediktinerabtei & Schloss Esterházy',
+      ru: 'Тысячелетнее аббатство и дворец Эстерхази',
+      zh: '千年本笃会修道院与埃斯特哈齐宫殿',
+    },
+  },
+];
+
 function cleanShortStopTitle(rec: Recommendation, language: string): string {
   const raw = getLocalizedStopName(rec, language);
   const withoutParens = raw.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
@@ -856,9 +1677,48 @@ function capitalizeFirst(str: string): string {
   return str.charAt(0).toUpperCase() + str.slice(1);
 }
 
-function getStopEditorialPhrase(rec: Recommendation, language: string, mode: 'paired' | 'solo'): string {
+function getStopEditorialPhrase(
+  rec: Recommendation,
+  language: string,
+  mode: 'paired' | 'solo',
+  countryId: CountryId = 'serbia'
+): string {
   const lang = getLang(language);
   const combined = `${rec.title || ''} ${getLocalizedStopName(rec, language)}`;
+  const isMontenegroRec =
+    countryId === 'montenegro' || rec.countryCode === 'ME' || /^me-/i.test(String(rec.id || ''));
+  const isCroatiaRec =
+    countryId === 'croatia' || rec.countryCode === 'HR' || /^hr-/i.test(String(rec.id || ''));
+  const isHungaryRec =
+    countryId === 'hungary' || rec.countryCode === 'HU' || /^hu-/i.test(String(rec.id || ''));
+
+  if (isMontenegroRec) {
+    for (const entry of MONTENEGRO_STOP_EDITORIAL_PHRASES) {
+      if (entry.match.test(combined)) {
+        return entry[mode][lang] || entry[mode].en;
+      }
+    }
+    return cleanShortStopTitle(rec, lang);
+  }
+
+  if (isCroatiaRec) {
+    for (const entry of CROATIA_STOP_EDITORIAL_PHRASES) {
+      if (entry.match.test(combined)) {
+        return entry[mode][lang] || entry[mode].en;
+      }
+    }
+    return cleanShortStopTitle(rec, lang);
+  }
+
+  if (isHungaryRec) {
+    for (const entry of HUNGARY_STOP_EDITORIAL_PHRASES) {
+      if (entry.match.test(combined)) {
+        return entry[mode][lang] || entry[mode].en;
+      }
+    }
+    return cleanShortStopTitle(rec, lang);
+  }
+
   for (const entry of STOP_EDITORIAL_PHRASES) {
     if (entry.match.test(combined)) {
       return entry[mode][lang] || entry[mode].en;
@@ -874,26 +1734,35 @@ function getStopEditorialPhrase(rec: Recommendation, language: string, mode: 'pa
 export function buildGroundedEditorialTitle(
   stops: Recommendation[],
   language: string,
-  usedTitles?: Set<string>
+  usedTitles?: Set<string>,
+  countryId: CountryId = 'serbia'
 ): string {
   const lang = getLang(language);
   const connector = lang === 'zh' ? '与' : lang === 'sr' ? 'i' : lang === 'es' ? 'y' : lang === 'ru' ? 'и' : '&';
 
   let title = '';
   if (stops.length >= 2) {
-    const first = getStopEditorialPhrase(stops[0], lang, 'paired');
-    const second = getStopEditorialPhrase(stops[1], lang, 'paired');
+    const first = getStopEditorialPhrase(stops[0], lang, 'paired', countryId);
+    const second = getStopEditorialPhrase(stops[1], lang, 'paired', countryId);
     if (first.toLowerCase() !== second.toLowerCase()) {
       title = lang === 'zh' ? `${first}${connector}${second}` : `${capitalizeFirst(first)} ${connector} ${second}`;
     } else {
       title = `${cleanShortStopTitle(stops[0], lang)} ${connector} ${cleanShortStopTitle(stops[1], lang)}`;
     }
   } else if (stops.length === 1) {
-    title = capitalizeFirst(getStopEditorialPhrase(stops[0], lang, 'solo'));
+    title = capitalizeFirst(getStopEditorialPhrase(stops[0], lang, 'solo', countryId));
   }
 
   if (!title) {
-    title = stops[0] ? getLocalizedStopName(stops[0], lang) : 'Serbia Outing';
+    title = stops[0]
+      ? getLocalizedStopName(stops[0], lang)
+      : countryId === 'montenegro'
+        ? 'Montenegro Outing'
+        : countryId === 'croatia'
+          ? 'Croatia Outing'
+          : countryId === 'hungary'
+            ? 'Hungary Outing'
+            : 'Serbia Outing';
   }
 
   // Guarantee uniqueness within the current plan list
@@ -1192,29 +2061,47 @@ export function generateTimeBoxedPlans(
 ): CuratedTimeBoxedPlan[] {
   if (!Array.isArray(allRecommendations) || allRecommendations.length === 0) return [];
 
+  const countryId: CountryId = request.countryId || 'serbia';
   const origin = request.customOrigin
     ? request.customOrigin
-    : getStartHubOrigin(request.startHubId, request.language);
+    : getStartHubOrigin(request.startHubId, request.language, countryId);
   const windowMinutes = request.hours * 60;
   const isRecoveryMode = Boolean(request.recoveryPace);
+  const isCoastalMountain = countryId === 'montenegro' || countryId === 'croatia';
 
   // Max practical one-way transit by time window & mobility so plans remain realistic & unhurried
   const baseMaxOneWay =
     request.mobility === 'no_car'
       ? request.hours <= 2
-        ? 24
+        ? isCoastalMountain
+          ? 28
+          : 24
         : request.hours <= 4
-          ? 38
+          ? isCoastalMountain
+            ? 45
+            : 38
           : request.hours <= 6
-            ? 55
-            : 75
+            ? isCoastalMountain
+              ? 65
+              : 55
+            : isCoastalMountain
+              ? 95
+              : 75
       : request.hours <= 2
-        ? 30
+        ? isCoastalMountain
+          ? 35
+          : 30
         : request.hours <= 4
-          ? 50
+          ? isCoastalMountain
+            ? 55
+            : 50
           : request.hours <= 6
-            ? 85
-            : 150;
+            ? isCoastalMountain
+              ? 95
+              : 85
+            : isCoastalMountain
+              ? 180
+              : 150;
   const maxOneWayMinutes = request.customOrigin ? Math.max(baseMaxOneWay, 45) : baseMaxOneWay;
 
   interface ScoredCandidate {
@@ -1225,6 +2112,7 @@ export function generateTimeBoxedPlans(
     roundTripTotalMins: number;
     score: number;
     primaryCat: string;
+    inSeason: boolean;
   }
 
   const eligible: ScoredCandidate[] = [];
@@ -1248,7 +2136,7 @@ export function generateTimeBoxedPlans(
       continue;
     }
 
-    const outbound = estimateLegMinutes(origin.coords, coords, request.mobility);
+    const outbound = estimateLegMinutes(origin.coords, coords, request.mobility, countryId);
     if (outbound.mins > maxOneWayMinutes) continue;
 
     // For short windows (2h/4h), cap visit duration reasonably for single/paired visits if needed
@@ -1263,6 +2151,11 @@ export function generateTimeBoxedPlans(
     const roundTripTotalMins = outbound.mins * 2 + visitMins;
     if (roundTripTotalMins > windowMinutes + 15) continue;
 
+    const activeMonth =
+      typeof request.targetMonth === 'number' && request.targetMonth >= 1 && request.targetMonth <= 12
+        ? Math.round(request.targetMonth)
+        : new Date().getMonth() + 1;
+
     const engineScore = scoreRecommendation(rec, {
       budget: request.budget ?? 120,
       time: request.hours,
@@ -1270,6 +2163,7 @@ export function generateTimeBoxedPlans(
       timeOfDay: 'Any',
       selectedCategories: request.selectedCategories || [],
       currentWeather: request.currentWeather || 'Sunny',
+      currentMonth: activeMonth,
       orbitX: request.orbitX,
       orbitY: request.orbitY,
       isCustomOrbit: Boolean(request.hasAppliedMoodOrbit),
@@ -1287,6 +2181,22 @@ export function generateTimeBoxedPlans(
       lowerTitle.includes('guča') ||
       lowerTitle.includes('guca');
     const evergreenPenalty = isAnnualFestival ? -120 : 0;
+
+    // Seasonality & indoor/outdoor suitability: mountain excursions (May–Sep), warm-season water/caves (Apr–Oct)
+    const seasonalProfile = getRecommendationSeasonalProfile(rec);
+    const inSeason = isRecommendationInSeason(rec, activeMonth);
+    const isOutdoor = isOutdoorRecommendation(rec);
+    let seasonalAdjustment = 0;
+    if (!inSeason) {
+      seasonalAdjustment -= 160;
+    } else if (seasonalProfile.seasonWindow === 'mountain_may_sep') {
+      seasonalAdjustment += 25;
+    }
+    const isInclementWeather = request.currentWeather === 'Rainy' || request.currentWeather === 'Snowy';
+    const isCoolMonth = activeMonth >= 11 || activeMonth <= 3;
+    if (!isOutdoor && (isInclementWeather || isCoolMonth)) {
+      seasonalAdjustment += 25;
+    }
 
     // Recovery-aware weighting when anchored to a medical appointment
     let recoveryAdjustment = 0;
@@ -1311,12 +2221,14 @@ export function generateTimeBoxedPlans(
       visitMins,
       outbound,
       roundTripTotalMins,
-      score: engineScore + proximityBonus + evergreenPenalty + recoveryAdjustment,
+      score: engineScore + proximityBonus + evergreenPenalty + seasonalAdjustment + recoveryAdjustment,
       primaryCat,
+      inSeason,
     });
   }
 
   eligible.sort((a, b) => b.score - a.score);
+  const hasInSeasonCandidate = eligible.some((c) => c.inSeason);
 
   const plans: CuratedTimeBoxedPlan[] = [];
   const usedPrimaryIds = new Set<string>();
@@ -1325,6 +2237,7 @@ export function generateTimeBoxedPlans(
 
   for (const primary of eligible) {
     if (plans.length >= maxPlans) break;
+    if (hasInSeasonCandidate && !primary.inSeason) continue;
     if (usedPrimaryIds.has(primary.rec.id) || usedAllIds.has(primary.rec.id)) continue;
 
     let stops: Recommendation[] = [primary.rec];
@@ -1343,12 +2256,20 @@ export function generateTimeBoxedPlans(
 
       for (const second of eligible) {
         if (second.rec.id === primary.rec.id || usedAllIds.has(second.rec.id)) continue;
+        if (!second.inSeason) continue;
         if (second.primaryCat === primary.primaryCat) continue;
 
-        const hop = estimateLegMinutes(primary.coords, second.coords, request.mobility);
-        if (hop.mins > (request.hours <= 4 ? 15 : 30)) continue;
+        const hop = estimateLegMinutes(primary.coords, second.coords, request.mobility, countryId);
+        const maxHopMins = isCoastalMountain
+          ? request.hours <= 4
+            ? 24
+            : 40
+          : request.hours <= 4
+            ? 15
+            : 30;
+        if (hop.mins > maxHopMins) continue;
 
-        const ret = estimateLegMinutes(second.coords, origin.coords, request.mobility);
+        const ret = estimateLegMinutes(second.coords, origin.coords, request.mobility, countryId);
         const adjustedVisit1 = Math.min(primary.visitMins, request.hours <= 4 ? 95 : primary.visitMins);
         const adjustedVisit2 = Math.min(second.visitMins, request.hours <= 4 ? 85 : second.visitMins);
         const combinedMins = primary.outbound.mins + adjustedVisit1 + hop.mins + adjustedVisit2 + ret.mins;
@@ -1381,7 +2302,7 @@ export function generateTimeBoxedPlans(
 
     plans.push({
       id: `tbplan_${request.startHubId}_${request.hours}h_${stops.map((s) => s.id).join('_')}`,
-      editorialTitle: buildGroundedEditorialTitle(stops, request.language, usedTitles),
+      editorialTitle: buildGroundedEditorialTitle(stops, request.language, usedTitles, countryId),
       stops,
       totalMinutes,
       totalTimeLabel: formatTotalDuration(totalMinutes, request.language),

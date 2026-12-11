@@ -3,13 +3,16 @@ import { ShieldCheck, CheckSquare, Square, Info, Sparkles, Shirt, DollarSign } f
 import { Recommendation } from '../types';
 import { triggerHaptic } from '../App';
 import { safeStorage } from '../lib/safeStorage';
+import type { CountryId } from '../config/countries';
 
 interface PrepEtiquetteGuideProps {
   recommendation: Recommendation;
   language: string;
+  countryId?: CountryId;
 }
 
-export function PrepEtiquetteGuide({ recommendation, language }: PrepEtiquetteGuideProps) {
+export function PrepEtiquetteGuide({ recommendation, language, countryId = 'serbia' }: PrepEtiquetteGuideProps) {
+  const isNonSerbia = countryId !== 'serbia';
   const categoryStr = (recommendation.category || '').toLowerCase();
   const recId = recommendation.id;
 
@@ -331,7 +334,880 @@ export function PrepEtiquetteGuide({ recommendation, language }: PrepEtiquetteGu
     }
   };
 
-  const l = content[language] || content['en'];
+  const nonSerbiaContent = {
+    en: {
+      title: 'Concierge Preparation & Etiquette',
+      subtitle: countryId === 'montenegro'
+        ? 'Tailored local guidance for Montenegro’s coast, karst, and alpine regions'
+        : 'Tailored local guidance for Adriatic coastal and heritage venues',
+      tipping_label: 'Local Tipping & EUR Custom',
+      dress_label: 'Dress Code & Comfort',
+      checklist_label: 'Essential Preparation Steps',
+      completed_status: 'Prepared',
+      not_completed: 'Ready to Pack',
+      types: {
+        gastronomy_clubbing: {
+          tipping: '10% in Euros (€) is appreciated for attentive dining and konoba table service; round up slightly for coastal cafés.',
+          dress: 'Adriatic Smart Casual. Breathable linen by day and a light coastal breeze layer for waterfront dinners.',
+          items: [
+            { id: 'cash_eur', label: 'Carry small Euro (€) notes for family konobas, wine cellars, and tips' },
+            { id: 'confirm_res', label: 'Confirm sunset or waterfront table seating ahead of peak hours' },
+            { id: 'dress_chk', label: 'Pack a light evening layer for coastal or canyon air' },
+          ],
+        },
+        history_culture: {
+          tipping: 'Not expected at fortresses or museums. For private licensed guides or boat skippers, €5–€15 is warmly appreciated.',
+          dress: 'Modest shoulders and knees for monasteries (Ostrog, Reževići, Lady of the Rocks). Comfortable grip shoes for limestone steps.',
+          items: [
+            { id: 'modest_attire', label: 'Bring a light scarf or cover-up for monastery interiors' },
+            { id: 'footwear', label: 'Wear grippy walking shoes for polished stone alleys and fortress steps' },
+            { id: 'water_bottle', label: 'Bring drinking water and sun protection for open stone ramparts' },
+          ],
+        },
+        wellbeing_nature: {
+          tipping: 'For private skippers, canyon rafters, or mountain guides, €10–€20 in cash is customary after half-day or full-day outings.',
+          dress: 'Layered outdoor clothing. Alpine valleys (Durmitor, Lovćen) are 12–15°C cooler than the Adriatic coast.',
+          items: [
+            { id: 'layer_up', label: 'Pack a windproof layer for alpine passes and open boat rides' },
+            { id: 'cash_eur', label: 'Carry cash in Euros (€) for national park gates and katun tables' },
+            { id: 'offline_ok', label: 'Save offline coordinates before entering canyon or mountain roads' },
+          ],
+        },
+        general: {
+          tipping: 'Round up small café bills in Euros (€). A warm local greeting (“Dobar dan” / “Hvala”) always goes far.',
+          dress: 'Relaxed coastal smart casual with sun protection and comfortable walking shoes.',
+          items: [
+            { id: 'hello_local', label: 'Keep warm local greetings handy: Dobar dan & Hvala' },
+            { id: 'cash_eur', label: 'Keep small Euro (€) notes ready for boats, tolls, and village stops' },
+            { id: 'battery', label: 'Keep your phone charged for offline maps and mountain panoramas' },
+          ],
+        },
+      },
+    },
+    sr: {
+      title: 'Priprema i lokalni bonton',
+      subtitle: countryId === 'montenegro'
+        ? 'Praktični saveti za primorje, krš i planinske regije Crne Gore'
+        : 'Praktični lokalni saveti za primorje i istorijske lokacije',
+      tipping_label: 'Napojnice i plaćanje u evrima (€)',
+      dress_label: 'Oblačenje i udobnost',
+      checklist_label: 'Koraci za pripremu',
+      completed_status: 'Spremno',
+      not_completed: 'Za poneti',
+      types: {
+        gastronomy_clubbing: {
+          tipping: 'Oko 10% u evrima (€) je uobičajeno za dobru uslugu u konobama i restoranima; u kafićima se račun blago zaokružuje.',
+          dress: 'Primorski smart casual. Lagana garderoba danju i tanji sloj za večeri uz more ili u brdima.',
+          items: [
+            { id: 'cash_eur', label: 'Ponesite sitnije evre (€) za porodične konobe, vinarije i napojnice' },
+            { id: 'confirm_res', label: 'Potvrdite sto uz more ili za zalazak sunca unapred' },
+            { id: 'dress_chk', label: 'Ponesite laganu jaknu za večernji primorski povetarac' },
+          ],
+        },
+        history_culture: {
+          tipping: 'Nije očekivano na tvrđavama i u muzejima. Za privatne vodiče i skipere €5–€15 je lep znak pažnje.',
+          dress: 'Pristojna odeća za manastire (pokrivena ramena i kolena) i stabilna obuća za kamene stepenice.',
+          items: [
+            { id: 'modest_attire', label: 'Ponesite laganu maramu za ulazak u manastire' },
+            { id: 'footwear', label: 'Stabilna obuća za kamenu kaldrmu i stepeništa tvrđava' },
+            { id: 'water_bottle', label: 'Voda i zaštita od sunca za otvorene zidine' },
+          ],
+        },
+        wellbeing_nature: {
+          tipping: 'Za privatne skipere, rafting vodiče i planinske vodiče uobičajeno je €10–€20 u gotovini.',
+          dress: 'Slojevita odeća — Durmitor i Lovćen su i leti 12–15°C svežiji od primorja.',
+          items: [
+            { id: 'layer_up', label: 'Ponesite jaknu protiv vetra za planinske prevoje i čamce' },
+            { id: 'cash_eur', label: 'Gotovina u evrima (€) za ulaznice u nacionalne parkove i katune' },
+            { id: 'offline_ok', label: 'Sačuvajte oflajn koordinate pre ulaska u kanjone i planine' },
+          ],
+        },
+        general: {
+          tipping: 'Zaokružite manji račun u evrima (€) u kafićima. Srdačan pozdrav uvek otvara vrata.',
+          dress: 'Opuštena primorska elegancija i udobna obuća za šetnju.',
+          items: [
+            { id: 'hello_local', label: 'Lokalni pozdrav: Dobar dan i Hvala' },
+            { id: 'cash_eur', label: 'Sitni evri (€) za čamce, parking i porodične radnje' },
+            { id: 'battery', label: 'Puna baterija za oflajn mape i fotografije vidikovaca' },
+          ],
+        },
+      },
+    },
+    es: {
+      title: 'Preparación y Etiqueta Local',
+      subtitle: countryId === 'montenegro'
+        ? 'Consejos locales para la costa, el karst y las montañas de Montenegro'
+        : 'Consejos locales para enclaves costeros e históricos del Adriático',
+      tipping_label: 'Propinas y costumbre en euros (€)',
+      dress_label: 'Vestimenta y comodidad',
+      checklist_label: 'Pasos esenciales de preparación',
+      completed_status: 'Preparado',
+      not_completed: 'Por preparar',
+      types: {
+        gastronomy_clubbing: {
+          tipping: 'Un 10% en euros (€) es habitual por un buen servicio en konobas y restaurantes; en cafés basta con redondear ligeramente.',
+          dress: 'Adriático Smart Casual. Ropa fresca de lino de día y una capa ligera para la brisa costera nocturna.',
+          items: [
+            { id: 'cash_eur', label: 'Lleve billetes pequeños de euro (€) para konobas familiares, bodegas y propinas' },
+            { id: 'confirm_res', label: 'Confirme con antelación mesa frente al mar o al atardecer' },
+            { id: 'dress_chk', label: 'Lleve una chaqueta ligera para el aire nocturno de la costa o el cañón' },
+          ],
+        },
+        history_culture: {
+          tipping: 'No se espera en fortalezas ni museos. Para guías licenciados o patrones de barco, €5–€15 son muy apreciados.',
+          dress: 'Hombros y rodillas cubiertos en monasterios (Ostrog, Reževići, Nuestra Señora de las Rocas). Calzado antideslizante para piedra caliza.',
+          items: [
+            { id: 'modest_attire', label: 'Lleve un pañuelo ligero para el interior de los monasterios' },
+            { id: 'footwear', label: 'Calzado cómodo con buena suela para callejuelas de piedra y escalones de fortalezas' },
+            { id: 'water_bottle', label: 'Agua potable y protección solar para murallas al aire libre' },
+          ],
+        },
+        wellbeing_nature: {
+          tipping: 'Para patrones privados, guías de rafting o montaña, €10–€20 en efectivo es costumbre tras excursiones de medio día o día completo.',
+          dress: 'Ropa por capas. Durmitor y Lovćen suelen estar 12–15°C más frescos que la costa adriática.',
+          items: [
+            { id: 'layer_up', label: 'Lleve una capa cortavientos para pasos alpinos y paseos en barco' },
+            { id: 'cash_eur', label: 'Efectivo en euros (€) para entradas a parques nacionales y katuns de montaña' },
+            { id: 'offline_ok', label: 'Guarde coordenadas sin conexión antes de entrar en cañones o puertos de montaña' },
+          ],
+        },
+        general: {
+          tipping: 'Redondee pequeñas cuentas de café en euros (€). Un saludo cordial (“Dobar dan” / “Hvala”) siempre abre puertas.',
+          dress: 'Smart casual costero relajado con protección solar y calzado cómodo.',
+          items: [
+            { id: 'hello_local', label: 'Tenga a mano saludos locales: Dobar dan y Hvala' },
+            { id: 'cash_eur', label: 'Billetes pequeños de euro (€) para barcos, peajes y paradas rurales' },
+            { id: 'battery', label: 'Batería cargada para mapas sin conexión y miradores panorámicos' },
+          ],
+        },
+      },
+    },
+    de: {
+      title: 'Vorbereitung & Lokale Etikette',
+      subtitle: countryId === 'montenegro'
+        ? 'Lokale Hinweise für Küste, Karst und Hochgebirge in Montenegro'
+        : 'Lokale Hinweise für adriatische Küsten- und Kulturorte',
+      tipping_label: 'Trinkgeld & Euro-Gepflogenheiten (€)',
+      dress_label: 'Kleidung & Komfort',
+      checklist_label: 'Wichtige Vorbereitungsschritte',
+      completed_status: 'Vorbereitet',
+      not_completed: 'Bereit zum Packen',
+      types: {
+        gastronomy_clubbing: {
+          tipping: 'Etwa 10% in Euro (€) sind in Konobas und Restaurants bei gutem Service üblich; in Cafés rundet man leicht auf.',
+          dress: 'Adriatisch Smart Casual. Luftiges Leinen tagsüber und eine leichte Jacke für die Abendbrise am Wasser.',
+          items: [
+            { id: 'cash_eur', label: 'Kleine Euro-Scheine (€) für Familien-Konobas, Weingüter und Trinkgeld mitführen' },
+            { id: 'confirm_res', label: 'Tische am Wasser oder zum Sonnenuntergang rechtzeitig bestätigen' },
+            { id: 'dress_chk', label: 'Leichte Abendjacke für Küsten- oder Schluchtluft einpacken' },
+          ],
+        },
+        history_culture: {
+          tipping: 'In Festungen und Museen nicht erwartet. Für private lizenzierte Guides oder Bootsskipper sind €5–€15 willkommen.',
+          dress: 'Bedeckte Schultern und Knie in Klöstern (Ostrog, Reževići, Maria am Felsen). Griffige Schuhe für glatte Kalksteinstufen.',
+          items: [
+            { id: 'modest_attire', label: 'Leichtes Tuch zum Bedecken der Schultern für Klöster mitnehmen' },
+            { id: 'footwear', label: 'Rutschfeste Schuhe für polierte Steingassen und Festungstreppen' },
+            { id: 'water_bottle', label: 'Trinkwasser und Sonnenschutz für offene Festungsmauern einpacken' },
+          ],
+        },
+        wellbeing_nature: {
+          tipping: 'Für private Skipper, Rafting- oder Bergführer sind €10–€20 bar nach Halb- oder Ganztagestouren üblich.',
+          dress: 'Zwiebellook. Im Durmitor und Lovćen ist es oft 12–15°C kühler als an der Adriaküste.',
+          items: [
+            { id: 'layer_up', label: 'Winddichte Schicht für Gebirgspässe und offene Bootsfahrten mitnehmen' },
+            { id: 'cash_eur', label: 'Bargeld in Euro (€) für Nationalpark-Eingänge und Katun-Tafeln' },
+            { id: 'offline_ok', label: 'Offline-Koordinaten vor Bergpässen und Schluchtstraßen speichern' },
+          ],
+        },
+        general: {
+          tipping: 'Kleine Café-Rechnungen in Euro (€) aufrunden. Ein freundliches „Dobar dan“ / „Hvala“ kommt stets gut an.',
+          dress: 'Entspanntes Küsten-Smart-Casual mit Sonnenschutz und bequemen Schuhen.',
+          items: [
+            { id: 'hello_local', label: 'Lokale Begrüßungen parat halten: Dobar dan & Hvala' },
+            { id: 'cash_eur', label: 'Kleine Euro-Scheine (€) für Boote, Parkplätze und kleine Läden' },
+            { id: 'battery', label: 'Voller Akku für Offline-Karten und Bergpanoramen' },
+          ],
+        },
+      },
+    },
+    ru: {
+      title: 'Подготовка и местный этикет',
+      subtitle: countryId === 'montenegro'
+        ? 'Практические советы для побережья, карста и гор Черногории'
+        : 'Практические советы для адриатического побережья и исторических мест',
+      tipping_label: 'Чаевые и расчёты в евро (€)',
+      dress_label: 'Одежда и комфорт',
+      checklist_label: 'Основные шаги подготовки',
+      completed_status: 'Готово',
+      not_completed: 'Собрать с собой',
+      types: {
+        gastronomy_clubbing: {
+          tipping: 'Около 10% в евро (€) принято оставлять за внимательный сервис в конобах и ресторанах; в кафе достаточно слегка округлить счёт.',
+          dress: 'Адриатический Smart Casual. Лёгкий лён днём и тонкая накидка для вечернего бриза у воды.',
+          items: [
+            { id: 'cash_eur', label: 'Возьмите мелкие купюры евро (€) для семейных коноб, виноделен и чаевых' },
+            { id: 'confirm_res', label: 'Заранее подтвердите столик у воды или к закату' },
+            { id: 'dress_chk', label: 'Захватите лёгкую куртку для прохладного вечернего бриза' },
+          ],
+        },
+        history_culture: {
+          tipping: 'В крепостях и музеях не требуются. Частным лицензированным гидам или шкиперам приятно оставить €5–€15.',
+          dress: 'Закрытые плечи и колени для монастырей (Острог, Режевичи, Богородица на Рифе). Удобная нескользящая обувь для каменных ступеней.',
+          items: [
+            { id: 'modest_attire', label: 'Возьмите лёгкий шарф или платок для входа в монастыри' },
+            { id: 'footwear', label: 'Устойчивая обувь для гладких каменных улочек и ступеней крепостей' },
+            { id: 'water_bottle', label: 'Питьевая вода и защита от солнца для открытых крепостных стен' },
+          ],
+        },
+        wellbeing_nature: {
+          tipping: 'Частным шкиперам, рафтинг-инструкторам и горным гидам принято оставлять €10–€20 наличными.',
+          dress: 'Многослойная одежда: в Дурмиторе и Ловчене на 12–15°C прохладнее, чем на побережье.',
+          items: [
+            { id: 'layer_up', label: 'Возьмите ветровку для горных перевалов и прогулок на катере' },
+            { id: 'cash_eur', label: 'Наличные евро (€) для входов в нацпарки и горных катунов' },
+            { id: 'offline_ok', label: 'Сохраните офлайн-координаты перед поездкой в каньоны и горы' },
+          ],
+        },
+        general: {
+          tipping: 'В кафе округляйте небольшой счёт в евро (€). Тёплое приветствие («Dobar dan» / «Hvala») всегда ценится.',
+          dress: 'Расслабленный прибрежный стиль, защита от солнца и удобная обувь.',
+          items: [
+            { id: 'hello_local', label: 'Полезные местные приветствия: Dobar dan и Hvala' },
+            { id: 'cash_eur', label: 'Мелкие купюры евро (€) для лодок, парковок и сельских лавок' },
+            { id: 'battery', label: 'Полный заряд телефона для офлайн-карт и горных панорам' },
+          ],
+        },
+      },
+    },
+    zh: {
+      title: '行前准备与当地礼仪',
+      subtitle: countryId === 'montenegro'
+        ? '专为黑山海岸、喀斯特地貌与高山行程打造的贴士'
+        : '专为亚得里亚海沿岸与历史遗迹打造的贴士',
+      tipping_label: '小费与欧元 (€) 习惯',
+      dress_label: '着装与舒适建议',
+      checklist_label: '行前必备清单',
+      completed_status: '已就绪',
+      not_completed: '待准备',
+      types: {
+        gastronomy_clubbing: {
+          tipping: '在当地传统小馆 (Konoba) 和餐厅用餐，若服务周到建议留约 10% 欧元 (€) 小费；咖啡馆略微凑整即可。',
+          dress: '亚得里亚海休闲优雅风：白天透气亚麻，傍晚海风微凉建议备一件轻薄外套。',
+          items: [
+            { id: 'cash_eur', label: '准备小面额欧元 (€) 现金，便于家庭小馆、酒窖消费及付小费' },
+            { id: 'confirm_res', label: '提前确认海滨或日落景观餐位' },
+            { id: 'dress_chk', label: '备一件轻薄外套应对海岸或峡谷晚风' },
+          ],
+        },
+        history_culture: {
+          tipping: '堡垒与博物馆无需小费；私人持证向导或船长可根据服务给予 €5–€15。',
+          dress: '进入修道院（奥斯特罗格、雷热维奇、岩石圣母岛）需遮盖双肩与膝盖；石阶易滑请穿防滑步行鞋。',
+          items: [
+            { id: 'modest_attire', label: '随身带一条轻薄披肩以便进入修道院' },
+            { id: 'footwear', label: '穿防滑舒适的步行鞋走古城石巷与堡垒石阶' },
+            { id: 'water_bottle', label: '露天城墙区域请备饮用水与防晒用品' },
+          ],
+        },
+        wellbeing_nature: {
+          tipping: '私人船长、漂流向导或登山向导半日/全日行程后通常可给 €10–€20 欧元现金小费。',
+          dress: '分层户外着装：杜米托尔与洛夫琴山区通常比海岸低 12–15°C。',
+          items: [
+            { id: 'layer_up', label: '高山垭口与敞篷游船请备防风外套' },
+            { id: 'cash_eur', label: '备好欧元 (€) 现金用于国家公园门票与高山牧民餐桌' },
+            { id: 'offline_ok', label: '进入峡谷和山路前提前保存离线导航坐标' },
+          ],
+        },
+        general: {
+          tipping: '咖啡馆小额账单可顺手凑整欧元 (€)。一句友善的 “Dobar dan” / “Hvala” 总能拉近距离。',
+          dress: '清爽海岸休闲风，注意防晒并穿舒适步行鞋。',
+          items: [
+            { id: 'hello_local', label: '记住当地问候语：Dobar dan（你好）与 Hvala（谢谢）' },
+            { id: 'cash_eur', label: '随身准备小面额欧元 (€) 用于游船、停车与乡村小店' },
+            { id: 'battery', label: '保持手机电量充足以便使用离线地图与拍摄山海风光' },
+          ],
+        },
+      },
+    },
+  };
+
+  const croatiaContent = {
+    en: {
+      title: 'Concierge Preparation & Etiquette',
+      subtitle: 'Tailored local guidance for Croatia’s Adriatic islands, heritage cities, and national parks',
+      tipping_label: 'Croatian Tipping & EUR Custom',
+      dress_label: 'Dress Code & Comfort',
+      checklist_label: 'Essential Preparation Steps',
+      completed_status: 'Prepared',
+      not_completed: 'Ready to Pack',
+      types: {
+        gastronomy_clubbing: {
+          tipping: '10% in Euros (€) is customary for attentive dining and konoba table service; round up slightly at waterfront cafés.',
+          dress: 'Adriatic Smart Casual. Breathable linen by day, smart evening wear for Dubrovnik/Split/Rovinj, and a light layer for harbour breezes.',
+          items: [
+            { id: 'cash_eur', label: 'Carry small Euro (€) notes for family konobas, island olive mills, and gratuities' },
+            { id: 'confirm_res', label: 'Confirm waterfront or sunset table seating ahead of peak hours' },
+            { id: 'dress_chk', label: 'Pack a light evening layer for Adriatic or hilltop air' },
+          ],
+        },
+        history_culture: {
+          tipping: 'Not expected at city walls or museums. For private licensed guides or island skippers, €5–€15 is warmly appreciated.',
+          dress: 'Covered shoulders and knees for cathedrals and churches (Dubrovnik, Split, Trogir, Zagreb). Grippy soles for polished limestone streets.',
+          items: [
+            { id: 'modest_attire', label: 'Bring a light scarf or cover-up for cathedral and church interiors' },
+            { id: 'footwear', label: 'Wear grippy walking shoes for polished limestone streets and fortress stairs' },
+            { id: 'water_bottle', label: 'Bring drinking water and sun protection for open walls and amphitheatres' },
+          ],
+        },
+        wellbeing_nature: {
+          tipping: 'For private skippers, national park guides, or truffle-hunt hosts, €10–€20 in cash is customary after half-day or full-day outings.',
+          dress: 'Layered outdoor clothing. Plitvice Lakes and Mount Učka are often 8–12°C cooler than the Adriatic coast.',
+          items: [
+            { id: 'layer_up', label: 'Pack a windproof layer for island boats, Plitvice trails, and Mount Učka' },
+            { id: 'cash_eur', label: 'Keep small Euro (€) notes ready for island piers, shuttles, and rural stops' },
+            { id: 'offline_ok', label: 'Save offline coordinates and catamaran schedules before island crossings' },
+          ],
+        },
+        general: {
+          tipping: 'Round up small café bills in Euros (€). A warm local greeting (“Dobar dan” / “Bok” / “Hvala”) always opens doors.',
+          dress: 'Relaxed Mediterranean smart casual with sun protection and comfortable walking shoes.',
+          items: [
+            { id: 'hello_local', label: 'Keep warm Croatian greetings handy: Dobar dan, Bok & Hvala' },
+            { id: 'cash_eur', label: 'Keep small Euro (€) notes ready for ferries, parking, and family shops' },
+            { id: 'battery', label: 'Keep your phone charged for offline maps and catamaran QR tickets' },
+          ],
+        },
+      },
+    },
+    sr: {
+      title: 'Priprema i lokalni bonton',
+      subtitle: 'Praktični savjeti za hrvatske otoke, povijesne gradove i nacionalne parkove',
+      tipping_label: 'Napojnice i plaćanje u eurima (€)',
+      dress_label: 'Odijevanje i udobnost',
+      checklist_label: 'Koraci za pripremu',
+      completed_status: 'Spremno',
+      not_completed: 'Za ponijeti',
+      types: {
+        gastronomy_clubbing: {
+          tipping: 'Oko 10% u eurima (€) uobičajeno je za dobru uslugu u konobama i restoranima; u kafićima se račun blago zaokružuje.',
+          dress: 'Jadranski smart casual. Lagana odjeća danju i tanji sloj za večeri uz rivu ili na istarskim brežuljcima.',
+          items: [
+            { id: 'cash_eur', label: 'Ponesite sitnije eure (€) za obiteljske konobe, uljare i napojnice' },
+            { id: 'confirm_res', label: 'Potvrdite stol uz more ili za zalazak sunca unaprijed' },
+            { id: 'dress_chk', label: 'Ponesite laganu jaknu za večernji povjetarac uz more' },
+          ],
+        },
+        history_culture: {
+          tipping: 'Nije očekivano na zidinama i u muzejima. Za privatne vodiče i skipere €5–€15 je lijep znak pažnje.',
+          dress: 'Prikladna odjeća za katedrale i crkve (pokrivena ramena i koljena) te stabilna obuća za uglačani kamen.',
+          items: [
+            { id: 'modest_attire', label: 'Ponesite laganu maramu za ulazak u katedrale i crkve' },
+            { id: 'footwear', label: 'Stabilna obuća za kamene ulice i stepenice gradskih zidina' },
+            { id: 'water_bottle', label: 'Voda i zaštita od sunca za otvorene zidine i amfiteatre' },
+          ],
+        },
+        wellbeing_nature: {
+          tipping: 'Za privatne skipere, vodiče u nacionalnim parkovima i domaćine lova na tartufe uobičajeno je €10–€20 u gotovini.',
+          dress: 'Slojevita odjeća — Plitvice i Učka često su 8–12°C svježiji od obale.',
+          items: [
+            { id: 'layer_up', label: 'Ponesite vjetrovku za brodove, Plitvice i uspon na Učku' },
+            { id: 'cash_eur', label: 'Gotovina u eurima (€) za otočna pristaništa, parking i OPG-ove' },
+            { id: 'offline_ok', label: 'Spremite oflajn koordinate i red plovidbe katamarana unaprijed' },
+          ],
+        },
+        general: {
+          tipping: 'Zaokružite manji račun u eurima (€) u kafićima. Srdačan pozdrav uvijek otvara vrata.',
+          dress: 'Opuštena mediteranska elegancija i udobna obuća za šetnju.',
+          items: [
+            { id: 'hello_local', label: 'Lokalni pozdravi: Dobar dan, Bok i Hvala' },
+            { id: 'cash_eur', label: 'Sitni euri (€) za trajekte, parking i obiteljske trgovine' },
+            { id: 'battery', label: 'Puna baterija za oflajn karte i QR karte za katamaran' },
+          ],
+        },
+      },
+    },
+    es: {
+      title: 'Preparación y Etiqueta Local',
+      subtitle: 'Consejos locales para las islas del Adriático, ciudades históricas y parques nacionales de Croacia',
+      tipping_label: 'Propinas y costumbre en euros (€)',
+      dress_label: 'Vestimenta y comodidad',
+      checklist_label: 'Pasos esenciales de preparación',
+      completed_status: 'Preparado',
+      not_completed: 'Por preparar',
+      types: {
+        gastronomy_clubbing: {
+          tipping: 'Un 10% en euros (€) es habitual por un buen servicio en konobas y restaurantes; en cafés basta con redondear ligeramente.',
+          dress: 'Adriático Smart Casual. Lino fresco de día y una capa ligera para la brisa marina al anochecer.',
+          items: [
+            { id: 'cash_eur', label: 'Lleve billetes pequeños de euro (€) para konobas familiares, almazaras y propinas' },
+            { id: 'confirm_res', label: 'Confirme con antelación mesa frente al mar o al atardecer' },
+            { id: 'dress_chk', label: 'Lleve una chaqueta ligera para el aire nocturno costero o de colina' },
+          ],
+        },
+        history_culture: {
+          tipping: 'No se espera en murallas ni museos. Para guías licenciados o patrones de barco, €5–€15 son muy apreciados.',
+          dress: 'Hombros y rodillas cubiertos en catedrales e iglesias (Dubrovnik, Split, Trogir, Zagreb). Suela antideslizante para piedra caliza pulida.',
+          items: [
+            { id: 'modest_attire', label: 'Lleve un pañuelo ligero para el interior de catedrales e iglesias' },
+            { id: 'footwear', label: 'Calzado con buena suela para calles de piedra pulida y escaleras de murallas' },
+            { id: 'water_bottle', label: 'Agua potable y protección solar para murallas y anfiteatros al aire libre' },
+          ],
+        },
+        wellbeing_nature: {
+          tipping: 'Para patrones privados, guías de parques nacionales o anfitriones de trufa, €10–€20 en efectivo es costumbre tras excursiones.',
+          dress: 'Ropa por capas. Plitvice y el monte Učka suelen estar 8–12°C más frescos que la costa.',
+          items: [
+            { id: 'layer_up', label: 'Lleve una capa cortavientos para barcos insulares, Plitvice y el monte Učka' },
+            { id: 'cash_eur', label: 'Efectivo en euros (€) para embarcaderos, aparcamientos y granjas locales' },
+            { id: 'offline_ok', label: 'Guarde coordenadas sin conexión y horarios de catamarán antes de navegar' },
+          ],
+        },
+        general: {
+          tipping: 'Redondee pequeñas cuentas de café en euros (€). Un saludo cordial (“Dobar dan” / “Bok” / “Hvala”) siempre abre puertas.',
+          dress: 'Smart casual mediterráneo relajado con protección solar y calzado cómodo.',
+          items: [
+            { id: 'hello_local', label: 'Tenga a mano saludos croatas: Dobar dan, Bok y Hvala' },
+            { id: 'cash_eur', label: 'Billetes pequeños de euro (€) para ferris, aparcamientos y tiendas locales' },
+            { id: 'battery', label: 'Batería cargada para mapas sin conexión y billetes QR de catamarán' },
+          ],
+        },
+      },
+    },
+    de: {
+      title: 'Vorbereitung & Lokale Etikette',
+      subtitle: 'Lokale Hinweise für Kroatiens Adriainseln, historische Städte und Nationalparks',
+      tipping_label: 'Trinkgeld & Euro-Gepflogenheiten (€)',
+      dress_label: 'Kleidung & Komfort',
+      checklist_label: 'Wichtige Vorbereitungsschritte',
+      completed_status: 'Vorbereitet',
+      not_completed: 'Bereit zum Packen',
+      types: {
+        gastronomy_clubbing: {
+          tipping: 'Etwa 10% in Euro (€) sind in Konobas und Restaurants bei gutem Service üblich; in Cafés rundet man leicht auf.',
+          dress: 'Adriatisch Smart Casual. Luftiges Leinen tagsüber und eine leichte Jacke für die Abendbrise am Hafen.',
+          items: [
+            { id: 'cash_eur', label: 'Kleine Euro-Scheine (€) für Familien-Konobas, Ölmühlen und Trinkgeld mitführen' },
+            { id: 'confirm_res', label: 'Tische am Wasser oder zum Sonnenuntergang rechtzeitig bestätigen' },
+            { id: 'dress_chk', label: 'Leichte Abendjacke für Küsten- oder Hügelluft einpacken' },
+          ],
+        },
+        history_culture: {
+          tipping: 'An Stadtmauern und Museen nicht erwartet. Für private lizenzierte Guides oder Skipper sind €5–€15 willkommen.',
+          dress: 'Bedeckte Schultern und Knie in Kathedralen und Kirchen (Dubrovnik, Split, Trogir, Zagreb). Griffige Sohlen für polierten Kalkstein.',
+          items: [
+            { id: 'modest_attire', label: 'Leichtes Tuch zum Bedecken der Schultern für Kathedralen mitnehmen' },
+            { id: 'footwear', label: 'Rutschfeste Schuhe für polierte Steingassen und Stadtmauertreppen' },
+            { id: 'water_bottle', label: 'Trinkwasser und Sonnenschutz für offene Mauern und Amphitheater einpacken' },
+          ],
+        },
+        wellbeing_nature: {
+          tipping: 'Für private Skipper, Nationalpark-Guides oder Trüffel-Gastgeber sind €10–€20 bar nach Touren üblich.',
+          dress: 'Zwiebellook. An den Plitvicer Seen und am Učka ist es oft 8–12°C kühler als an der Küste.',
+          items: [
+            { id: 'layer_up', label: 'Winddichte Schicht für Inselboote, Plitvice-Stege und den Berg Učka mitnehmen' },
+            { id: 'cash_eur', label: 'Bargeld in Euro (€) für Häfen, Parkplätze und kleine Höfe mitnehmen' },
+            { id: 'offline_ok', label: 'Offline-Koordinaten und Katamaran-Fahrpläne vor Inselüberfahrten speichern' },
+          ],
+        },
+        general: {
+          tipping: 'Kleine Café-Rechnungen in Euro (€) aufrunden. Ein freundliches „Dobar dan“ / „Bok“ / „Hvala“ kommt stets gut an.',
+          dress: 'Entspanntes mediterranes Smart Casual mit Sonnenschutz und bequemen Schuhen.',
+          items: [
+            { id: 'hello_local', label: 'Kroatische Begrüßungen parat halten: Dobar dan, Bok & Hvala' },
+            { id: 'cash_eur', label: 'Kleine Euro-Scheine (€) für Fähren, Parkplätze und Familienläden' },
+            { id: 'battery', label: 'Voller Akku für Offline-Karten und Katamaran-QR-Tickets' },
+          ],
+        },
+      },
+    },
+    ru: {
+      title: 'Подготовка и местный этикет',
+      subtitle: 'Практические советы для островов Адриатики, исторических городов и нацпарков Хорватии',
+      tipping_label: 'Чаевые и расчёты в евро (€)',
+      dress_label: 'Одежда и комфорт',
+      checklist_label: 'Основные шаги подготовки',
+      completed_status: 'Готово',
+      not_completed: 'Собрать с собой',
+      types: {
+        gastronomy_clubbing: {
+          tipping: 'Около 10% в евро (€) принято оставлять за внимательный сервис в конобах и ресторанах; в кафе достаточно слегка округлить счёт.',
+          dress: 'Адриатический Smart Casual. Лёгкий лён днём и тонкая накидка для вечернего морского бриза.',
+          items: [
+            { id: 'cash_eur', label: 'Возьмите мелкие купюры евро (€) для семейных коноб, маслобоен и чаевых' },
+            { id: 'confirm_res', label: 'Заранее подтвердите столик у воды или к закату' },
+            { id: 'dress_chk', label: 'Захватите лёгкую куртку для прохладного вечернего бриза' },
+          ],
+        },
+        history_culture: {
+          tipping: 'На городских стенах и в музеях не требуются. Частным гидам или шкиперам приятно оставить €5–€15.',
+          dress: 'Закрытые плечи и колени для соборов и церквей (Дубровник, Сплит, Трогир, Загреб). Нескользящая обувь для гладкого известняка.',
+          items: [
+            { id: 'modest_attire', label: 'Возьмите лёгкий шарф или накидку для входа в соборы и церкви' },
+            { id: 'footwear', label: 'Устойчивая обувь для гладких каменных улочек и ступеней крепостных стен' },
+            { id: 'water_bottle', label: 'Питьевая вода и защита от солнца для открытых стен и амфитеатров' },
+          ],
+        },
+        wellbeing_nature: {
+          tipping: 'Частным шкиперам, гидам нацпарков и организаторам охоты за трюфелями принято оставлять €10–€20 наличными.',
+          dress: 'Многослойная одежда: на Плитвицких озёрах и горе Учка часто на 8–12°C прохладнее, чем на побережье.',
+          items: [
+            { id: 'layer_up', label: 'Возьмите ветровку для катеров, Плитвицких троп и горы Учка' },
+            { id: 'cash_eur', label: 'Наличные евро (€) для причалов, парковок и сельских хозяйств' },
+            { id: 'offline_ok', label: 'Сохраните офлайн-координаты и расписание катамаранов перед выходом в море' },
+          ],
+        },
+        general: {
+          tipping: 'В кафе округляйте небольшой счёт в евро (€). Тёплое приветствие («Dobar dan» / «Bok» / «Hvala») всегда ценится.',
+          dress: 'Расслабленный средиземноморский стиль, защита от солнца и удобная обувь.',
+          items: [
+            { id: 'hello_local', label: 'Полезные хорватские приветствия: Dobar dan, Bok и Hvala' },
+            { id: 'cash_eur', label: 'Мелкие купюры евро (€) для паромов, парковок и семейных лавок' },
+            { id: 'battery', label: 'Полный заряд телефона для офлайн-карт и QR-билетов на катамаран' },
+          ],
+        },
+      },
+    },
+    zh: {
+      title: '行前准备与当地礼仪',
+      subtitle: '专为克罗地亚亚得里亚海岛、历史古城与国家公园打造的贴士',
+      tipping_label: '小费与欧元 (€) 习惯',
+      dress_label: '着装与舒适建议',
+      checklist_label: '行前必备清单',
+      completed_status: '已就绪',
+      not_completed: '待准备',
+      types: {
+        gastronomy_clubbing: {
+          tipping: '在当地传统小馆 (Konoba) 和餐厅用餐，若服务周到建议留约 10% 欧元 (€) 小费；咖啡馆略微凑整即可。',
+          dress: '亚得里亚海休闲优雅风：白天透气亚麻，傍晚海风微凉建议备一件轻薄外套。',
+          items: [
+            { id: 'cash_eur', label: '准备小面额欧元 (€) 现金，便于家庭小馆、橄榄油坊消费及付小费' },
+            { id: 'confirm_res', label: '提前确认海滨或日落景观餐位' },
+            { id: 'dress_chk', label: '备一件轻薄外套应对海岸或山城晚风' },
+          ],
+        },
+        history_culture: {
+          tipping: '城墙与博物馆无需小费；私人持证向导或海岛船长可根据服务给予 €5–€15。',
+          dress: '进入大教堂与教堂（杜布罗夫尼克、斯普利特、特罗吉尔、萨格勒布）需遮盖双肩与膝盖；石街光滑请穿防滑鞋。',
+          items: [
+            { id: 'modest_attire', label: '随身带一条轻薄披肩以便进入大教堂与教堂' },
+            { id: 'footwear', label: '穿防滑舒适的步行鞋走光滑石板街与城墙石阶' },
+            { id: 'water_bottle', label: '露天城墙与古剧场请备饮用水与防晒用品' },
+          ],
+        },
+        wellbeing_nature: {
+          tipping: '私人船长、国家公园向导或松露猎人半日/全日行程后通常可给 €10–€20 欧元现金小费。',
+          dress: '分层户外着装：普利特维采湖区与乌奇卡山通常比海岸低 8–12°C。',
+          items: [
+            { id: 'layer_up', label: '海岛游船、普利特维采步道与乌奇卡山请备防风外套' },
+            { id: 'cash_eur', label: '备好欧元 (€) 现金用于码头、停车与乡村农场' },
+            { id: 'offline_ok', label: '跨岛航行前提前保存离线导航坐标与快船时刻表' },
+          ],
+        },
+        general: {
+          tipping: '咖啡馆小额账单可顺手凑整欧元 (€)。一句友善的 “Dobar dan” / “Bok” / “Hvala” 总能拉近距离。',
+          dress: '清爽地中海休闲风，注意防晒并穿舒适步行鞋。',
+          items: [
+            { id: 'hello_local', label: '记住克罗地亚问候语：Dobar dan（你好）、Bok（嗨）与 Hvala（谢谢）' },
+            { id: 'cash_eur', label: '随身准备小面额欧元 (€) 用于渡轮、停车与家族小店' },
+            { id: 'battery', label: '保持手机电量充足以便使用离线地图与快船电子票' },
+          ],
+        },
+      },
+    },
+  };
+
+  const hungaryContent = {
+    en: {
+      title: 'Concierge Preparation & Etiquette',
+      subtitle: 'Tailored local guidance for Budapest thermal houses, Lake Balaton, and Hungary’s volcanic wine valleys',
+      tipping_label: 'Hungarian Tipping & HUF Custom',
+      dress_label: 'Dress Code & Comfort',
+      checklist_label: 'Essential Preparation Steps',
+      completed_status: 'Prepared',
+      not_completed: 'Ready to Pack',
+      types: {
+        gastronomy_clubbing: {
+          tipping: 'Check whether a 10–15% service charge (szervizdíj) is already included on the bill; if not, 10% in Forints (Ft) is customary for table service.',
+          dress: 'Central European Smart Casual. Neat attire for classic Pest coffeehouses and fine dining; comfortable layers for cellar tastings.',
+          items: [
+            { id: 'cash_huf', label: 'Carry small Hungarian Forint (Ft) notes for market halls, village cellars, and gratuities (pay in HUF on card terminals)' },
+            { id: 'confirm_res', label: 'Reserve classic Pest coffeehouses, Michelin-listed bistros, and Tokaj or Villány cellar tastings in advance' },
+            { id: 'dress_chk', label: 'Pack a light sweater for cool underground volcanic wine cellars (10–12°C year-round)' },
+          ],
+        },
+        history_culture: {
+          tipping: 'Not expected at museums, castles, or Parliament. For private licensed guides or drivers, 2,000–5,000 HUF (€5–€15) is warmly appreciated.',
+          dress: 'Covered shoulders and quiet respect inside St. Stephen’s Basilica, Matthias Church, Pannonhalma Archabbey, and Pécs Cathedral.',
+          items: [
+            { id: 'modest_attire', label: 'Bring a light scarf or cover-up for abbey and cathedral interiors' },
+            { id: 'footwear', label: 'Wear comfortable walking shoes for Buda Castle cobblestones and hilltop fortresses' },
+            { id: 'tickets_id', label: 'Keep Parliament or palace timed-entry QR tickets and photo ID ready' },
+          ],
+        },
+        wellbeing_nature: {
+          tipping: 'Not expected at thermal bath counters; for private wellness therapists, guides, or Puszta carriage hosts, 2,000–4,000 HUF is customary.',
+          dress: 'Thermal baths require flip-flops (papucs), swimwear, and a towel; lap pools require a swimming cap. Layer up for Bükk forests and Hortobágy winds.',
+          items: [
+            { id: 'bath_kit', label: 'Pack swimwear, non-slip flip-flops, and a towel for Széchenyi, Rudas, or Lake Hévíz baths' },
+            { id: 'layer_up', label: 'Bring a windproof layer for Balaton ferries, Hortobágy steppe, and Bükk trails' },
+            { id: 'offline_ok', label: 'Save offline coordinates and BKK/MÁV transit tickets before heading outside Budapest' },
+          ],
+        },
+        general: {
+          tipping: 'Round up small café bills in HUF if no service fee is added. A warm “Jó napot” (Good day) or “Köszönöm” (Thank you) is always appreciated.',
+          dress: 'Smart, comfortable Central European attire adapted to river breezes and cobblestone walks.',
+          items: [
+            { id: 'hello_local', label: 'Keep warm Hungarian greetings handy: Jó napot, Szia & Köszönöm' },
+            { id: 'cash_huf', label: 'Always choose HUF (Ft) rather than home currency on ATMs and card terminals' },
+            { id: 'battery', label: 'Keep your phone charged for BudapestGO tickets and offline regional maps' },
+          ],
+        },
+      },
+    },
+    sr: {
+      title: 'Priprema i lokalni bonton',
+      subtitle: 'Praktični saveti za termalna kupatila, Balaton i vinske doline Mađarske',
+      tipping_label: 'Napojnice i plaćanje u forintama (Ft)',
+      dress_label: 'Odevanje i udobnost',
+      checklist_label: 'Koraci za pripremu',
+      completed_status: 'Spremno',
+      not_completed: 'Za poneti',
+      types: {
+        gastronomy_clubbing: {
+          tipping: 'Proverite da li je na računu već uračunat szervizdíj (10–15%); ako nije, uobičajeno je 10% napojnice u forintama.',
+          dress: 'Srednjoevropski smart casual za budimpeštanske kafane i lagani sloj za hladne vinske podrume.',
+          items: [
+            { id: 'cash_huf', label: 'Ponesite sitnije forinte (Ft) za pijace, seoske podrume i napojnice' },
+            { id: 'confirm_res', label: 'Rezervišite unapred poznate kafane i degustacije u Tokaju ili Vilanju' },
+            { id: 'dress_chk', label: 'Ponesite džemper za vulkanske podrume (10–12°C tokom cele godine)' },
+          ],
+        },
+        history_culture: {
+          tipping: 'Nije uobičajeno u muzejima i Parlamentu; za privatnog vodiča 2.000–5.000 Ft je lep znak pažnje.',
+          dress: 'Pristojna odeća za bazilike i opatiju Panonhalma i udobna obuća za kaldrmu Budimskog zamka.',
+          items: [
+            { id: 'modest_attire', label: 'Lagana marama za ulazak u crkve i opatije' },
+            { id: 'footwear', label: 'Udobna obuća za kaldrmu i šetnju tvrđavama' },
+            { id: 'tickets_id', label: 'Pripremite QR ulaznice za Parlament i lični dokument' },
+          ],
+        },
+        wellbeing_nature: {
+          tipping: 'Na blagajnama banja se ne ostavlja napojnica; za privatne vodiče i terapeute 2.000–4.000 Ft.',
+          dress: 'Za termalne banje su obavezni kupaći, papuče i peškir (kapa za plivačke bazene).',
+          items: [
+            { id: 'bath_kit', label: 'Kupaći kostim, papuče i peškir za Sečenji, Rudaš ili Heviz' },
+            { id: 'layer_up', label: 'Vetrovka za brodove na Balatonu, Hortobađ i šume Bika' },
+            { id: 'offline_ok', label: 'Sačuvajte oflajn mape i vozne karte van Budimpešte' },
+          ],
+        },
+        general: {
+          tipping: 'Uvek birajte naplatu u HUF (Ft) na kartičnim terminalima. Pozdrav „Jó napot” i „Köszönöm” uvek otvaraju vrata.',
+          dress: 'Udoban gradski stil prilagođen šetnji pored Dunava i promenljivom vremenu.',
+          items: [
+            { id: 'hello_local', label: 'Korisni pozdravi: Jó napot (dobar dan), Szia (ćao) i Köszönöm (hvala)' },
+            { id: 'cash_huf', label: 'Na bankomatu i POS terminalu uvek birajte naplatu u HUF (Ft)' },
+            { id: 'battery', label: 'Napunjen telefon za BudapestGO karte i oflajn navigaciju' },
+          ],
+        },
+      },
+    },
+    es: {
+      title: 'Preparación y Etiqueta Local',
+      subtitle: 'Guía práctica para balnearios termales, el lago Balaton y las regiones vinícolas de Hungría',
+      tipping_label: 'Propinas y Costumbre en Forintos (Ft)',
+      dress_label: 'Vestimenta y Comodidad',
+      checklist_label: 'Pasos Esenciales de Preparación',
+      completed_status: 'Preparado',
+      not_completed: 'Pendiente',
+      types: {
+        gastronomy_clubbing: {
+          tipping: 'Comprueba si el cargo de servicio (szervizdíj, 10–15%) ya figura en la cuenta; si no, deja un 10% en forintos.',
+          dress: 'Elegante informal centroeuropeo; añade una prenda ligera para las bodegas subterráneas.',
+          items: [
+            { id: 'cash_huf', label: 'Lleva billetes pequeños de forintos (Ft) para mercados y bodegas familiares' },
+            { id: 'confirm_res', label: 'Reserva con antelación cafés clásicos y catas en Tokaj o Villány' },
+            { id: 'dress_chk', label: 'Lleva jersey ligero para las bodegas volcánicas (10–12°C todo el año)' },
+          ],
+        },
+        history_culture: {
+          tipping: 'No se espera en museos ni en el Parlamento; para guías privados, 2.000–5.000 Ft son bien recibidos.',
+          dress: 'Hombros cubiertos en basílicas y en la Abadía de Pannonhalma; calzado cómodo para el adoquín.',
+          items: [
+            { id: 'modest_attire', label: 'Pañuelo ligero para visitar abadías y basílicas' },
+            { id: 'footwear', label: 'Calzado cómodo para el barrio del Castillo de Buda y fortalezas' },
+            { id: 'tickets_id', label: 'Ten a mano tus entradas QR y documento de identidad' },
+          ],
+        },
+        wellbeing_nature: {
+          tipping: 'No se deja propina en taquillas termales; 2.000–4.000 Ft para guías o terapeutas privados.',
+          dress: 'Chanclas antideslizantes, bañador y toalla para los balnearios; gorro en piscinas de nado.',
+          items: [
+            { id: 'bath_kit', label: 'Bañador, chanclas y toalla para Széchenyi, Rudas o el lago Hévíz' },
+            { id: 'layer_up', label: 'Cortavientos para ferris en Balaton, Hortobágy y los montes Bükk' },
+            { id: 'offline_ok', label: 'Guarda mapas sin conexión y billetes de tren antes de salir de Budapest' },
+          ],
+        },
+        general: {
+          tipping: 'Elige siempre cobrar en HUF (Ft) al pagar con tarjeta. Un “Jó napot” o “Köszönöm” siempre se agradece.',
+          dress: 'Estilo cómodo y cuidado para pasear junto al Danubio.',
+          items: [
+            { id: 'hello_local', label: 'Saludos útiles: Jó napot (buenos días), Szia (hola) y Köszönöm (gracias)' },
+            { id: 'cash_huf', label: 'Paga siempre en HUF (Ft) en datáfonos y cajeros' },
+            { id: 'battery', label: 'Teléfono cargado para BudapestGO y mapas sin conexión' },
+          ],
+        },
+      },
+    },
+    de: {
+      title: 'Vorbereitung & Lokale Etikette',
+      subtitle: 'Praxistipps für Budapester Thermalbäder, den Balaton und Ungarns Vulkanwein-Täler',
+      tipping_label: 'Trinkgeld & Forint-Praxis (Ft)',
+      dress_label: 'Kleidung & Komfort',
+      checklist_label: 'Wichtige Vorbereitungsschritte',
+      completed_status: 'Vorbereitet',
+      not_completed: 'Einpacken',
+      types: {
+        gastronomy_clubbing: {
+          tipping: 'Prüfen Sie, ob bereits 10–15% Servicegebühr (szervizdíj) auf der Rechnung stehen; sonst sind ca. 10% in Forint üblich.',
+          dress: 'Mitteleuropäisch Smart Casual; für kühle Vulkankeller (10–12°C) eine leichte Jacke mitnehmen.',
+          items: [
+            { id: 'cash_huf', label: 'Kleine Forint-Scheine (Ft) für Markthallen und Familienkeller bereithalten' },
+            { id: 'confirm_res', label: 'Kaffeehäuser sowie Verkostungen in Tokaj oder Villány vorab reservieren' },
+            { id: 'dress_chk', label: 'Leichten Pullover für ganzjährig kühle Weinkeller einpacken' },
+          ],
+        },
+        history_culture: {
+          tipping: 'In Museen und im Parlament nicht üblich; für private lizenzierte Guides sind 2.000–5.000 Ft angemessen.',
+          dress: 'Bedeckte Schultern in Basiliken und in der Erzabtei Pannonhalma; gutes Schuhwerk für Kopfsteinpflaster.',
+          items: [
+            { id: 'modest_attire', label: 'Leichtes Tuch für Kirchen- und Abteibesuche mitnehmen' },
+            { id: 'footwear', label: 'Bequeme Schuhe für das Burgviertel Buda und historische Altstädte' },
+            { id: 'tickets_id', label: 'Zeitfenster-Tickets für das Parlament und Lichtbildausweis bereithalten' },
+          ],
+        },
+        wellbeing_nature: {
+          tipping: 'An Thermalbad-Kassen unüblich; für private Guides oder Masseure 2.000–4.000 Ft.',
+          dress: 'Badeschuhe (Papucs), Badekleidung und Handtuch sind in Thermalbädern Pflicht; im Schwimmbecken Badekappe.',
+          items: [
+            { id: 'bath_kit', label: 'Badekleidung, rutschfeste Badeschuhe und Handtuch für Széchenyi, Rudas oder Hévíz' },
+            { id: 'layer_up', label: 'Windjacke für Balaton-Fähren, die Hortobágy-Puszta und das Bükk-Gebirge' },
+            { id: 'offline_ok', label: 'Offline-Karten und Bahntickets vor Ausflügen außerhalb Budapests sichern' },
+          ],
+        },
+        general: {
+          tipping: 'An Kartenterminals stets in HUF (Ft) zahlen. Ein freundliches „Jó napot“ oder „Köszönöm“ wird geschätzt.',
+          dress: 'Gepflegter, bequemer Freizeitstil für Donau-Spaziergänge.',
+          items: [
+            { id: 'hello_local', label: 'Nützliche Grüße: Jó napot (Guten Tag), Szia (Hallo) & Köszönöm (Danke)' },
+            { id: 'cash_huf', label: 'Bei Kartenzahlung und am Geldautomaten immer HUF (Ft) wählen' },
+            { id: 'battery', label: 'Handy für BudapestGO-Tickets und Offline-Karten geladen halten' },
+          ],
+        },
+      },
+    },
+    ru: {
+      title: 'Подготовка и местный этикет',
+      subtitle: 'Практические советы для термальных купален, Балатона и винных долин Венгрии',
+      tipping_label: 'Чаевые и расчёты в форинтах (Ft)',
+      dress_label: 'Дресс-код и комфорт',
+      checklist_label: 'Основные шаги подготовки',
+      completed_status: 'Готово',
+      not_completed: 'Подготовить',
+      types: {
+        gastronomy_clubbing: {
+          tipping: 'Проверьте, включён ли сбор за обслуживание (szervizdíj 10–15%) в счёт; если нет, принято оставлять около 10% в форинтах.',
+          dress: 'Элегантный повседневный стиль для кофеен Пешта и тёплая кофта для прохладных винных погребов.',
+          items: [
+            { id: 'cash_huf', label: 'Возьмите мелкие форинты (Ft) для рынков и семейных винных погребов' },
+            { id: 'confirm_res', label: 'Заранее бронируйте исторические кофейни и дегустации в Токае и Виллани' },
+            { id: 'dress_chk', label: 'Возьмите лёгкий свитер для вулканических погребов (10–12°C круглый год)' },
+          ],
+        },
+        history_culture: {
+          tipping: 'В музеях и Парламенте не принято; частным гидам обычно оставляют 2 000–5 000 Ft.',
+          dress: 'Закрытые плечи в базиликах и аббатстве Паннонхальма; удобная обувь для брусчатки Буды.',
+          items: [
+            { id: 'modest_attire', label: 'Лёгкий шарф для посещения соборов и аббатств' },
+            { id: 'footwear', label: 'Удобная обувь для брусчатки Будайской крепости и старинных улиц' },
+            { id: 'tickets_id', label: 'Подготовьте QR-билеты в Парламент и удостоверение личности' },
+          ],
+        },
+        wellbeing_nature: {
+          tipping: 'В кассах купален чаевые не оставляют; для частных гидов и массажистов — 2 000–4 000 Ft.',
+          dress: 'В купальни обязательно возьмите тапочки (papucs), купальник и полотенце; для дорожек нужна шапочка.',
+          items: [
+            { id: 'bath_kit', label: 'Купальник, нескользящие тапочки и полотенце для Сечени, Рудаш или Хевиза' },
+            { id: 'layer_up', label: 'Ветровка для паромов на Балатоне, пусты Хортобадь и гор Бюкк' },
+            { id: 'offline_ok', label: 'Сохраните офлайн-карты и билеты на поезд перед поездкой за пределы Будапешта' },
+          ],
+        },
+        general: {
+          tipping: 'На терминалах всегда выбирайте списание в HUF (Ft). Приветствие «Jó napot» и «Köszönöm» всегда ценят.',
+          dress: 'Удобный городской стиль для прогулок вдоль Дуная.',
+          items: [
+            { id: 'hello_local', label: 'Полезные слова: Jó napot (добрый день), Szia (привет) и Köszönöm (спасибо)' },
+            { id: 'cash_huf', label: 'Всегда выбирайте оплату в HUF (Ft) на терминалах и в банкоматах' },
+            { id: 'battery', label: 'Заряженный телефон для билетов BudapestGO и офлайн-карт' },
+          ],
+        },
+      },
+    },
+    zh: {
+      title: '行前准备与当地礼仪',
+      subtitle: '专为布达佩斯温泉浴场、巴拉顿湖与匈牙利火山酒谷打造的贴士',
+      tipping_label: '小费与福林 (Ft) 习惯',
+      dress_label: '着装与舒适建议',
+      checklist_label: '行前必备清单',
+      completed_status: '已就绪',
+      not_completed: '待准备',
+      types: {
+        gastronomy_clubbing: {
+          tipping: '结账前请查看账单是否已含 10–15% 服务费 (szervizdíj)；若未包含，餐桌服务通常留约 10% 福林小费。',
+          dress: '中欧休闲优雅风：佩斯老咖啡馆着装得体，探访地下酒窖备一件轻薄保暖外套。',
+          items: [
+            { id: 'cash_huf', label: '准备小面额福林 (Ft) 现金用于大市场、乡村酒窖及小费' },
+            { id: 'confirm_res', label: '提前预订老牌咖啡馆及托卡伊或维拉尼酒窖品鉴' },
+            { id: 'dress_chk', label: '备一件轻薄毛衣应对常年 10–12°C 的火山岩酒窖' },
+          ],
+        },
+        history_culture: {
+          tipping: '博物馆与国会大厦无需小费；私人持证向导或司机可根据服务给予 2,000–5,000 福林。',
+          dress: '进入圣伊什特万圣殿、马加什教堂与潘农哈尔姆修道院请遮盖双肩；布达城堡石路建议穿舒适步行鞋。',
+          items: [
+            { id: 'modest_attire', label: '随身带一条轻薄披肩以便进入教堂与修道院' },
+            { id: 'footwear', label: '穿舒适步行鞋走布达城堡石板街与古城步道' },
+            { id: 'tickets_id', label: '备好国会大厦或宫殿的定时电子门票与身份证件' },
+          ],
+        },
+        wellbeing_nature: {
+          tipping: '温泉浴场售票处无需小费；私人向导、理疗师或草原马车夫通常可给 2,000–4,000 福林。',
+          dress: '温泉浴场必备泳衣、防滑拖鞋 (papucs) 和浴巾，标准泳池需戴泳帽；巴拉顿与比克山区备防风层。',
+          items: [
+            { id: 'bath_kit', label: '前往塞切尼、鲁达什或黑维兹温泉请带好泳衣、防滑拖鞋与毛巾' },
+            { id: 'layer_up', label: '巴拉顿渡轮、霍尔托巴吉草原与比克林区请备防风外套' },
+            { id: 'offline_ok', label: '离开布达佩斯前保存离线地图与火车电子车票' },
+          ],
+        },
+        general: {
+          tipping: '刷卡或取现时请始终选择以福林 (HUF / Ft) 结算。一句友善的 “Jó napot” 或 “Köszönöm” 总能赢得微笑。',
+          dress: '舒适得体的城市休闲风，适合多瑙河畔漫步。',
+          items: [
+            { id: 'hello_local', label: '记住匈牙利问候语：Jó napot（您好）、Szia（你好）与 Köszönöm（谢谢）' },
+            { id: 'cash_huf', label: '在 POS 机和 ATM 始终选择以福林 (HUF) 结算避免动态汇率加价' },
+            { id: 'battery', label: '保持手机电量充足以便使用 BudapestGO 交通票与离线地图' },
+          ],
+        },
+      },
+    },
+  };
+
+  const l = countryId === 'croatia'
+    ? ((croatiaContent as Record<string, typeof croatiaContent.en>)[language] || croatiaContent.en)
+    : countryId === 'hungary'
+      ? ((hungaryContent as Record<string, typeof hungaryContent.en>)[language] || hungaryContent.en)
+      : isNonSerbia
+        ? ((nonSerbiaContent as Record<string, typeof nonSerbiaContent.en>)[language] || nonSerbiaContent.en)
+        : (content[language] || content['en']);
 
   // Match appropriate config based on category string
   const getCategoryConfig = () => {

@@ -25,6 +25,7 @@ import {
   Download,
   Smartphone,
   Info,
+  Compass,
   X
 } from 'lucide-react';
 import { Category, Recommendation } from '../types';
@@ -32,7 +33,10 @@ import { UI_TRANSLATIONS as TRANSLATIONS } from '../data/translations/loader';
 import { VibeSettings, DEFAULT_VIBE_SETTINGS, calculateVibeMatch } from './VibeCalibration';
 import MoodOrbit from './MoodOrbit';
 import IdemoLogo from './IdemoLogo';
-import { LANGUAGES } from '../data/constants';
+import {
+  getLanguagesForCountry,
+  getLanguageBadgeForCountry,
+} from '../data/montenegroCultureData';
 import PrivacyPolicyContent from './PrivacyPolicyContent';
 import { ConciergeSOSHub } from './ConciergeSOSHub';
 import { safeStorage } from '../lib/safeStorage';
@@ -77,8 +81,13 @@ export default function ProfileScreen({
   onOrbitChange,
   confirmedAccuracyRecs,
   onConfirmAccuracy,
-  onNavigate
+  onNavigate,
+  selectedCountryId = 'serbia',
 }: any) {
+  const isNonSerbiaCountry =
+    selectedCountryId === 'montenegro' ||
+    selectedCountryId === 'croatia' ||
+    selectedCountryId === 'hungary';
   const t = TRANSLATIONS[language] || TRANSLATIONS['en'];
   const isSr = language === 'sr';
   const isZh = language === 'zh';
@@ -355,12 +364,24 @@ export default function ProfileScreen({
     if (selectedCats && selectedCats.length > 0) {
       params.set('cats', selectedCats.join(','));
     }
+    if (selectedCountryId !== 'serbia') {
+      params.set('country', selectedCountryId);
+    }
     params.set('lang', language);
 
+    const isMontenegro = selectedCountryId === 'montenegro';
+    const isCroatia = selectedCountryId === 'croatia';
+    const isHungary = selectedCountryId === 'hungary';
     const shareUrl = `${window.location.origin}${window.location.pathname}?${params.toString()}`;
     const shareData = {
       title: isSr ? 'IDEMO Putna Propusnica' : isZh ? '专属旅游通票' : 'IDEMO Travel Pass',
-      text: isSr ? 'Moje sačuvane rute i preferencije za Beograd:' : isZh ? '您在贝尔格莱德的专属旅行通票：' : 'My curated travel preferences and saved routes for Belgrade:',
+      text: isHungary
+        ? (isSr ? 'Moje sačuvane rute i preferencije za Mađarsku:' : isZh ? '您在匈牙利的专属旅行通票：' : 'My curated travel preferences and saved routes for Hungary:')
+        : isCroatia
+          ? (isSr ? 'Moje spremljene rute i preferencije za Hrvatsku:' : isZh ? '您在克罗地亚的专属旅行通票：' : 'My curated travel preferences and saved routes for Croatia:')
+          : isMontenegro
+            ? (isSr ? 'Moje sačuvane rute i preferencije za Crnu Goru:' : isZh ? '您在黑山的专属旅行通票：' : 'My curated travel preferences and saved routes for Montenegro:')
+            : (isSr ? 'Moje sačuvane rute i preferencije za Beograd:' : isZh ? '您在贝尔格莱德的专属旅行通票：' : 'My curated travel preferences and saved routes for Belgrade:'),
       url: shareUrl
     };
 
@@ -391,18 +412,58 @@ export default function ProfileScreen({
 
   // Dedicated app-level share metadata and direct social channels
   const getAppSharePayload = () => {
-    const appUrl = `${window.location.origin}${window.location.pathname}`;
-    const shareTitle = isSr 
-      ? 'IDEMO — Kurirani vodič i konsjerž za Srbiju' 
-      : isZh 
-      ? 'IDEMO 塞尔维亚专属尊享旅行管家' 
-      : 'IDEMO — Curated Serbia Concierge & Planner';
+    const isMontenegro = selectedCountryId === 'montenegro';
+    const isCroatia = selectedCountryId === 'croatia';
+    const isHungary = selectedCountryId === 'hungary';
+    const countryQuery = selectedCountryId !== 'serbia' ? `?country=${encodeURIComponent(selectedCountryId)}` : '';
+    const appUrl = `${window.location.origin}${window.location.pathname}${countryQuery}`;
+    const shareTitle = isHungary
+      ? (isSr
+        ? 'IDEMO — Kurirani vodič i konsijerž za Mađarsku'
+        : isZh
+        ? 'IDEMO 匈牙利专属尊享旅行管家'
+        : 'IDEMO — Curated Hungary Concierge & Planner')
+      : isCroatia
+        ? (isSr
+          ? 'IDEMO — Kurirani vodič i konsijerž za Hrvatsku'
+          : isZh
+          ? 'IDEMO 克罗地亚专属尊享旅行管家'
+          : 'IDEMO — Curated Croatia Concierge & Planner')
+        : isMontenegro
+          ? (isSr
+            ? 'IDEMO — Kurirani vodič i konsjerž za Crnu Goru'
+            : isZh
+            ? 'IDEMO 黑山专属尊享旅行管家'
+            : 'IDEMO — Curated Montenegro Concierge & Planner')
+          : (isSr 
+            ? 'IDEMO — Kurirani vodič i konsjerž za Srbiju' 
+            : isZh 
+            ? 'IDEMO 塞尔维亚专属尊享旅行管家' 
+            : 'IDEMO — Curated Serbia Concierge & Planner');
     
-    const shareText = isSr
-      ? 'Istraži autentičnu Srbiju kroz IDEMO — odabrana mesta, skrivene lokacije, lokalni partneri i lični putni planer.'
-      : isZh
-      ? '探索塞尔维亚的隐秘瑰宝与地道风情：IDEMO 专属旅行管家与本地精选指南。'
-      : 'Explore authentic Serbia with IDEMO — curated highlights, hidden gems, verified local partners, and offline-first travel pass.';
+    const shareText = isHungary
+      ? (isSr
+        ? 'Istraži autentičnu Mađarsku kroz IDEMO — odabrana mesta, termalne banje, vinske regije i lični putni planer.'
+        : isZh
+        ? '探索匈牙利的温泉文化、历史酒乡与城堡风情：IDEMO 专属旅行管家与本地精选指南。'
+        : 'Explore authentic Hungary with IDEMO — curated highlights, thermal heritage, wine regions, and offline-first travel pass.')
+      : isCroatia
+        ? (isSr
+          ? 'Istraži autentičnu Hrvatsku kroz IDEMO — odabrana mjesta, skrivene lokacije, lokalni partneri i osobni putni planer.'
+          : isZh
+          ? '探索克罗地亚的海岛瑰宝与古城风情：IDEMO 专属旅行管家与本地精选指南。'
+          : 'Explore authentic Croatia with IDEMO — curated highlights, hidden gems, verified local partners, and offline-first travel pass.')
+        : isMontenegro
+          ? (isSr
+            ? 'Istraži autentičnu Crnu Goru kroz IDEMO — odabrana mesta, skrivene lokacije, lokalni partneri i lični putni planer.'
+            : isZh
+            ? '探索黑山的山海瑰宝与地道风情：IDEMO 专属旅行管家与本地精选指南。'
+            : 'Explore authentic Montenegro with IDEMO — curated highlights, hidden gems, verified local partners, and offline-first travel pass.')
+          : (isSr
+            ? 'Istraži autentičnu Srbiju kroz IDEMO — odabrana mesta, skrivene lokacije, lokalni partneri i lični putni planer.'
+            : isZh
+            ? '探索塞尔维亚的隐秘瑰宝与地道风情：IDEMO 专属旅行管家与本地精选指南。'
+            : 'Explore authentic Serbia with IDEMO — curated highlights, hidden gems, verified local partners, and offline-first travel pass.');
 
     return { appUrl, shareTitle, shareText };
   };
@@ -797,7 +858,7 @@ export default function ProfileScreen({
                 }}
                 className="min-h-[40px] pl-3 pr-0 inline-flex items-center gap-1 text-[15px] font-sans font-medium tracking-[0.04em] text-[#1D1F19] hover:text-[#800020] transition-colors cursor-pointer select-none"
               >
-                <span>{String(language || 'en').toUpperCase()}</span>
+                <span>{getLanguageBadgeForCountry(language || 'en', selectedCountryId)}</span>
                 <ChevronDown
                   size={15}
                   className={`stroke-[1.9] transition-transform duration-150 ${showLangMenu ? 'rotate-180' : ''}`}
@@ -815,7 +876,7 @@ export default function ProfileScreen({
                     data-testid="profile-lang-menu"
                     className="absolute right-0 top-[42px] z-[130] w-[164px] rounded-[12px] bg-[#FAF9F5] border border-[#23251E]/25 shadow-[0_12px_32px_rgba(29,31,25,0.14)] py-1.5 overflow-hidden"
                   >
-                    {LANGUAGES.map((lang) => {
+                    {getLanguagesForCountry(selectedCountryId).map((lang) => {
                       const active = language === lang.code;
                       return (
                         <button
@@ -839,7 +900,7 @@ export default function ProfileScreen({
                         >
                           <span>{lang.label}</span>
                           <span className="text-[11px] font-mono tracking-wider opacity-75">
-                            {lang.code.toUpperCase()}
+                            {lang.badge}
                           </span>
                         </button>
                       );
@@ -857,19 +918,49 @@ export default function ProfileScreen({
           />
         </header>
 
-        {/* 2. Editorial Heading + Concise Instruction */}
+        {/* 2. Editorial Heading + Concise Instruction + Tactile "How IDEMO Works" Guide Trigger */}
         <h1
           data-testid="profile-heading"
           className="mt-2.5 font-serif text-[30px] leading-[1.08] font-bold tracking-[-0.02em] text-[#1D1F19]"
         >
           {t.profile_orbit_heading || 'What feels right today?'}
         </h1>
-        <p
-          data-testid="profile-instruction"
-          className="mt-1 text-[14px] font-sans text-[#23251E]/85 leading-snug"
-        >
-          {t.profile_orbit_instruction || 'Adjust the position, size, and angle of the orb.'}
-        </p>
+        <div className="mt-1.5 flex items-center justify-between gap-2.5">
+          <p
+            data-testid="profile-instruction"
+            className="text-[13.5px] font-sans text-[#23251E]/85 leading-snug flex-1 min-w-0"
+          >
+            {t.profile_orbit_instruction || 'Adjust the position, size, and angle of the orb.'}
+          </p>
+          <button
+            type="button"
+            data-testid="mood-orbit-how-idemo-works"
+            onClick={() => {
+              playHaptic(6);
+              if (typeof onOpenIntroCards === 'function') {
+                onOpenIntroCards();
+              } else if (typeof onResetOnboarding === 'function') {
+                onResetOnboarding();
+              }
+            }}
+            className="shrink-0 min-h-[44px] px-3.5 py-2 rounded-[14px] bg-[#FAF9F5] border border-[#23251E]/70 shadow-[0_2px_0_rgba(29,31,25,0.16),0_1px_3px_rgba(29,31,25,0.08)] hover:bg-[#EFECE3] active:translate-y-[1.5px] active:shadow-[inset_0_1px_3px_rgba(0,0,0,0.18)] text-[#1D1F19] inline-flex items-center gap-1.5 transition-all cursor-pointer select-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#800020]"
+          >
+            <Compass size={15} className="text-[#800020] shrink-0 stroke-[2.1]" />
+            <span className="text-[11.5px] font-sans font-bold tracking-[0.01em] whitespace-nowrap">
+              {isSr
+                ? 'Kako IDEMO radi'
+                : isZh
+                ? '了解 IDEMO'
+                : isEs
+                ? 'Cómo funciona IDEMO'
+                : isDe
+                ? 'So funktioniert IDEMO'
+                : isRu
+                ? 'Как работает IDEMO'
+                : 'How IDEMO Works'}
+            </span>
+          </button>
+        </div>
 
         {/* 3. Canonical Horological Mood Orbit Field (Preserves exact Orb state, interior readouts, and gestures) */}
         <div className="mt-2.5">
@@ -1517,7 +1608,7 @@ export default function ProfileScreen({
                         : 'IDEMO is committed to your data sovereignty. We collect zero analytics, utilize no tracking SDKs, and store all configurations completely locally in your secure sandboxed browser storage.'}
                     </p>
                     <div className="max-h-40 overflow-y-auto text-[13px] text-brand-charcoal font-normal border border-[#2D3025]/10 p-2.5 rounded-xl bg-white/40 space-y-1.5">
-                      <PrivacyPolicyContent language={language} />
+                      <PrivacyPolicyContent language={language} countryId={selectedCountryId} />
                     </div>
                     <div className="pt-1">
                       <button
@@ -1595,7 +1686,19 @@ export default function ProfileScreen({
                       {isSr ? '3. PRAVNE INFORMACIJE I VERZIJA' : isZh ? '3. 法律声明' : '3. Legal Disclaimer'}
                     </h3>
                     <p className="text-[14px] leading-relaxed text-brand-charcoal font-normal">
-                      {isSr 
+                      {isNonSerbiaCountry
+                        ? isSr
+                          ? selectedCountryId === 'montenegro'
+                            ? 'IDEMO Crna Gora je nezavisni urednički vodič i lični planer putovanja. Informacije, dostupnost, cene i usluge trećih strana mogu se promeniti bez najave — proverite pre rezervacije ili putovanja.'
+                            : selectedCountryId === 'croatia'
+                              ? 'IDEMO Hrvatska je nezavisni urednički vodič i lični planer putovanja. Informacije, dostupnost, cene i usluge trećih strana mogu se promeniti bez najave — proverite pre rezervacije ili putovanja.'
+                              : 'IDEMO Mađarska je nezavisni urednički vodič i lični planer putovanja. Informacije, dostupnost, cene i usluge trećih strana mogu se promeniti bez najave — proverite pre rezervacije ili putovanja.'
+                          : selectedCountryId === 'montenegro'
+                            ? 'IDEMO Montenegro is an independent curated guide and personal travel planner. Information, availability, pricing, and third-party services may change without notice — verify before booking or travel.'
+                            : selectedCountryId === 'croatia'
+                              ? 'IDEMO Croatia is an independent curated guide and personal travel planner. Information, availability, pricing, and third-party services may change without notice — verify before booking or travel.'
+                              : 'IDEMO Hungary is an independent curated guide and personal travel planner. Information, availability, pricing, and third-party services may change without notice — verify before booking or travel.'
+                        : isSr 
                         ? 'IDEMO je nezavisna, autentična platforma nastala u saradnji sa lokalnim turističkim kustosima i entuzijastima Beograda. Nije povezana sa, podržana od strane, niti predstavlja EXPO 2027, njegove organizatore, niti Turističku organizaciju Beograda. Informacije, dostupnost, cene i usluge trećih strana mogu se promeniti bez najave — proverite pre rezervacije ili putovanja.' 
                         : isZh 
                         ? 'IDEMO 是一款独立的精选旅行指南，与 EXPO 2027 及其主办方或贝尔格莱德官方旅游机构无任何隶属、背书或代表关系。相关信息、可订情况、价格及第三方服务如有变更恕不另行通知，请在预订或出行前核实。'
@@ -1615,7 +1718,13 @@ export default function ProfileScreen({
                           {isSr ? 'PREDANOST KVALITETU' : isZh ? '品质及信誉承诺' : 'COMMITMENT TO EXCELLENCE'}
                         </span>
                         <span className="text-[13px] font-extrabold text-brand-charcoal flex items-center gap-1">
-                          Curated with care in Belgrade
+                          {selectedCountryId === 'montenegro'
+                            ? 'Curated with care for Montenegro'
+                            : selectedCountryId === 'croatia'
+                              ? 'Curated with care for Croatia'
+                              : selectedCountryId === 'hungary'
+                                ? 'Curated with care for Hungary'
+                                : 'Curated with care in Belgrade'}
                         </span>
                       </div>
                       <span className="font-mono text-[11px] font-black text-brand-charcoal bg-[#2D3025]/10 px-2.5 py-0.5 rounded-md">

@@ -6,6 +6,7 @@
 import { Recommendation, Category } from '../types';
 import { ServiceAreaOption, fetchAuthoritativeServiceAreas, resolveServiceAreaForLocation, SERVICE_AREA_OPTIONS } from './recommendationWorkflowService';
 import { evaluatePartnerSuitability, PartnerIntelligenceResult } from './partnerIntelligenceService';
+import { resolveServiceAreaForCountryLocation } from './studioCountryScopeService';
 
 export const AGENT_RESEARCH_TIMEOUT_MS = 180000;
 
@@ -20,6 +21,7 @@ export interface HumanProvidedMedia {
 
 export interface AgentProposalInput {
   runId?: string;
+  countryCode?: 'RS' | 'ME' | 'HR' | 'HU';
   nameOrTitle: string;
   descriptionOrNotes?: string;
   destinationOrLocation?: string;
@@ -322,7 +324,11 @@ export function compileClientSemanticFallback(
   }
 
   if (!isResolved) {
-    const matchedSa = resolveServiceAreaForLocation(locationQuery, availableServiceAreas.length > 0 ? availableServiceAreas : SERVICE_AREA_OPTIONS);
+    const activeCountry = input.countryCode || 'RS';
+    const matchedSa =
+      activeCountry !== 'RS'
+        ? resolveServiceAreaForCountryLocation(activeCountry, locationQuery, availableServiceAreas)
+        : resolveServiceAreaForLocation(locationQuery, availableServiceAreas.length > 0 ? availableServiceAreas : SERVICE_AREA_OPTIONS);
     if (matchedSa) {
       resolvedServiceAreaId = matchedSa.id;
       serviceAreaName = matchedSa.name_en || matchedSa.name_sr || matchedSa.id;
@@ -422,8 +428,19 @@ export function compileClientSemanticFallback(
 
   unresolvedFields.push('practicalInfo.opening_hours', 'practicalInfo.contact_phone', 'practicalInfo.contact_email', 'practicalInfo.admission_fee');
 
+  const activeCountryCode = input.countryCode || 'RS';
+  const brandAttribution =
+    activeCountryCode === 'ME'
+      ? 'IDEMO Montenegro Concierge'
+      : activeCountryCode === 'HR'
+        ? 'IDEMO Croatia Concierge'
+        : activeCountryCode === 'HU'
+          ? 'IDEMO Hungary Concierge'
+          : 'IDEMO Serbia Concierge';
+
   const recommendation: Partial<Recommendation> = {
-    id: `rec-candidate-${Date.now()}`,
+    id: `rec-candidate-${activeCountryCode.toLowerCase()}-${Date.now()}`,
+    countryCode: activeCountryCode,
     serviceAreaId: resolvedServiceAreaId,
     title: input.nameOrTitle,
     titleSr: input.nameOrTitle,
@@ -468,7 +485,7 @@ export function compileClientSemanticFallback(
       method: provenanceMethod,
       license: provenanceLicense,
       attributionRequired: false,
-      attributionText: 'IDEMO Serbia Concierge',
+      attributionText: brandAttribution,
       verificationStatus: provenanceStatus,
       altText: input.nameOrTitle,
     },

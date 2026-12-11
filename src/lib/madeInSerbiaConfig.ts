@@ -4,6 +4,7 @@
  */
 
 import type { Recommendation } from '../types';
+import type { CountryId } from '../config/countries';
 import type { CuratedTimeBoxedPlan } from './timeBoxedPlanEngine';
 
 export type MadeInSerbiaLang = 'en' | 'sr' | 'es' | 'de' | 'ru' | 'zh';
@@ -16,6 +17,39 @@ export type MadeInSerbiaRegionId =
   | 'sumadija'
   | 'east_serbia'
   | 'south_serbia';
+
+export type MadeInMontenegroRegionId =
+  | 'all'
+  | 'boka_kotor'
+  | 'budva_riviera'
+  | 'lovcen_cetinje'
+  | 'durmitor_north'
+  | 'skadar_podgorica'
+  | 'ulcinj_bar';
+
+export type MadeInCroatiaRegionId =
+  | 'all'
+  | 'dubrovnik_south'
+  | 'split_dalmatia'
+  | 'istria_rovinj'
+  | 'zagreb_continental'
+  | 'kvarner_opatija'
+  | 'zadar_plitvice';
+
+export type MadeInHungaryRegionId =
+  | 'all'
+  | 'budapest_danube'
+  | 'balaton_tihany'
+  | 'tokaj_northeast'
+  | 'eger_bukk'
+  | 'pecs_villany'
+  | 'gyor_pannonhalma';
+
+export type MadeInCountryRegionId =
+  | MadeInSerbiaRegionId
+  | MadeInMontenegroRegionId
+  | MadeInCroatiaRegionId
+  | MadeInHungaryRegionId;
 
 export type MadeInSerbiaV1Role = 'producer' | 'retail_stockist' | 'tasting_host';
 
@@ -114,13 +148,14 @@ export interface MadeInSerbiaProducerTranslation {
 export interface MadeInSerbiaProducer {
   id: string;
   dbId?: string;
+  countryId?: CountryId;
   productName: string;
   /** Named maker shown only when verified (makerVerified === true) */
   namedMaker?: string;
   makerVerified: boolean;
   /** Actual place of production (always displayed separately from stockist / venue / delivery partner) */
   originPlace: string;
-  originRegionId: Exclude<MadeInSerbiaRegionId, 'all'>;
+  originRegionId: Exclude<MadeInCountryRegionId, 'all'>;
   originRegionLabel: string;
   editorialLead: string;
   editorialStory: string;
@@ -210,7 +245,7 @@ export interface MadeInSerbiaCopy {
   backToMadeInSerbia: string;
   acrossSerbia: string;
   regionSheetTitle: string;
-  regions: Record<MadeInSerbiaRegionId, string>;
+  regions: Record<string, string>;
   seeTastingDates: string;
   whereToTasteOrBuy: string;
   requestDelivery: string;
@@ -762,6 +797,375 @@ export const MADE_IN_SERBIA_COPY: Record<MadeInSerbiaLang, MadeInSerbiaCopy> = {
   },
 };
 
+export const MADE_IN_MONTENEGRO_COPY: Record<MadeInSerbiaLang, MadeInSerbiaCopy> = {
+  en: {
+    ...MADE_IN_SERBIA_COPY.en,
+    categoryTitle: 'Made in Montenegro',
+    backToMadeInSerbia: 'Made in Montenegro',
+    acrossSerbia: 'Across Montenegro',
+    regions: {
+      all: 'Across Montenegro',
+      boka_kotor: 'Boka Bay & Kotor',
+      budva_riviera: 'Budva & Coastal Riviera',
+      lovcen_cetinje: 'Lovćen & Cetinje',
+      durmitor_north: 'Durmitor & Tara North',
+      skadar_podgorica: 'Skadar Lake & Podgorica',
+      ulcinj_bar: 'Ulcinj & Bar Coast',
+    },
+    relatedProducersHeading: 'Made in Montenegro · Regional craft',
+    regionalTakeHomeSubtitle: 'A signature Montenegrin craft from this area to look for on your trip',
+    plannerOptionalStopPrefix: 'Optional Made in Montenegro stop',
+    plannerSectionHeading: 'Made in Montenegro stops & requests',
+    showAllRegions: 'Show across Montenegro',
+  },
+  sr: {
+    ...MADE_IN_SERBIA_COPY.sr,
+    categoryTitle: 'Stvoreno u Crnoj Gori',
+    backToMadeInSerbia: 'Stvoreno u Crnoj Gori',
+    acrossSerbia: 'Širom Crne Gore',
+    regions: {
+      all: 'Širom Crne Gore',
+      boka_kotor: 'Boka Kotorska i Kotor',
+      budva_riviera: 'Budva i primorska rivijera',
+      lovcen_cetinje: 'Lovćen i Cetinje',
+      durmitor_north: 'Durmitor i sjever Tare',
+      skadar_podgorica: 'Skadarsko jezero i Podgorica',
+      ulcinj_bar: 'Ulcinjska i barska obala',
+    },
+    relatedProducersHeading: 'Stvoreno u Crnoj Gori · Regionalno porijeklo',
+    regionalTakeHomeSubtitle: 'Prepoznatljiv crnogorski proizvod ovog kraja koji vrijedi potražiti na putovanju',
+    plannerOptionalStopPrefix: 'Opciona stanica · Stvoreno u Crnoj Gori',
+    plannerSectionHeading: 'Stvoreno u Crnoj Gori · stanice i upiti',
+    showAllRegions: 'Prikaži cijelu Crnu Goru',
+  },
+  es: {
+    ...MADE_IN_SERBIA_COPY.es,
+    categoryTitle: 'Hecho en Montenegro',
+    backToMadeInSerbia: 'Hecho en Montenegro',
+    acrossSerbia: 'En todo Montenegro',
+    regions: {
+      all: 'En todo Montenegro',
+      boka_kotor: 'Bahía de Boka y Kotor',
+      budva_riviera: 'Budva y Riviera Costera',
+      lovcen_cetinje: 'Lovćen y Cetinje',
+      durmitor_north: 'Durmitor y Norte del Tara',
+      skadar_podgorica: 'Lago Skadar y Podgorica',
+      ulcinj_bar: 'Costa de Ulcinj y Bar',
+    },
+    relatedProducersHeading: 'Hecho en Montenegro · Origen regional',
+    regionalTakeHomeSubtitle: 'Un producto artesanal característico de esta zona de Montenegro',
+    plannerOptionalStopPrefix: 'Parada opcional · Hecho en Montenegro',
+    plannerSectionHeading: 'Paradas y solicitudes · Hecho en Montenegro',
+    showAllRegions: 'Ver todo Montenegro',
+  },
+  de: {
+    ...MADE_IN_SERBIA_COPY.de,
+    categoryTitle: 'Made in Montenegro',
+    backToMadeInSerbia: 'Made in Montenegro',
+    acrossSerbia: 'Ganz Montenegro',
+    regions: {
+      all: 'Ganz Montenegro',
+      boka_kotor: 'Bucht von Kotor',
+      budva_riviera: 'Budva & Küstenriviera',
+      lovcen_cetinje: 'Lovćen & Cetinje',
+      durmitor_north: 'Durmitor & Tara-Norden',
+      skadar_podgorica: 'Skadarsee & Podgorica',
+      ulcinj_bar: 'Küste von Ulcinj & Bar',
+    },
+    relatedProducersHeading: 'Made in Montenegro · Regionales Handwerk',
+    regionalTakeHomeSubtitle: 'Ein typisches montenegrinisches Handwerks- oder Genussprodukt aus dieser Gegend',
+    plannerOptionalStopPrefix: 'Optionaler Halt · Made in Montenegro',
+    plannerSectionHeading: 'Made in Montenegro · Halte & Anfragen',
+    showAllRegions: 'Ganz Montenegro anzeigen',
+  },
+  ru: {
+    ...MADE_IN_SERBIA_COPY.ru,
+    categoryTitle: 'Сделано в Черногории',
+    backToMadeInSerbia: 'Сделано в Черногории',
+    acrossSerbia: 'По всей Черногории',
+    regions: {
+      all: 'По всей Черногории',
+      boka_kotor: 'Бока-Которская и Котор',
+      budva_riviera: 'Будва и Приморская Ривьера',
+      lovcen_cetinje: 'Ловчен и Цетине',
+      durmitor_north: 'Дурмитор и север Тары',
+      skadar_podgorica: 'Скадарское озеро и Подгорица',
+      ulcinj_bar: 'Побережье Улциня и Бара',
+    },
+    relatedProducersHeading: 'Сделано в Черногории · Региональное ремесло',
+    regionalTakeHomeSubtitle: 'Характерный черногорский продукт этого края, который стоит найти в поездке',
+    plannerOptionalStopPrefix: 'Доп. остановка · Сделано в Черногории',
+    plannerSectionHeading: 'Остановки и запросы · Сделано в Черногории',
+    showAllRegions: 'Показать всю Черногорию',
+  },
+  zh: {
+    ...MADE_IN_SERBIA_COPY.zh,
+    categoryTitle: '黑山匠造',
+    backToMadeInSerbia: '黑山匠造',
+    acrossSerbia: '黑山全境',
+    regions: {
+      all: '黑山全境',
+      boka_kotor: '博卡湾与科托尔',
+      budva_riviera: '布德瓦与海岸里维埃拉',
+      lovcen_cetinje: '洛夫琴与采蒂涅',
+      durmitor_north: '杜米托尔与塔拉北部',
+      skadar_podgorica: '斯库台湖与波德戈里察',
+      ulcinj_bar: '乌尔齐尼与巴尔海岸',
+    },
+    relatedProducersHeading: '黑山匠造 · 地域风物',
+    regionalTakeHomeSubtitle: '旅途中值得留意的黑山代表性手作与风味',
+    plannerOptionalStopPrefix: '可选风物停留点 · 黑山匠造',
+    plannerSectionHeading: '黑山匠造停留与预约',
+    showAllRegions: '查看黑山全境',
+  },
+};
+
+export const MADE_IN_CROATIA_COPY: Record<MadeInSerbiaLang, MadeInSerbiaCopy> = {
+  en: {
+    ...MADE_IN_SERBIA_COPY.en,
+    categoryTitle: 'Made in Croatia',
+    backToMadeInSerbia: 'Made in Croatia',
+    acrossSerbia: 'Across Croatia',
+    regions: {
+      all: 'Across Croatia',
+      dubrovnik_south: 'Dubrovnik & Southern Dalmatia',
+      split_dalmatia: 'Split, Hvar & Central Dalmatia',
+      istria_rovinj: 'Istria, Rovinj & Pula',
+      zagreb_continental: 'Zagreb & Continental Croatia',
+      kvarner_opatija: 'Kvarner Bay & Opatija',
+      zadar_plitvice: 'Zadar, Plitvice & Northern Dalmatia',
+    },
+    relatedProducersHeading: 'Made in Croatia · Regional craft',
+    regionalTakeHomeSubtitle: 'A signature Croatian craft from this area to look for on your trip',
+    plannerOptionalStopPrefix: 'Optional Made in Croatia stop',
+    plannerSectionHeading: 'Made in Croatia stops & requests',
+    showAllRegions: 'Show across Croatia',
+  },
+  sr: {
+    ...MADE_IN_SERBIA_COPY.sr,
+    categoryTitle: 'Stvoreno u Hrvatskoj',
+    backToMadeInSerbia: 'Stvoreno u Hrvatskoj',
+    acrossSerbia: 'Diljem Hrvatske',
+    regions: {
+      all: 'Diljem Hrvatske',
+      dubrovnik_south: 'Dubrovnik i južna Dalmacija',
+      split_dalmatia: 'Split, Hvar i srednja Dalmacija',
+      istria_rovinj: 'Istra, Rovinj i Pula',
+      zagreb_continental: 'Zagreb i kontinentalna Hrvatska',
+      kvarner_opatija: 'Kvarner i Opatija',
+      zadar_plitvice: 'Zadar, Plitvice i sjeverna Dalmacija',
+    },
+    relatedProducersHeading: 'Stvoreno u Hrvatskoj · Regionalno podrijetlo',
+    regionalTakeHomeSubtitle: 'Prepoznatljiv hrvatski proizvod ovog kraja koji vrijedi potražiti na putovanju',
+    plannerOptionalStopPrefix: 'Opcionalna postaja · Stvoreno u Hrvatskoj',
+    plannerSectionHeading: 'Stvoreno u Hrvatskoj · postaje i upiti',
+    showAllRegions: 'Prikaži cijelu Hrvatsku',
+  },
+  es: {
+    ...MADE_IN_SERBIA_COPY.es,
+    categoryTitle: 'Hecho en Croacia',
+    backToMadeInSerbia: 'Hecho en Croacia',
+    acrossSerbia: 'En toda Croacia',
+    regions: {
+      all: 'En toda Croacia',
+      dubrovnik_south: 'Dubrovnik y Dalmacia Sur',
+      split_dalmatia: 'Split, Hvar y Dalmacia Central',
+      istria_rovinj: 'Istria, Rovinj y Pula',
+      zagreb_continental: 'Zagreb y Croacia Continental',
+      kvarner_opatija: 'Bahía de Kvarner y Opatija',
+      zadar_plitvice: 'Zadar, Plitvice y Dalmacia Norte',
+    },
+    relatedProducersHeading: 'Hecho en Croacia · Origen regional',
+    regionalTakeHomeSubtitle: 'Un producto artesanal característico de esta zona de Croacia',
+    plannerOptionalStopPrefix: 'Parada opcional · Hecho en Croacia',
+    plannerSectionHeading: 'Paradas y solicitudes · Hecho en Croacia',
+    showAllRegions: 'Ver toda Croacia',
+  },
+  de: {
+    ...MADE_IN_SERBIA_COPY.de,
+    categoryTitle: 'Made in Croatia',
+    backToMadeInSerbia: 'Made in Croatia',
+    acrossSerbia: 'Ganz Kroatien',
+    regions: {
+      all: 'Ganz Kroatien',
+      dubrovnik_south: 'Dubrovnik & Süddalmatien',
+      split_dalmatia: 'Split, Hvar & Mitteldalmatien',
+      istria_rovinj: 'Istrien, Rovinj & Pula',
+      zagreb_continental: 'Zagreb & Kontinentalkroatien',
+      kvarner_opatija: 'Kvarner Bucht & Opatija',
+      zadar_plitvice: 'Zadar, Plitvice & Norddalmatien',
+    },
+    relatedProducersHeading: 'Made in Croatia · Regionales Handwerk',
+    regionalTakeHomeSubtitle: 'Ein typisches kroatisches Handwerks- oder Genussprodukt aus dieser Region',
+    plannerOptionalStopPrefix: 'Optionaler Halt · Made in Croatia',
+    plannerSectionHeading: 'Made in Croatia · Halte & Anfragen',
+    showAllRegions: 'Ganz Kroatien anzeigen',
+  },
+  ru: {
+    ...MADE_IN_SERBIA_COPY.ru,
+    categoryTitle: 'Сделано в Хорватии',
+    backToMadeInSerbia: 'Сделано в Хорватии',
+    acrossSerbia: 'По всей Хорватии',
+    regions: {
+      all: 'По всей Хорватии',
+      dubrovnik_south: 'Дубровник и Южная Далмация',
+      split_dalmatia: 'Сплит, Хвар и Средняя Далмация',
+      istria_rovinj: 'Истрия, Ровинь и Пула',
+      zagreb_continental: 'Загреб и континентальная Хорватия',
+      kvarner_opatija: 'Кварнер и Опатия',
+      zadar_plitvice: 'Задар, Плитвицы и Северная Далмация',
+    },
+    relatedProducersHeading: 'Сделано в Хорватии · Региональное ремесло',
+    regionalTakeHomeSubtitle: 'Характерный хорватский продукт этого края, который стоит найти в поездке',
+    plannerOptionalStopPrefix: 'Доп. остановка · Сделано в Хорватии',
+    plannerSectionHeading: 'Остановки и запросы · Сделано в Хорватии',
+    showAllRegions: 'Показать всю Хорватию',
+  },
+  zh: {
+    ...MADE_IN_SERBIA_COPY.zh,
+    categoryTitle: '克罗地亚匠造',
+    backToMadeInSerbia: '克罗地亚匠造',
+    acrossSerbia: '克罗地亚全境',
+    regions: {
+      all: '克罗地亚全境',
+      dubrovnik_south: '杜布罗夫尼克与南达尔马提亚',
+      split_dalmatia: '斯普利特、赫瓦尔与中达尔马提亚',
+      istria_rovinj: '伊斯特拉、罗维尼与普拉',
+      zagreb_continental: '萨格勒布与内陆克罗地亚',
+      kvarner_opatija: '克瓦内尔湾与奥帕蒂亚',
+      zadar_plitvice: '扎达尔、十六湖与北达尔马提亚',
+    },
+    relatedProducersHeading: '克罗地亚匠造 · 地域风物',
+    regionalTakeHomeSubtitle: '旅途中值得留意的克罗地亚代表性手作与风味',
+    plannerOptionalStopPrefix: '可选风物停留点 · 克罗地亚匠造',
+    plannerSectionHeading: '克罗地亚匠造停留与预约',
+    showAllRegions: '查看克罗地亚全境',
+  },
+};
+
+export const MADE_IN_HUNGARY_COPY: Record<MadeInSerbiaLang, MadeInSerbiaCopy> = {
+  en: {
+    ...MADE_IN_SERBIA_COPY.en,
+    categoryTitle: 'Made in Hungary',
+    backToMadeInSerbia: 'Made in Hungary',
+    acrossSerbia: 'Across Hungary',
+    regions: {
+      all: 'Across Hungary',
+      budapest_danube: 'Budapest & Danube Bend',
+      balaton_tihany: 'Lake Balaton & Tihany',
+      tokaj_northeast: 'Tokaj & Zemplén Wine Country',
+      eger_bukk: 'Eger, Bükk & Hortobágy',
+      pecs_villany: 'Pécs & Villány South',
+      gyor_pannonhalma: 'Győr, Pannonhalma & Sopron',
+    },
+    relatedProducersHeading: 'Made in Hungary · Regional Craft',
+    regionalTakeHomeSubtitle: 'A signature Hungarian product from this region worth discovering along the way',
+    plannerOptionalStopPrefix: 'Optional Made in Hungary stop',
+    plannerSectionHeading: 'Made in Hungary stops & requests',
+    showAllRegions: 'Show all of Hungary',
+  },
+  sr: {
+    ...MADE_IN_SERBIA_COPY.sr,
+    categoryTitle: 'Stvoreno u Mađarskoj',
+    backToMadeInSerbia: 'Stvoreno u Mađarskoj',
+    acrossSerbia: 'Širom Mađarske',
+    regions: {
+      all: 'Širom Mađarske',
+      budapest_danube: 'Budimpešta i Okuka Dunava',
+      balaton_tihany: 'Jezero Balaton i Tihanj',
+      tokaj_northeast: 'Tokaj i vinski Zemplen',
+      eger_bukk: 'Eger, Bik i Hortobađ',
+      pecs_villany: 'Pečuj i Vilanjski jug',
+      gyor_pannonhalma: 'Đer, Panonhalma i Šopron',
+    },
+    relatedProducersHeading: 'Stvoreno u Mađarskoj · Regionalni zanat',
+    regionalTakeHomeSubtitle: 'Prepoznatljiv mađarski proizvod iz ovog kraja koji vredi otkriti usput',
+    plannerOptionalStopPrefix: 'Opcionalna stanica · Stvoreno u Mađarskoj',
+    plannerSectionHeading: 'Stvoreno u Mađarskoj · stanice i upiti',
+    showAllRegions: 'Prikaži celu Mađarsku',
+  },
+  es: {
+    ...MADE_IN_SERBIA_COPY.es,
+    categoryTitle: 'Hecho en Hungría',
+    backToMadeInSerbia: 'Hecho en Hungría',
+    acrossSerbia: 'En toda Hungría',
+    regions: {
+      all: 'En toda Hungría',
+      budapest_danube: 'Budapest y Curva del Danubio',
+      balaton_tihany: 'Lago Balatón y Tihany',
+      tokaj_northeast: 'Tokaj y Región Vinícola de Zemplén',
+      eger_bukk: 'Eger, Bükk y Hortobágy',
+      pecs_villany: 'Pécs y Sur de Villány',
+      gyor_pannonhalma: 'Győr, Pannonhalma y Sopron',
+    },
+    relatedProducersHeading: 'Hecho en Hungría · Origen regional',
+    regionalTakeHomeSubtitle: 'Un producto artesanal característico de esta región de Hungría',
+    plannerOptionalStopPrefix: 'Parada opcional · Hecho en Hungría',
+    plannerSectionHeading: 'Paradas y solicitudes · Hecho en Hungría',
+    showAllRegions: 'Ver toda Hungría',
+  },
+  de: {
+    ...MADE_IN_SERBIA_COPY.de,
+    categoryTitle: 'Made in Hungary',
+    backToMadeInSerbia: 'Made in Hungary',
+    acrossSerbia: 'Ganz Ungarn',
+    regions: {
+      all: 'Ganz Ungarn',
+      budapest_danube: 'Budapest & Donauknie',
+      balaton_tihany: 'Balaton & Tihany',
+      tokaj_northeast: 'Tokaj & Zemplén-Weinland',
+      eger_bukk: 'Eger, Bükk & Hortobágy',
+      pecs_villany: 'Pécs & Villány-Süden',
+      gyor_pannonhalma: 'Győr, Pannonhalma & Sopron',
+    },
+    relatedProducersHeading: 'Made in Hungary · Regionales Handwerk',
+    regionalTakeHomeSubtitle: 'Ein typisches ungarisches Handwerks- oder Genussprodukt aus dieser Region',
+    plannerOptionalStopPrefix: 'Optionaler Halt · Made in Hungary',
+    plannerSectionHeading: 'Made in Hungary · Halte & Anfragen',
+    showAllRegions: 'Ganz Ungarn anzeigen',
+  },
+  ru: {
+    ...MADE_IN_SERBIA_COPY.ru,
+    categoryTitle: 'Сделано в Венгрии',
+    backToMadeInSerbia: 'Сделано в Венгрии',
+    acrossSerbia: 'По всей Венгрии',
+    regions: {
+      all: 'По всей Венгрии',
+      budapest_danube: 'Будапешт и Излучина Дуная',
+      balaton_tihany: 'Озеро Балатон и Тихань',
+      tokaj_northeast: 'Токай и винодельни Земплена',
+      eger_bukk: 'Эгер, Бюкк и Хортобадь',
+      pecs_villany: 'Печ и винный край Виллань',
+      gyor_pannonhalma: 'Дьёр, Паннонхальма и Шопрон',
+    },
+    relatedProducersHeading: 'Сделано в Венгрии · Региональное ремесло',
+    regionalTakeHomeSubtitle: 'Характерный венгерский продукт этого края, который стоит найти в поездке',
+    plannerOptionalStopPrefix: 'Доп. остановка · Сделано в Венгрии',
+    plannerSectionHeading: 'Остановки и запросы · Сделано в Венгрии',
+    showAllRegions: 'Показать всю Венгрию',
+  },
+  zh: {
+    ...MADE_IN_SERBIA_COPY.zh,
+    categoryTitle: '匈牙利匠造',
+    backToMadeInSerbia: '匈牙利匠造',
+    acrossSerbia: '匈牙利全境',
+    regions: {
+      all: '匈牙利全境',
+      budapest_danube: '布达佩斯与多瑙河弯',
+      balaton_tihany: '巴拉顿湖与蒂豪尼',
+      tokaj_northeast: '托卡伊与泽姆普伦酒乡',
+      eger_bukk: '埃格尔、比克山与霍尔托巴吉',
+      pecs_villany: '佩奇与维拉尼南部',
+      gyor_pannonhalma: '杰尔、潘诺恩哈尔马与肖普朗',
+    },
+    relatedProducersHeading: '匈牙利匠造 · 地域风物',
+    regionalTakeHomeSubtitle: '旅途中值得留意的匈牙利代表性手作与风味',
+    plannerOptionalStopPrefix: '可选风物停留点 · 匈牙利匠造',
+    plannerSectionHeading: '匈牙利匠造停留与预约',
+    showAllRegions: '查看匈牙利全境',
+  },
+};
+
 export function normalizeMadeInSerbiaLang(language?: string): MadeInSerbiaLang {
   const code = String(language || 'en').toLowerCase().slice(0, 2);
   if (code === 'sr' || code === 'es' || code === 'de' || code === 'ru' || code === 'zh') {
@@ -772,6 +1176,70 @@ export function normalizeMadeInSerbiaLang(language?: string): MadeInSerbiaLang {
 
 export function getMadeInSerbiaCopy(language?: string): MadeInSerbiaCopy {
   return MADE_IN_SERBIA_COPY[normalizeMadeInSerbiaLang(language)];
+}
+
+export function getMadeInCountryCopy(
+  language?: string,
+  countryId: CountryId = 'serbia'
+): MadeInSerbiaCopy {
+  const lang = normalizeMadeInSerbiaLang(language);
+  if (countryId === 'montenegro') {
+    return MADE_IN_MONTENEGRO_COPY[lang];
+  }
+  if (countryId === 'croatia') {
+    return MADE_IN_CROATIA_COPY[lang];
+  }
+  if (countryId === 'hungary') {
+    return MADE_IN_HUNGARY_COPY[lang];
+  }
+  return MADE_IN_SERBIA_COPY[lang];
+}
+
+export function getMadeInCountryRegionOrder(
+  countryId: CountryId = 'serbia'
+): MadeInCountryRegionId[] {
+  if (countryId === 'montenegro') {
+    return [
+      'all',
+      'boka_kotor',
+      'lovcen_cetinje',
+      'skadar_podgorica',
+      'ulcinj_bar',
+      'durmitor_north',
+      'budva_riviera',
+    ];
+  }
+  if (countryId === 'croatia') {
+    return [
+      'all',
+      'zadar_plitvice',
+      'istria_rovinj',
+      'dubrovnik_south',
+      'split_dalmatia',
+      'zagreb_continental',
+      'kvarner_opatija',
+    ];
+  }
+  if (countryId === 'hungary') {
+    return [
+      'all',
+      'tokaj_northeast',
+      'pecs_villany',
+      'eger_bukk',
+      'budapest_danube',
+      'gyor_pannonhalma',
+      'balaton_tihany',
+    ];
+  }
+  return [
+    'all',
+    'vojvodina',
+    'west_serbia',
+    'belgrade',
+    'sumadija',
+    'east_serbia',
+    'south_serbia',
+  ];
 }
 
 export function getLocalizedProducerFields(
@@ -889,8 +1357,148 @@ export function getLinkedProducersForRecommendation(
 
 export interface RecommendationMadeInSerbiaResolution {
   tier: 'curated' | 'regional';
-  regionId: Exclude<MadeInSerbiaRegionId, 'all'> | null;
+  regionId: Exclude<MadeInCountryRegionId, 'all'> | null;
   producers: MadeInSerbiaProducer[];
+}
+
+/**
+ * Deterministically maps a Montenegro recommendation's id/location metadata to a canonical
+ * Made in Montenegro region. Returns null for Serbia or non-Montenegro entries.
+ */
+export function inferRecommendationMadeInMontenegroRegion(
+  recommendation: Pick<Recommendation, 'id' | 'title' | 'location'>
+): Exclude<MadeInMontenegroRegionId, 'all'> | null {
+  const recId = String(recommendation.id || '').toLowerCase();
+  if (recId.startsWith('me-boka-')) return 'boka_kotor';
+  if (recId.startsWith('me-budva-')) return 'boka_kotor'; // Coastal Riviera pairs with Adriatic Boka craft when no Budva-specific producer exists
+  if (recId.startsWith('me-lovcen-')) return 'lovcen_cetinje';
+  if (recId.startsWith('me-durmitor-')) return 'durmitor_north';
+  if (recId.startsWith('me-skadar-')) return 'skadar_podgorica';
+  if (recId.startsWith('me-ulcinj-')) return 'ulcinj_bar';
+
+  const haystack = `${recommendation.location || ''} ${recommendation.title || ''}`
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  if (!haystack.trim() || haystack.includes('serbia') || haystack.includes('belgrade')) {
+    return null;
+  }
+
+  if (/(durmitor|zabljak|kolasin|biogradska|tara river|djurdjevic|sedlo|katun)/.test(haystack)) {
+    return 'durmitor_north';
+  }
+  if (/(lovcen|cetinje|njegus|lipa cave|lipa karst|jezerski)/.test(haystack)) {
+    return 'lovcen_cetinje';
+  }
+  if (/(skadar|virpazar|crmnica|rijeka crnojevica|pavlova strana|podgorica|sipcanik|ostrog)/.test(haystack)) {
+    return 'skadar_podgorica';
+  }
+  if (/(ulcinj|stari bar|\bbar\b|valdanos|ada bojana|salina)/.test(haystack)) {
+    return 'ulcinj_bar';
+  }
+  if (/(kotor|perast|boka|tivat|porto montenegro|lustica|dobrota|ljuta|budva|sveti stefan|petrovac|rezevici|pastrovici)/.test(haystack)) {
+    return 'boka_kotor';
+  }
+
+  return null;
+}
+
+/**
+ * Deterministically maps a Croatia recommendation's id/location metadata to a canonical
+ * Made in Croatia region. Returns null for non-Croatia entries.
+ */
+export function inferRecommendationMadeInCroatiaRegion(
+  recommendation: Pick<Recommendation, 'id' | 'title' | 'location'>
+): Exclude<MadeInCroatiaRegionId, 'all'> | null {
+  const recId = String(recommendation.id || '').toLowerCase();
+  if (recId.startsWith('hr-dubrovnik-')) return 'dubrovnik_south';
+  if (recId.startsWith('hr-split-')) return 'split_dalmatia';
+  if (recId.startsWith('hr-istria-')) return 'istria_rovinj';
+  if (recId.startsWith('hr-zagreb-')) return 'zagreb_continental';
+  if (recId.startsWith('hr-kvarner-')) return 'istria_rovinj'; // Kvarner pairs with neighboring Istria/Pag craft when no Kvarner-only producer is present
+  if (recId.startsWith('hr-zadar-')) return 'zadar_plitvice';
+
+  const haystack = `${recommendation.location || ''} ${recommendation.title || ''}`
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  if (
+    !haystack.trim() ||
+    haystack.includes('serbia') ||
+    haystack.includes('belgrade') ||
+    haystack.includes('montenegro')
+  ) {
+    return null;
+  }
+
+  if (/(dubrovnik|lokrum|peljesac|dingac|potomje|mali ston|korcula)/.test(haystack)) {
+    return 'dubrovnik_south';
+  }
+  if (/(split|diocletian|dioklecijan|trogir|hvar|pakleni|brac|pucisca|skrip|stiniva|\bvis\b)/.test(haystack)) {
+    return 'split_dalmatia';
+  }
+  if (/(istria|istra|rovinj|pula|motovun|groznjan|brijuni|buzet|vodnjan|opatija|volosko|kvarner|vrbnik|krk|losinj|ucka)/.test(haystack)) {
+    return 'istria_rovinj';
+  }
+  if (/(zagreb|gornji grad|dolac|trakoscan|zagorje|samobor|plesivica|varazdin|lepoglava)/.test(haystack)) {
+    return 'zagreb_continental';
+  }
+  if (/(zadar|plitvice|plitvick|kornati|sibenik|kolan|paski|\bpag\b)/.test(haystack)) {
+    return 'zadar_plitvice';
+  }
+
+  return null;
+}
+
+/**
+ * Deterministically maps a Hungary recommendation's id/location metadata to a canonical
+ * Made in Hungary region. Returns null for non-Hungary entries.
+ */
+export function inferRecommendationMadeInHungaryRegion(
+  recommendation: Pick<Recommendation, 'id' | 'title' | 'location'>
+): Exclude<MadeInHungaryRegionId, 'all'> | null {
+  const recId = String(recommendation.id || '').toLowerCase();
+  if (recId.startsWith('hu-budapest-')) return 'budapest_danube';
+  if (recId.startsWith('hu-balaton-')) return 'gyor_pannonhalma'; // Balaton pairs with Pannonhalma/Transdanubian botanical & porcelain crafts
+  if (recId.startsWith('hu-tokaj-')) return 'tokaj_northeast';
+  if (recId.startsWith('hu-eger-')) return 'eger_bukk';
+  if (recId.startsWith('hu-pecs-')) return 'pecs_villany';
+  if (recId.startsWith('hu-gyor-')) return 'gyor_pannonhalma';
+
+  const haystack = `${recommendation.location || ''} ${recommendation.title || ''}`
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  if (
+    !haystack.trim() ||
+    haystack.includes('serbia') ||
+    haystack.includes('belgrade') ||
+    haystack.includes('montenegro') ||
+    haystack.includes('croatia')
+  ) {
+    return null;
+  }
+
+  if (/(tokaj|mad\b|tarcal|bodrog|zemplen|sarospatak|hercegkut|aggtelek)/.test(haystack)) {
+    return 'tokaj_northeast';
+  }
+  if (/(pecs|villany|zsolnay|mecsek|siklos|harkany|mohacs)/.test(haystack)) {
+    return 'pecs_villany';
+  }
+  if (/(eger|szepasszony|bukk|lillafured|szilvasvarad|hortobagy|debrecen|kalocsa|szeged|holloko|matyo)/.test(haystack)) {
+    return 'eger_bukk';
+  }
+  if (/(gyor|pannonhalma|sopron|ferto|esterhazy|koszeg|heviz|tihany|balaton|badacsony|keszthely|herend)/.test(haystack)) {
+    return 'gyor_pannonhalma';
+  }
+  if (/(budapest|buda|pest|szechenyi|gellert|szentendre|visegrad|esztergom|danube bend|dunakanyar)/.test(haystack)) {
+    return 'budapest_danube';
+  }
+
+  return null;
 }
 
 /**
@@ -967,10 +1575,11 @@ export function inferRecommendationMadeInSerbiaRegion(
 export function resolveRecommendationMadeInSerbiaLinks(
   recommendation: Pick<Recommendation, 'id' | 'title' | 'location'>,
   producers: MadeInSerbiaProducer[],
-  options?: { maxCurated?: number; maxRegional?: number }
+  options?: { maxCurated?: number; maxRegional?: number; countryId?: CountryId }
 ): RecommendationMadeInSerbiaResolution {
   const maxCurated = options?.maxCurated ?? 2;
   const maxRegional = options?.maxRegional ?? 1;
+  const countryId: CountryId = options?.countryId || 'serbia';
 
   const curated = getLinkedProducersForRecommendation(recommendation.id, producers);
   if (curated.length > 0) {
@@ -981,7 +1590,14 @@ export function resolveRecommendationMadeInSerbiaLinks(
     };
   }
 
-  const inferredRegion = inferRecommendationMadeInSerbiaRegion(recommendation);
+  const inferredRegion =
+    countryId === 'montenegro'
+      ? inferRecommendationMadeInMontenegroRegion(recommendation)
+      : countryId === 'croatia'
+        ? inferRecommendationMadeInCroatiaRegion(recommendation)
+        : countryId === 'hungary'
+          ? inferRecommendationMadeInHungaryRegion(recommendation)
+          : inferRecommendationMadeInSerbiaRegion(recommendation);
   if (!inferredRegion) {
     return { tier: 'regional', regionId: null, producers: [] };
   }
@@ -1069,6 +1685,69 @@ export function findSuggestedProducerStopForPlan(
       const honey = published.find((p) => p.id === 'mis-homolje-honey');
       if (honey) return honey;
     }
+    // Montenegro regional artisan corridors
+    if (/crmnica|skadar|virpazar|podgorica|šipčanik|sipcanik|rijeka crnojevića|rijeka crnojevica/i.test(stopLocations)) {
+      const vranac = published.find((p) => p.id === 'mim-crmnica-vranac');
+      if (vranac) return vranac;
+    }
+    if (/njeguši|njegusi|lovćen|lovcen|cetinje|lipa/i.test(stopLocations)) {
+      const prsut = published.find((p) => p.id === 'mim-njegusi-prsut');
+      if (prsut) return prsut;
+    }
+    if (/stari bar|ulcinj|valdanos|bojana|salina/i.test(stopLocations)) {
+      const oliveOil = published.find((p) => p.id === 'mim-bar-olive-oil');
+      if (oliveOil) return oliveOil;
+    }
+    if (/durmitor|žabljak|zabljak|kolašin|kolasin|biogradska|đurđevića|djurdjevica/i.test(stopLocations)) {
+      const skorup = published.find((p) => p.id === 'mim-durmitor-skorup');
+      if (skorup) return skorup;
+    }
+    if (/kotor|perast|boka|dobrota|tivat|porto montenegro|budva|sveti stefan|petrovac/i.test(stopLocations)) {
+      const lace = published.find((p) => p.id === 'mim-dobrota-lace');
+      if (lace) return lace;
+    }
+    // Croatia regional artisan corridors
+    if (/pag|paški|paski|zadar|plitvice|plitvička|kornati|šibenik|sibenik/i.test(stopLocations)) {
+      const pagCheese = published.find((p) => p.id === 'mic-pag-cheese');
+      if (pagCheese) return pagCheese;
+    }
+    if (/istria|istra|rovinj|pula|motovun|grožnjan|groznjan|brijuni|opatija|volosko|kvarner|krk|lošinj|učka/i.test(stopLocations)) {
+      const istriaTruffle = published.find((p) => p.id === 'mic-istria-truffle-oil');
+      if (istriaTruffle) return istriaTruffle;
+    }
+    if (/dubrovnik|lokrum|pelješac|peljesac|dingač|dingac|mali ston|korčula|korcula/i.test(stopLocations)) {
+      const dingac = published.find((p) => p.id === 'mic-peljesac-dingac');
+      if (dingac) return dingac;
+    }
+    if (/split|diocletian|dioklecijan|trogir|hvar|pakleni|brač|brac|pučišća|škrip|vis|stiniva/i.test(stopLocations)) {
+      const bracStone = published.find((p) => p.id === 'mic-brac-stone');
+      if (bracStone) return bracStone;
+    }
+    if (/zagreb|trakošćan|trakoscan|samobor|plešivica|varaždin|varazdin|dolac/i.test(stopLocations)) {
+      const laceLicitar = published.find((p) => p.id === 'mic-pag-lace-licitar');
+      if (laceLicitar) return laceLicitar;
+    }
+    // Hungary regional artisan corridors
+    if (/tokaj|mád|\bmad\b|tarcal|bodrog|zemplén|zemplen|sárospatak|hercegkút|aggtelek/i.test(stopLocations)) {
+      const tokaji = published.find((p) => p.id === 'mih-tokaji-aszu');
+      if (tokaji) return tokaji;
+    }
+    if (/pécs|pecs|zsolnay|villány|villany|herend|mecsek|keszthely|festetics/i.test(stopLocations)) {
+      const porcelain = published.find((p) => p.id === 'mih-herend-zsolnay-porcelain');
+      if (porcelain) return porcelain;
+    }
+    if (/eger|szépasszony|bükk|bukk|lillafüred|hortobágy|hortobagy|hollókő|kalocsa|szeged/i.test(stopLocations)) {
+      const paprika = published.find((p) => p.id === 'mih-szeged-kalocsa-paprika');
+      if (paprika) return paprika;
+    }
+    if (/pannonhalma|győr|gyor|sopron|fertő|tihany|balaton|badacsony|hévíz|heviz/i.test(stopLocations)) {
+      const botanicals = published.find((p) => p.id === 'mih-pannonhalma-lavender-palinka');
+      if (botanicals) return botanicals;
+    }
+    if (/budapest|buda|széchenyi|szentendre|visegrád|visegrad|esztergom|great market/i.test(stopLocations)) {
+      const embroidery = published.find((p) => p.id === 'mih-matyo-kalocsa-embroidery');
+      if (embroidery) return embroidery;
+    }
   }
 
   return null;
@@ -1120,13 +1799,41 @@ export function buildProducerEnquiryPayload(params: {
   const cleanParty = Math.max(1, Math.min(20, Math.round(partySize || 2)));
   const cleanLang = normalizeMadeInSerbiaLang(language).toUpperCase();
 
+  const isMontenegroProducer =
+    producer.countryId === 'montenegro' || String(producer.id || '').startsWith('mim-');
+  const isCroatiaProducer =
+    producer.countryId === 'croatia' || String(producer.id || '').startsWith('mic-');
+  const isHungaryProducer =
+    producer.countryId === 'hungary' || String(producer.id || '').startsWith('mih-');
+  const brandLabel = isMontenegroProducer
+    ? 'Made in Montenegro'
+    : isCroatiaProducer
+      ? 'Made in Croatia'
+      : isHungaryProducer
+        ? 'Made in Hungary'
+        : 'Made in Serbia';
+  const defaultTz = isMontenegroProducer
+    ? 'Europe/Podgorica'
+    : isCroatiaProducer
+      ? 'Europe/Zagreb'
+      : isHungaryProducer
+        ? 'Europe/Budapest'
+        : 'Europe/Belgrade';
+  const defaultArea = isMontenegroProducer
+    ? 'Podgorica'
+    : isCroatiaProducer
+      ? 'Zagreb'
+      : isHungaryProducer
+        ? 'Budapest'
+        : 'Belgrade';
+
   if (kind === 'tasting' && session) {
     const venueDisplay = [session.venueName, session.venueCity].filter(Boolean).join(', ');
     const fulfilment = session.fulfilmentPartnerName || session.hostName;
     const header = `[Guest: ${cleanName} | Party: ${cleanParty} | Lang: ${cleanLang} | Date: ${session.date} ${session.localTime} | Flex: Fixed session | Transport: Self-arranged | Pickup: ${venueDisplay}]`;
     const bodyLines = [
-      `Made in Serbia Tasting Request: ${producer.productName} (Made in ${originDisplay})`,
-      `Session: ${session.date} at ${session.localTime} (${session.timezone || 'Europe/Belgrade'})`,
+      `${brandLabel} Tasting Request: ${producer.productName} (Made in ${originDisplay})`,
+      `Session: ${session.date} at ${session.localTime} (${session.timezone || defaultTz})`,
       `Venue: ${venueDisplay}`,
       `Host / Fulfilment Partner: ${fulfilment}`,
       session.priceDisplay ? `Published guide price: ${session.priceDisplay}` : '',
@@ -1160,10 +1867,10 @@ export function buildProducerEnquiryPayload(params: {
   const fulfilment = deliveryOffer?.fulfilmentPartnerName || 'Confirmed fulfilment partner';
   const dateStr = preferredDate || new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
   const timeStr = preferredTime || '14:00';
-  const area = deliveryOffer?.areaServed || 'Belgrade';
+  const area = deliveryOffer?.areaServed || defaultArea;
   const header = `[Guest: ${cleanName} | Party: ${cleanParty} | Lang: ${cleanLang} | Date: ${dateStr} ${timeStr} | Flex: Flexible | Transport: Delivery | Pickup: ${area}]`;
   const bodyLines = [
-    `Made in Serbia Delivery Enquiry: ${producer.productName} (Made in ${originDisplay})`,
+    `${brandLabel} Delivery Enquiry: ${producer.productName} (Made in ${originDisplay})`,
     `Fulfilment Partner: ${fulfilment}`,
     `Area served: ${area}`,
     deliveryOffer?.whatTheySupply ? `Offer scope: ${deliveryOffer.whatTheySupply}` : '',

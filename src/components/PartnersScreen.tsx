@@ -42,6 +42,15 @@ import {
 } from './PartnerPassportWorkspace';
 import type { MadeInSerbiaV1Role } from '../lib/madeInSerbiaConfig';
 import {
+  COUNTRY_BY_ID,
+  type CountryId,
+} from '../config/countries';
+import { isRecordForCountry } from '../lib/destinationIsolation';
+import { MONTENEGRO_UI_COPY } from '../config/montenegroEditorialContent';
+import { CROATIA_UI_COPY } from '../config/croatiaEditorialContent';
+import { HUNGARY_UI_COPY } from '../config/hungaryEditorialContent';
+import { getOptimizedImageUrl } from '../utils/assetHelper';
+import {
   createEmptyMedicalCredentials,
   sanitizeMedicalCredentials,
   type MedicalCredentialsDraft,
@@ -76,6 +85,7 @@ import {
   getPartnerCoveragePriorityRank,
   resolveDeterministicPartnerPriorityRanks,
   parseStructuredInquiryNotes,
+  ALL_CANONICAL_REGIONS,
   CANONICAL_REGIONS,
   fetchRecommendationSlotAvailability,
   reserveRecommendationSlot,
@@ -875,7 +885,26 @@ const formatCommunityEventDate = (timestampMs: number, langCode: string): string
   return `${day}. ${month}`;
 };
 
-export default function PartnersScreen({ language, setLanguage, onEmblemTap, triggerHaptic, onNavigateToProfile, onSelectRec, onNavigate }: any) {
+export default function PartnersScreen({
+  language,
+  setLanguage,
+  onEmblemTap,
+  triggerHaptic,
+  onNavigateToProfile,
+  onSelectRec,
+  onNavigate,
+  selectedCountryId = 'serbia',
+}: any) {
+  const activeCountryId: CountryId =
+    selectedCountryId === 'montenegro' || selectedCountryId === 'croatia' || selectedCountryId === 'hungary'
+      ? selectedCountryId
+      : 'serbia';
+  const [countryDbPartners, setCountryDbPartners] = useState<any[]>([]);
+  const [countryPortalOpen, setCountryPortalOpen] = useState<boolean>(false);
+
+  useEffect(() => {
+    setCountryPortalOpen(false);
+  }, [activeCountryId]);
   // Partner Portal language stays synchronized with the shared masthead language selector, defaulting to app language or Serbian.
   const [portalLang, setPortalLang] = useState<string>(() => {
     if (typeof language === 'string' && language.trim()) {
@@ -944,8 +973,8 @@ export default function PartnersScreen({ language, setLanguage, onEmblemTap, tri
     const translated = tPassport(key);
     if (translated !== key) return translated;
     return isSr
-      ? (CANONICAL_REGIONS[regionId]?.nameSr || regionId)
-      : (CANONICAL_REGIONS[regionId]?.nameEn || regionId);
+      ? (ALL_CANONICAL_REGIONS[regionId]?.nameSr || regionId)
+      : (ALL_CANONICAL_REGIONS[regionId]?.nameEn || regionId);
   };
 
   // Level 0 Card Language Translations (Always strictly uses partner portal language, defaulting to Serbian)
@@ -1568,7 +1597,33 @@ export default function PartnersScreen({ language, setLanguage, onEmblemTap, tri
   const [slotAvailabilityMap, setSlotAvailabilityMap] = useState<SlotAvailabilityMap>({});
   const [slotActionBusyKey, setSlotActionBusyKey] = useState<string | null>(null);
   const [appliedRecsNote, setAppliedRecsNote] = useState<string>('');
-  const [canonicalRegion, setCanonicalRegion] = useState<string>('sa-belgrade-001');
+  const [canonicalRegion, setCanonicalRegion] = useState<string>(() =>
+    activeCountryId === 'montenegro'
+      ? 'sa-me-boka-kotor'
+      : activeCountryId === 'croatia'
+        ? 'sa-hr-dubrovnik-south'
+        : activeCountryId === 'hungary'
+          ? 'sa-hu-budapest-danube'
+          : 'sa-belgrade-001'
+  );
+
+  useEffect(() => {
+    setCanonicalRegion((prev) => {
+      if (activeCountryId === 'montenegro' && !prev.startsWith('sa-me-')) {
+        return 'sa-me-boka-kotor';
+      }
+      if (activeCountryId === 'croatia' && !prev.startsWith('sa-hr-')) {
+        return 'sa-hr-dubrovnik-south';
+      }
+      if (activeCountryId === 'hungary' && !prev.startsWith('sa-hu-')) {
+        return 'sa-hu-budapest-danube';
+      }
+      if (activeCountryId === 'serbia' && (prev.startsWith('sa-me-') || prev.startsWith('sa-hr-') || prev.startsWith('sa-hu-'))) {
+        return 'sa-belgrade-001';
+      }
+      return prev;
+    });
+  }, [activeCountryId]);
   const [serviceCoverageScope, setServiceCoverageScope] = useState<ServiceCoverageScope | null>(null);
   const [serviceCoverageRegions, setServiceCoverageRegions] = useState<CanonicalRegionId[] | null>(null);
   const [passportValidationError, setPassportValidationError] = useState<string | null>(null);
@@ -1814,7 +1869,7 @@ export default function PartnersScreen({ language, setLanguage, onEmblemTap, tri
             serviceCoverageScope,
             serviceCoverageRegions,
           },
-          CANONICAL_REGIONS
+          ALL_CANONICAL_REGIONS
         ).matched
       );
     }
@@ -2755,6 +2810,7 @@ export default function PartnersScreen({ language, setLanguage, onEmblemTap, tri
 
     fetchPublicApprovedPartnersDirectory().then((res) => {
       if (res.success && Array.isArray(res.partners) && res.partners.length > 0) {
+        setCountryDbPartners(res.partners);
         setPartnersList((prev) => {
           const existingIds = new Set(prev.map((p: any) => p.id));
           const dbPartners: any[] = res.partners.map((p: any) => ({
@@ -3204,6 +3260,9 @@ export default function PartnersScreen({ language, setLanguage, onEmblemTap, tri
             currentList[existingIdx].pin = changePinNew;
             currentList[existingIdx].publicCode = assignedCode;
           } else {
+            const isMontenegroOnboard = activeCountryId === 'montenegro';
+            const isCroatiaOnboard = activeCountryId === 'croatia';
+            const isHungaryOnboard = activeCountryId === 'hungary';
             currentList.push({
               id: assignedId,
               pin: changePinNew,
@@ -3211,8 +3270,8 @@ export default function PartnersScreen({ language, setLanguage, onEmblemTap, tri
               category: 'Tourist Guide',
               status: 'Validated',
               capabilities: ['Cultural Tours', 'Local Guiding'],
-              languages: ['Serbian', 'English'],
-              geography: 'Belgrade Metro & Serbia',
+              languages: isHungaryOnboard ? ['Hungarian', 'English'] : isCroatiaOnboard ? ['Croatian', 'English'] : isMontenegroOnboard ? ['Montenegrin', 'English'] : ['Serbian', 'English'],
+              geography: isHungaryOnboard ? 'Budapest & Hungary' : isCroatiaOnboard ? 'Dubrovnik & Croatia' : isMontenegroOnboard ? 'Boka Bay & Montenegro' : 'Belgrade Metro & Serbia',
               channels: ['WhatsApp'],
               contactPhone: '',
               instagram: `@${assignedCode.toLowerCase().replace(/\s+/g, '_')}`,
@@ -3234,6 +3293,16 @@ export default function PartnersScreen({ language, setLanguage, onEmblemTap, tri
             ...parsedSnap,
             partner_name: chosenPartnerName,
             partner_code: assignedCode,
+            country_code: activeCountryId === 'montenegro' ? 'ME' : activeCountryId === 'croatia' ? 'HR' : activeCountryId === 'hungary' ? 'HU' : 'RS',
+            canonical_region:
+              parsedSnap.canonical_region ||
+              (activeCountryId === 'montenegro'
+                ? 'sa-me-boka-kotor'
+                : activeCountryId === 'croatia'
+                  ? 'sa-hr-dubrovnik-south'
+                  : activeCountryId === 'hungary'
+                    ? 'sa-hu-budapest-danube'
+                    : 'sa-belgrade-001'),
             review_status: parsedSnap.review_status || 'draft'
           }));
         } catch (storageErr) {
@@ -3309,6 +3378,9 @@ export default function PartnersScreen({ language, setLanguage, onEmblemTap, tri
     const resolvedId = serverProvision.partnerId || `p-custom-${Date.now()}`;
     const resolvedCode = (serverProvision.publicCode || cleanName).toUpperCase();
 
+    const isMontenegroOnboard = activeCountryId === 'montenegro';
+    const isCroatiaOnboard = activeCountryId === 'croatia';
+    const isHungaryOnboard = activeCountryId === 'hungary';
     const newPartner: PortalPartner = {
       id: resolvedId,
       pin: assignedPin,
@@ -3318,9 +3390,9 @@ export default function PartnersScreen({ language, setLanguage, onEmblemTap, tri
       status: 'Validated',
       capabilities: onboardForm.capabilities.split(',').map(s => s.trim()).filter(Boolean),
       languages: onboardForm.languages.split(',').map(s => s.trim()).filter(Boolean),
-      geography: onboardForm.geography || 'Belgrade Metro',
+      geography: onboardForm.geography || (isHungaryOnboard ? 'Budapest & Hungary' : isCroatiaOnboard ? 'Dubrovnik & Croatia' : isMontenegroOnboard ? 'Boka Bay & Montenegro' : 'Belgrade Metro'),
       channels: [onboardForm.channels],
-      contactPhone: onboardForm.phone || '+381630000000',
+      contactPhone: onboardForm.phone || (isHungaryOnboard ? '+36300000000' : isCroatiaOnboard ? '+385910000000' : isMontenegroOnboard ? '+38267000000' : '+381630000000'),
       instagram: onboardForm.instagram || '@idemo_partner',
       assignedRecs: [],
       contributions: 0,
@@ -4460,6 +4532,209 @@ export default function PartnersScreen({ language, setLanguage, onEmblemTap, tri
     });
   }, [searchQuery, selectedCategory, unlockedPins, showOnlyUnlocked]);
 
+  const filteredCountryVerifiedPartners = useMemo(() => {
+    if (activeCountryId === 'serbia') return [];
+    return countryDbPartners.filter((p: any) =>
+      isRecordForCountry(activeCountryId, {
+        countryCode: p.countryCode || p.country_code,
+        id: p.id,
+        location: p.locationEn || p.city || p.geography,
+        title: p.nameEn || p.name,
+      })
+    );
+  }, [activeCountryId, countryDbPartners]);
+
+  if (activeCountryId !== 'serbia' && !countryPortalOpen && portalRole === 'guest' && !mustChangePinMode) {
+    const activeCountry = COUNTRY_BY_ID[activeCountryId];
+    const countryTitleEn = activeCountry.brandTitle.replace(/^IDEMO\s+/i, '');
+    const countryTitleLocal = activeCountry.nativeName;
+    const langCode = String(language || portalLang || 'en').toLowerCase();
+    const copy =
+      activeCountryId === 'hungary'
+        ? HUNGARY_UI_COPY[langCode] || HUNGARY_UI_COPY.en
+        : activeCountryId === 'croatia'
+          ? CROATIA_UI_COPY[langCode] || CROATIA_UI_COPY.en
+          : MONTENEGRO_UI_COPY[langCode] || MONTENEGRO_UI_COPY.en;
+    const isMontenegro = activeCountryId === 'montenegro';
+    const isCroatia = activeCountryId === 'croatia';
+    const isHungary = activeCountryId === 'hungary';
+    const heroImage = isMontenegro
+      ? '/assets/countries/montenegro-hero/boka.jpg'
+      : isCroatia
+        ? '/assets/countries/croatia-hero/dubrovnik.jpg'
+        : isHungary
+          ? '/assets/countries/hungary-hero/budapest.jpg'
+          : '/assets/countries/hungary.jpg';
+    const heroTitle = isMontenegro || isCroatia || isHungary
+      ? copy.partnersHeadline
+      : `IDEMO ${countryTitleEn} Concierge Network`;
+    const heroSubtitle = isMontenegro || isCroatia || isHungary
+      ? copy.partnersSubtitle
+      : `Vetted local licensed guides, private chauffeurs, cellar hosts, and cultural specialists across ${countryTitleEn}.`;
+    const regionsHeading = isMontenegro || isCroatia || isHungary
+      ? copy.partnersRegionsHeader
+      : `Active ${countryTitleEn} Service Areas (${activeCountry.phonePrefix})`;
+
+    return (
+      <div className="w-full flex-1 min-h-0 bg-[#FAF9F5] pb-[calc(10rem+env(safe-area-inset-bottom))] font-sans select-none overflow-y-auto overflow-x-hidden overscroll-y-contain no-scrollbar text-[#2D3025]">
+        <div className="max-w-[440px] mx-auto px-5 pt-3 space-y-5">
+          <IdemoScreenMasthead
+            language={language || portalLang}
+            setLanguage={handleMastheadLanguageChange}
+            onEmblemTap={onEmblemTap}
+            triggerHaptic={triggerHaptic}
+            t={mastheadT}
+            testIdPrefix="partners"
+            selectedCountryId={activeCountryId}
+          />
+
+          {/* Country-Scoped Editorial Hero */}
+          <div className="relative w-full h-52 overflow-hidden bg-[#23251E] rounded-[32px] shadow-sm">
+            <img
+              src={getOptimizedImageUrl(heroImage)}
+              alt={`${countryTitleEn} Concierge Network`}
+              className="w-full h-full object-cover object-center"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/15" />
+            <div className="absolute top-4 left-4 right-4 flex items-center justify-between">
+              <span className="px-3 py-1 rounded-full bg-black/45 backdrop-blur-md border border-white/20 text-[9px] font-mono font-bold tracking-[0.22em] text-[#E6C57B] uppercase">
+                {activeCountry.brandTitle.toUpperCase()}
+              </span>
+              <span className="px-2.5 py-0.5 rounded-full bg-white/15 backdrop-blur-md border border-white/25 text-[9px] font-mono text-white font-bold tracking-wider uppercase">
+                {activeCountry.currencyCode} • {activeCountry.phonePrefix}
+              </span>
+            </div>
+            <div className="absolute bottom-4 left-5 right-5">
+              <h2 className="text-xl font-serif font-black text-white tracking-tight leading-tight">
+                {heroTitle}
+              </h2>
+              <p className="text-[11px] text-white/85 mt-1 font-medium leading-relaxed">
+                {heroSubtitle}
+              </p>
+            </div>
+          </div>
+
+          {/* Canonical Regional Coverage */}
+          <div className="bg-white border border-[#E5E3DB] rounded-[28px] p-5 shadow-xs space-y-3.5 text-left">
+            <div className="flex items-center justify-between border-b border-[#EFECE4] pb-2.5">
+              <span className="text-[10px] font-mono uppercase tracking-[0.18em] font-black text-[#800020]">
+                {regionsHeading}
+              </span>
+              <span className="text-[10px] font-mono font-bold text-[#6E6C60]">
+                {activeCountry.serviceAreas.length} Regions
+              </span>
+            </div>
+            <div className="grid grid-cols-1 gap-2">
+              {activeCountry.serviceAreas.map((area) => (
+                <div
+                  key={area.slug}
+                  className="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-[#FAF9F5] border border-[#E7E4DB]"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <MapPin size={14} className="text-[#800020] shrink-0" />
+                    <span className="text-xs font-bold text-[#23251E] truncate">
+                      {isSr ? area.nameLocal : area.nameEn}
+                    </span>
+                  </div>
+                  <span className="text-[9.5px] font-mono uppercase tracking-wider font-bold text-[#6E6C60] shrink-0">
+                    {activeCountry.countryCode}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Verified Local Partners (Supabase SSOT, strictly country-scoped) */}
+          <div className="bg-white border border-[#E5E3DB] rounded-[28px] p-5 shadow-xs space-y-3.5 text-left">
+            <div className="flex items-center gap-2">
+              <ShieldCheck size={16} className="text-[#800020]" />
+              <h3 className="text-xs uppercase tracking-[0.16em] font-black text-[#23251E]">
+                {isSr ? 'Provereni lokalni partneri' : 'Vetted Local Partners'}
+              </h3>
+            </div>
+
+            {filteredCountryVerifiedPartners.length > 0 ? (
+              <div className="space-y-3">
+                {filteredCountryVerifiedPartners.map((partner: any) => (
+                  <div
+                    key={partner.id}
+                    className="p-4 rounded-2xl bg-[#FAF9F5] border border-[#E5E3DB] space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-sm font-serif font-black text-[#23251E]">
+                        {isSr ? partner.nameSr || partner.nameEn : partner.nameEn || partner.name}
+                      </p>
+                      <span className="text-[9px] font-mono uppercase tracking-wider font-bold text-[#800020] bg-[#800020]/10 px-2 py-0.5 rounded-full">
+                        {partner.category || 'Concierge'}
+                      </span>
+                    </div>
+                    {(partner.descriptionEn || partner.descriptionSr) && (
+                      <p className="text-xs text-[#4C4A3D] leading-relaxed">
+                        {isSr ? partner.descriptionSr || partner.descriptionEn : partner.descriptionEn}
+                      </p>
+                    )}
+                    <div className="flex items-center gap-3 pt-1 text-[10.5px] font-mono text-[#6E6C60]">
+                      <span>{partner.locationEn || partner.city || countryTitleEn}</span>
+                      {Array.isArray(partner.languages) && partner.languages.length > 0 && (
+                        <span>• {partner.languages.join(', ')}</span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="p-4 rounded-2xl bg-[#FAF9F5] border border-dashed border-[#D8D4C7] space-y-2">
+                <p className="text-xs font-bold text-[#23251E]">
+                  {isSr
+                    ? `Mreža partnera za ${countryTitleLocal} je u aktivnoj selekciji.`
+                    : `Local partner vetting for ${countryTitleEn} is underway.`}
+                </p>
+                <p className="text-[11.5px] leading-relaxed text-[#5C5A4D]">
+                  {isSr
+                    ? 'Svaki vodič, skiper, vozač i domaćin prolazi ličnu proveru IDEMO uredničkog tima pre nego što postane dostupan putnicima.'
+                    : 'Every guide, skipper, chauffeur, and host undergoes manual vetting by the IDEMO editorial desk before becoming routable to travelers.'}
+                </p>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic?.(10);
+                onNavigate && onNavigate('explore');
+              }}
+              className="w-full min-h-[46px] rounded-2xl bg-[#23251E] text-white text-[11px] font-mono font-bold uppercase tracking-[0.18em] flex items-center justify-center gap-2 hover:bg-[#32352B] active:scale-[0.98] transition-all cursor-pointer"
+            >
+              <Compass size={14} className="text-[#E6C57B]" />
+              <span>
+                {isSr
+                  ? `Istraži ${countryTitleLocal}`
+                  : `Explore ${countryTitleEn}`}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="country-partner-portal-open-btn"
+              onClick={() => {
+                triggerHaptic?.(10);
+                setCountryPortalOpen(true);
+              }}
+              className="w-full min-h-[46px] rounded-2xl bg-[#FAF9F5] border border-[#800020]/40 text-[#800020] text-[11px] font-mono font-bold uppercase tracking-[0.16em] flex items-center justify-center gap-2 hover:bg-[#800020]/5 active:scale-[0.98] transition-all cursor-pointer"
+            >
+              <ShieldCheck size={14} className="text-[#800020]" />
+              <span>
+                {isSr
+                  ? `Partnerski portal · ${countryTitleLocal}`
+                  : `Partner Portal & Onboarding · ${countryTitleEn}`}
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="w-full flex-1 min-h-0 bg-[#FAF9F5] pb-[calc(10rem+env(safe-area-inset-bottom))] font-sans select-none overflow-y-auto overflow-x-hidden overscroll-y-contain no-scrollbar text-[#2D3025]">
       {/* ================= PARTNER PORTAL VIEW (THREE ROLE CORES) ================= */}
@@ -4472,7 +4747,27 @@ export default function PartnersScreen({ language, setLanguage, onEmblemTap, tri
           triggerHaptic={triggerHaptic}
           t={mastheadT}
           testIdPrefix="partners"
+          selectedCountryId={activeCountryId}
         />
+
+        {activeCountryId !== 'serbia' && (
+          <button
+            type="button"
+            data-testid="country-partner-portal-back-btn"
+            onClick={() => {
+              triggerHaptic?.(8);
+              setCountryPortalOpen(false);
+            }}
+            className="min-h-[40px] inline-flex items-center gap-1.5 text-[12px] font-mono font-bold uppercase tracking-wider text-[#800020] hover:text-[#5E0017] transition-colors cursor-pointer"
+          >
+            <span>←</span>
+            <span>
+              {isSr
+                ? `Nazad na ${COUNTRY_BY_ID[activeCountryId].nativeName} mrežu`
+                : `Back to ${COUNTRY_BY_ID[activeCountryId].brandTitle} Network`}
+            </span>
+          </button>
+        )}
 
         {/* MEDICAL SAFETY DISCLAIMER BOUNDARY (for non-partner admin/concierge roles) */}
         {portalRole !== 'guest' && portalRole !== 'partner' && (
@@ -5834,6 +6129,7 @@ export default function PartnersScreen({ language, setLanguage, onEmblemTap, tri
                   <PartnerPassportWorkspace
                     section={passportSection}
                     onSelectSection={setPassportSection}
+                    selectedCountryId={activeCountryId}
                     activePassportLang={activePassportLang}
                     isSr={isSr}
                     tPassport={tPassport}

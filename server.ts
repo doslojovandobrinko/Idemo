@@ -57,6 +57,7 @@ interface HumanProvidedMedia {
 
 interface ResearchRequestPayload {
   runId?: string;
+  countryCode?: 'RS' | 'ME' | 'HR';
   nameOrTitle: string;
   descriptionOrNotes?: string;
   destinationOrLocation?: string;
@@ -64,13 +65,49 @@ interface ResearchRequestPayload {
   humanProvidedMedia?: HumanProvidedMedia;
   additionalCuratorNotes?: string;
   targetServiceAreaId?: string;
-  availableServiceAreas?: Array<{ id: string; name: string; destination_code?: string }>;
+  availableServiceAreas?: Array<{ id: string; name?: string; name_en?: string; name_sr?: string; code?: string; destination_code?: string }>;
+}
+
+function resolveCountryResearchProfile(rawCode?: string | null): {
+  code: 'RS' | 'ME' | 'HR';
+  nameEn: string;
+  brandTitle: string;
+  currencyHint: string;
+  localLanguageLabel: string;
+} {
+  const clean = String(rawCode || 'RS').trim().toUpperCase();
+  if (clean === 'ME' || clean === 'MNE' || clean === 'MONTENEGRO') {
+    return {
+      code: 'ME',
+      nameEn: 'Montenegro',
+      brandTitle: 'IDEMO Montenegro Concierge',
+      currencyHint: 'EUR (€)',
+      localLanguageLabel: 'Montenegrin / Serbian (Cyrillic or Latin)',
+    };
+  }
+  if (clean === 'HR' || clean === 'HRV' || clean === 'CROATIA') {
+    return {
+      code: 'HR',
+      nameEn: 'Croatia',
+      brandTitle: 'IDEMO Croatia Concierge',
+      currencyHint: 'EUR (€)',
+      localLanguageLabel: 'Croatian / local language',
+    };
+  }
+  return {
+    code: 'RS',
+    nameEn: 'Serbia',
+    brandTitle: 'IDEMO Serbia Concierge',
+    currencyHint: 'RSD / EUR',
+    localLanguageLabel: 'Serbian (Cyrillic)',
+  };
 }
 
 // Telemetry & Resource Metering Types
 export interface TelemetryRecord {
   runId: string;
   parentRunId?: string | null;
+  countryCode?: 'RS' | 'ME' | 'HR';
   callType: 'RESEARCH' | 'SYNTHESIS' | 'LOCALIZATION';
   model: string;
   durationMs: number;
@@ -107,7 +144,7 @@ export async function persistTelemetry(record: TelemetryRecord) {
   try {
     const supabase = getSupabaseServerClient();
     if (supabase) {
-      await supabase.from('agent_007_resource_telemetry').insert({
+      const baseRow = {
         run_id: record.runId,
         parent_run_id: record.parentRunId || null,
         call_type: record.callType,
@@ -126,7 +163,15 @@ export async function persistTelemetry(record: TelemetryRecord) {
         output_character_count: record.outputCharacterCount,
         success: record.success,
         error_code: record.errorCode || null,
+      };
+      const { error } = await supabase.from('agent_007_resource_telemetry').insert({
+        ...baseRow,
+        country_code: record.countryCode || 'RS',
       });
+      if (error && String(error.message || '').toLowerCase().includes('country_code')) {
+        // Pre-migration fail-safe: retry without country_code until multi-country SQL migration is applied
+        await supabase.from('agent_007_resource_telemetry').insert(baseRow);
+      }
     }
   } catch (err) {
     console.warn('[telemetry] Failed to insert row into Supabase:', err);
@@ -416,6 +461,7 @@ async function startServer() {
     const body: ResearchRequestPayload = req.body;
     const {
       runId: incomingRunId,
+      countryCode,
       nameOrTitle,
       descriptionOrNotes,
       destinationOrLocation,
@@ -426,13 +472,16 @@ async function startServer() {
       availableServiceAreas = [],
     } = body;
 
+    const countryProfile = resolveCountryResearchProfile(countryCode);
     const runId = incomingRunId || `run_007_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
 
     if (!nameOrTitle || !nameOrTitle.trim()) {
       return res.status(400).json({ error: 'nameOrTitle is required for research' });
     }
 
-    const entityKey = getEntityKey(nameOrTitle, destinationOrLocation);
+    const entityKey = countryProfile.code === 'RS'
+      ? getEntityKey(nameOrTitle, destinationOrLocation)
+      : `${countryProfile.code.toLowerCase()}::${getEntityKey(nameOrTitle, destinationOrLocation)}`;
 
     // Single-Flight Guard: if research is already active for this entity key, block duplicate request
     if (activeResearchRuns.has(entityKey)) {
@@ -529,14 +578,14 @@ async function startServer() {
             }
 
             // STEP 1: Live Grounded Web Research via Google Search tool
-            const searchInquiry = `Search the live web using Google for verified official information about "${nameOrTitle}" in "${destinationOrLocation || 'Serbia'}".
+            const searchInquiry = `Search the live web using Google for verified official information about "${nameOrTitle}" in "${destinationOrLocation || countryProfile.nameEn}" (${countryProfile.nameEn}).
 Official URL: "${referenceUrl || ''}"
 Curator notes: "${[descriptionOrNotes, additionalCuratorNotes].filter(Boolean).join(' | ')}"
 
 Find and list the genuine verified facts:
-1. Exact location, address, and GPS coordinates (latitude, longitude).
+1. Exact location, address, and GPS coordinates (latitude, longitude) in ${countryProfile.nameEn}.
 2. Official website, contact phone number, contact email.
-3. Current opening hours and admission fees / pricing.
+3. Current opening hours and admission fees / pricing (${countryProfile.currencyHint}).
 4. Editorial overview, background story, and key features.
 Important: State only verified facts found in sources. Do not fabricate missing information.`;
 
@@ -590,6 +639,7 @@ Important: State only verified facts found in sources. Do not fabricate missing 
               // Persist Telemetry for Call 1
               await persistTelemetry({
                 runId,
+                countryCode: countryProfile.code,
                 callType: 'RESEARCH',
                 model: 'gemini-3.7-flash',
                 durationMs,
@@ -646,12 +696,13 @@ Important: State only verified facts found in sources. Do not fabricate missing 
 
           // STEP 2: Canonical 6-Step Structuring from Grounded Evidence
           const structuringPrompt = `
-You are the authoritative IDEMO Travel Intelligence Research Agent for Serbia.
+You are the authoritative IDEMO Travel Intelligence Research Agent for ${countryProfile.nameEn}.
 Your task is to structure the verified factual research into the canonical IDEMO 6-Step schema.
 
 INPUT ENTITY:
+- Country: "${countryProfile.nameEn}" (${countryProfile.code})
 - Name/Title: "${nameOrTitle}"
-- Destination/Location: "${destinationOrLocation || ''}"
+- Destination/Location: "${destinationOrLocation || countryProfile.nameEn}"
 - Official Reference / Verification URL: "${referenceUrl || ''}"
 
 GROUNDED RESEARCH FINDINGS:
@@ -659,11 +710,11 @@ ${researchFindings}
 
 RESEARCH & TAXONOMY INSTRUCTIONS:
 1. ZERO FABRICATION DIRECTIVE:
-   - Extract REAL, verified practical details (opening hours, contact phone, contact email, official website, admission fee / pricing).
+   - Extract REAL, verified practical details (opening hours, contact phone, contact email, official website, admission fee / pricing in ${countryProfile.currencyHint}).
    - If a practical field (e.g. phone, email, hours, pricing) was not verified, return an empty string ("") or null. NEVER invent synthetic numbers or emails.
 2. REAL GEOLOCATION:
-   - Identify the exact latitude and longitude coordinates for "${nameOrTitle}" in "${destinationOrLocation || 'Serbia'}".
-   - For venues in Bogatić / Mačva, coordinates must be in the Bogatić region (~44.84-44.88 N, ~19.45-19.52 E). NEVER default to Belgrade Republic Square.
+   - Identify the exact latitude and longitude coordinates for "${nameOrTitle}" in "${destinationOrLocation || countryProfile.nameEn}" (${countryProfile.nameEn}).
+   - Never default to a capital city square when the venue is in another town or region.
 3. CANONICAL TAXONOMY:
    - Primary category must be exactly one of: Gastronomy, Culture, Nature, Nightlife, Shopping, Travel, History, Wellbeing.
    - For thermal spas, aqua parks, hot springs, thermal baths, wellness centers -> Category: Wellbeing, primary expertiseId: "exp-wellness-thermal".
@@ -672,7 +723,7 @@ RESEARCH & TAXONOMY INSTRUCTIONS:
 4. EDITORIAL CONTENT (IDEMO LUXURY EDITORIAL VOICE):
    - Write a refined, understated, elegant English short overview (~40-60 words).
    - Write an English long story & curator advice (~120-250 words) providing context, atmosphere, and practical insider guidance.
-   - Provide a Serbian (Cyrillic) title, Serbian location, Serbian short overview, and Serbian long story.
+   - Provide a ${countryProfile.localLanguageLabel} title, location, short overview, and long story in the titleSr / locationSr / shortDescriptionSr / longDescriptionSr fields.
    - DO NOT generate German (de), Russian (ru), Spanish (es), or Simplified Chinese (zh) translations in this initial synchronous compile. Omit de, ru, es, zh translations.
 5. 2D MOOD ORBIT CALIBRATION:
    - X axis (-5.0 Serene/Tranquil to +5.0 Vibrant/High Energy)
@@ -1278,7 +1329,7 @@ export function generateDeterministicSemanticResearch(
 export function processAndAuditResearchData(
   input: ResearchRequestPayload,
   researched: any,
-  availableServiceAreas: Array<{ id: string; name: string; destination_code?: string }>,
+  availableServiceAreas: Array<{ id: string; name?: string; name_en?: string; name_sr?: string; code?: string; destination_code?: string }>,
   usedAi: boolean,
   sources: string[],
   provenanceMeta?: {
@@ -1382,6 +1433,110 @@ export function processAndAuditResearchData(
         serviceAreaName = (sa as any).name_en || sa.name || 'Niš & Southern Serbia';
         isResolved = true;
         resolutionNote = `Matched authoritative service area: ${serviceAreaName}`;
+        break;
+      }
+
+      // 7. Montenegro — Boka Bay & Kotor
+      if (
+        (saId.includes('boka') || saName.includes('boka') || saName.includes('kotor')) &&
+        (locationQuery.includes('kotor') || locationQuery.includes('boka') || locationQuery.includes('perast') || locationQuery.includes('tivat') || locationQuery.includes('porto montenegro') || locationQuery.includes('herceg novi') || locationQuery.includes('risan') || locationQuery.includes('dobrota') || locationQuery.includes('luštica') || locationQuery.includes('lustica') || locationQuery.includes('our lady of the rocks'))
+      ) {
+        resolvedServiceAreaId = sa.id;
+        serviceAreaName = (sa as any).name_en || sa.name || 'Boka Bay & Kotor';
+        isResolved = true;
+        resolutionNote = `Matched authoritative Montenegro service area: ${serviceAreaName}`;
+        break;
+      }
+
+      // 8. Montenegro — Budva & Coastal Riviera
+      if (
+        (saId.includes('budva') || saName.includes('budva')) &&
+        (locationQuery.includes('budva') || locationQuery.includes('sveti stefan') || locationQuery.includes('bečići') || locationQuery.includes('becici') || locationQuery.includes('petrovac') || locationQuery.includes('miločer') || locationQuery.includes('milocer') || locationQuery.includes('pržno') || locationQuery.includes('przno'))
+      ) {
+        resolvedServiceAreaId = sa.id;
+        serviceAreaName = (sa as any).name_en || sa.name || 'Budva & Coastal Riviera';
+        isResolved = true;
+        resolutionNote = `Matched authoritative Montenegro service area: ${serviceAreaName}`;
+        break;
+      }
+
+      // 9. Montenegro — Lovćen & Cetinje
+      if (
+        (saId.includes('lovcen') || saName.includes('lovćen') || saName.includes('lovcen') || saName.includes('cetinje')) &&
+        (locationQuery.includes('lovćen') || locationQuery.includes('lovcen') || locationQuery.includes('cetinje') || locationQuery.includes('njeguši') || locationQuery.includes('njegusi') || locationQuery.includes('rijeka crnojevića') || locationQuery.includes('rijeka crnojevica') || locationQuery.includes('lipa cave'))
+      ) {
+        resolvedServiceAreaId = sa.id;
+        serviceAreaName = (sa as any).name_en || sa.name || 'Lovćen & Cetinje';
+        isResolved = true;
+        resolutionNote = `Matched authoritative Montenegro service area: ${serviceAreaName}`;
+        break;
+      }
+
+      // 10. Montenegro — Durmitor & Tara North
+      if (
+        (saId.includes('durmitor') || saName.includes('durmitor')) &&
+        (locationQuery.includes('durmitor') || locationQuery.includes('žabljak') || locationQuery.includes('zabljak') || locationQuery.includes('tara canyon') || locationQuery.includes('kanjon tare') || locationQuery.includes('crno jezero') || locationQuery.includes('black lake') || locationQuery.includes('kolašin') || locationQuery.includes('kolasin') || locationQuery.includes('biogradska') || locationQuery.includes('piva'))
+      ) {
+        resolvedServiceAreaId = sa.id;
+        serviceAreaName = (sa as any).name_en || sa.name || 'Durmitor & Tara North';
+        isResolved = true;
+        resolutionNote = `Matched authoritative Montenegro service area: ${serviceAreaName}`;
+        break;
+      }
+
+      // 11. Montenegro — Skadar Lake & Podgorica
+      if (
+        (saId.includes('skadar') || saName.includes('skadar') || saName.includes('podgorica')) &&
+        (locationQuery.includes('skadar') || locationQuery.includes('virpazar') || locationQuery.includes('podgorica') || locationQuery.includes('ostrog') || locationQuery.includes('plantaže') || locationQuery.includes('plantaze') || locationQuery.includes('šipčanik') || locationQuery.includes('sipcanik'))
+      ) {
+        resolvedServiceAreaId = sa.id;
+        serviceAreaName = (sa as any).name_en || sa.name || 'Skadar Lake & Podgorica';
+        isResolved = true;
+        resolutionNote = `Matched authoritative Montenegro service area: ${serviceAreaName}`;
+        break;
+      }
+
+      // 12. Montenegro — Ulcinj & Bar Coast
+      if (
+        (saId.includes('ulcinj') || saName.includes('ulcinj')) &&
+        (locationQuery.includes('ulcinj') || locationQuery.includes('ada bojana') || locationQuery.includes('velika plaža') || locationQuery.includes('velika plaza') || locationQuery.includes('stari bar') || locationQuery.includes('bar coast') || locationQuery.includes('valdanos'))
+      ) {
+        resolvedServiceAreaId = sa.id;
+        serviceAreaName = (sa as any).name_en || sa.name || 'Ulcinj & Bar Coast';
+        isResolved = true;
+        resolutionNote = `Matched authoritative Montenegro service area: ${serviceAreaName}`;
+        break;
+      }
+
+      // 13. Croatia — Regional Matching
+      if (
+        (saId.includes('dubrovnik') || saName.includes('dubrovnik')) &&
+        (locationQuery.includes('dubrovnik') || locationQuery.includes('cavtat') || locationQuery.includes('pelješac') || locationQuery.includes('korčula') || locationQuery.includes('mljet'))
+      ) {
+        resolvedServiceAreaId = sa.id;
+        serviceAreaName = (sa as any).name_en || sa.name || 'Dubrovnik & South Dalmatia';
+        isResolved = true;
+        resolutionNote = `Matched authoritative Croatia service area: ${serviceAreaName}`;
+        break;
+      }
+      if (
+        (saId.includes('split') || saName.includes('split')) &&
+        (locationQuery.includes('split') || locationQuery.includes('hvar') || locationQuery.includes('brač') || locationQuery.includes('trogir') || locationQuery.includes('vis'))
+      ) {
+        resolvedServiceAreaId = sa.id;
+        serviceAreaName = (sa as any).name_en || sa.name || 'Split & Central Islands';
+        isResolved = true;
+        resolutionNote = `Matched authoritative Croatia service area: ${serviceAreaName}`;
+        break;
+      }
+      if (
+        (saId.includes('istria') || saName.includes('istria')) &&
+        (locationQuery.includes('istria') || locationQuery.includes('istra') || locationQuery.includes('rovinj') || locationQuery.includes('pula') || locationQuery.includes('motovun'))
+      ) {
+        resolvedServiceAreaId = sa.id;
+        serviceAreaName = (sa as any).name_en || sa.name || 'Istria';
+        isResolved = true;
+        resolutionNote = `Matched authoritative Croatia service area: ${serviceAreaName}`;
         break;
       }
     }
@@ -1560,9 +1715,12 @@ export function processAndAuditResearchData(
     fieldStatuses.push({ fieldName: 'practicalInfo.admission_fee', status: 'UNRESOLVED', sourceOrRationale: 'Not found in official source' });
   }
 
+  const countryProfile = resolveCountryResearchProfile(input.countryCode);
+
   // Build canonical Recommendation object
   const canonicalRec = {
-    id: `rec-candidate-${Date.now()}`,
+    id: `rec-candidate-${countryProfile.code.toLowerCase()}-${Date.now()}`,
+    countryCode: countryProfile.code,
     serviceAreaId: resolvedServiceAreaId,
     title: researched.titleEn || input.nameOrTitle,
     titleSr: researched.titleSr || input.nameOrTitle,
@@ -1607,7 +1765,7 @@ export function processAndAuditResearchData(
       method: input.humanProvidedMedia?.url ? 'original' : undefined,
       license: provenanceLicense,
       attributionRequired: false,
-      attributionText: 'IDEMO Serbia Concierge',
+      attributionText: countryProfile.brandTitle,
       verificationStatus: provenanceStatus,
       altText: researched.titleEn || input.nameOrTitle,
     },

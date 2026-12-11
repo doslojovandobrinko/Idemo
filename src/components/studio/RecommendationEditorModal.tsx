@@ -87,9 +87,12 @@ import { AIRecommendationAgentModal } from './AIRecommendationAgentModal';
 import { PartnerIntelligenceReview } from './PartnerIntelligenceReview';
 import { evaluatePartnerSuitability, PartnerIntelligenceResult, StagedPartner } from '../../lib/partnerIntelligenceService';
 import { AgentCompilationResult, compileRecommendationProposal, AgentProposalInput } from '../../lib/recommendationAgentService';
+import { CountryIsoCode } from '../../config/countries';
+import { fetchServiceAreasForCountry } from '../../lib/studioCountryScopeService';
 
 
 interface RecommendationEditorModalProps {
+  activeCountryCode?: CountryIsoCode;
   initialRecommendation?: Recommendation | null;
   initialServiceAreaId?: string;
   isOpen: boolean;
@@ -654,6 +657,7 @@ export function evaluateRecommendationGovernanceGates(params: GovernanceGatePara
 }
 
 export function RecommendationEditorModal({
+  activeCountryCode = 'RS',
   initialRecommendation,
   initialServiceAreaId,
   isOpen,
@@ -663,9 +667,14 @@ export function RecommendationEditorModal({
   currentStatus = 'CANDIDATE'
 }: RecommendationEditorModalProps) {
   const isEditing = !!initialRecommendation;
+  const effectiveCountryCode: CountryIsoCode =
+    (initialRecommendation?.countryCode as CountryIsoCode) || activeCountryCode;
 
   // Form State
-  const [form, setForm] = useState<Partial<Recommendation>>(() => buildInitialForm(initialRecommendation, initialServiceAreaId));
+  const [form, setForm] = useState<Partial<Recommendation>>(() => ({
+    ...buildInitialForm(initialRecommendation, initialServiceAreaId),
+    countryCode: effectiveCountryCode,
+  }));
   const [selectedStatus, setSelectedStatus] = useState<'CANDIDATE' | 'NEEDS RESEARCH' | 'APPROVED' | 'RETIRED'>(currentStatus);
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | 4 | 5 | 6>(1);
   const [activeLangTab, setActiveLangTab] = useState<'en' | 'sr' | 'de' | 'ru' | 'es' | 'zh'>('en');
@@ -753,6 +762,7 @@ export function RecommendationEditorModal({
         .trim();
 
       const input: AgentProposalInput = {
+        countryCode: effectiveCountryCode,
         nameOrTitle: cleanTitle,
         destinationOrLocation: cleanLocation || undefined,
         targetServiceAreaId: form.serviceAreaId || initialServiceAreaId || undefined,
@@ -1335,12 +1345,15 @@ export function RecommendationEditorModal({
     };
   }, [form.image, isOpen, fileLocalPreview]);
 
-  // Load service areas from public.service_areas
+  // Load country-scoped service areas from public.service_areas
   useEffect(() => {
     let mounted = true;
     async function loadServiceAreas() {
       setIsLoadingServiceAreas(true);
-      const areas = await fetchAuthoritativeServiceAreas();
+      const areas =
+        effectiveCountryCode === 'RS'
+          ? await fetchAuthoritativeServiceAreas()
+          : await fetchServiceAreasForCountry(effectiveCountryCode);
       if (mounted) {
         setServiceAreas(areas);
         setIsLoadingServiceAreas(false);
@@ -1348,11 +1361,14 @@ export function RecommendationEditorModal({
     }
     loadServiceAreas();
     return () => { mounted = false; };
-  }, [isOpen]);
+  }, [isOpen, effectiveCountryCode]);
 
   // Initialize or reset form state
   useEffect(() => {
-    setForm(buildInitialForm(initialRecommendation, initialServiceAreaId));
+    setForm({
+      ...buildInitialForm(initialRecommendation, initialServiceAreaId),
+      countryCode: effectiveCountryCode,
+    });
     setShowDiscardConfirm(false);
     if (initialRecommendation) {
       setSelectedStatus(currentStatus);
@@ -3745,6 +3761,7 @@ export function RecommendationEditorModal({
     <AIRecommendationAgentModal
       isOpen={isAIAgentModalOpen}
       onClose={() => setIsAIAgentModalOpen(false)}
+      activeCountryCode={effectiveCountryCode}
       serviceAreas={serviceAreas}
       onApplyProposal={handleApplyAgentProposal}
     />
