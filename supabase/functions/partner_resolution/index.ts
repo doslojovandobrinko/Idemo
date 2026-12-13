@@ -467,7 +467,7 @@ serve(async (req: Request) => {
           proposed_rec_title, proposed_rec_category, proposed_rec_location, proposed_rec_rationale,
           partner_type, website, guide_licence, pib, languages, transport_capacity, transport_arrangement, transport_capacities, notice_window,
           medical_credentials, medical_verification_status,
-          partners!inner ( id, public_code, name, status, studio_lifecycle_stage, studio_verification_status, concierge_routing_eligible, studio_verification_details, studio_last_verified, studio_profile_overrides )
+          partners!inner ( id, public_code, name, country_code, status, studio_lifecycle_stage, studio_verification_status, concierge_routing_eligible, studio_verification_details, studio_last_verified, studio_profile_overrides )
         `);
 
       if (statusParam === "all") {
@@ -531,6 +531,7 @@ serve(async (req: Request) => {
             partner_id: row.partner_id,
             partner_code: partner.public_code || "",
             partner_name: partner.name || "",
+            country_code: partner.country_code || null,
             partner_status: partner.status || "",
             studio_lifecycle_stage: partner.studio_lifecycle_stage || null,
             studio_verification_status: partner.studio_verification_status || "unverified",
@@ -1415,13 +1416,54 @@ serve(async (req: Request) => {
       const allowedCapacityCategories = ["1-4", "5-8", "9-19", "20+"];
       const allowedCoverageScopes = ["regional", "nationwide"];
       const allowedCanonicalRegions = [
+        // Serbia
         "sa-belgrade-001",
         "sa-novisad-002",
         "sa-west-003",
         "sa-sumadija-004",
         "sa-east-005",
         "sa-south-006",
+        // Montenegro
+        "sa-me-boka-kotor",
+        "sa-me-budva-riviera",
+        "sa-me-lovcen-cetinje",
+        "sa-me-durmitor-tara",
+        "sa-me-skadar-podgorica",
+        "sa-me-ulcinj-bar",
+        // Croatia
+        "sa-hr-dubrovnik-south",
+        "sa-hr-split-dalmatia",
+        "sa-hr-istria-rovinj",
+        "sa-hr-zagreb-continental",
+        "sa-hr-kvarner-opatija",
+        "sa-hr-zadar-plitvice",
+        // Hungary
+        "sa-hu-budapest-danube",
+        "sa-hu-balaton-tihany",
+        "sa-hu-tokaj-northeast",
+        "sa-hu-eger-bukk",
+        "sa-hu-pecs-villany",
+        "sa-hu-gyor-pannonhalma",
       ];
+      const inferCountryCodeFromCanonicalRegion = (regionVal: unknown): "RS" | "ME" | "HR" | "HU" | null => {
+        if (typeof regionVal !== "string") return null;
+        const r = regionVal.trim().toLowerCase();
+        if (!r) return null;
+        if (r.startsWith("sa-me-")) return "ME";
+        if (r.startsWith("sa-hr-")) return "HR";
+        if (r.startsWith("sa-hu-")) return "HU";
+        if (
+          r === "sa-belgrade-001" ||
+          r === "sa-novisad-002" ||
+          r === "sa-west-003" ||
+          r === "sa-sumadija-004" ||
+          r === "sa-east-005" ||
+          r === "sa-south-006"
+        ) {
+          return "RS";
+        }
+        return null;
+      };
 
       let normalizedArrangement: string | null | undefined = undefined;
       if (transport_arrangement !== undefined) {
@@ -1650,6 +1692,19 @@ serve(async (req: Request) => {
 
       if (updateErr) {
         return jsonResponse({ success: false, error: "DATABASE_ERROR", message: updateErr.message }, 500);
+      }
+
+      // Keep partners.country_code synchronized with the partner's validated canonical/coverage region
+      const inferredCountryCode =
+        inferCountryCodeFromCanonicalRegion(upsertPayload.canonical_region) ||
+        (Array.isArray(upsertPayload.service_coverage_regions) && upsertPayload.service_coverage_regions.length > 0
+          ? inferCountryCodeFromCanonicalRegion(upsertPayload.service_coverage_regions[0])
+          : null);
+      if (inferredCountryCode) {
+        await supabase
+          .from("partners")
+          .update({ country_code: inferredCountryCode })
+          .eq("id", partnerId);
       }
 
       return jsonResponse({ success: true, status: "draft_saved", message: "Draft saved successfully." });

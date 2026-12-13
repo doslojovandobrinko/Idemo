@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { StudioSidebar } from './StudioSidebar';
 import { StudioDashboard } from './StudioDashboard';
 import { StudioDestinations } from './StudioDestinations';
@@ -18,6 +18,7 @@ import {
   buildFallbackStudioCountryScope,
   fetchMyStudioCountryScope,
 } from '../../lib/studioCountryScopeService';
+import { loadRecommendations } from '../../lib/recommendationsLoader';
 import { safeStorage } from '../../lib/safeStorage';
 import { ShieldCheck, ArrowLeft, Lock, Menu, Globe } from 'lucide-react';
 
@@ -72,6 +73,43 @@ export function StudioLayout({
       });
     }
   }, [session.role]);
+
+  // Authoritative live Supabase recommendations across all IDEMO Group countries (RS / ME / HR / HU)
+  const [liveSupabaseRecs, setLiveSupabaseRecs] = useState<Recommendation[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const fetchLiveCatalog = () => {
+      loadRecommendations()
+        .then((res) => {
+          if (!cancelled && Array.isArray(res?.data)) {
+            setLiveSupabaseRecs(res.data);
+          }
+        })
+        .catch(() => {
+          // Keep existing recommendations if offline
+        });
+    };
+    fetchLiveCatalog();
+    window.addEventListener('idemo_recommendations_updated', fetchLiveCatalog);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('idemo_recommendations_updated', fetchLiveCatalog);
+    };
+  }, []);
+
+  const mergedStudioRecommendations = useMemo<Recommendation[]>(() => {
+    const map = new Map<string, Recommendation>();
+    customRecommendations.forEach((r) => {
+      if (r && r.id) map.set(r.id, r);
+    });
+    liveSupabaseRecs.forEach((r) => {
+      if (r && r.id && !map.has(r.id)) {
+        map.set(r.id, r);
+      }
+    });
+    return Array.from(map.values());
+  }, [customRecommendations, liveSupabaseRecs]);
 
   useEffect(() => {
     refreshCountryScope();
@@ -167,7 +205,7 @@ export function StudioLayout({
             session={session}
             activeCountryCode={activeCountryCode}
             onNavigateTab={handleNavigateTab}
-            customRecommendations={customRecommendations}
+            customRecommendations={mergedStudioRecommendations}
             editorialStatuses={editorialStatuses}
           />
         );
@@ -175,14 +213,14 @@ export function StudioLayout({
         return (
           <StudioDestinations
             activeCountryCode={activeCountryCode}
-            customRecommendations={customRecommendations}
+            customRecommendations={mergedStudioRecommendations}
           />
         );
       case 'recommendations':
         return (
           <StudioRecommendations
             activeCountryCode={activeCountryCode}
-            customRecommendations={customRecommendations}
+            customRecommendations={mergedStudioRecommendations}
             editorialStatuses={editorialStatuses}
             onUpdateEditorialStatuses={onUpdateEditorialStatuses}
             targetRecId={targetRecId}
@@ -190,12 +228,12 @@ export function StudioLayout({
           />
         );
       case 'made-in-serbia':
-        return <StudioMadeInSerbia customRecommendations={customRecommendations} />;
+        return <StudioMadeInSerbia customRecommendations={mergedStudioRecommendations} />;
       case 'editorial-review':
         return (
           <StudioEditorialReview
             activeCountryCode={activeCountryCode}
-            customRecommendations={customRecommendations}
+            customRecommendations={mergedStudioRecommendations}
             editorialStatuses={editorialStatuses}
             onUpdateEditorialStatuses={onUpdateEditorialStatuses}
             onNavigateTab={handleNavigateTab}
@@ -216,14 +254,14 @@ export function StudioLayout({
           <StudioPartnerCoverage
             session={session}
             activeCountryCode={activeCountryCode}
-            customRecommendations={customRecommendations}
+            customRecommendations={mergedStudioRecommendations}
           />
         );
       case 'publications':
         return (
           <StudioPublications
             activeCountryCode={activeCountryCode}
-            customRecommendations={customRecommendations}
+            customRecommendations={mergedStudioRecommendations}
             onNavigateTab={handleNavigateTab}
           />
         );
@@ -245,7 +283,7 @@ export function StudioLayout({
             session={session}
             activeCountryCode={activeCountryCode}
             onNavigateTab={handleNavigateTab}
-            customRecommendations={customRecommendations}
+            customRecommendations={mergedStudioRecommendations}
             editorialStatuses={editorialStatuses}
           />
         );

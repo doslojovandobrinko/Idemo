@@ -38,7 +38,7 @@ import {
   resolveDeterministicPartnerPriorityRanks,
   adminApprovePartnerSlotReservations,
   adminReleasePartnerSlotReservation,
-  CANONICAL_REGIONS
+  ALL_CANONICAL_REGIONS
 } from '../../lib/partnerService';
 import { getMedicalSubcategoryLabel } from '../../lib/medicalTourismConfig';
 import {
@@ -70,7 +70,7 @@ import { getLocalStudioDrafts, saveRecommendationDraft } from '../../lib/recomme
 import { getSupabaseClient } from '../../lib/supabaseClient';
 import { safeStorage } from '../../lib/safeStorage';
 import { loadRecommendations } from '../../lib/recommendationsLoader';
-import { CountryIsoCode } from '../../config/countries';
+import { CountryIsoCode, COUNTRY_BY_CODE } from '../../config/countries';
 import { countryCodeToId } from '../../lib/studioCountryScopeService';
 import {
   isRecordForCountry,
@@ -85,6 +85,7 @@ interface StudioPassportReviewViewProps {
 
 export function StudioPassportReviewView({ session, activeCountryCode = 'RS' }: StudioPassportReviewViewProps) {
   const activeCountryId = countryCodeToId(activeCountryCode);
+  const activeCountryMeta = COUNTRY_BY_CODE[activeCountryCode] || COUNTRY_BY_CODE.RS;
   const [activeTab, setActiveTab] = useState<'passports' | 'proposals'>('passports');
   const [statusFilter, setStatusFilter] = useState<PartnerProfileReviewStatusFilter>('pending_review');
   const [queue, setQueue] = useState<PartnerProfileQueueItem[]>([]);
@@ -1112,9 +1113,9 @@ export function StudioPassportReviewView({ session, activeCountryCode = 'RS' }: 
                 </div>
                 <div>
                   <span className="text-[#8C8A7D] block text-[10px] uppercase font-bold">Partner Base</span>
-                  <span className="text-[#1E2E20] font-semibold flex items-center gap-1 truncate" title={CANONICAL_REGIONS[selectedProfile.canonical_region || '']?.nameEn || selectedProfile.canonical_region || 'Belgrade Metropolitan Area'}>
+                  <span className="text-[#1E2E20] font-semibold flex items-center gap-1 truncate" title={ALL_CANONICAL_REGIONS[selectedProfile.canonical_region || '']?.nameEn || selectedProfile.canonical_region || activeCountryMeta.name.en}>
                     <MapPin size={12} className="text-[#8A1F1F] shrink-0" />
-                    <span className="truncate">{CANONICAL_REGIONS[selectedProfile.canonical_region || '']?.nameEn || selectedProfile.canonical_region || 'Belgrade Metropolitan Area'}</span>
+                    <span className="truncate">{ALL_CANONICAL_REGIONS[selectedProfile.canonical_region || '']?.nameEn || selectedProfile.canonical_region || activeCountryMeta.name.en}</span>
                   </span>
                 </div>
                 <div>
@@ -1267,7 +1268,7 @@ export function StudioPassportReviewView({ session, activeCountryCode = 'RS' }: 
                       if (scope === 'nationwide') {
                         return (
                           <span className="inline-block mt-0.5 px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-[10px]">
-                            All of Serbia (Nationwide)
+                            All of {activeCountryMeta.name.en} (Nationwide)
                           </span>
                         );
                       }
@@ -1279,7 +1280,7 @@ export function StudioPassportReviewView({ session, activeCountryCode = 'RS' }: 
                                 key={rid}
                                 className="px-1.5 py-0.5 rounded bg-white border border-[#E5E3DB] text-[9.5px] font-bold text-[#1E2E20]"
                               >
-                                {CANONICAL_REGIONS[rid]?.nameEn || rid}
+                                {ALL_CANONICAL_REGIONS[rid]?.nameEn || rid}
                               </span>
                             ))}
                           </div>
@@ -1287,7 +1288,7 @@ export function StudioPassportReviewView({ session, activeCountryCode = 'RS' }: 
                       }
                       return (
                         <span className="text-[#8C8A7D] italic block mt-0.5">
-                          Unconfirmed (using base: {CANONICAL_REGIONS[selectedProfile.canonical_region || '']?.nameEn || 'Belgrade Metropolitan Area'})
+                          Unconfirmed (using base: {ALL_CANONICAL_REGIONS[selectedProfile.canonical_region || '']?.nameEn || activeCountryMeta.name.en})
                         </span>
                       );
                     })()}
@@ -1642,10 +1643,10 @@ export function StudioPassportReviewView({ session, activeCountryCode = 'RS' }: 
                         Evaluated against{' '}
                         <strong className="text-[#1E2E20] font-mono">
                           {selectedProfile.service_coverage_scope === 'nationwide'
-                            ? 'All of Serbia (Nationwide)'
+                            ? `All of ${activeCountryMeta.name.en} (Nationwide)`
                             : selectedProfile.service_coverage_scope === 'regional' && Array.isArray(selectedProfile.service_coverage_regions) && selectedProfile.service_coverage_regions.length > 0
-                              ? selectedProfile.service_coverage_regions.map((rid) => CANONICAL_REGIONS[rid]?.nameEn || rid).join(', ')
-                              : `${CANONICAL_REGIONS[selectedProfile.canonical_region || '']?.nameEn || 'Belgrade Metropolitan Area'} (base fallback)`}
+                              ? selectedProfile.service_coverage_regions.map((rid) => ALL_CANONICAL_REGIONS[rid]?.nameEn || rid).join(', ')
+                              : `${ALL_CANONICAL_REGIONS[selectedProfile.canonical_region || '']?.nameEn || activeCountryMeta.name.en} (base fallback)`}
                         </strong>
                         . Optimal fit recommendations are proposed into available 1st, 2nd, and 3rd slots (max 4 per tier, 12 total).
                       </p>

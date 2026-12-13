@@ -604,6 +604,105 @@ export function isInquiryForCountry(
 }
 
 /**
+ * Deterministically maps canonical service-area / region IDs to their IDEMO CountryId.
+ */
+export function inferCountryFromCanonicalRegion(
+  region: unknown
+): 'serbia' | 'montenegro' | 'croatia' | 'hungary' | null {
+  if (typeof region !== 'string') return null;
+  const norm = region.trim().toLowerCase();
+  if (!norm) return null;
+  if (norm.startsWith('sa-me-')) return 'montenegro';
+  if (norm.startsWith('sa-hr-')) return 'croatia';
+  if (norm.startsWith('sa-hu-')) return 'hungary';
+  if (
+    norm.startsWith('sa-rs-') ||
+    norm.startsWith('sa-belgrade') ||
+    norm.startsWith('sa-novisad') ||
+    norm.startsWith('sa-vojvodina') ||
+    norm.startsWith('sa-west') ||
+    norm.startsWith('sa-sumadija') ||
+    norm.startsWith('sa-east') ||
+    norm.startsWith('sa-south')
+  ) {
+    return 'serbia';
+  }
+  return null;
+}
+
+/**
+ * Infers a partner's non-Serbia CountryId from strong structural signals
+ * (canonical_region, service_coverage_regions, or partner/public code prefix like HUNO1/ME01/HR01).
+ * Used to override stale database DEFAULT 'RS' country_code values on non-Serbia partners.
+ */
+function inferForeignPartnerCountryFromStrongSignals(
+  regionCandidates: Array<string | null | undefined>,
+  codeCandidates: Array<string | null | undefined>
+): 'montenegro' | 'croatia' | 'hungary' | null {
+  for (const reg of regionCandidates) {
+    const inferred = inferCountryFromCanonicalRegion(reg);
+    if (inferred && inferred !== 'serbia') return inferred;
+  }
+  for (const code of codeCandidates) {
+    if (!code) continue;
+    const trimmed = String(code).trim();
+    if (!trimmed) continue;
+    if (COUNTRY_ID_PREFIXES.hungary.test(trimmed)) return 'hungary';
+    if (COUNTRY_ID_PREFIXES.croatia.test(trimmed)) return 'croatia';
+    if (COUNTRY_ID_PREFIXES.montenegro.test(trimmed)) return 'montenegro';
+  }
+  return null;
+}
+
+/**
+ * Infers ISO country code ('RS' | 'ME' | 'HR' | 'HU') for a partner record from
+ * canonical region, service coverage regions, public/partner code, or explicit country_code.
+ */
+export function inferPartnerCountryCode(
+  record: Record<string, any> | null | undefined
+): 'RS' | 'ME' | 'HR' | 'HU' {
+  if (!record || typeof record !== 'object') return 'RS';
+  const overrides =
+    record.studio_profile_overrides && typeof record.studio_profile_overrides === 'object'
+      ? record.studio_profile_overrides
+      : {};
+
+  const coverageRegions = [
+    ...(Array.isArray(record.service_coverage_regions) ? record.service_coverage_regions : []),
+    ...(Array.isArray(record.serviceCoverageRegions) ? record.serviceCoverageRegions : []),
+  ];
+  const strongForeign = inferForeignPartnerCountryFromStrongSignals(
+    [record.canonical_region, record.canonicalRegion, ...coverageRegions],
+    [record.partner_code, record.public_code, record.publicCode, record.id, record.partner_id]
+  );
+  if (strongForeign === 'hungary') return 'HU';
+  if (strongForeign === 'croatia') return 'HR';
+  if (strongForeign === 'montenegro') return 'ME';
+
+  const rawExplicit = String(
+    record.country_code || record.countryCode || overrides.country_code || overrides.countryCode || ''
+  )
+    .trim()
+    .toUpperCase();
+  if (rawExplicit === 'HU' || rawExplicit === 'HUN' || rawExplicit === 'HUNGARY') return 'HU';
+  if (rawExplicit === 'HR' || rawExplicit === 'HRV' || rawExplicit === 'CROATIA') return 'HR';
+  if (rawExplicit === 'ME' || rawExplicit === 'MNE' || rawExplicit === 'MONTENEGRO') return 'ME';
+
+  const textBag = [
+    record.locationEn,
+    record.locationSr,
+    record.location,
+    overrides.locationEn,
+    record.proposed_rec_location,
+  ].filter(Boolean);
+  if (textBag.some((t) => matchesMarkerList(String(t), HUNGARY_MARKERS))) return 'HU';
+  if (textBag.some((t) => matchesMarkerList(String(t), CROATIA_MARKERS))) return 'HR';
+  if (textBag.some((t) => matchesMarkerList(String(t), MONTENEGRO_MARKERS))) return 'ME';
+
+  return 'RS';
+}
+
+/**
  * SSOT country isolation guard for Studio Partner Passport Review Queue items.
  * Matches explicit country_code / studio_profile_overrides, partner_code prefixes
  * (e.g. HUNO1, HUN01, HU-01, ME01, HR01), canonical/service-coverage regions,
@@ -620,15 +719,25 @@ export function isPartnerProfileQueueItemForCountry(
       ? item.studio_profile_overrides
       : {};
 
+  const regionIds = Array.isArray(item.service_coverage_regions)
+    ? item.service_coverage_regions.map((r: unknown) => String(r || ''))
+    : [];
+
+  // Strong non-Serbia canonical region or partner code (e.g. sa-hu-budapest-danube / HUNO1)
+  // overrides a stale DB DEFAULT 'RS' country_code so non-Serbia partners never vanish from their country.
+  const strongForeign = inferForeignPartnerCountryFromStrongSignals(
+    [item.canonical_region, ...regionIds],
+    [item.partner_code, item.partner_id]
+  );
+  if (strongForeign) {
+    return strongForeign === targetCountry;
+  }
+
   const normalizedRow: Record<string, any> = {
     country_code: item.country_code || item.countryCode || overrides.country_code || overrides.countryCode,
     destination_id: item.destination_id || item.destinationId || overrides.destination_id || overrides.destinationId,
     country: item.country || overrides.country,
   };
-
-  const regionIds = Array.isArray(item.service_coverage_regions)
-    ? item.service_coverage_regions.map((r: unknown) => String(r || ''))
-    : [];
 
   return isRecordForCountry(targetCountry, normalizedRow, {
     idCandidates: [
@@ -644,6 +753,55 @@ export function isPartnerProfileQueueItemForCountry(
       overrides.locationEn,
       overrides.locationSr,
       ...regionIds,
+    ],
+  });
+}
+
+/**
+ * SSOT country isolation guard for Partner Directory records across Studio and Public Directory.
+ * Inspects canonicalRegion, serviceCoverageRegions, publicCode, countryCode, and location fields.
+ */
+export function isPartnerForCountry(
+  targetCountry: 'serbia' | 'montenegro' | 'croatia' | 'hungary',
+  partner: Record<string, any> | null | undefined,
+  options: { isKnownCanonicalSerbiaRecord?: boolean } = {}
+): boolean {
+  if (!partner || typeof partner !== 'object') return false;
+
+  if (options.isKnownCanonicalSerbiaRecord) {
+    return targetCountry === 'serbia';
+  }
+
+  const coverageRegions = [
+    ...(Array.isArray(partner.serviceCoverageRegions) ? partner.serviceCoverageRegions : []),
+    ...(Array.isArray(partner.service_coverage_regions) ? partner.service_coverage_regions : []),
+  ].map((r: unknown) => String(r || ''));
+
+  const canonicalReg = partner.canonicalRegion || partner.canonical_region || null;
+  const publicCode = partner.publicCode || partner.public_code || partner.partner_code || null;
+
+  const strongForeign = inferForeignPartnerCountryFromStrongSignals(
+    [canonicalReg, ...coverageRegions],
+    [publicCode, partner.id, partner.partner_id]
+  );
+  if (strongForeign) {
+    return strongForeign === targetCountry;
+  }
+
+  return isRecordForCountry(targetCountry, partner, {
+    isKnownCanonicalSerbiaRecord: options.isKnownCanonicalSerbiaRecord,
+    idCandidates: [publicCode, partner.id, canonicalReg, ...coverageRegions],
+    textCandidates: [
+      partner.locationEn,
+      partner.locationSr,
+      partner.location,
+      partner.city,
+      partner.region,
+      partner.service_area,
+      partner.nameEn,
+      partner.name,
+      canonicalReg,
+      ...coverageRegions,
     ],
   });
 }

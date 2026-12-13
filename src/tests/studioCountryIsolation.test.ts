@@ -21,10 +21,13 @@ import { draftExpansionPool } from '../data/recommendations/serbia/draft_expansi
 import { PARTNERS } from '../data/partners';
 import {
   isRecordForCountry,
+  isPartnerForCountry,
+  inferPartnerCountryCode,
   isPartnerProfileQueueItemForCountry,
   isPartnerProposalForCountry,
   isInquiryForCountry,
 } from '../lib/destinationIsolation';
+import { migrateApprovedPassportToDirectory } from '../lib/partnerLifecycleService';
 
 let passed = 0;
 let failed = 0;
@@ -242,6 +245,111 @@ check(
   'All 8 Studio views wire activeCountryCode and SSOT country filters',
   missingWiring.length === 0,
   missingWiring.length === 0 ? 'All 8 Studio components verified' : missingWiring.join('; ')
+);
+
+// 8. Live DB HUNO1 edge case: UUID id + stale DB default country_code='RS' + canonical_region='sa-hu-budapest-danube'
+const liveHuno1QueueRow = {
+  partner_id: '5b01b50c-e055-45ab-8358-74ea1994b589',
+  partner_code: 'HUNO1',
+  partner_name: 'HUNO1',
+  country_code: 'RS', // stale DB default before SQL backfill
+  review_status: 'approved',
+  canonical_region: 'sa-hu-budapest-danube',
+  service_coverage_scope: 'nationwide',
+  service_coverage_regions: [],
+};
+const staleCachedHuno1Partner = {
+  id: '5b01b50c-e055-45ab-8358-74ea1994b589',
+  publicCode: 'HUNO1',
+  nameEn: 'HUNO1',
+  countryCode: 'RS',
+  canonicalRegion: 'sa-hu-budapest-danube',
+  locationEn: 'Belgrade Metro & Serbia',
+};
+check(
+  'ISO-08',
+  'HUNO1 with UUID id + stale RS default resolves strictly to Hungary in queue and directory',
+  inferPartnerCountryCode(liveHuno1QueueRow) === 'HU' &&
+    isPartnerProfileQueueItemForCountry('hungary', liveHuno1QueueRow) &&
+    !isPartnerProfileQueueItemForCountry('serbia', liveHuno1QueueRow) &&
+    !isPartnerProfileQueueItemForCountry('croatia', liveHuno1QueueRow) &&
+    !isPartnerProfileQueueItemForCountry('montenegro', liveHuno1QueueRow) &&
+    isPartnerForCountry('hungary', staleCachedHuno1Partner) &&
+    !isPartnerForCountry('serbia', staleCachedHuno1Partner),
+  'HUNO1 matches HU only even with stale DB default country_code=RS'
+);
+
+// 9. Passport-to-directory migration heals countryCode, canonicalRegion, publicCode, and non-Serbia location
+const migratedHuno1 = migrateApprovedPassportToDirectory(
+  {
+    partner_id: '5b01b50c-e055-45ab-8358-74ea1994b589',
+    partner_code: 'HUNO1',
+    partner_name: 'HUNO1',
+    country_code: 'RS',
+    review_status: 'approved',
+    canonical_region: 'sa-hu-budapest-danube',
+    service_coverage_scope: 'nationwide',
+    service_coverage_regions: [],
+  },
+  '5b01b50c-e055-45ab-8358-74ea1994b589',
+  { suppressEvent: true }
+);
+check(
+  'ISO-09',
+  'migrateApprovedPassportToDirectory heals HUNO1 countryCode, canonicalRegion, and locationEn',
+  migratedHuno1.countryCode === 'HU' &&
+    migratedHuno1.publicCode === 'HUNO1' &&
+    migratedHuno1.canonicalRegion === 'sa-hu-budapest-danube' &&
+    migratedHuno1.locationEn === 'Budapest & Hungary' &&
+    isPartnerForCountry('hungary', migratedHuno1) &&
+    !isPartnerForCountry('serbia', migratedHuno1),
+  `countryCode=${migratedHuno1.countryCode}, locationEn="${migratedHuno1.locationEn}", canonicalRegion=${migratedHuno1.canonicalRegion}`
+);
+
+// 10. Backend partner_resolution supports all 24 multi-country regions & country_code sync
+const partnerResolutionSrc = fs.readFileSync(
+  path.resolve('supabase/functions/partner_resolution/index.ts'),
+  'utf8'
+);
+const requiredBackendPatterns = [
+  'sa-belgrade-001',
+  'sa-me-boka-kotor',
+  'sa-hr-dubrovnik-south',
+  'sa-hu-budapest-danube',
+  'sa-hu-balaton-tihany',
+  'sa-hu-tokaj-northeast',
+  'country_code: partner.country_code || null',
+  '.update({ country_code: inferredCountryCode })',
+];
+const missingBackend = requiredBackendPatterns.filter((p) => !partnerResolutionSrc.includes(p));
+check(
+  'ISO-10',
+  'partner_resolution Edge Function supports RS/ME/HR/HU canonical regions and country_code sync',
+  missingBackend.length === 0,
+  missingBackend.length === 0
+    ? 'All multi-country regions and country_code sync verified'
+    : `Missing: ${missingBackend.join(', ')}`
+);
+
+// 11. StudioLayout loads live Supabase recommendations for all countries & Coverage/Passport views use ALL_CANONICAL_REGIONS
+const studioLayoutSrc = fs.readFileSync(path.resolve('src/components/studio/StudioLayout.tsx'), 'utf8');
+const studioCoverageSrc = fs.readFileSync(path.resolve('src/components/studio/StudioPartnerCoverage.tsx'), 'utf8');
+const studioPassportSrc = fs.readFileSync(path.resolve('src/components/studio/StudioPassportReviewView.tsx'), 'utf8');
+const studioLiveWiringOk =
+  studioLayoutSrc.includes('loadRecommendations()') &&
+  studioLayoutSrc.includes('customRecommendations={mergedStudioRecommendations}') &&
+  studioCoverageSrc.includes('ALL_CANONICAL_REGIONS') &&
+  !/\bCANONICAL_REGIONS\[/.test(studioCoverageSrc) &&
+  studioPassportSrc.includes('ALL_CANONICAL_REGIONS') &&
+  !/\bCANONICAL_REGIONS\[/.test(studioPassportSrc) &&
+  !studioPassportSrc.includes("All of Serbia (Nationwide)");
+check(
+  'ISO-11',
+  'StudioLayout loads live Supabase catalog & Coverage/Passport views resolve all 4 countries canonical regions',
+  studioLiveWiringOk,
+  studioLiveWiringOk
+    ? 'Live multi-country Supabase catalog and ALL_CANONICAL_REGIONS verified'
+    : 'Missing live Supabase catalog load or ALL_CANONICAL_REGIONS wiring'
 );
 
 console.log(`\nSummary: ${passed}/${passed + failed} Studio country isolation checks passed.`);

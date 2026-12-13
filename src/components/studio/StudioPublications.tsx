@@ -40,7 +40,7 @@ import { getLocalStudioDrafts } from '../../lib/recommendationWorkflowService';
 import { getAllPartners } from '../../lib/partnerLifecycleService';
 import { CountryIsoCode, COUNTRY_BY_CODE } from '../../config/countries';
 import { countryCodeToId } from '../../lib/studioCountryScopeService';
-import { isRecordForCountry } from '../../lib/destinationIsolation';
+import { isRecordForCountry, isPartnerForCountry } from '../../lib/destinationIsolation';
 import { 
   calculateOverallReleaseReadiness, 
   OverallReleaseReadinessResult,
@@ -158,12 +158,7 @@ export function StudioPublications({
 
   const countryPartners = useMemo<Partner[]>(() => {
     if (activeCountryCode === 'RS') return PARTNERS;
-    return getAllPartners().filter((p) =>
-      isRecordForCountry(activeCountryId, p as any, {
-        idCandidates: [p.id],
-        textCandidates: [p.locationEn, p.locationSr, p.nameEn],
-      })
-    );
+    return getAllPartners().filter((p) => isPartnerForCountry(activeCountryId, p));
   }, [activeCountryCode, activeCountryId]);
 
   const countryCollections = useMemo(() => {

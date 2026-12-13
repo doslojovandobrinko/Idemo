@@ -1805,6 +1805,7 @@ export interface PartnerProfileQueueItem {
   partner_code: string;
   partner_name: string;
   partner_status: string;
+  country_code?: string | null;
   studio_lifecycle_stage?: 'Candidate' | 'Verification' | 'Approved' | 'Active' | 'Suspended' | 'Archived' | string | null;
   studio_verification_status?: string | null;
   concierge_routing_eligible?: boolean | null;
@@ -2043,6 +2044,7 @@ export async function fetchPartnerProfileReviewQueue(
             partner_id: prof.partner_id,
             partner_code: prof.partner_code || existingObj.partner_code || prof.partner_id,
             partner_name: prof.partner_name || prof.partner_code || existingObj.partner_name || prof.partner_id,
+            country_code: prof.country_code || existingObj.country_code || null,
             studio_lifecycle_stage:
               prof.studio_lifecycle_stage !== undefined
                 ? prof.studio_lifecycle_stage

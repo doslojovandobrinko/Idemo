@@ -65,6 +65,7 @@ import { CountryIsoCode, COUNTRY_BY_CODE } from '../../config/countries';
 import { countryCodeToId } from '../../lib/studioCountryScopeService';
 import {
   isRecordForCountry,
+  isPartnerForCountry,
   isPartnerProfileQueueItemForCountry,
   isPartnerProposalForCountry,
 } from '../../lib/destinationIsolation';
@@ -410,12 +411,7 @@ export function StudioEditorialReview({
     const countryPartners =
       activeCountryCode === 'RS'
         ? PARTNERS_DATABASE
-        : getAllPartners().filter((p) =>
-            isRecordForCountry(activeCountryId, p as any, {
-              idCandidates: [p.id],
-              textCandidates: [p.locationEn, p.locationSr, p.nameEn],
-            })
-          );
+        : getAllPartners().filter((p) => isPartnerForCountry(activeCountryId, p));
     const linkedPartner = countryPartners.find(p => (p.linkedRecommendations || []).includes(activeRec.id));
     const partnerScore = linkedPartner ? (linkedPartner.conciergeRoutingEligible === 'Yes' ? 100 : 70) : 50;
 

@@ -6,7 +6,7 @@
 import { Partner } from '../types';
 import { PARTNERS as STATIC_PARTNERS } from '../data/partners';
 import { safeStorage } from './safeStorage';
-import { isSerbiaDestinationRecord } from './destinationIsolation';
+import { inferPartnerCountryCode, isPartnerForCountry } from './destinationIsolation';
 
 export interface PublicDirectoryFetchResult {
   success: boolean;
@@ -375,10 +375,53 @@ export function migrateApprovedPassportToDirectory(
     ? srvOverrides.linkedRecommendations
     : linkedRecs;
 
+  const resolvedCanonicalRegion: string | null =
+    passportData.canonical_region ||
+    matchedExisting?.canonicalRegion ||
+    null;
+  const resolvedServiceCoverageScope: Partner['serviceCoverageScope'] =
+    passportData.service_coverage_scope !== undefined
+      ? passportData.service_coverage_scope
+      : (matchedExisting?.serviceCoverageScope ?? null);
+  const resolvedServiceCoverageRegions: string[] | null =
+    Array.isArray(passportData.service_coverage_regions)
+      ? passportData.service_coverage_regions
+      : (matchedExisting?.serviceCoverageRegions ?? null);
+
+  const resolvedPublicCode =
+    (!isUuidLike(passportData.partner_code) && passportData.partner_code) ||
+    matchedExisting?.publicCode ||
+    resolvedNameEn;
+
+  const resolvedCountryCode = inferPartnerCountryCode({
+    country_code: passportData.country_code || matchedExisting?.countryCode,
+    canonical_region: resolvedCanonicalRegion,
+    service_coverage_regions: resolvedServiceCoverageRegions,
+    partner_code: resolvedPublicCode,
+    id: partnerId,
+    studio_profile_overrides: srvOverrides,
+    proposed_rec_location: passportData.proposed_rec_location,
+  });
+
+  const defaultLocationByCountry: Record<'RS' | 'ME' | 'HR' | 'HU', { en: string; sr: string; zh: string }> = {
+    RS: { en: 'Belgrade Metro & Serbia', sr: 'Beograd & Srbija', zh: '贝尔格莱德及塞尔维亚' },
+    HU: { en: 'Budapest & Hungary', sr: 'Budimpešta & Mađarska', zh: '布达佩斯及匈牙利' },
+    HR: { en: 'Zagreb & Croatia', sr: 'Zagreb & Hrvatska', zh: '萨格勒布及克罗地亚' },
+    ME: { en: 'Kotor & Montenegro', sr: 'Kotor & Crna Gora', zh: '科托尔及黑山' },
+  };
+  const fallbackLoc = defaultLocationByCountry[resolvedCountryCode];
+  const isLegacySerbiaPlaceholder = (loc?: string | null): boolean =>
+    Boolean(loc && resolvedCountryCode !== 'RS' && /^(belgrade metro & serbia|beograd & srbija|贝尔格莱德及塞尔维亚)$/i.test(loc.trim()));
+
+  const existingLocationEn = isLegacySerbiaPlaceholder(matchedExisting?.locationEn) ? undefined : matchedExisting?.locationEn;
+  const existingLocationSr = isLegacySerbiaPlaceholder(matchedExisting?.locationSr) ? undefined : matchedExisting?.locationSr;
+  const existingLocationZh = isLegacySerbiaPlaceholder(matchedExisting?.locationZh) ? undefined : matchedExisting?.locationZh;
+
   const migratedPartner: Partner = {
     ...(matchedExisting || {}),
     id: partnerId,
-    publicCode: (!isUuidLike(passportData.partner_code) && passportData.partner_code) || matchedExisting?.publicCode || resolvedNameEn,
+    publicCode: resolvedPublicCode,
+    countryCode: resolvedCountryCode,
     pinHash: matchedExisting?.pinHash || (matchedPortal?.pin ? `hash_${matchedPortal.pin}` : 'hash_default'),
     nameEn: resolvedNameEn,
     nameSr: resolvedNameSr,
@@ -390,6 +433,17 @@ export function migrateApprovedPassportToDirectory(
     pib: passportData.pib || matchedExisting?.pib,
     languages: passportData.languages || matchedExisting?.languages || ['English', 'Serbian'],
     transportCapacity: passportData.transport_capacity || matchedExisting?.transportCapacity || 'none',
+    transportArrangement:
+      passportData.transport_arrangement !== undefined
+        ? passportData.transport_arrangement
+        : (matchedExisting?.transportArrangement ?? null),
+    transportCapacities:
+      Array.isArray(passportData.transport_capacities)
+        ? passportData.transport_capacities
+        : (matchedExisting?.transportCapacities ?? null),
+    canonicalRegion: resolvedCanonicalRegion,
+    serviceCoverageScope: resolvedServiceCoverageScope,
+    serviceCoverageRegions: resolvedServiceCoverageRegions,
     noticeWindow: passportData.notice_window || matchedExisting?.noticeWindow || '24h',
     stage: resolvedStage,
     verificationStatus: resolvedVerificationStatus,
@@ -414,14 +468,19 @@ export function migrateApprovedPassportToDirectory(
     directBookingNotes: srvOverrides.directBookingNotes ?? matchedExisting?.directBookingNotes,
     expertise: Array.isArray(srvOverrides.expertise) ? srvOverrides.expertise : matchedExisting?.expertise,
     linkedRecommendations: resolvedLinkedRecs,
-    locationEn: srvOverrides.locationEn || matchedExisting?.locationEn || matchedPortal?.geography || 'Belgrade Metro & Serbia',
-    locationSr: srvOverrides.locationSr || matchedExisting?.locationSr || matchedPortal?.geography || 'Beograd & Srbija',
-    locationZh: srvOverrides.locationZh || matchedExisting?.locationZh || matchedPortal?.geography || '贝尔格莱德及塞尔维亚',
+    locationEn: srvOverrides.locationEn || existingLocationEn || matchedPortal?.geography || fallbackLoc.en,
+    locationSr: srvOverrides.locationSr || existingLocationSr || matchedPortal?.geography || fallbackLoc.sr,
+    locationZh: srvOverrides.locationZh || existingLocationZh || matchedPortal?.geography || fallbackLoc.zh,
   };
 
   const prevOverride = overrides[partnerId];
   const hasChanged =
     !prevOverride ||
+    prevOverride.publicCode !== migratedPartner.publicCode ||
+    prevOverride.countryCode !== migratedPartner.countryCode ||
+    prevOverride.canonicalRegion !== migratedPartner.canonicalRegion ||
+    prevOverride.serviceCoverageScope !== migratedPartner.serviceCoverageScope ||
+    JSON.stringify(prevOverride.serviceCoverageRegions || []) !== JSON.stringify(migratedPartner.serviceCoverageRegions || []) ||
     prevOverride.stage !== migratedPartner.stage ||
     prevOverride.status !== migratedPartner.status ||
     prevOverride.conciergeRoutingEligible !== migratedPartner.conciergeRoutingEligible ||
@@ -483,7 +542,9 @@ export function syncApprovedPassportsToDirectory(): void {
   }
 }
 
-export async function fetchPublicApprovedPartnersDirectory(): Promise<PublicDirectoryFetchResult> {
+export async function fetchPublicApprovedPartnersDirectory(
+  targetCountryId: 'serbia' | 'montenegro' | 'croatia' | 'hungary' = 'serbia'
+): Promise<PublicDirectoryFetchResult> {
   const { getSupabaseClient, isSupabaseConfigured } = await import("./supabaseClient");
   const ONBOARDING_TEMPLATE_ID = "a0000000-0000-0000-0000-000000000099";
 
@@ -522,20 +583,13 @@ export async function fetchPublicApprovedPartnersDirectory(): Promise<PublicDire
               ) {
                 return false;
               }
-              return isSerbiaDestinationRecord(p, {
-                idCandidates: [p.public_code, p.id],
-                textCandidates: [
-                  p.location,
-                  p.canonical_region,
-                  p.city,
-                  p.region,
-                  p.service_area,
-                ],
-              });
+              return isPartnerForCountry(targetCountryId, p);
             }
           )
           .map((p: any) => ({
             id: p.id,
+            publicCode: p.public_code || undefined,
+            countryCode: inferPartnerCountryCode(p),
             pinHash: "", // Excluded for public security
             nameEn: p.name,
             nameSr: p.name,
@@ -579,7 +633,10 @@ export async function fetchPublicApprovedPartnersDirectory(): Promise<PublicDire
     (p) =>
       p.id !== ONBOARDING_TEMPLATE_ID &&
       p.publicCode !== "p-onboarding-template-000" &&
-      !isRemovedDemoPartnerId(p.id)
+      !isRemovedDemoPartnerId(p.id) &&
+      isPartnerForCountry(targetCountryId, p, {
+        isKnownCanonicalSerbiaRecord: STATIC_PARTNERS.some((sp) => sp.id === p.id),
+      })
   );
 
   return {

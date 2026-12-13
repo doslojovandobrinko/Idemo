@@ -42,7 +42,7 @@ import { StudioPassportReviewView } from './StudioPassportReviewView';
 import { StudioPartnerCarousel } from './StudioPartnerCarousel';
 import { StudioInquiryMonitor } from './StudioInquiryMonitor';
 import { CountryIsoCode, COUNTRY_BY_CODE } from '../../config/countries';
-import { isRecordForCountry } from '../../lib/destinationIsolation';
+import { isRecordForCountry, isPartnerForCountry } from '../../lib/destinationIsolation';
 import { countryCodeToId } from '../../lib/studioCountryScopeService';
 
 interface StudioPartnersProps {
@@ -119,7 +119,7 @@ export function StudioPartners({ activeCountryCode = 'RS', targetPartnerId, sess
     };
   }, [activeCountryCode, activeCountryId]);
 
-  // Refresh partner list whenever user navigates back to directory tab
+  // Refresh partner list whenever user navigates back to directory tab or switches Studio country
   useEffect(() => {
     if (activeSubTab === 'directory') {
       setPartnerList(getAllPartners());
@@ -127,7 +127,7 @@ export function StudioPartners({ activeCountryCode = 'RS', targetPartnerId, sess
         .then(() => setPartnerList(getAllPartners()))
         .catch(() => {});
     }
-  }, [activeSubTab]);
+  }, [activeSubTab, activeCountryCode]);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedStageFilter, setSelectedStageFilter] = useState<string>('ALL');
@@ -136,13 +136,11 @@ export function StudioPartners({ activeCountryCode = 'RS', targetPartnerId, sess
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [editingPartner, setEditingPartner] = useState<Partner | null>(null);
 
-  // Country-scoped Partners (strictly isolated so Serbia partners never bleed into Montenegro/Croatia)
+  // Country-scoped Partners (strictly isolated so Serbia partners never bleed into Montenegro/Croatia/Hungary)
   const countryScopedPartners = useMemo(() => {
     return partnerList.filter((p) =>
-      isRecordForCountry(activeCountryId, p as any, {
+      isPartnerForCountry(activeCountryId, p, {
         isKnownCanonicalSerbiaRecord: activeCountryCode === 'RS' && INITIAL_PARTNERS.some((sp) => sp.id === p.id),
-        idCandidates: [p.id],
-        textCandidates: [p.locationEn, p.locationSr, p.nameEn],
       })
     );
   }, [partnerList, activeCountryCode, activeCountryId]);

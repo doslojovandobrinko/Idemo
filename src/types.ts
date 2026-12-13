@@ -143,6 +143,7 @@ export interface Recommendation {
 
 export interface Partner {
   id: string;
+  publicCode?: string;
   countryCode?: 'RS' | 'ME' | 'HR' | 'HU';
   pinHash: string;
   nameEn: string;

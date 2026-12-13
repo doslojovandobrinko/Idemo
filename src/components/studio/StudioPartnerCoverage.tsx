@@ -53,7 +53,7 @@ import {
   getPartnerCoveragePriorityRank,
   getPartnerCoverageQuota,
   getPartnerFitAnalysis,
-  CANONICAL_REGIONS
+  ALL_CANONICAL_REGIONS
 } from '../../lib/partnerService';
 import { getAllPartners, getPartnerLifecycleState } from '../../lib/partnerLifecycleService';
 import { getLocalStudioDrafts } from '../../lib/recommendationWorkflowService';
@@ -63,7 +63,7 @@ import { PartnerEditorModal } from './PartnerEditorModal';
 import { RecommendationEditorModal } from './RecommendationEditorModal';
 import { CountryIsoCode, COUNTRY_BY_CODE } from '../../config/countries';
 import { countryCodeToId } from '../../lib/studioCountryScopeService';
-import { isRecordForCountry } from '../../lib/destinationIsolation';
+import { isRecordForCountry, isPartnerForCountry } from '../../lib/destinationIsolation';
 
 // Authoritative partner display information resolver adhering to SSOT
 export function resolvePartnerDisplayInfo(
@@ -335,10 +335,8 @@ export function StudioPartnerCoverage({
     }
 
     const all = getAllPartners().filter((p) =>
-      isRecordForCountry(activeCountryId, p as any, {
+      isPartnerForCountry(activeCountryId, p, {
         isKnownCanonicalSerbiaRecord: activeCountryCode === 'RS' && PARTNERS.some((sp) => sp.id === p.id),
-        idCandidates: [p.id],
-        textCandidates: [p.locationEn, p.locationSr, p.nameEn],
       })
     );
     all.forEach(p => {
@@ -348,7 +346,7 @@ export function StudioPartnerCoverage({
       if (isApprovedOrActive && !list.some(item => item.id === p.id)) {
         list.push({
           id: p.id,
-          code: p.id,
+          code: p.publicCode || p.id,
           nameEn: p.nameEn,
           email: p.email,
           phone: p.phone,
@@ -412,19 +410,46 @@ export function StudioPartnerCoverage({
       let p3: CorrelationMatrixItem['partner3rd'] = null;
 
       // 1. Server-First: Read authoritative DB coverage records directly from Supabase RPC
-      const dbMatches = coverageRecords.filter(r => r.recommendation_id === recId || r.recommendation_id === recTitle);
-      dbMatches.forEach(db => {
-        const rank = db.priority_rank;
+      const recDbId = (rec as any).dbId ? String((rec as any).dbId).trim().toLowerCase() : '';
+      const recIdLower = String(recId).trim().toLowerCase();
+      const recTitleLower = String(recTitle).trim().toLowerCase();
+      const dbMatches = coverageRecords.filter((r) => {
+        const rid = String(r.recommendation_id || '').trim().toLowerCase();
+        return rid === recIdLower || rid === recTitleLower || (Boolean(recDbId) && rid === recDbId);
+      });
+      const buildSlotEntry = (db: PartnerCoverageRecord) => {
         const pId = db.partner_id;
-        const pObj = approvedPartners.find(p => p.id === pId || p.code === pId || p.nameEn === pId);
-        const name = db.partner_name || pObj?.nameEn || pId;
-        const code = db.partner_code || pObj?.code || pId;
-        const phone = db.contact_phone || pObj?.phone;
-        const statusBadge = db.routing_state === 'active' ? 'Active' : 'Approved';
-
-        if (rank === 1) p1 = { id: pId, name, code, phone, statusBadge };
-        else if (rank === 2) p2 = { id: pId, name, code, phone, statusBadge };
-        else if (rank === 3) p3 = { id: pId, name, code, phone, statusBadge };
+        const pObj = approvedPartners.find(
+          (p) => p.id.toLowerCase() === String(pId).toLowerCase() || p.code.toLowerCase() === String(pId).toLowerCase() || p.nameEn === pId
+        );
+        return {
+          id: pId,
+          name: db.partner_name || pObj?.nameEn || pId,
+          code: db.partner_code || pObj?.code || pId,
+          phone: db.contact_phone || pObj?.phone,
+          statusBadge: db.routing_state === 'active' ? 'Active' : 'Approved',
+        };
+      };
+      // Pass 1: explicit priority_rank (1, 2, 3)
+      dbMatches.forEach((db) => {
+        const rank = db.priority_rank;
+        const entry = buildSlotEntry(db);
+        if (rank === 1) p1 = entry;
+        else if (rank === 2) p2 = entry;
+        else if (rank === 3) p3 = entry;
+      });
+      // Pass 2: active/selected DB coverage rows without an explicit priority_rank occupy the next open slot
+      dbMatches.forEach((db) => {
+        if (db.priority_rank && db.priority_rank >= 1 && db.priority_rank <= 3) return;
+        if (db.routing_state !== 'active' && db.qualification_state !== 'idemo_selected') return;
+        const entry = buildSlotEntry(db);
+        const alreadyPlaced = [p1, p2, p3].some(
+          (slot) => slot && slot.id.toLowerCase() === entry.id.toLowerCase()
+        );
+        if (alreadyPlaced) return;
+        if (!p1) p1 = entry;
+        else if (!p2) p2 = entry;
+        else if (!p3) p3 = entry;
       });
 
       // 2. Secondary client-cache fallback ONLY when database is unconfigured (offline mode)
@@ -597,14 +622,32 @@ export function StudioPartnerCoverage({
     });
 
     const quota = partner ? getPartnerCoverageQuota(partner.id) : null;
-    let canonicalRegionName = 'Belgrade Metropolitan Area';
+    const defaultRegionByCountry: Record<CountryIsoCode, string> = {
+      RS: 'Belgrade Metropolitan Area',
+      HU: 'Budapest & Danube Bend',
+      HR: 'Dubrovnik & Southern Dalmatia',
+      ME: 'Boka Bay & Kotor',
+    };
+    let canonicalRegionName = defaultRegionByCountry[activeCountryCode] || activeCountryMeta.name.en;
     try {
-      const pRaw = safeStorage.getItem(`idemo_partner_passport_${(partner?.id || '').toUpperCase()}`) ||
-                   safeStorage.getItem(`idemo_partner_passport_${(partner?.id || '').toLowerCase()}`);
-      if (pRaw) {
-        const parsed = JSON.parse(pRaw);
-        if (parsed.canonical_region && CANONICAL_REGIONS[parsed.canonical_region]) {
-          canonicalRegionName = CANONICAL_REGIONS[parsed.canonical_region].nameEn;
+      const fullPartner = partner
+        ? getAllPartners().find(
+            (p) =>
+              p.id.toLowerCase() === partner.id.toLowerCase() ||
+              (p.publicCode && p.publicCode.toLowerCase() === partner.code.toLowerCase())
+          )
+        : undefined;
+      if (fullPartner?.canonicalRegion && ALL_CANONICAL_REGIONS[fullPartner.canonicalRegion]) {
+        canonicalRegionName = ALL_CANONICAL_REGIONS[fullPartner.canonicalRegion].nameEn;
+      } else {
+        const pRaw =
+          safeStorage.getItem(`idemo_partner_passport_${(partner?.id || '').toUpperCase()}`) ||
+          safeStorage.getItem(`idemo_partner_passport_${(partner?.id || '').toLowerCase()}`);
+        if (pRaw) {
+          const parsed = JSON.parse(pRaw);
+          if (parsed.canonical_region && ALL_CANONICAL_REGIONS[parsed.canonical_region]) {
+            canonicalRegionName = ALL_CANONICAL_REGIONS[parsed.canonical_region].nameEn;
+          }
         }
       }
     } catch {
@@ -620,7 +663,7 @@ export function StudioPartnerCoverage({
       quota,
       canonicalRegionName
     };
-  }, [selectedPartnerFilter, unifiedMatrix, approvedPartners]);
+  }, [selectedPartnerFilter, unifiedMatrix, approvedPartners, activeCountryCode, activeCountryMeta.name.en]);
 
   // ─────────────────────────────────────────────────────────────────────────────
   // HANDLERS FOR PRIORITY RANK ASSIGNMENT & ATOMIC SWAPPING
