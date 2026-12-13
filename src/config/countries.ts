@@ -5,9 +5,10 @@
  * IDEMO Group — Unified Multi-Country Configuration Registry (SSOT)
  *
  * Designed for zero code duplication across national IDEMO experiences:
- *   - Serbia (RS)     — LIVE flagship proof of concept
- *   - Montenegro (ME) — STUDIO_DRAFT (first expansion country)
- *   - Croatia (HR)    — PLANNED (next expansion country)
+ *   - Serbia (RS)     — LIVE flagship destination
+ *   - Montenegro (ME) — LIVE destination
+ *   - Croatia (HR)    — LIVE destination
+ *   - Hungary (HU)    — LIVE destination
  */
 
 import { safeStorage } from '../lib/safeStorage';
@@ -104,7 +105,7 @@ export const COUNTRIES: readonly CountryConfig[] = [
     currencySymbol: '€',
     phonePrefix: '+382',
     defaultCenter: { lat: 42.4410, lng: 19.2627 }, // Podgorica (Capital)
-    publicLaunchStatus: 'STUDIO_DRAFT',
+    publicLaunchStatus: 'LIVE',
     allowFranchiseDirectPublishByDefault: false,
     wheelImage: montenegroWheelImg,
     wheelImageAlt: 'Perast bell tower, historic stone waterfront, and turquoise Boka Bay framed by Montenegrin mountains',
@@ -142,7 +143,7 @@ export const COUNTRIES: readonly CountryConfig[] = [
     currencySymbol: '€',
     phonePrefix: '+385',
     defaultCenter: { lat: 45.8150, lng: 15.9819 }, // Zagreb (Capital)
-    publicLaunchStatus: 'STUDIO_DRAFT',
+    publicLaunchStatus: 'LIVE',
     allowFranchiseDirectPublishByDefault: false,
     wheelImage: croatiaWheelImg,
     wheelImageAlt: 'Dubrovnik Old Town stone walls and terracotta rooftops along the Adriatic Sea in Croatia',
@@ -181,7 +182,7 @@ export const COUNTRIES: readonly CountryConfig[] = [
     currencySymbol: 'Ft / €',
     phonePrefix: '+36',
     defaultCenter: { lat: 47.4979, lng: 19.0402 }, // Budapest
-    publicLaunchStatus: 'STUDIO_DRAFT',
+    publicLaunchStatus: 'LIVE',
     allowFranchiseDirectPublishByDefault: false,
     wheelImage: hungaryWheelImg,
     wheelImageAlt: 'Budapest Hungarian Parliament, Chain Bridge, and golden Danube River at twilight',

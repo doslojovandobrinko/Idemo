@@ -352,6 +352,39 @@ check(
     : 'Missing live Supabase catalog load or ALL_CANONICAL_REGIONS wiring'
 );
 
+// 12. Migration guard: latest partner_proposals_proposal_type_check constraint must always preserve PACKAGE & ASSIGNMENT
+const migrationsDir = path.resolve('supabase/migrations');
+const migrationFiles = fs
+  .readdirSync(migrationsDir)
+  .filter((f) => f.endsWith('.sql'))
+  .sort();
+let latestConstraintFile = '';
+let latestConstraintSql = '';
+for (const file of migrationFiles) {
+  const sql = fs.readFileSync(path.join(migrationsDir, file), 'utf8');
+  if (sql.includes('partner_proposals_proposal_type_check')) {
+    latestConstraintFile = file;
+    latestConstraintSql = sql;
+  }
+}
+const requiredProposalTypes = [
+  "'ASSIGNMENT'",
+  "'NEW_RECOMMENDATION'",
+  "'PACKAGE'",
+  "'MADE_IN_SERBIA_ENTRY'",
+];
+const missingProposalTypes = requiredProposalTypes.filter(
+  (t) => !latestConstraintSql.includes(t)
+);
+check(
+  'ISO-12',
+  'Latest partner_proposals_proposal_type_check migration preserves PACKAGE, ASSIGNMENT, NEW_RECOMMENDATION & MADE_IN_SERBIA_ENTRY',
+  Boolean(latestConstraintFile) && missingProposalTypes.length === 0,
+  missingProposalTypes.length === 0
+    ? `Verified latest constraint in ${latestConstraintFile}`
+    : `${latestConstraintFile || 'NONE'} missing: ${missingProposalTypes.join(', ')}`
+);
+
 console.log(`\nSummary: ${passed}/${passed + failed} Studio country isolation checks passed.`);
 if (failed > 0) {
   process.exit(1);

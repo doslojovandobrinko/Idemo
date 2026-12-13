@@ -170,31 +170,31 @@ import type { Recommendation } from '../types';
 async function runSuite() {
   console.log('--- IDEMO MULTI-COUNTRY & FRANCHISE FOUNDATION TEST SUITE ---');
 
-  // 1. Registry completeness (Serbia, Montenegro, Croatia, Hungary)
+  // 1. Registry completeness (Serbia, Montenegro, Croatia, Hungary — all LIVE)
   assert.equal(COUNTRIES.length, 4, 'Registry should contain Serbia, Montenegro, Croatia, and Hungary');
   assert.equal(COUNTRY_BY_ID.serbia.publicLaunchStatus, 'LIVE');
-  assert.equal(COUNTRY_BY_ID.montenegro.publicLaunchStatus, 'STUDIO_DRAFT');
+  assert.equal(COUNTRY_BY_ID.montenegro.publicLaunchStatus, 'LIVE');
   assert.equal(COUNTRY_BY_ID.montenegro.currencyCode, 'EUR');
   assert.equal(COUNTRY_BY_ID.montenegro.phonePrefix, '+382');
   assert.equal(COUNTRY_BY_ID.montenegro.serviceAreas.length, 6);
-  assert.equal(COUNTRY_BY_ID.croatia.publicLaunchStatus, 'STUDIO_DRAFT');
+  assert.equal(COUNTRY_BY_ID.croatia.publicLaunchStatus, 'LIVE');
   assert.equal(COUNTRY_BY_ID.croatia.currencyCode, 'EUR');
   assert.equal(COUNTRY_BY_ID.croatia.phonePrefix, '+385');
   assert.equal(COUNTRY_BY_ID.croatia.serviceAreas.length, 6);
-  assert.equal(COUNTRY_BY_ID.hungary.publicLaunchStatus, 'STUDIO_DRAFT');
+  assert.equal(COUNTRY_BY_ID.hungary.publicLaunchStatus, 'LIVE');
   assert.equal(COUNTRY_BY_ID.hungary.currencyCode, 'HUF');
   assert.equal(COUNTRY_BY_ID.hungary.phonePrefix, '+36');
   assert.equal(COUNTRY_BY_ID.hungary.serviceAreas.length, 6);
-  console.log('✅ PASS 1: Unified CountryConfig registry (RS/ME/HR/HU) verified.');
+  console.log('✅ PASS 1: Unified CountryConfig registry (RS/ME/HR/HU all LIVE) verified.');
 
-  // 2. Apple Guideline 2.1 Safety Lock
-  assert.equal(getLivePublicCountries().length, 1);
-  assert.equal(shouldShowPublicCountrySelector(), false, 'Public selector must remain hidden until >= 2 countries are LIVE');
+  // 2. Public Country Selector Gate (>= 2 LIVE countries enables selector)
+  assert.equal(getLivePublicCountries().length, 4);
+  assert.equal(shouldShowPublicCountrySelector(), true, 'Public selector is enabled once >= 2 countries are LIVE');
   assert.equal(normalizeCountryId('ME'), 'montenegro');
   assert.equal(normalizeCountryId('HR'), 'croatia');
   assert.equal(normalizeCountryId('HU'), 'hungary');
   assert.equal(normalizeCountryId('unknown'), 'serbia');
-  console.log('✅ PASS 2: Apple 2.1 public launch gate & country normalization verified.');
+  console.log('✅ PASS 2: Multi-country public launch gate & country normalization verified.');
 
   // 3. Cross-Country Isolation (Zero Bleed)
   const serbiaRow = { id: 'rec-bg-1', country_code: 'RS', title: 'Kalemegdan Sunset' };
@@ -1179,12 +1179,12 @@ async function runSuite() {
   // ============================================================================
   // TEST 25: Croatia Phase 1 Foundation (30 Recs SQL Seed, 7-Day Welcome, 6 Regions, Editorial Copy, Zero Leaks)
   // ============================================================================
-  assert.equal(COUNTRY_BY_ID.croatia.publicLaunchStatus, 'STUDIO_DRAFT');
+  assert.equal(COUNTRY_BY_ID.croatia.publicLaunchStatus, 'LIVE');
   assert.equal(COUNTRY_BY_ID.croatia.currencyCode, 'EUR');
   assert.equal(COUNTRY_BY_ID.croatia.phonePrefix, '+385');
   assert.equal(COUNTRY_BY_ID.croatia.nativeName, 'Hrvatska');
-  assert.equal(getLivePublicCountries().length, 1, 'Apple 2.1 guard: only Serbia remains LIVE');
-  assert.equal(shouldShowPublicCountrySelector(), false, 'Public selector stays hidden while Croatia is STUDIO_DRAFT');
+  assert.equal(getLivePublicCountries().length, 4, 'All 4 IDEMO countries (RS/ME/HR/HU) are LIVE');
+  assert.equal(shouldShowPublicCountrySelector(), true, 'Public selector is enabled with 4 LIVE countries');
 
   // 7-day Welcome Card & 6 regional hero portraits on disk
   assert.equal(CROATIA_HERO_DAILY_COLLECTION.length, 7, 'Croatia Welcome Card must have all 7 days (Sun-Sat)');
@@ -2121,12 +2121,12 @@ async function runSuite() {
   // ============================================================================
   const hungaryLeakRegex = /\b(serbia|srbija|srbije|srbiji|belgrade|beograd|montenegro|crna\s+gora|kotor|podgorica|croatia|hrvatska|dubrovnik|zagreb|split|rsd|hrk|kuna|expo\s*2027|made\s+in\s+serbia|made\s+in\s+montenegro|made\s+in\s+croatia)\b/i;
 
-  assert.equal(COUNTRY_BY_ID.hungary.publicLaunchStatus, 'STUDIO_DRAFT');
+  assert.equal(COUNTRY_BY_ID.hungary.publicLaunchStatus, 'LIVE');
   assert.equal(COUNTRY_BY_ID.hungary.currencyCode, 'HUF');
   assert.equal(COUNTRY_BY_ID.hungary.phonePrefix, '+36');
   assert.equal(COUNTRY_BY_ID.hungary.nativeName, 'Magyarország');
-  assert.equal(getLivePublicCountries().length, 1, 'Apple 2.1 guard: only Serbia remains LIVE');
-  assert.equal(shouldShowPublicCountrySelector(), false, 'Public selector stays hidden while Hungary is STUDIO_DRAFT');
+  assert.equal(getLivePublicCountries().length, 4, 'All 4 IDEMO countries (RS/ME/HR/HU) are LIVE');
+  assert.equal(shouldShowPublicCountrySelector(), true, 'Public selector is enabled with 4 LIVE countries');
 
   // 7-Day Welcome Collection & 6 Regional Hero CDN URLs
   assert.equal(HUNGARY_HERO_DAILY_COLLECTION.length, 7, 'Hungary Welcome Card must have all 7 days (Sun-Sat)');

@@ -885,10 +885,11 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
                       }
                     />
 
-                    {/* Crisp Oxblood GO Play Mark Suspended Inside the Crystal Half-Sphere */}
+                    {/* Official IDEMO Red Geometric Triangle Mark Suspended Inside the Crystal Half-Sphere */}
                     <path
-                      d="M 287.5 275.5 C 287.5 272.7 290.6 271.1 293 272.5 L 326.8 296.9 C 329.1 298.4 329.1 301.6 326.8 303.1 L 293 327.5 C 290.6 328.9 287.5 327.3 287.5 324.5 Z"
-                      fill="url(#crystal-play-fill)"
+                      d="M 285 271.92 L 328.2 300 L 285 328.08 Z M 297.15 294.31 L 305.91 300 L 297.15 305.69 Z"
+                      fill="#800020"
+                      fillRule="evenodd"
                       filter="url(#crystal-icon-depth)"
                     />
 
