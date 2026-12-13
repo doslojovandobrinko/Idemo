@@ -6,6 +6,8 @@
 import { safeStorage } from './safeStorage';
 import { partnerSessionStorage } from './partnerSessionStorage';
 import { fetchPartnerOpportunities } from './partnerService';
+import { type CountryId, getPersistedCountryId } from '../config/countries';
+import { inferCountryFromInquiry, isInquiryForCountry } from './destinationIsolation';
 
 const PARTNER_SEEN_INQUIRIES_KEY = 'idemo_partner_seen_inquiries_v1';
 const PARTNER_SEEN_MESSAGES_KEY = 'idemo_partner_seen_messages_v1';
@@ -254,12 +256,25 @@ export async function refreshPartnerOpportunitiesBackground(): Promise<boolean> 
         const existing = existingMap.get(key) || existingInqs.find(i => i.inquiryId === opp.inquiry_id || i.matchId === opp.match_id);
 
         if (!existing) {
+          const inferredCountry = inferCountryFromInquiry({
+            country_code: (opp as any).country_code,
+            recommendation_id: opp.recommendation_id,
+            recommendation_title: opp.recommendation_title,
+          });
+          const countryCodeMap: Record<CountryId, 'RS' | 'ME' | 'HR' | 'HU'> = {
+            serbia: 'RS',
+            montenegro: 'ME',
+            croatia: 'HR',
+            hungary: 'HU',
+          };
           existingMap.set(key, {
             id: key,
             matchId: opp.match_id,
             inquiryId: opp.inquiry_id,
             recId: opp.recommendation_id,
             recTitle: opp.recommendation_title,
+            country_id: inferredCountry,
+            country_code: countryCodeMap[inferredCountry],
             partnerId: partnerIdLower,
             matchStatus: opp.match_status || 'dispatched',
             rawMatchStatus: opp.match_status || 'dispatched',
@@ -315,22 +330,32 @@ export async function refreshPartnerOpportunitiesBackground(): Promise<boolean> 
 }
 
 /**
- * Check whether any unseen inquiries or messages exist for the current active partner session
- * or newly dispatched visitor inquiries awaiting partner review.
+ * Check whether any unseen visitor inquiries exist for the currently authenticated partner
+ * within the currently active country.
+ *
+ * Strict IDEMO Red Dot Rule (applies to Serbia, Montenegro, Croatia, Hungary):
+ * - NEVER triggers when no partner session is logged in.
+ * - NEVER leaks across countries (only inquiries belonging to activeCountry count).
+ * - ONLY triggers for genuine incoming visitor inquiries (or unacknowledged traveler
+ *   confirmations of an inquiry per Principle 41 Stage 4) — never for non-inquiry messages.
  */
-export function checkAnyPartnerUnseenBadge(): boolean {
+export function checkAnyPartnerUnseenBadge(targetCountry?: CountryId): boolean {
   try {
     const session = partnerSessionStorage.getPartnerSession();
-    const hasSession = Boolean(session && session.partnerId);
-    const partnerIdLower = hasSession ? session!.partnerId.toLowerCase() : '';
-    const codeLower = hasSession ? (session!.publicCode || '').toLowerCase() : '';
-    const nameLower = hasSession ? (session!.name || '').toLowerCase() : '';
-    const assignedRecIds = hasSession ? getAssignedRecIdsForPartner(session!.partnerId) : new Set<string>();
+    if (!session || !session.partnerId) {
+      return false;
+    }
+
+    const activeCountry: CountryId = targetCountry ?? getPersistedCountryId();
+    const partnerIdLower = session.partnerId.toLowerCase();
+    const codeLower = (session.publicCode || '').toLowerCase();
+    const nameLower = (session.name || '').toLowerCase();
+    const assignedRecIds = getAssignedRecIdsForPartner(session.partnerId);
     const clearedIds = getClearedPortalInquiryIds();
     const seen = new Set(getPartnerSeenInquiryIds());
     const activeBadgeKeys: string[] = [];
 
-    // 1. Check partner inquiries in idemo_portal_inquiries (including unseen visitor confirmations)
+    // 1. Check partner inquiries in idemo_portal_inquiries (strictly scoped to active partner + active country)
     const rawInq = safeStorage.getItem('idemo_portal_inquiries');
     if (rawInq) {
       const inqs = JSON.parse(rawInq);
@@ -340,18 +365,17 @@ export function checkAnyPartnerUnseenBadge(): boolean {
           if (!baseId || ['INQ-2001', 'INQ-2002', 'INQ-2003', 'INQ-2004'].includes(String(baseId))) continue;
           if (clearedIds.has(String(baseId))) continue;
 
+          // Strict country isolation: foreign-country inquiries NEVER trigger the red dot
+          if (!isInquiryForCountry(activeCountry, inq)) continue;
+
           const pId = (inq.partnerId || '').toLowerCase();
           const pName = (inq.partnerName || '').toLowerCase();
-          if (!hasSession && (pId === 'uno1' || pId === 'uno2')) continue;
 
-          const matchesPartner = !hasSession
-            ? true
-            : (
-                pId === partnerIdLower ||
-                (codeLower && pId === codeLower) ||
-                (nameLower && pName === nameLower) ||
-                Boolean(inq.recId && assignedRecIds.has(String(inq.recId)))
-              );
+          const matchesPartner =
+            pId === partnerIdLower ||
+            (codeLower && pId === codeLower) ||
+            (nameLower && pName === nameLower) ||
+            Boolean(inq.recId && assignedRecIds.has(String(inq.recId)));
 
           if (matchesPartner) {
             const isConfirmedByVisitor = Boolean(
@@ -392,8 +416,8 @@ export function checkAnyPartnerUnseenBadge(): boolean {
       }
     }
 
-    // 2. Also check idemo_inquiries_v2 so inquiries created for assigned recommendations (e.g. Banjska Stena #12)
-    // trigger the Partner Red Dot even if idemo_portal_inquiries was reset by a server sync
+    // 2. Also check submitted idemo_inquiries_v2 records assigned to this partner in the active country
+    // (only submitted inquiries awaiting partner response — never drafts, failed, or other-country inquiries)
     const rawV2 = safeStorage.getItem('idemo_inquiries_v2');
     if (rawV2) {
       const v2List = JSON.parse(rawV2);
@@ -401,39 +425,21 @@ export function checkAnyPartnerUnseenBadge(): boolean {
         for (const vInq of v2List) {
           const vId = vInq.server_inquiry_id || vInq.local_queue_id;
           if (!vId || clearedIds.has(String(vId))) continue;
-          if (vInq.status === 'failed' || vInq.status === 'canceled' || vInq.status === 'closed') continue;
+          if (vInq.status !== 'submitted') continue;
+          if (!isInquiryForCountry(activeCountry, vInq)) continue;
 
           const recId = String(vInq.recommendation_id || '');
           const dbId = String(vInq.recommendation_db_id || '');
-          const matchesRec = !hasSession
-            ? true
-            : (assignedRecIds.has(recId) || (dbId && assignedRecIds.has(dbId)));
+          const matchesRec = assignedRecIds.has(recId) || (dbId && assignedRecIds.has(dbId));
 
-          if (matchesRec && !vInq.cached_proposal) {
+          if (matchesRec && !vInq.cached_proposal && !vInq.confirmed_arrangement) {
             activeBadgeKeys.push(String(vId));
           }
         }
       }
     }
 
-    if (activeBadgeKeys.some(id => !seen.has(id))) {
-      return true;
-    }
-
-    // 3. Check partner messages when session is active
-    if (hasSession) {
-      const rawMessages = safeStorage.getItem('idemo_partner_portal_messages_v1');
-      if (rawMessages) {
-        const threads = JSON.parse(rawMessages);
-        const currentMessages = threads[session!.partnerId] || [];
-        const seenCount = getPartnerSeenMessageCount(session!.partnerId);
-        if (currentMessages.length > seenCount) {
-          return true;
-        }
-      }
-    }
-
-    return false;
+    return activeBadgeKeys.some(id => !seen.has(id));
   } catch {
     return false;
   }

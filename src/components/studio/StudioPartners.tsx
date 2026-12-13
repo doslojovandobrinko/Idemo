@@ -78,20 +78,6 @@ export function StudioPartners({ activeCountryCode = 'RS', targetPartnerId, sess
     fetchPartnerProfileReviewQueue(undefined, 'approved')
       .then(() => setPartnerList(getAllPartners()))
       .catch(() => {});
-    loadRecommendations()
-      .then(res => {
-        if (res && res.data) {
-          setCatalogRecs(
-            res.data.map(r => ({
-              id: String(r.id),
-              title: r.title,
-              category: typeof r.category === 'string' ? r.category : (r.category as any)?.name || 'General',
-              location: r.location || '',
-            }))
-          );
-        }
-      })
-      .catch(() => {});
     const handleUpdate = () => {
       setPartnerList(getAllPartners());
     };
@@ -102,6 +88,36 @@ export function StudioPartners({ activeCountryCode = 'RS', targetPartnerId, sess
       window.removeEventListener("storage", handleUpdate);
     };
   }, []);
+
+  // Country-isolated recommendation catalog for partner linking
+  useEffect(() => {
+    let cancelled = false;
+    loadRecommendations()
+      .then((res) => {
+        if (cancelled) return;
+        const rows = (res?.data || []).filter((r) =>
+          isRecordForCountry(activeCountryId, r as any, {
+            isKnownCanonicalSerbiaRecord: activeCountryCode === 'RS',
+            idCandidates: [r.id, (r as any).serviceAreaId],
+            textCandidates: [r.location, r.title],
+          })
+        );
+        setCatalogRecs(
+          rows.map((r) => ({
+            id: String(r.id),
+            title: r.title,
+            category: typeof r.category === 'string' ? r.category : (r.category as any)?.name || 'General',
+            location: r.location || '',
+          }))
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setCatalogRecs([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeCountryCode, activeCountryId]);
 
   // Refresh partner list whenever user navigates back to directory tab
   useEffect(() => {
@@ -275,11 +291,15 @@ export function StudioPartners({ activeCountryCode = 'RS', targetPartnerId, sess
       </div>
 
       {activeSubTab === 'gateway-carousel' ? (
-        <StudioPartnerCarousel />
+        <StudioPartnerCarousel activeCountryCode={activeCountryCode} />
       ) : activeSubTab === 'inquiry-monitor' ? (
-        <StudioInquiryMonitor partners={partnerList} initialPartnerId={monitorPartnerFilterId} />
+        <StudioInquiryMonitor
+          partners={countryScopedPartners}
+          initialPartnerId={monitorPartnerFilterId}
+          activeCountryCode={activeCountryCode}
+        />
       ) : activeSubTab === 'passport-review' ? (
-        <StudioPassportReviewView session={session} />
+        <StudioPassportReviewView session={session} activeCountryCode={activeCountryCode} />
       ) : (
         <>
           {/* Filter Bar */}

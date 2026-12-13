@@ -27,13 +27,22 @@ import {
 } from 'lucide-react';
 import { 
   PartnerCarouselSlide, 
-  CANONICAL_PARTNER_CAROUSEL_SLIDES,
+  getCanonicalPartnerCarouselSlides,
   getPartnerCarouselSlides, 
   savePartnerCarouselSlides, 
   resetPartnerCarouselSlides,
   getActiveSlotIndex 
 } from '../../lib/partnerCarouselStorage';
 import { getOptimizedImageUrl } from '../../utils/assetHelper';
+import type { CountryId, CountryIsoCode } from '../../config/countries';
+import { countryCodeToId } from '../../lib/studioCountryScopeService';
+
+const STUDIO_CAROUSEL_COUNTRIES: Array<{ id: CountryId; label: string; badge: string; defaultLocEn: string; defaultLocSr: string }> = [
+  { id: 'serbia', label: 'Serbia (RS)', badge: 'SERBIA CONCIERGE', defaultLocEn: 'Belgrade, Serbia', defaultLocSr: 'Beograd, Srbija' },
+  { id: 'montenegro', label: 'Montenegro (ME)', badge: 'MONTENEGRO CONCIERGE', defaultLocEn: 'Podgorica & Boka, Montenegro', defaultLocSr: 'Podgorica i Boka, Crna Gora' },
+  { id: 'croatia', label: 'Croatia (HR)', badge: 'CROATIA CONCIERGE', defaultLocEn: 'Zagreb & Adriatic, Croatia', defaultLocSr: 'Zagreb i Jadran, Hrvatska' },
+  { id: 'hungary', label: 'Hungary (HU)', badge: 'HUNGARY CONCIERGE', defaultLocEn: 'Budapest & Danube, Hungary', defaultLocSr: 'Budimpešta i Dunav, Mađarska' },
+];
 
 // Available Curated Image Presets from local repository assets
 const CURATED_PRESETS = [
@@ -67,15 +76,37 @@ const DAYS_OF_WEEK = [
   { index: 0, name: 'Sunday', nameSr: 'Nedelja' }
 ];
 
-export function StudioPartnerCarousel() {
-  const [slides, setSlides] = useState<PartnerCarouselSlide[]>(() => getPartnerCarouselSlides());
-  const [activePreviewIndex, setActivePreviewIndex] = useState<number>(() => getActiveSlotIndex(getPartnerCarouselSlides()));
+export function StudioPartnerCarousel({ activeCountryCode = 'RS' }: { activeCountryCode?: CountryIsoCode }) {
+  const initialCountryId = countryCodeToId(activeCountryCode);
+  const [selectedCountry, setSelectedCountry] = useState<CountryId>(initialCountryId);
+  const [slides, setSlides] = useState<PartnerCarouselSlide[]>(() => getPartnerCarouselSlides(initialCountryId));
+  const [activePreviewIndex, setActivePreviewIndex] = useState<number>(() => getActiveSlotIndex(getPartnerCarouselSlides(initialCountryId)));
   const [editingSlide, setEditingSlide] = useState<PartnerCarouselSlide | null>(null);
   const [isAddingNew, setIsAddingNew] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
+  useEffect(() => {
+    setSelectedCountry(countryCodeToId(activeCountryCode));
+  }, [activeCountryCode]);
+
   // Form state for editing / adding
   const [formState, setFormState] = useState<Partial<PartnerCarouselSlide>>({});
+
+  const activeCountryConfig = STUDIO_CAROUSEL_COUNTRIES.find((c) => c.id === selectedCountry) || STUDIO_CAROUSEL_COUNTRIES[0];
+  const countryPresets = selectedCountry === 'serbia'
+    ? CURATED_PRESETS
+    : getCanonicalPartnerCarouselSlides(selectedCountry).map((s) => ({
+        label: `${s.titleEn} (${s.slotTime})`,
+        url: s.imageUrl,
+      }));
+
+  useEffect(() => {
+    const loaded = getPartnerCarouselSlides(selectedCountry);
+    setSlides(loaded);
+    setActivePreviewIndex(getActiveSlotIndex(loaded));
+    setEditingSlide(null);
+    setIsAddingNew(false);
+  }, [selectedCountry]);
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -95,18 +126,18 @@ export function StudioPartnerCarousel() {
     setIsAddingNew(true);
     setEditingSlide(null);
     setFormState({
-      id: `custom-slot-${Date.now()}`,
+      id: `${selectedCountry}-custom-slot-${Date.now()}`,
       dayIndex: 1,
       slotTime: 'AM',
       slotLabelEn: 'CUSTOM SLOT • 06:00–18:00',
       slotLabelSr: 'PRILAGOĐENI SLOT • 06:00–18:00',
       titleEn: 'New Partner Curation Experience',
       titleSr: 'Novo Kustosko Partnersko Iskustvo',
-      locationEn: 'Belgrade, Serbia',
-      locationSr: 'Beograd, Srbija',
+      locationEn: activeCountryConfig.defaultLocEn,
+      locationSr: activeCountryConfig.defaultLocSr,
       tagEn: 'PARTNER PORTFOLIO',
       tagSr: 'PARTNERSKI PORTFOLIO',
-      imageUrl: CURATED_PRESETS[0].url,
+      imageUrl: countryPresets[0]?.url || CURATED_PRESETS[0].url,
       isCustom: true
     });
   };
@@ -120,22 +151,22 @@ export function StudioPartnerCarousel() {
     let updatedList: PartnerCarouselSlide[];
     if (isAddingNew) {
       const newSlide: PartnerCarouselSlide = {
-        id: formState.id || `slot-${Date.now()}`,
+        id: formState.id || `${selectedCountry}-slot-${Date.now()}`,
         dayIndex: formState.dayIndex ?? 1,
         slotTime: formState.slotTime || 'AM',
         slotLabelEn: formState.slotLabelEn || `${DAYS_OF_WEEK.find(d => d.index === formState.dayIndex)?.name || 'Custom'} Daylight`,
         slotLabelSr: formState.slotLabelSr || `${DAYS_OF_WEEK.find(d => d.index === formState.dayIndex)?.nameSr || 'Prilagođeni'} Dan`,
         titleEn: formState.titleEn || 'Featured Partner Highlight',
         titleSr: formState.titleSr || 'Istaknuti Partnerski Sadržaj',
-        locationEn: formState.locationEn || 'Serbia Network',
-        locationSr: formState.locationSr || 'Mreža Srbije',
+        locationEn: formState.locationEn || activeCountryConfig.defaultLocEn,
+        locationSr: formState.locationSr || activeCountryConfig.defaultLocSr,
         tagEn: formState.tagEn || 'PARTNER PORTFOLIO',
         tagSr: formState.tagSr || 'PARTNERSKI PORTFOLIO',
         imageUrl: formState.imageUrl,
         isCustom: true
       };
       updatedList = [...slides, newSlide];
-      showToast('New carousel slot added successfully.');
+      showToast(`New ${activeCountryConfig.label} carousel slot added.`);
     } else if (editingSlide) {
       updatedList = slides.map(s => (s.id === editingSlide.id ? { ...s, ...formState, isCustom: true } as PartnerCarouselSlide : s));
       showToast(`Updated slide "${editingSlide.titleEn}".`);
@@ -144,7 +175,7 @@ export function StudioPartnerCarousel() {
     }
 
     setSlides(updatedList);
-    savePartnerCarouselSlides(updatedList);
+    savePartnerCarouselSlides(updatedList, selectedCountry);
     setEditingSlide(null);
     setIsAddingNew(false);
   };
@@ -156,7 +187,7 @@ export function StudioPartnerCarousel() {
     }
     const filtered = slides.filter(s => s.id !== slideId);
     setSlides(filtered);
-    savePartnerCarouselSlides(filtered);
+    savePartnerCarouselSlides(filtered, selectedCountry);
     if (activePreviewIndex >= filtered.length) {
       setActivePreviewIndex(0);
     }
@@ -164,11 +195,12 @@ export function StudioPartnerCarousel() {
   };
 
   const handleResetToCanonical = () => {
-    if (window.confirm('Reset all partner card carousel images to default canonical 14-slot IDEMO curation?')) {
-      resetPartnerCarouselSlides();
-      setSlides(CANONICAL_PARTNER_CAROUSEL_SLIDES);
-      setActivePreviewIndex(getActiveSlotIndex(CANONICAL_PARTNER_CAROUSEL_SLIDES));
-      showToast('Reset to canonical IDEMO 14-slot schedule.');
+    if (window.confirm(`Reset all ${activeCountryConfig.label} partner card carousel images to default canonical 14-slot IDEMO curation?`)) {
+      resetPartnerCarouselSlides(selectedCountry);
+      const canonical = getCanonicalPartnerCarouselSlides(selectedCountry);
+      setSlides(canonical);
+      setActivePreviewIndex(getActiveSlotIndex(canonical));
+      showToast(`Reset ${activeCountryConfig.label} to canonical IDEMO 14-slot schedule.`);
     }
   };
 
@@ -198,6 +230,23 @@ export function StudioPartnerCarousel() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 font-mono text-xs">
+          <div className="flex items-center gap-1 p-1 rounded-xl bg-[#FAF9F5] border border-[#E5E3DB]">
+            {STUDIO_CAROUSEL_COUNTRIES.map((country) => (
+              <button
+                key={country.id}
+                type="button"
+                onClick={() => setSelectedCountry(country.id)}
+                className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer ${
+                  selectedCountry === country.id
+                    ? 'bg-[#800020] text-white shadow-xs'
+                    : 'text-[#6E6C60] hover:text-[#1E2E20] hover:bg-white'
+                }`}
+              >
+                {country.label}
+              </button>
+            ))}
+          </div>
+
           <button
             onClick={handleResetToCanonical}
             className="px-3.5 py-2 rounded-xl border border-[#E5E3DB] hover:bg-neutral-50 text-[#8C8A7D] hover:text-[#1E2E20] font-bold flex items-center gap-2 cursor-pointer transition-all"
@@ -247,7 +296,7 @@ export function StudioPartnerCarousel() {
                   {previewSlide.tagEn || 'PARTNER PORTFOLIO'}
                 </span>
                 <span className="text-[9px] font-mono text-white/70 uppercase tracking-widest font-semibold">
-                  SERBIA CONCIERGE
+                  {activeCountryConfig.badge}
                 </span>
               </div>
 
@@ -561,7 +610,7 @@ export function StudioPartnerCarousel() {
                   onChange={(e) => setFormState({ ...formState, imageUrl: e.target.value })}
                   className="w-full px-3 py-2 rounded-xl border border-[#E5E3DB] bg-neutral-50 font-sans"
                 >
-                  {CURATED_PRESETS.map((p, pIdx) => (
+                  {countryPresets.map((p, pIdx) => (
                     <option key={pIdx} value={p.url}>{p.label}</option>
                   ))}
                 </select>

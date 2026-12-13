@@ -644,9 +644,21 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
               )}
 
               <p className="text-[11.5px] leading-relaxed text-[#2D3025]/65 pt-1 border-t border-[#2D3025]/10">
-                {isSr
-                  ? 'Napomena za ne-hitnu orijentaciju: IDEMO ne pruža medicinske dijagnoze niti hitne intervencije. U hitnom slučaju pozovite 194 ili 112.'
-                  : 'Non-emergency orientation notice: IDEMO does not provide medical diagnoses or emergency response. In an emergency, dial 194 or 112.'}
+                {(() => {
+                  const emergencyNum =
+                    selectedCountryId === 'montenegro'
+                      ? '124'
+                      : selectedCountryId === 'hungary'
+                        ? '104'
+                        : '194';
+                  const isHuLang = activePassportLang === 'hu';
+                  if (isHuLang) {
+                    return `Nem sürgősségi tájékoztatási megjegyzés: az IDEMO nem nyújt orvosi diagnózist vagy sürgősségi ellátást. Vészhelyzet esetén hívja a ${emergencyNum} vagy a 112 számot.`;
+                  }
+                  return isSr
+                    ? `Napomena za ne-hitnu orijentaciju: IDEMO ne pruža medicinske dijagnoze niti hitne intervencije. U hitnom slučaju pozovite ${emergencyNum} ili 112.`
+                    : `Non-emergency orientation notice: IDEMO does not provide medical diagnoses or emergency response. In an emergency, dial ${emergencyNum} or 112.`;
+                })()}
               </p>
             </div>
           )}

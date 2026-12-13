@@ -10,7 +10,7 @@
 
 import { en } from './locales/en';
 
-export type SupportedUiLocale = 'en' | 'sr' | 'es' | 'de' | 'ru' | 'zh';
+export type SupportedUiLocale = 'en' | 'sr' | 'hu' | 'es' | 'de' | 'ru' | 'zh';
 
 export const UI_TRANSLATIONS: Record<string, any> = {
   en,
@@ -53,6 +53,11 @@ export async function ensureUiTranslationLoaded(lang?: string | null): Promise<b
         case 'sr': {
           const mod = await import('./locales/sr');
           UI_TRANSLATIONS.sr = mod.sr;
+          break;
+        }
+        case 'hu': {
+          const mod = await import('./locales/hu');
+          UI_TRANSLATIONS.hu = mod.hu;
           break;
         }
         case 'es': {

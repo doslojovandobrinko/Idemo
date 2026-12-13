@@ -20,6 +20,7 @@ import { routeOutboundAction } from '../lib/outboundRouter';
 import { ensureEnglishSync } from '../lib/inquiryTranslation';
 import { badgingService } from '../lib/badgingService';
 import { unmarkPartnerInquiriesAsSeen } from '../lib/partnerBadgeStorage';
+import { inferCountryFromInquiry } from '../lib/destinationIsolation';
 import {
   formatLocalCalendarDateIso,
   formatPlannerDisplayDate,
@@ -1133,13 +1134,23 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
             return pInq;
           });
           if (!foundMatch) {
+            const inferredCountry = inferCountryFromInquiry({
+              country_id: existing?.country_id || (item as any)?.countryId || (item as any)?.country_id,
+              country_code: existing?.country_code || (item as any)?.countryCode || (item as any)?.country_code,
+              recommendation_id: item.id,
+              recommendation_title: getLocalizedValue(item, 'title', 'en'),
+              location: item.location,
+            });
+            const codeMap = { serbia: 'RS', montenegro: 'ME', croatia: 'HR', hungary: 'HU' } as const;
             updated.unshift({
               id: serverId,
               matchId: activeProposal.match_id,
               inquiryId: serverId,
               recId: String(item.id || item.dbId),
               recTitle: getLocalizedValue(item, 'title', 'en'),
-              partnerId: '556035b0-8926-42c9-8cb9-2bb83b67c795',
+              country_id: inferredCountry,
+              country_code: codeMap[inferredCountry],
+              partnerId: inferredCountry === 'serbia' ? '556035b0-8926-42c9-8cb9-2bb83b67c795' : '',
               partnerName: arrangementRecord.partner_name,
               visitorName: existing?.visitor_name || inquiry?.name || 'Verified Traveler',
               query: existing?.visitor_notes || inquiry?.notes || 'Arrangement confirmed by traveler.',

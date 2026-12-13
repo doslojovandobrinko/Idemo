@@ -11,6 +11,8 @@ import { safeStorage } from './safeStorage';
 import { ensureEnglishSync } from './inquiryTranslation';
 import { refreshPartnerOpportunitiesBackground, unmarkPartnerInquiriesAsSeen } from './partnerBadgeStorage';
 import { partnerSessionStorage } from './partnerSessionStorage';
+import { type CountryId, getPersistedCountryId } from '../config/countries';
+import { inferCountryFromInquiry } from './destinationIsolation';
 
 const metaEnv = (import.meta as unknown as { env?: Record<string, string> }).env || {};
 const getEnvVar = (key: string): string => {
@@ -117,6 +119,22 @@ export async function submitInquiry(params: SubmitInquiryParams): Promise<Submit
 
   const effectiveRecId = recommendation?.id || (isMadeInSerbia ? `mis_${madeInSerbiaOfferId}` : 'unknown');
   const effectiveTitle = inquiryTitle || recommendation?.title || 'Made in Serbia Tasting';
+  const inferredCountryId: CountryId = recommendation
+    ? inferCountryFromInquiry({
+        country_code: (recommendation as any)?.countryCode || (recommendation as any)?.country_code,
+        country_id: (recommendation as any)?.countryId || (recommendation as any)?.country_id,
+        recommendation_id: effectiveRecId,
+        recommendation_title: effectiveTitle,
+        location: (recommendation as any)?.location,
+      })
+    : getPersistedCountryId();
+  const countryCodeMap: Record<CountryId, 'RS' | 'ME' | 'HR' | 'HU'> = {
+    serbia: 'RS',
+    montenegro: 'ME',
+    croatia: 'HR',
+    hungary: 'HU',
+  };
+  const resolvedCountryCode = countryCodeMap[inferredCountryId];
 
   const initialRecord: InquiryRecordV2 = {
     local_queue_id: localQueueId,
@@ -135,6 +153,8 @@ export async function submitInquiry(params: SubmitInquiryParams): Promise<Submit
     is_server_authoritative: false,
     created_at: new Date().toISOString(),
     client_request_id: clientRequestId,
+    country_id: inferredCountryId,
+    country_code: resolvedCountryCode,
   };
 
   saveInquiryRecordV2(initialRecord);
@@ -230,7 +250,11 @@ export async function submitInquiry(params: SubmitInquiryParams): Promise<Submit
         local_queue_id: localQueueId,
         recId: effectiveRecId,
         recTitle: effectiveTitle,
-        partnerId: (recommendation as any)?.assignedPartnerId || '556035b0-8926-42c9-8cb9-2bb83b67c795',
+        country_id: inferredCountryId,
+        country_code: resolvedCountryCode,
+        partnerId:
+          (recommendation as any)?.assignedPartnerId ||
+          (inferredCountryId === 'serbia' ? '556035b0-8926-42c9-8cb9-2bb83b67c795' : ''),
         matchStatus: 'dispatched',
         rawMatchStatus: 'dispatched',
         inquiryStatus: 'Active',

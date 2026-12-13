@@ -24,7 +24,7 @@ const SERBIA_IDENTIFIERS = new Set([
  * by other IDEMO country instances (Montenegro, Croatia, Macedonia, Bulgaria, etc.)
  */
 const FOREIGN_ID_PREFIX_REGEX =
-  /^(mne|me|cg|hr|cro|hrv|mk|mkd|mac|bg|bgr|bul|ba|bih|si|svn|slo|al|alb|gr|grc|ro|rou|hu|hun)[-_]/i;
+  /^(?:sa-)?(mne|me|cg|hr|cro|hrv|mk|mkd|mac|bg|bgr|bul|ba|bih|si|svn|slo|al|alb|gr|grc|ro|rou|hu|hun)(?:[-_]|o?\d)/i;
 
 /**
  * Explicit geographic, regional, and city markers for non-Serbia IDEMO destinations:
@@ -188,10 +188,13 @@ const FOREIGN_GEOGRAPHIC_MARKERS: readonly string[] = [
 export function checkExplicitSerbiaDestination(row: Record<string, any>): boolean | null {
   const rawDest = String(
     row.destination_id ||
+      row.destinationId ||
       row.destination ||
       row.country_code ||
+      row.countryCode ||
       row.country ||
       row.country_id ||
+      row.countryId ||
       ''
   )
     .trim()
@@ -324,10 +327,10 @@ const COUNTRY_IDENTIFIERS: Record<'serbia' | 'montenegro' | 'croatia' | 'hungary
 };
 
 const COUNTRY_ID_PREFIXES: Record<'serbia' | 'montenegro' | 'croatia' | 'hungary', RegExp> = {
-  serbia: /^(rs|srb)[-_]/i,
-  montenegro: /^(me|mne|cg)[-_]/i,
-  croatia: /^(hr|cro|hrv)[-_]/i,
-  hungary: /^(hu|hun)[-_]/i,
+  serbia: /^(?:sa-)?(rs|srb)(?:[-_]|o?\d)/i,
+  montenegro: /^(?:sa-)?(me|mne|cg)(?:[-_]|o?\d)/i,
+  croatia: /^(?:sa-)?(hr|cro|hrv)(?:[-_]|o?\d)/i,
+  hungary: /^(?:sa-)?(hu|hun)(?:[-_]|o?\d)/i,
 };
 
 const MONTENEGRO_MARKERS: readonly string[] = [
@@ -371,10 +374,13 @@ export function checkExplicitCountryDestination(
 ): boolean | null {
   const rawDest = String(
     row.country_code ||
+      row.countryCode ||
       row.destination_id ||
+      row.destinationId ||
       row.destination ||
       row.country ||
       row.country_id ||
+      row.countryId ||
       ''
   )
     .trim()
@@ -409,6 +415,10 @@ export function isRecordForCountry(
 ): boolean {
   if (targetCountry === 'serbia') {
     return isSerbiaDestinationRecord(row, options);
+  }
+
+  if (options.isKnownCanonicalSerbiaRecord) {
+    return false;
   }
 
   const explicit = checkExplicitCountryDestination(targetCountry, row);
@@ -447,4 +457,223 @@ export function isServiceAreaForCountry(
   const label = `${row.name_en || ''} ${row.name_sr || ''} ${row.name || ''} ${row.slug || ''} ${row.title || ''}`;
   return isRecordForCountry(targetCountry, row, { textCandidates: [label] });
 }
+
+/**
+ * SSOT country isolation guard for Recommendation objects (camelCase or snake_case).
+ * Strictly ensures partners/visitors in one country NEVER see recommendations from another country.
+ */
+export function isRecommendationForCountry(
+  targetCountry: 'serbia' | 'montenegro' | 'croatia' | 'hungary',
+  rec: Record<string, any> | null | undefined
+): boolean {
+  if (!rec || typeof rec !== 'object') return false;
+  return isRecordForCountry(targetCountry, rec, {
+    idCandidates: [rec.id, rec.source_id, rec.slug, rec.dbId],
+    textCandidates: [
+      rec.location,
+      rec.locationEn,
+      rec.location_en,
+      rec.locationSr,
+      rec.location_sr,
+      rec.title,
+      rec.titleEn,
+      rec.title_en,
+    ],
+  });
+}
+
+/**
+ * SSOT country isolation guard for Made-in-Country products across Serbia, Montenegro, Croatia, and Hungary.
+ * Inspects explicit country_code / countryCode, slug prefix (mis-me-, mis-hr-, mis-hu-),
+ * origin_region_code prefix (sa-me-, sa-hr-, sa-hu-), and geographic locality markers.
+ */
+export function isMadeInProductForCountry(
+  targetCountry: 'serbia' | 'montenegro' | 'croatia' | 'hungary',
+  product: Record<string, any> | null | undefined
+): boolean {
+  if (!product || typeof product !== 'object') return false;
+
+  const explicit = checkExplicitCountryDestination(targetCountry, product);
+  if (explicit === true) return true;
+  if (explicit === false) return false;
+
+  const slugOrId = `${String(product.slug || '')} ${String(product.id || '')}`.toLowerCase();
+  if (/(^|\s)(mim[-_]|(mis[-_])?(me|mne|cg)[-_])/i.test(slugOrId)) {
+    return targetCountry === 'montenegro';
+  }
+  if (/(^|\s)(mic[-_]|(mis[-_])?(hr|cro|hrv)[-_])/i.test(slugOrId)) {
+    return targetCountry === 'croatia';
+  }
+  if (/(^|\s)(mih[-_]|(mis[-_])?(hu|hun)[-_])/i.test(slugOrId)) {
+    return targetCountry === 'hungary';
+  }
+  if (/(^|\s)(mis[-_]|(mis[-_])?(rs|srb)[-_])/i.test(slugOrId)) {
+    return targetCountry === 'serbia';
+  }
+
+  const regionCode = String(product.origin_region_code || product.originRegionId || '')
+    .trim()
+    .toLowerCase();
+  if (regionCode.startsWith('sa-me-')) return targetCountry === 'montenegro';
+  if (regionCode.startsWith('sa-hr-')) return targetCountry === 'croatia';
+  if (regionCode.startsWith('sa-hu-')) return targetCountry === 'hungary';
+  if (
+    regionCode.startsWith('sa-rs-') ||
+    regionCode.startsWith('sa-belgrade') ||
+    regionCode.startsWith('sa-vojvodina') ||
+    regionCode.startsWith('sa-sumadija') ||
+    regionCode.startsWith('sa-western') ||
+    regionCode.startsWith('sa-eastern') ||
+    regionCode.startsWith('sa-southern')
+  ) {
+    return targetCountry === 'serbia';
+  }
+
+  return isRecordForCountry(targetCountry, product, {
+    idCandidates: [product.slug, product.id],
+    textCandidates: [
+      product.origin_locality,
+      product.originPlace,
+      product.product_name_en,
+      product.productName,
+    ],
+  });
+}
+
+/**
+ * Infers the canonical IDEMO CountryId ('serbia' | 'montenegro' | 'croatia' | 'hungary')
+ * for a visitor inquiry (idemo_inquiries_v2) or partner portal inquiry (idemo_portal_inquiries).
+ */
+export function inferCountryFromInquiry(
+  inquiry: Record<string, any> | null | undefined
+): 'serbia' | 'montenegro' | 'croatia' | 'hungary' {
+  if (!inquiry || typeof inquiry !== 'object') return 'serbia';
+
+  for (const candidate of ['montenegro', 'croatia', 'hungary', 'serbia'] as const) {
+    if (checkExplicitCountryDestination(candidate, inquiry) === true) {
+      return candidate;
+    }
+  }
+
+  const idCandidates = [
+    inquiry.recommendation_id,
+    inquiry.recId,
+    inquiry.recommendation_db_id,
+    inquiry.slug,
+  ]
+    .filter(Boolean)
+    .map((v) => String(v).trim().toLowerCase());
+
+  for (const id of idCandidates) {
+    if (/^(me|mne|cg|mim)[-_]|^mis[-_](me|mne)[-_]/i.test(id)) return 'montenegro';
+    if (/^(hr|cro|hrv|mic)[-_]|^mis[-_](hr|cro)[-_]/i.test(id)) return 'croatia';
+    if (/^(hu|hun|mih)[-_]|^mis[-_](hu|hun)[-_]/i.test(id)) return 'hungary';
+  }
+
+  const textCandidates = [
+    inquiry.recommendation_title,
+    inquiry.recTitle,
+    inquiry.location,
+    inquiry.geography,
+  ].filter(Boolean);
+
+  if (textCandidates.some((txt) => matchesMarkerList(String(txt), MONTENEGRO_MARKERS))) {
+    return 'montenegro';
+  }
+  if (textCandidates.some((txt) => matchesMarkerList(String(txt), CROATIA_MARKERS))) {
+    return 'croatia';
+  }
+  if (textCandidates.some((txt) => matchesMarkerList(String(txt), HUNGARY_MARKERS))) {
+    return 'hungary';
+  }
+
+  // Legacy untagged records without foreign prefix or foreign geographic markers belong to Serbia
+  return 'serbia';
+}
+
+/**
+ * SSOT country isolation guard for visitor & partner inquiries / notification badges.
+ * Guarantees inquiries or partner offers from one country NEVER trigger red dots in another country.
+ */
+export function isInquiryForCountry(
+  targetCountry: 'serbia' | 'montenegro' | 'croatia' | 'hungary',
+  inquiry: Record<string, any> | null | undefined
+): boolean {
+  if (!inquiry || typeof inquiry !== 'object') return false;
+  return inferCountryFromInquiry(inquiry) === targetCountry;
+}
+
+/**
+ * SSOT country isolation guard for Studio Partner Passport Review Queue items.
+ * Matches explicit country_code / studio_profile_overrides, partner_code prefixes
+ * (e.g. HUNO1, HUN01, HU-01, ME01, HR01), canonical/service-coverage regions,
+ * and structured location fields without inspecting free-form bio paragraphs.
+ */
+export function isPartnerProfileQueueItemForCountry(
+  targetCountry: 'serbia' | 'montenegro' | 'croatia' | 'hungary',
+  item: Record<string, any> | null | undefined
+): boolean {
+  if (!item || typeof item !== 'object') return false;
+
+  const overrides =
+    item.studio_profile_overrides && typeof item.studio_profile_overrides === 'object'
+      ? item.studio_profile_overrides
+      : {};
+
+  const normalizedRow: Record<string, any> = {
+    country_code: item.country_code || item.countryCode || overrides.country_code || overrides.countryCode,
+    destination_id: item.destination_id || item.destinationId || overrides.destination_id || overrides.destinationId,
+    country: item.country || overrides.country,
+  };
+
+  const regionIds = Array.isArray(item.service_coverage_regions)
+    ? item.service_coverage_regions.map((r: unknown) => String(r || ''))
+    : [];
+
+  return isRecordForCountry(targetCountry, normalizedRow, {
+    idCandidates: [
+      item.partner_code,
+      item.partner_id,
+      item.canonical_region,
+      ...regionIds,
+    ],
+    textCandidates: [
+      item.partner_name,
+      item.proposed_rec_location,
+      item.canonical_region,
+      overrides.locationEn,
+      overrides.locationSr,
+      ...regionIds,
+    ],
+  });
+}
+
+/**
+ * SSOT country isolation guard for Partner Recommendation Proposals in Studio.
+ */
+export function isPartnerProposalForCountry(
+  targetCountry: 'serbia' | 'montenegro' | 'croatia' | 'hungary',
+  proposal: Record<string, any> | null | undefined
+): boolean {
+  if (!proposal || typeof proposal !== 'object') return false;
+
+  return isRecordForCountry(targetCountry, proposal, {
+    idCandidates: [
+      proposal.recDraftId,
+      proposal.partnerCode,
+      proposal.partnerId,
+      proposal.region,
+      proposal.serviceAreaId,
+    ],
+    textCandidates: [
+      proposal.location,
+      proposal.region,
+      proposal.title,
+      proposal.partnerName,
+    ],
+  });
+}
+
+
+
 

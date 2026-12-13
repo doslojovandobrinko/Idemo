@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { 
   PackageCheck, 
   ShieldCheck, 
@@ -36,6 +36,11 @@ import { safeStorage } from '../../lib/safeStorage';
 import { INITIAL_RECOMMENDATIONS } from '../../data/recommendations/serbia';
 import { PARTNERS } from '../../data/partners';
 import { INITIAL_EDITORIAL_COLLECTIONS } from '../../data/editorialCollections';
+import { getLocalStudioDrafts } from '../../lib/recommendationWorkflowService';
+import { getAllPartners } from '../../lib/partnerLifecycleService';
+import { CountryIsoCode, COUNTRY_BY_CODE } from '../../config/countries';
+import { countryCodeToId } from '../../lib/studioCountryScopeService';
+import { isRecordForCountry } from '../../lib/destinationIsolation';
 import { 
   calculateOverallReleaseReadiness, 
   OverallReleaseReadinessResult,
@@ -68,11 +73,33 @@ const DESTINATIONS = [
 ];
 
 interface StudioPublicationsProps {
+  activeCountryCode?: CountryIsoCode;
+  customRecommendations?: Recommendation[];
   onNavigateTab?: (tab: 'dashboard' | 'recommendations' | 'collections' | 'partners' | 'publications' | 'destinations' | 'operations' | 'settings', itemId?: string) => void;
 }
 
-export function StudioPublications({ onNavigateTab }: StudioPublicationsProps) {
-  const [selectedDestinationId, setSelectedDestinationId] = useState<string>('serbia');
+export function StudioPublications({
+  activeCountryCode = 'RS',
+  customRecommendations = [],
+  onNavigateTab,
+}: StudioPublicationsProps) {
+  const activeCountryId = countryCodeToId(activeCountryCode);
+  const activeCountryMeta = COUNTRY_BY_CODE[activeCountryCode] || COUNTRY_BY_CODE.RS;
+
+  const countryDestinations = useMemo(() => {
+    if (activeCountryCode === 'RS') return DESTINATIONS;
+    return [
+      {
+        id: activeCountryId,
+        name: `${activeCountryMeta.name.en} Destination Package`,
+        code: activeCountryCode,
+      },
+    ];
+  }, [activeCountryCode, activeCountryId, activeCountryMeta.name.en]);
+
+  const [selectedDestinationId, setSelectedDestinationId] = useState<string>(
+    activeCountryCode === 'RS' ? 'serbia' : activeCountryId
+  );
   const [activePkg, setActivePkg] = useState<DestinationPackage | null>(null);
   const [integrityStatus, setIntegrityStatus] = useState<string>('Validating...');
   const [history, setHistory] = useState<PackageReleaseRecord[]>([]);
@@ -81,7 +108,9 @@ export function StudioPublications({ onNavigateTab }: StudioPublicationsProps) {
   const [versionIncrement, setVersionIncrement] = useState<'patch' | 'minor' | 'major' | 'custom'>('minor');
   const [customVersion, setCustomVersion] = useState<string>('1.3.0');
   const [releaseNotes, setReleaseNotes] = useState<string>(
-    'IDEMO Serbia Canonical Destination Package v1.3.0. Includes updated craft winery curations, verified concierge partners, and refreshed Mood Orbit coordinates.'
+    activeCountryCode === 'RS'
+      ? 'IDEMO Serbia Canonical Destination Package v1.3.0. Includes updated craft winery curations, verified concierge partners, and refreshed Mood Orbit coordinates.'
+      : `IDEMO ${activeCountryMeta.name.en} Destination Package draft release.`
   );
 
   // Modal & Verification State
@@ -101,18 +130,69 @@ export function StudioPublications({ onNavigateTab }: StudioPublicationsProps) {
   const [drillDownCategory, setDrillDownCategory] = useState<'all' | DrillDownCategory>('all');
   const [drillDownSearch, setDrillDownSearch] = useState<string>('');
 
-  // Calculate overall release readiness summary
-  const readinessSummary: OverallReleaseReadinessResult = calculateOverallReleaseReadiness(
-    INITIAL_RECOMMENDATIONS,
-    PARTNERS
+  // Country-isolated recommendations & partners for release readiness
+  const countryRecommendations = useMemo<Recommendation[]>(() => {
+    let localDrafts: Recommendation[] = [];
+    try {
+      localDrafts = getLocalStudioDrafts() as Recommendation[];
+    } catch {
+      localDrafts = [];
+    }
+    const basePool =
+      activeCountryCode === 'RS'
+        ? [...INITIAL_RECOMMENDATIONS, ...customRecommendations, ...localDrafts]
+        : [...customRecommendations, ...localDrafts];
+
+    const map = new Map<string, Recommendation>();
+    basePool.forEach((r) => {
+      if (!r || !r.id || map.has(r.id)) return;
+      const belongs = isRecordForCountry(activeCountryId, r as any, {
+        isKnownCanonicalSerbiaRecord: activeCountryCode === 'RS' && INITIAL_RECOMMENDATIONS.some((i) => i.id === r.id),
+        idCandidates: [r.id, r.serviceAreaId],
+        textCandidates: [r.location, r.title],
+      });
+      if (belongs) map.set(r.id, r);
+    });
+    return Array.from(map.values());
+  }, [activeCountryCode, activeCountryId, customRecommendations]);
+
+  const countryPartners = useMemo<Partner[]>(() => {
+    if (activeCountryCode === 'RS') return PARTNERS;
+    return getAllPartners().filter((p) =>
+      isRecordForCountry(activeCountryId, p as any, {
+        idCandidates: [p.id],
+        textCandidates: [p.locationEn, p.locationSr, p.nameEn],
+      })
+    );
+  }, [activeCountryCode, activeCountryId]);
+
+  const countryCollections = useMemo(() => {
+    return activeCountryCode === 'RS' ? INITIAL_EDITORIAL_COLLECTIONS : [];
+  }, [activeCountryCode]);
+
+  // Calculate overall release readiness summary (strictly isolated to active country)
+  const readinessSummary: OverallReleaseReadinessResult = useMemo(
+    () => calculateOverallReleaseReadiness(countryRecommendations, countryPartners),
+    [countryRecommendations, countryPartners]
   );
 
   useEffect(() => {
+    setSelectedDestinationId(activeCountryCode === 'RS' ? 'serbia' : activeCountryId);
+    setReleaseNotes(
+      activeCountryCode === 'RS'
+        ? 'IDEMO Serbia Canonical Destination Package v1.3.0. Includes updated craft winery curations, verified concierge partners, and refreshed Mood Orbit coordinates.'
+        : `IDEMO ${activeCountryMeta.name.en} Destination Package draft release.`
+    );
     loadPackageData();
     loadPublicationHistory();
-  }, []);
+  }, [activeCountryCode, activeCountryId, activeCountryMeta.name.en]);
 
   const loadPackageData = async () => {
+    if (activeCountryCode !== 'RS') {
+      setActivePkg(null);
+      setIntegrityStatus(`${activeCountryMeta.publicLaunchStatus} — Not Yet Published`);
+      return;
+    }
     try {
       const active = await getActiveDestinationPackage();
       if (active) {
@@ -134,14 +214,23 @@ export function StudioPublications({ onNavigateTab }: StudioPublicationsProps) {
     if (cached) {
       try {
         const parsed: PackageReleaseRecord[] = JSON.parse(cached);
-        setHistory(parsed);
+        const scoped =
+          activeCountryCode === 'RS'
+            ? parsed.filter((h) => !h.destinationId || DESTINATIONS.some((d) => d.id === h.destinationId))
+            : parsed.filter((h) => h.destinationId === activeCountryId);
+        setHistory(scoped);
         return;
       } catch (e) {
         console.error("Failed to parse publication history:", e);
       }
     }
 
-    // Default Canonical Baseline Ledger Entries
+    if (activeCountryCode !== 'RS') {
+      setHistory([]);
+      return;
+    }
+
+    // Default Canonical Baseline Ledger Entries (Serbia only)
     const initialHistory: PackageReleaseRecord[] = [
       {
         id: 'rel-120',
@@ -205,9 +294,9 @@ export function StudioPublications({ onNavigateTab }: StudioPublicationsProps) {
     setConfirmedCheckbox(false);
 
     try {
-      const recommendations = INITIAL_RECOMMENDATIONS;
-      const collections = INITIAL_EDITORIAL_COLLECTIONS;
-      const partners = PARTNERS;
+      const recommendations = countryRecommendations;
+      const collections = countryCollections;
+      const partners = countryPartners;
       const targetVer = getTargetVersionString();
 
       const computedHash = await calculatePackageHash({ recommendations, collections, partners });
@@ -215,7 +304,7 @@ export function StudioPublications({ onNavigateTab }: StudioPublicationsProps) {
 
       const newManifest = {
         destinationId: selectedDestinationId,
-        destinationName: DESTINATIONS.find(d => d.id === selectedDestinationId)?.name || 'Serbia Canonical Baseline',
+        destinationName: countryDestinations.find(d => d.id === selectedDestinationId)?.name || `${activeCountryMeta.name.en} Destination Package`,
         contentVersion: targetVer,
         packageVersion: targetVer,
         schemaVersion: '1.0',
@@ -330,7 +419,7 @@ export function StudioPublications({ onNavigateTab }: StudioPublicationsProps) {
     }
   };
 
-  const selectedDestination = DESTINATIONS.find(d => d.id === selectedDestinationId) || DESTINATIONS[0];
+  const selectedDestination = countryDestinations.find(d => d.id === selectedDestinationId) || countryDestinations[0];
 
   return (
     <div className="space-y-6 font-sans">
@@ -342,14 +431,14 @@ export function StudioPublications({ onNavigateTab }: StudioPublicationsProps) {
               IDEMO STUDIO
             </span>
             <span className="px-2.5 py-0.5 rounded-md bg-[#FAF9F5] border border-[#E5E3DB] text-[#8C8A7D] font-mono text-[9px] uppercase tracking-widest font-bold">
-              WP-07 PUBLISHING CONSOLE
+              WP-07 PUBLISHING CONSOLE · {activeCountryCode}
             </span>
           </div>
           <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#1E2E20] tracking-tight">
-            Destination Package Publishing Console
+            {activeCountryMeta.brandTitle} — Destination Package Publishing Console
           </h1>
           <p className="text-[#8C8A7D] text-xs sm:text-sm font-sans mt-1">
-            Operational release control desk. Authoritative workflow for destination package validation, SHA-256 integrity verification, atomic activation, and rollback governance.
+            Operational release control desk for {activeCountryMeta.name.en}. Authoritative workflow for destination package validation, SHA-256 integrity verification, atomic activation, and rollback governance.
           </p>
         </div>
 
@@ -361,7 +450,7 @@ export function StudioPublications({ onNavigateTab }: StudioPublicationsProps) {
             onChange={(e) => setSelectedDestinationId(e.target.value)}
             className="bg-transparent font-mono text-xs font-bold text-[#1E2E20] pr-3 py-1 focus:outline-none cursor-pointer"
           >
-            {DESTINATIONS.map(d => (
+            {countryDestinations.map(d => (
               <option key={d.id} value={d.id}>
                 {d.name} ({d.code})
               </option>

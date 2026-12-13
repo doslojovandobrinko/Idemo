@@ -4,13 +4,23 @@
  */
 
 import { safeStorage } from './safeStorage';
+import { HUNGARY_RECOMMENDATIONS_HU } from '../data/hungaryRecommendationsHu';
 
 export const getLocalizedValue = (item: any, field: string, lang: string) => {
   if (!item) return '';
 
-  // Tier 1: Selected Language - Try hardcoded translation first
+  // Tier 1: Selected Language - Try item translation payload first (Supabase SSOT wins)
   if (item.translations?.[lang]?.[field]) {
     return item.translations[lang][field];
+  }
+
+  // Tier 1b: Canonical Hungarian ('hu') pack for Hungary recommendations
+  if (lang === 'hu') {
+    const recKey = String(item.id || item.source_id || '');
+    const huRec = (HUNGARY_RECOMMENDATIONS_HU as unknown as Record<string, Record<string, string>>)[recKey];
+    if (huRec?.[field]) {
+      return huRec[field];
+    }
   }
 
   // Tier 2: Check localStorage translation cache for the selected language
@@ -61,7 +71,7 @@ export const formatCategory = (categoryStr: string, tDict: any) => {
  * Russian ('ru') -> RUB (₽)
  * Chinese ('zh') -> CNY (¥)
  * German ('de') / Spanish ('es') -> EUR (€)
- * Serbian ('sr') / Default -> EUR (€)
+ * Serbian ('sr') / Hungarian ('hu') / Default -> EUR (€)
  * 
  * Benchmark exchange rates relative to EUR:
  * 1 EUR ≈ 1.08 USD
@@ -77,8 +87,9 @@ export const formatCurrencyByLanguage = (costStr: string | undefined | null, lan
 
   const lower = trimmed.toLowerCase();
 
-  // Handle Free / Besplatno cases
-  if (lower === 'free' || lower === 'besplatno' || lower.includes('besplatno') || lower.includes('free')) {
+  // Handle Free / Besplatno / Ingyenes cases
+  if (lower === 'free' || lower === 'besplatno' || lower.includes('besplatno') || lower.includes('free') || lower.includes('ingyenes')) {
+    if (lang === 'hu') return 'Ingyenes';
     if (lang === 'ru') return 'Бесплатно';
     if (lang === 'zh') return '免费';
     if (lang === 'de') return 'Kostenlos';
@@ -101,7 +112,7 @@ export const formatCurrencyByLanguage = (costStr: string | undefined | null, lan
     config = { rate: 100, symbol: '₽', isPrefix: false, locale: 'ru-RU' };
   } else if (lang === 'zh') {
     config = { rate: 7.8, symbol: '¥', isPrefix: true, locale: 'zh-CN' };
-  } else if (lang === 'de' || lang === 'es' || lang === 'sr') {
+  } else if (lang === 'de' || lang === 'es' || lang === 'sr' || lang === 'hu') {
     config = { rate: 1.0, symbol: '€', isPrefix: true, locale: 'de-DE' };
   }
 

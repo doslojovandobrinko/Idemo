@@ -7,7 +7,7 @@ import type { Recommendation } from '../types';
 import type { CountryId } from '../config/countries';
 import type { CuratedTimeBoxedPlan } from './timeBoxedPlanEngine';
 
-export type MadeInSerbiaLang = 'en' | 'sr' | 'es' | 'de' | 'ru' | 'zh';
+export type MadeInSerbiaLang = 'en' | 'sr' | 'hu' | 'es' | 'de' | 'ru' | 'zh';
 
 export type MadeInSerbiaRegionId =
   | 'all'
@@ -133,7 +133,7 @@ export interface MadeInSerbiaTravelGuidance {
   id: string;
   kind: 'customs_prohibition' | 'airline_liquids' | 'handling';
   verifiedSource: string;
-  text: Record<MadeInSerbiaLang, string>;
+  text: Partial<Record<MadeInSerbiaLang, string>> & { en: string };
 }
 
 export interface MadeInSerbiaProducerTranslation {
@@ -795,6 +795,88 @@ export const MADE_IN_SERBIA_COPY: Record<MadeInSerbiaLang, MadeInSerbiaCopy> = {
     closeLabel: '关闭',
     cancelLabel: '取消',
   },
+  hu: {
+    categoryTitle: 'Magyarországon készült',
+    backToExplore: 'Felfedezés',
+    backToMadeInSerbia: 'Magyarországon készült',
+    acrossSerbia: 'Egész Magyarországon',
+    regionSheetTitle: 'Szűrés régió szerint',
+    regions: {
+      all: 'Egész Magyarországon',
+      vojvodina: 'Vajdaság',
+      west_serbia: 'Zlatibor és Nyugat-Szerbia',
+      belgrade: 'Belgrád',
+      sumadija: 'Šumadija és Közép-Szerbia',
+      east_serbia: 'Kelet-Szerbia',
+      south_serbia: 'Dél-Szerbia',
+    },
+    seeTastingDates: 'Kóstoló időpontok megtekintése',
+    whereToTasteOrBuy: 'Hol kóstolható vagy vásárolható',
+    requestDelivery: 'Kiszállítás kérése',
+    saveToPlanner: 'Mentés a Tervezőbe',
+    savedInPlanner: 'Elmentve a Tervezőbe',
+    exploreOutingPrefix: 'Felfedezés:',
+    madeInLabel: 'Készült:',
+    makerLabel: 'Termelő / Készítő',
+    hostedByLabel: 'Házigazda',
+    soldByLabel: 'Üzlet / kóstolóhely',
+    deliveredByLabel: 'Kiszállító partner',
+    checkedOnLabel: 'Ellenőrizve',
+    previewFixtureBadge: 'Szerkesztői előnézet · megerősítés folyamatban',
+    previewFixtureNote:
+      'Szerkesztői előnézetként jelenik meg, amíg a végső partneri feltételek megerősítésre nem kerülnek az IDEMO Studióban.',
+    noConfirmedOffersNote:
+      'A hitelesített kóstolók és üzletek közvetlen termelői visszaigazolás után jelennek meg itt.',
+    tastingDatesTitle: 'Kóstoló időpontok',
+    tastingDatesSubtitle:
+      'Válasszon meghirdetett időpontot, és küldje el a létszámot közvetlenül a házigazdának.',
+    chooseSession: 'Időpont választása',
+    requestPlaces: 'Helyek igénylése',
+    sendDeliveryEnquiry: 'Kiszállítási érdeklődés küldése',
+    partySizeLabel: 'Létszám',
+    preferredNameLabel: 'Megszólítás / név',
+    preferredDateLabel: 'Kívánt dátum',
+    contactOptionalLabel: 'E-mail vagy telefon (csak kölcsönös megerősítés után osztjuk meg)',
+    personalNoteLabel: 'Üzenet a házigazdának vagy partnernek (opcionális)',
+    requestDeadlineLabel: 'Jelentkezési határidő',
+    groupSizeLabel: 'Csoportlétszám',
+    languageLabel: 'Nyelv',
+    inclusionsLabel: 'Tartalmazza',
+    areaServedLabel: 'Kiszállítási terület',
+    leadTimeLabel: 'Előzetes átfutási idő',
+    minOrderLabel: 'Minimum rendelés',
+    deliveryFeeLabel: 'Kiszállítási díj',
+    directTermsNotice:
+      'Az árat, készletet és fizetést közvetlenül a partnerrel egyezteti. Az IDEMO nem számít fel jutalékot.',
+    offlineEnquiryNotice:
+      'Úgy tűnik, offline állapotban van. A szerkesztői tartalom offline is olvasható, de élő kérés küldéséhez internetkapcsolat szükséges.',
+    offlineReadableBadge: 'Offline is olvasható',
+    expiredSessionsNotice: 'A múltbeli kóstoló időpontok lejártak és rejtve vannak.',
+    sessionExpiredLabel: 'Időpont lejárt',
+    travelGuidanceHeading: 'Utazási és poggyász-tanács',
+    relatedProducersHeading: 'Magyarországon készült · Regionális kézművesség',
+    relatedProducersSubtitle: 'Ehhez az úti célhoz kapcsolódó helyi termékek',
+    regionalTakeHomeHeading: 'Mit érdemes hazavinni ebből a régióból',
+    regionalTakeHomeSubtitle: 'A térség jellegzetes magyar terméke, amelyet érdemes felkutatni az út során',
+    relatedOutingsHeading: 'Kapcsolódó regionális kirándulások',
+    plannerOptionalStopPrefix: 'Opcionális megálló · Magyarországon készült',
+    plannerAddStop: 'Megálló hozzáadása',
+    plannerStopAdded: 'Hozzáadva a Tervezőhöz',
+    plannerStateSaved: 'Mentett ötlet',
+    plannerStateRequested: 'Kóstolókérés elküldve',
+    plannerStateAlternative: 'Alternatíva javasolva',
+    plannerStateConfirmed: 'Megerősített időpont',
+    plannerSectionHeading: 'Magyarországon készült · megállók és kérések',
+    plannerRemove: 'Eltávolítás',
+    enquirySentTitle: 'Kérés elküldve a Concierge-en keresztül',
+    enquirySentSubtitle:
+      'Kérését mostantól a Tervezőben követheti. A házigazda megerősítéssel vagy alternatívával válaszol.',
+    viewInPlanner: 'Megnyitás a Tervezőben',
+    emptyRegionNotice: 'Ebben a régióban még nincs közzétett termelő.',
+    showAllRegions: 'Egész Magyarország megjelenítése',
+    closeLabel: 'Bezárás',
+    cancelLabel: 'Mégse',
+  },
 };
 
 export const MADE_IN_MONTENEGRO_COPY: Record<MadeInSerbiaLang, MadeInSerbiaCopy> = {
@@ -917,6 +999,26 @@ export const MADE_IN_MONTENEGRO_COPY: Record<MadeInSerbiaLang, MadeInSerbiaCopy>
     plannerOptionalStopPrefix: '可选风物停留点 · 黑山匠造',
     plannerSectionHeading: '黑山匠造停留与预约',
     showAllRegions: '查看黑山全境',
+  },
+  hu: {
+    ...MADE_IN_SERBIA_COPY.hu,
+    categoryTitle: 'Montenegróban készült',
+    backToMadeInSerbia: 'Montenegróban készült',
+    acrossSerbia: 'Egész Montenegróban',
+    regions: {
+      all: 'Egész Montenegróban',
+      boka_kotor: 'Kotori-öböl és Kotor',
+      budva_riviera: 'Budva és a tengerpart',
+      lovcen_cetinje: 'Lovćen és Cetinje',
+      durmitor_north: 'Durmitor és Tara-kanyon',
+      skadar_podgorica: 'Szkadari-tó és Podgorica',
+      ulcinj_bar: 'Ulcinj és Bar partvidék',
+    },
+    relatedProducersHeading: 'Montenegróban készült · Regionális kézművesség',
+    regionalTakeHomeSubtitle: 'Jellegzetes montenegrói helyi termék ebből a régióból',
+    plannerOptionalStopPrefix: 'Opcionális megálló · Montenegróban készült',
+    plannerSectionHeading: 'Montenegróban készült · megállók és kérések',
+    showAllRegions: 'Egész Montenegró megjelenítése',
   },
 };
 
@@ -1041,6 +1143,26 @@ export const MADE_IN_CROATIA_COPY: Record<MadeInSerbiaLang, MadeInSerbiaCopy> = 
     plannerSectionHeading: '克罗地亚匠造停留与预约',
     showAllRegions: '查看克罗地亚全境',
   },
+  hu: {
+    ...MADE_IN_SERBIA_COPY.hu,
+    categoryTitle: 'Horvátországban készült',
+    backToMadeInSerbia: 'Horvátországban készült',
+    acrossSerbia: 'Egész Horvátországban',
+    regions: {
+      all: 'Egész Horvátországban',
+      dubrovnik_south: 'Dubrovnik és Dél-Dalmácia',
+      split_dalmatia: 'Split, Hvar és Közép-Dalmácia',
+      istria_rovinj: 'Isztria, Rovinj és Pula',
+      zagreb_continental: 'Zágráb és kontinentális Horvátország',
+      kvarner_opatija: 'Kvarner-öböl és Opatija',
+      zadar_plitvice: 'Zadar, Plitvice és Észak-Dalmácia',
+    },
+    relatedProducersHeading: 'Horvátországban készült · Regionális kézművesség',
+    regionalTakeHomeSubtitle: 'Jellegzetes horvát helyi termék ebből a régióból',
+    plannerOptionalStopPrefix: 'Opcionális megálló · Horvátországban készült',
+    plannerSectionHeading: 'Horvátországban készült · megállók és kérések',
+    showAllRegions: 'Egész Horvátország megjelenítése',
+  },
 };
 
 export const MADE_IN_HUNGARY_COPY: Record<MadeInSerbiaLang, MadeInSerbiaCopy> = {
@@ -1164,11 +1286,31 @@ export const MADE_IN_HUNGARY_COPY: Record<MadeInSerbiaLang, MadeInSerbiaCopy> = 
     plannerSectionHeading: '匈牙利匠造停留与预约',
     showAllRegions: '查看匈牙利全境',
   },
+  hu: {
+    ...MADE_IN_SERBIA_COPY.hu,
+    categoryTitle: 'Magyarországon készült',
+    backToMadeInSerbia: 'Magyarországon készült',
+    acrossSerbia: 'Egész Magyarországon',
+    regions: {
+      all: 'Egész Magyarországon',
+      budapest_danube: 'Budapest és Dunakanyar',
+      balaton_tihany: 'Balaton és Tihany',
+      tokaj_northeast: 'Tokaj és Zemplén borvidék',
+      eger_bukk: 'Eger, Bükk és Hortobágy',
+      pecs_villany: 'Pécs és Villány déli vidéke',
+      gyor_pannonhalma: 'Győr, Pannonhalma és Sopron',
+    },
+    relatedProducersHeading: 'Magyarországon készült · Regionális kézművesség',
+    regionalTakeHomeSubtitle: 'Jellegzetes magyar termék ebből a régióból, amelyet érdemes felfedezni útközben',
+    plannerOptionalStopPrefix: 'Opcionális megálló · Magyarországon készült',
+    plannerSectionHeading: 'Magyarországon készült · megállók és kérések',
+    showAllRegions: 'Egész Magyarország megjelenítése',
+  },
 };
 
 export function normalizeMadeInSerbiaLang(language?: string): MadeInSerbiaLang {
   const code = String(language || 'en').toLowerCase().slice(0, 2);
-  if (code === 'sr' || code === 'es' || code === 'de' || code === 'ru' || code === 'zh') {
+  if (code === 'sr' || code === 'hu' || code === 'es' || code === 'de' || code === 'ru' || code === 'zh') {
     return code;
   }
   return 'en';

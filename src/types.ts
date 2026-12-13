@@ -298,6 +298,8 @@ export interface InquiryRecordV2 {
   client_request_id: string;
   cached_proposal?: CachedProposalRecord | null;
   confirmed_arrangement?: ConfirmedArrangementRecord | null;
+  country_id?: 'serbia' | 'montenegro' | 'croatia' | 'hungary';
+  country_code?: 'RS' | 'ME' | 'HR' | 'HU';
 }
 
 export interface VisitorStatusResult {

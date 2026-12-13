@@ -4,6 +4,7 @@
  */
 
 import { safeStorage } from './safeStorage';
+import type { CountryId } from '../config/countries';
 
 export type LocationHubId = 'republic_square' | 'expo_hub' | 'zemun' | 'live_gps';
 
@@ -11,7 +12,7 @@ export type LocationErrorCode = 'unsupported' | 'denied' | 'timeout' | 'unavaila
 
 export interface HubDefinition {
   id: LocationHubId;
-  name: { en: string; sr: string; es: string; de: string; ru: string; zh: string };
+  name: Record<string, string> & { en: string; sr: string; es: string; de: string; ru: string; zh: string };
   coordinates: { lat: number; lng: number };
 }
 
@@ -21,6 +22,7 @@ export const BASE_LOCATION_HUBS: HubDefinition[] = [
     name: {
       en: 'Republic Square (City Center)',
       sr: 'Trg Republike (Centar)',
+      hu: 'Köztársaság tér (Belgrád központ)',
       es: 'Plaza de la República (Centro)',
       de: 'Republiksplatz (Zentrum)',
       ru: 'Площадь Республики (Центр)',
@@ -33,6 +35,7 @@ export const BASE_LOCATION_HUBS: HubDefinition[] = [
     name: {
       en: 'EXPO 2027 Belgrade Complex',
       sr: 'Kompleks EXPO 2027',
+      hu: 'EXPO 2027 Belgrád komplexum',
       es: 'Recinto de la EXPO 2027',
       de: 'EXPO 2027 Gelände',
       ru: 'Комплекс ЭКСПО 2027',
@@ -45,6 +48,7 @@ export const BASE_LOCATION_HUBS: HubDefinition[] = [
     name: {
       en: 'Zemun Old Quarter',
       sr: 'Zemun (Staro jezgro)',
+      hu: 'Zimony óváros',
       es: 'Barrio Antiguo Zemun',
       de: 'Zemun Altstadt',
       ru: 'Земун (Старый город)',
@@ -54,7 +58,160 @@ export const BASE_LOCATION_HUBS: HubDefinition[] = [
   },
 ];
 
+export interface CountryCapitalDefinition {
+  countryId: CountryId;
+  coords: { lat: number; lng: number };
+  capitalName: Record<string, string>;
+  countryName: Record<string, string>;
+  hubLabels: Record<string, string>;
+  bounds: { minLat: number; maxLat: number; minLng: number; maxLng: number };
+}
+
+export const COUNTRY_CAPITAL_HUBS: Record<CountryId, CountryCapitalDefinition> = {
+  serbia: {
+    countryId: 'serbia',
+    coords: { lat: 44.8154, lng: 20.4607 },
+    capitalName: {
+      en: 'Belgrade',
+      sr: 'Beograd',
+      hu: 'Belgrád',
+      es: 'Belgrado',
+      de: 'Belgrad',
+      ru: 'Белград',
+      zh: '贝尔格莱德',
+    },
+    countryName: {
+      en: 'Serbia',
+      sr: 'Srbije',
+      hu: 'Szerbia',
+      es: 'Serbia',
+      de: 'Serbien',
+      ru: 'Сербии',
+      zh: '塞尔维亚',
+    },
+    hubLabels: BASE_LOCATION_HUBS[0].name,
+    bounds: {
+      minLat: 41.85,
+      maxLat: 46.25,
+      minLng: 18.8,
+      maxLng: 23.05,
+    },
+  },
+  montenegro: {
+    countryId: 'montenegro',
+    coords: { lat: 42.4410, lng: 19.2627 }, // Podgorica — Independence Square (Trg Nezavisnosti)
+    capitalName: {
+      en: 'Podgorica',
+      sr: 'Podgorica',
+      hu: 'Podgorica',
+      es: 'Podgorica',
+      de: 'Podgorica',
+      ru: 'Подгорица',
+      zh: '波德戈里察',
+    },
+    countryName: {
+      en: 'Montenegro',
+      sr: 'Crne Gore',
+      hu: 'Montenegró',
+      es: 'Montenegro',
+      de: 'Montenegro',
+      ru: 'Черногории',
+      zh: '黑山',
+    },
+    hubLabels: {
+      en: 'Podgorica (Capital Center)',
+      sr: 'Podgorica (Centar grada)',
+      hu: 'Podgorica (Főváros központ)',
+      es: 'Podgorica (Centro capital)',
+      de: 'Podgorica (Hauptstadtzentrum)',
+      ru: 'Подгорица (Центр столицы)',
+      zh: '波德戈里察（首都中心）',
+    },
+    bounds: {
+      minLat: 41.80,
+      maxLat: 43.60,
+      minLng: 18.35,
+      maxLng: 20.40,
+    },
+  },
+  croatia: {
+    countryId: 'croatia',
+    coords: { lat: 45.8150, lng: 15.9819 }, // Zagreb — Ban Jelačić Square (Trg bana Jelačića)
+    capitalName: {
+      en: 'Zagreb',
+      sr: 'Zagreb',
+      hu: 'Zágráb',
+      es: 'Zagreb',
+      de: 'Zagreb',
+      ru: 'Загреб',
+      zh: '萨格勒布',
+    },
+    countryName: {
+      en: 'Croatia',
+      sr: 'Hrvatske',
+      hu: 'Horvátország',
+      es: 'Croacia',
+      de: 'Kroatien',
+      ru: 'Хорватии',
+      zh: '克罗地亚',
+    },
+    hubLabels: {
+      en: 'Zagreb (Ban Jelačić Square)',
+      sr: 'Zagreb (Trg bana Jelačića)',
+      hu: 'Zágráb (Jelačić bán tér)',
+      es: 'Zagreb (Plaza Ban Jelačić)',
+      de: 'Zagreb (Ban-Jelačić-Platz)',
+      ru: 'Загреб (Площадь Бана Елачича)',
+      zh: '萨格勒布（耶拉契奇广场）',
+    },
+    bounds: {
+      minLat: 42.35,
+      maxLat: 46.60,
+      minLng: 13.40,
+      maxLng: 19.50,
+    },
+  },
+  hungary: {
+    countryId: 'hungary',
+    coords: { lat: 47.4979, lng: 19.0402 }, // Budapest — Deák Ferenc tér / Central Budapest
+    capitalName: {
+      en: 'Budapest',
+      sr: 'Budimpešta',
+      hu: 'Budapest',
+      es: 'Budapest',
+      de: 'Budapest',
+      ru: 'Будапешт',
+      zh: '布达佩斯',
+    },
+    countryName: {
+      en: 'Hungary',
+      sr: 'Mađarske',
+      hu: 'Magyarország',
+      es: 'Hungría',
+      de: 'Ungarn',
+      ru: 'Венгрии',
+      zh: '匈牙利',
+    },
+    hubLabels: {
+      en: 'Budapest (Deák Ferenc tér)',
+      sr: 'Budimpešta (Deák Ferenc tér)',
+      hu: 'Budapest (Deák Ferenc tér)',
+      es: 'Budapest (Deák Ferenc tér)',
+      de: 'Budapest (Deák-Ferenc-Platz)',
+      ru: 'Будапешт (площадь Деака Ференца)',
+      zh: '布达佩斯（戴阿克广场）',
+    },
+    bounds: {
+      minLat: 45.70,
+      maxLat: 48.62,
+      minLng: 16.05,
+      maxLng: 22.95,
+    },
+  },
+};
+
 export interface LocationState {
+  activeCountryId: CountryId;
   selectedHubId: LocationHubId;
   deviceCoords: { lat: number; lng: number } | null;
   isLocating: boolean;
@@ -62,8 +219,25 @@ export interface LocationState {
   locError: string | null;
   locErrorCode: LocationErrorCode;
   isAbroad: boolean;
+  distanceFromCapitalKm: number | null;
+  /** Backward-compatible alias equal to distanceFromCapitalKm */
   distanceFromBelgradeKm: number | null;
   lastUpdatedAt: number | null;
+}
+
+export interface TaxiFareEstimate {
+  /** Serbia RSD display (kept for backward compatibility on Serbia routes) */
+  rsd: string;
+  /** EUR display range */
+  eur: string;
+  /** Numeric estimate in RSD (or local equivalent on non-Serbia routes) */
+  rsdNum: number;
+  /** Numeric estimate in EUR */
+  eurNum: number;
+  /** Authoritative local-currency fare display for the active country */
+  localDisplay: string;
+  /** Active country currency code */
+  currencyCode: 'RSD' | 'EUR' | 'HUF';
 }
 
 export interface TransitMetrics {
@@ -74,28 +248,23 @@ export interface TransitMetrics {
   walkingMins: number;
   drivingMins: number;
   recommendedMode: 'walking' | 'taxi' | 'car';
-  taxi: { rsd: string; eur: string; rsdNum: number; eurNum: number };
+  taxi: TaxiFareEstimate;
   originLabelSr: string;
   originLabelEn: string;
   originLabels: Record<string, string>;
   isLiveGps: boolean;
   isWatching: boolean;
   isAbroad: boolean;
+  activeCountryId: CountryId;
+  distanceFromCapitalKm: number | null;
   distanceFromBelgradeKm: number | null;
 }
-
-const BELGRADE_CENTER = { lat: 44.8154, lng: 20.4607 };
 
 /**
  * Geographic bounding box covering all of Serbia (Subotica to Preševo, Tara/Drina to Stara Planina/Đerdap)
  * with slight border margin so travelers anywhere in Serbia receive live recalculated distances.
  */
-export const SERBIA_BOUNDS = {
-  minLat: 41.85,
-  maxLat: 46.25,
-  minLng: 18.8,
-  maxLng: 23.05,
-} as const;
+export const SERBIA_BOUNDS = COUNTRY_CAPITAL_HUBS.serbia.bounds;
 
 /** Minimum movement (in km) before a live GPS watch triggers a UI recalculation (200 m). */
 export const LIVE_WATCH_MIN_MOVE_KM = 0.2;
@@ -104,16 +273,28 @@ export const LIVE_WATCH_MIN_MOVE_KM = 0.2;
 export const LIVE_WATCH_MIN_INTERVAL_MS = 15000;
 
 /**
+ * Returns true if coordinates fall within the specified country's geographic bounds.
+ */
+export function isWithinCountryBounds(
+  lat: number,
+  lng: number,
+  countryId: CountryId = 'serbia'
+): boolean {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
+  const bounds = (COUNTRY_CAPITAL_HUBS[countryId] || COUNTRY_CAPITAL_HUBS.serbia).bounds;
+  return (
+    lat >= bounds.minLat &&
+    lat <= bounds.maxLat &&
+    lng >= bounds.minLng &&
+    lng <= bounds.maxLng
+  );
+}
+
+/**
  * Returns true if coordinates fall within Serbia's geographic bounds.
  */
 export function isWithinSerbiaBounds(lat: number, lng: number): boolean {
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
-  return (
-    lat >= SERBIA_BOUNDS.minLat &&
-    lat <= SERBIA_BOUNDS.maxLat &&
-    lng >= SERBIA_BOUNDS.minLng &&
-    lng <= SERBIA_BOUNDS.maxLng
-  );
+  return isWithinCountryBounds(lat, lng, 'serbia');
 }
 
 /**
@@ -154,134 +335,252 @@ export function calculateRoadDistanceKm(
 }
 
 /**
- * Standard Belgrade Taxi Tariff 1 estimate.
+ * Country-specific capital licensed taxi tariff estimator:
+ * - Serbia (Belgrade Tariff 1): 270 RSD start + 100 RSD/km (1 EUR ≈ 117 RSD)
+ * - Montenegro (Podgorica licensed Tariff 1): €1.00 start + €0.75/km (min €2.50)
+ * - Croatia (Zagreb licensed Tariff 1): €2.50 start + €1.10/km (min €4.00)
+ * - Hungary (Budapest official regulated BKK tariff): 1,100 Ft start + 440 Ft/km (1 EUR ≈ 395 HUF)
  */
-export function calculateTaxiFare(distanceKm: number): {
-  rsd: string;
-  eur: string;
-  rsdNum: number;
-  eurNum: number;
-} {
+export function calculateTaxiFare(
+  distanceKm: number,
+  countryId: CountryId = 'serbia'
+): TaxiFareEstimate {
+  const safeKm = Math.max(0, Number.isFinite(distanceKm) ? distanceKm : 0);
+
+  if (countryId === 'montenegro') {
+    const baseStartEur = 1.0;
+    const ratePerKmEur = 0.75;
+    const estimatedEur = Math.max(3, Math.round(baseStartEur + safeKm * ratePerKmEur));
+    const minEur = Math.max(3, Math.round(estimatedEur * 0.95));
+    const maxEur = Math.max(minEur + 1, Math.round(estimatedEur * 1.15));
+    const eurDisplay = `€${minEur} - €${maxEur}`;
+    return {
+      rsd: eurDisplay,
+      eur: eurDisplay,
+      rsdNum: Math.round(estimatedEur * 117),
+      eurNum: estimatedEur,
+      localDisplay: eurDisplay,
+      currencyCode: 'EUR',
+    };
+  }
+
+  if (countryId === 'croatia') {
+    const baseStartEur = 2.5;
+    const ratePerKmEur = 1.1;
+    const estimatedEur = Math.max(4, Math.round(baseStartEur + safeKm * ratePerKmEur));
+    const minEur = Math.max(4, Math.round(estimatedEur * 0.95));
+    const maxEur = Math.max(minEur + 1, Math.round(estimatedEur * 1.15));
+    const eurDisplay = `€${minEur} - €${maxEur}`;
+    return {
+      rsd: eurDisplay,
+      eur: eurDisplay,
+      rsdNum: Math.round(estimatedEur * 117),
+      eurNum: estimatedEur,
+      localDisplay: eurDisplay,
+      currencyCode: 'EUR',
+    };
+  }
+
+  if (countryId === 'hungary') {
+    const baseStartHuf = 1100;
+    const ratePerKmHuf = 440;
+    const hufPerEur = 395;
+    const estimatedHuf = Math.max(1500, Math.round((baseStartHuf + safeKm * ratePerKmHuf) / 100) * 100);
+    const minHuf = Math.max(1500, Math.round((estimatedHuf * 0.95) / 100) * 100);
+    const maxHuf = Math.max(minHuf + 200, Math.round((estimatedHuf * 1.15) / 100) * 100);
+    const estimatedEur = Math.max(4, Math.round(estimatedHuf / hufPerEur));
+    const minEur = Math.max(4, Math.round(minHuf / hufPerEur));
+    const maxEur = Math.max(minEur + 1, Math.round(maxHuf / hufPerEur));
+    const hufDisplay = `${minHuf.toLocaleString('en-US')} - ${maxHuf.toLocaleString('en-US')} Ft (€${minEur} - €${maxEur})`;
+    return {
+      rsd: hufDisplay,
+      eur: `€${minEur} - €${maxEur}`,
+      rsdNum: estimatedHuf,
+      eurNum: estimatedEur,
+      localDisplay: hufDisplay,
+      currencyCode: 'HUF',
+    };
+  }
+
+  // Serbia — Belgrade Taxi Tariff 1 (preserved unchanged)
   const baseStart = 270;
   const ratePerKm = 100;
-  const estimatedRsd = Math.round(baseStart + distanceKm * ratePerKm);
+  const estimatedRsd = Math.round(baseStart + safeKm * ratePerKm);
   const estimatedEur = Math.round(estimatedRsd / 117);
 
   const minRsd = Math.max(350, Math.round(estimatedRsd * 0.95));
   const maxRsd = Math.round(estimatedRsd * 1.15);
   const minEur = Math.max(3, Math.round(estimatedEur * 0.95));
   const maxEur = Math.round(estimatedEur * 1.15);
+  const rsdDisplay = `${minRsd} - ${maxRsd} RSD`;
 
   return {
-    rsd: `${minRsd} - ${maxRsd} RSD`,
+    rsd: rsdDisplay,
     eur: `€${minEur} - €${maxEur}`,
     rsdNum: estimatedRsd,
     eurNum: estimatedEur,
+    localDisplay: rsdDisplay,
+    currencyCode: 'RSD',
   };
 }
 
 const LIVE_ORIGIN_LABELS: Record<string, string> = {
   en: 'Your Live Location',
   sr: 'Vaša trenutna lokacija',
+  hu: 'Aktuális helyzete',
   es: 'Tu ubicación actual',
   de: 'Ihr aktueller Standort',
   ru: 'Ваша текущая локация',
   zh: '您的当前位置',
 };
 
-const LOCATION_ERROR_MESSAGES: Record<Exclude<LocationErrorCode, null>, Record<string, string>> = {
-  unsupported: {
-    en: 'Location is not supported on this device. Using Belgrade Center.',
-    sr: 'Geolociranje nije podržano na ovom uređaju. Koristi se centar Beograda.',
-    es: 'La geolocalización no es compatible en este dispositivo. Usando el centro de Belgrado.',
-    de: 'Standortdienste werden auf diesem Gerät nicht unterstützt. Belgrad-Zentrum wird verwendet.',
-    ru: 'Геолокация не поддерживается на этом устройстве. Используется центр Белграда.',
-    zh: '此设备不支持定位，已默认使用贝尔格莱德市中心。',
-  },
-  denied: {
-    en: 'Location permission was declined. Distances remain calculated from Belgrade Center.',
-    sr: 'Pristup lokaciji je odbijen. Udaljenosti ostaju iz centra Beograda.',
-    es: 'Permiso de ubicación denegado. Las distancias se calculan desde el centro de Belgrado.',
-    de: 'Standortberechtigung abgelehnt. Entfernungen werden ab Belgrad-Zentrum berechnet.',
-    ru: 'Доступ к геолокации отклонён. Расстояния рассчитываются от центра Белграда.',
-    zh: '已拒绝位置权限，距离仍按贝尔格莱德市中心计算。',
-  },
-  timeout: {
-    en: 'GPS signal timed out. You can retry or keep Belgrade Center.',
-    sr: 'Isteklo je vreme za očitavanje GPS signala. Možete pokušati ponovo.',
-    es: 'Tiempo de espera GPS agotado. Puede volver a intentarlo.',
-    de: 'GPS-Zeitüberschreitung. Bitte versuchen Sie es erneut.',
-    ru: 'Превышено время ожидания GPS-сигнала. Попробуйте снова.',
-    zh: 'GPS定位超时，请重试或继续使用贝尔格莱德市中心。',
-  },
-  unavailable: {
-    en: 'GPS location is currently unavailable. Using Belgrade Center.',
-    sr: 'GPS lokacija trenutno nije dostupna. Koristi se centar Beograda.',
-    es: 'Ubicación GPS no disponible temporalmente. Usando el centro de Belgrado.',
-    de: 'GPS-Standort derzeit nicht verfügbar. Belgrad-Zentrum wird verwendet.',
-    ru: 'GPS-локация временно недоступна. Используется центр Белграда.',
-    zh: '当前无法获取GPS位置，已使用贝尔格莱德市中心。',
-  },
-};
-
 export function getLocalizedLocationError(
   errorCode: LocationErrorCode,
-  language: string = 'en'
+  language: string = 'en',
+  countryId?: CountryId
 ): string | null {
   if (!errorCode) return null;
   const lang = String(language || 'en').toLowerCase();
-  return LOCATION_ERROR_MESSAGES[errorCode][lang] || LOCATION_ERROR_MESSAGES[errorCode].en;
+  const activeCountry = countryId || currentState.activeCountryId || 'serbia';
+  const capital = (COUNTRY_CAPITAL_HUBS[activeCountry] || COUNTRY_CAPITAL_HUBS.serbia).capitalName;
+  const cap = capital[lang] || capital.en;
+
+  if (errorCode === 'unsupported') {
+    switch (lang) {
+      case 'sr':
+        return `Geolociranje nije podržano na ovom uređaju. Koristi se centar (${cap}).`;
+      case 'hu':
+        return `A helymeghatározás nem támogatott ezen az eszközön. Alapértelmezett: ${cap} központja.`;
+      case 'es':
+        return `La geolocalización no es compatible en este dispositivo. Usando el centro de ${cap}.`;
+      case 'de':
+        return `Standortdienste werden auf diesem Gerät nicht unterstützt. ${cap}-Zentrum wird verwendet.`;
+      case 'ru':
+        return `Геолокация не поддерживается на этом устройстве. Используется центр (${cap}).`;
+      case 'zh':
+        return `此设备不支持定位，已默认使用${cap}市中心。`;
+      default:
+        return `Location is not supported on this device. Using ${cap} Center.`;
+    }
+  }
+
+  if (errorCode === 'denied') {
+    switch (lang) {
+      case 'sr':
+        return `Pristup lokaciji je odbijen. Udaljenosti ostaju iz centra (${cap}).`;
+      case 'hu':
+        return `A helymeghatározási engedély elutasítva. A távolságok ${cap} központjától számítódnak.`;
+      case 'es':
+        return `Permiso de ubicación denegado. Las distancias se calculan desde el centro de ${cap}.`;
+      case 'de':
+        return `Standortberechtigung abgelehnt. Entfernungen werden ab ${cap}-Zentrum berechnet.`;
+      case 'ru':
+        return `Доступ к геолокации отклонён. Расстояния рассчитываются от центра (${cap}).`;
+      case 'zh':
+        return `已拒绝位置权限，距离仍按${cap}市中心计算。`;
+      default:
+        return `Location permission was declined. Distances remain calculated from ${cap} Center.`;
+    }
+  }
+
+  if (errorCode === 'timeout') {
+    switch (lang) {
+      case 'sr':
+        return 'Isteklo je vreme za očitavanje GPS signala. Možete pokušati ponovo.';
+      case 'hu':
+        return `A GPS-jel időtúllépése. Megpróbálhatja újra, vagy maradhat ${cap} központjánál.`;
+      case 'es':
+        return 'Tiempo de espera GPS agotado. Puede volver a intentarlo.';
+      case 'de':
+        return 'GPS-Zeitüberschreitung. Bitte versuchen Sie es erneut.';
+      case 'ru':
+        return 'Превышено время ожидания GPS-сигнала. Попробуйте снова.';
+      case 'zh':
+        return `GPS定位超时，请重试或继续使用${cap}市中心。`;
+      default:
+        return `GPS signal timed out. You can retry or keep ${cap} Center.`;
+    }
+  }
+
+  // unavailable
+  switch (lang) {
+    case 'sr':
+      return `GPS lokacija trenutno nije dostupna. Koristi se centar (${cap}).`;
+    case 'hu':
+      return `A GPS-helyzet jelenleg nem elérhető. Alapértelmezett: ${cap} központja.`;
+    case 'es':
+      return `Ubicación GPS no disponible temporalmente. Usando el centro de ${cap}.`;
+    case 'de':
+      return `GPS-Standort derzeit nicht verfügbar. ${cap}-Zentrum wird verwendet.`;
+    case 'ru':
+      return `GPS-локация временно недоступна. Используется центр (${cap}).`;
+    case 'zh':
+      return `当前无法获取GPS位置，已使用${cap}市中心。`;
+    default:
+      return `GPS location is currently unavailable. Using ${cap} Center.`;
+  }
 }
 
 export function getLocalizedAbroadNotice(
-  distanceFromBelgradeKm: number | null,
-  language: string = 'en'
+  distanceFromCapitalKm: number | null,
+  language: string = 'en',
+  countryId?: CountryId
 ): string {
-  const km = Math.round(distanceFromBelgradeKm || 0);
+  const km = Math.round(distanceFromCapitalKm || 0);
   const lang = String(language || 'en').toLowerCase();
+  const activeCountry = countryId || currentState.activeCountryId || 'serbia';
+  const cfg = COUNTRY_CAPITAL_HUBS[activeCountry] || COUNTRY_CAPITAL_HUBS.serbia;
+  const cap = cfg.capitalName[lang] || cfg.capitalName.en;
+  const cName = cfg.countryName[lang] || cfg.countryName.en;
+
   switch (lang) {
     case 'sr':
-      return `Nalazite se van Srbije (~${km} km od Beograda). Udaljenosti se prikazuju od izabranog centra.`;
+      return `Nalazite se van ${cName} (~${km} km od: ${cap}). Udaljenosti se prikazuju od izabranog centra.`;
+    case 'hu':
+      return `Jelenleg ${cName} területén kívül tartózkodik (~${km} km ${cap} központjától). A távolságok a fővárosból számítódnak.`;
     case 'es':
-      return `Tu ubicación está fuera de Serbia (~${km} km de Belgrado). Distancias calculadas desde el centro.`;
+      return `Tu ubicación está fuera de ${cName} (~${km} km de ${cap}). Distancias calculadas desde la capital.`;
     case 'de':
-      return `Ihr Standort liegt außerhalb Serbiens (~${km} km von Belgrad). Entfernungen ab Zentrum.`;
+      return `Ihr Standort liegt außerhalb von ${cName} (~${km} km von ${cap}). Entfernungen ab Hauptstadtzentrum.`;
     case 'ru':
-      return `Вы находитесь за пределами Сербии (~${km} км от Белграда). Расстояния указаны от центра.`;
+      return `Вы находитесь за пределами ${cName} (~${km} км от: ${cap}). Расстояния указаны от столицы.`;
     case 'zh':
-      return `您目前位于塞尔维亚境外（距贝尔格莱德约 ${km} 公里），距离按所选中心计算。`;
+      return `您目前位于${cName}境外（距${cap}约 ${km} 公里），距离按首都中心计算。`;
     default:
-      return `You are outside Serbia (~${km} km from Belgrade). Distances are shown from your selected hub.`;
+      return `You are outside ${cName} (~${km} km from ${cap}). Distances are shown from ${cap} Center.`;
   }
+}
+
+function formatDurationParts(totalMins: number, lang: string): string {
+  const hours = Math.floor(totalMins / 60);
+  const mins = totalMins % 60;
+  if (hours > 0) {
+    if (lang === 'zh') return mins > 0 ? `${hours}小时${mins}分` : `${hours}小时`;
+    if (lang === 'ru') return mins > 0 ? `${hours} ч ${mins} мин` : `${hours} ч`;
+    if (lang === 'de') return mins > 0 ? `${hours} Std. ${mins} Min.` : `${hours} Std.`;
+    if (lang === 'hu') return mins > 0 ? `${hours} ó ${mins} perc` : `${hours} óra`;
+    if (lang === 'sr') return mins > 0 ? `${hours} h ${mins} min` : `${hours} h`;
+    return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+  }
+  if (lang === 'zh') return `${totalMins}分钟`;
+  if (lang === 'ru') return `${totalMins} мин`;
+  if (lang === 'de') return `${totalMins} Min.`;
+  if (lang === 'hu') return `${totalMins} perc`;
+  return `${totalMins} min`;
 }
 
 export function formatDynamicTravelTime(transit: TransitMetrics, language: string = 'en'): string {
   const lang = String(language || 'en').toLowerCase();
   const isWalking = transit.recommendedMode === 'walking';
   const totalMins = isWalking ? transit.walkingMins : transit.drivingMins;
-  const hours = Math.floor(totalMins / 60);
-  const mins = totalMins % 60;
-
-  const formatDurationParts = (): string => {
-    if (hours > 0) {
-      if (lang === 'zh') return mins > 0 ? `${hours}小时${mins}分` : `${hours}小时`;
-      if (lang === 'ru') return mins > 0 ? `${hours} ч ${mins} мин` : `${hours} ч`;
-      if (lang === 'de') return mins > 0 ? `${hours} Std. ${mins} Min.` : `${hours} Std.`;
-      if (lang === 'sr') return mins > 0 ? `${hours} h ${mins} min` : `${hours} h`;
-      return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
-    }
-    if (lang === 'zh') return `${totalMins}分钟`;
-    if (lang === 'ru') return `${totalMins} мин`;
-    if (lang === 'de') return `${totalMins} Min.`;
-    return `${totalMins} min`;
-  };
-
-  const dur = formatDurationParts();
+  const dur = formatDurationParts(totalMins, lang);
 
   if (isWalking) {
     switch (lang) {
       case 'sr':
         return `~${dur} peške (od Vas)`;
+      case 'hu':
+        return `~${dur} séta (Öntől)`;
       case 'es':
         return `~${dur} a pie (desde ti)`;
       case 'de':
@@ -298,6 +597,8 @@ export function formatDynamicTravelTime(transit: TransitMetrics, language: strin
   switch (lang) {
     case 'sr':
       return `~${dur} vožnje (od Vas)`;
+    case 'hu':
+      return `~${dur} autóval (Öntől)`;
     case 'es':
       return `~${dur} en coche (desde ti)`;
     case 'de':
@@ -311,15 +612,78 @@ export function formatDynamicTravelTime(transit: TransitMetrics, language: strin
   }
 }
 
+export function formatCapitalTravelTime(
+  transit: TransitMetrics,
+  countryId: CountryId,
+  language: string = 'en'
+): string {
+  const lang = String(language || 'en').toLowerCase();
+  const isWalking = transit.recommendedMode === 'walking';
+  const totalMins = isWalking ? transit.walkingMins : transit.drivingMins;
+  const dur = formatDurationParts(totalMins, lang);
+  const capObj = (COUNTRY_CAPITAL_HUBS[countryId] || COUNTRY_CAPITAL_HUBS.serbia).capitalName;
+  const cap = capObj[lang] || capObj.en;
+
+  if (isWalking) {
+    switch (lang) {
+      case 'sr':
+        return `~${dur} peške (${cap})`;
+      case 'hu':
+        return `~${dur} séta (${cap})`;
+      case 'es':
+        return `~${dur} a pie (${cap})`;
+      case 'de':
+        return `~${dur} zu Fuß (${cap})`;
+      case 'ru':
+        return `~${dur} пешком (${cap})`;
+      case 'zh':
+        return `步行约 ${dur}（${cap}）`;
+      default:
+        return `~${dur} walk from ${cap}`;
+    }
+  }
+
+  switch (lang) {
+    case 'sr':
+      return `~${dur} vožnje (${cap})`;
+    case 'hu':
+      return `~${dur} autóval (${cap} központjától)`;
+    case 'es':
+      return `~${dur} en coche desde ${cap}`;
+    case 'de':
+      return `~${dur} Fahrt ab ${cap}`;
+    case 'ru':
+      return `~${dur} на авто от: ${cap}`;
+    case 'zh':
+      return `距${cap}车程约 ${dur}`;
+    default:
+      return `~${dur} drive from ${cap}`;
+  }
+}
+
 // Persistent preference keys (coordinates stay strictly local on device)
 const STORAGE_KEY_HUB = 'idemo_visitor_hub_v1';
 const STORAGE_KEY_COORDS = 'idemo_visitor_coords_v1';
 
+function computeAbroadAndDistance(
+  coords: { lat: number; lng: number } | null,
+  countryId: CountryId
+): { isAbroad: boolean; distanceFromCapitalKm: number | null } {
+  if (!coords) {
+    return { isAbroad: false, distanceFromCapitalKm: null };
+  }
+  const capital = (COUNTRY_CAPITAL_HUBS[countryId] || COUNTRY_CAPITAL_HUBS.serbia).coords;
+  const distFromCapital = calculateDistanceKm(capital.lat, capital.lng, coords.lat, coords.lng);
+  const isAbroad = !isWithinCountryBounds(coords.lat, coords.lng, countryId);
+  return { isAbroad, distanceFromCapitalKm: distFromCapital };
+}
+
 function buildInitialState(): LocationState {
+  const activeCountryId: CountryId = 'serbia';
   let initialHub: LocationHubId = 'republic_square';
   let initialCoords: { lat: number; lng: number } | null = null;
   let isAbroad = false;
-  let distFromBelgrade: number | null = null;
+  let distFromCapital: number | null = null;
 
   try {
     const savedHub = safeStorage.getItem(STORAGE_KEY_HUB);
@@ -336,25 +700,20 @@ function buildInitialState(): LocationState {
       const parsed = JSON.parse(savedCoordsRaw);
       if (typeof parsed?.lat === 'number' && typeof parsed?.lng === 'number') {
         initialCoords = parsed;
-        distFromBelgrade = calculateDistanceKm(
-          BELGRADE_CENTER.lat,
-          BELGRADE_CENTER.lng,
-          parsed.lat,
-          parsed.lng
-        );
-        if (!isWithinSerbiaBounds(parsed.lat, parsed.lng)) {
-          isAbroad = true;
-          if (initialHub === 'live_gps') {
-            initialHub = 'republic_square';
-          }
+        const evaluated = computeAbroadAndDistance(parsed, activeCountryId);
+        distFromCapital = evaluated.distanceFromCapitalKm;
+        isAbroad = evaluated.isAbroad;
+        if (isAbroad && initialHub === 'live_gps') {
+          initialHub = 'republic_square';
         }
       }
     }
   } catch {
-    // Fail-safe to Belgrade Center default
+    // Fail-safe to Capital Center default
   }
 
   return {
+    activeCountryId,
     selectedHubId: initialHub,
     deviceCoords: initialCoords,
     isLocating: false,
@@ -362,7 +721,8 @@ function buildInitialState(): LocationState {
     locError: null,
     locErrorCode: null,
     isAbroad,
-    distanceFromBelgradeKm: distFromBelgrade,
+    distanceFromCapitalKm: distFromCapital,
+    distanceFromBelgradeKm: distFromCapital,
     lastUpdatedAt: null,
   };
 }
@@ -417,13 +777,10 @@ function applyReceivedCoordinates(
     }
   }
 
-  const distFromCenter = calculateDistanceKm(
-    BELGRADE_CENTER.lat,
-    BELGRADE_CENTER.lng,
-    coords.lat,
-    coords.lng
+  const { isAbroad, distanceFromCapitalKm } = computeAbroadAndDistance(
+    coords,
+    currentState.activeCountryId
   );
-  const isAbroad = !isWithinSerbiaBounds(coords.lat, coords.lng);
   const effectiveHub: LocationHubId = isAbroad ? 'republic_square' : 'live_gps';
 
   if (isAbroad) {
@@ -439,7 +796,8 @@ function applyReceivedCoordinates(
     locError: null,
     locErrorCode: null,
     isAbroad,
-    distanceFromBelgradeKm: distFromCenter,
+    distanceFromCapitalKm,
+    distanceFromBelgradeKm: distanceFromCapitalKm,
     lastUpdatedAt: now,
   };
 
@@ -509,6 +867,51 @@ export const locationService = {
     return currentState;
   },
 
+  getActiveCountry(): CountryId {
+    return currentState.activeCountryId;
+  },
+
+  setActiveCountry(countryId: CountryId): void {
+    const normalized: CountryId =
+      countryId === 'montenegro' || countryId === 'croatia' || countryId === 'hungary'
+        ? countryId
+        : 'serbia';
+
+    if (currentState.activeCountryId === normalized) return;
+
+    const { isAbroad, distanceFromCapitalKm } = computeAbroadAndDistance(
+      currentState.deviceCoords,
+      normalized
+    );
+
+    const nextHub: LocationHubId =
+      currentState.selectedHubId === 'live_gps' && !isAbroad && currentState.deviceCoords
+        ? 'live_gps'
+        : normalized === 'serbia'
+          ? currentState.selectedHubId === 'live_gps'
+            ? 'republic_square'
+            : currentState.selectedHubId
+          : 'republic_square';
+
+    if (isAbroad) {
+      clearActiveWatch();
+    }
+
+    currentState = {
+      ...currentState,
+      activeCountryId: normalized,
+      selectedHubId: nextHub,
+      isAbroad,
+      distanceFromCapitalKm,
+      distanceFromBelgradeKm: distanceFromCapitalKm,
+      locError: currentState.locErrorCode
+        ? getLocalizedLocationError(currentState.locErrorCode, 'sr', normalized)
+        : null,
+    };
+
+    notifyListeners();
+  },
+
   subscribe(listener: Listener): () => void {
     listeners.add(listener);
     return () => listeners.delete(listener);
@@ -536,7 +939,7 @@ export const locationService = {
           });
         },
         (error) => {
-          // On permission revocation, cleanly stop watching and fall back to Belgrade Center
+          // On permission revocation, cleanly stop watching and fall back to active Capital Center
           if (error.code === error.PERMISSION_DENIED) {
             clearActiveWatch();
             currentState = {
@@ -545,7 +948,7 @@ export const locationService = {
               isLocating: false,
               isWatching: false,
               locErrorCode: 'denied',
-              locError: LOCATION_ERROR_MESSAGES.denied.sr,
+              locError: getLocalizedLocationError('denied', 'sr', currentState.activeCountryId),
             };
             try {
               safeStorage.setItem(STORAGE_KEY_HUB, 'republic_square');
@@ -599,7 +1002,7 @@ export const locationService = {
       return;
     }
 
-    // Switching to any fixed Belgrade hub immediately stops GPS watching
+    // Switching to any fixed capital hub immediately stops GPS watching
     clearActiveWatch();
 
     if (currentState.selectedHubId === hubId && !currentState.locError && !currentState.locErrorCode) {
@@ -629,7 +1032,7 @@ export const locationService = {
         isLocating: false,
         isWatching: false,
         locErrorCode: 'unsupported',
-        locError: LOCATION_ERROR_MESSAGES.unsupported.sr,
+        locError: getLocalizedLocationError('unsupported', 'sr', currentState.activeCountryId),
       };
       notifyListeners();
       onComplete?.(false);
@@ -671,7 +1074,7 @@ export const locationService = {
           isLocating: false,
           isWatching: false,
           locErrorCode: code,
-          locError: LOCATION_ERROR_MESSAGES[code].sr,
+          locError: getLocalizedLocationError(code, 'sr', currentState.activeCountryId),
         };
         notifyListeners();
         onComplete?.(false);
@@ -680,7 +1083,7 @@ export const locationService = {
     );
   },
 
-  getActiveOrigin(): {
+  getActiveOrigin(countryOverride?: CountryId): {
     coords: { lat: number; lng: number };
     labelSr: string;
     labelEn: string;
@@ -688,11 +1091,18 @@ export const locationService = {
     isLiveGps: boolean;
     isWatching: boolean;
     isAbroad: boolean;
+    countryId: CountryId;
   } {
+    const countryId = countryOverride || currentState.activeCountryId || 'serbia';
+    const evaluated =
+      countryOverride && countryOverride !== currentState.activeCountryId
+        ? computeAbroadAndDistance(currentState.deviceCoords, countryId)
+        : { isAbroad: currentState.isAbroad, distanceFromCapitalKm: currentState.distanceFromCapitalKm };
+
     const isLiveActive =
       currentState.selectedHubId === 'live_gps' &&
       !!currentState.deviceCoords &&
-      !currentState.isAbroad;
+      !evaluated.isAbroad;
 
     if (isLiveActive) {
       return {
@@ -703,24 +1113,45 @@ export const locationService = {
         isLiveGps: true,
         isWatching: currentState.isWatching,
         isAbroad: false,
+        countryId,
       };
     }
 
-    const hub =
-      BASE_LOCATION_HUBS.find((h) => h.id === currentState.selectedHubId) || BASE_LOCATION_HUBS[0];
+    if (countryId === 'serbia') {
+      const hub =
+        BASE_LOCATION_HUBS.find((h) => h.id === currentState.selectedHubId) || BASE_LOCATION_HUBS[0];
+      return {
+        coords: hub.coordinates,
+        labelSr: hub.name.sr,
+        labelEn: hub.name.en,
+        labels: hub.name,
+        isLiveGps: false,
+        isWatching: false,
+        isAbroad: evaluated.isAbroad,
+        countryId,
+      };
+    }
+
+    const capital = COUNTRY_CAPITAL_HUBS[countryId] || COUNTRY_CAPITAL_HUBS.serbia;
     return {
-      coords: hub.coordinates,
-      labelSr: hub.name.sr,
-      labelEn: hub.name.en,
-      labels: hub.name,
+      coords: capital.coords,
+      labelSr: capital.hubLabels.sr,
+      labelEn: capital.hubLabels.en,
+      labels: capital.hubLabels,
       isLiveGps: false,
       isWatching: false,
-      isAbroad: currentState.isAbroad,
+      isAbroad: evaluated.isAbroad,
+      countryId,
     };
   },
 
-  calculateTransitTo(destinationCoords?: { lat: number; lng: number } | null): TransitMetrics {
-    const defaultCoords = { lat: 44.8154, lng: 20.4607 };
+  calculateTransitTo(
+    destinationCoords?: { lat: number; lng: number } | null,
+    countryOverride?: CountryId
+  ): TransitMetrics {
+    const countryId = countryOverride || currentState.activeCountryId || 'serbia';
+    const capitalDef = COUNTRY_CAPITAL_HUBS[countryId] || COUNTRY_CAPITAL_HUBS.serbia;
+    const defaultCoords = capitalDef.coords;
     const dest =
       destinationCoords &&
       typeof destinationCoords.lat === 'number' &&
@@ -729,7 +1160,7 @@ export const locationService = {
         ? destinationCoords
         : defaultCoords;
 
-    const origin = this.getActiveOrigin();
+    const origin = this.getActiveOrigin(countryId);
     const { straightKm, roadKm } = calculateRoadDistanceKm(
       origin.coords.lat,
       origin.coords.lng,
@@ -740,8 +1171,17 @@ export const locationService = {
     // Walking speed: ~4.6 km/h on city paths
     const walkingMins = Math.max(2, Math.round((roadKm / 4.6) * 60));
 
-    // Driving speed: ~38 km/h urban, ~78 km/h Serbian intercity/highway
-    const avgDrivingSpeed = roadKm > 35 ? 78 : 38;
+    // Driving speed calibrated by terrain:
+    // Adriatic/mountain corridors (Montenegro & Croatia): ~36 km/h urban, ~64 km/h coastal/mountain intercity
+    // Motorway corridors (Serbia & Hungary): ~38 km/h urban, ~78 km/h intercity/highway
+    const isAdriaticMountain = countryId === 'montenegro' || countryId === 'croatia';
+    const avgDrivingSpeed = isAdriaticMountain
+      ? roadKm > 35
+        ? 64
+        : 36
+      : roadKm > 35
+        ? 78
+        : 38;
     const drivingMins = Math.max(4, Math.round((roadKm / avgDrivingSpeed) * 60));
 
     let recommendedMode: 'walking' | 'taxi' | 'car' = 'taxi';
@@ -751,7 +1191,11 @@ export const locationService = {
       recommendedMode = 'car';
     }
 
-    const taxi = calculateTaxiFare(roadKm);
+    const taxi = calculateTaxiFare(roadKm, countryId);
+    const distFromCapital =
+      countryOverride && countryOverride !== currentState.activeCountryId
+        ? computeAbroadAndDistance(currentState.deviceCoords, countryId).distanceFromCapitalKm
+        : currentState.distanceFromCapitalKm;
 
     return {
       distanceKm: roadKm,
@@ -766,19 +1210,25 @@ export const locationService = {
       isLiveGps: origin.isLiveGps,
       isWatching: origin.isWatching,
       isAbroad: origin.isAbroad,
-      distanceFromBelgradeKm: currentState.distanceFromBelgradeKm,
+      activeCountryId: countryId,
+      distanceFromCapitalKm: distFromCapital,
+      distanceFromBelgradeKm: distFromCapital,
     };
   },
 
   /**
-   * Returns a dynamic travel-time label from the visitor's live location when Live GPS is active
-   * and coordinates are valid; otherwise preserves the original static editorial travelTime text.
+   * Returns a dynamic travel-time label from the visitor's live location when Live GPS is active;
+   * for non-Serbia countries without Live GPS, calculates travel time directly from the country's capital
+   * (Podgorica, Zagreb, Budapest) whenever coordinates are calibrated. For Serbia without Live GPS,
+   * preserves the original static editorial travelTime text.
    */
   resolveDisplayTravelTime(
     destinationCoords: { lat: number; lng: number } | null | undefined,
     staticTravelTime: string | undefined,
-    language: string = 'en'
+    language: string = 'en',
+    countryOverride?: CountryId
   ): string {
+    const countryId = countryOverride || currentState.activeCountryId || 'serbia';
     const isCalibrated =
       Boolean(destinationCoords) &&
       typeof destinationCoords?.lat === 'number' &&
@@ -786,10 +1236,15 @@ export const locationService = {
       destinationCoords.lat !== 0 &&
       destinationCoords.lng !== 0;
 
-    const origin = this.getActiveOrigin();
+    const origin = this.getActiveOrigin(countryId);
     if (origin.isLiveGps && isCalibrated) {
-      const transit = this.calculateTransitTo(destinationCoords);
+      const transit = this.calculateTransitTo(destinationCoords, countryId);
       return formatDynamicTravelTime(transit, language);
+    }
+
+    if (countryId !== 'serbia' && isCalibrated) {
+      const transit = this.calculateTransitTo(destinationCoords, countryId);
+      return formatCapitalTravelTime(transit, countryId, language);
     }
 
     return staticTravelTime || '';
@@ -799,6 +1254,7 @@ export const locationService = {
   __resetForTests(): void {
     clearActiveWatch();
     currentState = {
+      activeCountryId: 'serbia',
       selectedHubId: 'republic_square',
       deviceCoords: null,
       isLocating: false,
@@ -806,6 +1262,7 @@ export const locationService = {
       locError: null,
       locErrorCode: null,
       isAbroad: false,
+      distanceFromCapitalKm: null,
       distanceFromBelgradeKm: null,
       lastUpdatedAt: null,
     };

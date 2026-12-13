@@ -14,7 +14,7 @@ import type { QuizQuestion } from './culturalQuizData';
 import type { SlangTerm } from '../components/SlangCrypt';
 
 export interface CountryLanguageOption {
-  code: 'sr' | 'en' | 'es' | 'de' | 'ru' | 'zh';
+  code: 'sr' | 'hu' | 'en' | 'es' | 'de' | 'ru' | 'zh';
   label: string;
   badge: string;
 }
@@ -25,7 +25,9 @@ export function getLanguagesForCountry(countryId: CountryId = 'serbia'): Country
       ? { code: 'sr', label: 'Crnogorski', badge: 'ME' }
       : countryId === 'croatia'
         ? { code: 'sr', label: 'Hrvatski', badge: 'HR' }
-        : { code: 'sr', label: 'Srpski', badge: 'SR' };
+        : countryId === 'hungary'
+          ? { code: 'hu', label: 'Magyar', badge: 'HU' }
+          : { code: 'sr', label: 'Srpski', badge: 'SR' };
 
   return [
     localOption,
@@ -39,9 +41,13 @@ export function getLanguagesForCountry(countryId: CountryId = 'serbia'): Country
 
 export function getLanguageBadgeForCountry(langCode: string, countryId: CountryId = 'serbia'): string {
   const normalized = String(langCode || 'en').toLowerCase();
+  if (normalized === 'hu') {
+    return countryId === 'hungary' ? 'HU' : 'EN';
+  }
   if (normalized === 'sr') {
     if (countryId === 'montenegro') return 'ME';
     if (countryId === 'croatia') return 'HR';
+    if (countryId === 'hungary') return 'HU';
     return 'SR';
   }
   return normalized.toUpperCase();

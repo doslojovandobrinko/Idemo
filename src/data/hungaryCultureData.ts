@@ -23,6 +23,7 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
     question: {
       en: 'In 1873, which three historic Danube settlements united to form modern Budapest?',
       sr: 'Koja su se tri istorijska dunavska naselja ujedinila 1873. godine u savremenu Budimpeštu?',
+      hu: '1873-ban melyik három történelmi Duna menti település egyesüléséből jött létre a modern Budapest?',
       es: 'En 1873, ¿qué tres asentamientos históricos a orillas del Danubio se unieron para formar Budapest?',
       de: 'Welche drei historischen Donausiedlungen vereinten sich 1873 zum modernen Budapest?',
       ru: 'Какие три исторических дунайских поселения объединились в 1873 году, образовав Будапешт?',
@@ -31,6 +32,7 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
     options: {
       en: ['Buda, Pest, and Óbuda', 'Buda, Pest, and Szentendre', 'Buda, Visegrád, and Pest', 'Pest, Esztergom, and Óbuda'],
       sr: ['Budim, Pešta i Obuda', 'Budim, Pešta i Sentandreja', 'Budim, Višegrad i Pešta', 'Pešta, Ostrogon i Obuda'],
+      hu: ['Buda, Pest és Óbuda', 'Buda, Pest és Szentendre', 'Buda, Visegrád és Pest', 'Pest, Esztergom és Óbuda'],
       es: ['Buda, Pest y Óbuda', 'Buda, Pest y Szentendre', 'Buda, Visegrád y Pest', 'Pest, Esztergom y Óbuda'],
       de: ['Buda, Pest und Óbuda', 'Buda, Pest und Szentendre', 'Buda, Visegrád und Pest', 'Pest, Esztergom und Óbuda'],
       ru: ['Буда, Пешт и Обуда', 'Буда, Пешт и Сентендре', 'Буда, Вишеград и Пешт', 'Пешт, Эстергом и Обуда'],
@@ -40,6 +42,7 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
     explanation: {
       en: 'Hilly royal Buda, ancient Roman-rooted Óbuda on the west bank, and commercial Pest on the flat east bank officially merged on 17 November 1873.',
       sr: 'Brdoviti kraljevski Budim, antička Obuda na zapadnoj obali i trgovačka Pešta na istočnoj obali zvanično su se ujedinili 17. novembra 1873. godine.',
+      hu: 'A dombos királyi Buda, a római gyökerű Óbuda a nyugati parton és a kereskedelmi Pest a sík keleti parton 1873. november 17-én egyesült hivatalosan.',
       es: 'La colina real de Buda, la antigua Óbuda en la orilla oeste y la comercial Pest en la orilla este se fusionaron oficialmente el 17 de noviembre de 1873.',
       de: 'Das hügelige Buda, das römisch geprägte Óbuda am Westufer und das lebendige Pest am Ostufer verschmolzen am 17. November 1873 zu einer Metropole.',
       ru: 'Холмистая королевская Буда, античная Обуда на западном берегу и торговый Пешт на восточном официально объединились 17 ноября 1873 года.',
@@ -53,6 +56,7 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
     question: {
       en: 'Why does Budapest hold the title "City of Spas", with historic baths like Széchenyi and Ottoman-era Rudas?',
       sr: 'Zašto Budimpešta nosi titulu „Grad banja“ sa istorijskim kupatilima poput Sečenjija i turskog Rudaša?',
+      hu: 'Miért viseli Budapest a „Fürdők városa” címet olyan történelmi gyógyfürdőkkel, mint a Széchenyi és a török kori Rudas?',
       es: '¿Por qué Budapest recibe el título de «Ciudad de los Balnearios», con termas como Széchenyi y Rudas?',
       de: 'Warum trägt Budapest den Titel „Stadt der Bäder“ mit historischen Thermen wie Széchenyi und Rudas?',
       ru: 'Почему Будапешт называют «городом купален» со знаменитыми термами Сечени и Рудаш?',
@@ -70,6 +74,12 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
         'Voda se dovodi sa Balatona akvaduktima iz 19. veka',
         'Bazeni se greju isključivo hidroelektranama na Dunavu',
         'Grad je podignut u jednom vulkanskom krateru',
+      ],
+      hu: [
+        'Közvetlenül egy geológiai törésvonalon fekszik, amely több mint 120 természetes termálforrást táplál',
+        'A vizet 19. századi vízvezetékek szivattyúzzák a Balatonból',
+        'A termálmedencéket kizárólag dunai erőművek fűtik',
+        'Egyetlen vulkáni kráter tetejére épült',
       ],
       es: [
         'Se asienta sobre una falla geológica que alimenta más de 120 manantiales termales naturales',
@@ -100,6 +110,7 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
     explanation: {
       en: 'A karstic fault line runs right beneath the Danube between the Buda hills and Pest plain, releasing tens of millions of litres of mineral-rich thermal water daily—enjoyed since Roman Aquincum and Ottoman times.',
       sr: 'Kraški rased prolazi tačno ispod Dunava između budimskih brda i peštanske ravnice, oslobađajući desetine miliona litara mineralne termalne vode dnevno još od rimskog Akvinkuma.',
+      hu: 'A budai hegyek és a pesti síkság között a Duna alatt húzódó karsztos törésvonal naponta több tízmillió liter ásványi anyagokban gazdag gyógyvizet ad — már a római Aquincum és a török kor óta.',
       es: 'Una falla kárstica bajo el Danubio libera decenas de millones de litros diarios de agua mineral caliente, aprovechada desde la época romana y otomana.',
       de: 'Eine Karstverwerfung direkt unter der Donau speist täglich zig Millionen Liter mineralreiches Thermalwasser, das seit den Römern und Osmanen genutzt wird.',
       ru: 'Карстовый разлом под Дунаем ежедневно выводит десятки миллионов литров минеральной термальной воды, которой пользовались ещё римляне и османы.',
@@ -113,6 +124,7 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
     question: {
       en: 'Opened in 1896 beneath Andrássy Avenue, Budapest’s yellow Metro Line M1 holds what European distinction?',
       sr: 'Otvorena 1896. ispod Avenije Andraši, žuta linija budimpeštanskog metroa M1 ima koje evropsko prvenstvo?',
+      hu: 'Milyen európai elsőséggel büszkélkedhet az 1896-ban az Andrássy út alatt megnyitott sárga M1-es metróvonal?',
       es: 'Inaugurada en 1896 bajo la Avenida Andrássy, ¿qué hito europeo ostenta la línea amarilla M1 de Budapest?',
       de: 'Welchen europäischen Meilenstein hält Budapests gelbe Metrolinie M1 von 1896 unter der Andrássy-Allee?',
       ru: 'Какое европейское первенство принадлежит жёлтой ветке будапештского метро M1, открытой в 1896 году?',
@@ -130,6 +142,12 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
         'Najdublji rečni tunel u Evropi',
         'Prva parna alpska železnica',
         'Najduža kružna linija metroa u Evropi',
+      ],
+      hu: [
+        'Kontinentális Európa legrégebbi földalatti vasútja és UNESCO Világörökségi helyszín',
+        'Európa legmélyebb folyó alatti alagútja',
+        'Az első gőzüzemű alpesi vasút',
+        'Európa leghosszabb kör alakú metróvonala',
       ],
       es: [
         'El metro subterráneo más antiguo de Europa continental y Patrimonio de la UNESCO',
@@ -160,6 +178,7 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
     explanation: {
       en: 'Built for Hungary’s 1896 Millennium celebrations, the Millennium Underground (M1) is continental Europe’s oldest metro—still clad in original cream-and-brown Zsolnay ceramic tiles.',
       sr: 'Izgrađen za milenijumske proslave 1896, Milenijumski metro (M1) najstariji je na evropskom kontinentu i i dalje je obložen originalnim Zsolnay keramičkim pločicama.',
+      hu: 'Az 1896-os millenniumi ünnepségekre épült Kisföldalatti (M1) a kontinentális Európa első metrója, állomásait ma is eredeti stílusú Zsolnay kerámiacsempék díszítik.',
       es: 'Inaugurado para el Milenio de 1896, el metro M1 es el más antiguo de Europa continental y conserva sus azulejos originales de Zsolnay.',
       de: 'Zur Millenniumsfeier 1896 erbaut, ist die Linie M1 die älteste U-Bahn Kontinentaleuropas – noch heute mit originalen Zsolnay-Kacheln verkleidet.',
       ru: 'Построенная к тысячелетию Венгрии в 1896 году, ветка M1 стала первым метро континентальной Европы и сохранила историческую плитку Zsolnay.',
@@ -173,6 +192,7 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
     question: {
       en: 'Lake Balaton is affectionately called the "Hungarian Sea" because it holds what geographic distinction?',
       sr: 'Jezero Balaton se s ljubavlju naziva „Mađarsko more“ zbog koje geografske osobenosti?',
+      hu: 'Milyen földrajzi különlegessége miatt nevezik szeretettel a Balatont „magyar tengernek”?',
       es: '¿Por qué el lago Balatón recibe el apodo cariñoso de «Mar de Hungría»?',
       de: 'Warum wird der Balaton liebevoll das „Ungarische Meer“ genannt?',
       ru: 'Почему озеро Балатон ласково называют «Венгерским морем»?',
@@ -190,6 +210,12 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
         'Slana je laguna povezana sa Jadranom',
         'Najdublje je glečersko jezero u Evropi',
         'Temperatura vode nikad ne pada ispod 25 °C ni zimi',
+      ],
+      hu: [
+        'Közép-Európa legnagyobb édesvizű tava, 77 km hosszan elnyúlva',
+        'Az Adriával összekötött sós vizű lagúna',
+        'Európa legmélyebb gleccsertava',
+        'Vize még januárban sem hűl 25 °C alá',
       ],
       es: [
         'Es el mayor lago de agua dulce de Europa Central, con 77 km de longitud',
@@ -220,6 +246,7 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
     explanation: {
       en: 'Covering nearly 600 square kilometres, Lake Balaton’s shallow turquoise-green water warms rapidly in summer, framed by extinct volcanic cones like Badacsony on the north shore.',
       sr: 'Sa skoro 600 kvadratnih kilometara površine, plitka tirkizno-zelena voda Balatona brzo se zagreva leti, uokvirena ugašenim vulkanskim kupama poput Badačonja na severnoj obali.',
+      hu: 'A közel 600 négyzetkilométeres Balaton sekély, türkizzöld vize nyáron gyorsan felmelegszik, északi partját pedig kialudt vulkáni tanúhegyek, például a Badacsony keretezik.',
       es: 'Con casi 600 km², sus aguas poco profundas se templan rápido en verano, enmarcadas por los conos volcánicos de Badacsony en la orilla norte.',
       de: 'Mit fast 600 km² Fläche erwärmt sich das flache, türkisgrüne Wasser im Sommer rasch – überragt von den erloschenen Vulkanbergen wie dem Badacsony am Nordufer.',
       ru: 'При площади почти 600 км² мелководный бирюзово-зелёный Балатон быстро прогревается летом, а северный берег украшают вулканические холмы Бадачонь.',
@@ -233,6 +260,7 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
     question: {
       en: 'Founded in 1055 atop the peninsula overlooking Lake Balaton, Tihany Benedictine Abbey preserves what linguistic treasure?',
       sr: 'Osnovana 1055. na poluostrvu iznad Balatona, benediktinska opatija Tihanj čuva koje jezičko blago?',
+      hu: 'Milyen egyedülálló nyelvemlék kapcsolódik az 1055-ben a Balaton fölé emelt Tihanyi Bencés Apátsághoz?',
       es: 'Fundada en 1055 sobre el lago Balatón, ¿qué tesoro lingüístico conserva la Abadía de Tihany?',
       de: 'Welchen sprachlichen Schatz bewahrt die 1055 gegründete Benediktinerabtei Tihany über dem Balaton?',
       ru: 'Какой уникальный языковой памятник связан с основанным в 1055 году бенедиктинским аббатством Тихань?',
@@ -250,6 +278,12 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
         'Prvu štampanu partituru mađarske opere',
         'Rimski ugovor pisan na grčkom jeziku',
         'Prvi mađarsko-engleski džepni rečnik',
+      ],
+      hu: [
+        'A legrégebbi fennmaradt magyar szavakat és szókapcsolatokat tartalmazó írásos emlék (Tihanyi alapítólevél)',
+        'Az első nyomtatott magyar operapartitúra',
+        'Egy görög nyelven írt római szerződés',
+        'Az első magyar–angol zsebszótár',
       ],
       es: [
         'El documento escrito más antiguo conservado con palabras y frases en húngaro',
@@ -280,6 +314,7 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
     explanation: {
       en: 'King Andrew I’s 1055 Founding Charter of Tihany Abbey—written mainly in Latin—contains 58 Hungarian words, including the famous phrase "feheruuaru rea meneh hodu utu rea" ("along the military road to Fehérvár").',
       sr: 'Osnivačka povelja kralja Andraša I iz 1055. godine, pisana na latinskom, sadrži 58 mađarskih reči i predstavlja najstariji sačuvani pisani trag mađarskog jezika.',
+      hu: 'I. András király 1055-ös latin nyelvű Tihanyi alapítólevele 58 magyar szót őriz — köztük a híres „feheruuaru rea meneh hodu utu rea” mondattöredéket —, amely a magyar nyelv legrégebbi fennmaradt írásos emléke.',
       es: 'La Carta Fundacional de 1055 del rey Andrés I, redactada en latín, incluye 58 palabras húngaras y constituye el testimonio escrito más antiguo del idioma.',
       de: 'Die Gründungsurkunde König Andreas’ I. von 1055 enthält im lateinischen Text 58 ungarische Wörter – das älteste erhaltene Zeugnis der ungarischen Sprache.',
       ru: 'Учредительная грамота короля Андраша I от 1055 года содержит 58 венгерских слов и фраз — древнейший сохранившийся памятник венгерского языка.',
@@ -293,6 +328,7 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
     question: {
       en: 'What makes Lake Hévíz near the western tip of Lake Balaton unique in Europe?',
       sr: 'Po čemu je jezero Heviz nadomak zapadne obale Balatona jedinstveno u Evropi?',
+      hu: 'Mitől egyedülálló Európában a Balaton nyugati csücske közelében fekvő Hévízi-tó?',
       es: '¿Qué hace único en Europa al lago Hévíz, cerca del extremo occidental del Balatón?',
       de: 'Was macht den Hévízer See nahe dem Westufer des Balaton in Europa einzigartig?',
       ru: 'Чем озеро Хевиз у западной оконечности Балатона уникально в Европе?',
@@ -310,6 +346,12 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
         'Najviše je alpsko kratersko jezero u Evropi',
         'Svake zime presušuje i puni se otopljenim snegom',
         'Zatvorena je laguna pod staklenom kupolom',
+      ],
+      hu: [
+        'A világ legnagyobb, egész évben fürödhető biológiailag aktív természetes termáltava',
+        'Európa legmagasabban fekvő alpesi krátertava',
+        'Minden télen kiszárad, majd hóolvadáskor telik meg újra',
+        'Üvegkupolával fedett beltéri lagúna',
       ],
       es: [
         'Es el mayor lago termal natural biológicamente activo del mundo apto para bañarse todo el año',
@@ -340,6 +382,7 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
     explanation: {
       en: 'Fed by a deep geothermal spring discharging 410 litres per second, Lake Hévíz stays 24–38 °C even amid winter snow—crowned by blooming red Indian water lilies.',
       sr: 'Napajano dubokim geotermalnim izvorom sa protokom od 410 litara u sekundi, jezero Heviz ostaje na 24–38 °C i usred zime, ukrašeno crvenim lokvanjima.',
+      hu: 'A másodpercenként 410 liter vizet adó mély geotermikus forrásnak köszönhetően a Hévízi-tó télen is 24–38 °C-os marad, felszínét pedig virágzó indiai vörös tündérrózsák díszítik.',
       es: 'Alimentado por un manantial geotérmico profundo, el lago Hévíz mantiene entre 24 y 38 °C incluso en invierno, adornado con nenúfares rojos.',
       de: 'Gespeist von einer tiefen Thermalquelle mit 410 Litern pro Sekunde bleibt der Hévízer See selbst im Winter 24–38 °C warm, geschmückt von roten Seerosen.',
       ru: 'Подземный источник с подачей 410 литров в секунду поддерживает температуру воды 24–38 °C даже зимой, когда над озером с кувшинками клубится пар.',
@@ -353,6 +396,7 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
     question: {
       en: 'Tokaj-Hegyalja in northeastern Hungary holds what milestone in global wine history?',
       sr: 'Tokaj-Heđalja na severoistoku Mađarske nosi koji istorijski prvenac u svetskom vinarstvu?',
+      hu: 'Milyen történelmi mérföldkővel írta be magát az északkelet-magyarországi Tokaj-Hegyalja a világ bortörténetébe?',
       es: '¿Qué hito mundial en la historia del vino ostenta Tokaj-Hegyalja, en el noreste de Hungría?',
       de: 'Welchen Meilenstein der weltweiten Weingeschichte hält die Region Tokaj-Hegyalja?',
       ru: 'Какое историческое первенство в мировом виноделии принадлежит региону Токай-Хедьялья?',
@@ -370,6 +414,12 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
         'Prva regija u kojoj su izumljeni čepovi za šampanjac',
         'Jedina evropska regija koja gaji Pino Noar',
         'Vinogradi na najvećoj nadmorskoj visini u Evropi',
+      ],
+      hu: [
+        'A világ első hivatalosan lehatárolt és osztályozott zárt borvidéke (1737-es királyi rendelet)',
+        'Az első borvidék, ahol pezsgősdugót készítettek',
+        'Európa egyetlen Pinot Noir termőhelye',
+        'Európa legmagasabban fekvő szőlőültetvényei',
       ],
       es: [
         'La primera denominación vinícola delimitada y clasificada del mundo (Decreto Real de 1737)',
@@ -400,6 +450,7 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
     explanation: {
       en: 'In 1737, a royal decree officially defined the Tokaj wine district and classified its volcanic hillside vineyards—predating both Douro and Bordeaux’s 1855 classification.',
       sr: 'Kraljevskim dekretom iz 1737. zvanično je omeđen tokajski vinogradarski okrug i klasifikovani su njegovi vulkanski vinogradi — znatno pre Bordoa 1855.',
+      hu: '1737-ben királyi rendelet határozta meg a tokaji zárt borvidék határait és dűlőosztályozását — több mint egy évszázaddal megelőzve Bordeaux 1855-ös besorolását.',
       es: 'En 1737, un decreto real delimitó y clasificó los viñedos volcánicos de Tokaj, más de un siglo antes de la clasificación de Burdeos de 1855.',
       de: '1737 legte ein königliches Dekret die Grenzen und Lagenklassifizierung von Tokaj fest – über ein Jahrhundert vor Bordeaux 1855.',
       ru: 'Королевский указ 1737 года официально очертил границы Токая и классифицировал виноградники — на столетие раньше классификации Бордо 1855 года.',
@@ -413,6 +464,7 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
     question: {
       en: 'In the UNESCO village of Hercegkút near Tokaj, why do the rows of grass-covered triangular cellar entrances resemble miniature Hobbit hills?',
       sr: 'U UNESCO selu Hercegkut kod Tokaja, zašto redovi travnatih trouglastih ulaza u podrume podsećaju na bajkovita brdašca?',
+      hu: 'A Tokaj közeli, UNESCO világörökségi Hercegkúton miért emlékeztetnek mesebeli dombocskákra a füves, háromszög alakú pincebejáratok sorai?',
       es: 'En la aldea UNESCO de Hercegkút cerca de Tokaj, ¿para qué sirven las hileras de entradas triangulares cubiertas de hierba?',
       de: 'Wozu dienen die grasbedeckten dreieckigen Kellereingänge im UNESCO-Dorf Hercegkút bei Tokaj?',
       ru: 'Для чего служат ряды треугольных входов в погреба под зелёными холмами в деревне Херцегкут близ Токая?',
@@ -430,6 +482,12 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
         'Srednjovekovne ledare za dunavsku flotu',
         'Železnički tuneli iz 19. veka',
         'Podzemna skloništa za ovce',
+      ],
+      hu: [
+        'Többszintes, riolittufába vájt borospincék, amelyek állandó hűvös páratartalmat biztosítanak',
+        'Középkori jégvermek a dunai flottának',
+        '19. századi vasúti alagutak',
+        'Föld alatti juhaklok',
       ],
       es: [
         'Son bodegas subterráneas de varios niveles en toba volcánica que mantienen humedad y temperatura constantes',
@@ -460,6 +518,7 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
     explanation: {
       en: 'Swabian winemakers carved Gombos-hegy and Kőporos into three- and four-level volcanic-tuff cellar rows where Tokaji wines mature naturally at 10–12 °C year-round.',
       sr: 'Vinari su na brdima Gomboš-heđ i Keporoš uklesali podrume u tri i četiri nivoa gde tokajska vina prirodno odležavaju na stalnih 10–12 °C tokom cele godine.',
+      hu: 'A sváb borászok a Gombos-hegy és a Kőporos riolittufájába három- és négyszintes pincesorokat vájtak, ahol a tokaji borok egész évben természetes 10–12 °C-on érlelődnek.',
       es: 'Los viticultores excavaron hasta cuatro niveles de bodegas en la colina de Gombos-hegy donde el vino de Tokaj envejece a 10–12 °C todo el año.',
       de: 'Winzer gruben am Gombos-hegy mehrstöckige Kellerreihen in den Tuffstein, in denen Tokajer Weine ganzjährig bei 10–12 °C reifen.',
       ru: 'Виноделы выдолбили на холме Гомбош-хедь многоярусные погреба, где токайские вина естественно выдерживаются при 10–12 °C круглый год.',
@@ -473,6 +532,7 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
     question: {
       en: 'According to Eger’s famed 1552 siege legend, how did the red blend "Egri Bikavér" ("Bull’s Blood") earn its dramatic name?',
       sr: 'Prema čuvenoj legendi o opsadi Egera 1552. godine, kako je crveno vino „Egri Bikavér“ („Bikova krv“) dobilo ime?',
+      hu: 'Az 1552-es egri ostrom híres legendája szerint hogyan kapta drámai nevét az „Egri Bikavér” vörösbor?',
       es: 'Según la famosa leyenda del asedio de Eger en 1552, ¿cómo obtuvo su nombre el vino tinto «Egri Bikavér» («Sangre de Toro»)?',
       de: 'Wie erhielt der Rotwein „Egri Bikavér“ („Stierblut“) laut der berühmten Belagerungslegende von 1552 seinen Namen?',
       ru: 'Как, согласно легенде об осаде Эгера 1552 года, знаменитое красное вино «Эгри Бикавер» («Бычья кровь») получило своё название?',
@@ -490,6 +550,12 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
         'Odležavalo je isključivo u buradima u obliku bika',
         'Fermentisalo se sa divljim planinskim bobicama',
         'Dobilo je ime po sazvežđu iznad Egerske tvrđave',
+      ],
+      hu: [
+        'A várvédők sötét vörösbort ittak, amely megfestette szakállukat, így az ostromlók azt hitték, bikavérből merítenek erőt',
+        'Kizárólag bika alakú tölgyfahordókban érlelték',
+        'Erdei bogyókkal együtt erjesztették',
+        'Az egri vár fölötti csillagképről nevezték el',
       ],
       es: [
         'Los defensores bebieron vino tinto oscuro que tiñó sus barbas, haciendo creer a los sitiadores que bebían sangre de toro',
@@ -520,6 +586,7 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
     explanation: {
       en: 'Captain István Dobó’s small garrison successfully defended Eger Castle in 1552. Today Egri Bikavér is an EU-protected Kékfrankos-led dry red blend matured in Szépasszony-völgy’s tuff cellars.',
       sr: 'Kapetan Ištvan Dobo sa malobrojnom posadom odbranio je Egersku tvrđavu 1552. Danas je Egri Bikavér EU-zaštićena suva crvena kupaža na bazi Kekfrankoša iz podruma Doline lepih žena.',
+      hu: 'Dobó István várkapitány kis helyőrsége 1552-ben sikeresen megvédte az egri várat. Ma az Egri Bikavér EU-oltalom alatt álló, kékfrankos alapú száraz vörös házasítás a Szépasszony-völgy tufapincéiből.',
       es: 'La pequeña guarnición de István Dobó defendió Eger en 1552. Hoy el Egri Bikavér es un tinto seco con DOP europea a base de Kékfrankos, madurado en las bodegas de Szépasszony-völgy.',
       de: 'Hauptmann István Dobó verteidigte die Burg 1552 erfolgreich. Heute ist Egri Bikavér eine g.U.-geschützte Rotweincuvée auf Kékfrankos-Basis aus den Kellern des Tals der Schönen Frauen.',
       ru: 'Гарнизон Иштвана Добо отстоял крепость в 1552 году. Сегодня Эгри Бикавер — сухой красный купаж на основе Кекфранкоша, выдержанный в туфовых погребах Долины красавиц.',
@@ -533,6 +600,7 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
     question: {
       en: 'Hortobágy National Park in eastern Hungary protects what remarkable UNESCO cultural landscape?',
       sr: 'Nacionalni park Hortobađ na istoku Mađarske čuva koji izuzetan UNESCO kulturni pejzaž?',
+      hu: 'Milyen különleges UNESCO világörökségi kultúrtájat őriz a kelet-magyarországi Hortobágyi Nemzeti Park?',
       es: '¿Qué extraordinario paisaje cultural UNESCO protege el Parque Nacional de Hortobágy en el este de Hungría?',
       de: 'Welche außergewöhnliche UNESCO-Kulturlandschaft schützt der Nationalpark Hortobágy im Osten Ungarns?',
       ru: 'Какой уникальный культурный ландшафт ЮНЕСКО охраняет национальный парк Хортобадь на востоке Венгрии?',
@@ -550,6 +618,12 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
         'Najveća subarktička tundra u Evropi',
         'Primorski slani arhipelag',
         'Mreža granitnih kanjona',
+      ],
+      hu: [
+        'Európa legnagyobb egybefüggő természetes füves pusztáját, az ikonikus Kilenclyukú hidat és a csikós hagyományokat',
+        'Európa legnagyobb szubarktikus nyírestundráját',
+        'Tengerparti sósmocsár-szigetvilágot',
+        'Gránitkanyonok hálózatát',
       ],
       es: [
         'La mayor estepa pastoril natural continua de Europa (Puszta), su Puente de Nueve Arcos y los jinetes csikós',
@@ -580,6 +654,7 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
     explanation: {
       en: 'Hortobágy’s sweeping alkaline grasslands shelter Hungarian Grey cattle, Racka twisted-horn sheep, migrating cranes, and an International Dark Sky Park.',
       sr: 'Prostrane ravnice Hortobađa dom su mađarskog sivog govečeta, ovaca racka sa spiralnim rogovima, ždralova u seobi i međunarodnog parka tamnog neba.',
+      hu: 'A Hortobágy szikes pusztája magyar szürke szarvasmarháknak, csavart szarvú racka juhoknak, vonuló darvaknak és egy Nemzetközi Csillagoségbolt-parknak ad otthont.',
       es: 'La Puszta de Hortobágy alberga ganado gris húngaro, ovejas Racka de cuernos en espiral, grullas migratorias y un Parque Internacional de Cielo Oscuro.',
       de: 'Die weite Puszta beherbergt Ungarische Graurinder, Racka-Schafe mit gedrehten Hörnern, ziehende Kraniche und einen internationalen Sternenpark.',
       ru: 'Степь Хортобадь — дом венгерского серого скота, овец рацка со спиральными рогами, перелётных журавлей и заповедника тёмного неба.',
@@ -593,6 +668,7 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
     question: {
       en: 'What makes the northern hillside village of Hollókő one of Hungary’s earliest UNESCO World Heritage sites (inscribed 1987)?',
       sr: 'Šta čini severno brdsko selo Holoke jednim od najranijih mađarskih UNESCO lokaliteta (upisano 1987.)?',
+      hu: 'Mitől vált az észak-magyarországi Hollókő 1987-ben Magyarország egyik első UNESCO Világörökségi helyszínévé?',
       es: '¿Qué convierte al pueblo norteño de Hollókő en uno de los primeros sitios Patrimonio UNESCO de Hungría (1987)?',
       de: 'Was macht das nordungarische Dorf Hollókő seit 1987 zu einem der ersten UNESCO-Welterbestätten Ungarns?',
       ru: 'Почему северная деревня Холлокё стала одним из первых объектов ЮНЕСКО в Венгрии (1987)?',
@@ -610,6 +686,12 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
         'Mesto prve industrijske čeličane u Mađarskoj',
         'Podignuto je na stubovima iznad termalne reke',
         'Napušteni je rimski amfiteatar',
+      ],
+      hu: [
+        'Élő palóc falu, amely 17–18. századi meszelt tornácos házakat és élő népművészeti mesterségeket őriz',
+        'Itt épült Magyarország első acélműve',
+        'Teljes egészében cölöpökre épült egy termálfolyó fölé',
+        'Elhagyatott római amfiteátrum',
       ],
       es: [
         'Es una aldea viva palóc con casas encaladas de los siglos XVII–XVIII y oficios tradicionales activos',
@@ -640,6 +722,7 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
     explanation: {
       en: 'Rather than an open-air museum, Hollókő’s 67 protected whitewashed houses with wooden porches remain home to local families, weavers, potters, and a medieval hilltop castle.',
       sr: 'Umesto muzeja na otvorenom, 67 zaštićenih belih kuća sa drvenim tremovima i dalje su dom lokalnim porodicama, tkaljama i grnčarima pod srednjovekovnom tvrđavom.',
+      hu: 'Nem skanzen, hanem élő falu: Hollókő 67 védett, fatornácos fehér háza ma is helyi családoknak, szövőknek és fazekasoknak ad otthont a középkori vár alatt.',
       es: 'Lejos de ser un museo vacío, sus 67 casas encaladas con porches de madera siguen habitadas por familias, tejedoras y artesanos bajo su castillo medieval.',
       de: 'Kein leeres Freilichtmuseum: Die 67 denkmalgeschützten Häuser mit Holzveranden sind bis heute von Familien, Webern und Töpfern bewohnt.',
       ru: 'Это не безлюдный музей: в 67 охраняемых побелённых домах с резными верандами до сих пор живут семьи, ткачи и гончары под средневековой крепостью.',
@@ -653,6 +736,7 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
     question: {
       en: 'Beneath the sunlit squares of Pécs in southern Hungary lies what 4th-century UNESCO World Heritage complex?',
       sr: 'Ispod sunčanih trgova Pečuja na jugu Mađarske nalazi se koji UNESCO kompleks iz 4. veka?',
+      hu: 'Milyen 4. századi UNESCO Világörökségi emlékegyüttes rejtőzik Pécs napsütötte terei alatt?',
       es: 'Bajo las soleadas plazas de Pécs, en el sur de Hungría, ¿qué conjunto UNESCO del siglo IV se conserva?',
       de: 'Welcher UNESCO-Welterbekomplex aus dem 4. Jahrhundert verbirgt sich unter den sonnigen Plätzen von Pécs?',
       ru: 'Какой комплекс ЮНЕСКО IV века скрывается под солнечными площадями Печа на юге Венгрии?',
@@ -670,6 +754,12 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
         'Mreža srednjovekovnih rudnika srebra',
         'Podzemni osmanski akvadukt',
         'Barokna kraljevska riznica soli',
+      ],
+      hu: [
+        'A római kori Sopianae festett ókeresztény temetője (Cella Septichora)',
+        'Középkori ezüstbányák hálózata',
+        'Föld alatti török vízvezeték',
+        'Barokk királyi sóraktár',
       ],
       es: [
         'La Necrópolis Paleocristiana pintada de la romana Sopianae',
@@ -700,6 +790,7 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
     explanation: {
       en: 'The underground burial chambers of Sopianae feature remarkably preserved 4th-century biblical frescoes—steps away from Pécs’s iconic 16th-century domed Mosque-Church on Széchenyi Square.',
       sr: 'Podzemne grobne odaje grada Sopianae čuvaju izuzetne biblijske freske iz 4. veka — na nekoliko koraka od čuvene kupolaste džamije-crkve iz 16. veka na trgu Sečenji.',
+      hu: 'Sopianae föld alatti sírkamrái kivételesen épen megmaradt 4. századi bibliai freskókat őriznek — néhány lépésre a Széchenyi téri 16. századi Gázi Kászim pasa dzsámijától.',
       es: 'Las cámaras subterráneas de Sopianae conservan frescos bíblicos del siglo IV a pocos pasos de la célebre iglesia-mezquita con cúpula de la plaza Széchenyi.',
       de: 'Die unterirdischen Grabkammern von Sopianae bewahren außergewöhnliche Fresken des 4. Jahrhunderts – nur Schritte von der Kuppelkirche-Moschee am Széchenyi-Platz entfernt.',
       ru: 'Подземные усыпальницы Сопианы хранят редчайшие фрески IV века — в нескольких шагах от знаменитой мечети-церкви на площади Сечени.',
@@ -713,6 +804,7 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
     question: {
       en: 'What breakthrough ceramic technique made Pécs’s Zsolnay manufactory famous across Central Europe’s Art Nouveau skylines?',
       sr: 'Koja revolucionarna keramička tehnika je proslavila pečujsku manufakturu Zsolnay širom srednjoevropske secesije?',
+      hu: 'Milyen forradalmi kerámiatechnika tette világhírűvé a pécsi Zsolnay manufaktúrát a közép-európai szecesszióban?',
       es: '¿Qué innovadora técnica cerámica hizo célebre a la manufactura Zsolnay de Pécs en la arquitectura modernista centroeuropea?',
       de: 'Welche bahnbrechende Keramiktechnik machte die Zsolnay-Manufaktur in Pécs im mitteleuropäischen Jugendstil weltberühmt?',
       ru: 'Какая новаторская керамическая технология прославила мануфактуру Жолнаи из Печа в архитектуре модерна Центральной Европы?',
@@ -730,6 +822,12 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
         'Providni duvani venecijanski kristal',
         'Klesanje vulkanskog bazalta',
         'Emajliranje kovanog gvožđa',
+      ],
+      hu: [
+        'Fémesen irizáló eozinmáz és fagyálló építészeti pirogránit tetőcserepek',
+        'Fújt velencei kristályüveg',
+        'Bazaltkő faragás',
+        'Kovácsoltvas filigrán zománcozás',
       ],
       es: [
         'Esmalte metálico iridiscente eosina y tejas arquitectónicas de pirogranito resistentes a las heladas',
@@ -760,6 +858,7 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
     explanation: {
       en: 'Zsolnay’s weatherproof colourful pyrogranite tiles adorn Budapest’s Matthias Church, Great Market Hall, and Museum of Applied Arts—while the restored factory in Pécs is now a lively Cultural Quarter.',
       sr: 'Zsolnay pirogranitni crepovi krase Matijinu crkvu, Veliku pijacu i Muzej primenjene umetnosti u Budimpešti, dok je obnovljena fabrika u Pečuju danas živopisan kulturni kvart.',
+      hu: 'A Zsolnay időjárásálló, színes pirogránit cserepei díszítik a budapesti Mátyás-templomot, a Nagyvásárcsarnokot és az Iparművészeti Múzeumot, az egykori pécsi gyár pedig ma pezsgő Kulturális Negyed.',
       es: 'Las tejas de pirogranito Zsolnay coronan la Iglesia de Matías y el Mercado Central de Budapest, mientras la antigua fábrica en Pécs brilla hoy como barrio cultural.',
       de: 'Zsolnay-Pyrogranitziegel krönen die Matthiaskirche und die Große Markthalle in Budapest, während das historische Werk in Pécs heute ein lebendiges Kulturviertel bildet.',
       ru: 'Черепица Zsolnay украшает церковь Матьяша и Центральный рынок в Будапеште, а бывший завод в Пече превратился в оживлённый культурный квартал.',
@@ -773,6 +872,7 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
     question: {
       en: 'Sun-drenched Villány at Hungary’s southern tip has won international acclaim for which signature dry red varietal ("Villányi Franc")?',
       sr: 'Sunčani Vilanj na samom jugu Mađarske stekao je svetski ugled po kojoj prepoznatljivoj suvoj crvenoj sorti („Villányi Franc“)?',
+      hu: 'Melyik emblematikus száraz vörös szőlőfajtával („Villányi Franc”) szerzett nemzetközi hírnevet a napfényes Villány?',
       es: 'La soleada región de Villány, en el extremo sur de Hungría, es aclamada internacionalmente por qué uva tinta emblemática («Villányi Franc»)?',
       de: 'Für welche charakteristische trockene Rotweinrebsorte („Villányi Franc“) genießt das sonnige Villány im Süden Ungarns Weltruf?',
       ru: 'Каким знаковым сухим красным сортом («Villányi Franc») прославился солнечный винный край Виллань на юге Венгрии?',
@@ -781,6 +881,7 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
     options: {
       en: ['Cabernet Franc', 'Riesling', 'Prosecco Glera', 'Pinot Grigio'],
       sr: ['Kaberne Frank (Cabernet Franc)', 'Rizling', 'Glera', 'Pino Griđo'],
+      hu: ['Cabernet Franc', 'Rajnai rizling', 'Glera', 'Szürkebarát'],
       es: ['Cabernet Franc', 'Riesling', 'Glera', 'Pinot Grigio'],
       de: ['Cabernet Franc', 'Riesling', 'Glera', 'Pinot Grigio'],
       ru: ['Каберне Фран', 'Рислинг', 'Глера', 'Пино Гриджо'],
@@ -790,6 +891,7 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
     explanation: {
       en: 'Sheltered by the Villány Hills with a sub-Mediterranean microclimate, Villány created Hungary’s first single-varietal origin-protected Cabernet Franc classification (Villányi Franc).',
       sr: 'Zaštićen Vilanjskim brdima sa submediteranskom mikroklimom, Vilanj je stvorio prvu zaštićenu sortnu klasifikaciju Kaberne Franka u Mađarskoj.',
+      hu: 'A Villányi-hegység védelmében, szubmediterrán mikroklímában született meg Magyarország első fajtára épülő eredetvédett csúcskategóriája, a Villányi Franc.',
       es: 'Resguardada por las colinas de Villány con clima submediterráneo, la región creó la clasificación Villányi Franc para su Cabernet Franc de alta gama.',
       de: 'Geschützt durch die Villányer Hügel mit submediterranem Mikroklima schuf Villány die herkunftsgeschützte Spitzenkategorie „Villányi Franc“ für Cabernet Franc.',
       ru: 'Защищённый холмами Виллань с субсредиземноморским микроклиматом, регион создал защищённую категорию Villányi Franc для выдержанного Каберне Фран.',
@@ -803,6 +905,7 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
     question: {
       en: 'Founded in 996 AD atop St. Martin’s Hill near Győr, what makes Pannonhalma Archabbey a cornerstone of Central European heritage?',
       sr: 'Osnovana 996. godine na brdu Svetog Martina kod Đera, po čemu je nadopatija Panonhalma temelj srednjoevropskog nasleđa?',
+      hu: 'Mitől vált a 996-ban Győr közelében, Szent Márton hegyén alapított Pannonhalmi Főapátság Közép-Európa szellemi alapkövévé?',
       es: 'Fundada en el año 996 sobre la colina de San Martín cerca de Győr, ¿qué distingue a la Archiabadía de Pannonhalma?',
       de: 'Was macht die im Jahr 996 gegründete Erzabtei Pannonhalma nahe Győr zu einem Eckpfeiler Mitteleuropas?',
       ru: 'Чем основанное в 996 году эрзаббатство Паннонхальма близ Дьёра выделяется среди памятников Центральной Европы?',
@@ -820,6 +923,12 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
         'Izgrađena je kao letnje opersko pozorište u 19. veku',
         'Najstariji je pomorski svetionik u Mađarskoj',
         'U njoj zaseda mađarski parlament',
+      ],
+      hu: [
+        'Több mint 1000 éves folyamatos bencés szerzetesi élet, 400 000 kötetes könyvtár, levendulakertek és UNESCO Világörökségi rang',
+        '19. századi nyári operaszínházként épült',
+        'Magyarország legrégebbi világítótornya',
+        'Itt ülésezik a Magyar Országgyűlés',
       ],
       es: [
         'Más de 1.000 años de vida benedictina ininterrumpida, biblioteca de 400.000 volúmenes, lavanda y sello UNESCO',
@@ -850,6 +959,7 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
     explanation: {
       en: 'Pannonhalma’s Classical library hall holds medieval codices including the 1055 Tihany Charter, while the surrounding hillside still produces acclaimed monastic wines and lavender distillations.',
       sr: 'Klasicistička biblioteka Panonhalme čuva srednjovekovne kodekse uključujući Tihanjsku povelju iz 1055, dok brdo i danas daje čuvena manastirska vina i ulje lavande.',
+      hu: 'Pannonhalma klasszicista könyvtárterme őrzi az 1055-ös Tihanyi alapítólevelet is, a környező domboldalakon pedig ma is híres apátsági borok és levendulapárlatok készülnek.',
       es: 'Su biblioteca neoclásica guarda códices medievales como la Carta de Tihany de 1055, mientras sus laderas siguen produciendo vinos monásticos y destilados de lavanda.',
       de: 'Der klassizistische Bibliothekssaal bewahrt mittelalterliche Handschriften samt der Tihany-Urkunde von 1055, und die Abtei pflegt bis heute Weinbau und Lavendeldestillation.',
       ru: 'Классический зал библиотеки хранит средневековые кодексы, включая Тиханьскую грамоту 1055 года, а на склонах по-прежнему делают монастырское вино и лавандовое масло.',
@@ -863,6 +973,7 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
     question: {
       en: 'Which celebrated Classical composer spent nearly three decades as court Kapellmeister at Fertőd’s opulent Esterházy Palace?',
       sr: 'Koji čuveni kompozitor klasicizma je proveo skoro tri decenije kao dvorski kapelmajstor u raskošnom dvorcu Esterhazi u Fertedu?',
+      hu: 'Melyik világhírű klasszikus zeneszerző töltött közel három évtizedet udvari karmesterként a fertődi Esterházy-kastélyban?',
       es: '¿Qué célebre compositor clásico pasó casi tres décadas como maestro de capilla en el Palacio Esterházy de Fertőd?',
       de: 'Welcher berühmte Komponist der Wiener Klassik wirkte fast drei Jahrzehnte als Hofkapellmeister im Schloss Esterházy in Fertőd?',
       ru: 'Какой знаменитый композитор-классик провёл почти три десятилетия при дворе во дворце Эстерхази в Фертёде?',
@@ -871,6 +982,7 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
     options: {
       en: ['Joseph Haydn', 'Antonio Vivaldi', 'Claude Debussy', 'Giuseppe Verdi'],
       sr: ['Jozef Hajdn', 'Antonio Vivaldi', 'Klod Debisi', 'Đuzepe Verdi'],
+      hu: ['Joseph Haydn', 'Antonio Vivaldi', 'Claude Debussy', 'Giuseppe Verdi'],
       es: ['Joseph Haydn', 'Antonio Vivaldi', 'Claude Debussy', 'Giuseppe Verdi'],
       de: ['Joseph Haydn', 'Antonio Vivaldi', 'Claude Debussy', 'Giuseppe Verdi'],
       ru: ['Йозеф Гайдн', 'Антонио Вивальди', 'Клод Дебюсси', 'Джузеппе Верди'],
@@ -880,6 +992,7 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
     explanation: {
       en: 'Known as the "Hungarian Versailles", Esterházy Palace in Fertőd is where Joseph Haydn composed his Farewell Symphony and dozens of string quartets for Prince Miklós Esterházy.',
       sr: 'Poznat kao „Mađarski Versaj“, dvorac Esterhazi u Fertedu mesto je gde je Jozef Hajdn komponovao čuvenu „Oproštajnu simfoniju“ i desetine gudačkih kvarteta.',
+      hu: 'A „magyar Versailles-ként” emlegetett fertődi Esterházy-kastélyban komponálta Joseph Haydn a Búcsú-szimfóniát és több tucat vonósnégyest Esterházy Miklós herceg udvarában.',
       es: 'Conocido como el «Versalles húngaro», el Palacio Esterházy vio nacer la Sinfonía de los Adioses y decenas de cuartetos de Haydn.',
       de: 'Im „Ungarischen Versailles“ von Fertőd komponierte Joseph Haydn unter anderem die berühmte Abschiedssinfonie und zahlreiche Streichquartette.',
       ru: 'В «венгерском Версале» Фертёда Йозеф Гайдн создал знаменитую «Прощальную симфонию» и десятки струнных квартетов.',
@@ -893,6 +1006,7 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
     question: {
       en: 'Unlike its Slavic and Germanic neighbours, the Hungarian language (Magyar) belongs to which ancient language family?',
       sr: 'Za razliku od slovenskih i germanskih suseda, mađarski jezik pripada kojoj drevnoj jezičkoj porodici?',
+      hu: 'Szláv és germán szomszédaitól eltérően mely ősi nyelvcsaládhoz tartozik a magyar nyelv?',
       es: 'A diferencia de sus vecinos eslavos y germánicos, ¿a qué familia lingüística pertenece el húngaro (magyar)?',
       de: 'Zu welcher Sprachfamilie gehört das Ungarische (Magyar), ganz anders als seine slawischen und germanischen Nachbarn?',
       ru: 'В отличие от славянских и германских соседей, к какой языковой семье относится венгерский язык (мадьярский)?',
@@ -901,6 +1015,7 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
     options: {
       en: ['The Uralic (Finno-Ugric) language family', 'The Romance language family', 'The Celtic language family', 'The Baltic language family'],
       sr: ['Uralskoj (ugro-finskoj) jezičkoj porodici', 'Romanskoj jezičkoj porodici', 'Keltskoj jezičkoj porodici', 'Baltičkoj jezičkoj porodici'],
+      hu: ['Az uráli (finnugor) nyelvcsaládhoz', 'Az újlatin nyelvcsaládhoz', 'A kelta nyelvcsaládhoz', 'A balti nyelvcsaládhoz'],
       es: ['La familia lingüística urálica (fino-ugria)', 'La familia romance', 'La familia celta', 'La familia báltica'],
       de: ['Der uralischen (finno-ugrischen) Sprachfamilie', 'Der romanischen Sprachfamilie', 'Der keltischen Sprachfamilie', 'Der baltischen Sprachfamilie'],
       ru: ['Уральской (финно-угорской) языковой семье', 'Романской языковой семье', 'Кельтской языковой семье', 'Балтийской языковой семье'],
@@ -910,6 +1025,7 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
     explanation: {
       en: 'Magyar is distantly related to Finnish and Estonian, uses vowel harmony and expressive suffixes, and places family names before given names (e.g., Liszt Ferenc).',
       sr: 'Mađarski je u dalekom srodstvu sa finskim i estonskim, koristi harmoniju samoglasnika i stavlja prezime ispred imena (npr. Liszt Ferenc).',
+      hu: 'A magyar nyelv távoli rokona a finnek és az észtnek, hangrendi illeszkedést és gazdag ragozást használ, a családnevet pedig a keresztnév elé teszi (pl. Liszt Ferenc).',
       es: 'El húngaro está lejanamente emparentado con el finés y el estonio, emplea armonía vocálica y coloca el apellido antes del nombre propio (p. ej. Liszt Ferenc).',
       de: 'Das Ungarische ist entfernt mit dem Finnischen und Estnischen verwandt, nutzt Vokalharmonie und stellt den Familiennamen vor den Vornamen (z. B. Liszt Ferenc).',
       ru: 'Венгерский отдалённо родственен финскому и эстонскому, строится на гармонии гласных и ставит фамилию перед именем (например, Liszt Ferenc).',
@@ -923,6 +1039,7 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
     question: {
       en: 'Which everyday global icons were invented by Hungarian minds—Ernő Rubik and László Bíró?',
       sr: 'Koje svakodnevne svetske ikone su izumeli mađarski umovi Erne Rubik i Laslo Biro?',
+      hu: 'Mely világszerte ismert találmányok fűződnek Rubik Ernő és Bíró László nevéhez?',
       es: '¿Qué iconos mundiales cotidianos fueron inventados por los húngaros Ernő Rubik y László Bíró?',
       de: 'Welche weltbekannten Alltagserfindungen stammen von den Ungarn Ernő Rubik und László Bíró?',
       ru: 'Какие всемирно известные изобретения создали венгры Эрнё Рубик и Ласло Биро?',
@@ -940,6 +1057,12 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
         'Espreso aparat i mehanički ručni sat',
         'Sklopivi kišobran i lanac za bicikl',
         'Kompas i džepni teleskop',
+      ],
+      hu: [
+        'A Rubik-kocka és a modern golyóstoll',
+        'A presszókávégép és a mechanikus karóra',
+        'Az összecsukható esernyő és a kerékpárlánc',
+        'Az iránytű és a zsebtávcső',
       ],
       es: [
         'El cubo de Rubik y el bolígrafo moderno',
@@ -970,6 +1093,7 @@ export const HUNGARY_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
     explanation: {
       en: 'Architecture professor Ernő Rubik invented the Magic Cube in Budapest in 1974 to teach spatial geometry, while journalist László Bíró patented the ballpoint pen in 1938—part of a remarkable tradition of Hungarian inventors and Nobel laureates.',
       sr: 'Profesor arhitekture Erne Rubik stvorio je kocku u Budimpešti 1974. za nastavu prostorne geometrije, dok je novinar Laslo Biro 1938. patentirao hemijsku olovku.',
+      hu: 'Rubik Ernő építészprofesszor 1974-ben Budapesten alkotta meg a bűvös kockát a térgeometria oktatásához, Bíró László újságíró pedig 1938-ban szabadalmaztatta a golyóstollat — a magyar feltalálók és Nobel-díjasok gazdag hagyományának részeként.',
       es: 'Ernő Rubik creó el cubo en Budapest en 1974 para enseñar geometría espacial, y el periodista László Bíró patentó el bolígrafo en 1938.',
       de: 'Architekturprofessor Ernő Rubik entwickelte den Würfel 1974 in Budapest für die Raumgeometrie, und Journalist László Bíró patentierte 1938 den Kugelschreiber.',
       ru: 'Профессор архитектуры Эрнё Рубик создал куб в Будапеште в 1974 году для обучения геометрии, а журналист Ласло Биро запатентовал шариковую ручку в 1938 году.',
@@ -992,6 +1116,10 @@ export const HUNGARY_USEFUL_TIPS: UsefulTip[] = [
       sr: {
         title: 'Bonton u istorijskim termalnim banjama',
         description: 'Mađarske termalne banje — od raskošnog Sečenjija do turskog Rudaša i jezera Heviz — svakodnevni su društveni ritual. Ponesite kupaći kostim, papuče (obavezne kraj bazena) i peškir, a za Rudaš proverite mešovite i odvojene termine radnim danima.',
+      },
+      hu: {
+        title: 'Történelmi gyógyfürdő-etikett',
+        description: 'Magyarország gyógyfürdői — a neobarokk Széchenyitől a török kori Rudason át a természetes Hévízi-tóig — mindennapi társas rituálék, nem sietős látnivalók. Hozzon fürdőruhát, papucsot (a medencetérben kötelező) és törölközőt, a Rudasban pedig indulás előtt ellenőrizze a koedukált és különnemű napokat.',
       },
       es: {
         title: 'Etiqueta en los balnearios termales históricos',
@@ -1021,6 +1149,10 @@ export const HUNGARY_USEFUL_TIPS: UsefulTip[] = [
         title: 'Forinta (HUF), kartice i plaćanje u lokalnoj valuti',
         description: 'Mađarska koristi mađarsku forintu (HUF / Ft). Beskontaktne kartice su zakonski dostupne gotovo svuda. Kad terminal ili bankomat ponudi naplatu u vašoj valuti ili HUF, uvek izaberite HUF da izbegnete lošiji kurs.',
       },
+      hu: {
+        title: 'Forint (HUF), bankkártya és helyi pénznemben fizetés',
+        description: 'Magyarország hivatalos pénzneme a forint (HUF / Ft). Az érintéses bankkártyás fizetés szinte mindenhol elérhető, a pesti kávéházaktól a tokaji pincékig. Ha egy terminál vagy ATM felajánlja a saját pénznemet vagy a HUF-ot, mindig válassza a forintot (HUF) a kedvezőtlen átváltás elkerülésére.',
+      },
       es: {
         title: 'Florín (HUF), tarjetas y pago en moneda local',
         description: 'Hungría utiliza el florín húngaro (HUF / Ft). Las tarjetas se aceptan casi en cualquier lugar. Cuando un datáfono o cajero pregunte si cobrar en su divisa o en HUF, elija siempre HUF para evitar recargos.',
@@ -1048,6 +1180,10 @@ export const HUNGARY_USEFUL_TIPS: UsefulTip[] = [
       sr: {
         title: 'Proverite „szervizdíj“ (naknadu za uslugu) pre bakšiša',
         description: 'Mnogi mađarski restorani automatski dodaju 10–15% naknade za uslugu („szervizdíj“) na račun. Ako je već uračunata, dodatni bakšiš nije potreban; u suprotnom je uobičajeno ostaviti oko 10%.',
+      },
+      hu: {
+        title: 'Ellenőrizze a szervizdíjat borravaló előtt',
+        description: 'Sok magyar étterem automatikusan 10–15% szervizdíjat tüntet fel a számlán. Ha ez szerepel a blokkon, külön borravaló nem elvárt. Ha nincs szervizdíj, ~10% felkerekítés — fizetéskor udvariasan jelezve — nagyra értékelt gesztus.',
       },
       es: {
         title: 'Revise el «szervizdíj» (servicio) antes de dejar propina',
@@ -1077,6 +1213,10 @@ export const HUNGARY_USEFUL_TIPS: UsefulTip[] = [
         title: 'Zvanični žuti taksi i BudapestGO aplikacija',
         description: 'Svi licencirani taksiji u Budimpešti su žute boje sa jedinstvenom gradskom tarifom (1.100 HUF start + 440 HUF/km). Naručujte preko Bolt ili Főtaxi aplikacije, a za metro i tramvaje koristite zvaničnu aplikaciju BudapestGO.',
       },
+      hu: {
+        title: 'Hivatalos sárga budapesti taxi és a BudapestGO',
+        description: 'Budapesten minden engedélyezett taxi sárga és egységes városi tarifával dolgozik (1 100 Ft alapdíj + 440 Ft/km + 110 Ft/perc). Rendeljen Bolt vagy Főtaxi alkalmazással, a metróhoz és villamoshoz pedig használja a hivatalos BudapestGO appot.',
+      },
       es: {
         title: 'Taxis amarillos regulados y BudapestGO',
         description: 'Todos los taxis oficiales de Budapest son amarillos con tarifa municipal única (1.100 HUF bajada + 440 HUF/km). Solicítelos por Bolt o Főtaxi, y use la app BudapestGO para tranvías y metro.',
@@ -1104,6 +1244,10 @@ export const HUNGARY_USEFUL_TIPS: UsefulTip[] = [
       sr: {
         title: 'Pogled u oči pri nazdravljanju („Egészségedre!“)',
         description: 'Kada dižete čašu tokajskog Furminta, Egri Bikavera ili palinke, uvek pogledajte sagovornike u oči uz „Egészségedre!“. Neki tradicionalisti i dalje izbegavaju kucanje kriglama piva, ali vinske čaše se uvek radosno kucaju.',
+      },
+      hu: {
+        title: 'Szemkontaktus koccintáskor („Egészségedre!”)',
+        description: 'Amikor egy pohár tokaji Furmintot, Egri Bikavért vagy gyümölcspálinkát emel, mindig nézzen a társaság szemébe az „Egészségedre!” köszöntésnél. Söröskorsóval néhányan ma sem koccintanak 1848 emlékére, borospohárral viszont bátran koccintanak.',
       },
       es: {
         title: 'Contacto visual al brindar («¡Egészségedre!»)',
@@ -1133,6 +1277,10 @@ export const HUNGARY_USEFUL_TIPS: UsefulTip[] = [
         title: 'Nulta tolerancija na alkohol u vožnji i e-Matrica vinjeta',
         description: 'U Mađarskoj važi stroga 0,00% tolerancija na alkohol za vozače — za vinske ture u Tokaju, Vilanju ili Badačonju angažujte vozača ili prenoćite. Za autoputeve je obavezna digitalna vinjeta (e-Matrica) pre ulaska.',
       },
+      hu: {
+        title: 'Zéró tolerancia vezetésnél és az e-Matrica',
+        description: 'Magyarországon szigorú, 0,00‰-es zéró tolerancia érvényes minden járművezetőre — tokaji, villányi vagy badacsonyi borkóstolóhoz válasszon privát sofőrt vagy szálljon meg helyben. Az autópályákra (M1–M7) felhajtás előtt rendszámhoz kötött e-Matrica szükséges.',
+      },
       es: {
         title: 'Tolerancia cero al volante y viñeta digital e-Matrica',
         description: 'Hungría aplica un límite estricto de 0,00 % de alcohol al conducir: contrate traslado privado para visitas a bodegas. Las autopistas (M1–M7) exigen una viñeta electrónica e-Matrica antes de acceder.',
@@ -1160,6 +1308,10 @@ export const HUNGARY_USEFUL_TIPS: UsefulTip[] = [
       sr: {
         title: 'Velike budimpeštanske kafane i poslastičarnice',
         description: 'Od raskošnog New York Caféa i Centrala do vekovnog Ruszwurma u Budimskom zamku, kafane su oblikovale mađarsku književnost. Naručite espreso uz Doboš tortu ili Esterhazi tortu i uživajte bez žurbe.',
+      },
+      hu: {
+        title: 'Budapest történelmi kávéházai és cukrászdái',
+        description: 'Az aranyozott New York Kávéháztól és a Centrál Kávéháztól a budai Vár évszázados Ruszwurm cukrászdájáig a kávéházak formálták a magyar irodalmat és polgári életet. Rendeljen egy presszót vagy melange-ot Dobos- vagy Esterházy-tortával, és élvezze nyugodtan.',
       },
       es: {
         title: 'Grandes cafés históricos y repostería clásica',
@@ -1189,6 +1341,10 @@ export const HUNGARY_USEFUL_TIPS: UsefulTip[] = [
         title: 'Unapred rezervišite Parlament i Državnu operu',
         description: 'Vođene posete mađarskom Parlamentu (gde se čuva Sveta kruna) i večernje predstave u obnovljenoj Državnoj operi rasprodaju se danima unapred. Rezervišite zvanično i ponesite lični dokument za Parlament.',
       },
+      hu: {
+        title: 'Foglaljon előre az Országházba és az Operaházba',
+        description: 'A neogótikus Országház (a Szent Korona otthona) időpontos tárlatvezetései és a megújult Magyar Állami Operaház esti előadásai gyakran napokkal vagy hetekkel előre elfogynak. Foglaljon hivatalos felületen, és vigyen fényképes igazolványt az Országházba.',
+      },
       es: {
         title: 'Reserve con antelación el Parlamento y la Ópera Estatal',
         description: 'Las visitas guiadas al Parlamento de Budapest y las funciones en la Ópera Estatal suelen agotarse con días de antelación. Reserve en taquillas oficiales y lleve documento de identidad para el Parlamento.',
@@ -1216,6 +1372,10 @@ export const HUNGARY_USEFUL_TIPS: UsefulTip[] = [
       sr: {
         title: 'Severna i južna obala Balatona — dva različita karaktera',
         description: 'Severna obala Balatona (Tihanj, Balatonfired, Badačonj, Kesthelj) donosi vulkanska brda, vinograde i opatije, dok južna obala ima plitke peščane plaže. Trajekt spaja Santod i Tihanj za manje od 10 minuta.',
+      },
+      hu: {
+        title: 'A Balaton északi és déli partjának eltérő karaktere',
+        description: 'A Balatonnak két külön világát érdemes megismerni: a vulkanikus északi part (Tihany, Balatonfüred, Badacsony, Keszthely) szőlőhegyeket, vitorláskikötőket és apátságot kínál, míg a déli part sekély, családbarát strandjairól híres. A Szántód–Tihany komp kevesebb mint 10 perc alatt átkel.',
       },
       es: {
         title: 'Orilla norte vs. orilla sur del lago Balatón',
@@ -1245,6 +1405,10 @@ export const HUNGARY_USEFUL_TIPS: UsefulTip[] = [
         title: 'Pravi mađarski gulaš je bogata čorba, dok je pörkölt gusti paprikaš',
         description: '„Gulyásleves“ je mirisna, sporo kuvana čorba od junetine, povrća, kima i slatke crvene paprike. Ako želite gusti, baršunasti paprikaš sa noklicama (nokedli), naručite „Pörkölt“ ili „Paprikás“.',
       },
+      hu: {
+        title: 'Az igazi magyar gulyás gazdag leves, a sűrű ragu a pörkölt',
+        description: 'A „gulyásleves” illatos, lassan főtt, marhahúsból, gyökérzöldségekből, köményből és édes nemes paprikából készülő leves — hagyományosan bográcsban főzve. Ha sűrű, bársonyos paprikás húsra vágyik nokedlivel, kérjen „pörköltet” vagy „paprikást”.',
+      },
       es: {
         title: 'El auténtico Gulyás es una sopa aromática; el estofado es Pörkölt',
         description: 'Pida «Gulyásleves» para disfrutar de un caldo sustancioso de ternera, verduras y pimentón dulce. Si prefiere un estofado espeso servido con pasta nokedli, pida «Pörkölt» o «Paprikás».',
@@ -1273,6 +1437,10 @@ export const HUNGARY_USEFUL_TIPS: UsefulTip[] = [
         title: 'Muzeji ponedeljkom i odličan kvalitet pijaće vode',
         description: 'Većina državnih muzeja u Budimpešti, Pečuju, Egeru i Đeru ne radi ponedeljkom (termalne banje i podrumi rade). Voda iz česme širom Mađarske je čista i potpuno bezbedna za piće.',
       },
+      hu: {
+        title: 'Hétfői múzeumi szünnap és kiváló csapvízminőség',
+        description: 'A legtöbb állami múzeum Budapesten, Pécsett, Egerben és Győrben hétfőnként zárva tart (a gyógyfürdők, parkok és borospincék azonban nyitva vannak). A csapvíz egész Magyarországon tiszta és biztonságosan iható.',
+      },
       es: {
         title: 'Cierre de museos los lunes y agua del grifo',
         description: 'La mayoría de los museos estatales cierran los lunes (las termas y bodegas permanecen abiertas). El agua del grifo en toda Hungría es limpia y segura para beber.',
@@ -1300,6 +1468,10 @@ export const HUNGARY_USEFUL_TIPS: UsefulTip[] = [
       sr: {
         title: 'Vozovi i izleti bez automobila duž Dunava i regiona',
         description: 'Mreža mađarskih železnica MÁV i prigradski HÉV vozovi lako spajaju Budimpeštu sa Sentandrejom (40 min), Đerom (1h15), Balatonom, Egerom, Pečujem i Tokajem — savršeno za putovanja bez automobila.',
+      },
+      hu: {
+        title: 'Vasúti utazás és autómentes dunakanyari kirándulások',
+        description: 'A MÁV vasúthálózata és a HÉV elővárosi vonatok a Nyugati, Keleti és Déli pályaudvarokról kényelmesen összekötik Budapestet Szentendrével (40 perc), Győrrel (1 óra 15 perc), a Balatonnal, Egerrel, Péccsel és Tokajjal.',
       },
       es: {
         title: 'Trenes MÁV y escapadas sin coche desde Budapest',
@@ -1334,6 +1506,10 @@ export const HUNGARY_DID_YOU_KNOW: DidYouKnow[] = [
         fact: 'Budimpešta je jedina prestonica na svetu koja leži na više od 120 prirodnih termalnih izvora.',
         whyItMatters: 'Ujutru možete uživati pod osmanskom kupolom Rudaša iz 16. veka, a uveče u otvorenom toplom bazenu Sečenjija.',
       },
+      hu: {
+        fact: 'Budapest a világ egyetlen fővárosa, amely több mint 120 természetes termálforrás fölött fekszik.',
+        whyItMatters: 'Reggel a 16. századi Rudas török kupolája alatt pihenhet, este pedig a neobarokk Széchenyi gőzölgő kültéri medencéjében.',
+      },
       es: {
         fact: 'Budapest es la única capital del mundo asentada sobre más de 120 manantiales termales naturales.',
         whyItMatters: 'Puede sumergirse bajo cúpulas otomanas del siglo XVI en Rudas por la mañana y relajarse al aire libre en Széchenyi al caer la noche.',
@@ -1360,6 +1536,10 @@ export const HUNGARY_DID_YOU_KNOW: DidYouKnow[] = [
       sr: {
         fact: 'Tokaj-Heđalja postala je prva zvanično klasifikovana vinska regija na svetu 1737. godine — 118 godina pre Bordoa.',
         whyItMatters: 'Njeno vulkansko tlo i magle reke Bodrog i danas daju i vrhunski suvi mineralni Furmint i čuveni slatki Asu.',
+      },
+      hu: {
+        fact: 'Tokaj-Hegyalja 1737-ben királyi rendelettel a világ első hivatalosan osztályozott borvidéke lett — 118 évvel Bordeaux előtt.',
+        whyItMatters: 'Vulkanikus talajai és a Bodrog őszi ködjei ma is egyszerre adnak ásványos száraz Furmintot és legendás mézes Aszút.',
       },
       es: {
         fact: 'Tokaj-Hegyalja se convirtió en 1737 en la primera región vinícola clasificada del mundo, 118 años antes que Burdeos.',
@@ -1388,6 +1568,10 @@ export const HUNGARY_DID_YOU_KNOW: DidYouKnow[] = [
         fact: 'Budimpeštanski Milenijumski metro (linija M1 iz 1896.) najstarija je podzemna železnica kontinentalne Evrope.',
         whyItMatters: 'Vožnja njegovim žutim vagonima između trga Verešmarti i banje Sečenji traje samo deset minuta kroz živu istoriju.',
       },
+      hu: {
+        fact: 'Az 1896-ban megnyitott budapesti Kisföldalatti (M1-es vonal) a kontinentális Európa legrégebbi metrója.',
+        whyItMatters: 'Sárga kocsijaival a Vörösmarty tértől a Széchenyi fürdőig mindössze tíz hangulatos perc alatt utazhat vissza az időben.',
+      },
       es: {
         fact: 'El Metro del Milenio de Budapest (línea M1, 1896) es el subterráneo más antiguo de Europa continental.',
         whyItMatters: 'Recorrer en diez minutos sus vagones amarillos entre la plaza Vörösmarty y los baños Széchenyi es viajar en el tiempo.',
@@ -1414,6 +1598,10 @@ export const HUNGARY_DID_YOU_KNOW: DidYouKnow[] = [
       sr: {
         fact: 'Jezero Heviz je najveće biološki aktivno prirodno termalno jezero na svetu u kojem se pliva napolju i zimi.',
         whyItMatters: 'Čitava zapremina vode prirodno se potpuno obnovi svaka 72 sata iz dubokog geotermalnog izvora.',
+      },
+      hu: {
+        fact: 'A Hévízi-tó a világ legnagyobb biológiailag aktív természetes termáltava, ahol még téli hóesésben is a szabadban lehet úszni.',
+        whyItMatters: 'A tó teljes vízkészlete 72 óránként teljesen kicserélődik a mély geotermikus karsztforrásnak köszönhetően.',
       },
       es: {
         fact: 'El lago Hévíz es el mayor lago termal natural biológicamente activo del mundo, apto para nadar al aire libre incluso bajo la nieve.',
@@ -1442,6 +1630,10 @@ export const HUNGARY_DID_YOU_KNOW: DidYouKnow[] = [
         fact: 'Nadopatija Panonhalma neprekidno radi na brdu Svetog Martina od 996. godine — starija od same mađarske kraljevine.',
         whyItMatters: 'Njeni mirni klaustri, polja lavande i biblioteka sa 400.000 knjiga nalaze se na samo 20 minuta južno od Đera.',
       },
+      hu: {
+        fact: 'A Pannonhalmi Főapátság 996 óta folyamatosan működik Szent Márton hegyén — még magánál a Magyar Királyságnál is idősebb.',
+        whyItMatters: 'Csendes kerengői, levendulakertjei és 400 000 kötetes klasszicista könyvtára mindössze 20 percre délre található a barokk Győrtől.',
+      },
       es: {
         fact: 'La Archiabadía de Pannonhalma funciona ininterrumpidamente desde el año 996, siendo anterior al propio Reino de Hungría.',
         whyItMatters: 'Sus claustros, campos de lavanda y biblioteca de 400.000 volúmenes están a solo 20 minutos de la barroca Győr.',
@@ -1468,6 +1660,10 @@ export const HUNGARY_DID_YOU_KNOW: DidYouKnow[] = [
       sr: {
         fact: 'Mađarska ima izuzetno veliki broj nobelovaca po glavi stanovnika — od Alberta Sent-Đerđija (vitamin C) do Katalin Kariko.',
         whyItMatters: 'Tu intelektualnu živost osetićete svuda — od budimpeštanskih kafana i univerzitetskih trgova do Pečuja i Segedina.',
+      },
+      hu: {
+        fact: 'Magyarország egy főre jutóan kiemelkedően sok Nobel-díjast adott a világnak — köztük Szent-Györgyi Albertet (C-vitamin) és Karikó Katalint (mRNS).',
+        whyItMatters: 'Ez a szellemi pezsgés ma is érezhető Budapest történelmi kávéházaiban éppúgy, mint Pécs és Szeged egyetemi terein.',
       },
       es: {
         fact: 'Hungría cuenta con una extraordinaria proporción de premios Nobel, desde Albert Szent-Györgyi (vitamina C) hasta Katalin Karikó.',
@@ -1496,6 +1692,10 @@ export const HUNGARY_DID_YOU_KNOW: DidYouKnow[] = [
         fact: 'Zgrada mađarskog Parlamenta ukrašena je sa 40 kilograma 22–23-karatnog zlata i ima 691 prostoriju.',
         whyItMatters: 'Njena simetrična neogotička silueta osvetljena uveče sa budimske obale jedan je od najlepših prizora u Evropi.',
       },
+      hu: {
+        fact: 'A budapesti Országház lépcsőházainak és termeinek díszítéséhez 40 kilogramm 22–23 karátos aranyat használtak fel, és 691 helyiségből áll.',
+        whyItMatters: 'Esti díszkivilágításban, a budai Duna-partról nézve szimmetrikus neogótikus sziluettje Európa egyik legszebb látképe.',
+      },
       es: {
         fact: 'El Parlamento de Budapest empleó 40 kilos de pan de oro de 22–23 quilates en sus salones y cuenta con 691 estancias.',
         whyItMatters: 'Su silueta neogótica iluminada al anochecer desde la orilla de Buda es una de las grandes panorámicas de Europa.',
@@ -1522,6 +1722,10 @@ export const HUNGARY_DID_YOU_KNOW: DidYouKnow[] = [
       sr: {
         fact: 'Pečujska manufaktura Zsolnay izumela je pirogranitne krovne pločice koje i posle jednog veka blistaju na krovovima Budimpešte.',
         whyItMatters: 'Šetnja obnovljenim Zsolnay kvartom u Pečuju otkriva originalne peći, eozin glazure i secesijske mozaike izbliza.',
+      },
+      hu: {
+        fact: 'A pécsi Zsolnay manufaktúra fejlesztette ki az időjárásálló építészeti pirogránit cserepeket, amelyek több mint egy évszázada ragyognak Budapest tetőin.',
+        whyItMatters: 'A megújult pécsi Zsolnay Kulturális Negyedben testközelből láthatók az eredeti kemencék, eozinmázak és szecessziós díszkerámiák.',
       },
       es: {
         fact: 'La fábrica Zsolnay de Pécs creó tejas de pirogranito resistentes al clima que aún brillan sobre los tejados de Budapest tras más de un siglo.',
@@ -1550,6 +1754,10 @@ export const HUNGARY_DID_YOU_KNOW: DidYouKnow[] = [
         fact: 'U mađarskom jeziku prezime uvek dolazi prvo — pa se Franc List piše „Liszt Ferenc“, a i ulice slede isti redosled.',
         whyItMatters: 'Kada to znate, čitanje tabli sa nazivima ulica, koncertnih programa i naziva aerodroma postaje potpuno jasno.',
       },
+      hu: {
+        fact: 'A magyar nyelvben a családnév mindig a keresztnév előtt áll — így a híres zeneszerző neve „Liszt Ferenc”, és az utcatáblák is ezt követik.',
+        whyItMatters: 'Ennek ismeretében az utcanevek, hangversenyprogramok és a repülőtér (Budapest Liszt Ferenc) feliratai azonnal érthetővé válnak.',
+      },
       es: {
         fact: 'En húngaro el apellido precede siempre al nombre: Franz Liszt se escribe «Liszt Ferenc», igual que en las placas de calles.',
         whyItMatters: 'Conocer esta regla hace mucho más intuitivo orientarse por direcciones, programas de conciertos y el aeropuerto de Budapest.',
@@ -1576,6 +1784,10 @@ export const HUNGARY_DID_YOU_KNOW: DidYouKnow[] = [
       sr: {
         fact: 'Barokni dvorac Esterhazi u Fertedu bio je stvaralački dom Jozefa Hajdna skoro 30 godina, tik uz UNESCO jezero Ferte.',
         whyItMatters: 'Lako možete spojiti kamerni koncert u dvorcu sa mirnom vožnjom bicikla i posmatranjem ptica uz stepsko jezero.',
+      },
+      hu: {
+        fact: 'A fertődi barokk Esterházy-kastély közel 30 évig volt Joseph Haydn alkotói otthona, közvetlenül az UNESCO világörökségi Fertő-tó nádasai mellett.',
+        whyItMatters: 'Egyetlen nap alatt összekapcsolhat egy gyertyafényes kamarazenei koncertet csendes kerékpározással és madármegfigyeléssel a sztyepptó körül.',
       },
       es: {
         fact: 'El Palacio Esterházy de Fertőd fue el hogar creativo de Joseph Haydn durante casi 30 años, junto a los cañaverales UNESCO del lago Fertő.',
@@ -1609,6 +1821,7 @@ export const HUNGARY_SLANG_TERMS: SlangTerm[] = [
     meaning: {
       en: 'Hello / Goodbye (informal, warm everyday greeting)',
       sr: 'Ćao / Zdravo (prijateljski pozdrav pri dolasku i odlasku)',
+      hu: 'Szia / Viszlát (közvetlen, barátságos mindennapi köszönés)',
       es: 'Hola / Adiós (saludo cotidiano cercano)',
       de: 'Hallo / Tschüss (herzlicher Alltags-Gruß)',
       ru: 'Привет / Пока (дружелюбное повседневное приветствие)',
@@ -1617,6 +1830,7 @@ export const HUNGARY_SLANG_TERMS: SlangTerm[] = [
     nuance: {
       en: '"Szia" works for both hello and goodbye when addressing one person informally (and "Sziasztok" for a group). For elders, boutiques, or formal greetings, switch to "Jó napot kívánok!" ("Good day!").',
       sr: '„Szia“ važi i pri susretu i na rastanku u neformalnom obraćanju jednoj osobi (a „Sziasztok“ za više ljudi). U formalnim situacijama i radnjama koristite „Jó napot kívánok!“.',
+      hu: 'A „Szia” érkezéskor és búcsúzáskor is használható tegeződésnél (több embernek „Sziasztok”). Idősebbeknél, üzletekben vagy hivatalosabb helyzetben a „Jó napot kívánok!” az udvarias forma.',
       es: '«Szia» sirve tanto para saludar como para despedirse de forma cercana («Sziasztok» en plural). En contextos formales o tiendas, use «Jó napot kívánok!» («Buenos días»).',
       de: '„Szia“ gilt für Hallo und Tschüss im Du-Umgang („Sziasztok“ für mehrere Personen). In Geschäften oder formell sagt man „Jó napot kívánok!“ (Guten Tag).',
       ru: '«Szia» подходит и для «привет», и для «пока» на «ты» («Sziasztok» — для компании). В магазинах и с людьми старшего возраста вежливее сказать «Jó napot kívánok!».',
@@ -1625,6 +1839,7 @@ export const HUNGARY_SLANG_TERMS: SlangTerm[] = [
     etiquetteTips: {
       en: 'Using "Jó napot!" when stepping into a Budapest bakery, wine cellar, or Pécs ceramics shop immediately earns a warm smile.',
       sr: 'Pozdrav „Jó napot!“ pri ulasku u pekaru, vinariju ili galeriju odmah donosi srdačan osmeh domaćina.',
+      hu: 'Egy barátságos „Jó napot!” budapesti pékségbe, pincészetbe vagy pécsi kerámiaműhelybe lépve mindig meleg fogadtatást kelt.',
       es: 'Saludar con «Jó napot!» al entrar en una panadería, bodega o galería genera al instante una sonrisa cálida.',
       de: 'Ein freundliches „Jó napot!“ beim Betreten einer Bäckerei oder eines Weinkellers zaubert sofort ein Lächeln hervor.',
       ru: 'Вежливое «Jó napot!» при входе в пекарню, винный погреб или лавку сразу располагает хозяев.',
@@ -1633,6 +1848,7 @@ export const HUNGARY_SLANG_TERMS: SlangTerm[] = [
     example: {
       en: 'Jó napot kívánok! / Szia, köszönöm! (Good day! / Hi, thank you!)',
       sr: 'Jó napot kívánok! / Szia, köszönöm! (Dobar dan! / Ćao, hvala!)',
+      hu: 'Jó napot kívánok! / Szia, köszönöm! (Udvarias és közvetlen köszönés)',
       es: 'Jó napot kívánok! / Szia, köszönöm! (¡Buenos días! / ¡Hola, gracias!)',
       de: 'Jó napot kívánok! / Szia, köszönöm! (Guten Tag! / Hallo, danke!)',
       ru: 'Jó napot kívánok! / Szia, köszönöm! (Добрый день! / Привет, спасибо!)',
@@ -1647,6 +1863,7 @@ export const HUNGARY_SLANG_TERMS: SlangTerm[] = [
     meaning: {
       en: 'Cheers! / To your health! (Also said after a sneeze)',
       sr: 'Živeli! / Na zdravlje! (Koristi se i pri nazdravljanju i kad neko kine)',
+      hu: 'Egészségedre! (Koccintáskor és tüsszentés után is használatos)',
       es: '¡Salud! (Tanto para brindar como cuando alguien estornuda)',
       de: 'Prost! / Zum Wohl! (Auch „Gesundheit!“ beim Niesen)',
       ru: 'На здоровье! / Ваше здоровье! (И для тоста, и когда кто-то чихнул)',
@@ -1655,6 +1872,7 @@ export const HUNGARY_SLANG_TERMS: SlangTerm[] = [
     nuance: {
       en: 'Literally "to your wholeness/health", this cheerful toast accompanies every glass of Tokaji, Egri Bikavér, or Villány red. Formal plural is "Egészségükre!".',
       sr: 'Doslovno „za tvoje zdravlje“ — neizostavan pozdrav uz čašu tokajskog vina, Egri Bikavera ili palinke. U formalnom obraćanju kaže se „Egészségükre!“.',
+      hu: 'Minden pohár tokaji, egri bikavér vagy villányi vörösbor elmaradhatatlan kísérője. Magázódva, többes számban az „Egészségükre!” forma illik.',
       es: 'Literalmente «a tu salud», acompaña cada copa de Tokaji o vino de Villány. En trato formal se dice «Egészségükre!».',
       de: 'Wörtlich „auf deine Gesundheit“ – begleitet jedes Glas Tokajer, Egri Bikavér oder Pálinka. Formell heißt es „Egészségükre!“.',
       ru: 'Буквально «на твоё здоровье» — главный тост за бокалом токайского, Эгри Бикавер или палинки. Вежливая форма — «Egészségükre!».',
@@ -1663,6 +1881,7 @@ export const HUNGARY_SLANG_TERMS: SlangTerm[] = [
     etiquetteTips: {
       en: 'Maintain friendly eye contact as you raise your wine glass—looking down while toasting is considered poor form.',
       sr: 'Održavajte srdačan kontakt očima dok podižete čašu vina — spuštanje pogleda pri nazdravljanju ne smatra se lepim običajem.',
+      hu: 'Koccintás közben mindig nézzünk egymás szemébe — a pohár emelésekor a figyelem és a barátságos szemkontaktus része az asztali szokásoknak.',
       es: 'Mantenga un cálido contacto visual al alzar su copa de vino.',
       de: 'Halten Sie beim Anstoßen freundlichen Blickkontakt.',
       ru: 'Поднимая бокал вина, обязательно смотрите собеседнику в глаза.',
@@ -1671,6 +1890,7 @@ export const HUNGARY_SLANG_TERMS: SlangTerm[] = [
     example: {
       en: 'Egészségedre a tokaji borra! (Cheers to Tokaj wine!)',
       sr: 'Egészségedre a tokaji borra! (Živeli za tokajsko vino!)',
+      hu: 'Egészségedre a tokaji borra! (Ünnepi koccintás borral)',
       es: 'Egészségedre a tokaji borra! (¡Salud por el vino de Tokaj!)',
       de: 'Egészségedre a tokaji borra! (Zum Wohl auf den Tokajer Wein!)',
       ru: 'Egészségedre a tokaji borra! (За токайское вино!)',
@@ -1685,6 +1905,7 @@ export const HUNGARY_SLANG_TERMS: SlangTerm[] = [
     meaning: {
       en: 'Thank you / Thanks (warm casual form: Köszi)',
       sr: 'Hvala / Hvala lepo (neformalno: Köszi)',
+      hu: 'Köszönöm / Köszi (udvarias és közvetlen köszönetnyilvánítás)',
       es: 'Gracias (versión cercana: Köszi)',
       de: 'Danke / Dankeschön (locker: Köszi)',
       ru: 'Спасибо (разговорное: Köszi)',
@@ -1693,6 +1914,7 @@ export const HUNGARY_SLANG_TERMS: SlangTerm[] = [
     nuance: {
       en: 'Add "szépen" ("Köszönöm szépen!") to say "Thank you very much"—literally "I thank you beautifully", reflecting the poetic tone of Hungarian politeness.',
       sr: 'Dodajte „szépen“ („Köszönöm szépen!“) za „hvala lepo“ — doslovno „lepo zahvaljujem“.',
+      hu: 'A „szépen” szóval kiegészítve („Köszönöm szépen!”) még melegebb, szívélyesebb köszönetet fejez ki, amely a magyar udvariasság szép fordulata.',
       es: 'Añada «szépen» («Köszönöm szépen!») para expresar «muchas gracias» con calidez.',
       de: 'Mit „szépen“ („Köszönöm szépen!“) sagen Sie besonders herzlich „Vielen Dank“.',
       ru: 'Добавьте «szépen» («Köszönöm szépen!»), чтобы поблагодарить особенно тепло — «большое спасибо».',
@@ -1701,6 +1923,7 @@ export const HUNGARY_SLANG_TERMS: SlangTerm[] = [
     etiquetteTips: {
       en: 'The standard gracious reply you will hear in return is "Szívesen!" ("Gladly / You’re welcome!").',
       sr: 'Uobičajen ljubazan odgovor koji ćete čuti jeste „Szívesen!“ („Sa zadovoljstvom / Nema na čemu!“).',
+      hu: 'A természetes, kedves válasz erre szinte mindenhol a „Szívesen!” vagy „Nagyon szívesen!”.',
       es: 'La respuesta cordial habitual que escuchará es «Szívesen!» («Con mucho gusto»).',
       de: 'Die herzliche Antwort lautet fast immer „Szívesen!“ (Sehr gern!).',
       ru: 'В ответ вам почти всегда улыбнутся и скажут «Szívesen!» («Пожалуйста / С удовольствием!»).',
@@ -1709,6 +1932,7 @@ export const HUNGARY_SLANG_TERMS: SlangTerm[] = [
     example: {
       en: 'Köszönöm szépen! — Szívesen! (Thank you very much! — You’re welcome!)',
       sr: 'Köszönöm szépen! — Szívesen! (Hvala lepo! — Nema na čemu!)',
+      hu: 'Köszönöm szépen! — Nagyon szívesen!',
       es: 'Köszönöm szépen! — Szívesen! (¡Muchas gracias! — ¡Con gusto!)',
       de: 'Köszönöm szépen! — Szívesen! (Vielen herzlichen Dank! — Sehr gern!)',
       ru: 'Köszönöm szépen! — Szívesen! (Большое спасибо! — На здоровье / Пожалуйста!)',
@@ -1723,6 +1947,7 @@ export const HUNGARY_SLANG_TERMS: SlangTerm[] = [
     meaning: {
       en: 'Hungarian wine spritzer (dry wine + crisp soda water)',
       sr: 'Špricer — mađarski letnji klasik od suvog vina i sode',
+      hu: 'Száraz bor és friss szódavíz magyar klasszikus keveréke',
       es: 'Spritzer húngaro de vino seco y agua con gas',
       de: 'Ungarische Weinschorle aus trockenem Wein und Sodawasser',
       ru: 'Фрёч — венгерский летний шпритцер из сухого вина и содовой',
@@ -1731,6 +1956,7 @@ export const HUNGARY_SLANG_TERMS: SlangTerm[] = [
     nuance: {
       en: 'Named in 1842 by poet Mihály Vörösmarty after physicist Ányos Jedlik perfected the soda siphon, "fröccs" has over a dozen exact ratios: Kisfröccs (1 dl wine + 1 dl soda), Nagyfröccs (2+1), and Hosszúlépés ("Long step": 1+2).',
       sr: 'Nazvan 1842. po izumu sifona za sodu Anjoša Jedlika, „fröccs“ ima precizne razmere: Kisfröccs (1+1), Nagyfröccs (2+1) i Hosszúlépés (1+2).',
+      hu: 'Vörösmarty Mihály nevezte el 1842-ben Jedlik Ányos szódaszifonja nyomán; több mint tucatnyi pontos aránya ismert: Kisfröccs (1+1), Nagyfröccs (2+1) és Hosszúlépés (1+2).',
       es: 'Bautizado en 1842 tras inventarse el sifón de soda, tiene medidas exactas: Kisfröccs (1:1), Nagyfröccs (2:1) y Hosszúlépés (1:2).',
       de: '1842 nach der Erfindung des Sodasiphons benannt, kennt der „Fröccs“ exakte Mischungen: Kisfröccs (1:1), Nagyfröccs (2:1) und Hosszúlépés (1:2).',
       ru: 'Названный в 1842 году после изобретения содового сифона, «фрёч» имеет точные пропорции: Kisfröccs (1:1), Nagyfröccs (2:1) и Hosszúlépés (1:2).',
@@ -1739,6 +1965,7 @@ export const HUNGARY_SLANG_TERMS: SlangTerm[] = [
     etiquetteTips: {
       en: 'Order a crisp white Balaton Olaszrizling or dry rosé fröccs on a warm terrace in Budapest, Pécs, or Tihany.',
       sr: 'Naručite osvežavajući beli balatonski Olaszrizling ili roze fröccs na letnjoj terasi u Budimpešti, Pečuju ili Tihanju.',
+      hu: 'Nyári teraszokon Budapesten, Pécsen vagy Tihanyban rendeljen friss balatoni olaszrizlingből vagy száraz rozéból készült fröccsöt.',
       es: 'Pida un fröccs de Olaszrizling blanco del Balatón o rosado seco en cualquier terraza soleada.',
       de: 'Bestellen Sie auf einer Sommerterrasse einen frischen Balaton-Olaszrizling- oder Rosé-Fröccs.',
       ru: 'В жаркий день закажите на террасе фрёч на основе сухого балатонского Оласрислинга или розе.',
@@ -1747,6 +1974,7 @@ export const HUNGARY_SLANG_TERMS: SlangTerm[] = [
     example: {
       en: 'Egy nagyfröccsöt kérek szépen. (One large wine spritzer, please.)',
       sr: 'Egy nagyfröccsöt kérek szépen. (Jedan veliki špricer, molim.)',
+      hu: 'Egy nagyfröccsöt kérek szépen balatoni olaszrizlingből.',
       es: 'Egy nagyfröccsöt kérek szépen. (Un nagyfröccs, por favor.)',
       de: 'Egy nagyfröccsöt kérek szépen. (Einen Nagyfröccs, bitte.)',
       ru: 'Egy nagyfröccsöt kérek szépen. (Один большой фрёч, пожалуйста.)',
@@ -1761,6 +1989,7 @@ export const HUNGARY_SLANG_TERMS: SlangTerm[] = [
     meaning: {
       en: 'Ruin pub — bohemian courtyard bar inside historic Pest buildings',
       sr: 'Ruin pab — boemski dvorišni bar u istorijskim zgradama Pešte',
+      hu: 'Romkocsma — bohém udvari kultúrkocsma történelmi pesti bérházakban',
       es: 'Bar en ruinas — patio bohemio en edificios históricos de Pest',
       de: 'Ruinenkneipe – künstlerische Hofbar in historischen Pester Altbauten',
       ru: 'Руин-паб — богемный бар во дворах исторических зданий Пешта',
@@ -1769,6 +1998,7 @@ export const HUNGARY_SLANG_TERMS: SlangTerm[] = [
     nuance: {
       en: 'Born in Budapest’s 7th District in the early 2000s, ruin pubs transformed neglected 19th-century courtyard tenements into eclectic arts spaces, daytime farmers’ markets, and lively evening gathering spots.',
       sr: 'Nastali u 7. okrugu Budimpešte početkom 2000-ih, ruin pabovi pretvorili su stara dvorišta u umetničke prostore, vikend pijace i živa večernja okupljališta.',
+      hu: 'A 2000-es évek elején Budapest VII. kerületében született romkocsmák elhanyagolt 19. századi bérházak udvarait alakították eklektikus művészeti térré, termelői piaccá és esti találkozóhellyé.',
       es: 'Nacidos en el Distrito VII de Budapest, los romkocsmas convirtieron antiguos patios decimonónicos en centros culturales, mercados diurnos y bares con encanto.',
       de: 'Im Budapester VII. Bezirk entstanden, verwandelten Ruinenkneipen alte Innenhöfe in kreative Kunstorte, Sonntags-Bauernmärkte und stimmungsvolle Abendtreffpunkte.',
       ru: 'Появившиеся в VII районе Будапешта, руин-пабы превратили старинные доходные дворы в арт-пространства, воскресные фермерские рынки и уютные бары.',
@@ -1777,6 +2007,7 @@ export const HUNGARY_SLANG_TERMS: SlangTerm[] = [
     etiquetteTips: {
       en: 'Visit Szimpla Kert on a quiet Sunday morning for its local farmers’ market if you prefer relaxed daytime atmosphere over late-night crowds.',
       sr: 'Posetite Szimpla Kert u mirno nedeljno jutro tokom lokalne pijace ako volite opuštenu dnevnu atmosferu bez noćne gužve.',
+      hu: 'Ha az éjszakai nyüzsgés helyett nyugodt nappali hangulatot keres, keresse fel a Szimpla Kertet vasárnap délelőtt a helyi termelői piac idején.',
       es: 'Visite Szimpla Kert un domingo por la mañana durante su mercado agrícola si prefiere un ambiente diurno relajado.',
       de: 'Besuchen Sie das Szimpla Kert sonntagmorgens beim Bauernmarkt für entspannte Atmosphäre ohne Nachttrubel.',
       ru: 'Загляните в Szimpla Kert в спокойное воскресное утро на фермерский рынок, если предпочитаете дневную атмосферу.',
@@ -1785,6 +2016,7 @@ export const HUNGARY_SLANG_TERMS: SlangTerm[] = [
     example: {
       en: 'Találkozzunk egy csendes romkocsma udvarán. (Let’s meet in a quiet ruin-pub courtyard.)',
       sr: 'Találkozzunk egy csendes romkocsma udvarán. (Nađimo se u mirnom dvorištu ruin paba.)',
+      hu: 'Találkozzunk egy csendes romkocsma udvarán vasárnap délelőtt.',
       es: 'Találkozzunk egy csendes romkocsma udvarán. (Quedemos en el patio de un romkocsma tranquilo.)',
       de: 'Találkozzunk egy csendes romkocsma udvarán. (Treffen wir uns im ruhigen Hof einer Ruinenkneipe.)',
       ru: 'Találkozzunk egy csendes romkocsma udvarán. (Встретимся в тихом дворике руин-паба.)',
@@ -1799,6 +2031,7 @@ export const HUNGARY_SLANG_TERMS: SlangTerm[] = [
     meaning: {
       en: 'The Great Plain — Hungary’s vast pastoral steppe & endless horizon',
       sr: 'Pusta — beskrajna mađarska stepska ravnica i horizont',
+      hu: 'Az Alföld végtelen füves rónasága és pásztorhagyományú tája',
       es: 'La Puszta — la vasta estepa pastoril y horizonte infinito de Hungría',
       de: 'Die Puszta – Ungarns weite Steppenlandschaft und endloser Horizont',
       ru: 'Пуста — бескрайняя венгерская степь и пастушеская равнина',
@@ -1807,6 +2040,7 @@ export const HUNGARY_SLANG_TERMS: SlangTerm[] = [
     nuance: {
       en: 'More than geography, the Puszta evokes timeless pastoral stillness—sweeps of golden grass, shadoof timber wells (gémeskút), grazing Grey cattle, and star-filled night skies in Hortobágy.',
       sr: 'Više od geografije, Pusta označava bezvremeni mir ravnice — đeram bunare, stada sivog govečeta i zvezdano nebo Hortobađa.',
+      hu: 'Több mint földrajzi fogalom: a Puszta az időtlen csend, a gémeskutak, a legelésző magyar szürkemarhák és a hortobágyi csillagos égbolt jelképe.',
       es: 'Más que un término geográfico, la Puszta evoca calma atemporal, pozos tradicionales gémeskút y cielos estrellados en Hortobágy.',
       de: 'Mehr als Geografie steht die Puszta für zeitlose Weite, Ziehbrunnen (Gémeskút), Graurinder und sternenklare Nächte im Hortobágy.',
       ru: 'Больше чем география, Пуста символизирует тишину степи, колодцы-журавли, стада серого скота и звёздное небо Хортобадя.',
@@ -1815,6 +2049,7 @@ export const HUNGARY_SLANG_TERMS: SlangTerm[] = [
     etiquetteTips: {
       en: 'Late afternoon golden hour and autumn crane migrations (October) reveal the Puszta at its most atmospheric.',
       sr: 'Zlatni sat kasnog popodneva i jesenja seoba ždralova u oktobru otkrivaju Pustu u najlepšem svetlu.',
+      hu: 'A késő délutáni aranyóra és az októberi daruvonulás idején mutatja meg a Puszta a legvarázslatosabb arcát.',
       es: 'El atardecer y la migración otoñal de grullas en octubre muestran la Puszta en su máximo esplendor.',
       de: 'Das späte Nachmittagslicht und der herbstliche Kranichzug im Oktober zeigen die Puszta am eindrucksvollsten.',
       ru: 'Закатный час и осенний перелёт журавлей в октябре раскрывают Пусту во всей красоте.',
@@ -1823,6 +2058,7 @@ export const HUNGARY_SLANG_TERMS: SlangTerm[] = [
     example: {
       en: 'A hortobágyi puszta naplementekor varázslatos. (The Hortobágy Puszta is magical at sunset.)',
       sr: 'A hortobágyi puszta naplementekor varázslatos. (Hortobađska pusta je čarobna u zalazak sunca.)',
+      hu: 'A hortobágyi puszta naplementekor igazán varázslatos.',
       es: 'A hortobágyi puszta naplementekor varázslatos. (La Puszta de Hortobágy es mágica al atardecer.)',
       de: 'A hortobágyi puszta naplementekor varázslatos. (Die Hortobágy-Puszta ist bei Sonnenuntergang zauberhaft.)',
       ru: 'A hortobágyi puszta naplementekor varázslatos. (Степь Хортобадь волшебна на закате.)',
@@ -1837,6 +2073,7 @@ export const HUNGARY_SLANG_TERMS: SlangTerm[] = [
     meaning: {
       en: 'Enjoy your meal! / Bon appétit!',
       sr: 'Prijatno!',
+      hu: 'Jó étvágyat! (Szívélyes asztali jókívánság étkezés előtt)',
       es: '¡Buen provecho!',
       de: 'Guten Appetit!',
       ru: 'Приятного аппетита!',
@@ -1845,6 +2082,7 @@ export const HUNGARY_SLANG_TERMS: SlangTerm[] = [
     nuance: {
       en: 'Always exchanged warmly before eating at Hungarian tables, family csárdas, and wine-cellar dinners—even between neighbouring tables in smaller inns.',
       sr: 'Uvek se srdačno izgovara pre jela za mađarskim stolom, u čardama i na večerama u vinskim podrumima.',
+      hu: 'Magyar asztaloknál, családi csárdákban és borvacsorákon elmaradhatatlan szívélyes jókívánság — kisebb vendéglőkben a szomszéd asztaloknak is gyakran odaszólják.',
       es: 'Se desea siempre con calidez antes de comer en restaurantes, csárdas y cenas en bodegas.',
       de: 'Wird vor jedem Essen am ungarischen Tisch und in traditionellen Csárdas herzlich gewünscht.',
       ru: 'Обязательное тёплое пожелание перед трапезой в венгерских чардах и винных погребах.',
@@ -1853,6 +2091,7 @@ export const HUNGARY_SLANG_TERMS: SlangTerm[] = [
     etiquetteTips: {
       en: 'Wait until everyone at your table has been served and "Jó étvágyat!" is exchanged before beginning.',
       sr: 'Sačekajte da svi za stolom budu posluženi i razmenite „Jó étvágyat!“ pre početka obroka.',
+      hu: 'Illik megvárni, amíg az asztalnál mindenki megkapja az ételét, és csak a közös „Jó étvágyat!” után kezdeni az étkezést.',
       es: 'Espere a que todos en la mesa estén servidos para intercambiar «Jó étvágyat!» antes de empezar.',
       de: 'Warten Sie, bis alle am Tisch bedient sind, und wünschen Sie einander „Jó étvágyat!“.',
       ru: 'Дождитесь, пока подадут блюда всем за столом, и обменяйтесь пожеланием «Jó étvágyat!».',
@@ -1861,6 +2100,7 @@ export const HUNGARY_SLANG_TERMS: SlangTerm[] = [
     example: {
       en: 'Jó étvágyat kívánok! (I wish you a wonderful meal!)',
       sr: 'Jó étvágyat kívánok! (Želim vam prijatno jelo!)',
+      hu: 'Jó étvágyat kívánok mindenkinek!',
       es: 'Jó étvágyat kívánok! (¡Le deseo muy buen provecho!)',
       de: 'Jó étvágyat kívánok! (Ich wünsche Ihnen guten Appetit!)',
       ru: 'Jó étvágyat kívánok! (Желаю приятного аппетита!)',
@@ -1875,6 +2115,7 @@ export const HUNGARY_SLANG_TERMS: SlangTerm[] = [
     meaning: {
       en: 'Excuse me / Pardon me (polite all-purpose phrase)',
       sr: 'Izvinite / Oprostite (ljubazan izraz za svaku priliku)',
+      hu: 'Elnézést / Bocsánat (udvarias megszólítás és elnézéskérés)',
       es: 'Disculpe / Con permiso (expresión cortés multiuso)',
       de: 'Entschuldigung / Verzeihung (höflicher Allrounder)',
       ru: 'Извините / Простите (вежливое обращение в любой ситуации)',
@@ -1883,6 +2124,7 @@ export const HUNGARY_SLANG_TERMS: SlangTerm[] = [
     nuance: {
       en: 'Use "Elnézést!" to get a waiter’s attention, pass gently on a busy tram, or ask for directions; "Bocsánat" is slightly softer for apologising if you bump someone.',
       sr: 'Koristite „Elnézést!“ kada želite da pitate za pravac ili prođete u tramvaju, a „Bocsánat“ kao blago izvinjenje.',
+      hu: 'Az „Elnézést!” kiváló útbaigazítás kérésére, villamoson való elhaladáshoz vagy pincér megszólítására; a „Bocsánat” lágyabb bocsánatkérés.',
       es: 'Use «Elnézést!» para pedir paso o preguntar una dirección, y «Bocsánat» para disculparse con suavidad.',
       de: '„Elnézést!“ eignet sich bestens für Fragen nach dem Weg oder im Tram-Gedränge; „Bocsánat“ ist eine sanfte Entschuldigung.',
       ru: '«Elnézést!» удобно использовать, чтобы обратиться к официанту или спросить дорогу, а «Bocsánat» — чтобы мягко извиниться.',
@@ -1891,6 +2133,7 @@ export const HUNGARY_SLANG_TERMS: SlangTerm[] = [
     etiquetteTips: {
       en: 'Pair "Elnézést!" with a smile before switching to English—most locals in Budapest, Pécs, and Balaton gladly assist.',
       sr: 'Započnite sa „Elnézést!“ i osmehom pre nego što pređete na engleski — većina lokalaca rado će pomoći.',
+      hu: 'Egy mosoly kíséretében mondott „Elnézést!” minden városban — Budapesten, Pécsen és a Balatonnál is — segítőkész fogadtatást nyit meg.',
       es: 'Comience con «Elnézést!» y una sonrisa antes de continuar en inglés.',
       de: 'Ein freundliches „Elnézést!“ als Einstieg öffnet sofort Türen, bevor man ins Englische oder Deutsche wechselt.',
       ru: 'Начните разговор с улыбки и слова «Elnézést!», прежде чем перейти на английский — местные охотно помогут.',
@@ -1899,6 +2142,7 @@ export const HUNGARY_SLANG_TERMS: SlangTerm[] = [
     example: {
       en: 'Elnézést, merre van a Duna-part? (Excuse me, which way to the Danube promenade?)',
       sr: 'Elnézést, merre van a Duna-part? (Izvinite, kuda se ide ka dunavskom keju?)',
+      hu: 'Elnézést, merre van a Duna-part?',
       es: 'Elnézést, merre van a Duna-part? (Disculpe, ¿por dónde se va al paseo del Danubio?)',
       de: 'Elnézést, merre van a Duna-part? (Entschuldigung, wie geht es zur Donaupromenade?)',
       ru: 'Elnézést, merre van a Duna-part? (Извините, как пройти к набережной Дуная?)',
@@ -1920,7 +2164,7 @@ export interface HungaryMonthlyCalendarCard {
   highlights: Array<{ label: string; linkId: string }>;
   mood: string;
   translations: Record<
-    'sr' | 'es' | 'de' | 'ru' | 'zh',
+    'sr' | 'hu' | 'es' | 'de' | 'ru' | 'zh',
     { title: string; subtitle: string; mood: string }
   >;
 }
@@ -1944,6 +2188,7 @@ export const HUNGARY_SEASONAL_TIPS: HungaryMonthlyCalendarCard[] = [
     mood: 'Steaming outdoor thermal pools in crisp winter air, baroque libraries & candlelit wine vaults',
     translations: {
       sr: { title: 'JANUAR 2027', subtitle: 'TERMALNE BANJE I ZIMSKI KONCERTI', mood: 'Otvoreni termalni bazeni pod zimskom parom, barokne biblioteke i topli vinski podrumi' },
+      hu: { title: '2027. JANUÁR', subtitle: 'GŐZÖLGŐ GYÓGYFÜRDŐK ÉS TÉLI KONCERTTERMEK', mood: 'Gőzölgő szabadtéri termálmedencék tiszta téli levegőn, barokk könyvtárak és gyertyafényes borospincék' },
       es: { title: 'ENERO 2027', subtitle: 'TERMAS HUMEANTES Y SALAS DE CONCIERTO', mood: 'Piscinas termales al aire libre en invierno, bibliotecas barrocas y bodegas históricas' },
       de: { title: 'JANUAR 2027', subtitle: 'DAMPFENDE THERMEN & KONZERTSÄLE', mood: 'Dampfende Thermalbecken in klarer Winterluft, Barockbibliotheken & historische Weinkeller' },
       ru: { title: 'ЯНВАРЬ 2027', subtitle: 'ТЕРМАЛЬНЫЕ КУПАЛЬНИ И ЗИМНИЕ ЗАЛЫ', mood: 'Тёплые открытые термы на морозном воздухе, барочные библиотеки и винные погреба' },
@@ -1968,6 +2213,7 @@ export const HUNGARY_SEASONAL_TIPS: HungaryMonthlyCalendarCard[] = [
     mood: 'Carnival doughnuts, warming Villány reds, Zsolnay porcelain halls & steam-wrapped baths',
     translations: {
       sr: { title: 'FEBRUAR 2027', subtitle: 'KARNEVAL FARSANG I VELIKE KAFANE', mood: 'Karnevalske krofne, topla crvena vina Vilanja, Zsolnay galerije i termalne kupke' },
+      hu: { title: '2027. FEBRUÁR', subtitle: 'FARSANG ÉS TÖRTÉNELMI KÁVÉHÁZAK', mood: 'Farsangi fánk, testes villányi vörösborok, Zsolnay porcelángalériák és gőzölgő gyógyfürdők' },
       es: { title: 'FEBRERO 2027', subtitle: 'CARNAVAL FARSANG Y GRANDES CAFÉS', mood: 'Tradiciones de carnaval, tintos de Villány, porcelana Zsolnay y termas relajantes' },
       de: { title: 'FEBRUAR 2027', subtitle: 'FARSANG-FASCHING & KAFFEEHÄUSER', mood: 'Faschingskrapfen, kräftige Villányer Rotweine, Zsolnay-Kunst und warme Thermalbäder' },
       ru: { title: 'ФЕВРАЛЬ 2027', subtitle: 'КАРНАВАЛ ФАРШАНГ И СТАРИННЫЕ КОФЕЙНИ', mood: 'Пышки Фаршанга, выдержанные вина Вилланя, галереи Жолнаи и термальные купальни' },
@@ -1992,6 +2238,7 @@ export const HUNGARY_SEASONAL_TIPS: HungaryMonthlyCalendarCard[] = [
     mood: 'Early spring blossoms on Buda Hill and Mecsek slopes, crisp museum mornings & cafés',
     translations: {
       sr: { title: 'MART 2027', subtitle: 'BADEMOV CVET I PROLEĆNA ARHITEKTURA', mood: 'Prvi prolećni cvetovi na Budimskom brdu i Mečeku, mirna muzejska jutra i terase' },
+      hu: { title: '2027. MÁRCIUS', subtitle: 'MANDULAVIRÁGZÁS ÉS TAVASZI ÉPÍTÉSZET', mood: 'Korai tavaszi virágzás a budai Várhegyen és a Mecseken, csendes múzeumi délelőttök és kávéházak' },
       es: { title: 'MARZO 2027', subtitle: 'ALMENDROS EN FLOR Y ARQUITECTURA', mood: 'Almendros en flor en Buda y Pécs, mañanas serenas de museos y cafés históricos' },
       de: { title: 'MÄRZ 2027', subtitle: 'MANDELBLÜTE & FRÜHLINGSARCHITEKTUR', mood: 'Erste Frühlingsblüten am Burgberg und in Pécs, ruhige Museen und Kaffeehäuser' },
       ru: { title: 'МАРТ 2027', subtitle: 'ЦВЕТЕНИЕ МИНДАЛЯ И ВЕСЕННИЕ ГОРОДА', mood: 'Весенние сады на Будайском холме и в Пече, тихие музеи и уютные кофейни' },
@@ -2016,6 +2263,7 @@ export const HUNGARY_SEASONAL_TIPS: HungaryMonthlyCalendarCard[] = [
     mood: 'UNESCO village folk costumes, blooming palace parterres, emerald Bükk valleys & mild walks',
     translations: {
       sr: { title: 'APRIL 2027', subtitle: 'USKRS U HOLOKEU I PROLEĆE NA DUNAVU', mood: 'Narodne nošnje u Holokeu, rascvetali vrtovi dvoraca i zelene šume planine Bik' },
+      hu: { title: '2027. ÁPRILIS', subtitle: 'HOLLÓKŐI HÚSVÉT ÉS TAVASZ A DUNAKANYARBAN', mood: 'UNESCO-falu népviseletei, virágzó kastélyparkok, zöldellő bükki völgyek és kellemes séták' },
       es: { title: 'ABRIL 2027', subtitle: 'PASCUA EN HOLLÓKŐ Y CURVA DEL DANUBIO', mood: 'Tradición folclórica UNESCO, jardines palaciegos en flor y senderos verdes en Bükk' },
       de: { title: 'APRIL 2027', subtitle: 'OSTERN IN HOLLÓKŐ & DONAUKNIE', mood: 'Lebendige UNESCO-Trachten, blühende Schlossgärten und frisches Grün im Bükk-Gebirge' },
       ru: { title: 'АПРЕЛЬ 2027', subtitle: 'ПАСХА В ХОЛЛОКЁ И ВЕСНА НА ДУНАЕ', mood: 'Народные традиции Холлокё, цветущие дворцовые парки и свежая зелень Бюкка' },
@@ -2040,6 +2288,7 @@ export const HUNGARY_SEASONAL_TIPS: HungaryMonthlyCalendarCard[] = [
     mood: 'Bright green vineyards, calm pre-summer lake breezes, cycling lanes & open-air tastings',
     translations: {
       sr: { title: 'MAJ 2027', subtitle: 'VINOGRADI I PROLEĆNA PUSTA', mood: 'Zeleni vinogradi Balatona, mirni povetarac pre leta, biciklističke staze i degustacije na otvorenom' },
+      hu: { title: '2027. MÁJUS', subtitle: 'SZŐLŐTERASZOK ÉS TAVASZI PUSZTA', mood: 'Üde zöld szőlőhegyek, nyár előtti balatoni szellő, kerékpárutak és szabadtéri borkóstolók' },
       es: { title: 'MAYO 2027', subtitle: 'VIÑEDOS VERDES Y FLORES EN LA PUSZTA', mood: 'Viñedos luminosos, brisas suaves en el Balatón, rutas en bici y catas al aire libre' },
       de: { title: 'MAI 2027', subtitle: 'WEINTERRASSEN & BLÜHENDE PUSZTA', mood: 'Sattgrüne Weinberge, entspannte Balaton-Brisen, Radwege und Verkostungen im Freien' },
       ru: { title: 'МАЙ 2027', subtitle: 'ЗЕЛЁНЫЕ ВИНОГРАДНИКИ И ЦВЕТУЩАЯ ПУСТА', mood: 'Свежие виноградники, мягкий бриз Балатона, велодорожки и дегустации на террасах' },
@@ -2064,6 +2313,7 @@ export const HUNGARY_SEASONAL_TIPS: HungaryMonthlyCalendarCard[] = [
     mood: 'Purple lavender hillsides overlooking Balaton and Pannonhalma, long sunlit evenings & fröccs',
     translations: {
       sr: { title: 'JUN 2027', subtitle: 'CVETANJE LAVANDE U TIHANJU I PANONHALMI', mood: 'Ljubičasta polja lavande iznad Balatona i Panonhalme, duge sunčane večeri i špricer' },
+      hu: { title: '2027. JÚNIUS', subtitle: 'LEVENDULAVIRÁGZÁS TIHANYBAN ÉS PANNONHALMÁN', mood: 'Lila levendulamezők a Balaton és Pannonhalma lankáin, hosszú napfényes esték és fröccsök' },
       es: { title: 'JUNIO 2027', subtitle: 'FLORACIÓN DE LAVANDA EN TIHANY Y PANNONHALMA', mood: 'Colinas violetas de lavanda junto al Balatón, tardes luminosas y terrazas con fröccs' },
       de: { title: 'JUNI 2027', subtitle: 'LAVENDELBLÜTE IN TIHANY & PANNONHALMA', mood: 'Duftende Lavendelfelder über dem Balaton und in Pannonhalma, lange Sommerabende & Fröccs' },
       ru: { title: 'ИЮНЬ 2027', subtitle: 'ЦВЕТЕНИЕ ЛАВАНДЫ В ТИХАНИ И ПАННОНХАЛЬМЕ', mood: 'Сиреневые склоны лаванды над Балатоном и в Паннонхальме, долгие летние вечера и фрёч' },
@@ -2088,6 +2338,7 @@ export const HUNGARY_SEASONAL_TIPS: HungaryMonthlyCalendarCard[] = [
     mood: 'Warm lake swims, white sails across Balaton, cool beech-forest retreats & starry patios',
     translations: {
       sr: { title: 'JUL 2027', subtitle: 'JEDRENJE NA BALATONU I ŠUMSKA JEZERA', mood: 'Kupanje u toplom Balatonu, bela jedra, sveže bukove šume i letnje vinske terase' },
+      hu: { title: '2027. JÚLIUS', subtitle: 'BALATONI VITORLÁZÁS ÉS HŰS ERDŐTAVAK', mood: 'Meleg balatoni fürdőzés, fehér vitorlák, hűs bükki erdők és csillagos nyári teraszok' },
       es: { title: 'JULIO 2027', subtitle: 'VELA EN EL BALATÓN Y LAGOS DE BOSQUE', mood: 'Baños estivales en el Balatón, velas blancas, bosques frescos y cenas bajo las estrellas' },
       de: { title: 'JULI 2027', subtitle: 'SEGELN AM BALATON & WALDSEEN', mood: 'Warmes Seewasser, weiße Segel auf dem Balaton, schattige Buchenwälder & Sommerterrassen' },
       ru: { title: 'ИЮЛЬ 2027', subtitle: 'ПАРУСА БАЛАТОНА И ЛЕСНЫЕ ОЗЁРА', mood: 'Тёплое купание на Балатоне, белые паруса, прохладные буковые леса и летние веранды' },
@@ -2112,6 +2363,7 @@ export const HUNGARY_SEASONAL_TIPS: HungaryMonthlyCalendarCard[] = [
     mood: 'Festive Danube nights on 20 August, castle artisan fairs, chamber music & warm lake dusk',
     translations: {
       sr: { title: 'AVGUST 2027', subtitle: 'DAN SVETOG IŠTVANA I LETNJI FESTIVALI', mood: 'Svečano veče na Dunavu 20. avgusta, zanatski sabor na Budimskom zamku i letnji koncerti' },
+      hu: { title: '2027. AUGUSZTUS', subtitle: 'SZENT ISTVÁN-NAP ÉS NYÁRVÉGI FESZTIVÁLOK', mood: 'Ünnepi augusztus 20-i Duna-part, Mesterségek Ünnepe a Budai Várban, kastélykoncertek és meleg esték' },
       es: { title: 'AGOSTO 2027', subtitle: 'DÍA DE SAN ESTEBAN Y FESTIVALES DE VERANO', mood: 'Noches festivas en el Danubio el 20 de agosto, ferias artesanales y música de cámara' },
       de: { title: 'AUGUST 2027', subtitle: 'STEPHANSTAG & SOMMERFESTIVALS', mood: 'Festlicher 20. August an der Donau, Kunsthandwerk im Burgviertel & Schlosskonzerte' },
       ru: { title: 'АВГУСТ 2027', subtitle: 'ДЕНЬ СВЯТОГО ИШТВАНА И ЛЕТНИЕ ФЕСТИВАЛИ', mood: 'Праздничный вечер 20 августа на Дунае, ярмарка мастеров в замке и камерные концерты' },
@@ -2136,6 +2388,7 @@ export const HUNGARY_SEASONAL_TIPS: HungaryMonthlyCalendarCard[] = [
     mood: 'Golden harvest light across Hungary’s great wine hills, fresh must tastings & warm days',
     translations: {
       sr: { title: 'SEPTEMBAR 2027', subtitle: 'VELIKA BERBA GROŽĐA (SZÜRET)', mood: 'Zlatno svetlo berbe u Tokaju, Vilanju, Egeru i Badačonju uz degustacije mladog vina' },
+      hu: { title: '2027. SZEPTEMBER', subtitle: 'A NAGY SZÜRET IDŐSZAKA', mood: 'Aranyló őszi fények Tokaj, Villány, Eger és Badacsony szőlőhegyein, mustkóstolók és szüreti mulatságok' },
       es: { title: 'SEPTIEMBRE 2027', subtitle: 'LA GRAN VENDIMIA HÚNGARA (SZÜRET)', mood: 'Luz dorada en Tokaj, Villány, Eger y Badacsony con fiestas de vendimia y catas' },
       de: { title: 'SEPTEMBER 2027', subtitle: 'GROSSE WEINLESE (SZÜRET)', mood: 'Goldenes Herbstlicht in Tokaj, Villány, Eger und Badacsony – die schönste Reisezeit für Weinliebhaber' },
       ru: { title: 'СЕНТЯБРЬ 2027', subtitle: 'БОЛЬШОЙ СБОР ВИНОГРАДА (СЮРЕТ)', mood: 'Золотой сезон виноделия в Токае, Виллане, Эгере и Бадачоне с праздниками урожая' },
@@ -2160,6 +2413,7 @@ export const HUNGARY_SEASONAL_TIPS: HungaryMonthlyCalendarCard[] = [
     mood: 'Tens of thousands of cranes over golden Hortobágy, crimson Bükk valleys & Tokaj morning mist',
     translations: {
       sr: { title: 'OKTOBAR 2027', subtitle: 'BERBA ASUA, JESEN NA BIKU I ŽDRALOVI', mood: 'Hiljade ždralova nad zlatnim Hortobađom, crvene šume Bika i jutarnje magle Tokaja' },
+      hu: { title: '2027. OKTÓBER', subtitle: 'ASZÚSZÜRET, BÜKKI LOMBSZÍNEK ÉS DARUVONULÁS', mood: 'Tízezernyi daru az aranyló Hortobágy felett, vöröslő bükki erdők és tokaji reggeli pára' },
       es: { title: 'OCTUBRE 2027', subtitle: 'VENDIMIA ASZÚ, BOSQUES DE BÜKK Y GRULLAS', mood: 'Migración de grullas en Hortobágy, bosques cobrizos de Bükk y brumas en Tokaj' },
       de: { title: 'OKTOBER 2027', subtitle: 'ASZÚ-LESE, HERBSTWÄLDER & KRANICHE', mood: 'Zehntausende Kraniche über dem Hortobágy, goldene Bükk-Wälder und Tokajer Morgennebel' },
       ru: { title: 'ОКТЯБРЬ 2027', subtitle: 'СБОР АСУ, ОСЕННИЙ БЮКК И ЖУРАВЛИ', mood: 'Десятки тысяч журавлей над золотым Хортобадем, багряные леса Бюкка и туманы Токая' },
@@ -2184,6 +2438,7 @@ export const HUNGARY_SEASONAL_TIPS: HungaryMonthlyCalendarCard[] = [
     mood: 'Crisp roast goose & young-wine feasts around 11 November, misty hills & steaming baths',
     translations: {
       sr: { title: 'NOVEMBAR 2027', subtitle: 'MARTINDAN, MLADO VINO I TERMALNE BANJE', mood: 'Tradicionalna guščja pečenka i mlado vino oko 11. novembra, brdo Panonhalma i tople kupke' },
+      hu: { title: '2027. NOVEMBER', subtitle: 'MÁRTON-NAPI LIBALAKOMA ÉS ÚJBOR', mood: 'Ropogós sült liba és újbor-kóstolók november 11. körül, ködös dombok és gőzölgő gyógyfürdők' },
       es: { title: 'NOVIEMBRE 2027', subtitle: 'SAN MARTÍN, VINO NUEVO Y TERMAS', mood: 'Fiestas gastronómicas de San Martín el 11 de noviembre, vinos jóvenes y balnearios' },
       de: { title: 'NOVEMBER 2027', subtitle: 'MARTINIGANS & JUNGWEIN (MÁRTON-NAP)', mood: 'Traditionelles Martinigans-Essen und Jungweinverkostung um den 11. November & Thermen' },
       ru: { title: 'НОЯБРЬ 2027', subtitle: 'ДЕНЬ СВЯТОГО МАРТИНА И МОЛОДОЕ ВИНО', mood: 'Традиционный гусь и молодое вино 11 ноября, холм Паннонхальма и согревающие купальни' },
@@ -2208,6 +2463,7 @@ export const HUNGARY_SEASONAL_TIPS: HungaryMonthlyCalendarCard[] = [
     mood: 'Glowing Advent squares, cinnamon chimney cake, mulled Bikavér & steam rising over thermal pools',
     translations: {
       sr: { title: 'DECEMBAR 2027', subtitle: 'ADVENTSKI SAJMOVI I ZIMSKI SJAJ', mood: 'Osvetljeni adventski trgovi, kurtoš kolač, kuvano vino i para iznad otvorenih termalnih bazena' },
+      hu: { title: '2027. DECEMBER', subtitle: 'ADVENTI VÁSÁROK, KÜRTŐSKALÁCS ÉS TÉLI FÉNYEK', mood: 'Fényárban úszó adventi terek, fahéjas kürtőskalács, forralt bikavér és gőzölgő termálmedencék' },
       es: { title: 'DICIEMBRE 2027', subtitle: 'MERCADOS DE ADVIENTO Y LUCES DE INVIERNO', mood: 'Plazas iluminadas de Adviento, kürtőskalács de canela, vino caliente y termas humeantes' },
       de: { title: 'DEZEMBER 2027', subtitle: 'ADVENTSMÄRKTE & WINTERLICHTER', mood: 'Festliche Adventsplätze, frischer Baumstriezel, Glühwein und dampfende Thermalbecken' },
       ru: { title: 'ДЕКАБРЬ 2027', subtitle: 'РОЖДЕСТВЕНСКИЕ ЯРМАРКИ И ЗИМНИЕ ОГНИ', mood: 'Праздничные площади Адвента, ароматный кюртошкалач, глинтвейн и пар над термами' },

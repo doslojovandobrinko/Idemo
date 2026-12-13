@@ -2017,6 +2017,21 @@ serve(async (req: Request) => {
 
     // ENDPOINT: /made-in-serbia/passport (GET)
     if (pathname.endsWith("/made-in-serbia/passport") && req.method === "GET") {
+      const requestedCountryRaw = String(url.searchParams.get("country_code") || "").trim().toUpperCase();
+      const validCountryCodes = new Set(["RS", "ME", "HR", "HU"]);
+      const targetCountryCode = validCountryCodes.has(requestedCountryRaw) ? requestedCountryRaw : null;
+
+      let productsQuery = supabase
+        .from("made_in_serbia_products")
+        .select("id, slug, product_name_en, country_code, made_in_serbia_producers!inner(maker_name, maker_verified, origin_locality, origin_region_code, publication_status)")
+        .eq("publication_status", "published")
+        .eq("made_in_serbia_producers.publication_status", "published")
+        .order("created_at", { ascending: true });
+
+      if (targetCountryCode) {
+        productsQuery = productsQuery.eq("country_code", targetCountryCode);
+      }
+
       const [
         { data: capabilities, error: capErr },
         { data: productRoles, error: prErr },
@@ -2030,20 +2045,15 @@ serve(async (req: Request) => {
           .order("role", { ascending: true }),
         supabase
           .from("partner_made_in_serbia_product_roles")
-          .select("*, made_in_serbia_products(id, slug, product_name_en)")
+          .select("*, made_in_serbia_products(id, slug, product_name_en, country_code)")
           .eq("partner_id", partnerId)
           .order("created_at", { ascending: true }),
         supabase
           .from("made_in_serbia_offers")
-          .select("*, made_in_serbia_products(id, slug, product_name_en)")
+          .select("*, made_in_serbia_products(id, slug, product_name_en, country_code)")
           .eq("partner_id", partnerId)
           .order("starts_at", { ascending: true }),
-        supabase
-          .from("made_in_serbia_products")
-          .select("id, slug, product_name_en, made_in_serbia_producers!inner(maker_name, maker_verified, origin_locality, origin_region_code, publication_status)")
-          .eq("publication_status", "published")
-          .eq("made_in_serbia_producers.publication_status", "published")
-          .order("created_at", { ascending: true }),
+        productsQuery,
       ]);
 
       const firstErr = capErr || prErr || offErr || prodErr;
@@ -2051,20 +2061,43 @@ serve(async (req: Request) => {
         return jsonResponse({ success: false, error: "DATABASE_ERROR", message: firstErr.message }, 500);
       }
 
-      const mappedProducts = (availableProducts || []).map((row: any) => ({
-        id: row.id,
-        slug: row.slug,
-        product_name_en: row.product_name_en,
-        named_maker: row.made_in_serbia_producers?.maker_verified ? row.made_in_serbia_producers?.maker_name : null,
-        origin_locality: row.made_in_serbia_producers?.origin_locality || "",
-        origin_region_code: row.made_in_serbia_producers?.origin_region_code || "",
-      }));
+      const matchesTargetCountry = (rowCountryCode: string | null | undefined, slug?: string | null) => {
+        if (!targetCountryCode) return true;
+        const normalized = String(rowCountryCode || "").trim().toUpperCase();
+        if (normalized) return normalized === targetCountryCode;
+        const s = String(slug || "").toLowerCase();
+        if (s.startsWith("mim-") || s.startsWith("mis-me-")) return targetCountryCode === "ME";
+        if (s.startsWith("mic-") || s.startsWith("mis-hr-")) return targetCountryCode === "HR";
+        if (s.startsWith("mih-") || s.startsWith("mis-hu-")) return targetCountryCode === "HU";
+        return targetCountryCode === "RS";
+      };
+
+      const mappedProducts = (availableProducts || [])
+        .filter((row: any) => matchesTargetCountry(row.country_code, row.slug))
+        .map((row: any) => ({
+          id: row.id,
+          slug: row.slug,
+          product_name_en: row.product_name_en,
+          country_code: row.country_code || targetCountryCode || "RS",
+          named_maker: row.made_in_serbia_producers?.maker_verified ? row.made_in_serbia_producers?.maker_name : null,
+          origin_locality: row.made_in_serbia_producers?.origin_locality || "",
+          origin_region_code: row.made_in_serbia_producers?.origin_region_code || "",
+        }));
+
+      const scopedProductRoles = (productRoles || []).filter((pr: any) =>
+        matchesTargetCountry(pr.made_in_serbia_products?.country_code, pr.made_in_serbia_products?.slug)
+      );
+
+      const scopedOffers = (offers || []).filter((off: any) =>
+        matchesTargetCountry(off.made_in_serbia_products?.country_code, off.made_in_serbia_products?.slug)
+      );
 
       return jsonResponse({
         success: true,
+        country_code: targetCountryCode || "RS",
         capabilities: capabilities || [],
-        product_roles: productRoles || [],
-        offers: offers || [],
+        product_roles: scopedProductRoles,
+        offers: scopedOffers,
         available_products: mappedProducts,
       });
     }
@@ -2125,6 +2158,22 @@ serve(async (req: Request) => {
         return jsonResponse({ success: true, removed: true });
       }
 
+      const requestedCountry = String(body.country_code || "").trim().toUpperCase();
+      if (requestedCountry && ["RS", "ME", "HR", "HU"].includes(requestedCountry)) {
+        const { data: prodCheck } = await supabase
+          .from("made_in_serbia_products")
+          .select("id, country_code")
+          .eq("id", product_id)
+          .maybeSingle();
+        if (prodCheck?.country_code && String(prodCheck.country_code).toUpperCase() !== requestedCountry) {
+          return jsonResponse({
+            success: false,
+            error: "COUNTRY_MISMATCH",
+            message: "Partners may only link products belonging to the active country.",
+          }, 400);
+        }
+      }
+
       return invokeRpc(supabase, "upsert_partner_mis_product_role_secure", {
         p_partner_id: partnerId,
         p_product_id: product_id,
@@ -2140,6 +2189,15 @@ serve(async (req: Request) => {
       const makerName = String(body.maker_name || "").trim();
       const role = String(body.role || "retail_stockist").trim();
       const notes = String(body.notes || "").trim();
+      const requestedCountry = String(body.country_code || "RS").trim().toUpperCase();
+      const categoryByCountry: Record<string, string> = {
+        RS: "Made in Serbia",
+        ME: "Made in Montenegro",
+        HR: "Made in Croatia",
+        HU: "Made in Hungary",
+      };
+      const resolvedCountryCode = categoryByCountry[requestedCountry] ? requestedCountry : "RS";
+      const resolvedCategory = categoryByCountry[resolvedCountryCode];
 
       if (!productName || !originLocality) {
         return jsonResponse({
@@ -2155,9 +2213,10 @@ serve(async (req: Request) => {
           partner_id: partnerId,
           proposal_type: "MADE_IN_SERBIA_ENTRY",
           title: makerName ? `${productName} — ${makerName}` : productName,
-          category: "Made in Serbia",
+          category: resolvedCategory,
           location: originLocality,
           description: [
+            `Country: ${resolvedCountryCode}`,
             `Role: ${role}`,
             makerName ? `Maker: ${makerName}` : null,
             notes ? `Notes: ${notes}` : null,

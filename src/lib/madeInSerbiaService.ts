@@ -63,6 +63,7 @@ export interface PartnerMisProductRoleRecord {
     id: string;
     slug: string;
     product_name_en: string;
+    country_code?: string;
   };
 }
 
@@ -85,6 +86,7 @@ export interface PartnerMisOfferRecord {
     id: string;
     slug: string;
     product_name_en: string;
+    country_code?: string;
   };
 }
 
@@ -95,6 +97,7 @@ export interface PartnerMisAvailableProduct {
   named_maker: string | null;
   origin_locality: string;
   origin_region_code: string;
+  country_code?: string;
 }
 
 export interface PartnerMisPassportResponse {
@@ -319,8 +322,11 @@ async function partnerMisFetch<T>(
   }
 }
 
-export function fetchPartnerMadeInSerbiaPassport(): Promise<PartnerMisPassportResponse> {
-  return partnerMisFetch<PartnerMisPassportResponse>('/made-in-serbia/passport', 'GET');
+export function fetchPartnerMadeInSerbiaPassport(
+  countryCode?: string
+): Promise<PartnerMisPassportResponse> {
+  const qs = countryCode ? `?country_code=${encodeURIComponent(countryCode.toUpperCase())}` : '';
+  return partnerMisFetch<PartnerMisPassportResponse>(`/made-in-serbia/passport${qs}`, 'GET');
 }
 
 export function savePartnerMadeInSerbiaCapability(payload: {
@@ -328,6 +334,7 @@ export function savePartnerMadeInSerbiaCapability(payload: {
   is_enabled: boolean;
   uses_retail_venue?: boolean;
   draft_payload?: Record<string, unknown>;
+  country_code?: string;
 }): Promise<{
   success: boolean;
   error?: string;
@@ -341,6 +348,7 @@ export function savePartnerMadeInSerbiaProductRole(payload: {
   product_id: string;
   role: MadeInSerbiaV1Role;
   action?: 'upsert' | 'remove';
+  country_code?: string;
 }): Promise<{
   success: boolean;
   error?: string;
@@ -356,6 +364,7 @@ export function proposePartnerMadeInSerbiaEntry(payload: {
   maker_name?: string;
   role: MadeInSerbiaV1Role;
   notes?: string;
+  country_code?: string;
 }): Promise<{ success: boolean; error?: string; proposal?: { id: string; status: string } }> {
   return partnerMisFetch('/made-in-serbia/propose-entry', 'POST', payload);
 }

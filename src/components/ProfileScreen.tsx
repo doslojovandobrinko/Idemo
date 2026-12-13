@@ -90,6 +90,7 @@ export default function ProfileScreen({
     selectedCountryId === 'hungary';
   const t = TRANSLATIONS[language] || TRANSLATIONS['en'];
   const isSr = language === 'sr';
+  const isHu = language === 'hu';
   const isZh = language === 'zh';
   const isEs = language === 'es';
   const isDe = language === 'de';
@@ -1746,7 +1747,21 @@ export default function ProfileScreen({
               }}
               className="w-full px-4 py-3.5 flex items-center justify-between text-left font-black tracking-wider uppercase text-[15px] text-brand-charcoal cursor-pointer hover:bg-white/60 transition-colors"
             >
-              <span>{isSr ? 'Putna podrška i SOS' : isZh ? '旅途安全保障救援 (SOS)' : 'Travel Support & SOS'}</span>
+              <span>
+                {isHu
+                  ? 'Utazási támogatás és SOS'
+                  : isSr
+                    ? 'Putna podrška i SOS'
+                    : isEs
+                      ? 'Soporte de Viaje y SOS'
+                      : isDe
+                        ? 'Reiseunterstützung & SOS'
+                        : isRu
+                          ? 'Поддержка и SOS'
+                          : isZh
+                            ? '旅途安全保障救援 (SOS)'
+                            : 'Travel Support & SOS'}
+              </span>
               {supportOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
             </button>
             <AnimatePresence>
@@ -1758,7 +1773,7 @@ export default function ProfileScreen({
                   transition={{ duration: 0.25 }}
                   className="px-4 pb-4 border-t border-[#2D3025]/5 pt-4"
                 >
-                  <ConciergeSOSHub language={language} />
+                  <ConciergeSOSHub language={language} selectedCountryId={selectedCountryId} />
                 </motion.div>
               )}
             </AnimatePresence>

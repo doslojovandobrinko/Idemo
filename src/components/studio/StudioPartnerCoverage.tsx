@@ -56,10 +56,14 @@ import {
   CANONICAL_REGIONS
 } from '../../lib/partnerService';
 import { getAllPartners, getPartnerLifecycleState } from '../../lib/partnerLifecycleService';
+import { getLocalStudioDrafts } from '../../lib/recommendationWorkflowService';
 import { safeStorage } from '../../lib/safeStorage';
 import { isSupabaseConfigured } from '../../lib/supabaseClient';
 import { PartnerEditorModal } from './PartnerEditorModal';
 import { RecommendationEditorModal } from './RecommendationEditorModal';
+import { CountryIsoCode, COUNTRY_BY_CODE } from '../../config/countries';
+import { countryCodeToId } from '../../lib/studioCountryScopeService';
+import { isRecordForCountry } from '../../lib/destinationIsolation';
 
 // Authoritative partner display information resolver adhering to SSOT
 export function resolvePartnerDisplayInfo(
@@ -195,7 +199,17 @@ export interface CorrelationMatrixItem {
   recObj: Recommendation;
 }
 
-export function StudioPartnerCoverage({ session }: { session?: StudioUserSession }) {
+export function StudioPartnerCoverage({
+  session,
+  activeCountryCode = 'RS',
+  customRecommendations = [],
+}: {
+  session?: StudioUserSession;
+  activeCountryCode?: CountryIsoCode;
+  customRecommendations?: Recommendation[];
+}) {
+  const activeCountryId = countryCodeToId(activeCountryCode);
+  const activeCountryMeta = COUNTRY_BY_CODE[activeCountryCode] || COUNTRY_BY_CODE.RS;
   const isSuperAdmin = session?.role === 'Super Admin';
   const roleTitle = session?.role || 'Admin';
 
@@ -247,46 +261,86 @@ export function StudioPartnerCoverage({ session }: { session?: StudioUserSession
   const [isRecEditorOpen, setIsRecEditorOpen] = useState<boolean>(false);
   const [editingRecommendation, setEditingRecommendation] = useState<Recommendation | null>(null);
 
-  // 1. Authoritative list of ALL APPROVED RECOMMENDATIONS
-  const approvedRecommendations = useMemo(() => {
-    return INITIAL_RECOMMENDATIONS.filter(r => 
-      !r.publicationStatus || 
-      r.publicationStatus === 'CANONICAL' || 
-      r.publicationStatus === 'PUBLISHED'
-    );
-  }, []);
+  // Reset active filters whenever switching country workspace
+  useEffect(() => {
+    setSelectedPartnerFilter('ALL');
+    setSelectedRecFilter('ALL');
+  }, [activeCountryCode]);
 
-  // 2. Authoritative list of ALL APPROVED PARTNERS
+  // 1. Authoritative list of APPROVED RECOMMENDATIONS (strictly isolated to active country)
+  const approvedRecommendations = useMemo(() => {
+    let localDrafts: Recommendation[] = [];
+    try {
+      localDrafts = getLocalStudioDrafts() as Recommendation[];
+    } catch {
+      localDrafts = [];
+    }
+
+    const basePool =
+      activeCountryCode === 'RS'
+        ? [...INITIAL_RECOMMENDATIONS, ...customRecommendations, ...localDrafts]
+        : [...customRecommendations, ...localDrafts];
+
+    const deduped = new Map<string, Recommendation>();
+    basePool.forEach((r) => {
+      if (!r || !r.id || deduped.has(r.id)) return;
+      const belongs = isRecordForCountry(activeCountryId, r as any, {
+        isKnownCanonicalSerbiaRecord: activeCountryCode === 'RS' && INITIAL_RECOMMENDATIONS.some((i) => i.id === r.id),
+        idCandidates: [r.id, r.serviceAreaId],
+        textCandidates: [r.location, r.title],
+      });
+      if (!belongs) return;
+      const isApproved =
+        !r.publicationStatus ||
+        r.publicationStatus === 'CANONICAL' ||
+        r.publicationStatus === 'PUBLISHED';
+      if (isApproved || activeCountryCode !== 'RS') {
+        deduped.set(r.id, r);
+      }
+    });
+
+    return Array.from(deduped.values());
+  }, [activeCountryCode, activeCountryId, customRecommendations, refreshing]);
+
+  // 2. Authoritative list of APPROVED PARTNERS (strictly isolated to active country)
   const approvedPartners = useMemo(() => {
     const list: Array<{ id: string; code: string; nameEn: string; email?: string; phone?: string; stage: string }> = [];
 
-    // Mock test partners (always available for QA)
-    list.push({
-      id: 'a0000000-0000-0000-0000-000000000099',
-      code: 'IDEMO',
-      nameEn: 'IDEMO — Universal Concierge & Partner',
-      email: 'office@idemo.group',
-      phone: '+381600000003',
-      stage: 'Approved'
-    });
-    list.push({
-      id: 'a0000000-0000-0000-0000-000000000091',
-      code: 'UNO1',
-      nameEn: 'UNO1 — Ethno Village Sunčana Reka',
-      email: 'uno1.test@idemo.internal',
-      phone: '+381600000001',
-      stage: 'Approved'
-    });
-    list.push({
-      id: 'a0000000-0000-0000-0000-000000000092',
-      code: 'UNO2',
-      nameEn: 'UNO2 — Transfer & Adventure Specialist',
-      email: 'uno2.test@idemo.internal',
-      phone: '+381600000002',
-      stage: 'Approved'
-    });
+    // Serbia QA test partners are strictly restricted to RS workspace
+    if (activeCountryCode === 'RS') {
+      list.push({
+        id: 'a0000000-0000-0000-0000-000000000099',
+        code: 'IDEMO',
+        nameEn: 'IDEMO — Universal Concierge & Partner',
+        email: 'office@idemo.group',
+        phone: '+381600000003',
+        stage: 'Approved'
+      });
+      list.push({
+        id: 'a0000000-0000-0000-0000-000000000091',
+        code: 'UNO1',
+        nameEn: 'UNO1 — Ethno Village Sunčana Reka',
+        email: 'uno1.test@idemo.internal',
+        phone: '+381600000001',
+        stage: 'Approved'
+      });
+      list.push({
+        id: 'a0000000-0000-0000-0000-000000000092',
+        code: 'UNO2',
+        nameEn: 'UNO2 — Transfer & Adventure Specialist',
+        email: 'uno2.test@idemo.internal',
+        phone: '+381600000002',
+        stage: 'Approved'
+      });
+    }
 
-    const all = getAllPartners();
+    const all = getAllPartners().filter((p) =>
+      isRecordForCountry(activeCountryId, p as any, {
+        isKnownCanonicalSerbiaRecord: activeCountryCode === 'RS' && PARTNERS.some((sp) => sp.id === p.id),
+        idCandidates: [p.id],
+        textCandidates: [p.locationEn, p.locationSr, p.nameEn],
+      })
+    );
     all.forEach(p => {
       const state = getPartnerLifecycleState(p);
       const vStatus = (p.verificationStatus || '').toLowerCase();
@@ -304,7 +358,7 @@ export function StudioPartnerCoverage({ session }: { session?: StudioUserSession
     });
 
     return list;
-  }, [refreshing]);
+  }, [refreshing, activeCountryCode, activeCountryId]);
 
   // Load Matrix Data and Operational Funnel Telemetry
   const loadMatrix = async () => {
@@ -396,9 +450,9 @@ export function StudioPartnerCoverage({ session }: { session?: StudioUserSession
         }
       }
 
-      // 3. Process static linked recommendations on Partner entity ONLY if no server data is available (offline fallback)
+      // 3. Process static linked recommendations on Partner entity ONLY for Serbia offline fallback
       const hasServerData = coverageRecords.length > 0;
-      if (!hasServerData) {
+      if (!hasServerData && activeCountryCode === 'RS') {
         PARTNERS.forEach(p => {
 
         const links = p.linkedRecommendations || [];
@@ -431,7 +485,7 @@ export function StudioPartnerCoverage({ session }: { session?: StudioUserSession
         recId,
         recTitle,
         category: rec.category,
-        region: (rec as any).region || rec.location || 'Serbia',
+        region: (rec as any).region || rec.location || activeCountryMeta.name.en,
         partner1st: p1,
         partner2nd: p2,
         partner3rd: p3,
@@ -440,7 +494,7 @@ export function StudioPartnerCoverage({ session }: { session?: StudioUserSession
         recObj: rec
       };
     });
-  }, [approvedRecommendations, approvedPartners, coverageRecords, refreshing]);
+  }, [approvedRecommendations, approvedPartners, coverageRecords, refreshing, activeCountryCode, activeCountryMeta.name.en]);
 
   // ─────────────────────────────────────────────────────────────────────────────
   // FILTERED MATRIX COMPUTATION (WITH PARTNER FILTER & RECOMMENDATION FILTER)

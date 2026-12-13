@@ -20,10 +20,14 @@ import {
   parseStructuredInquiryNotes,
 } from '../../lib/partnerService';
 import { getSupabaseClient } from '../../lib/supabaseClient';
+import { CountryIsoCode } from '../../config/countries';
+import { countryCodeToId } from '../../lib/studioCountryScopeService';
+import { isInquiryForCountry } from '../../lib/destinationIsolation';
 
 interface StudioInquiryMonitorProps {
   partners: Partner[];
   initialPartnerId?: string;
+  activeCountryCode?: CountryIsoCode;
 }
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -37,7 +41,8 @@ const STATUS_TABS: Array<{ id: AdminInquiryMonitorStatusFilter; label: string }>
   { id: 'closed', label: 'Declined / Expired' },
 ];
 
-export function StudioInquiryMonitor({ partners, initialPartnerId }: StudioInquiryMonitorProps) {
+export function StudioInquiryMonitor({ partners, initialPartnerId, activeCountryCode = 'RS' }: StudioInquiryMonitorProps) {
+  const activeCountryId = countryCodeToId(activeCountryCode);
   const [selectedPartnerId, setSelectedPartnerId] = useState<string>(
     initialPartnerId && UUID_REGEX.test(initialPartnerId) ? initialPartnerId : 'ALL'
   );
@@ -81,8 +86,24 @@ export function StudioInquiryMonitor({ partners, initialPartnerId }: StudioInqui
         setErrorMsg(res.message || res.error || 'Could not load live inquiry dispatches from Supabase.');
         setItems([]);
       } else {
-        setItems(res.items || []);
-        setSummary(res.summary || { waiting: 0, responded_or_confirmed: 0, needs_assistance: 0 });
+        const scopedItems = (res.items || []).filter((item) =>
+          isInquiryForCountry(activeCountryId, {
+            ...item,
+            country_code: (item as any).country_code,
+            recommendation_id: item.recommendation_id,
+            recommendation_title: item.recommendation_title,
+          })
+        );
+        setItems(scopedItems);
+        setSummary({
+          waiting: scopedItems.filter((i) => (i.match_status || '').toLowerCase() === 'offered').length,
+          responded_or_confirmed: scopedItems.filter((i) => {
+            const ms = (i.match_status || '').toLowerCase();
+            const is = (i.inquiry_status || '').toLowerCase();
+            return ms === 'responded' || ms === 'selected' || is === 'confirmed' || is === 'awaiting_visitor';
+          }).length,
+          needs_assistance: scopedItems.filter((i) => (i.inquiry_status || '').toLowerCase() === 'needs_assistance').length,
+        });
         setLastRefreshedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
       }
     } catch (err: any) {
@@ -90,7 +111,11 @@ export function StudioInquiryMonitor({ partners, initialPartnerId }: StudioInqui
     } finally {
       setLoading(false);
     }
-  }, [selectedPartnerId, statusFilter]);
+  }, [selectedPartnerId, statusFilter, activeCountryId]);
+
+  useEffect(() => {
+    setSelectedPartnerId(initialPartnerId && UUID_REGEX.test(initialPartnerId) ? initialPartnerId : 'ALL');
+  }, [activeCountryId, initialPartnerId]);
 
   useEffect(() => {
     loadMonitorData();

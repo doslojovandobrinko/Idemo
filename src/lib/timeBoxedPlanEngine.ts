@@ -343,8 +343,8 @@ export const PLAN_START_HUBS: Record<Exclude<PlanStartHubId, 'live_gps'>, StartH
 export function getDefaultStartHubForCountry(
   countryId: CountryId = 'serbia'
 ): Exclude<PlanStartHubId, 'live_gps'> {
-  if (countryId === 'montenegro') return 'kotor_old_town';
-  if (countryId === 'croatia') return 'dubrovnik_old_town';
+  if (countryId === 'montenegro') return 'podgorica_hub';
+  if (countryId === 'croatia') return 'zagreb_ban_jelacic';
   if (countryId === 'hungary') return 'budapest_deak';
   return 'new_belgrade';
 }
@@ -352,20 +352,20 @@ export function getDefaultStartHubForCountry(
 export function getPlanStartHubsForCountry(countryId: CountryId = 'serbia'): StartHubOption[] {
   if (countryId === 'montenegro') {
     return [
+      PLAN_START_HUBS.podgorica_hub,
       PLAN_START_HUBS.kotor_old_town,
       PLAN_START_HUBS.budva_riviera,
       PLAN_START_HUBS.tivat_porto,
-      PLAN_START_HUBS.podgorica_hub,
       PLAN_START_HUBS.zabljak_durmitor,
       PLAN_START_HUBS.ulcinj_bar,
     ];
   }
   if (countryId === 'croatia') {
     return [
+      PLAN_START_HUBS.zagreb_ban_jelacic,
       PLAN_START_HUBS.dubrovnik_old_town,
       PLAN_START_HUBS.split_riva,
       PLAN_START_HUBS.rovinj_harbour,
-      PLAN_START_HUBS.zagreb_ban_jelacic,
       PLAN_START_HUBS.opatija_lungomare,
       PLAN_START_HUBS.zadar_peninsula,
     ];
@@ -715,9 +715,7 @@ function estimateLegMinutes(
   const mins = Math.max(8, Math.round((roadKm / avgSpeed) * 60));
   const taxi =
     mobility === 'no_car'
-      ? isAdriaticMountain
-        ? Math.max(5, Math.round(1.5 + roadKm * 1.15))
-        : calculateTaxiFare(roadKm).eurNum
+      ? calculateTaxiFare(roadKm, countryId).eurNum
       : 0;
   return {
     roadKm,

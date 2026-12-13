@@ -5,6 +5,8 @@
 
 import { InquiryRecordV2 } from '../types';
 import { safeStorage } from './safeStorage';
+import { type CountryId, getPersistedCountryId } from '../config/countries';
+import { isInquiryForCountry } from './destinationIsolation';
 
 const STORAGE_KEY_V2 = 'idemo_inquiries_v2';
 const STORAGE_KEY_V1 = 'idemo_inquiries_v1';
@@ -471,13 +473,25 @@ export function removeSeenProposal(inquiryId: string): void {
   }
 }
 
-export function getUnreadProposalsCount(): number {
+export function getUnreadProposalsCount(targetCountry?: CountryId): number {
   try {
+    const activeCountry: CountryId = targetCountry ?? getPersistedCountryId();
     const all = getAllInquiriesV2();
     let count = 0;
     for (const inq of all) {
       const serverId = inq.server_inquiry_id || inq.local_queue_id;
       if (!serverId) continue;
+
+      // Skip failed, draft, canceled, or closed inquiries
+      const statusLower = String(inq.status || '').toLowerCase();
+      if (statusLower === 'failed' || statusLower === 'draft' || statusLower === 'canceled' || statusLower === 'closed') {
+        continue;
+      }
+
+      // Strictly scope visitor offer notifications to the active country
+      if (!isInquiryForCountry(activeCountry, inq)) {
+        continue;
+      }
 
       if (inq.cached_proposal && !inq.confirmed_arrangement) {
         const cached = inq.cached_proposal;
@@ -498,8 +512,8 @@ export function getUnreadProposalsCount(): number {
   }
 }
 
-export function checkHasUnreadProposals(): boolean {
-  return getUnreadProposalsCount() > 0;
+export function checkHasUnreadProposals(targetCountry?: CountryId): boolean {
+  return getUnreadProposalsCount(targetCountry) > 0;
 }
 
 export function getAuthenticatedVisitorInquiriesPayload(): Array<{ inquiry_id: string; visitor_token: string }> {

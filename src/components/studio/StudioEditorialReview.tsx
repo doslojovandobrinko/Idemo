@@ -47,7 +47,7 @@ import { CuratorReviewSection } from './CuratorReviewSection';
 import { CuratorAttentionRadar } from './CuratorAttentionRadar';
 import { aggregateCuratorTasks } from '../../lib/curatorTaskService';
 import { getPartnerRecommendationProposals } from '../../lib/partnerProposalService';
-import { saveLocalStudioDraft } from '../../lib/recommendationWorkflowService';
+import { getLocalStudioDrafts, saveLocalStudioDraft } from '../../lib/recommendationWorkflowService';
 import { 
   fetchPartnerProfileReviewQueue, 
   adminReviewPartnerProfile, 
@@ -61,8 +61,17 @@ import {
   calculateOverallReleaseReadiness 
 } from './utils/scoring';
 import { getOptimizedImageUrl } from '../../utils/assetHelper';
+import { CountryIsoCode, COUNTRY_BY_CODE } from '../../config/countries';
+import { countryCodeToId } from '../../lib/studioCountryScopeService';
+import {
+  isRecordForCountry,
+  isPartnerProfileQueueItemForCountry,
+  isPartnerProposalForCountry,
+} from '../../lib/destinationIsolation';
+import { getAllPartners } from '../../lib/partnerLifecycleService';
 
 interface StudioEditorialReviewProps {
+  activeCountryCode?: CountryIsoCode;
   customRecommendations?: Recommendation[];
   editorialStatuses?: Record<string, 'CANDIDATE' | 'NEEDS RESEARCH' | 'APPROVED' | 'MERGE CANDIDATE' | 'RETIRED'>;
   onUpdateEditorialStatuses?: (statuses: Record<string, 'CANDIDATE' | 'NEEDS RESEARCH' | 'APPROVED' | 'MERGE CANDIDATE' | 'RETIRED'>) => void;
@@ -102,6 +111,7 @@ const SUPPORTED_LANGUAGES = [
 ];
 
 export function StudioEditorialReview({
+  activeCountryCode = 'RS',
   customRecommendations = [],
   editorialStatuses = {},
   onUpdateEditorialStatuses,
@@ -110,17 +120,38 @@ export function StudioEditorialReview({
   targetRecId,
   onPreviewInTravelerApp
 }: StudioEditorialReviewProps) {
-  // Combine all recs
+  const activeCountryId = countryCodeToId(activeCountryCode);
+  const activeCountryMeta = COUNTRY_BY_CODE[activeCountryCode] || COUNTRY_BY_CODE.RS;
+
+  // Combine recommendations strictly isolated to the active country workspace
   const allRecs = useMemo(() => {
-    const combined = [...INITIAL_RECOMMENDATIONS, ...draftExpansionPool, ...customRecommendations];
+    let localDrafts: Recommendation[] = [];
+    try {
+      localDrafts = getLocalStudioDrafts() as Recommendation[];
+    } catch {
+      localDrafts = [];
+    }
+    const combined =
+      activeCountryCode === 'RS'
+        ? [...localDrafts, ...customRecommendations, ...INITIAL_RECOMMENDATIONS, ...draftExpansionPool]
+        : [...localDrafts, ...customRecommendations];
+
     const map = new Map<string, Recommendation>();
     combined.forEach(r => {
-      if (!map.has(r.id)) map.set(r.id, r);
+      if (!r || !r.id || map.has(r.id)) return;
+      const belongs = isRecordForCountry(activeCountryId, r as any, {
+        isKnownCanonicalSerbiaRecord: activeCountryCode === 'RS' && INITIAL_RECOMMENDATIONS.some((i) => i.id === r.id),
+        idCandidates: [r.id, r.serviceAreaId],
+        textCandidates: [r.location, r.title],
+      });
+      if (belongs) {
+        map.set(r.id, r);
+      }
     });
     return Array.from(map.values());
-  }, [customRecommendations]);
+  }, [customRecommendations, activeCountryCode, activeCountryId]);
 
-  const [selectedRecId, setSelectedRecId] = useState<string>(targetRecId || allRecs[0]?.id || '101');
+  const [selectedRecId, setSelectedRecId] = useState<string>(targetRecId || allRecs[0]?.id || '');
   const [activeSubTab, setActiveSubTab] = useState<ReviewSubTab>('overview');
   
   // Filters
@@ -195,7 +226,10 @@ export function StudioEditorialReview({
       setPassportQueue([]);
       setSelectedPassportPartnerId(null);
     } else {
-      const profiles = res.profiles || [];
+      const allProfiles = res.profiles || [];
+      const profiles = allProfiles.filter((p) =>
+        isPartnerProfileQueueItemForCountry(activeCountryId, p as any)
+      );
       setPassportQueue(profiles);
       setPassportError(null);
       setSelectedPassportPartnerId((prevId) => {
@@ -211,7 +245,7 @@ export function StudioEditorialReview({
     if (activeSubTab === 'partners') {
       loadPassportQueue(passportFilter);
     }
-  }, [activeSubTab, passportFilter]);
+  }, [activeSubTab, passportFilter, activeCountryId]);
 
   const selectedPassportProfile = useMemo(() => {
     return passportQueue.find(p => p.partner_id === selectedPassportPartnerId) || null;
@@ -289,14 +323,24 @@ export function StudioEditorialReview({
     }
   }, [activeRec]);
 
-  // Live proposals queue
+  // Reset selected recommendation when switching countries
+  useEffect(() => {
+    setSelectedRecId((prev) => {
+      if (prev && allRecs.some((r) => r.id === prev)) return prev;
+      return allRecs[0]?.id || '';
+    });
+  }, [activeCountryCode, allRecs]);
+
+  // Live proposals queue (strictly isolated to active country)
   const proposals = useMemo(() => {
     try {
-      return getPartnerRecommendationProposals();
+      return getPartnerRecommendationProposals().filter((p) =>
+        isPartnerProposalForCountry(activeCountryId, p as any)
+      );
     } catch {
       return [];
     }
-  }, []);
+  }, [activeCountryId]);
 
   // Aggregated curator tasks with deterministic SLA aging
   const curatorTasks = useMemo(() => {
@@ -363,7 +407,16 @@ export function StudioEditorialReview({
     const deTrans = activeRec.translations?.de;
     const transScore = (srTrans?.title ? 50 : 0) + (deTrans?.title ? 50 : 0);
 
-    const linkedPartner = PARTNERS_DATABASE.find(p => p.linkedRecommendations.includes(activeRec.id));
+    const countryPartners =
+      activeCountryCode === 'RS'
+        ? PARTNERS_DATABASE
+        : getAllPartners().filter((p) =>
+            isRecordForCountry(activeCountryId, p as any, {
+              idCandidates: [p.id],
+              textCandidates: [p.locationEn, p.locationSr, p.nameEn],
+            })
+          );
+    const linkedPartner = countryPartners.find(p => (p.linkedRecommendations || []).includes(activeRec.id));
     const partnerScore = linkedPartner ? (linkedPartner.conciergeRoutingEligible === 'Yes' ? 100 : 70) : 50;
 
     const hasCoords = Boolean(activeRec.coordinates && activeRec.coordinates.lat !== 0);
@@ -426,7 +479,10 @@ export function StudioEditorialReview({
       translationCompletion: 88,
       partnerReadiness: 94,
       qaCompletion: 92,
-      publicationReadiness: 'READY (135 Canonical)'
+      publicationReadiness:
+        activeCountryCode === 'RS'
+          ? `READY (${allRecs.length} Canonical)`
+          : `${activeCountryMeta.publicLaunchStatus} (${allRecs.length} ${activeCountryCode})`
     };
   }, [allRecs, editorialStatuses]);
 
@@ -1822,7 +1878,9 @@ export function StudioEditorialReview({
           </div>
         ) : (
           <div className="lg:col-span-8 p-12 text-center text-[#8C8A7D] font-mono text-xs bg-white rounded-3xl border border-[#E5E3DB]">
-            Select a recommendation from the catalogue list to begin editorial review.
+            {allRecs.length === 0
+              ? `No ${activeCountryMeta.name.en} recommendations curated yet. Create drafts in Recommendations to begin editorial review.`
+              : 'Select a recommendation from the catalogue list to begin editorial review.'}
           </div>
         )}
       </div>

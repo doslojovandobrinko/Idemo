@@ -14,6 +14,7 @@ export interface QuizQuestion {
   question: {
     en: string;
     sr: string;
+    hu?: string;
     es?: string;
     de?: string;
     ru?: string;
@@ -22,6 +23,7 @@ export interface QuizQuestion {
   options: {
     en: string[];
     sr: string[];
+    hu?: string[];
     es?: string[];
     de?: string[];
     ru?: string[];
@@ -31,6 +33,7 @@ export interface QuizQuestion {
   explanation: {
     en: string;
     sr: string;
+    hu?: string;
     es?: string;
     de?: string;
     ru?: string;

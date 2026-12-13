@@ -3,9 +3,12 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { calculateTaxiFare } from './locationService';
+import { normalizeCountryId } from '../config/countries';
+
 export interface Hub {
   id: string;
-  name: { en: string; sr: string; es: string; de: string; ru: string; zh: string };
+  name: { en: string; sr: string; hu?: string; es: string; de: string; ru: string; zh: string };
   coordinates: { lat: number; lng: number };
 }
 
@@ -153,21 +156,21 @@ export function isLocationInRegion(location: string, regionId: string): boolean 
 }
 
 export const MONTENEGRO_BASE_HUBS: Hub[] = [
-  { id: 'kotor_old_town', name: { en: 'Kotor Old Town', sr: 'Stari grad Kotor', es: 'Casco Antiguo de Kotor', de: 'Altstadt Kotor', ru: 'Старый город Котор', zh: '科托尔老城' }, coordinates: { lat: 42.4247, lng: 18.7712 } },
-  { id: 'budva_riviera', name: { en: 'Budva Coast', sr: 'Budva Primorje', es: 'Costa de Budva', de: 'Budva Küste', ru: 'Будва', zh: '布德瓦海岸' }, coordinates: { lat: 42.2864, lng: 18.8400 } },
-  { id: 'podgorica_center', name: { en: 'Podgorica Hub', sr: 'Podgorica Centar', es: 'Centro de Podgorica', de: 'Podgorica Zentrum', ru: 'Подгорица', zh: '波德戈里察' }, coordinates: { lat: 42.4304, lng: 19.2594 } },
+  { id: 'podgorica_center', name: { en: 'Podgorica Capital', sr: 'Podgorica Centar', hu: 'Podgorica főváros', es: 'Centro de Podgorica', de: 'Podgorica Zentrum', ru: 'Подгорица', zh: '波德戈里察' }, coordinates: { lat: 42.4410, lng: 19.2627 } },
+  { id: 'kotor_old_town', name: { en: 'Kotor Old Town', sr: 'Stari grad Kotor', hu: 'Kotor óváros', es: 'Casco Antiguo de Kotor', de: 'Altstadt Kotor', ru: 'Старый город Котор', zh: '科托尔老城' }, coordinates: { lat: 42.4247, lng: 18.7712 } },
+  { id: 'budva_riviera', name: { en: 'Budva Coast', sr: 'Budva Primorje', hu: 'Budva partvidék', es: 'Costa de Budva', de: 'Budva Küste', ru: 'Будва', zh: '布德瓦海岸' }, coordinates: { lat: 42.2864, lng: 18.8400 } },
 ];
 
 export const CROATIA_BASE_HUBS: Hub[] = [
-  { id: 'dubrovnik_old_town', name: { en: 'Dubrovnik Old Town', sr: 'Stari grad Dubrovnik', es: 'Dubrovnik', de: 'Altstadt Dubrovnik', ru: 'Дубровник', zh: '杜布罗夫尼克' }, coordinates: { lat: 42.6412, lng: 18.1086 } },
-  { id: 'split_riva', name: { en: 'Split Riva', sr: 'Split Riva', es: 'Split', de: 'Split Riva', ru: 'Сплит', zh: '斯普利特' }, coordinates: { lat: 43.5081, lng: 16.4402 } },
-  { id: 'zagreb_center', name: { en: 'Zagreb Center', sr: 'Zagreb Centar', es: 'Zagreb', de: 'Zagreb Zentrum', ru: 'Загреб', zh: '萨格勒布' }, coordinates: { lat: 45.8150, lng: 15.9819 } },
+  { id: 'zagreb_center', name: { en: 'Zagreb Capital', sr: 'Zagreb Centar', hu: 'Zágráb főváros', es: 'Centro de Zagreb', de: 'Zagreb Zentrum', ru: 'Загреб', zh: '萨格勒布' }, coordinates: { lat: 45.8150, lng: 15.9819 } },
+  { id: 'dubrovnik_old_town', name: { en: 'Dubrovnik Old Town', sr: 'Stari grad Dubrovnik', hu: 'Dubrovnik óváros', es: 'Dubrovnik', de: 'Altstadt Dubrovnik', ru: 'Дубровник', zh: '杜布罗夫尼克' }, coordinates: { lat: 42.6412, lng: 18.1086 } },
+  { id: 'split_riva', name: { en: 'Split Riva', sr: 'Split Riva', hu: 'Split Riva', es: 'Split', de: 'Split Riva', ru: 'Сплит', zh: '斯普利特' }, coordinates: { lat: 43.5081, lng: 16.4402 } },
 ];
 
 export const HUNGARY_BASE_HUBS: Hub[] = [
-  { id: 'budapest_deak', name: { en: 'Budapest City Center (Deák Ferenc tér)', sr: 'Budimpešta Centar (Deák tér)', es: 'Centro de Budapest', de: 'Budapest Zentrum', ru: 'Центр Будапешта', zh: '布达佩斯市中心' }, coordinates: { lat: 47.4979, lng: 19.0540 } },
-  { id: 'balaton_tihany', name: { en: 'Balatonfüred & Tihany Hub', sr: 'Balatonfired i Tihanj', es: 'Balatonfüred y Tihany', de: 'Balatonfüred & Tihany', ru: 'Балатонфюред и Тихань', zh: '巴拉顿菲赖德与蒂豪尼' }, coordinates: { lat: 46.9599, lng: 17.8881 } },
-  { id: 'tokaj_center', name: { en: 'Tokaj Historic Square', sr: 'Istorijski trg Tokaja', es: 'Plaza Histórica de Tokaj', de: 'Historisches Zentrum Tokaj', ru: 'Исторический центр Токая', zh: '托卡伊老城广场' }, coordinates: { lat: 48.1243, lng: 21.4097 } },
+  { id: 'budapest_deak', name: { en: 'Budapest Capital (Deák Ferenc tér)', hu: 'Budapest belváros (Deák Ferenc tér)', sr: 'Budimpešta Centar (Deák tér)', es: 'Centro de Budapest', de: 'Budapest Zentrum', ru: 'Центр Будапешта', zh: '布达佩斯市中心' }, coordinates: { lat: 47.4979, lng: 19.0402 } },
+  { id: 'balaton_tihany', name: { en: 'Balatonfüred & Tihany Hub', hu: 'Balatonfüred és Tihany központ', sr: 'Balatonfired i Tihanj', es: 'Balatonfüred y Tihany', de: 'Balatonfüred & Tihany', ru: 'Балатонфюред и Тихань', zh: '巴拉顿菲赖德与蒂豪尼' }, coordinates: { lat: 46.9599, lng: 17.8881 } },
+  { id: 'tokaj_center', name: { en: 'Tokaj Historic Square', hu: 'Tokaj történelmi főtere', sr: 'Istorijski trg Tokaja', es: 'Plaza Histórica de Tokaj', de: 'Historisches Zentrum Tokaj', ru: 'Исторический центр Токая', zh: '托卡伊老城广场' }, coordinates: { lat: 48.1243, lng: 21.4097 } },
 ];
 
 export const MONTENEGRO_REGIONS = [
@@ -189,12 +192,12 @@ export const CROATIA_REGIONS = [
 ];
 
 export const HUNGARY_REGIONS = [
-  { id: 'hu_budapest', name: { en: 'Budapest & Danube Bend', sr: 'Budimpešta i okućnica Dunava', es: 'Budapest y Recodo del Danubio', de: 'Budapest & Donauknie', ru: 'Будапешт и Излучина Дуная', zh: '布达佩斯与多瑙河湾' }, icon: '🏛️', locations: ['Budapest', 'Buda', 'Pest', 'Szentendre', 'Visegrád', 'Esztergom', 'Széchenyi', 'Danube Bend'] },
-  { id: 'hu_balaton', name: { en: 'Lake Balaton & Tihany', sr: 'Jezero Balaton i Tihanj', es: 'Lago Balatón y Tihany', de: 'Balaton & Tihany', ru: 'Озеро Балатон и Тихань', zh: '巴拉顿湖与蒂豪尼' }, icon: '⛵', locations: ['Balaton', 'Tihany', 'Balatonfüred', 'Badacsony', 'Hévíz', 'Keszthely', 'Festetics'] },
-  { id: 'hu_tokaj', name: { en: 'Tokaj & Zemplén Wine Country', sr: 'Tokaj i Zemplen', es: 'Tokaj y Zemplén', de: 'Tokaj & Zemplén', ru: 'Токай и Земплен', zh: '托卡伊与泽姆普伦酒乡' }, icon: '🍷', locations: ['Tokaj', 'Zemplén', 'Sárospatak', 'Boldogkő', 'Hercegkút', 'Mád', 'Tarcal'] },
-  { id: 'hu_eger', name: { en: 'Eger, Bükk & Hortobágy', sr: 'Eger, Bik i Hortobađ', es: 'Eger, Bükk y Hortobágy', de: 'Eger, Bükk & Hortobágy', ru: 'Эгер, Бюкк и Хортобадь', zh: '埃格尔、比克山与霍尔托巴吉' }, icon: '🐎', locations: ['Eger', 'Egerszalók', 'Szilvásvárad', 'Bükk', 'Hortobágy', 'Puszta', 'Szépasszonyvölgy'] },
-  { id: 'hu_pecs', name: { en: 'Pécs & Villány South', sr: 'Pečuj i Vilanj', es: 'Pécs y Villány', de: 'Pécs & Villány', ru: 'Печ и Виллань', zh: '佩奇与维拉尼南部' }, icon: '🏺', locations: ['Pécs', 'Villány', 'Zsolnay', 'Siklós', 'Szekszárd', 'Gemenc', 'Baranya'] },
-  { id: 'hu_gyor', name: { en: 'Győr, Pannonhalma & Sopron', sr: 'Đer, Panonhalma i Šopron', es: 'Győr, Pannonhalma y Sopron', de: 'Győr, Pannonhalma & Sopron', ru: 'Дьёр, Паннонхалма и Шопрон', zh: '杰尔、潘诺恩哈尔马与肖普朗' }, icon: '⛪', locations: ['Győr', 'Pannonhalma', 'Sopron', 'Fertőd', 'Esterházy', 'Fertő', 'Neusiedl'] },
+  { id: 'hu_budapest', name: { en: 'Budapest & Danube Bend', hu: 'Budapest és a Dunakanyar', sr: 'Budimpešta i okućnica Dunava', es: 'Budapest y Recodo del Danubio', de: 'Budapest & Donauknie', ru: 'Будапешт и Излучина Дуная', zh: '布达佩斯与多瑙河湾' }, icon: '🏛️', locations: ['Budapest', 'Buda', 'Pest', 'Szentendre', 'Visegrád', 'Esztergom', 'Széchenyi', 'Danube Bend'] },
+  { id: 'hu_balaton', name: { en: 'Lake Balaton & Tihany', hu: 'Balaton és Tihany', sr: 'Jezero Balaton i Tihanj', es: 'Lago Balatón y Tihany', de: 'Balaton & Tihany', ru: 'Озеро Балатон и Тихань', zh: '巴拉顿湖与蒂豪尼' }, icon: '⛵', locations: ['Balaton', 'Tihany', 'Balatonfüred', 'Badacsony', 'Hévíz', 'Keszthely', 'Festetics'] },
+  { id: 'hu_tokaj', name: { en: 'Tokaj & Zemplén Wine Country', hu: 'Tokaj-Hegyalja és Zemplén', sr: 'Tokaj i Zemplen', es: 'Tokaj y Zemplén', de: 'Tokaj & Zemplén', ru: 'Токай и Земплен', zh: '托卡伊与泽姆普伦酒乡' }, icon: '🍷', locations: ['Tokaj', 'Zemplén', 'Sárospatak', 'Boldogkő', 'Hercegkút', 'Mád', 'Tarcal'] },
+  { id: 'hu_eger', name: { en: 'Eger, Bükk & Hortobágy', hu: 'Eger, Bükk és Hortobágy', sr: 'Eger, Bik i Hortobađ', es: 'Eger, Bükk y Hortobágy', de: 'Eger, Bükk & Hortobágy', ru: 'Эгер, Бюкк и Хортобадь', zh: '埃格尔、比克山与霍尔托巴吉' }, icon: '🐎', locations: ['Eger', 'Egerszalók', 'Szilvásvárad', 'Bükk', 'Hortobágy', 'Puszta', 'Szépasszonyvölgy'] },
+  { id: 'hu_pecs', name: { en: 'Pécs & Villány South', hu: 'Pécs és Villány', sr: 'Pečuj i Vilanj', es: 'Pécs y Villány', de: 'Pécs & Villány', ru: 'Печ и Виллань', zh: '佩奇与维拉尼南部' }, icon: '🏺', locations: ['Pécs', 'Villány', 'Zsolnay', 'Siklós', 'Szekszárd', 'Gemenc', 'Baranya'] },
+  { id: 'hu_gyor', name: { en: 'Győr, Pannonhalma & Sopron', hu: 'Győr, Pannonhalma és Sopron', sr: 'Đer, Panonhalma i Šopron', es: 'Győr, Pannonhalma y Sopron', de: 'Győr, Pannonhalma & Sopron', ru: 'Дьёр, Паннонхалма и Шопрон', zh: '杰尔、潘诺恩哈尔马与肖普朗' }, icon: '⛪', locations: ['Győr', 'Pannonhalma', 'Sopron', 'Fertőd', 'Esterházy', 'Fertő', 'Neusiedl'] },
 ];
 
 export function getBaseHubsForCountry(countryId?: string | null): Hub[] {
@@ -305,45 +308,17 @@ export function calculateDistance(lat1: number, lon1: number, lat2: number, lon2
   return Math.round(R * c * 10) / 10;
 }
 
-// Scam-Free Taxi Estimator (supports EUR-native Montenegro/Croatia, HUF/EUR Hungary + RSD/EUR Serbia)
-export function getTaxiEstimation(distanceKm: number, countryId?: string | null): { rsd: string; eur: string } {
-  if (countryId === 'montenegro' || countryId === 'croatia') {
-    const baseEur = 1.5;
-    const ratePerKmEur = 1.1;
-    const est = Math.max(4, Math.round(baseEur + distanceKm * ratePerKmEur));
-    const maxEst = Math.max(est + 2, Math.round(est * 1.2));
-    return {
-      rsd: `€${est} - €${maxEst}`,
-      eur: `€${est} - €${maxEst}`,
-    };
-  }
-
-  if (countryId === 'hungary') {
-    // Official regulated Budapest taxi tariff: 1,100 HUF base + 440 HUF/km
-    const baseHuf = 1100;
-    const ratePerKmHuf = 440;
-    const estHuf = Math.max(1800, Math.round((baseHuf + distanceKm * ratePerKmHuf) / 100) * 100);
-    const maxHuf = Math.max(estHuf + 600, Math.round((estHuf * 1.18) / 100) * 100);
-    const minEur = Math.max(4, Math.round(estHuf / 400));
-    const maxEur = Math.max(minEur + 2, Math.round(maxHuf / 400));
-    return {
-      rsd: `${estHuf.toLocaleString('en-US')} - ${maxHuf.toLocaleString('en-US')} HUF`,
-      eur: `€${minEur} - €${maxEur}`,
-    };
-  }
-
-  const baseStart = 270; // RSD entry
-  const ratePerKm = 100; // RSD per km
-  const estimatedRsd = Math.round(baseStart + (distanceKm * ratePerKm));
-  const estimatedEur = Math.round(estimatedRsd / 117);
-
-  const minRsd = Math.max(350, Math.round(estimatedRsd * 0.95));
-  const maxRsd = Math.round(estimatedRsd * 1.15);
-  const minEur = Math.max(3, Math.round(estimatedEur * 0.95));
-  const maxEur = Math.round(estimatedEur * 1.15);
-
+// Scam-Free Taxi Estimator (SSOT delegated to locationService.calculateTaxiFare for capital-specific tariffs)
+export function getTaxiEstimation(
+  distanceKm: number,
+  countryId?: string | null
+): { rsd: string; eur: string; localDisplay: string; currencyCode: 'RSD' | 'EUR' | 'HUF' } {
+  const normalized = normalizeCountryId(countryId);
+  const fare = calculateTaxiFare(distanceKm, normalized);
   return {
-    rsd: `${minRsd} - ${maxRsd} RSD`,
-    eur: `€${minEur} - €${maxEur}`
+    rsd: fare.rsd,
+    eur: fare.eur,
+    localDisplay: fare.localDisplay,
+    currencyCode: fare.currencyCode,
   };
 }

@@ -103,7 +103,7 @@ export const COUNTRIES: readonly CountryConfig[] = [
     currencyCode: 'EUR',
     currencySymbol: '€',
     phonePrefix: '+382',
-    defaultCenter: { lat: 42.4247, lng: 18.7712 }, // Kotor / Boka Bay
+    defaultCenter: { lat: 42.4410, lng: 19.2627 }, // Podgorica (Capital)
     publicLaunchStatus: 'STUDIO_DRAFT',
     allowFranchiseDirectPublishByDefault: false,
     wheelImage: montenegroWheelImg,
@@ -141,7 +141,7 @@ export const COUNTRIES: readonly CountryConfig[] = [
     currencyCode: 'EUR',
     currencySymbol: '€',
     phonePrefix: '+385',
-    defaultCenter: { lat: 42.6507, lng: 18.0944 }, // Dubrovnik
+    defaultCenter: { lat: 45.8150, lng: 15.9819 }, // Zagreb (Capital)
     publicLaunchStatus: 'STUDIO_DRAFT',
     allowFranchiseDirectPublishByDefault: false,
     wheelImage: croatiaWheelImg,
@@ -169,6 +169,7 @@ export const COUNTRIES: readonly CountryConfig[] = [
     brandTitle: 'IDEMO Hungary',
     name: {
       en: 'HUNGARY',
+      hu: 'MAGYARORSZÁG',
       sr: 'MAĐARSKA',
       de: 'UNGARN',
       es: 'HUNGRÍA',
@@ -186,6 +187,7 @@ export const COUNTRIES: readonly CountryConfig[] = [
     wheelImageAlt: 'Budapest Hungarian Parliament, Chain Bridge, and golden Danube River at twilight',
     heroHeadline: {
       en: 'BECAUSE THE BEST OF HUNGARY SHOULD BE EASY TO FIND',
+      hu: 'MERT MAGYARORSZÁG LEGJAVA KÖNNYEN ELÉRHETŐ KELL, HOGY LEGYEN',
       sr: 'ZATO ŠTO NAJBOLJE IZ MAĐARSKE TREBA DA BUDE LAKO PRONAĆI',
       de: 'WEIL DAS BESTE UNGARNS LEICHT ZU FINDEN SEIN SOLLTE',
       es: 'PORQUE LO MEJOR DE HUNGRÍA DEBERÍA SER FÁCIL DE ENCONTRAR',

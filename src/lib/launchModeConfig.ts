@@ -18,11 +18,12 @@ export const DIRECT_TO_HOME_LAUNCH = false;
 
 export const PREFERRED_LANGUAGE_STORAGE_KEY = 'idemo_preferred_language_v1';
 
-export type SupportedLaunchLanguage = 'en' | 'sr' | 'es' | 'de' | 'ru' | 'zh';
+export type SupportedLaunchLanguage = 'en' | 'sr' | 'hu' | 'es' | 'de' | 'ru' | 'zh';
 
 const SUPPORTED_LAUNCH_LANGUAGES: readonly SupportedLaunchLanguage[] = [
   'en',
   'sr',
+  'hu',
   'es',
   'de',
   'ru',

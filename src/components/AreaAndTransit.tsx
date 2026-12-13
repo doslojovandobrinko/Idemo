@@ -11,7 +11,15 @@ import { triggerHaptic } from '../App';
 import { getLocalizedValue } from '../lib/utils';
 import { trackMapOpenSignal } from '../lib/preferenceEngine';
 import { routeOutboundAction } from '../lib/outboundRouter';
-import { locationService, LocationState, LocationHubId, getLocalizedAbroadNotice, getLocalizedLocationError } from '../lib/locationService';
+import {
+  locationService,
+  LocationState,
+  LocationHubId,
+  COUNTRY_CAPITAL_HUBS,
+  calculateRoadDistanceKm,
+  getLocalizedAbroadNotice,
+  getLocalizedLocationError,
+} from '../lib/locationService';
 
 import {
   Hub,
@@ -44,7 +52,7 @@ export function LocalTransitCard({
 }) {
   const isNonSerbia = countryId !== 'serbia';
   const activeHubs = getBaseHubsForCountry(countryId);
-  const [selectedLocalHubId, setSelectedLocalHubId] = useState<string>(activeHubs[0]?.id || 'kotor_old_town');
+  const [selectedLocalHubId, setSelectedLocalHubId] = useState<string>(activeHubs[0]?.id || 'podgorica_center');
   const [locState, setLocState] = useState<LocationState>(() => locationService.getState());
   const [copied, setCopied] = useState(false);
   const [addressCopied, setAddressCopied] = useState(false);
@@ -54,7 +62,7 @@ export function LocalTransitCard({
   }, []);
 
   useEffect(() => {
-    setSelectedLocalHubId(activeHubs[0]?.id || 'kotor_old_town');
+    setSelectedLocalHubId(activeHubs[0]?.id || 'podgorica_center');
   }, [countryId]);
 
   const handleRequestDeviceLocation = () => {
@@ -62,22 +70,28 @@ export function LocalTransitCard({
     locationService.requestDeviceLocation();
   };
 
-  const defaultCoords =
-    countryId === 'montenegro'
-      ? { lat: 42.4247, lng: 18.7712 }
-      : countryId === 'croatia'
-        ? { lat: 42.6412, lng: 18.1086 }
-        : countryId === 'hungary'
-          ? { lat: 47.4979, lng: 19.0402 }
-          : { lat: 44.8154, lng: 20.4607 };
+  const defaultCoords = (COUNTRY_CAPITAL_HUBS[countryId] || COUNTRY_CAPITAL_HUBS.serbia).coords;
+  const recCoords =
+    recommendation.coordinates &&
+    typeof recommendation.coordinates.lat === 'number' &&
+    recommendation.coordinates.lat !== 0
+      ? recommendation.coordinates
+      : defaultCoords;
 
-  const recCoords = recommendation.coordinates || defaultCoords;
-  const transit = locationService.calculateTransitTo(recCoords);
+  const transit = locationService.calculateTransitTo(recCoords, countryId);
   const selectedLocalHub = activeHubs.find((h) => h.id === selectedLocalHubId) || activeHubs[0];
-  const distance = isNonSerbia
-    ? calculateDistance(selectedLocalHub.coordinates.lat, selectedLocalHub.coordinates.lng, recCoords.lat, recCoords.lng)
+  const isLiveGpsInCountry = transit.isLiveGps;
+
+  const distance = isNonSerbia && !isLiveGpsInCountry
+    ? calculateRoadDistanceKm(
+        selectedLocalHub.coordinates.lat,
+        selectedLocalHub.coordinates.lng,
+        recCoords.lat,
+        recCoords.lng
+      ).roadKm
     : transit.distanceKm;
-  const taxiEst = isNonSerbia ? getTaxiEstimation(distance, countryId) : transit.taxi;
+
+  const taxiEst = getTaxiEstimation(distance, countryId);
 
   const handleCopyCoords = () => {
     const coordString = `${recCoords.lat}, ${recCoords.lng}`;
@@ -88,12 +102,13 @@ export function LocalTransitCard({
   };
 
   const getSerbianAddress = () => {
-    const srTitle = getLocalizedValue(recommendation, 'title', 'sr') || recommendation.title || '';
-    const loc = getLocalizedValue(recommendation, 'location', 'sr') || recommendation.location || '';
+    const localLang = countryId === 'hungary' ? 'hu' : 'sr';
+    const localTitle = getLocalizedValue(recommendation, 'title', localLang) || recommendation.title || '';
+    const loc = getLocalizedValue(recommendation, 'location', localLang) || recommendation.location || '';
     if (loc.includes(',')) {
-      return `${srTitle}, ${loc.split(',')[0].trim()}`;
+      return `${localTitle}, ${loc.split(',')[0].trim()}`;
     }
-    return `${srTitle}, ${loc}`;
+    return `${localTitle}, ${loc}`;
   };
 
   const handleCopySerbianCue = () => {
@@ -146,6 +161,27 @@ export function LocalTransitCard({
       address_copied: "Uputstvo kopirano!",
       prompt_driver: "Molim vas odvezite me do",
       custom_calc_active: "Aktivna luksuzna kalkulacija rute"
+    },
+    hu: {
+      location_router: "Logisztika és közlekedés kalibrátor",
+      transit_from: "Válassza ki a kiindulópontot Magyarországon:",
+      scam_free_taxi: "Hivatalos helyi taxidíj becslés:",
+      estimated_dist: "Számított távolság:",
+      approx_transit: "Becsült menetidő:",
+      copy_gps: "GPS-koordináták másolása",
+      gps_copied: "Koordináták másolva!",
+      warning_scam: "Mindig hivatalos sárga taxit (Bolt, Főtaxi) válasszon egységes budapesti tarifával (1 100 Ft alapdíj + 440 Ft/km).",
+      tip_label: "Concierge tipp",
+      coord_system: "Pontos koordináták",
+      walk_score: "Sétálhatósági index",
+      high_walk: "✦✦✦ Kiválóan bejárható gyalog (kellemes, sík séta)",
+      mod_walk: "✦✦✧ Mérsékelt távolság (taxi vagy BudapestGO javasolt)",
+      low_walk: "✦✧✧ Távolabbi célpont (autó vagy MÁV vonat javasolt)",
+      show_driver: "Taxisofőr kártya / Cím megtekintése",
+      copy_address: "Magyar úti cél másolása",
+      address_copied: "Úti cél másolva!",
+      prompt_driver: "Kérem, vigyen el ide",
+      custom_calc_active: "Egyedi concierge útvonal-kalibráció aktív"
     },
     es: {
       location_router: "Calibrador de Logística y Transporte",
@@ -235,7 +271,17 @@ export function LocalTransitCard({
 
   const l = labels[language] || labels['en'];
 
-  const estMinutes = transit.drivingMins;
+  const isAdriaticMountain = countryId === 'montenegro' || countryId === 'croatia';
+  const avgDrivingSpeed = isAdriaticMountain
+    ? distance > 35
+      ? 64
+      : 36
+    : distance > 35
+      ? 78
+      : 38;
+  const estMinutes = isNonSerbia && !isLiveGpsInCountry
+    ? Math.max(4, Math.round((distance / avgDrivingSpeed) * 60))
+    : transit.drivingMins;
   const travelTimeString = estMinutes >= 60 
     ? `~${Math.floor(estMinutes / 60)}h ${estMinutes % 60}m`
     : `~${estMinutes} mins`;
@@ -288,9 +334,11 @@ export function LocalTransitCard({
                 ? language === 'sr'
                   ? 'Odaberite polaznu točku u Hrvatskoj:'
                   : 'Set Current Croatia Hub:'
-                : language === 'sr'
-                  ? 'Izaberite polaznu tačku u Mađarskoj:'
-                  : 'Set Current Hungary Hub:'
+                : language === 'hu'
+                  ? 'Válassza ki a kiindulópontot Magyarországon:'
+                  : language === 'sr'
+                    ? 'Izaberite polaznu tačku u Mađarskoj:'
+                    : 'Set Current Hungary Hub:'
             : l.transit_from}
         </label>
         <div className="grid grid-cols-4 gap-1.5">
@@ -329,16 +377,16 @@ export function LocalTransitCard({
             {locState.isLocating ? '⏳...' : '🧭 GPS'}
           </button>
         </div>
-        {!isNonSerbia && locState.isAbroad && (
+        {transit.isAbroad && (
           <div className="text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-300/40 p-2.5 rounded-xl flex items-center gap-1.5 leading-tight mt-2 select-none">
             <Info size={13} className="shrink-0 text-amber-700" />
-            <span>{getLocalizedAbroadNotice(locState.distanceFromBelgradeKm, language)}</span>
+            <span>{getLocalizedAbroadNotice(transit.distanceFromCapitalKm, language, countryId)}</span>
           </div>
         )}
-        {getLocalizedLocationError(locState.locErrorCode, language) && (
+        {getLocalizedLocationError(locState.locErrorCode, language, countryId) && (
           <div className="text-[11px] font-bold text-accent-red bg-red-50/50 border border-red-500/15 p-2.5 rounded-xl flex items-center gap-1.5 leading-none mt-2 select-none">
             <AlertCircle size={12} className="shrink-0" />
-            <span>{getLocalizedLocationError(locState.locErrorCode, language)}</span>
+            <span>{getLocalizedLocationError(locState.locErrorCode, language, countryId)}</span>
           </div>
         )}
       </div>
@@ -367,18 +415,32 @@ export function LocalTransitCard({
         <p className="text-[13px] uppercase tracking-wider text-[#155e5b] font-black">{l.scam_free_taxi}</p>
         <div className="flex items-baseline justify-between select-none">
           <span className="text-2xl font-serif font-black text-brand-charcoal">
-            {isNonSerbia ? taxiEst.eur : taxiEst.rsd}
+            {countryId === 'hungary'
+              ? taxiEst.localDisplay
+              : isNonSerbia
+                ? taxiEst.eur
+                : taxiEst.rsd}
           </span>
           {!isNonSerbia && <span className="text-sm font-extrabold text-[#5C5A4D]">({taxiEst.eur})</span>}
         </div>
         <div className="pt-2.5 border-t border-[#F0EDE6] flex gap-2 items-start mt-1">
           <AlertCircle size={14} className="text-accent-red shrink-0 mt-0.5" />
           <p className="text-[13px] leading-relaxed text-[#4C4A3D] font-bold italic">
-            {isNonSerbia
-              ? language === 'sr'
-                ? 'Uvek koristite licencirani taksi sa taksimetrom ili dogovorenu cenu u evrima (€) unapred.'
-                : 'Use an official licensed taxi with an active meter or agree on the EUR (€) fare before departure.'
-              : l.warning_scam}
+            {countryId === 'hungary'
+              ? language === 'hu'
+                ? 'Mindig hivatalos sárga taxit (Bolt, Főtaxi) válasszon egységes budapesti tarifával (1 100 Ft alapdíj + 440 Ft/km).'
+                : language === 'sr'
+                  ? 'Uvek koristite zvanični žuti taksi (Főtaxi, Bolt) sa jedinstvenom budimpeštanskom tarifom (1.100 Ft start + 440 Ft/km).'
+                  : 'Always use official yellow Budapest taxis (Főtaxi, Bolt) with the regulated flat tariff (1,100 Ft base + 440 Ft/km).'
+              : countryId === 'montenegro'
+                ? language === 'sr'
+                  ? 'Koristite licencirani taksi sa taksimetrom (Podgorica start ~€1,00 + €0,75/km) ili dogovorite cenu u evrima (€) unapred.'
+                  : 'Use a licensed metered taxi (Podgorica Tariff 1: ~€1.00 base + €0.75/km) or agree on the EUR (€) fare before departure.'
+                : countryId === 'croatia'
+                  ? language === 'sr'
+                    ? 'Koristite licencirani taksi sa taksimetrom (Zagreb start ~€2,50 + €1,10/km) ili aplikacije Bolt/Uber u evrima (€).'
+                    : 'Use a licensed metered taxi (Zagreb Tariff 1: ~€2.50 base + €1.10/km) or Bolt/Uber with upfront EUR (€) pricing.'
+                  : l.warning_scam}
           </p>
         </div>
       </div>

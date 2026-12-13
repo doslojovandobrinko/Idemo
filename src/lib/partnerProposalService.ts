@@ -14,6 +14,8 @@ import { Recommendation, Category } from '../types';
 import { INITIAL_RECOMMENDATIONS } from '../data/recommendations/serbia';
 import { saveLocalStudioDraft } from './recommendationWorkflowService';
 import { isSafeProposalImageRef } from './proposalImageOptimizer';
+import { isRecordForCountry } from './destinationIsolation';
+import type { CountryId, CountryIsoCode } from '../config/countries';
 
 const STORAGE_KEY = 'idemo_partner_recommendation_proposals_v2';
 
@@ -45,6 +47,8 @@ export interface PartnerRecommendationProposal {
   partnerCode: string;
   partnerName: string;
   partnerEmail: string;
+  countryId?: CountryId;
+  countryCode?: CountryIsoCode;
   proposalType?: ProposalType;
   title: string;
   category: string;
@@ -171,10 +175,23 @@ export function buildAuthoritativeProposalPayload(
   // unless they differ (multi-stop package with distinct collage + primary stop photo).
   const distinctCollage = collageImage && collageImage !== primaryImage ? collageImage : undefined;
 
+  const defaultLocationByCountry: Record<CountryId, string> = {
+    serbia: 'Serbia',
+    montenegro: 'Montenegro',
+    croatia: 'Croatia',
+    hungary: 'Hungary',
+  };
+  const fallbackLocation = proposalData.countryId
+    ? defaultLocationByCountry[proposalData.countryId]
+    : 'Serbia';
+
   return {
     title: proposalData.title.trim(),
     category: proposalData.category,
-    location: proposalData.location.trim() || 'Serbia',
+    location: proposalData.location.trim() || fallbackLocation,
+    countryCode: proposalData.countryCode,
+    country_code: proposalData.countryCode,
+    countryId: proposalData.countryId,
     proposalReason: proposalData.proposalReason,
     description: proposalData.description.trim(),
     highlights: proposalData.highlights,
@@ -269,10 +286,12 @@ export function adaptPersistentProposalToUi(p: PersistentPartnerProposal): Partn
     partnerCode: p.partner_code || 'PARTNER',
     partnerName: p.partner_name || 'IDEMO Partner',
     partnerEmail: '',
+    countryId: payload.countryId,
+    countryCode: payload.countryCode || payload.country_code,
     proposalType: p.proposal_type,
     title: payload.title || p.recommendation_id || 'Partner Proposal',
     category: payload.category || (p.proposal_type === 'PACKAGE' ? 'Travel' : 'Nature'),
-    location: payload.location || 'Serbia',
+    location: payload.location || '',
     proposalReason: (payload.proposalReason || 'NEW_SPOT') as PartnerRecommendationProposal['proposalReason'],
     description: payload.description || p.rationale || '',
     highlights: Array.isArray(payload.highlights) ? payload.highlights : undefined,
@@ -305,9 +324,31 @@ export function getPartnerRecommendationProposals(): PartnerRecommendationPropos
   }
 }
 
-export function getPartnerProposalsByPartnerId(partnerId: string): PartnerRecommendationProposal[] {
+export function getPartnerProposalsByPartnerId(
+  partnerId: string,
+  countryId?: CountryId
+): PartnerRecommendationProposal[] {
   const proposals = getPartnerRecommendationProposals();
-  return proposals.filter(p => p.partnerId === partnerId || p.partnerCode?.toLowerCase() === partnerId?.toLowerCase());
+  return proposals.filter((p) => {
+    const matchesPartner =
+      p.partnerId === partnerId ||
+      p.partnerCode?.toLowerCase() === partnerId?.toLowerCase();
+    if (!matchesPartner) return false;
+    if (!countryId) return true;
+    return isRecordForCountry(
+      countryId,
+      {
+        country_code: p.countryCode,
+        countryId: p.countryId,
+        location: p.location,
+        title: p.title,
+      },
+      {
+        idCandidates: [p.id, p.linkedRecommendationId],
+        textCandidates: [p.location, p.title],
+      }
+    );
+  });
 }
 
 export function savePartnerRecommendationProposal(
@@ -365,15 +406,31 @@ export function savePartnerRecommendationProposal(
 
   try {
     const resolvedImg = newProposal.collageImageUrl || newProposal.imageUrl || (newProposal.images && newProposal.images[0]) || 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&q=80&w=1200';
+    const defaultCountryName =
+      newProposal.countryId === 'hungary'
+        ? 'Hungary'
+        : newProposal.countryId === 'croatia'
+          ? 'Croatia'
+          : newProposal.countryId === 'montenegro'
+            ? 'Montenegro'
+            : 'Serbia';
+    const defaultServiceAreaId =
+      newProposal.countryId === 'hungary'
+        ? 'sa-hu-budapest-danube-bend'
+        : newProposal.countryId === 'croatia'
+          ? 'sa-hr-zagreb-inland'
+          : newProposal.countryId === 'montenegro'
+            ? 'sa-me-kotor-coast'
+            : 'sa-serbia-belgrade';
     saveLocalStudioDraft({
       id: recDraftId,
       title: newProposal.title,
       titleEn: newProposal.title,
       titleSr: newProposal.title,
       category: matchedCat,
-      location: newProposal.location || 'Serbia',
-      locationEn: newProposal.location || 'Serbia',
-      locationSr: newProposal.location || 'Serbia',
+      location: newProposal.location || defaultCountryName,
+      locationEn: newProposal.location || defaultCountryName,
+      locationSr: newProposal.location || defaultCountryName,
       shortDescription: newProposal.description,
       longDescription: newProposal.description,
       image: resolvedImg,
@@ -387,8 +444,8 @@ export function savePartnerRecommendationProposal(
       proposedByPartnerName: newProposal.partnerName,
       proposalType: newProposal.proposalType === 'PACKAGE' ? 'PACKAGE' : 'RECOMMENDATION',
       curatorNotes: `Proposed by Partner ${newProposal.partnerCode} (${newProposal.partnerName}).`,
-      highlights: newProposal.highlights && newProposal.highlights.length > 0 ? newProposal.highlights : ['Authentic Serbian Journey'],
-      serviceAreaId: 'sa-serbia-belgrade'
+      highlights: newProposal.highlights && newProposal.highlights.length > 0 ? newProposal.highlights : [`Authentic ${defaultCountryName} Journey`],
+      serviceAreaId: defaultServiceAreaId
     });
   } catch (err) {
     console.warn('[PartnerProposalService] Failed to auto-enqueue candidate draft:', err);

@@ -30,6 +30,7 @@ assert.equal(resolveInitialLanguage(null, ['es-ES']), 'es');
 assert.equal(resolveInitialLanguage(null, ['de-AT']), 'de');
 assert.equal(resolveInitialLanguage(null, ['ru-RU']), 'ru');
 assert.equal(resolveInitialLanguage(null, ['zh-CN']), 'zh');
+assert.equal(resolveInitialLanguage(null, ['hu-HU']), 'hu');
 assert.equal(resolveInitialLanguage(null, ['fr-FR']), 'en');
 assert.equal(resolveInitialLanguage(null, []), 'en');
 console.log('✅ PASS: First-visit device language auto-detection & saved preference precedence verified.');
@@ -39,7 +40,7 @@ const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8
 assert.match(appSrc, /function LandingScreen\(/, 'LandingScreen must remain intact for instant reversibility');
 assert.match(appSrc, /useState<AppScreen>\(\(\) => resolveInitialScreen\(\)\)/);
 assert.match(appSrc, /resolveDirectToHomeLaunch\(\)\s*\?\s*false\s*:\s*determineShowOnboarding\(\)/);
-assert.match(appSrc, /isDirectToHomeLaunch\s*\?\s*undefined/);
+assert.match(appSrc, /onBackToLanding=\{\(\)\s*=>\s*\{\s*triggerHaptic\(8\);\s*navigateToScreen\('country-selector'\);\s*\}\}/);
 
 const profileSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/ProfileScreen.tsx'), 'utf8');
 assert.match(profileSrc, /data-testid="profile-open-intro-cards"/);

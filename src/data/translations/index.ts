@@ -9,6 +9,7 @@
 
 import { en } from './locales/en';
 import { sr } from './locales/sr';
+import { hu } from './locales/hu';
 import { es } from './locales/es';
 import { de } from './locales/de';
 import { ru } from './locales/ru';
@@ -17,6 +18,7 @@ import { zh } from './locales/zh';
 export const TRANSLATIONS: Record<string, any> = {
   en,
   sr,
+  hu,
   es,
   de,
   ru,

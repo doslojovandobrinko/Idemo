@@ -403,6 +403,53 @@ export const ONBOARDING_TRANSLATIONS: Record<string, any> = {
     step_label: "步骤",
     step_of: "第 {current} / {total} 步",
     go_to_card: "前往第 {index} 页"
+  },
+  hu: {
+    cards: [
+      {
+        title: "Fedezze fel Magyarországot. A saját módján.",
+        description: "Fedezzen fel válogatott élményeket, amelyek illenek az ízléséhez.",
+        core_message: "AZ ÖN HANGULATA. AZ ÖN IDEJE. AZ ÖN KERETE.",
+        service_note: "A vezetett élmények, partneri segítség és transzfer külön egyeztethetők, és külön díjakkal járhatnak.",
+        media_alt: "Alkalmazásbemutató a Mood Orbit hangulat-, idő- és költségkeret-beállításairól.",
+        actions: [
+          { num: "1", verb: "MOZGATÁS", label: "Hangulat", icon: "Move" },
+          { num: "2", verb: "MÉRETEZÉS", label: "Keret", icon: "Maximize2" },
+          { num: "3", verb: "FORGATÁS", label: "Idő", icon: "RotateCw" }
+        ],
+        axis_urban: "VÁROS",
+        axis_nature: "TERMÉSZET",
+        axis_hedonist: "HEDONIZMUS",
+        axis_adventurer: "KALAND"
+      },
+      {
+        title: "Alakítsa a saját utazását.",
+        description: "Mentse el kedvenceit, és kérjen helyi segítséget.",
+        core_message: "FEDEZZE FEL. VÁLASSZON. TERVEZZE MEG.",
+        service_note: "A vezetett élmények, partneri segítség és transzfer külön egyeztethetők, és külön díjakkal járhatnak.",
+        media_alt: "Alkalmazásbemutató a válogatott ajánlásokról, a Tervezőbe mentésről és a helyi segítség kéréséről."
+      },
+      {
+        title: "Ismerje meg a helyi szakértőt.",
+        description: "Tekintse át az ajánlatot, erősítsék meg együtt, és lépjenek kapcsolatba közvetlenül.",
+        core_message: "HELYI SZAKÉRTELEM. KÖZVETLEN KAPCSOLAT.",
+        service_note: "A megerősítés csak a közvetlen kapcsolatot nyitja meg — nem foglalás és nem fizetés. A helyi szolgáltatások külön díjjal járhatnak.",
+        media_alt: "Alkalmazásbemutató a Partner Útlevélről, a kölcsönös megerősítésről és a közvetlen kapcsolatfelvételről."
+      }
+    ],
+    start: "Magyarország felfedezése",
+    next: "Tovább",
+    back: "Vissza",
+    skip: "Kihagyás",
+    play: "Előnézet lejátszása",
+    pause: "Szünet",
+    replay: "Újrajátszás",
+    trust_line: "Ingyenes. Privát. Regisztráció nélkül. Követés nélkül.",
+    demo_disclosure: "Illusztratív felvételek (EN/SR) mintaadatokkal és mintaportréval.",
+    expo_disclosure: "Független kurátori útikalauz.",
+    step_label: "LÉPÉS",
+    step_of: "{current}. lépés / {total}",
+    go_to_card: "Ugrás a(z) {index}. kártyára"
   }
 };
 
@@ -517,6 +564,11 @@ const HUNGARY_ONBOARDING_OVERRIDES: Record<string, { card0Title: string; start: 
     card0Title: "探索匈牙利，由您做主。",
     start: "探索匈牙利",
     expo_disclosure: "独立精选匈牙利旅行指南。",
+  },
+  hu: {
+    card0Title: "Fedezze fel Magyarországot. A saját módján.",
+    start: "Magyarország felfedezése",
+    expo_disclosure: "Független kurátori útikalauz Magyarországhoz.",
   },
 };
 

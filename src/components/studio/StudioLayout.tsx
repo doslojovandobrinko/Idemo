@@ -194,6 +194,7 @@ export function StudioLayout({
       case 'editorial-review':
         return (
           <StudioEditorialReview
+            activeCountryCode={activeCountryCode}
             customRecommendations={customRecommendations}
             editorialStatuses={editorialStatuses}
             onUpdateEditorialStatuses={onUpdateEditorialStatuses}
@@ -211,9 +212,21 @@ export function StudioLayout({
           />
         );
       case 'partner-coverage':
-        return <StudioPartnerCoverage session={session} />;
+        return (
+          <StudioPartnerCoverage
+            session={session}
+            activeCountryCode={activeCountryCode}
+            customRecommendations={customRecommendations}
+          />
+        );
       case 'publications':
-        return <StudioPublications onNavigateTab={handleNavigateTab} />;
+        return (
+          <StudioPublications
+            activeCountryCode={activeCountryCode}
+            customRecommendations={customRecommendations}
+            onNavigateTab={handleNavigateTab}
+          />
+        );
       case 'operations':
         return <StudioOperations />;
       case 'settings':

@@ -9,11 +9,82 @@ interface PrivacyPolicyContentProps {
 
 export default function PrivacyPolicyContent({ language, countryId = 'serbia' }: PrivacyPolicyContentProps) {
   const isSr = language === 'sr';
+  const isHu = language === 'hu';
   const isZh = language === 'zh';
   const isMontenegro = countryId === 'montenegro';
   const isCroatia = countryId === 'croatia';
   const isHungary = countryId === 'hungary';
   const isSerbia = countryId === 'serbia';
+
+  if (isHu) {
+    return (
+      <div className="space-y-4 text-left font-sans text-[#23251E] leading-relaxed text-[11px]">
+        <p className="text-[10px] text-[#1B6B68] uppercase tracking-widest font-black">
+          Utoljára frissítve: 2026. június
+        </p>
+
+        <p className="font-semibold text-brand-charcoal text-[11.5px]">
+          Az IDEMO Magyarország („IDEMO”, „mi”, „minket”) tiszteletben tartja az Ön magánéletét és elkötelezett adatai védelme mellett. Az IDEMO adatvédelem-központú filozófiára épül: személyre szabott utazási ajánlásokat és concierge-szintű útmutatást nyújt felhasználói fiók, regisztráció vagy személyes profil létrehozása nélkül.
+        </p>
+
+        <div className="space-y-3 pt-2">
+          <div>
+            <h4 className="font-serif font-black text-brand-charcoal text-[11.5px] uppercase tracking-wide">
+              1. Milyen adatokat gyűjtünk?
+            </h4>
+            <ul className="list-disc pl-4 space-y-1.5 mt-1 text-[#23251E] font-medium">
+              <li>Az IDEMO nem igényel regisztrációt vagy állandó felhasználói fiók létrehozását az ajánlások böngészéséhez.</li>
+              <li>Az alkalmazás elsősorban az Ön készülékén fut, személyazonosításra alkalmas adatok gyűjtése nélkül.</li>
+              <li><strong>Concierge megkeresések:</strong> Amennyiben önkéntesen élményszervezési vagy concierge megkeresést küld, a megadott adatokat (név, e-mail, telefonszám, időpont, egyedi igények) kizárólag kérése feldolgozásához és egyeztetéséhez használjuk fel.</li>
+              <li>Az IDEMO soha nem értékesíti, nem adja bérbe és nem osztja meg személyes adatait hirdetőkkel vagy adatbrókerekkel.</li>
+            </ul>
+          </div>
+
+          <div>
+            <h4 className="font-serif font-black text-brand-charcoal text-[11.5px] uppercase tracking-wide">
+              2. Helymeghatározás
+            </h4>
+            <ul className="list-disc pl-4 space-y-1.5 mt-1 text-[#23251E] font-medium">
+              <li>Az Ön engedélyével az IDEMO kizárólag távolságszámításhoz, közeli ajánlásokhoz és navigációs segítséghez használhatja a készülék helyzetét.</li>
+              <li>A helyadatokat nem tároljuk szervereken, nem építünk mozgásprofilt és nem használjuk hirdetési célra.</li>
+            </ul>
+          </div>
+
+          <div>
+            <h4 className="font-serif font-black text-brand-charcoal text-[11.5px] uppercase tracking-wide">
+              3. Kamerahozzáférés (QR-kód)
+            </h4>
+            <ul className="list-disc pl-4 space-y-1.5 mt-1 text-[#23251E] font-medium">
+              <li>A kamera kizárólag az Ön által indított QR-kód beolvasásához használatos. A képek helyben kerülnek feldolgozásra, nem töltődnek fel szerverekre.</li>
+            </ul>
+          </div>
+
+          <div>
+            <h4 className="font-serif font-black text-brand-charcoal text-[11.5px] uppercase tracking-wide">
+              4. Helyi tárolás, analitika és hirdetések
+            </h4>
+            <ul className="list-disc pl-4 space-y-1.5 mt-1 text-[#23251E] font-medium">
+              <li>Nyelvi beállításai, kedvencei és útiterve kizárólag az Ön készülékén tárolódnak, bármikor törölhetők.</li>
+              <li>Az IDEMO nem használ Google Analytics, Firebase Analytics, Meta Pixel vagy harmadik féltől származó hirdetési nyomkövetőt, és nem jelenít meg reklámokat.</li>
+            </ul>
+          </div>
+
+          <div>
+            <h4 className="font-serif font-black text-brand-charcoal text-[11.5px] uppercase tracking-wide">
+              5. Törlési jog és kapcsolat
+            </h4>
+            <ul className="list-disc pl-4 space-y-1.5 mt-1 text-[#23251E] font-medium">
+              <li>Bármikor kérheti beküldött concierge megkeresései végleges törlését a <button type="button" onClick={() => routeOutboundAction({ url: "mailto:idemoconsierge@gmail.com", type: 'EXTERNAL_INTENT', fallbackData: { copyText: "idemoconsierge@gmail.com" } })} className="text-[#1B6B68] hover:underline font-bold cursor-pointer bg-transparent border-none p-0 inline">idemoconsierge@gmail.com</button> címen.</li>
+            </ul>
+          </div>
+
+          <div className="pt-2 border-t border-border-main/30 text-[10.5px] italic text-[#23251E] font-medium">
+            <span className="font-bold text-brand-charcoal">Adatvédelmi vállalás:</span> Az IDEMO az adattakarékosság, a felhasználói kontroll és a teljes adatvédelem elveire épül.
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (isSr) {
     return (

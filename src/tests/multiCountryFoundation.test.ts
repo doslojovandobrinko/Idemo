@@ -13,12 +13,25 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { getOptimizedImageUrl } from '../utils/assetHelper';
 import {
+  CANONICAL_PARTNER_CAROUSEL_BY_COUNTRY,
+  PARTNER_COMMUNITY_HERO_BY_COUNTRY,
+  PARTNER_ROTATING_IMAGES_BY_COUNTRY,
+  getPartnerCarouselSlides,
+  getActiveSlotIndex,
+} from '../lib/partnerCarouselStorage';
+import { getFallbackCommunityEvents } from '../lib/communityFeedService';
+import {
   COUNTRIES,
   COUNTRY_BY_ID,
   getLivePublicCountries,
   shouldShowPublicCountrySelector,
   normalizeCountryId,
 } from '../config/countries';
+import {
+  COUNTRY_TRAVEL_SUPPORT_CONFIG,
+  SOS_UI_STRINGS,
+  getCountryTravelSupportConfig,
+} from '../data/countryTravelSupportData';
 import {
   isSerbiaDestinationRecord,
   isRecordForCountry,
@@ -88,6 +101,11 @@ import {
   getPlanStartHubsForCountry,
 } from '../lib/timeBoxedPlanEngine';
 import {
+  COUNTRY_CAPITAL_HUBS,
+  calculateTaxiFare,
+  locationService,
+} from '../lib/locationService';
+import {
   CROATIA_CANONICAL_REGION_IDS,
   HUNGARY_CANONICAL_REGION_IDS,
   getCanonicalRegionIdsForCountry,
@@ -143,6 +161,8 @@ import {
   getMadeInCountryRegionOrder,
   resolveRecommendationMadeInSerbiaLinks,
 } from '../lib/madeInSerbiaConfig';
+import { HUNGARY_RECOMMENDATIONS_HU } from '../data/hungaryRecommendationsHu';
+import { TRANSLATIONS } from '../data/translations';
 import { buildExploreCategoryItems } from '../components/ExploreCategoryCarousel';
 import { Category } from '../types';
 import type { Recommendation } from '../types';
@@ -388,7 +408,7 @@ async function runSuite() {
   // 16. Montenegro Quick Plans Hubs & Country Isolation
   const mePlanHubs = getPlanStartHubsForCountry('montenegro');
   assert.equal(mePlanHubs.length, 6, 'Montenegro Quick Plans must expose 6 starting hubs');
-  assert.equal(getDefaultStartHubForCountry('montenegro'), 'kotor_old_town', 'Montenegro default hub must be kotor_old_town');
+  assert.equal(getDefaultStartHubForCountry('montenegro'), 'podgorica_hub', 'Montenegro default hub must be podgorica_hub (capital)');
   assert.equal(getDefaultStartHubForCountry('serbia'), 'new_belgrade', 'Serbia default hub must remain new_belgrade');
   assert.equal(forbiddenSerbiaRegex.test(JSON.stringify(mePlanHubs)), false, 'Montenegro Quick Plans hubs must not contain any Serbia terms');
 
@@ -1633,7 +1653,7 @@ async function runSuite() {
   );
 
   // Verify Quick Plans hubs & generation for Croatia
-  assert.equal(getDefaultStartHubForCountry('croatia'), 'dubrovnik_old_town');
+  assert.equal(getDefaultStartHubForCountry('croatia'), 'zagreb_ban_jelacic');
   const hrHubs = getPlanStartHubsForCountry('croatia');
   assert.equal(hrHubs.length, 6, 'Croatia Quick Plans must expose 6 regional hubs');
   for (const hub of hrHubs) {
@@ -1686,9 +1706,9 @@ async function runSuite() {
     'Croatia Quick Plans output must have zero Serbia, Montenegro, RSD, HRK/Kuna, or EXPO 2027 leaks'
   );
 
-  // Confirm Serbia & Montenegro Quick Plans hubs remained untouched
+  // Confirm Serbia & Montenegro Quick Plans hubs
   assert.equal(getDefaultStartHubForCountry('serbia'), 'new_belgrade');
-  assert.equal(getDefaultStartHubForCountry('montenegro'), 'kotor_old_town');
+  assert.equal(getDefaultStartHubForCountry('montenegro'), 'podgorica_hub');
 
   console.log('✅ PASS 28: Croatia Phase 4 — 12-Month Calendar, Seasonality/Indoor-Outdoor Advisory, Town Matching & 6 Croatian Quick Plan Hubs verified.');
 
@@ -2457,7 +2477,414 @@ async function runSuite() {
   );
 
   console.log('✅ PASS 33: Hungary Phase 2 & 3 — All 43 CDN image paths, Principle 40 HUMAN_APPROVED migration, Explore tiles & 12-month calendar verified.');
-  console.log('--- ALL 33 MULTI-COUNTRY, MONTENEGRO, CROATIA & HUNGARY TESTS PASSED ---');
+
+  // ============================================================================
+  // TEST 34: Hungary-Exclusive Hungarian (Magyar / HU) Language & Hidden Landing Cards
+  // ============================================================================
+  const huLangs = getLanguagesForCountry('hungary');
+  assert.equal(huLangs.length, 6, 'Hungary language selector must have 6 languages');
+  assert.equal(huLangs[0].code, 'hu', 'Hungary local language code must be hu');
+  assert.equal(huLangs[0].label, 'Magyar', 'Hungary local language label must be Magyar');
+  assert.equal(huLangs[0].badge, 'HU', 'Hungary local language badge must be HU');
+  assert.equal(
+    huLangs.some((l) => l.code === 'sr'),
+    false,
+    'Hungary language selector must replace Serbian (sr) with Hungarian (hu)'
+  );
+  assert.equal(getLanguageBadgeForCountry('hu', 'hungary'), 'HU');
+
+  // Serbia, Montenegro, and Croatia must remain strictly untouched (no hu)
+  for (const [cid, expectedBadge, expectedLabel] of [
+    ['serbia', 'SR', 'Srpski'],
+    ['montenegro', 'ME', 'Crnogorski'],
+    ['croatia', 'HR', 'Hrvatski'],
+  ] as const) {
+    const langs = getLanguagesForCountry(cid);
+    assert.equal(langs[0].code, 'sr', `${cid} must keep local sr code`);
+    assert.equal(langs[0].badge, expectedBadge, `${cid} must keep badge ${expectedBadge}`);
+    assert.equal(langs[0].label, expectedLabel, `${cid} must keep label ${expectedLabel}`);
+    assert.equal(
+      langs.some((l) => l.code === 'hu'),
+      false,
+      `${cid} language selector must NOT include Hungarian (hu)`
+    );
+  }
+
+  // Native Hungarian UI locale pack & 30 canonical recommendation translations
+  assert.ok(TRANSLATIONS.hu && Object.keys(TRANSLATIONS.hu).length > 300, 'TRANSLATIONS.hu must be populated');
+  assert.equal(
+    Object.keys(HUNGARY_RECOMMENDATIONS_HU).length,
+    30,
+    'HUNGARY_RECOMMENDATIONS_HU must cover all 30 canonical Hungary recommendations'
+  );
+  for (const prefix of huPrefixes) {
+    for (let n = 1; n <= 5; n++) {
+      const recId = `${prefix}-0${n}`;
+      const entry = HUNGARY_RECOMMENDATIONS_HU[recId];
+      assert.ok(entry?.title && entry?.shortDescription && entry?.longDescription && entry?.location, `Missing HU recommendation translation for ${recId}`);
+      assert.equal(
+        hungaryLeakRegex.test(JSON.stringify(entry)),
+        false,
+        `HUNGARY_RECOMMENDATIONS_HU[${recId}] leaked another country`
+      );
+    }
+  }
+
+  // Verify Hungarian (hu) translations across all Hungary culture, editorial & Made in Hungary pools
+  assert.ok(HUNGARY_UI_COPY.hu && HUNGARY_UI_COPY.hu.featuredTitle.length > 0);
+  assert.ok(MADE_IN_HUNGARY_COPY.hu && MADE_IN_HUNGARY_COPY.hu.categoryTitle.length > 0);
+  assert.equal(
+    HUNGARY_CULTURAL_QUIZ_POOL.every(
+      (q) => q.question.hu && q.options.hu?.length === 4 && q.explanation.hu
+    ),
+    true,
+    'All 18 Hungary quiz questions must have Hungarian (hu) translations'
+  );
+  assert.equal(
+    HUNGARY_USEFUL_TIPS.every((t) => t.translations?.hu?.title && t.translations?.hu?.description),
+    true,
+    'All 12 Hungary useful tips must have Hungarian (hu) translations'
+  );
+  assert.equal(
+    HUNGARY_DID_YOU_KNOW.every((d) => d.translations?.hu?.fact && d.translations?.hu?.whyItMatters),
+    true,
+    'All 10 Hungary did-you-know facts must have Hungarian (hu) translations'
+  );
+  assert.equal(
+    HUNGARY_SLANG_TERMS.every((s) => s.meaning.hu && s.nuance.hu && s.etiquetteTips.hu && s.example.hu),
+    true,
+    'All 8 Hungary slang terms must have Hungarian (hu) translations'
+  );
+  assert.equal(
+    HUNGARY_SEASONAL_TIPS.every((m) => m.translations.hu?.title && m.translations.hu?.subtitle && m.translations.hu?.mood),
+    true,
+    'All 12 Hungary seasonal calendar cards must have Hungarian (hu) translations'
+  );
+  assert.equal(
+    DEFAULT_MADE_IN_HUNGARY_PRODUCERS.every(
+      (p) => p.translations?.hu?.productName && p.translations?.hu?.editorialLead
+    ),
+    true,
+    'All 5 Made in Hungary producers must have Hungarian (hu) translations'
+  );
+
+  // Verify hidden LandingScreen (not deleted) and HomeScreen back-button routing to Country Selector
+  assert.ok(
+    appSrcHr.includes('const HIDE_COUNTRY_LANDING_CARDS = true;'),
+    'App.tsx must hide country-specific landing cards via HIDE_COUNTRY_LANDING_CARDS = true'
+  );
+  assert.ok(
+    appSrcHr.includes('function LandingScreen('),
+    'App.tsx must preserve LandingScreen component (hide, do not delete)'
+  );
+  assert.match(
+    appSrcHr,
+    /onBackToLanding=\{\(\)\s*=>\s*\{\s*triggerHaptic\(8\);\s*navigateToScreen\('country-selector'\);\s*\}\}/,
+    'HomeScreen back chevron must route directly to country-selector'
+  );
+  assert.match(
+    appSrcHr,
+    /onOpenCountrySelector=\{\(\)\s*=>\s*\{\s*triggerHaptic\(8\);\s*navigateToScreen\('country-selector'\);\s*\}\}/,
+    'HomeScreen country selector button must route directly to country-selector'
+  );
+
+  console.log('✅ PASS 34: Hungary-exclusive Magyar (HU) language, full Hungarian translations, hidden LandingScreen preservation & Country Selector back routing verified.');
+
+  // ============================================================================
+  // TEST 35: Country-Specific Travel Support & SOS (Profile Card) Zero-Leak Verification
+  // ============================================================================
+  const rsSos = getCountryTravelSupportConfig('serbia');
+  const meSos = getCountryTravelSupportConfig('montenegro');
+  const hrSos = getCountryTravelSupportConfig('croatia');
+  const huSos = getCountryTravelSupportConfig('hungary');
+
+  // 1. Serbia preserved intact
+  assert.equal(rsSos.countryId, 'serbia');
+  assert.deepEqual(
+    rsSos.emergencyContacts.map((c) => c.number),
+    ['112', '192', '193', '194', '1987']
+  );
+  assert.deepEqual(
+    rsSos.parkingZones.map((z) => z.sms),
+    ['9111', '9112', '9113', '9119']
+  );
+  assert.ok(rsSos.taxis.some((t) => t.dialNumber === '19803'));
+  assert.ok(rsSos.embassies.every((e) => e.phone.startsWith('+381') && e.address.includes('Beograd')));
+
+  // 2. Montenegro strictly isolated (+382, Podgorica, EUR, 122/123/124/19807/129)
+  assert.equal(meSos.countryId, 'montenegro');
+  assert.deepEqual(
+    meSos.emergencyContacts.map((c) => c.number),
+    ['112', '122', '123', '124', '19807', '129']
+  );
+  assert.ok(meSos.parkingZones.every((z) => z.fee.includes('EUR') && z.sms.startsWith('1455')));
+  assert.ok(meSos.taxis.every((t) => t.dialNumber.startsWith('+382')));
+  assert.ok(meSos.embassies.every((e) => e.phone.startsWith('+382') && e.address.includes('Podgorica')));
+  const meSosSerialized = JSON.stringify(meSos);
+  assert.equal(
+    /belgrade|beograd|serbia|srbij|expo|rsd|amss|\+381|9111|19803|pink taxi|naxis|zagreb|budapest|hrk|huf/i.test(meSosSerialized),
+    false,
+    'Montenegro Travel Support & SOS must not contain any Serbia/Croatia/Hungary leaks'
+  );
+
+  // 3. Croatia strictly isolated (+385, Zagreb, EUR, 112/192/193/194/1987 HAK/195 Sea)
+  assert.equal(hrSos.countryId, 'croatia');
+  assert.deepEqual(
+    hrSos.emergencyContacts.map((c) => c.number),
+    ['112', '192', '193', '194', '1987', '195']
+  );
+  assert.ok(hrSos.parkingZones.every((z) => z.fee.includes('EUR') && z.sms.startsWith('7001')));
+  assert.ok(hrSos.taxis.every((t) => t.dialNumber.startsWith('+385')));
+  assert.ok(hrSos.embassies.every((e) => e.phone.startsWith('+385') && e.address.includes('Zagreb')));
+  const hrSosSerialized = JSON.stringify(hrSos);
+  assert.equal(
+    /belgrade|beograd|serbia|srbij|expo|rsd|amss|\+381|9111|19803|pink taxi|naxis|podgorica|budapest|\+382|\+36/i.test(hrSosSerialized),
+    false,
+    'Croatia Travel Support & SOS must not contain any Serbia/Montenegro/Hungary leaks'
+  );
+
+  // 4. Hungary strictly isolated (+36, Budapest, Ft/HUF, 112/107/105/104/188 MAK) + Hungarian UI
+  assert.equal(huSos.countryId, 'hungary');
+  assert.deepEqual(
+    huSos.emergencyContacts.map((c) => c.number),
+    ['112', '107', '105', '104', '188']
+  );
+  assert.ok(huSos.parkingZones.every((z) => z.fee.includes('Ft') && z.sms.startsWith('+36')));
+  assert.ok(huSos.taxis.every((t) => t.dialNumber.startsWith('+36')));
+  assert.ok(huSos.embassies.every((e) => e.phone.startsWith('+36') && e.address.includes('Budapest')));
+  assert.ok(SOS_UI_STRINGS.hu && SOS_UI_STRINGS.hu.title.length > 0 && SOS_UI_STRINGS.hu.start_sms_payment.length > 0);
+  assert.ok(huSos.badge.hu && huSos.operatorNotice.hu && huSos.parkingTitle.hu && huSos.taxiTitle.hu && huSos.embassyTitle.hu);
+  const huSosSerialized = JSON.stringify(huSos);
+  assert.equal(
+    /belgrade|beograd|serbia|srbij|expo|rsd|amss|\+381|9111|19803|pink taxi|naxis|podgorica|zagreb|\+382|\+385/i.test(huSosSerialized),
+    false,
+    'Hungary Travel Support & SOS must not contain any Serbia/Montenegro/Croatia leaks'
+  );
+  assert.equal(Object.keys(COUNTRY_TRAVEL_SUPPORT_CONFIG).length, 4);
+
+  // 5. ProfileScreen passes selectedCountryId into ConciergeSOSHub & localizes Hungarian accordion header
+  const profileSosSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/ProfileScreen.tsx'), 'utf8');
+  assert.ok(
+    profileSosSrc.includes('<ConciergeSOSHub language={language} selectedCountryId={selectedCountryId} />'),
+    'ProfileScreen must pass selectedCountryId to ConciergeSOSHub'
+  );
+  assert.ok(
+    profileSosSrc.includes('Utazási támogatás és SOS'),
+    'ProfileScreen must localize Travel Support & SOS accordion heading into Hungarian'
+  );
+
+  console.log('✅ PASS 35: Country-specific Travel Support & SOS verified for RS/ME/HR/HU with zero cross-country leaks & Hungarian parity.');
+
+  // =========================================================================
+  // TEST 36: Capital-Origin Distances, Local Taxi Rates & All 90 ME/HR/HU Cards
+  // =========================================================================
+  // 1. Country default centers & base hubs must start at each country capital (RS untouched)
+  assert.deepEqual(COUNTRY_BY_ID.montenegro.defaultCenter, { lat: 42.441, lng: 19.2627 }, 'ME defaultCenter must be Podgorica');
+  assert.deepEqual(COUNTRY_BY_ID.croatia.defaultCenter, { lat: 45.815, lng: 15.9819 }, 'HR defaultCenter must be Zagreb');
+  assert.deepEqual(COUNTRY_BY_ID.hungary.defaultCenter, { lat: 47.4979, lng: 19.0402 }, 'HU defaultCenter must be Budapest');
+  assert.deepEqual(COUNTRY_BY_ID.serbia.defaultCenter, { lat: 44.8176, lng: 20.4633 }, 'RS defaultCenter must remain untouched Belgrade');
+
+  assert.equal(getBaseHubsForCountry('montenegro')[0].id, 'podgorica_center', 'ME base hub #1 must be Podgorica');
+  assert.equal(getBaseHubsForCountry('croatia')[0].id, 'zagreb_center', 'HR base hub #1 must be Zagreb');
+  assert.equal(getBaseHubsForCountry('hungary')[0].id, 'budapest_deak', 'HU base hub #1 must be Budapest');
+
+  // 2. Dynamic capital distances & local taxi tariffs (zero Belgrade distance / zero RSD leak on ME/HR/HU)
+  locationService.setSelectedHub('republic_square');
+  const meKotorTransit = locationService.calculateTransitTo({ lat: 42.4239, lng: 18.7746 }, 'montenegro');
+  assert.ok(meKotorTransit.distanceKm > 40 && meKotorTransit.distanceKm < 65, `Kotor from Podgorica must be ~51km, got ${meKotorTransit.distanceKm}`);
+  assert.equal(meKotorTransit.taxi.currencyCode, 'EUR');
+  assert.ok(meKotorTransit.originLabelEn.includes('Podgorica'), 'ME origin label must reference Podgorica');
+  assert.ok(meKotorTransit.taxi.localDisplay.includes('€') && !meKotorTransit.taxi.localDisplay.includes('RSD'));
+
+  const hrDubrovnikTransit = locationService.calculateTransitTo({ lat: 42.6412, lng: 18.1086 }, 'croatia');
+  assert.ok(hrDubrovnikTransit.distanceKm > 470 && hrDubrovnikTransit.distanceKm < 540, `Dubrovnik from Zagreb must be ~501km, got ${hrDubrovnikTransit.distanceKm}`);
+  assert.equal(hrDubrovnikTransit.taxi.currencyCode, 'EUR');
+  assert.ok(hrDubrovnikTransit.originLabelEn.includes('Zagreb'), 'HR origin label must reference Zagreb');
+  assert.ok(hrDubrovnikTransit.taxi.localDisplay.includes('€') && !hrDubrovnikTransit.taxi.localDisplay.includes('RSD'));
+
+  const huTokajTransit = locationService.calculateTransitTo({ lat: 48.1217, lng: 21.4094 }, 'hungary');
+  assert.ok(huTokajTransit.distanceKm > 220 && huTokajTransit.distanceKm < 270, `Tokaj from Budapest must be ~243km, got ${huTokajTransit.distanceKm}`);
+  assert.equal(huTokajTransit.taxi.currencyCode, 'HUF');
+  assert.ok(huTokajTransit.originLabelEn.includes('Budapest'), 'HU origin label must reference Budapest');
+  assert.ok(huTokajTransit.taxi.localDisplay.includes('Ft') && huTokajTransit.taxi.localDisplay.includes('€') && !huTokajTransit.taxi.localDisplay.includes('RSD'));
+
+  // Verify SSOT parity between calculateTaxiFare and getTaxiEstimation
+  for (const cid of ['montenegro', 'croatia', 'hungary', 'serbia'] as const) {
+    const f1 = calculateTaxiFare(15, cid);
+    const f2 = getTaxiEstimation(15, cid);
+    assert.equal(f2.localDisplay, f1.localDisplay, `getTaxiEstimation must match calculateTaxiFare SSOT for ${cid}`);
+  }
+
+  // Verify resolveDisplayTravelTime computes capital travel time for ME/HR/HU and preserves static editorial time for RS
+  const resolvedMeTT = locationService.resolveDisplayTravelTime({ lat: 42.4239, lng: 18.7746 }, '5 min walk from Old Town', 'en', 'montenegro');
+  assert.ok(resolvedMeTT.includes('Podgorica'), `ME display travelTime must reference Podgorica, got: ${resolvedMeTT}`);
+  const resolvedHrTT = locationService.resolveDisplayTravelTime({ lat: 43.5081, lng: 16.4402 }, '5 min walk from Split Riva', 'en', 'croatia');
+  assert.ok(resolvedHrTT.includes('Zagreb'), `HR display travelTime must reference Zagreb, got: ${resolvedHrTT}`);
+  const resolvedHuTT = locationService.resolveDisplayTravelTime({ lat: 46.9125, lng: 17.8891 }, '20 min from Balatonfüred', 'en', 'hungary');
+  assert.ok(resolvedHuTT.includes('Budapest'), `HU display travelTime must reference Budapest, got: ${resolvedHuTT}`);
+  const resolvedRsTT = locationService.resolveDisplayTravelTime({ lat: 44.823, lng: 20.4503 }, '10 min walk from Republic Square', 'en', 'serbia');
+  assert.equal(resolvedRsTT, '10 min walk from Republic Square', 'Serbia static travelTime must remain untouched');
+
+  // 3. Verify all 90 non-Serbia SQL seed cards reference their respective country capital & zero RSD/HRK leaks
+  const seedChecks = [
+    { file: 'supabase/migrations/20261209010000_seed_montenegro_30_recommendations.sql', prefix: 'me-', capital: 'Podgorica' },
+    { file: 'supabase/migrations/20261210010000_seed_croatia_30_recommendations.sql', prefix: 'hr-', capital: 'Zagreb' },
+    { file: 'supabase/migrations/20261211010000_seed_hungary_30_recommendations.sql', prefix: 'hu-', capital: 'Budapest' },
+  ];
+  for (const check of seedChecks) {
+    const lines = fs.readFileSync(path.resolve(process.cwd(), check.file), 'utf8').split('\n');
+    let cardCount = 0;
+    for (let i = 0; i < lines.length; i++) {
+      const m = lines[i].match(/^\s+'((?:me|hr|hu)-[a-z]+-\d+)',/);
+      if (!m) continue;
+      cardCount++;
+      const tt = lines[i + 11].trim();
+      const cost = lines[i + 15].trim();
+      assert.ok(tt.includes(`from ${check.capital}`), `${m[1]} travel_time must reference ${check.capital}, got ${tt}`);
+      assert.equal(/\bRSD\b|\bHRK\b|\bkuna\b/i.test(cost), false, `${m[1]} cost must not leak RSD/HRK: ${cost}`);
+    }
+    assert.equal(cardCount, 30, `${check.file} must contain 30 cards`);
+  }
+  assert.ok(
+    fs.existsSync(path.resolve(process.cwd(), 'supabase/migrations/20261212010000_align_capital_travel_times_me_hr_hu.sql')),
+    'Additive idempotent migration for 90 ME/HR/HU capital travel times must exist'
+  );
+
+  console.log('✅ PASS 36: Capital-origin distances, local taxi tariffs, and all 90 ME/HR/HU cards verified (Serbia untouched).');
+
+  // ============================================================================
+  // TEST 37: Full Partner Portal Parity Across All 4 Countries (RS / ME / HR / HU)
+  // Verifies identical Level 0 -> Level 1 -> Level 2 flow, 14-slot AM/PM slideshows,
+  // Level 1 panoramic heroes, country-specific editorial feeds, Made-in-Country
+  // isolation, emergency ambulance numbers, and Studio multi-country carousel.
+  // ============================================================================
+  const allCountries = ['serbia', 'montenegro', 'croatia', 'hungary'] as const;
+  const expectedHeroPaths: Record<(typeof allCountries)[number], string> = {
+    serbia: 'ovcar_kablar_gorge_monastery_1778844065335.webp',
+    montenegro: '/countries/montenegro-hero/boka.jpg',
+    croatia: '/countries/croatia-hero/dubrovnik.jpg',
+    hungary: '/countries/hungary-hero/budapest.jpg',
+  };
+  const expectedSlideUrlPrefix: Record<(typeof allCountries)[number], string> = {
+    serbia: '/idemo-public-assets/',
+    montenegro: '/countries/montenegro/me-',
+    croatia: '/countries/croatia/hr-',
+    hungary: '/countries/hungary/hu-',
+  };
+
+  for (const cid of allCountries) {
+    const slides = getPartnerCarouselSlides(cid);
+    assert.equal(slides.length, 14, `${cid} Partner Portal must have exactly 14 AM/PM carousel slides`);
+    assert.equal(CANONICAL_PARTNER_CAROUSEL_BY_COUNTRY[cid].length, 14);
+
+    // Every day (0..6) must have both AM and PM slot
+    for (let day = 0; day <= 6; day++) {
+      assert.ok(slides.some((s) => s.dayIndex === day && s.slotTime === 'AM'), `${cid} missing AM slide for day ${day}`);
+      assert.ok(slides.some((s) => s.dayIndex === day && s.slotTime === 'PM'), `${cid} missing PM slide for day ${day}`);
+    }
+
+    // All 14 slides must have unique IDs, unique image URLs, and strictly belong to that country
+    const slideIds = new Set(slides.map((s) => s.id));
+    const slideUrls = new Set(slides.map((s) => s.imageUrl));
+    assert.equal(slideIds.size, 14, `${cid} carousel slide IDs must be unique`);
+    assert.equal(slideUrls.size, 14, `${cid} carousel image URLs must be 14 unique assets`);
+    for (const s of slides) {
+      assert.ok(
+        s.imageUrl.includes(expectedSlideUrlPrefix[cid]),
+        `${cid} slide ${s.id} image URL must belong to ${cid}: ${s.imageUrl}`
+      );
+      assert.ok(s.titleEn.length > 0 && s.titleSr.length > 0, `${cid} slide ${s.id} must have EN & SR titles`);
+      if (cid === 'hungary') {
+        assert.ok(s.titleHu && s.locationHu && s.slotLabelHu && s.tagHu, `Hungary slide ${s.id} must include Hungarian (hu) localization`);
+      }
+    }
+
+    // Active slot index calculation works for all 4 countries
+    const amIdx = getActiveSlotIndex(slides, new Date('2026-06-15T10:00:00')); // Monday AM
+    const pmIdx = getActiveSlotIndex(slides, new Date('2026-06-15T20:00:00')); // Monday PM
+    assert.notEqual(amIdx, pmIdx, `${cid} AM and PM slot indices must differ`);
+
+    // Level 1 Panoramic Hero & Rotating Images
+    const hero = PARTNER_COMMUNITY_HERO_BY_COUNTRY[cid];
+    assert.ok(hero.imageUrl.includes(expectedHeroPaths[cid]), `${cid} Level 1 community hero must match ${expectedHeroPaths[cid]}, got ${hero.imageUrl}`);
+    const rotating = PARTNER_ROTATING_IMAGES_BY_COUNTRY[cid];
+    assert.equal(rotating.length, 4, `${cid} must have 4 rotating curation images`);
+    for (const rUrl of rotating) {
+      assert.ok(rUrl.includes(expectedSlideUrlPrefix[cid]), `${cid} rotating image must belong to ${cid}: ${rUrl}`);
+    }
+
+    // Level 1 Editorial Community Feed
+    const events = getFallbackCommunityEvents(cid);
+    assert.ok(events.length >= 2, `${cid} must have country-specific Level 1 editorial notices`);
+    const feedBlob = JSON.stringify(events);
+    if (cid !== 'serbia') {
+      assert.equal(/Pelagić|Mijatović|Serbia|Srbija|Belgrade|Beograd/i.test(feedBlob), false, `${cid} editorial feed must not leak Serbia content`);
+    }
+    if (cid === 'hungary') {
+      for (const evt of events) {
+        assert.ok(evt.badge.hu && evt.title.hu && evt.description.hu, `Hungary editorial notice ${evt.id} must include Hungarian (hu) copy`);
+      }
+    }
+  }
+
+  // Verify unified Partner Portal wiring in source components
+  const partnersScreenUnifiedSrc = readSrc('src/components/PartnersScreen.tsx');
+  assert.equal(
+    partnersScreenUnifiedSrc.includes('countryPortalOpen'),
+    false,
+    'PartnersScreen must NOT divert Montenegro/Croatia/Hungary into a separate splash screen; all countries must share IDEMO Serbia Level 0 -> Level 1 -> Level 2 flow'
+  );
+  assert.ok(
+    partnersScreenUnifiedSrc.includes('<PartnerCardTopCarousel isSr={isSr} countryId={activeCountryId} portalLang={portalLang} />'),
+    'PartnersScreen Level 0 Gateway Card must pass activeCountryId & portalLang to PartnerCardTopCarousel'
+  );
+  assert.ok(
+    partnersScreenUnifiedSrc.includes('loadAuthoritativeCommunityEvents(activeCountryId)'),
+    'PartnersScreen Level 1 Community Feed must load country-scoped editorial events'
+  );
+  assert.ok(
+    partnersScreenUnifiedSrc.includes('PARTNER_COMMUNITY_HERO_BY_COUNTRY[activeCountryId]'),
+    'PartnersScreen Level 1 panoramic hero must resolve dynamically per country'
+  );
+  assert.ok(
+    partnersScreenUnifiedSrc.includes('isRecordForCountry(activeCountryId,') &&
+      partnersScreenUnifiedSrc.includes('}, [activeCountryId]);'),
+    'PartnersScreen Level 2 recommendation catalog must filter strictly by activeCountryId'
+  );
+
+  // Verify Hungary isolation in PartnerMadeInSerbiaSection.tsx
+  const partnerMisUnifiedSrc = readSrc('src/components/PartnerMadeInSerbiaSection.tsx');
+  assert.ok(
+    partnerMisUnifiedSrc.includes('!isMontenegro && !isCroatia && !isHungary') &&
+      partnerMisUnifiedSrc.includes('Optional · Made in Hungary') &&
+      partnerMisUnifiedSrc.includes('Opcionális · Készült Magyarországon') &&
+      partnerMisUnifiedSrc.includes('You make the product in Hungary.'),
+    'PartnerMadeInSerbiaSection must fully isolate Hungary products and copy'
+  );
+
+  // Verify country-specific ambulance numbers in PartnerPassportWorkspace.tsx
+  const passportWorkspaceSrc = readSrc('src/components/PartnerPassportWorkspace.tsx');
+  assert.ok(
+    passportWorkspaceSrc.includes("selectedCountryId === 'montenegro'") &&
+      passportWorkspaceSrc.includes("'124'") &&
+      passportWorkspaceSrc.includes("selectedCountryId === 'hungary'") &&
+      passportWorkspaceSrc.includes("'104'"),
+    'PartnerPassportWorkspace must render country-specific emergency ambulance numbers (194 RS/HR, 124 ME, 104 HU)'
+  );
+
+  // Verify StudioPartnerCarousel supports all 4 countries
+  const studioCarouselSrc = readSrc('src/components/studio/StudioPartnerCarousel.tsx');
+  assert.ok(
+    studioCarouselSrc.includes('STUDIO_CAROUSEL_COUNTRIES') &&
+      studioCarouselSrc.includes('MONTENEGRO CONCIERGE') &&
+      studioCarouselSrc.includes('CROATIA CONCIERGE') &&
+      studioCarouselSrc.includes('HUNGARY CONCIERGE') &&
+      studioCarouselSrc.includes('savePartnerCarouselSlides(updatedList, selectedCountry)'),
+    'StudioPartnerCarousel must manage all 4 countries (RS/ME/HR/HU) independently'
+  );
+
+  console.log('✅ PASS 37: Partner Portal full parity across Serbia, Montenegro, Croatia & Hungary verified (56 total AM/PM slides, Level 1 heroes, feeds, catalog isolation, Made-in-Country, emergency numbers, Studio Carousel).');
+  console.log('--- ALL 37 MULTI-COUNTRY, MONTENEGRO, CROATIA & HUNGARY TESTS PASSED ---');
 }
 
 runSuite().catch((err) => {

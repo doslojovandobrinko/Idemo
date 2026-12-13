@@ -7,7 +7,7 @@ import { getLocalizedValue } from './utils';
 import { parseLocalCalendarDate } from './plannerDates';
 import type { CountryId } from '../config/countries';
 
-export type SupportedPlannerLang = 'en' | 'sr' | 'de' | 'es' | 'ru' | 'zh';
+export type SupportedPlannerLang = 'en' | 'sr' | 'hu' | 'de' | 'es' | 'ru' | 'zh';
 
 export interface PlannerPreviewLabels {
   title: string;
@@ -473,10 +473,76 @@ const PREVIEW_LABELS: Record<SupportedPlannerLang, PlannerPreviewLabels> = {
     captionDestinationOrb: '目的地',
     minUnit: '分钟',
   },
+  hu: {
+    title: 'IDEMO — SZEMÉLYRE SZABOTT ÚTITERB',
+    mastheadEyebrow: 'IDEMO SZEMÉLYRE SZABOTT ÚTITERB • PRIVÁT CONCIERGE DOSSZIÉ',
+    subtitle: 'Válogatott látogatási útiterv',
+    planItem: 'Útiterv elem',
+    ofWord: '/',
+    curatedDestination: 'IDEMO VÁLOGATOTT ÚTI CÉL',
+    transitModeLabel: 'Közlekedés:',
+    journeyTimeLabel: 'Utazási idő:',
+    investmentLabel: 'Költségkeret:',
+    gpsLocationLabel: 'GPS-koordináták:',
+    geolocatedLabel: 'Geolokalizálva',
+    serbiaConciergeLabel: 'Magyarország Concierge',
+    defaultTransport: 'Autó / Tömegközlekedés',
+    defaultInvestment: 'Válogatott élmény',
+    curatorBrief: 'KURÁTORI TÖRTÉNET ÉS HANGULAT',
+    insiderTipTitle: 'HELYI CONCIERGE TIPP',
+    bestTimeToVisitTitle: 'IDEÁLIS IDŐZÍTÉS',
+    nearbyTitle: 'KÖZELI AJÁNLÁS • KIEGÉSZÍTŐ MEGÁLLÓ',
+    nearbySubtitle: 'Ajánlott kiegészítő program a közelben',
+    nearbyAway: 'TÁVOLSÁGRA',
+    nearbyFallbackHeading: 'Regionális környezet és hangulat',
+    noNearbyText: 'Szánjon bőséges időt erre a kiemelt úti célra a továbbutazás előtt.',
+    timeBudget: 'IDŐKERET ÉS LÁTOGATÁSI ÜTEMTERV',
+    gettingThereLabel: 'Odaút',
+    enjoyingVisitLabel: 'Helyszíni felfedezés',
+    gettingBackLabel: 'Visszaút',
+    totalTimeLabel: 'Teljes időkeret',
+    approx: 'Kb.',
+    allowApprox: 'Szánjon rá kb.',
+    notSpecified: 'Rugalmas',
+    moodOrbContext: 'MOOD ORB SZEMÉLYRE SZABÁS',
+    moodOrbSubtitle: 'Az Ön utazási tempójához és hangulatához hangolt térbeli illeszkedés.',
+    knowBeforeYouGo: 'INDULÁS ELŐTTI TUDNIVALÓK',
+    culturalContext: 'KLÍMA ÉS KULTURÁLIS KÖRNYEZET',
+    avgMonthlyTempLabel: 'Átlagos havi hőmérséklet:',
+    heritageInsightLabel: 'KULTURÁLIS BETEKINTÉS',
+    typicalConditions: 'Jellemző időjárás ebben a hónapban',
+    travelEssentials: 'IDEMO CONCIERGE ALAPINFORMÁCIÓK',
+    emergencyAssistance: 'SEGÉLYHÍVÓ',
+    emergencyDesc: 'Egységes európai segélyhívó szám Magyarország egész területén (112).',
+    moneyPayment: 'PÉNZNEM ÉS FIZETÉS',
+    moneyDesc: 'Magyar forint (HUF / Ft). A bankkártyás fizetés szinte mindenhol elérhető; terminálon mindig HUF-ot válasszon.',
+    usefulPhrases: 'HASZNOS MAGYAR KIFEJEZÉSEK',
+    phraseGoodDay: 'Jó napot',
+    phraseThankYou: 'Köszönöm',
+    phraseBillPlease: 'A számlát kérem',
+    gettingThere: 'KÖZLEKEDÉS ÉS ELÉRHETŐSÉG',
+    transportShortLabel: 'Közlekedés:',
+    travelTimeShortLabel: 'Menetidő:',
+    afterYourVisitTitle: 'A LÁTOGATÁS UTÁN',
+    afterYourVisitCopy: 'Frissítse a Mood Orbitot, ha utazás közben megváltozott a kívánt tempó vagy hangulat.',
+    footerBrandLine: 'IDEMO SZEMÉLYRE SZABOTT DOSSZIÉ • MAGYARORSZÁG PRIVÁT CONCIERGE',
+    archivedTag: '[Archivált]',
+    badgeGold: 'ARANY VÁLOGATÁS',
+    badgePlatinum: 'PLATINA EXKLUZÍV',
+    badgeSilver: 'EZÜST VÁLOGATÁS',
+    months: ['JANUÁR', 'FEBRUÁR', 'MÁRCIUS', 'ÁPRILIS', 'MÁJUS', 'JÚNIUS', 'JÚLIUS', 'AUGUSZTUS', 'SZEPTEMBER', 'OKTÓBER', 'NOVEMBER', 'DECEMBER'],
+    labelCalm: 'Nyugodt',
+    labelEnergetic: 'Aktív',
+    labelUrban: 'Városi',
+    labelNature: 'Természet',
+    captionUserOrb: 'Az Ön Mood Orbitja',
+    captionDestinationOrb: 'Úti cél',
+    minUnit: 'PERC',
+  },
 };
 
 export function normalizePlannerLang(lang: string): SupportedPlannerLang {
-  if (lang === 'sr' || lang === 'de' || lang === 'es' || lang === 'ru' || lang === 'zh') {
+  if (lang === 'sr' || lang === 'hu' || lang === 'de' || lang === 'es' || lang === 'ru' || lang === 'zh') {
     return lang;
   }
   return 'en';
@@ -528,6 +594,13 @@ const MONTENEGRO_PREVIEW_OVERRIDES: Record<
     usefulPhrases: '常用当地表达',
     footerBrandLine: 'IDEMO 专属旅行档案 • 黑山私人礼宾',
   },
+  hu: {
+    serbiaConciergeLabel: 'Montenegró Concierge',
+    emergencyDesc: 'Egységes segélyhívó Montenegró egész területén (112 / 122).',
+    moneyDesc: 'Euró (€). Kártyát sok helyen elfogadnak; kisebb címletű készpénz hasznos konobákban és csónakoknál.',
+    usefulPhrases: 'HASZNOS HELYI KIFEJEZÉSEK',
+    footerBrandLine: 'IDEMO SZEMÉLYRE SZABOTT DOSSZIÉ • MONTENEGRÓ PRIVÁT CONCIERGE',
+  },
 };
 
 const CROATIA_PREVIEW_OVERRIDES: Record<
@@ -577,6 +650,13 @@ const CROATIA_PREVIEW_OVERRIDES: Record<
     usefulPhrases: '常用克罗地亚语',
     footerBrandLine: 'IDEMO 专属旅行档案 • 克罗地亚私人礼宾',
   },
+  hu: {
+    serbiaConciergeLabel: 'Horvátország Concierge',
+    emergencyDesc: 'Egységes EU segélyhívó Horvátországban (112; tengeri mentés 195).',
+    moneyDesc: 'Euró (€). A bankkártyát széles körben elfogadják; piacokra és hajókra vigyen aprót.',
+    usefulPhrases: 'HASZNOS HORVÁT KIFEJEZÉSEK',
+    footerBrandLine: 'IDEMO SZEMÉLYRE SZABOTT DOSSZIÉ • HORVÁTORSZÁG PRIVÁT CONCIERGE',
+  },
 };
 
 const HUNGARY_PREVIEW_OVERRIDES: Record<
@@ -624,6 +704,13 @@ const HUNGARY_PREVIEW_OVERRIDES: Record<
     moneyDesc: '匈牙利福林（HUF / Ft）。几乎所有商户均支持刷卡，刷卡时请务必选择以 HUF 结算。',
     usefulPhrases: '常用匈牙利语',
     footerBrandLine: 'IDEMO 专属旅行档案 • 匈牙利私人礼宾',
+  },
+  hu: {
+    serbiaConciergeLabel: 'Magyarország Concierge',
+    emergencyDesc: 'Egységes EU segélyhívó Magyarország egész területén (112; Rendőrség 107, Mentők 104).',
+    moneyDesc: 'Magyar forint (HUF / Ft). Az érintéses kártyás fizetés szinte mindenhol kötelező; a terminálon mindig HUF-ot válasszon.',
+    usefulPhrases: 'HASZNOS MAGYAR KIFEJEZÉSEK',
+    footerBrandLine: 'IDEMO SZEMÉLYRE SZABOTT DOSSZIÉ • MAGYARORSZÁG PRIVÁT CONCIERGE',
   },
 };
 
@@ -676,11 +763,16 @@ const DEFAULT_INSIDER_TIPS: Record<SupportedPlannerLang, { gastro: string; other
     gastro: '建议提前预订，并向主理人咨询当季特色推荐。',
     other: '上午前往通常光线柔和、环境更为从容静谧。',
   },
+  hu: {
+    gastro: 'Foglaljon asztalt előre, és kérje a házigazda szezonális ajánlatát.',
+    other: 'A délelőtti érkezés kínálja a legszebb fényeket és a legnyugodtabb hangulatot.',
+  },
 };
 
 const DEFAULT_BEST_TIMES: Record<SupportedPlannerLang, string> = {
   en: 'Late afternoon before golden hour',
   sr: 'Kasno popodne pred zalazak sunca',
+  hu: 'Késő délután, aranyóra előtt',
   de: 'Später Nachmittag vor dem Sonnenuntergang',
   es: 'Última hora de la tarde antes del atardecer',
   ru: 'Во второй половине дня перед закатом',
@@ -777,6 +869,10 @@ export function getLocalizedCategoryTips(
           '匈牙利普遍支持非接触式刷卡，结算时请始终选择当地货币 HUF，并留意账单是否已含 10–15% 服务费（szervizdíj）。',
           '举杯品尝托卡伊 Furmint、埃格尔公牛血或维拉尼红酒时，可注视对方并道一声 “Egészségedre!”。',
         ],
+        hu: [
+          'Az érintéses bankkártyát országszerte elfogadják; a terminálon mindig HUF fizetést válasszon, és ellenőrizze, szerepel-e 10–15% szervizdíj a számlán.',
+          'Tokaji Furminttal, Egri Bikavérrel vagy villányi Cabernet Franc-nal koccintva nézzen a másik szemébe, és mondja: „Egészségedre!”.',
+        ],
       };
       return huMap[safeLang];
     }
@@ -805,6 +901,10 @@ export function getLocalizedCategoryTips(
         zh: [
           '在家族小馆（Konoba）、海岛橄榄油坊及市集建议备少量小额欧元（€）现金。',
           '放慢节奏享受海岸时光（Pomalo），不妨询问伊斯特拉 Malvazija 白酒、Plavac Mali 红酒或当日海鲜。',
+        ],
+        hu: [
+          'Kisebb euró (€) bankjegyek hasznosak családi konobákban, szigeti olajmalmokban és piacokon.',
+          'Élvezze a nyugodt tengerparti tempót („pomalo”), és kérdezze a házigazdát az isztriai Malvazijáról vagy a napi fogásról.',
         ],
       };
       return hrMap[safeLang];
@@ -835,6 +935,10 @@ export function getLocalizedCategoryTips(
           '在家族酒馆（Konoba）、村落酒窖及码头建议备少量小额欧元（€）现金。',
           '放慢节奏享受餐桌时光（Polako），不妨向主理人询问自酿 Vranac 红酒或当日海鲜。',
         ],
+        hu: [
+          'Kisebb euró (€) bankjegyek hasznosak családi konobákban, falusi pincékben és kikötőkben.',
+          'Étkezzen nyugodt tempóban („polako”), és kérdezze a házigazdát a házi Vranac borról vagy a napi fogásról.',
+        ],
       };
       return meMap[safeLang];
     }
@@ -862,6 +966,10 @@ export function getLocalizedCategoryTips(
       zh: [
         '部分传统小馆（Kafana）建议备少量第纳尔（RSD）现金。',
         '举杯品尝拉基亚果酒时，注视对方双眼并说一声“Živeli!”（干杯）。',
+      ],
+      hu: [
+        'Kisebb hagyományos kafanákban hasznos a szerb dinár (RSD) készpénz.',
+        'Koccintáskor nézzen beszélgetőpartnere szemébe, és mondja: „Živeli!”.',
       ],
     };
     return map[safeLang];
@@ -893,6 +1001,10 @@ export function getLocalizedCategoryTips(
         '请随身携带饮用水，尽量避开正午高温时段开始户外徒步。',
         '进入山区峡谷前建议提前保存离线地图，以防信号减弱。',
       ],
+      hu: [
+        'Vigyen elegendő vizet, és induljon el kora délelőtt a szabadtéri túrákra a déli hőség előtt.',
+        'Mentsen el offline térképet, mielőtt hegyvidéki vagy gyengébb térerővel rendelkező völgyekbe indul.',
+      ],
     };
     return map[safeLang];
   }
@@ -922,6 +1034,10 @@ export function getLocalizedCategoryTips(
       zh: [
         '参观教堂与修道院时请注意着装得体（遮盖肩部与膝盖）。',
         '出发前请确认开放日，部分博物馆周一闭馆。',
+      ],
+      hu: [
+        'Templomok és apátságok látogatásakor öltözzön visszafogottan (fedett váll és térd).',
+        'Előre ellenőrizze a nyitvatartást, mert számos magyar múzeum hétfőn zárva tart.',
       ],
     };
     return map[safeLang];
@@ -953,6 +1069,10 @@ export function getLocalizedCategoryTips(
         '布达佩斯建议乘坐官方黄色出租车（统一计价：起步 1,100 HUF + 每公里 440 HUF），跨城可选用 BudapestGO 或 MÁV 铁路。',
         '官方货币为匈牙利福林（HUF）；刷卡请选 HUF 结算，并在大市场与酒窖备少量零钱。',
       ],
+      hu: [
+        'Budapesten használjon hivatalos sárga taxit (hatósági tarifa: 1 100 Ft alapdíj + 440 Ft/km), vidékre pedig BudapestGO vagy MÁV vonatjegyet.',
+        'A hivatalos fizetőeszköz a magyar forint (HUF); kártyával mindig HUF-ban fizessen, piacokra és falusi pincékbe pedig tartson magánál kisebb címletű készpénzt.',
+      ],
     };
     return huFallback[safeLang];
   }
@@ -982,6 +1102,10 @@ export function getLocalizedCategoryTips(
       zh: [
         '建议使用正规出租车，夏季跨岛出行请提前预订双体快船（Jadrolinija / Krilo）。',
         '官方货币为欧元（€），建议备少量零钱用于海岛码头、国家公园及咖啡馆。',
+      ],
+      hu: [
+        'Használjon engedélyezett taxit, nyáron pedig előre foglaljon katamaránt (Jadrolinija / Krilo).',
+        'A hivatalos valuta az euró (€); kisebb címletű készpénz hasznos kikötőkben és nemzeti parkokban.',
       ],
     };
     return hrFallback[safeLang];
@@ -1013,6 +1137,10 @@ export function getLocalizedCategoryTips(
         '出发前请与正规出租车确认打表或固定车费。',
         '官方货币为欧元（€），建议备少量零钱用于停车、国家公园门票及村落小店。',
       ],
+      hu: [
+        'Indulás előtt egyeztessen taxaméteres vagy fix viteldíjat engedélyezett taxival.',
+        'A hivatalos valuta az euró (€); parkolókhoz és nemzeti parkokhoz tartson magánál kisebb címleteket.',
+      ],
     };
     return meFallback[safeLang];
   }
@@ -1042,6 +1170,10 @@ export function getLocalizedCategoryTips(
       '建议使用正规出租车站点或本地合规打车应用出行。',
       '当地货币为塞尔维亚第纳尔（RSD），市区兑换点汇率通常优于机场。',
     ],
+    hu: [
+      'Használjon hivatalos taxiállomást vagy megbízható helyi taxialkalmazást.',
+      'A helyi pénznem a szerb dinár (RSD); a belvárosi pénzváltók általában kedvezőbb árfolyamot kínálnak.',
+    ],
   };
   return fallback[safeLang];
 }
@@ -1060,6 +1192,7 @@ export function getLocalizedKnowBeforeYouGoBullets(
     const transportPrefixes: Record<SupportedPlannerLang, string> = {
       en: 'Recommended mode of transport:',
       sr: 'Preporučeni prevoz:',
+      hu: 'Ajánlott közlekedési mód:',
       de: 'Empfohlenes Transportmittel:',
       es: 'Transporte recomendado:',
       ru: 'Рекомендуемый транспорт:',
@@ -1082,6 +1215,7 @@ export function getLocalizedKnowBeforeYouGoBullets(
   const locSentences: Record<SupportedPlannerLang, string> = {
     en: `Location: ${localizedLoc}. Plan transfer time accordingly.`,
     sr: `Lokacija: ${localizedLoc}. Planirajte vreme dolaska u skladu sa tim.`,
+    hu: `Helyszín: ${localizedLoc}. Ennek megfelelően kalkuláljon az utazási idővel.`,
     de: `Standort: ${localizedLoc}. Planen Sie die Anreise entsprechend ein.`,
     es: `Ubicación: ${localizedLoc}. Planifique el traslado con margen.`,
     ru: `Локация: ${localizedLoc}. Заложите время на дорогу заранее.`,
@@ -1168,6 +1302,16 @@ export function getLocalizedWeatherForecast(
               ? '巴拉顿湖与多瑙河畔建议穿着轻便透气防晒衣物，并随身备好泳衣体验历史温泉浴场。'
               : '建议穿着轻便透气衣物，佩戴太阳镜并注意及时补水。',
       },
+      hu: {
+        tempRange: '26 – 32 °C (Meleg és napos)',
+        advise: isCroatia
+          ? 'Könnyű, szellős öltözet és napvédelem a tengerparton, valamint egy plusz réteg a Plitvicei-tavakhoz.'
+          : isMontenegro
+            ? 'Könnyű öltözet és napvédelem a parton, plusz réteg a Lovćen vagy Durmitor hegyeihez.'
+            : isHungary
+              ? 'Könnyű, szellős ruházat és napvédelem a Balatonhoz és a Duna-partra, valamint fürdőruha a történelmi termálfürdőkhöz.'
+              : 'Könnyű, szellős öltözet, napszemüveg és folyamatos folyadékpótlás ajánlott a meleg délutánokon.',
+      },
     };
     return { ...map[safeLang], day1: '28 °C', day2: '31 °C', day3: '29 °C' };
   }
@@ -1175,6 +1319,7 @@ export function getLocalizedWeatherForecast(
     const map: Record<SupportedPlannerLang, { tempRange: string; advise: string }> = {
       en: { tempRange: '14 – 22 °C (Mild & Breezy)', advise: 'Layered clothing, a light jacket, and a compact umbrella fit changeable spring weather.' },
       sr: { tempRange: '14 – 22 °C (Umereno i prijatno)', advise: 'Slojevito oblačenje, lagana jakna i manji kišobran idealni su za promenljivo prolećno vreme.' },
+      hu: { tempRange: '14 – 22 °C (Enyhe és szellős)', advise: 'Réteges öltözködés, könnyű kabát és kis esernyő ideális a változékony tavaszi időjáráshoz.' },
       de: { tempRange: '14 – 22 °C (Mild & luftig)', advise: 'Zwiebellook, eine leichte Jacke und ein kleiner Schirm passen zum wechselhaften Frühling.' },
       es: { tempRange: '14 – 22 °C (Templado y con brisa)', advise: 'Capas ligeras, chaqueta fina y paraguas compacto para el clima primaveral cambiante.' },
       ru: { tempRange: '14 – 22 °C (Мягко и свежо)', advise: 'Многослойная одежда, лёгкая куртка и компактный зонт подойдут для весенней погоды.' },
@@ -1186,6 +1331,7 @@ export function getLocalizedWeatherForecast(
     const map: Record<SupportedPlannerLang, { tempRange: string; advise: string }> = {
       en: { tempRange: '10 – 18 °C (Crisp & Autumnal)', advise: 'Warm layers, a scarf, and a windbreaker are comfortable for autumn breezes.' },
       sr: { tempRange: '10 – 18 °C (Sveže i jesenje)', advise: 'Topla slojevita odeća, šal i vetrovka pružaju udobnost tokom jesenjih šetnji.' },
+      hu: { tempRange: '10 – 18 °C (Friss, őszies)', advise: 'Meleg rétegek, sál és széldzseki kényelmes az őszi szellőben és szüreti sétákhoz.' },
       de: { tempRange: '10 – 18 °C (Frisch & herbstlich)', advise: 'Warme Schichten, Schal und Windjacke sind angenehm für herbstliche Brisen.' },
       es: { tempRange: '10 – 18 °C (Fresco y otoñal)', advise: 'Capas abrigadas, bufanda y cortavientos para las brisas de otoño.' },
       ru: { tempRange: '10 – 18 °C (Свежо, осенняя погода)', advise: 'Тёплые слои, шарф и ветровка обеспечат комфорт при осеннем ветре.' },
@@ -1210,6 +1356,14 @@ export function getLocalizedWeatherForecast(
         : isMontenegro
           ? 'Lagana nepromočiva jakna za primorje; planinski prevoji zahtevaju zimsku opremu.'
           : 'Zimski kaput, rukavice i topao šal preporučuju se za zimske šetnje gradom.',
+    },
+    hu: {
+      tempRange: isAdriatic ? '6 – 14 °C Part / Hűvös belső vidék' : '0 – 6 °C (Hideg, télies)',
+      advise: isCroatia
+        ? 'Könnyű vízálló dzseki a tengerpartra; meleg télikabát Zágrábhoz és Plitvicéhez.'
+        : isMontenegro
+          ? 'Könnyű esőkabát a parti óvárosokba; hegyi hágókhoz téli felszerelés szükséges.'
+          : 'Meleg télikabát, kesztyű és sál ajánlott a téli városi sétákhoz és szabadtéri termálfürdők előtt.',
     },
     de: {
       tempRange: isAdriatic ? '6 – 14 °C Küste / Kalt im Landesinneren' : '0 – 6 °C (Kalt & winterlich)',
@@ -1331,6 +1485,15 @@ export function getCopyItineraryUiLabels(lang: string): {
       closeLabel: '关闭',
       retryCopyLabel: '复制文字',
     },
+    hu: {
+      buttonLabel: 'Útiterv másolása',
+      copiedToast: 'Az útiterv időpontokkal és nyilvános térkép-hivatkozásokkal másolva.',
+      fallbackModalTitle: 'Útiterv másolása',
+      fallbackModalHint: 'A vágólap itt nem érhető el. Jelölje ki és másolja az alábbi szöveget.',
+      selectAllLabel: 'Összes kijelölése',
+      closeLabel: 'Bezárás',
+      retryCopyLabel: 'Szöveg másolása',
+    },
   };
   return map[safeLang];
 }
@@ -1361,6 +1524,7 @@ export function buildPublicMapLink(
 const COPY_HEADER_LABELS: Record<SupportedPlannerLang, { title: string; mapLabel: string; timeLabel: string; durationLabel: string; footer: string }> = {
   en: { title: 'IDEMO Serbia — Itinerary', mapLabel: 'Map', timeLabel: 'Time', durationLabel: 'Typical visit', footer: 'Public map links only. Verify opening hours before departure.' },
   sr: { title: 'IDEMO Srbija — Plan puta', mapLabel: 'Mapa', timeLabel: 'Termin', durationLabel: 'Trajanje posete', footer: 'Samo javni linkovi ka mapama. Proverite radno vreme pre polaska.' },
+  hu: { title: 'IDEMO Magyarország — Útiterv', mapLabel: 'Térkép', timeLabel: 'Időpont', durationLabel: 'Becsült időtartam', footer: 'Csak nyilvános térképlinkek. Indulás előtt ellenőrizze a nyitvatartást.' },
   de: { title: 'IDEMO Serbien — Reiseplan', mapLabel: 'Karte', timeLabel: 'Zeit', durationLabel: 'Besuchsdauer', footer: 'Nur öffentliche Kartenlinks. Öffnungszeiten vor Abreise prüfen.' },
   es: { title: 'IDEMO Serbia — Itinerario', mapLabel: 'Mapa', timeLabel: 'Horario', durationLabel: 'Duración', footer: 'Solo enlaces públicos de mapas. Verifique horarios antes de salir.' },
   ru: { title: 'IDEMO Сербия — Маршрут', mapLabel: 'Карта', timeLabel: 'Время', durationLabel: 'Длительность', footer: 'Только публичные ссылки на карты. Уточняйте часы работы перед выходом.' },
@@ -1370,6 +1534,7 @@ const COPY_HEADER_LABELS: Record<SupportedPlannerLang, { title: string; mapLabel
 const MONTENEGRO_COPY_TITLES: Record<SupportedPlannerLang, string> = {
   en: 'IDEMO Montenegro — Itinerary',
   sr: 'IDEMO Crna Gora — Plan puta',
+  hu: 'IDEMO Montenegró — Útiterv',
   de: 'IDEMO Montenegro — Reiseplan',
   es: 'IDEMO Montenegro — Itinerario',
   ru: 'IDEMO Черногория — Маршрут',
@@ -1379,6 +1544,7 @@ const MONTENEGRO_COPY_TITLES: Record<SupportedPlannerLang, string> = {
 const CROATIA_COPY_TITLES: Record<SupportedPlannerLang, string> = {
   en: 'IDEMO Croatia — Itinerary',
   sr: 'IDEMO Hrvatska — Plan puta',
+  hu: 'IDEMO Horvátország — Útiterv',
   de: 'IDEMO Kroatien — Reiseplan',
   es: 'IDEMO Croacia — Itinerario',
   ru: 'IDEMO Хорватия — Маршрут',
@@ -1388,6 +1554,7 @@ const CROATIA_COPY_TITLES: Record<SupportedPlannerLang, string> = {
 const HUNGARY_COPY_TITLES: Record<SupportedPlannerLang, string> = {
   en: 'IDEMO Hungary — Itinerary',
   sr: 'IDEMO Mađarska — Plan puta',
+  hu: 'IDEMO Magyarország — Útiterv',
   de: 'IDEMO Ungarn — Reiseplan',
   es: 'IDEMO Hungría — Itinerario',
   ru: 'IDEMO Венгрия — Маршрут',
@@ -1397,6 +1564,7 @@ const HUNGARY_COPY_TITLES: Record<SupportedPlannerLang, string> = {
 const DATE_LOCALE_BY_LANG: Record<SupportedPlannerLang, string> = {
   en: 'en-GB',
   sr: 'sr-Latn-RS',
+  hu: 'hu-HU',
   de: 'de-DE',
   es: 'es-ES',
   ru: 'ru-RU',

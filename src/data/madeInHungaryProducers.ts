@@ -82,6 +82,7 @@ export const DEFAULT_MADE_IN_HUNGARY_PRODUCERS: MadeInSerbiaProducer[] = [
           de: 'Vertikalverkostung von trockenem Furmint, Szamorodni und 5–6 Puttonyos Tokaji Aszú im historischen Tuffsteinkeller',
           ru: 'Вертикальная дегустация сухого Фурминта, Самородни и Токайского Асу 5–6 путтоней в историческом туфовом погребе',
           zh: '在历史悠久的火山凝灰岩酒窖品鉴干型单园 Furmint、Szamorodni 及 5–6 筐托卡伊贵腐甜酒',
+          hu: 'Vertikális kóstoló száraz dűlőszelektált Furmintból, Szamorodniból és 5–6 puttonyos Tokaji Aszúból történelmi tufapincében',
         },
         requestDeadline: `${offsetIsoDate(5)}T18:00`,
         minGuests: 2,
@@ -103,6 +104,7 @@ export const DEFAULT_MADE_IN_HUNGARY_PRODUCERS: MadeInSerbiaProducer[] = [
           de: 'Flaschen über 100 ml (Tokaji Aszú wird traditionell in 500 ml abgefüllt) gehören gut gepolstert ins Aufgabegepäck. Reisende außerhalb der EU sollten nationale Freimengen prüfen.',
           ru: 'Бутылки объёмом свыше 100 мл (Токайский Асу традиционно разливается в 500 мл) перевозятся в сдаваемом багаже в защитном чехле. Для стран вне ЕС проверьте норму провоза вина.',
           zh: '超过 100 毫升的瓶装酒（托卡伊 Aszú 传统规格为 500 毫升）须加装防震保护套放入托运行李；前往非欧盟国家请确认个人免税红酒额度。',
+          hu: 'A 100 ml-nél nagyobb palackokat (a Tokaji Aszú hagyományosan 500 ml-es) védőtokban, feladott poggyászban szállítsa, kivéve, ha a repülőtéri biztonsági ellenőrzés után vásárolta. EU-n kívüli utazáskor ellenőrizze a célország vámszabályait.',
         },
       },
     ],
@@ -169,6 +171,16 @@ export const DEFAULT_MADE_IN_HUNGARY_PRODUCERS: MadeInSerbiaProducer[] = [
           '在泽姆普伦火山坡下的博德罗格河与蒂萨河交汇处，秋季晨雾为晚收的 Furmint 与 Hárslevelű 葡萄带来珍贵贵腐菌。逐粒手工采摘并置入火山岩洞的橡木桶中陈年，成就了兼具凛冽火山酸度与蜂蜜杏脯层次的传奇甜酒。',
         primaryLinkLabel: '探索托卡伊历史火山酒窖',
       },
+      hu: {
+        productName: 'Tokaji Aszú nemespenészes bor (OEM)',
+        originPlace: 'Tokaj és Mád vulkáni dűlői',
+        originRegionLabel: 'Tokaj és Zemplén borvidék',
+        editorialLead:
+          'A világ első klasszifikált borvidéke (1737), ahol évszázados vulkáni tufapincékben érlelődik az aranyszínű Furmint Aszú.',
+        editorialStory:
+          'A Bodrog és a Tisza találkozásánál, a zempléni vulkáni lejtők alatt az őszi folyóparti köd segíti a Botrytis cinerea („nemes penész”) kialakulását a késői szüretelésű Furmint és Hárslevelű szőlőn. Szemenként kézzel szüretelve, gönci tölgyfahordókban, nemespincés riolittufa pincékben érlelve a Tokaji Aszú élénk vulkáni savakkal és sárgabarackos-mézes mélységgel egyensúlyoz.',
+        primaryLinkLabel: 'Tokaj történelmi vulkáni pincéinek felfedezése',
+      },
     },
   },
   {
@@ -220,6 +232,7 @@ export const DEFAULT_MADE_IN_HUNGARY_PRODUCERS: MadeInSerbiaProducer[] = [
           de: 'Handbemaltes Porzellan und Zsolnay-Eosin-Stücke stets gut gepolstert im Handgepäck transportieren. Reisende außerhalb der EU können in teilnehmenden Boutiquen Tax-Free-Belege anfordern.',
           ru: 'Фарфор ручной росписи и керамику Жолнаи с эозиновой глазурью лучше перевозить в ручной клади в мягкой упаковке. Гости из стран вне ЕС могут оформить Tax-Free в официальных бутиках.',
           zh: '手绘瓷器与乔尔瑙伊虹彩釉瓷建议采用缓冲礼盒随身携带登机；非欧盟旅客在授权专柜消费满法定门槛可索取退税单。',
+          hu: 'A kézzel festett porcelánt és a Zsolnay eozin darabokat párnázott díszdobozban, kézipoggyászban szállítsa. EU-n kívüli látogatók a törvényes értékhatár felett ÁFA-visszatérítési (Tax-Free) nyomtatványt kérhetnek a részt vevő szaküzletekben.',
         },
       },
     ],
@@ -286,6 +299,16 @@ export const DEFAULT_MADE_IN_HUNGARY_PRODUCERS: MadeInSerbiaProducer[] = [
           '匈牙利瓷器艺术凝聚两大百年名窑：1853年创立于佩奇的 Zsolnay 以独门 Eosin 虹彩釉与新艺术屋顶彩瓦闻名中欧；1826年创立的 Herend 则以细腻的手绘植物与蝴蝶纹样蜚声世界。',
         primaryLinkLabel: '探索佩奇乔尔瑙伊文化区',
       },
+      hu: {
+        productName: 'Zsolnay eozin és Herendi kézzel festett porcelán',
+        originPlace: 'Pécsi Zsolnay Negyed és Dunántúl',
+        originRegionLabel: 'Pécs és Villány déli vidéke',
+        editorialLead:
+          'Fémesen irizáló zöld Zsolnay eozinmáz és ragyogó, kézzel festett Herendi porcelán — a magyar iparművészet ikonjai.',
+        editorialStory:
+          'Magyarország porcelán- és kerámiaörökségét két ikonikus manufaktúra fémjelzi: az 1853 óta működő pécsi Zsolnay az irizáló eozinmázról és a közép-európai szecessziós épületeket díszítő fagyálló pirogránit tetőcserepekről híres, míg a Herendi Manufaktúra 1826 óta készít kézzel festett botanikai mintás porcelánt.',
+        primaryLinkLabel: 'A pécsi Zsolnay Kulturális Negyed felfedezése',
+      },
     },
   },
   {
@@ -337,6 +360,7 @@ export const DEFAULT_MADE_IN_HUNGARY_PRODUCERS: MadeInSerbiaProducer[] = [
           de: 'Wählen Sie werkseitig versiegelte Dosen oder lichtdichte Beutel mit gemahlenem g.U.-Paprika (statt ganzer getrockneter Schoten mit Kernen) für problemlose Zollkontrollen und volles Aroma.',
           ru: 'Выбирайте фабрично запечатанные жестяные банки или фольгированные пакеты с молотой паприкой PDO (а не целые стручки с семенами) для беспрепятственного прохождения таможни и сохранности аромата.',
           zh: '建议选购原厂密封铁罐或避光铝箔袋装的 PDO 甜椒粉（而非带籽的整颗干辣椒），既利于海关快速通关，也能完好锁住色泽与香气。',
+          hu: 'Válasszon gyárilag lezárt fémdobozt vagy fényvédő aromazáró tasakot az őrölt OEM fűszerpaprikából (a magvas egész szárított csövek helyett) a zökkenőmentes vámkezelés és a ragyogó szín megőrzése érdekében.',
         },
       },
     ],
@@ -403,6 +427,16 @@ export const DEFAULT_MADE_IN_HUNGARY_PRODUCERS: MadeInSerbiaProducer[] = [
           '初秋采收的红椒串成花环自然风干，再经石磨研成 Édesnemes（贵族甜）等传统等级。凭借极高的天然色素与花果香气，它是正宗匈牙利炖牛肉与红椒鸡不可或缺的灵魂。',
         primaryLinkLabel: '探索布达佩斯中央大市场',
       },
+      hu: {
+        productName: 'Kalocsai és szegedi édesnemes fűszerpaprika (OEM)',
+        originPlace: 'Alföld és történelmi vásárcsarnokok',
+        originRegionLabel: 'Eger, Bükk és Hortobágy',
+        editorialLead:
+          'Napon érlelt, kövön őrölt rubinvörös magyar fűszerpaprika EU OEM eredetvédelemmel, bársonyos édességgel és természetes színnel.',
+        editorialStory:
+          'A kora ősszel szüretelt bíborvörös paprikacsöveket füzérbe fonva lassan szárítják, mielőtt illatos Édesnemes vagy Csemege minőségre őrlik. A valódi magyar OEM fűszerpaprika rubinfényét és virágos aromáját a magas természetes színezékanyagnak köszönheti — ez a gulyás, a pörkölt és a halászlé lelke.',
+        primaryLinkLabel: 'A budapesti Nagycsarnok felfedezése',
+      },
     },
   },
   {
@@ -454,6 +488,7 @@ export const DEFAULT_MADE_IN_HUNGARY_PRODUCERS: MadeInSerbiaProducer[] = [
           de: 'Handbesticktes Leinen reist federleicht und knitterarm im Handgepäck ohne Zollauflagen. Schonend kühl waschen und von links bügeln, damit die Farben lange leuchten.',
           ru: 'Лён с ручной вышивкой почти не занимает места в ручной клади и не требует декларирования. Стирайте бережно в прохладной воде и гладьте с изнанки.',
           zh: '手绣亚麻织品轻便易折叠，可无障碍随身携带登机。日常请冷水轻柔手洗并从反面低温熨烫，以保持彩线光泽。',
+          hu: 'A kézzel hímzett lenvászon pehelykönnyű és laposan elfér bármely kézipoggyászban, vámkorlátozás nélkül. Hideg vízben kíméletesen mossa és visszájáról vasalja a fonalak élénk színének megőrzéséhez.',
         },
       },
     ],
@@ -520,6 +555,16 @@ export const DEFAULT_MADE_IN_HUNGARY_PRODUCERS: MadeInSerbiaProducer[] = [
           '源于匈牙利北部的马乔刺绣以层叠饱满的绯红、钴蓝与金黄玫瑰闻名，与考洛乔花卉刺绣及霍洛克传统织布共同构成匈牙利活态民间工艺瑰宝。',
         primaryLinkLabel: '探索霍洛克世界遗产古村',
       },
+      hu: {
+        productName: 'Matyó és kalocsai népi hímzés (UNESCO)',
+        originPlace: 'Budapesti népművészeti céhek és északi falvak',
+        originRegionLabel: 'Budapest és Dunakanyar',
+        editorialLead:
+          'UNESCO szellemi kulturális örökségként jegyzett, kézzel hímzett lenvászon textilek bíbor matyó rózsákkal és kalocsai virágmotívumokkal.',
+        editorialStory:
+          'Az UNESCO emberiség szellemi kulturális örökségének listáján szereplő matyó hímzés Mezőkövesd környékén virágzott ki, gazdag bíbor, kobalt és arany rózsáival. A kalocsai virágos hímzéssel és a hollókői palóc szövéssel együtt a népi iparművészek által készített darabok generációkon átívelő élő örökséget őriznek.',
+        primaryLinkLabel: 'Hollókő UNESCO élő falu felfedezése',
+      },
     },
   },
   {
@@ -578,6 +623,7 @@ export const DEFAULT_MADE_IN_HUNGARY_PRODUCERS: MadeInSerbiaProducer[] = [
           de: 'Geführter Besuch der Lavendeldestillation mit Verkostung klösterlicher Kräuter und feiner Obst-Pálinka',
           ru: 'Экскурсия на дистилляцию лаванды и дегустация монастырских травяных настоев и фруктовой палинки',
           zh: '参观修道院薰衣草蒸馏工坊并品鉴草本茶饮与纯果蒸馏帕林卡',
+          hu: 'Vezetett látogatás a levendulalepárlóban, apátsági gyógyteák és kisüsti gyümölcspálinkák kóstolójával',
         },
         requestDeadline: `${offsetIsoDate(6)}T18:00`,
         minGuests: 2,
@@ -599,6 +645,7 @@ export const DEFAULT_MADE_IN_HUNGARY_PRODUCERS: MadeInSerbiaProducer[] = [
           de: 'Kleine Lavendelöl-Fläschchen unter 100 ml passen ins Handgepäck; Pálinka-Flaschen über 100 ml gehören gut verpackt ins Aufgabegepäck.',
           ru: 'Флаконы лавандового масла до 100 мл допускаются в ручную кладь; бутылки палинки свыше 100 мл сдаются в багаж. Для стран вне ЕС проверьте норму крепкого алкоголя.',
           zh: '100 毫升以下薰衣草精油可装入透明袋随身携带；超过 100 毫升的帕林卡烈酒须密封托运，出境欧盟请核对目的地免税烈酒额度。',
+          hu: 'A 100 ml alatti levendula-illóolaj fiolák elférnek a kézipoggyász folyadékzsákjában; a 100 ml feletti pálinkás palackokat lezárva, feladott poggyászban szállítsa. EU-n kívüli repülésnél ellenőrizze a célország szeszesital-kvótáját.',
         },
       },
     ],
@@ -664,6 +711,16 @@ export const DEFAULT_MADE_IN_HUNGARY_PRODUCERS: MadeInSerbiaProducer[] = [
         editorialStory:
           '一千多年来，潘诺恩哈尔马山丘上的本笃会修士精心培育薰衣草、药草与葡萄园。依据欧盟 PGI 法规，正宗匈牙利帕林卡必须由 100% 本土水果纯酿蒸馏，呈现出清冽纯净的杏子、李子与酸樱桃果香。',
         primaryLinkLabel: '探索潘诺恩哈尔马修道院蒸馏工坊与酒庄',
+      },
+      hu: {
+        productName: 'Pannonhalmi Apátsági gyógynövények és gyümölcspálinka (OFJ)',
+        originPlace: 'Pannonhalmi Szent Márton-hegy és dunántúli gyümölcsösök',
+        originRegionLabel: 'Győr, Pannonhalma és Sopron',
+        editorialLead:
+          'Ezeréves bencés levendulalepárlás és 100% tiszta magyar gyümölcspálinka (EU OFJ) hozzáadott cukor nélkül.',
+        editorialStory:
+          'A Pannonhalmi Főapátság bencés szerzetesei több mint ezer éve gondoznak gyógynövénykerteket, levendulamezőket és szőlőket a dunántúli kajszi-, szilva- és meggyültetvények szomszédságában. A szigorú magyar és uniós OFJ törvény értelmében a valódi pálinka kizárólag 100% magyar termesztésű gyümölcsből készülhet, kristálytiszta gyümölcsaromával.',
+        primaryLinkLabel: 'A Pannonhalmi Apátsági Pincészet és Lepárló felfedezése',
       },
     },
   },

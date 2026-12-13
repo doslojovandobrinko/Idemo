@@ -27,7 +27,11 @@ import { getPartnerRecommendationProposals } from '../../lib/partnerProposalServ
 import { getLocalStudioDrafts } from '../../lib/recommendationWorkflowService';
 import { getSupabaseClient } from '../../lib/supabaseClient';
 import { CountryIsoCode, COUNTRY_BY_CODE } from '../../config/countries';
-import { isRecordForCountry } from '../../lib/destinationIsolation';
+import {
+  isRecordForCountry,
+  isPartnerProfileQueueItemForCountry,
+  isPartnerProposalForCountry,
+} from '../../lib/destinationIsolation';
 import { countryCodeToId } from '../../lib/studioCountryScopeService';
 
 interface StudioDashboardProps {
@@ -109,14 +113,21 @@ export function StudioDashboard({
     return Array.from(map.values());
   }, [customRecommendations, refreshRevision, activeCountryCode, activeCountryId]);
 
-  // Aggregate live proposals
+  // Country-scoped Partner Passport review queue
+  const scopedPartnerQueue = useMemo(() => {
+    return partnerQueue.filter((item) => isPartnerProfileQueueItemForCountry(activeCountryId, item));
+  }, [partnerQueue, activeCountryId]);
+
+  // Aggregate live proposals (strictly isolated to active country)
   const proposals = useMemo(() => {
     try {
-      return getPartnerRecommendationProposals();
+      return getPartnerRecommendationProposals().filter((p) =>
+        isPartnerProposalForCountry(activeCountryId, p as any)
+      );
     } catch {
       return [];
     }
-  }, [refreshRevision]);
+  }, [refreshRevision, activeCountryId]);
 
   // Pending Partner Proposals awaiting Curator review
   const pendingProposals = useMemo(() => {
@@ -136,10 +147,10 @@ export function StudioDashboard({
     return aggregateCuratorTasks({
       recommendations: allRecs,
       editorialStatuses,
-      partnerQueue,
+      partnerQueue: scopedPartnerQueue,
       proposals
     });
-  }, [allRecs, editorialStatuses, partnerQueue, proposals]);
+  }, [allRecs, editorialStatuses, scopedPartnerQueue, proposals]);
   return (
     <div className="space-y-6 font-sans">
       {/* Welcome Banner */}

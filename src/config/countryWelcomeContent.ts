@@ -15,18 +15,21 @@ import { CountryId } from './countries';
 export interface CountryDailyHeroCard {
   dayIndex: number;
   dayNameEn: string;
+  dayNameHu?: string;
   dayNameSr: string;
   dayNameEs?: string;
   dayNameDe?: string;
   dayNameRu?: string;
   dayNameZh?: string;
   titleEn: string;
+  titleHu?: string;
   titleSr: string;
   titleEs?: string;
   titleDe?: string;
   titleRu?: string;
   titleZh?: string;
   locationEn: string;
+  locationHu?: string;
   locationSr: string;
   locationEs?: string;
   locationDe?: string;
@@ -101,6 +104,10 @@ export const COUNTRY_WELCOME_HEADLINES: Record<
     en: {
       line1: 'BECAUSE THE BEST OF HUNGARY',
       line2: 'SHOULD BE EASY TO FIND',
+    },
+    hu: {
+      line1: 'MERT MAGYARORSZÁG LEGJAVA',
+      line2: 'KÖNNYEN ELÉRHETŐ KELL, HOGY LEGYEN',
     },
     sr: {
       line1: 'ZATO ŠTO NAJBOLJE IZ MAĐARSKE',
@@ -445,18 +452,21 @@ export const HUNGARY_HERO_DAILY_COLLECTION: CountryDailyHeroCard[] = [
   {
     dayIndex: 0, // Sunday — Universal IDEMO Swiss Army Knife Emblem
     dayNameEn: 'SUNDAY FEATURE',
+    dayNameHu: 'VASÁRNAPI KIEMELT',
     dayNameSr: 'NEDELJA IZDVAJAMO',
     dayNameEs: 'DESTACADO DEL DOMINGO',
     dayNameDe: 'SONNTAGS-HIGHLIGHT',
     dayNameRu: 'ВОСКРЕСЕНЬЕ В ФОКУСЕ',
     dayNameZh: '周日精选',
     titleEn: 'Master Hungary Travel Pass Map',
+    titleHu: 'Magyarország Főtérkép és Utazási Útlevél',
     titleSr: 'Glavna Karta Mađarske i Putna Propusnica',
     titleEs: 'Mapa Maestro y Pase de Viaje de Hungría',
     titleDe: 'Master-Karte Ungarn & Reisepass',
     titleRu: 'Главная Карта Венгрии и Проездной',
     titleZh: '匈牙利全景旅行通票地图',
     locationEn: 'National Hungary Network',
+    locationHu: 'Országos Magyarországi Hálózat',
     locationSr: 'Nacionalna Mreža Mađarske',
     locationEs: 'Red Nacional de Hungría',
     locationDe: 'Nationales Netzwerk Ungarn',
@@ -468,18 +478,21 @@ export const HUNGARY_HERO_DAILY_COLLECTION: CountryDailyHeroCard[] = [
   {
     dayIndex: 1, // Monday — Budapest & Danube Bend
     dayNameEn: 'MONDAY HIGHLIGHT',
+    dayNameHu: 'HÉTFŐI KIEMELT',
     dayNameSr: 'PONEDELJAK IZDVAJAMO',
     dayNameEs: 'DESTACADO DEL LUNES',
     dayNameDe: 'MONTAGS-HIGHLIGHT',
     dayNameRu: 'ПОНЕДЕЛЬНИК В ФОКУСЕ',
     dayNameZh: '周一亮点',
     titleEn: 'Budapest Parliament & Castle Hill',
+    titleHu: 'Budapesti Országház és a Budai Várnegyed',
     titleSr: 'Budimpeštanski Parlament i Budimski zamak',
     titleEs: 'Parlamento de Budapest y Colina del Castillo',
     titleDe: 'Parlament Budapest & Burgviertel',
     titleRu: 'Парламент Будапешта и Крепостная гора',
     titleZh: '布达佩斯国会大厦与城堡山',
     locationEn: 'Budapest & Danube Bend',
+    locationHu: 'Budapest és a Dunakanyar',
     locationSr: 'Budimpešta i okućnica Dunava',
     locationEs: 'Budapest y Recodo del Danubio',
     locationDe: 'Budapest & Donauknie',
@@ -490,18 +503,21 @@ export const HUNGARY_HERO_DAILY_COLLECTION: CountryDailyHeroCard[] = [
   {
     dayIndex: 2, // Tuesday — Lake Balaton & Tihany
     dayNameEn: 'TUESDAY HIGHLIGHT',
+    dayNameHu: 'KEDDI KIEMELT',
     dayNameSr: 'UTORAK IZDVAJAMO',
     dayNameEs: 'DESTACADO DEL MARTES',
     dayNameDe: 'DIENSTAGS-HIGHLIGHT',
     dayNameRu: 'ВТОРНИК В ФОКУСЕ',
     dayNameZh: '周二亮点',
     titleEn: 'Tihany Abbey & Lake Balaton Sailboats',
+    titleHu: 'Tihanyi Apátság és a Balaton vitorlásai',
     titleSr: 'Opatija Tihanj i jedrilice na Balatonu',
     titleEs: 'Abadía de Tihany y Lago Balatón',
     titleDe: 'Abtei Tihany & Plattensee',
     titleRu: 'Аббатство Тихань и озеро Балатон',
     titleZh: '蒂豪尼修道院与巴拉顿湖',
     locationEn: 'Lake Balaton & Tihany',
+    locationHu: 'Balaton és Tihany',
     locationSr: 'Jezero Balaton i Tihanj',
     locationEs: 'Lago Balatón y Tihany',
     locationDe: 'Balaton & Tihany',
@@ -512,18 +528,21 @@ export const HUNGARY_HERO_DAILY_COLLECTION: CountryDailyHeroCard[] = [
   {
     dayIndex: 3, // Wednesday — Tokaj & Zemplén Wine Country
     dayNameEn: 'WEDNESDAY HIGHLIGHT',
+    dayNameHu: 'SZERDAI KIEMELT',
     dayNameSr: 'SREDA IZDVAJAMO',
     dayNameEs: 'DESTACADO DEL MIÉRCOLES',
     dayNameDe: 'MITTWOCHS-HIGHLIGHT',
     dayNameRu: 'СРЕДА В ФОКУСЕ',
     dayNameZh: '周三亮点',
     titleEn: 'Tokaj Volcanic Vineyards & Aszú Cellars',
+    titleHu: 'Tokaji vulkáni dűlők és aszúpincék',
     titleSr: 'Vinogradi Tokaja i podrumi Aszú vina',
     titleEs: 'Viñedos Volcánicos de Tokaj y Bodegas Aszú',
     titleDe: 'Weinberge von Tokaj & Aszú-Keller',
     titleRu: 'Вулканические виноградники Токая',
     titleZh: '托卡伊火山葡萄园与贵腐酒窖',
     locationEn: 'Tokaj & Zemplén Wine Country',
+    locationHu: 'Tokaj-Hegyalja és Zemplén',
     locationSr: 'Tokaj i vinska regija Zemplen',
     locationEs: 'Tokaj y Zemplén',
     locationDe: 'Tokaj & Zemplén',
@@ -534,18 +553,21 @@ export const HUNGARY_HERO_DAILY_COLLECTION: CountryDailyHeroCard[] = [
   {
     dayIndex: 4, // Thursday — Eger, Bükk & Hortobágy
     dayNameEn: 'THURSDAY HIGHLIGHT',
+    dayNameHu: 'CSÜTÖRTÖKI KIEMELT',
     dayNameSr: 'ČETVRTAK IZDVAJAMO',
     dayNameEs: 'DESTACADO DEL JUEVES',
     dayNameDe: 'DONNERSTAGS-HIGHLIGHT',
     dayNameRu: 'ЧЕТВЕРГ В ФОКУСЕ',
     dayNameZh: '周四亮点',
     titleEn: 'Eger Baroque Citadel & Hortobágy Puszta',
+    titleHu: 'Egri barokk belváros és a Hortobágyi puszta',
     titleSr: 'Barokni Eger i ravnica Hortobađ',
     titleEs: 'Ciudadela Barroca de Eger y Puszta de Hortobágy',
     titleDe: 'Barockstadt Eger & Hortobágy-Puszta',
     titleRu: 'Барочный Эгер и пуста Хортобадь',
     titleZh: '埃格尔巴洛克古城与霍尔托巴吉草原',
     locationEn: 'Eger, Bükk & Hortobágy',
+    locationHu: 'Eger, Bükk és Hortobágy',
     locationSr: 'Eger, Bik i Hortobađ',
     locationEs: 'Eger, Bükk y Hortobágy',
     locationDe: 'Eger, Bükk & Hortobágy',
@@ -556,18 +578,21 @@ export const HUNGARY_HERO_DAILY_COLLECTION: CountryDailyHeroCard[] = [
   {
     dayIndex: 5, // Friday — Pécs & Villány South
     dayNameEn: 'FRIDAY HIGHLIGHT',
+    dayNameHu: 'PÉNTEKI KIEMELT',
     dayNameSr: 'PETAK IZDVAJAMO',
     dayNameEs: 'DESTACADO DEL VIERNES',
     dayNameDe: 'FREITAGS-HIGHLIGHT',
     dayNameRu: 'ПЯТНИЦА В ФОКУСЕ',
     dayNameZh: '周五亮点',
     titleEn: 'Pécs Zsolnay Quarter & Villány Cellars',
+    titleHu: 'Pécsi Zsolnay Negyed és villányi pincék',
     titleSr: 'Kvart Žolnai u Pečuju i podrumi Vilanja',
     titleEs: 'Barrio Zsolnay de Pécs y Bodegas de Villány',
     titleDe: 'Zsolnay-Viertel Pécs & Villány-Weinkeller',
     titleRu: 'Квартал Жолнаи в Пече и Виллань',
     titleZh: '佩奇乔纳伊艺术区与维拉尼酒窖',
     locationEn: 'Pécs & Villány South',
+    locationHu: 'Pécs és Villány',
     locationSr: 'Pečuj i Vilanj',
     locationEs: 'Pécs y Villány',
     locationDe: 'Pécs & Villány',
@@ -578,18 +603,21 @@ export const HUNGARY_HERO_DAILY_COLLECTION: CountryDailyHeroCard[] = [
   {
     dayIndex: 6, // Saturday — Győr, Pannonhalma & Sopron
     dayNameEn: 'SATURDAY HIGHLIGHT',
+    dayNameHu: 'SZOMBATI KIEMELT',
     dayNameSr: 'SUBOTA IZDVAJAMO',
     dayNameEs: 'DESTACADO DEL SÁBADO',
     dayNameDe: 'SAMSTAGS-HIGHLIGHT',
     dayNameRu: 'СУББОТА В ФОКУСЕ',
     dayNameZh: '周六亮点',
     titleEn: 'Pannonhalma Archabbey & Fertőd Palace',
+    titleHu: 'Pannonhalmi Főapátság és a fertődi Esterházy-kastély',
     titleSr: 'Opatija Panonhalma i dvorac Esterhazi',
     titleEs: 'Archiabadía de Pannonhalma y Palacio Fertőd',
     titleDe: 'Erzabtei Pannonhalma & Schloss Esterházy',
     titleRu: 'Аббатство Паннонхалма и дворец Эстерхази',
     titleZh: '潘诺恩哈尔马千年修道院与埃斯特哈齐宫',
     locationEn: 'Győr, Pannonhalma & Sopron',
+    locationHu: 'Győr, Pannonhalma és Sopron',
     locationSr: 'Đer, Panonhalma i Šopron',
     locationEs: 'Győr, Pannonhalma y Sopron',
     locationDe: 'Győr, Pannonhalma & Sopron',
@@ -647,6 +675,16 @@ export const COUNTRY_SWITCH_COPY: Record<string, CountrySwitchCopy> = {
     regionsLabel: 'Canonical regions',
     switchCountryCta: 'Switch Country',
     exploreSerbiaCta: 'Explore Serbia Live',
+  },
+  hu: {
+    switchLabel: 'Országok',
+    curationKicker: 'IDEMO Studio · Aktív válogatás',
+    curationTitle: (name) => `${name} – Szerkesztőségi kiadás`,
+    curationBody: (name) =>
+      `${name} aktív a szerkesztőségi stúdiónkban. Az ellenőrzött helyi ajánlások és partnerek közzétételük után automatikusan megjelennek itt.`,
+    regionsLabel: 'Hivatalos régiók',
+    switchCountryCta: 'Ország váltása',
+    exploreSerbiaCta: 'Szerbia felfedezése',
   },
   sr: {
     switchLabel: 'Države',

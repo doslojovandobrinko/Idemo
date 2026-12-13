@@ -11,7 +11,7 @@ import type { CountryId } from '../config/countries';
 import { Recommendation } from '../types';
 import { LazyImage } from './LazyImage';
 
-type QuizLangKey = 'en' | 'sr' | 'es' | 'de' | 'ru' | 'zh';
+type QuizLangKey = 'en' | 'sr' | 'hu' | 'es' | 'de' | 'ru' | 'zh';
 
 interface CulturalQuizProps {
   language: string;
@@ -32,7 +32,7 @@ export default function CulturalQuiz({
   const isMontenegro = selectedCountryId === 'montenegro';
   const isCroatia = selectedCountryId === 'croatia';
   const isHungary = selectedCountryId === 'hungary';
-  const langKey: QuizLangKey = (['en', 'sr', 'es', 'de', 'ru', 'zh'].includes(language)
+  const langKey: QuizLangKey = (['en', 'sr', 'hu', 'es', 'de', 'ru', 'zh'].includes(language)
     ? language
     : 'en') as QuizLangKey;
 
@@ -177,7 +177,7 @@ export default function CulturalQuiz({
   // Total correct score on first try or completed
   const score = Object.keys(correctlyAnswered).length;
 
-  const montenegroCopy: Record<QuizLangKey, {
+  const montenegroCopy: Partial<Record<QuizLangKey, {
     badge: string;
     subtitle: string;
     questionLabel: string;
@@ -192,7 +192,7 @@ export default function CulturalQuiz({
     connoisseurBadge: string;
     completionNote: string;
     exploreButton: string;
-  }> = {
+  }>> = {
     en: {
       badge: 'CULTURAL QUIZ',
       subtitle: 'Test your discernment & unlock curated destinations across Montenegro',
@@ -291,7 +291,7 @@ export default function CulturalQuiz({
     },
   };
 
-  const croatiaCopy: Record<QuizLangKey, {
+  const croatiaCopy: Partial<Record<QuizLangKey, {
     badge: string;
     subtitle: string;
     questionLabel: string;
@@ -306,7 +306,7 @@ export default function CulturalQuiz({
     connoisseurBadge: string;
     completionNote: string;
     exploreButton: string;
-  }> = {
+  }>> = {
     en: {
       badge: 'CULTURAL QUIZ',
       subtitle: 'Test your discernment & unlock curated destinations across Croatia',
@@ -453,6 +453,22 @@ export default function CulturalQuiz({
       completionNote: 'Vaša radoznalost otvara vrata najautentičnijim termalnim kupatilima, vinskim podrumima i dunavskim pričama Mađarske.',
       exploreButton: 'Istraži',
     },
+    hu: {
+      badge: 'KULTURÁLIS KVÍZ',
+      subtitle: 'Fedezze fel Magyarország rejtett értékeit 6 válogatott kérdésen keresztül',
+      questionLabel: 'Kérdés',
+      ofLabel: '/',
+      correctBadge: 'Helyes válasz!',
+      recommendationPrompt: 'Érdemes lehet felfedeznie:',
+      nextButton: 'Következő kérdés',
+      finishButton: 'Eredmény megtekintése',
+      completedTitle: 'A kvíz befejeződött!',
+      scoreLabel: 'Eredmény',
+      restartButton: 'Új kör (6 új kérdés)',
+      connoisseurBadge: 'A magyar kultúra ismerője',
+      completionNote: 'Kulturális kíváncsisága megnyitja az utat Magyarország legautentikusabb gyógyfürdői, vulkanikus borospincéi és Duna menti kincsei felé.',
+      exploreButton: 'Felfedezés',
+    },
     es: {
       badge: 'CUESTIONARIO CULTURAL',
       subtitle: 'Pon a prueba tu criterio y descubre enclaves selectos de Hungría',
@@ -520,9 +536,9 @@ export default function CulturalQuiz({
   };
 
   const t = isMontenegro
-    ? montenegroCopy[langKey] || montenegroCopy.en
+    ? montenegroCopy[langKey] || montenegroCopy.en!
     : isCroatia
-      ? croatiaCopy[langKey] || croatiaCopy.en
+      ? croatiaCopy[langKey] || croatiaCopy.en!
       : isHungary
         ? hungaryCopy[langKey] || hungaryCopy.en
         : {

@@ -2,7 +2,7 @@
   "id": "/",
   "name": "IDEMO — Serbia Concierge & Planner",
   "short_name": "IDEMO",
-  "description": "IDEMO is a premium, privacy-first Serbia concierge app created for international visitors during EXPO 2027.",
+  "description": "IDEMO is a privacy-first, offline-ready curated discovery and travel planning companion for Serbia, Montenegro, Croatia, and Hungary—matching experiences to your mood, time, and budget, with vetted local partner concierge.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

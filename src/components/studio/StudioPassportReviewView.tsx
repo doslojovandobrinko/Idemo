@@ -66,16 +66,25 @@ import {
   Agent007PolishedProposalDraft,
   buildPolishedRecommendationOverlay,
 } from '../../lib/partnerProposalPolish';
-import { saveRecommendationDraft } from '../../lib/recommendationWorkflowService';
+import { getLocalStudioDrafts, saveRecommendationDraft } from '../../lib/recommendationWorkflowService';
 import { getSupabaseClient } from '../../lib/supabaseClient';
 import { safeStorage } from '../../lib/safeStorage';
 import { loadRecommendations } from '../../lib/recommendationsLoader';
+import { CountryIsoCode } from '../../config/countries';
+import { countryCodeToId } from '../../lib/studioCountryScopeService';
+import {
+  isRecordForCountry,
+  isPartnerProfileQueueItemForCountry,
+  isPartnerProposalForCountry,
+} from '../../lib/destinationIsolation';
 
 interface StudioPassportReviewViewProps {
   session?: StudioUserSession;
+  activeCountryCode?: CountryIsoCode;
 }
 
-export function StudioPassportReviewView({ session }: StudioPassportReviewViewProps) {
+export function StudioPassportReviewView({ session, activeCountryCode = 'RS' }: StudioPassportReviewViewProps) {
+  const activeCountryId = countryCodeToId(activeCountryCode);
   const [activeTab, setActiveTab] = useState<'passports' | 'proposals'>('passports');
   const [statusFilter, setStatusFilter] = useState<PartnerProfileReviewStatusFilter>('pending_review');
   const [queue, setQueue] = useState<PartnerProfileQueueItem[]>([]);
@@ -181,35 +190,65 @@ export function StudioPassportReviewView({ session }: StudioPassportReviewViewPr
   };
 
   const filteredProposals = useMemo(() => {
-    return proposals.filter((p) => {
-      const isPending =
-        p.status === 'AGENT_007_PENDING' ||
-        p.status === 'AGENT_007_RECOMMENDED' ||
-        p.status === 'RECONSIDERATION_REQUESTED';
-      if (proposalFilter === 'ready') {
-        return isPending && evaluateProposalCreatorReadiness(p).isCreatorReady;
-      }
-      if (proposalFilter === 'pending') return isPending;
-      if (proposalFilter === 'approved') return p.status === 'CURATOR_APPROVED';
-      return true;
-    });
-  }, [proposals, proposalFilter]);
+    return proposals
+      .filter((p) => isPartnerProposalForCountry(activeCountryId, p as any))
+      .filter((p) => {
+        const isPending =
+          p.status === 'AGENT_007_PENDING' ||
+          p.status === 'AGENT_007_RECOMMENDED' ||
+          p.status === 'RECONSIDERATION_REQUESTED';
+        if (proposalFilter === 'ready') {
+          return isPending && evaluateProposalCreatorReadiness(p).isCreatorReady;
+        }
+        if (proposalFilter === 'pending') return isPending;
+        if (proposalFilter === 'approved') return p.status === 'CURATOR_APPROVED';
+        return true;
+      });
+  }, [proposals, proposalFilter, activeCountryId]);
 
   useEffect(() => {
+    let cancelled = false;
     void loadProposals();
-    loadRecommendations().then(res => {
-      if (res && res.data) {
-        setAvailableRecs(res.data.map(r => ({
-          id: r.id,
-          title: r.title,
-          category: typeof r.category === 'string' ? r.category : (r.category as any)?.name || 'General',
-          location: r.location || '',
-          exclusivePartnerId: r.exclusivePartnerId ?? null,
-          isPartnerProprietary: Boolean(r.isPartnerProprietary || r.exclusivePartnerId),
-        })));
-      }
-    }).catch(() => {});
-  }, []);
+    loadRecommendations()
+      .then((res) => {
+        if (cancelled) return;
+        let localDrafts: any[] = [];
+        try {
+          localDrafts = getLocalStudioDrafts() as any[];
+        } catch {
+          localDrafts = [];
+        }
+        const combined = [...localDrafts, ...(res?.data || [])];
+        const deduped = new Map<string, any>();
+        combined.forEach((r) => {
+          if (!r || !r.id || deduped.has(String(r.id))) return;
+          const belongs = isRecordForCountry(activeCountryId, r as any, {
+            isKnownCanonicalSerbiaRecord: activeCountryCode === 'RS',
+            idCandidates: [r.id, (r as any).serviceAreaId],
+            textCandidates: [r.location, r.title],
+          });
+          if (belongs) {
+            deduped.set(String(r.id), r);
+          }
+        });
+        setAvailableRecs(
+          Array.from(deduped.values()).map((r) => ({
+            id: String(r.id),
+            title: r.title,
+            category: typeof r.category === 'string' ? r.category : (r.category as any)?.name || 'General',
+            location: r.location || '',
+            exclusivePartnerId: r.exclusivePartnerId ?? null,
+            isPartnerProprietary: Boolean(r.isPartnerProprietary || r.exclusivePartnerId),
+          }))
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setAvailableRecs([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeCountryCode, activeCountryId]);
 
   const getStudioAccessToken = async (): Promise<string | null> => {
     const supabase = getSupabaseClient();
@@ -248,7 +287,10 @@ export function StudioPassportReviewView({ session }: StudioPassportReviewViewPr
       setQueue([]);
       setSelectedPartnerId(null);
     } else {
-      const profiles = res.profiles || [];
+      const allProfiles = res.profiles || [];
+      const profiles = allProfiles.filter((p) =>
+        isPartnerProfileQueueItemForCountry(activeCountryId, p as any)
+      );
       setQueue(profiles);
       setError(null);
       
@@ -264,7 +306,7 @@ export function StudioPassportReviewView({ session }: StudioPassportReviewViewPr
 
   useEffect(() => {
     loadQueue(statusFilter);
-  }, [statusFilter]);
+  }, [statusFilter, activeCountryId]);
 
   const selectedProfile = useMemo(() => {
     return queue.find((p) => p.partner_id === selectedPartnerId) || null;

@@ -36,6 +36,9 @@ export const partnerSessionStorage = {
   savePartnerSession(session: PartnerSessionData): void {
     try {
       safeStorage.setItem(PARTNER_SESSION_STORAGE_KEY, JSON.stringify(session));
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('idemo_partner_badge_change'));
+      }
     } catch (err) {
       console.warn('[IDEMO Partner Session] Failed to save partner session:', err);
     }
@@ -43,6 +46,9 @@ export const partnerSessionStorage = {
 
   clearPartnerSession(): void {
     safeStorage.removeItem(PARTNER_SESSION_STORAGE_KEY);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('idemo_partner_badge_change'));
+    }
   },
 
   hasActiveSession(): boolean {

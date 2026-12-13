@@ -216,23 +216,33 @@ export interface DailyHeroCard {
   dayNameDe?: string;
   dayNameRu?: string;
   dayNameZh?: string;
+  dayNameHu?: string;
   titleEn: string;
   titleSr: string;
   titleEs?: string;
   titleDe?: string;
   titleRu?: string;
   titleZh?: string;
+  titleHu?: string;
   locationEn: string;
   locationSr: string;
   locationEs?: string;
   locationDe?: string;
   locationRu?: string;
   locationZh?: string;
+  locationHu?: string;
   src: string;
   isCustomHeroPng?: boolean;
 }
 
 export function getLocalizedHeroCard(card: DailyHeroCard, lang: string = 'en') {
+  if (lang === 'hu') {
+    return {
+      dayName: card.dayNameHu || card.dayNameEn,
+      title: card.titleHu || card.titleEn,
+      location: card.locationHu || card.locationEn,
+    };
+  }
   if (lang === 'sr') {
     return {
       dayName: card.dayNameSr,
@@ -444,7 +454,7 @@ import {
   BASE_HUBS,
   getTaxiEstimation,
 } from './lib/areaAndTransitHelper';
-import { locationService, LocationState, LocationHubId, formatDynamicTravelTime, getLocalizedAbroadNotice, getLocalizedLocationError } from './lib/locationService';
+import { locationService, LocationState, LocationHubId, COUNTRY_CAPITAL_HUBS, formatDynamicTravelTime, getLocalizedAbroadNotice, getLocalizedLocationError } from './lib/locationService';
 import MoodOrbit from './components/MoodOrbit';
 import { 
   CustomHomeIcon, 
@@ -1220,6 +1230,10 @@ function determineShowOnboarding(): boolean {
   }
 }
 
+// Per-country LandingScreen cards are hidden (preserved, not deleted) while the
+// multi-country medallion CountrySelectorScreen serves as the unified entry card.
+const HIDE_COUNTRY_LANDING_CARDS = true;
+
 export default function App() {
   const isDirectToHomeLaunch = useMemo(() => resolveDirectToHomeLaunch(), []);
   const [currentScreen, setCurrentScreen] = useState<AppScreen>(() => resolveInitialScreen());
@@ -1237,9 +1251,11 @@ export default function App() {
     resolveDirectToHomeLaunch() ? false : determineShowOnboarding()
   );
   const [onboardingKey, setOnboardingKey] = useState<number>(0);
-  const [hasUnreadPartnerProposal, setHasUnreadPartnerProposal] = useState<boolean>(() => checkHasUnreadProposals());
-  const [unreadPartnerProposalsCount, setUnreadPartnerProposalsCount] = useState<number>(() => getUnreadProposalsCount());
-  const [hasPartnerUnseenBadge, setHasPartnerUnseenBadge] = useState<boolean>(() => checkAnyPartnerUnseenBadge());
+  const [hasUnreadPartnerProposal, setHasUnreadPartnerProposal] = useState<boolean>(() => checkHasUnreadProposals(getPersistedCountryId()));
+  const [unreadPartnerProposalsCount, setUnreadPartnerProposalsCount] = useState<number>(() => getUnreadProposalsCount(getPersistedCountryId()));
+  const [hasPartnerUnseenBadge, setHasPartnerUnseenBadge] = useState<boolean>(() => checkAnyPartnerUnseenBadge(getPersistedCountryId()));
+  const selectedCountryIdRef = useRef<CountryId>(selectedCountryId);
+  selectedCountryIdRef.current = selectedCountryId;
   const [, setLocationTicker] = useState<number>(0);
 
   useEffect(() => {
@@ -1247,6 +1263,12 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    locationService.setActiveCountry(selectedCountryId);
+    // Immediately re-evaluate visitor & partner red dots for the newly selected country
+    const nextUnreadCount = getUnreadProposalsCount(selectedCountryId);
+    setUnreadPartnerProposalsCount(nextUnreadCount);
+    setHasUnreadPartnerProposal(nextUnreadCount > 0);
+    setHasPartnerUnseenBadge(checkAnyPartnerUnseenBadge(selectedCountryId));
     if (typeof document === 'undefined') return;
     document.title = selectedCountryId === 'montenegro'
       ? 'IDEMO Montenegro Concierge & Planner'
@@ -1612,6 +1634,15 @@ export default function App() {
     void ensureUiTranslationLoaded(language);
   }, [language]);
 
+  // Hungarian ('hu') replaces Serbian ONLY for Hungary; non-Hungary countries never show Hungarian.
+  useEffect(() => {
+    if (selectedCountryId === 'hungary' && language === 'sr') {
+      setLanguage('hu');
+    } else if (selectedCountryId !== 'hungary' && language === 'hu') {
+      setLanguage('en');
+    }
+  }, [selectedCountryId, language]);
+
   const [confirmedAccuracyRecs, setConfirmedAccuracyRecs] = useState<Record<string, { timestamp: string, result: string, categories?: string[], note?: string }>>(() => {
     try {
       const saved = safeStorage.getItem('idemo_accuracy_confirmations_v1');
@@ -1828,7 +1859,7 @@ export default function App() {
         setShowOnboarding(false);
       } else if (countryParam && isPreviewParam && !screenParam && !recIdParam) {
         setIsPreviewMode(true);
-        setCurrentScreen('landing');
+        setCurrentScreen(HIDE_COUNTRY_LANDING_CARDS ? 'home' : 'landing');
         setShowOnboarding(false);
       } else if (misReviewParam === 'true' || misReviewParam === '1') {
         setIsPreviewMode(true);
@@ -1960,9 +1991,9 @@ export default function App() {
   const refreshActiveInquiryProposalsRef = React.useRef<() => Promise<void>>(() => Promise.resolve());
 
   React.useEffect(() => {
-    // Synchronize proposal unread state with local event bus
+    // Synchronize proposal unread state with local event bus (strictly scoped to active country)
     const handleProposalStateChange = () => {
-      const nextCount = getUnreadProposalsCount();
+      const nextCount = getUnreadProposalsCount(selectedCountryIdRef.current);
       setUnreadPartnerProposalsCount(nextCount);
       setHasUnreadPartnerProposal(nextCount > 0);
     };
@@ -2067,7 +2098,7 @@ export default function App() {
         }
 
         if (stateChanged) {
-          const nextCount = getUnreadProposalsCount();
+          const nextCount = getUnreadProposalsCount(selectedCountryIdRef.current);
           setUnreadPartnerProposalsCount(nextCount);
           setHasUnreadPartnerProposal(nextCount > 0);
           window.dispatchEvent(new Event('idemo_proposal_state_change'));
@@ -2105,10 +2136,11 @@ export default function App() {
         refreshActiveInquiryProposals().then(() => {
           scheduleNextPoll();
         });
-        const nextCount = getUnreadProposalsCount();
+        const activeCountry = selectedCountryIdRef.current;
+        const nextCount = getUnreadProposalsCount(activeCountry);
         setUnreadPartnerProposalsCount(nextCount);
         setHasUnreadPartnerProposal(nextCount > 0);
-        setHasPartnerUnseenBadge(checkAnyPartnerUnseenBadge());
+        setHasPartnerUnseenBadge(checkAnyPartnerUnseenBadge(activeCountry));
       }
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
@@ -2133,7 +2165,7 @@ export default function App() {
   // Synchronize OS App Icon Badge and in-app partner unread state
   React.useEffect(() => {
     const handlePartnerBadgeChange = () => {
-      setHasPartnerUnseenBadge(checkAnyPartnerUnseenBadge());
+      setHasPartnerUnseenBadge(checkAnyPartnerUnseenBadge(selectedCountryIdRef.current));
     };
 
     window.addEventListener('idemo_partner_badge_change', handlePartnerBadgeChange);
@@ -2739,15 +2771,23 @@ export default function App() {
         return;
       }
 
-      // 7. Subscreen/Tab (explore, plan, partners, profile, studio) -> return to home or target screen
-      if (currentScreenRef.current !== 'home' && currentScreenRef.current !== 'landing') {
-        const targetScreen = state?.screen || 'home';
+      // 7. Country Home -> return to Country Selector when popping back from a country welcome page
+      if (currentScreenRef.current === 'home' && (state?.screen === 'country-selector' || (HIDE_COUNTRY_LANDING_CARDS && state?.screen === 'landing'))) {
+        setCurrentScreen('country-selector');
+        setTimeout(() => { isPoppingStateRef.current = false; }, 50);
+        return;
+      }
+
+      // 8. Subscreen/Tab (explore, plan, partners, profile, studio) -> return to home or target screen
+      if (currentScreenRef.current !== 'home' && currentScreenRef.current !== 'landing' && currentScreenRef.current !== 'country-selector') {
+        const rawTarget = state?.screen || 'home';
+        const targetScreen = HIDE_COUNTRY_LANDING_CARDS && rawTarget === 'landing' ? 'country-selector' : rawTarget;
         setCurrentScreen(targetScreen);
         setTimeout(() => { isPoppingStateRef.current = false; }, 50);
         return;
       }
 
-      // 8. At root (home / landing with depth 0) -> let Android / browser execute default exit/background
+      // 9. At root (home / country-selector / landing with depth 0) -> let Android / browser execute default exit/background
       setTimeout(() => { isPoppingStateRef.current = false; }, 50);
     };
 
@@ -3387,34 +3427,49 @@ export default function App() {
     }
   }, []);
 
+  const isCountrySelectorVisible =
+    currentScreen === 'country-selector' ||
+    (HIDE_COUNTRY_LANDING_CARDS && currentScreen === 'landing');
+
   return (
     <>
       <div 
         id="app-main-layout"
-        className={`h-full max-h-full max-w-[420px] mx-auto bg-brand-bg relative overflow-hidden overscroll-x-contain flex flex-col font-sans select-none shadow-2xl border-x border-border-main transition-all duration-1000 ${
-          isAfterSunset ? 'sepia-[0.025] saturate-[0.97]' : ''
+        className={`h-full max-h-full max-w-[420px] mx-auto relative overflow-hidden overscroll-x-contain flex flex-col font-sans select-none transition-all duration-1000 ${
+          isCountrySelectorVisible
+            ? 'bg-[#FAF9F5]'
+            : `bg-brand-bg shadow-2xl border-x border-border-main ${isAfterSunset ? 'sepia-[0.025] saturate-[0.97]' : ''}`
         }`}
-        style={{ transform: 'translate3d(0, 0, 0)' }}
+        style={isCountrySelectorVisible ? undefined : { transform: 'translate3d(0, 0, 0)' }}
       >
       <AnimatePresence mode="wait">
-        {currentScreen === 'country-selector' && (
+        {isCountrySelectorVisible && (
           <CountrySelectorScreen
             key="country-selector"
             initialCountryId={selectedCountryId}
             language={language}
             setLanguage={setLanguage}
-            isPreviewMode={isPreviewMode}
+            isPreviewMode={isPreviewMode || HIDE_COUNTRY_LANDING_CARDS}
             onEmblemTap={handleStudioEmblemTap}
             triggerHaptic={triggerHaptic}
             onSelectCountry={(countryId) => {
               setSelectedCountryId(countryId);
               setPersistedCountryId(countryId);
-              navigateToScreen('landing');
+              if (countryId === 'hungary' && language === 'sr') {
+                setLanguage('hu');
+              } else if (countryId !== 'hungary' && language === 'hu') {
+                setLanguage('en');
+              }
+              if (isOnboardingDiagEnabled()) {
+                setShowOnboarding(true);
+                setOnboardingKey((prev) => prev + 1);
+              }
+              navigateToScreen('home');
             }}
           />
         )}
 
-        {currentScreen === 'landing' && (
+        {!HIDE_COUNTRY_LANDING_CARDS && currentScreen === 'landing' && (
           <LandingScreen 
             key={`landing-${selectedCountryId}`}
             selectedCountryId={selectedCountryId}
@@ -3464,14 +3519,10 @@ export default function App() {
           <HomeScreen 
             key="home"
             selectedCountryId={selectedCountryId}
-            onOpenCountrySelector={
-              isPreviewMode || shouldShowPublicCountrySelector()
-                ? () => {
-                    triggerHaptic(8);
-                    navigateToScreen('country-selector');
-                  }
-                : undefined
-            }
+            onOpenCountrySelector={() => {
+              triggerHaptic(8);
+              navigateToScreen('country-selector');
+            }}
             onSwitchToSerbia={() => {
               triggerHaptic(8);
               setSelectedCountryId('serbia');
@@ -3488,14 +3539,10 @@ export default function App() {
               setOpenQuickPlansSignal((n) => n + 1);
               navigateToScreen('plan');
             }}
-            onBackToLanding={
-              isDirectToHomeLaunch
-                ? undefined
-                : () => {
-                    triggerHaptic(8);
-                    navigateToScreen('landing');
-                  }
-            }
+            onBackToLanding={() => {
+              triggerHaptic(8);
+              navigateToScreen('country-selector');
+            }}
             seasonalTips={
               selectedCountryId === 'montenegro'
                 ? MONTENEGRO_SEASONAL_TIPS
@@ -3580,19 +3627,12 @@ export default function App() {
             onConfirmAccuracy={() => handleOpenAccuracyModal(selectedRec)}
             onNestedModalStateChange={handleDetailNestedModalStateChange}
             onExploreRecoveryPlans={(rec: Recommendation) => {
-              const fallbackCenter =
-                selectedCountryId === 'montenegro'
-                  ? { lat: 42.4247, lng: 18.7712 }
-                  : selectedCountryId === 'croatia'
-                    ? { lat: 42.6507, lng: 18.0944 }
-                    : selectedCountryId === 'hungary'
-                      ? { lat: 47.4979, lng: 19.0402 }
-                      : { lat: 44.8154, lng: 20.4607 };
+              const fallbackCenter = getCountryConfig(selectedCountryId).defaultCenter;
               const fallbackLabel =
                 selectedCountryId === 'montenegro'
-                  ? 'Kotor, Montenegro'
+                  ? 'Podgorica, Montenegro'
                   : selectedCountryId === 'croatia'
-                    ? 'Dubrovnik, Croatia'
+                    ? 'Zagreb, Croatia'
                     : selectedCountryId === 'hungary'
                       ? 'Budapest, Hungary'
                       : 'Belgrade';
@@ -3758,6 +3798,7 @@ export default function App() {
             <PartnersScreen 
               key="partners"
               selectedCountryId={selectedCountryId}
+              allRecommendations={allRecommendations}
               language={language}
               setLanguage={setLanguage}
               onEmblemTap={handleStudioEmblemTap}
@@ -3839,8 +3880,8 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {/* Bottom Navigation: 6 Equal Segments Layout */}
-      {currentScreen !== 'landing' && (
+      {/* Bottom Navigation: 6 Equal Segments Layout (Strictly hidden on Country Selector & Landing) */}
+      {!isCountrySelectorVisible && currentScreen !== 'landing' && currentScreen !== 'country-selector' && (
         <nav className="fixed bottom-0 left-0 right-0 max-w-[420px] mx-auto bg-white/90 backdrop-blur-xl border-t border-border-main px-2 xs:px-3 pt-3.5 pb-9 z-[110] rounded-t-[40px] shadow-[0_-8px_40px_rgba(0,0,0,0.08)]">
           {/* 6 Equal Segments Grid: Segments 1-4 for consumer icons, Segment 5 empty, Segment 6 for partner icon */}
           <div className="grid grid-cols-6 items-center w-full">
@@ -4496,7 +4537,7 @@ export default function App() {
 
       {/* Onboarding Overlay Flow */}
       <AnimatePresence>
-        {showOnboarding && currentScreen !== 'landing' && (
+        {showOnboarding && currentScreen !== 'landing' && currentScreen !== 'country-selector' && (
           <OnboardingOverlay 
             key={`onboarding-overlay-${onboardingKey}`}
             language={language}
@@ -4871,9 +4912,11 @@ export default function App() {
                 ? 'HRVATSKA • DUBROVNIK • SPLIT • ISTRA'
                 : 'CROATIA • DUBROVNIK • SPLIT • ISTRIA')
             : selectedCountryId === 'hungary'
-              ? (language === 'sr'
-                  ? 'MAĐARSKA • BUDIMPEŠTA • BALATON • TOKAJ'
-                  : 'HUNGARY • BUDAPEST • BALATON • TOKAJ')
+              ? (language === 'hu'
+                  ? 'MAGYARORSZÁG • BUDAPEST • BALATON • TOKAJ'
+                  : language === 'sr'
+                    ? 'MAĐARSKA • BUDIMPEŠTA • BALATON • TOKAJ'
+                    : 'HUNGARY • BUDAPEST • BALATON • TOKAJ')
               : language === 'sr' 
                 ? 'СРБИЈА • БЕОГРАД • ВИНЧА • ТЕСЛА' 
                 : 'SERBIA • BELGRADE • VINCA • TESLA'}
@@ -4882,9 +4925,11 @@ export default function App() {
       {/* Crisp Header Box */}
       <div className="bg-white border border-[#E0DDD5] border-b-[3px] border-b-[#1E2E20] p-6 mb-6 rounded-lg relative">
         <div className="text-[8px] uppercase tracking-[0.4em] text-[#8F8B73] font-bold mb-1.5">
-          {language === 'sr'
-            ? (selectedCountryId === 'croatia' ? 'IDEMO • OSOBNI PLAN PUTOVANJA' : selectedCountryId === 'hungary' ? 'IDEMO • LIČNI PLAN PUTOVANJA' : 'ИДЕМО • ЛИЧНИ ПЛАН ПУТОВАЊА')
-            : 'IDEMO • PERSONAL TRAVEL PLAN'}
+          {language === 'hu'
+            ? 'IDEMO • SZEMÉLYES ÚTITERV'
+            : language === 'sr'
+              ? (selectedCountryId === 'croatia' ? 'IDEMO • OSOBNI PLAN PUTOVANJA' : selectedCountryId === 'hungary' ? 'IDEMO • LIČNI PLAN PUTOVANJA' : 'ИДЕМО • ЛИЧНИ ПЛАН ПУТОВАЊА')
+              : 'IDEMO • PERSONAL TRAVEL PLAN'}
         </div>
         <h1 className="font-serif text-[26px] font-bold text-[#1E2E20] tracking-tight leading-none mb-2">
           {selectedCountryId === 'montenegro'
@@ -4892,13 +4937,15 @@ export default function App() {
             : selectedCountryId === 'croatia'
               ? (language === 'sr' ? 'VAŠE OSOBNO PUTOVANJE KROZ HRVATSKU' : 'YOUR PERSONAL CROATIA JOURNEY')
               : selectedCountryId === 'hungary'
-                ? (language === 'sr' ? 'VAŠE LIČNO PUTOVANJE KROZ MAĐARSKU' : 'YOUR PERSONAL HUNGARY JOURNEY')
+                ? (language === 'hu' ? 'AZ ÖN SZEMÉLYES MAGYARORSZÁGI UTAZÁSA' : language === 'sr' ? 'VAŠE LIČNO PUTOVANJE KROZ MAĐARSKU' : 'YOUR PERSONAL HUNGARY JOURNEY')
                 : (language === 'sr' ? 'ВАШЕ ЛИЧНО ПУТОВАЊЕ КРОЗ СРБИЈУ' : 'YOUR PERSONAL SERBIA JOURNEY')}
         </h1>
         <p className="text-[10px] italic text-[#5C5E54] max-w-[80%] leading-relaxed">
-          {language === 'sr' 
-            ? 'Prilagođen i kalibrisan plan puta za posetioce – privatno, premium i lokalno vođeno.'
-            : 'A premium, custom-calibrated travel plan for cultural explorers and visitors.'}
+          {language === 'hu'
+            ? 'Személyre szabott, gondosan összeállított magyarországi útiterv kulturális felfedezőknek és látogatóknak.'
+            : language === 'sr' 
+              ? 'Prilagođen i kalibrisan plan puta za posetioce – privatno, premium i lokalno vođeno.'
+              : 'A premium, custom-calibrated travel plan for cultural explorers and visitors.'}
         </p>
       </div>
 
@@ -4986,9 +5033,11 @@ export default function App() {
                           ? '112 / 192 (Policija) / 193 (Vatrogasci) / 194 (Hitna) / 195 (More)'
                           : '112 / 192 (Police) / 193 (Fire) / 194 (Ambulance) / 195 (Sea Rescue)')
                       : selectedCountryId === 'hungary'
-                        ? (language === 'sr'
-                            ? '112 / 107 (Policija) / 105 (Vatrogasci) / 104 (Hitna)'
-                            : '112 / 107 (Police) / 105 (Fire) / 104 (Ambulance)')
+                        ? (language === 'hu'
+                            ? '112 / 107 (Rendőrség) / 105 (Tűzoltóság) / 104 (Mentők)'
+                            : language === 'sr'
+                              ? '112 / 107 (Policija) / 105 (Vatrogasci) / 104 (Hitna)'
+                              : '112 / 107 (Police) / 105 (Fire) / 104 (Ambulance)')
                         : (language === 'sr' 
                             ? '192 (Полиција) / 193 (Ватрогасци) / 194 (Хитна)' 
                             : '192 (Police) / 193 (Fire) / 194 (Ambulance)')}
@@ -4996,13 +5045,13 @@ export default function App() {
               </tr>
               <tr className="border-b border-[#F3F1ED]">
                 <td className="py-1 font-black text-[#8C8A7D] uppercase text-[7.5px] tracking-wider">
-                  {language === 'sr' ? 'Слово' : 'Alphabet'}
+                  {language === 'hu' ? 'Írásrendszer' : language === 'sr' ? 'Слово' : 'Alphabet'}
                 </td>
                 <td className="py-1 text-[#2F3126]">
                   {selectedCountryId === 'montenegro'
                     ? (language === 'sr' ? 'Latinica i ćirilica' : 'Latin & Cyrillic')
                     : selectedCountryId === 'croatia' || selectedCountryId === 'hungary'
-                      ? (language === 'sr' ? 'Latinica' : 'Latin')
+                      ? (language === 'hu' ? 'Latin ábécé' : language === 'sr' ? 'Latinica' : 'Latin')
                       : (language === 'sr' ? 'Ћирилица' : 'Cyrillic & Latin')}
                 </td>
               </tr>
@@ -5051,7 +5100,8 @@ export default function App() {
                           const dynamicCardTravelTime = locationService.resolveDisplayTravelTime(
                             item.coordinates,
                             item.travelTime,
-                            language
+                            language,
+                            selectedCountryId
                           );
                           return dynamicCardTravelTime ? (
                             <span className="bg-[#F3F1ED] border border-[#E5E3DB] rounded px-2 py-0.5 text-[8.5px] font-medium text-[#5C5E54]">
@@ -5915,6 +5965,7 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
   useEffect(() => {
     setSelectedTip(null);
     setSelectedFact(null);
+    setActiveRecIndex(0);
   }, [activeCountryId]);
   const [showDiscoveryBanner, setShowDiscoveryBanner] = useState<boolean>(() => {
     try {
@@ -6108,7 +6159,7 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
                 </p>
                 <p className="text-[12.5px] font-sans text-[#1D1F19] leading-relaxed">
                   {activeCountryConfig.serviceAreas
-                    .map((area) => (language === 'sr' ? area.nameLocal : area.nameEn))
+                    .map((area) => (language === 'sr' || language === 'hu' ? area.nameLocal : area.nameEn))
                     .join(' · ')}
                 </p>
               </div>
@@ -6143,6 +6194,7 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
         ) : (
         <section id="recommendations-section" className="relative -mx-5 mt-3.5">
           <PremiumCarousel
+            key={`editorial-carousel-${activeCountryId}`}
             variant="editorial"
             items={recommendations}
             onSelect={onSelectRec}
@@ -6333,15 +6385,17 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
                     <span className="block text-[14.5px] font-sans font-bold text-[#1D1F19] leading-tight">
                       {language === 'sr'
                         ? 'Imate par slobodnih sati?'
-                        : language === 'es'
-                          ? '¿Tienes unas horas libres?'
-                          : language === 'de'
-                            ? 'Ein paar Stunden frei?'
-                            : language === 'ru'
-                              ? 'Есть пара свободных часов?'
-                              : language === 'zh'
-                                ? '有几小时空闲？'
-                                : 'Free for a few hours?'}
+                        : language === 'hu'
+                          ? 'Van pár szabad órája?'
+                          : language === 'es'
+                            ? '¿Tienes unas horas libres?'
+                            : language === 'de'
+                              ? 'Ein paar Stunden frei?'
+                              : language === 'ru'
+                                ? 'Есть пара свободных часов?'
+                                : language === 'zh'
+                                  ? '有几小时空闲？'
+                                  : 'Free for a few hours?'}
                     </span>
                     <span className="block text-[12px] font-sans text-[#5A584F] leading-tight mt-0.5 truncate">
                       {isMontenegroHome
@@ -6387,31 +6441,35 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
             )}
           </div>
 
-          {(isMontenegroHome || isCroatiaHome) && (
+          {(isMontenegroHome || isCroatiaHome || isHungaryHome) && (
             <div className="mt-6 pt-5 border-t border-[#E2DDD1] space-y-4">
               <div>
                 <p className="text-[10px] font-mono uppercase tracking-[0.2em] font-black text-[#800020]">
                   {isCroatiaHome
                     ? (language === 'sr' ? 'HRVATSKA — UREDNIČKE BILJEŠKE' : 'CROATIA DECODED')
                     : isHungaryHome
-                      ? (language === 'sr' ? 'MAĐARSKA — UREDNIČKE BELEŠKE' : 'HUNGARY DECODED')
+                      ? (language === 'hu' ? 'MAGYARORSZÁG — SZERKESZTŐI JEGYZETEK' : language === 'sr' ? 'MAĐARSKA — UREDNIČKE BELEŠKE' : 'HUNGARY DECODED')
                       : (language === 'sr' ? 'CRNA GORA — UREDNIČKE BELEŠKE' : 'MONTENEGRO DECODED')}
                 </p>
                 <h3 className="font-serif text-[19px] font-bold text-[#1D1F19] mt-0.5">
-                  {language === 'sr' ? 'Korisni saveti i lokalni izrazi' : 'Essential Field Notes & Local Rhythm'}
+                  {language === 'hu'
+                    ? 'Hasznos tippek és helyi kifejezések'
+                    : language === 'sr'
+                      ? 'Korisni saveti i lokalni izrazi'
+                      : 'Essential Field Notes & Local Rhythm'}
                 </h3>
               </div>
               <div className="space-y-2.5">
-                {(isCroatiaHome ? CROATIA_ESSENTIALS_NOTES : isHungaryHome ? HUNGARY_ESSENTIALS_NOTES : MONTENEGRO_ESSENTIALS_NOTES).map((note) => (
+                {(isCroatiaHome ? CROATIA_ESSENTIALS_NOTES : isHungaryHome ? HUNGARY_ESSENTIALS_NOTES : MONTENEGRO_ESSENTIALS_NOTES).map((note: any) => (
                   <div
                     key={note.titleEn}
                     className="rounded-2xl bg-white border border-[#E5E2D8] p-3.5 space-y-1 text-left"
                   >
                     <p className="text-[13px] font-bold text-[#1D1F19]">
-                      {language === 'sr' ? note.titleSr : note.titleEn}
+                      {language === 'hu' && note.titleHu ? note.titleHu : language === 'sr' ? note.titleSr : note.titleEn}
                     </p>
                     <p className="text-[12px] leading-relaxed text-[#555348]">
-                      {language === 'sr' ? note.bodySr : note.bodyEn}
+                      {language === 'hu' && note.bodyHu ? note.bodyHu : language === 'sr' ? note.bodySr : note.bodyEn}
                     </p>
                   </div>
                 ))}
@@ -6947,7 +7005,7 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
                       <div className="w-full">
                         <div className="flex justify-between items-start mb-2">
                           <span className="text-[12px] uppercase tracking-widest text-accent-red font-bold">{formatCategory(tip.category, t)}</span>
-                          <span className="text-[15px] font-serif italic text-brand-charcoal/40">{tip.id.replace(/^(me|hr)-/, '').padStart(2, '0')}</span>
+                          <span className="text-[15px] font-serif italic text-brand-charcoal/40">{tip.id.replace(/^(me|hr|hu)-/, '').padStart(2, '0')}</span>
                         </div>
                         <h4 className="text-[24px] font-serif font-bold leading-tight text-brand-charcoal mb-2">{getLocalizedValue(tip, 'title', language)}</h4>
                         <p className="text-[21px] text-brand-charcoal/70 leading-relaxed font-normal line-clamp-4">{getLocalizedValue(tip, 'description', language)}</p>
@@ -6959,7 +7017,7 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
                       </div>
                       <div className="mt-auto pt-3 border-t border-border-main/20 flex items-center justify-between w-full">
                         <span className="text-[18px] uppercase tracking-[0.1em] text-[#8A1F1F] font-black opacity-90">
-                          {language === 'sr' ? 'Dodirni za detalje' : language === 'zh' ? '点击查看详情' : 'Tap for details'}
+                          {language === 'hu' ? 'Részletek megtekintése' : language === 'sr' ? 'Dodirni za detalje' : language === 'zh' ? '点击查看详情' : 'Tap for details'}
                         </span>
                         {(tip.link || tip.androidLink || tip.iosLink) && (
                           <div className="flex flex-wrap gap-2 items-center" onClick={(e) => e.stopPropagation()}>
@@ -7102,7 +7160,7 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
                           <p className="text-[16.5px] text-[#5C5E54] leading-relaxed italic line-clamp-2">{getLocalizedValue(item, 'whyItMatters', language)}</p>
                         </div>
                         <span className="text-[18px] uppercase tracking-[0.1em] text-[#8A1F1F] font-black opacity-90">
-                          {language === 'sr' ? 'Dodirni za detalje' : language === 'zh' ? '点击查看详情' : 'Tap for details'}
+                          {language === 'hu' ? 'Részletek megtekintése' : language === 'sr' ? 'Dodirni za detalje' : language === 'zh' ? '点击查看详情' : 'Tap for details'}
                         </span>
                       </div>
                     </div>
@@ -7158,6 +7216,20 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
                   : language === 'zh'
                   ? '克罗地亚本季限定游览精选'
                   : 'THIS SEASON IN CROATIA'
+                : isHungary
+                ? language === 'hu'
+                  ? 'EZ A SZEZON MAGYARORSZÁGON'
+                  : language === 'sr'
+                  ? 'OVA SEZONA U MAĐARSKOJ'
+                  : language === 'es'
+                  ? 'ESTA TEMPORADA EN HUNGRÍA'
+                  : language === 'de'
+                  ? 'DIESE SAISON IN UNGARN'
+                  : language === 'ru'
+                  ? 'ЭТОТ СЕЗОН В ВЕНГРИИ'
+                  : language === 'zh'
+                  ? '匈牙利本季限定游览精选'
+                  : 'THIS SEASON IN HUNGARY'
                 : language === 'sr'
                 ? 'AKTUELNA SEZONA U SRBIJI'
                 : language === 'zh'
@@ -7165,8 +7237,10 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
                 : 'THIS SEASON IN SERBIA'}
             </p>
             <h2 className="text-3xl font-serif text-brand-charcoal tracking-tighter">
-              {isMontenegro || isCroatia
-                ? language === 'sr'
+              {isMontenegro || isCroatia || isHungary
+                ? language === 'hu'
+                  ? 'Szezonális kalendárium'
+                  : language === 'sr'
                   ? isCroatia
                     ? 'Sezonski kalendar'
                     : 'Sezonski noviteti'
@@ -7200,8 +7274,10 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
               const cardSubtitle = localizedTip?.subtitle || tip.subtitle;
               const cardMood = localizedTip?.mood || tip.mood;
               const curatedLabel =
-                isMontenegro || isCroatia
-                  ? language === 'sr'
+                isMontenegro || isCroatia || isHungary
+                  ? language === 'hu'
+                    ? 'Válogatott élmények és helyek'
+                    : language === 'sr'
                     ? 'Odabrani događaji i mjesta'
                     : language === 'es'
                     ? 'Eventos y Experiencias'
@@ -7225,7 +7301,7 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
                 />
                 <div className="absolute inset-0 bg-black/30 group-hover:bg-black/20 transition-colors" />
                 
-                <div className="absolute inset-0 p-6 flex flex-col justify-between text-white backdrop-blur-[1px]">
+                <div className={`absolute inset-0 p-6 flex flex-col justify-between text-white ${isCenter ? 'backdrop-blur-[1px]' : ''}`}>
                   <div className="space-y-1">
                     <p className="text-[11px] uppercase tracking-[0.4em] font-black opacity-80">{cardSubtitle}</p>
                     <h3 className="text-4xl font-serif tracking-tighter leading-none font-bold">{cardTitle}</h3>
@@ -7242,7 +7318,11 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
                               e.stopPropagation();
                               onSelectRec(h.linkId);
                             }}
-                            className="px-2 py-2.5 bg-white/10 hover:bg-white/20 active:bg-white/30 backdrop-blur-md rounded-xl text-[14px] uppercase tracking-wider font-black border border-white/10 transition-all active:scale-95 text-center leading-normal shadow-sm truncate"
+                            className={`px-2 py-2.5 rounded-xl text-[14px] uppercase tracking-wider font-black border border-white/10 transition-all active:scale-95 text-center leading-normal shadow-sm truncate ${
+                              isCenter
+                                ? 'bg-white/10 hover:bg-white/20 active:bg-white/30 backdrop-blur-md'
+                                : 'bg-black/25'
+                            }`}
                           >
                             {h.label}
                           </button>
@@ -7295,6 +7375,14 @@ const FEEDBACK_TRANSLATIONS: Record<string, any> = {
     skip: "Not for Me",
     tags_title: "What defines it for you?",
     thank_you: "Sentiment saved. Your concierge is calibrated."
+  },
+  hu: {
+    title: "Hangulat-egyezés",
+    perfect: "Nekem való",
+    intrigue: "Érdekes",
+    skip: "Nem nekem való",
+    tags_title: "Mi ragadta meg benne?",
+    thank_you: "Mentve. Az Ön concierge-e kalibrálva."
   },
   sr: {
     title: "Usklađenost stila",
@@ -8225,21 +8313,21 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, 
         {/* KEY METADATA BAR (JOURNEY TIME, ESTIMATED COST, DISTANCE, BEST TRANSPORT) */}
         {(() => {
           const isCalibrated = recommendation.coordinates && typeof recommendation.coordinates.lat === 'number' && typeof recommendation.coordinates.lng === 'number' && recommendation.coordinates.lat !== 0 && recommendation.coordinates.lng !== 0 && !(recommendation.id && recommendation.id.toString().startsWith('draft-'));
-          const recCoords = recommendation.coordinates || { lat: 44.8154, lng: 20.4607 };
+          const recCoords = recommendation.coordinates || getCountryConfig(activeCountryId).defaultCenter;
           const locState = locationService.getState();
-          const transit = locationService.calculateTransitTo(isCalibrated ? recCoords : null);
+          const transit = locationService.calculateTransitTo(isCalibrated ? recCoords : null, activeCountryId);
           const dist = transit.distanceKm;
-          const localizedError = getLocalizedLocationError(locState.locErrorCode, language);
+          const localizedError = getLocalizedLocationError(locState.locErrorCode, language, activeCountryId);
 
-          const originPrefix = language === 'sr' ? 'Polazna tačka:' : language === 'es' ? 'Origen:' : language === 'de' ? 'Startpunkt:' : language === 'ru' ? 'Точка старта:' : language === 'zh' ? '出发地:' : 'Origin:';
+          const originPrefix = language === 'sr' ? 'Polazna tačka:' : language === 'hu' ? 'Kiindulópont:' : language === 'es' ? 'Origen:' : language === 'de' ? 'Startpunkt:' : language === 'ru' ? 'Точка старта:' : language === 'zh' ? '出发地:' : 'Origin:';
           const useGpsLabel = locState.isLocating
-            ? (language === 'sr' ? 'Lociranje...' : language === 'es' ? 'Ubicando...' : language === 'de' ? 'Suche GPS...' : language === 'ru' ? 'Поиск GPS...' : language === 'zh' ? '定位中...' : 'Locating...')
+            ? (language === 'sr' ? 'Lociranje...' : language === 'hu' ? 'Helymeghatározás...' : language === 'es' ? 'Ubicando...' : language === 'de' ? 'Suche GPS...' : language === 'ru' ? 'Поиск GPS...' : language === 'zh' ? '定位中...' : 'Locating...')
             : transit.isLiveGps
-              ? (language === 'sr' ? 'Centar grada' : language === 'es' ? 'Centro' : language === 'de' ? 'Zentrum' : language === 'ru' ? 'Центр' : language === 'zh' ? '切换市中心' : 'City Center')
-              : (language === 'sr' ? 'Koristi GPS' : language === 'es' ? 'Usar GPS' : language === 'de' ? 'GPS nutzen' : language === 'ru' ? 'Вкл. GPS' : language === 'zh' ? '开启GPS' : 'Use GPS');
-          const fromYouLabel = language === 'sr' ? 'Od Vas' : language === 'es' ? 'Desde ti' : language === 'de' ? 'Ab Standort' : language === 'ru' ? 'От вас' : language === 'zh' ? '距您' : 'From You';
-          const distanceLabel = language === 'sr' ? 'Udaljenost' : language === 'es' ? 'Distancia' : language === 'de' ? 'Entfernung' : language === 'ru' ? 'Расстояние' : language === 'zh' ? '距市中心' : 'Distance';
-          const transportHeaderLabel = language === 'sr' ? 'Prevoz' : language === 'es' ? 'Transporte' : language === 'de' ? 'Transport' : language === 'ru' ? 'Транспорт' : language === 'zh' ? '最佳交通' : 'Transport';
+              ? (language === 'sr' ? 'Centar grada' : language === 'hu' ? 'Főváros' : language === 'es' ? 'Centro' : language === 'de' ? 'Zentrum' : language === 'ru' ? 'Центр' : language === 'zh' ? '切换市中心' : 'City Center')
+              : (language === 'sr' ? 'Koristi GPS' : language === 'hu' ? 'GPS használata' : language === 'es' ? 'Usar GPS' : language === 'de' ? 'GPS nutzen' : language === 'ru' ? 'Вкл. GPS' : language === 'zh' ? '开启GPS' : 'Use GPS');
+          const fromYouLabel = language === 'sr' ? 'Od Vas' : language === 'hu' ? 'Öntől' : language === 'es' ? 'Desde ti' : language === 'de' ? 'Ab Standort' : language === 'ru' ? 'От вас' : language === 'zh' ? '距您' : 'From You';
+          const distanceLabel = language === 'sr' ? 'Udaljenost' : language === 'hu' ? 'Távolság' : language === 'es' ? 'Distancia' : language === 'de' ? 'Entfernung' : language === 'ru' ? 'Расстояние' : language === 'zh' ? '距市中心' : 'Distance';
+          const transportHeaderLabel = language === 'sr' ? 'Prevoz' : language === 'hu' ? 'Közlekedés' : language === 'es' ? 'Transporte' : language === 'de' ? 'Transport' : language === 'ru' ? 'Транспорт' : language === 'zh' ? '最佳交通' : 'Transport';
 
           const formatShortMins = (mins: number) => {
             if (mins >= 60) {
@@ -8253,10 +8341,10 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, 
           // Determine transport display: if live GPS is active, dynamically recommend walk vs taxi vs car
           const dynamicTransportLabel = transit.isLiveGps
             ? (transit.recommendedMode === 'walking'
-                ? (language === 'sr' ? `Peške (~${formatShortMins(transit.walkingMins)})` : language === 'es' ? `A pie (~${formatShortMins(transit.walkingMins)})` : language === 'de' ? `Zu Fuß (~${formatShortMins(transit.walkingMins)})` : language === 'ru' ? `Пешком (~${formatShortMins(transit.walkingMins)})` : language === 'zh' ? `步行 (~${transit.walkingMins}分)` : `Walk (~${formatShortMins(transit.walkingMins)})`)
+                ? (language === 'sr' ? `Peške (~${formatShortMins(transit.walkingMins)})` : language === 'hu' ? `Gyalog (~${formatShortMins(transit.walkingMins)})` : language === 'es' ? `A pie (~${formatShortMins(transit.walkingMins)})` : language === 'de' ? `Zu Fuß (~${formatShortMins(transit.walkingMins)})` : language === 'ru' ? `Пешком (~${formatShortMins(transit.walkingMins)})` : language === 'zh' ? `步行 (~${transit.walkingMins}分)` : `Walk (~${formatShortMins(transit.walkingMins)})`)
                 : transit.recommendedMode === 'car'
-                  ? (language === 'sr' ? `Auto (~${formatShortMins(transit.drivingMins)})` : language === 'es' ? `Coche (~${formatShortMins(transit.drivingMins)})` : language === 'de' ? `Auto (~${formatShortMins(transit.drivingMins)})` : language === 'ru' ? `Авто (~${formatShortMins(transit.drivingMins)})` : language === 'zh' ? `车程 (~${formatShortMins(transit.drivingMins)})` : `Drive (~${formatShortMins(transit.drivingMins)})`)
-                  : (language === 'sr' ? `Taksi (~${formatShortMins(transit.drivingMins)})` : language === 'es' ? `Taxi (~${formatShortMins(transit.drivingMins)})` : language === 'de' ? `Taxi (~${formatShortMins(transit.drivingMins)})` : language === 'ru' ? `Такси (~${formatShortMins(transit.drivingMins)})` : language === 'zh' ? `出租车 (~${transit.drivingMins}分)` : `Taxi (~${formatShortMins(transit.drivingMins)})`))
+                  ? (language === 'sr' ? `Auto (~${formatShortMins(transit.drivingMins)})` : language === 'hu' ? `Autó (~${formatShortMins(transit.drivingMins)})` : language === 'es' ? `Coche (~${formatShortMins(transit.drivingMins)})` : language === 'de' ? `Auto (~${formatShortMins(transit.drivingMins)})` : language === 'ru' ? `Авто (~${formatShortMins(transit.drivingMins)})` : language === 'zh' ? `车程 (~${formatShortMins(transit.drivingMins)})` : `Drive (~${formatShortMins(transit.drivingMins)})`)
+                  : (language === 'sr' ? `Taksi (~${formatShortMins(transit.drivingMins)})` : language === 'hu' ? `Taxi (~${formatShortMins(transit.drivingMins)})` : language === 'es' ? `Taxi (~${formatShortMins(transit.drivingMins)})` : language === 'de' ? `Taxi (~${formatShortMins(transit.drivingMins)})` : language === 'ru' ? `Такси (~${formatShortMins(transit.drivingMins)})` : language === 'zh' ? `出租车 (~${transit.drivingMins}分)` : `Taxi (~${formatShortMins(transit.drivingMins)})`))
             : (getCompactTransportIndicator(recommendation.preferredTransport, language) || (language === 'sr' ? `Taksi (~${formatShortMins(transit.drivingMins)})` : `Taxi (~${formatShortMins(transit.drivingMins)})`));
 
           return (
@@ -8290,10 +8378,10 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, 
                 </button>
               </div>
 
-              {!isNonSerbiaDetail && transit.isAbroad && (
+              {transit.isAbroad && (
                 <div data-testid="details-abroad-notice" className="text-[10.5px] font-bold text-amber-800 bg-amber-50/80 border border-amber-300/40 px-2.5 py-1.5 rounded-xl flex items-center gap-1.5 select-none">
                   <Info size={12} className="shrink-0 text-amber-700" />
-                  <span>{getLocalizedAbroadNotice(transit.distanceFromBelgradeKm, language)}</span>
+                  <span>{getLocalizedAbroadNotice(transit.distanceFromCapitalKm, language, activeCountryId)}</span>
                 </div>
               )}
 
@@ -8691,26 +8779,33 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, 
                   return 'Transit data: Not yet calibrated for this draft.';
                 }
               }
-              const recCoords = recommendation.coordinates || { lat: 44.8154, lng: 20.4607 };
-              const transit = locationService.calculateTransitTo(recCoords);
+              const recCoords = recommendation.coordinates || getCountryConfig(activeCountryId).defaultCenter;
+              const transit = locationService.calculateTransitTo(recCoords, activeCountryId);
               const dist = transit.distanceKm;
               const taxi = transit.taxi;
+              const capitalDef = COUNTRY_CAPITAL_HUBS[activeCountryId] || COUNTRY_CAPITAL_HUBS.serbia;
+              const capName = capitalDef.capitalName[language] || capitalDef.capitalName.en;
               const fromLabel = transit.isLiveGps
-                ? (language === 'sr' ? 'od Vas' : language === 'es' ? 'desde ti' : language === 'de' ? 'ab Standort' : language === 'ru' ? 'от вас' : language === 'zh' ? '距您' : 'from you')
-                : (language === 'sr' ? 'od centra' : language === 'es' ? 'desde el centro' : language === 'de' ? 'ab Zentrum' : language === 'ru' ? 'от центра' : language === 'zh' ? '距市中心' : 'from Center');
+                ? (language === 'sr' ? 'od Vas' : language === 'hu' ? 'Öntől' : language === 'es' ? 'desde ti' : language === 'de' ? 'ab Standort' : language === 'ru' ? 'от вас' : language === 'zh' ? '距您' : 'from you')
+                : activeCountryId === 'serbia'
+                  ? (language === 'sr' ? 'od centra' : language === 'hu' ? 'Belgrád központjától' : language === 'es' ? 'desde el centro' : language === 'de' ? 'ab Zentrum' : language === 'ru' ? 'от центра' : language === 'zh' ? '距市中心' : 'from Center')
+                  : (language === 'sr' ? `od ${capName}` : language === 'hu' ? `${capName} központjától` : language === 'es' ? `desde ${capName}` : language === 'de' ? `ab ${capName}` : language === 'ru' ? `от ${capName}` : language === 'zh' ? `距${capName}` : `from ${capName}`);
+              const fareStr = taxi.localDisplay;
               
               if (language === 'sr') {
-                return `Taksi: ~${taxi.rsd} (~${transit.drivingMins} min). Udaljenost: ~${dist.toFixed(1)} km (${fromLabel}).`;
+                return `Taksi: ~${fareStr} (~${transit.drivingMins} min). Udaljenost: ~${dist.toFixed(1)} km (${fromLabel}).`;
+              } else if (language === 'hu') {
+                return `Taxi: ~${fareStr} (~${transit.drivingMins} perc). Távolság: ~${dist.toFixed(1)} km (${fromLabel}).`;
               } else if (language === 'zh') {
-                return `出租车: ~${taxi.rsd} (~${transit.drivingMins} 分钟)。距离: 约 ${dist.toFixed(1)} 公里 (${fromLabel})。`;
+                return `出租车: ~${fareStr} (~${transit.drivingMins} 分钟)。距离: 约 ${dist.toFixed(1)} 公里 (${fromLabel})。`;
               } else if (language === 'ru') {
-                return `Такси: ~${taxi.rsd} (~${transit.drivingMins} мин). Расстояние: ~${dist.toFixed(1)} км (${fromLabel}).`;
+                return `Такси: ~${fareStr} (~${transit.drivingMins} мин). Расстояние: ~${dist.toFixed(1)} км (${fromLabel}).`;
               } else if (language === 'de') {
-                return `Taxi: ~${taxi.rsd} (~${transit.drivingMins} Min.). Entfernung: ~${dist.toFixed(1)} km (${fromLabel}).`;
+                return `Taxi: ~${fareStr} (~${transit.drivingMins} Min.). Entfernung: ~${dist.toFixed(1)} km (${fromLabel}).`;
               } else if (language === 'es') {
-                return `Taxi: ~${taxi.rsd} (~${transit.drivingMins} min). Distancia: ~${dist.toFixed(1)} km (${fromLabel}).`;
+                return `Taxi: ~${fareStr} (~${transit.drivingMins} min). Distancia: ~${dist.toFixed(1)} km (${fromLabel}).`;
               } else {
-                return `Taxi: ~${taxi.rsd} (~${transit.drivingMins} min). Distance: ~${dist.toFixed(1)} km (${fromLabel}).`;
+                return `Taxi: ~${fareStr} (~${transit.drivingMins} min). Distance: ~${dist.toFixed(1)} km (${fromLabel}).`;
               }
             })()}
             isOpen={activeAccordion === 'transit'}
@@ -8725,7 +8820,8 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, 
                   value={locationService.resolveDisplayTravelTime(
                     recommendation.coordinates,
                     getLocalizedValue(recommendation, 'travelTime', language) || recommendation.travelTime,
-                    language
+                    language,
+                    activeCountryId
                   )} 
                 />
                 <DetailStatSmall 
@@ -10011,6 +10107,7 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, onSelectRec,
       ? {
           en: activeCountryId === 'montenegro' ? mePlanCopy.emptyPlanMessage : activeCountryId === 'croatia' ? hrPlanCopy.emptyPlanMessage : activeCountryId === 'hungary' ? huPlanCopy.emptyPlanMessage : `Your ${activePlanCountryNameEn} Planner is empty. Save your favorite places first.`,
           sr: activeCountryId === 'montenegro' ? MONTENEGRO_UI_COPY.sr.emptyPlanMessage : activeCountryId === 'croatia' ? CROATIA_UI_COPY.sr.emptyPlanMessage : activeCountryId === 'hungary' ? HUNGARY_UI_COPY.sr.emptyPlanMessage : `Vaš planer za ${activePlanCountryNameLocal} je prazan. Sačuvajte omiljena mesta prvo.`,
+          hu: activeCountryId === 'hungary' ? HUNGARY_UI_COPY.hu.emptyPlanMessage : `Az Ön ${activePlanCountryNameLocal} útinaplója üres. Előbb mentsen el kedvenc helyeket.`,
           de: activeCountryId === 'montenegro' ? MONTENEGRO_UI_COPY.de.emptyPlanMessage : activeCountryId === 'croatia' ? CROATIA_UI_COPY.de.emptyPlanMessage : activeCountryId === 'hungary' ? HUNGARY_UI_COPY.de.emptyPlanMessage : `Ihr ${activePlanCountryNameEn}-Planer ist leer.`,
           es: activeCountryId === 'montenegro' ? MONTENEGRO_UI_COPY.es.emptyPlanMessage : activeCountryId === 'croatia' ? CROATIA_UI_COPY.es.emptyPlanMessage : activeCountryId === 'hungary' ? HUNGARY_UI_COPY.es.emptyPlanMessage : `Tu planificador de ${activePlanCountryNameEn} está vacío.`,
           ru: activeCountryId === 'montenegro' ? MONTENEGRO_UI_COPY.ru.emptyPlanMessage : activeCountryId === 'croatia' ? CROATIA_UI_COPY.ru.emptyPlanMessage : activeCountryId === 'hungary' ? HUNGARY_UI_COPY.ru.emptyPlanMessage : `Ваш планировщик пуст.`,
@@ -11456,7 +11553,7 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, onSelectRec,
       doc.text(sanitizePdfText(item.preferredTransport || 'Car / Regional Transit'), 111, metricsStartY + 4);
       doc.text(
         sanitizePdfText(
-          locationService.resolveDisplayTravelTime(item.coordinates, item.travelTime, pdfLang) || 'Flexible'
+          locationService.resolveDisplayTravelTime(item.coordinates, item.travelTime, pdfLang, activeCountryId) || 'Flexible'
         ),
         153,
         metricsStartY + 4
@@ -11509,7 +11606,7 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, onSelectRec,
       const companionDistance = companionData?.distance;
 
       // Durations
-      const dynamicItemTravelTime = locationService.resolveDisplayTravelTime(item.coordinates, item.travelTime, pdfLang);
+      const dynamicItemTravelTime = locationService.resolveDisplayTravelTime(item.coordinates, item.travelTime, pdfLang, activeCountryId);
       const hasTravelTime = !!dynamicItemTravelTime && dynamicItemTravelTime.trim().length > 0;
       const travelTimeText = hasTravelTime ? dynamicItemTravelTime : pL.notSpecified;
       const hasVisitDuration = (typeof item.recommendedVisitDuration === 'number' && item.recommendedVisitDuration > 0) || (!!item.duration && item.duration.trim().length > 0);
@@ -12031,11 +12128,11 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, onSelectRec,
             try {
               await navigator.share({
                 files: [pdfFile],
-                title: language === 'sr' ? 'IDEMO Planer Putovanja' : 'IDEMO Travel Planner',
+                title: language === 'hu' ? 'IDEMO Utazástervező' : language === 'sr' ? 'IDEMO Planer Putovanja' : 'IDEMO Travel Planner',
                 text: activeCountryId === 'croatia'
                   ? (language === 'sr' ? 'Pogledaj moj skrojeni plan za Hrvatsku!' : 'Check out my custom itinerary for Croatia!')
                   : activeCountryId === 'hungary'
-                    ? (language === 'sr' ? 'Pogledaj moj skrojeni plan za Mađarsku!' : 'Check out my custom itinerary for Hungary!')
+                    ? (language === 'hu' ? 'Nézze meg az egyedi magyarországi útitervemet!' : language === 'sr' ? 'Pogledaj moj skrojeni plan za Mađarsku!' : 'Check out my custom itinerary for Hungary!')
                     : isNonSerbiaPlan
                       ? (language === 'sr' ? 'Pogledaj moj skrojeni plan za Crnu Goru!' : 'Check out my custom itinerary for Montenegro!')
                       : (language === 'sr' ? 'Pogledaj moj skrojeni plan za Srbiju!' : 'Check out my custom itinerary for Serbia!')
@@ -12407,7 +12504,7 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, onSelectRec,
                           const companionItem = companionData?.item;
                           const companionDistance = companionData?.distance;
 
-                          const dynamicPreviewTravelTime = locationService.resolveDisplayTravelTime(item.coordinates, item.travelTime, previewLang);
+                          const dynamicPreviewTravelTime = locationService.resolveDisplayTravelTime(item.coordinates, item.travelTime, previewLang, activeCountryId);
                           const hasTravelTime = !!dynamicPreviewTravelTime && dynamicPreviewTravelTime.trim().length > 0;
                           const travelTimeText = hasTravelTime ? dynamicPreviewTravelTime : pL.notSpecified;
                           const visitDurationText = (typeof item.recommendedVisitDuration === 'number' && item.recommendedVisitDuration > 0)
@@ -13474,6 +13571,13 @@ const PAIRINGS_TRANSLATIONS: Record<string, any> = {
     all_discoveries: "All Curated Discoveries",
     click_to_view: "Click either curation below to inspect its itinerary."
   },
+  hu: {
+    title: "Válogatott párosítások",
+    subtitle: "Gondosan összeállított programpárok, amelyek ötvözik a kultúrát és a feltöltődést.",
+    both_title: "Válogatott páros",
+    all_discoveries: "Minden válogatott felfedezés",
+    click_to_view: "Koppintson bármelyik ajánlásra a részletekért."
+  },
   sr: {
     title: "Preporučeni poslovni parovi",
     subtitle: "Namenska i pažljivo usklađena iskustva koja spajaju aktivnu kulturu sa oporavkom.",
@@ -13517,6 +13621,12 @@ const SORT_TRANSLATIONS: Record<string, any> = {
     featured: "Featured Curation",
     shortest: "Shortest Transit",
     longest: "Longest Exploration"
+  },
+  hu: {
+    sort_by: "Rendezés",
+    featured: "Kiemelt válogatás",
+    shortest: "Legrövidebb út",
+    longest: "Leghosszabb élmény"
   },
   sr: {
     sort_by: "Sortiraj prevoz",
@@ -14009,7 +14119,7 @@ function ExploreScreen({
                       {getLocalizedValue(rec1, 'title', language)}
                     </h5>
                     <p className="text-[9.5px] text-[#5C5A52] font-medium truncate mt-0.5 flex items-center gap-0.5">
-                      <Clock size={8} /> {locationService.resolveDisplayTravelTime(rec1.coordinates, rec1.travelTime, language)}
+                      <Clock size={8} /> {locationService.resolveDisplayTravelTime(rec1.coordinates, rec1.travelTime, language, activeCountryId)}
                     </p>
                   </div>
                   <ChevronRight size={14} className="text-[#800020]/70 shrink-0" />
@@ -14035,7 +14145,7 @@ function ExploreScreen({
                       {getLocalizedValue(rec2, 'title', language)}
                     </h5>
                     <p className="text-[9.5px] text-[#5C5A52] font-medium truncate mt-0.5 flex items-center gap-0.5">
-                      <Clock size={8} /> {locationService.resolveDisplayTravelTime(rec2.coordinates, rec2.travelTime, language)}
+                      <Clock size={8} /> {locationService.resolveDisplayTravelTime(rec2.coordinates, rec2.travelTime, language, activeCountryId)}
                     </p>
                   </div>
                   <ChevronRight size={14} className="text-[#800020]/70 shrink-0" />
@@ -14169,17 +14279,19 @@ function ExploreScreen({
                           ? '请尝试清除筛选条件或放宽搜索，以查看更多克罗地亚精选体验。'
                           : 'Try clearing a filter or broadening your search to view more curated Croatia experiences.')
               : activeCountryId === 'hungary'
-                ? (language === 'sr'
-                    ? 'Pokušajte da uklonite neki filter ili proširite pretragu za više odabranih iskustava u Mađarskoj.'
-                    : language === 'es'
-                      ? 'Pruebe a quitar un filtro o ampliar la búsqueda para ver más experiencias en Hungría.'
-                      : language === 'de'
-                        ? 'Entfernen Sie einen Filter oder erweitern Sie Ihre Suche für weitere Erlebnisse in Ungarn.'
-                        : language === 'ru'
-                          ? 'Снимите фильтр или расширьте поиск, чтобы увидеть больше впечатлений в Венгрии.'
-                          : language === 'zh'
-                            ? '请尝试清除筛选条件或放宽搜索，以查看更多匈牙利精选体验。'
-                            : 'Try clearing a filter or broadening your search to view more curated Hungary experiences.')
+                ? (language === 'hu'
+                    ? 'Próbáljon meg törölni egy szűrőt vagy bővíteni a keresést további válogatott magyarországi élményekért.'
+                    : language === 'sr'
+                      ? 'Pokušajte da uklonite neki filter ili proširite pretragu za više odabranih iskustava u Mađarskoj.'
+                      : language === 'es'
+                        ? 'Pruebe a quitar un filtro o ampliar la búsqueda para ver más experiencias en Hungría.'
+                        : language === 'de'
+                          ? 'Entfernen Sie einen Filter oder erweitern Sie Ihre Suche für weitere Erlebnisse in Ungarn.'
+                          : language === 'ru'
+                            ? 'Снимите фильтр или расширьте поиск, чтобы увидеть больше впечатлений в Венгрии.'
+                            : language === 'zh'
+                              ? '请尝试清除筛选条件或放宽搜索，以查看更多匈牙利精选体验。'
+                              : 'Try clearing a filter or broadening your search to view more curated Hungary experiences.')
                 : (t.no_explore_matches_desc || 'Try clearing a filter or broadening your search to view more curated Serbia experiences.')}
         </p>
         <button
@@ -14335,17 +14447,19 @@ function ExploreScreen({
                           ? '探索克罗地亚'
                           : 'Explore Croatia')
               : activeCountryId === 'hungary'
-                ? (language === 'sr'
-                    ? 'Istraži Mađarsku'
-                    : language === 'es'
-                      ? 'Explorar Hungría'
-                      : language === 'de'
-                        ? 'Ungarn entdecken'
-                        : language === 'ru'
-                          ? 'Открыть Венгрию'
-                          : language === 'zh'
-                            ? '探索匈牙利'
-                            : 'Explore Hungary')
+                ? (language === 'hu'
+                    ? 'Fedezze fel Magyarországot'
+                    : language === 'sr'
+                      ? 'Istraži Mađarsku'
+                      : language === 'es'
+                        ? 'Explorar Hungría'
+                        : language === 'de'
+                          ? 'Ungarn entdecken'
+                          : language === 'ru'
+                            ? 'Открыть Венгрию'
+                            : language === 'zh'
+                              ? '探索匈牙利'
+                              : 'Explore Hungary')
                 : (t.explore_serbia || 'Explore Serbia')}
         </h1>
 
@@ -14623,17 +14737,19 @@ function ExploreScreen({
                                     ? '克罗地亚地区'
                                     : 'Croatia Regions')
                         : activeCountryId === 'hungary'
-                          ? (language === 'sr'
-                              ? 'Regije Mađarske'
-                              : language === 'es'
-                                ? 'Regiones de Hungría'
-                                : language === 'de'
-                                  ? 'Regionen Ungarns'
-                                  : language === 'ru'
-                                    ? 'Регионы Венгрии'
-                                    : language === 'zh'
-                                      ? '匈牙利地区'
-                                      : 'Hungary Regions')
+                          ? (language === 'hu'
+                              ? 'Magyarország régiói'
+                              : language === 'sr'
+                                ? 'Regije Mađarske'
+                                : language === 'es'
+                                  ? 'Regiones de Hungría'
+                                  : language === 'de'
+                                    ? 'Regionen Ungarns'
+                                    : language === 'ru'
+                                      ? 'Регионы Венгрии'
+                                      : language === 'zh'
+                                        ? '匈牙利地区'
+                                        : 'Hungary Regions')
                           : (t.areas_label || 'Belgrade Areas')}
                   </span>
                   {selectedAreaId && (

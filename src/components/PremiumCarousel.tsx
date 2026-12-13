@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState, useRef, useEffect, ReactNode } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect, ReactNode } from 'react';
 import { motion, useMotionValue, useTransform, animate } from 'framer-motion';
 
 const triggerHaptic = (pattern: number | number[] = 10) => {
@@ -28,6 +28,9 @@ interface PremiumCarouselProps {
   variant?: 'centered' | 'editorial';
 }
 
+const EDITORIAL_WINDOW_RADIUS = 3;
+const CENTERED_WINDOW_RADIUS = 2;
+
 export default function PremiumCarousel({ 
   items, 
   renderItem, 
@@ -51,8 +54,10 @@ export default function PremiumCarousel({
   const didDragRef = useRef(false);
   const onIndexChangeRef = useRef(onIndexChange);
   onIndexChangeRef.current = onIndexChange;
+  const activeAnimationRef = useRef<ReturnType<typeof animate> | null>(null);
 
   const isEditorial = variant === 'editorial';
+  const windowRadius = isEditorial ? EDITORIAL_WINDOW_RADIUS : CENTERED_WINDOW_RADIUS;
   const editorialLeftPad = 20;
   const editorialGap = 12;
   const editorialRightPeek = 22;
@@ -61,10 +66,20 @@ export default function PremiumCarousel({
     : itemWidth;
   const stepWidth = isEditorial ? effectiveCardWidth + editorialGap : itemWidth;
 
-  // The raw motion value for the carousel position
+  // Absolute motion value matching Framer Motion drag coordinates seamlessly (no mid-drag shifts).
+  // Windowed rendering mounts only <= 7 cards so iOS Safari never allocates 192 GPU layers for Serbia.
   const x = useMotionValue(-(index * stepWidth));
 
-  useEffect(() => {
+  // Spring settings for the snapping animation - "Luxurious and natural"
+  const snapTransition = {
+    type: "spring",
+    stiffness: 400, // Increased for a faster, more responsive snap
+    damping: 38,   // Adjusted to maintain smooth, non-oscillating motion
+    mass: 0.8,     // Lower mass for faster acceleration
+    restDelta: 0.001
+  };
+
+  useLayoutEffect(() => {
     if (!isEditorial) return;
     const node = containerRef.current;
     if (!node) return;
@@ -88,7 +103,7 @@ export default function PremiumCarousel({
     return () => window.removeEventListener('resize', updateWidth);
   }, [isEditorial]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!isEditorial) return;
     const activeNode = activeItemRef.current;
     if (!activeNode) return;
@@ -122,15 +137,6 @@ export default function PremiumCarousel({
     const safeIdx = Math.max(0, Math.min(Math.max(0, items.length - 1), currentIndex));
     setIndex((prev) => (prev === safeIdx ? prev : safeIdx));
   }, [currentIndex, items.length]);
-  
-  // Spring settings for the snapping animation - "Luxurious and natural"
-  const snapTransition = {
-    type: "spring",
-    stiffness: 400, // Increased for a faster, more responsive snap
-    damping: 38,   // Adjusted to maintain smooth, non-oscillating motion
-    mass: 0.8,     // Lower mass for faster acceleration
-    restDelta: 0.001
-  };
 
   useEffect(() => {
     const container = containerRef.current;
@@ -195,13 +201,15 @@ export default function PremiumCarousel({
       return;
     }
     // Animate smoothly to the active index and cancel prior in-flight springs on rapid changes
-    const controls = animate(x, -(safeIndex * stepWidth), snapTransition as any);
+    activeAnimationRef.current?.stop();
+    activeAnimationRef.current = animate(x, -(safeIndex * stepWidth), snapTransition as any);
     return () => {
-      controls.stop();
+      activeAnimationRef.current?.stop();
     };
   }, [index, items.length, stepWidth]);
 
   const handleDragStart = () => {
+    activeAnimationRef.current?.stop();
     didDragRef.current = false;
   };
 
@@ -228,11 +236,11 @@ export default function PremiumCarousel({
     if (Math.abs(projectedOffset) > threshold) {
       move = projectedOffset > 0 ? -1 : 1;
       
-      // For very fast swipes, allow skipping items proportionate to velocity
+      // For very fast swipes, allow skipping items proportionate to velocity (clamped to mounted window)
       if (Math.abs(velocity) > 800) {
-        move = projectedOffset > 0 
-          ? -Math.ceil(Math.abs(projectedOffset) / (stepWidth * 0.8)) 
-          : Math.ceil(Math.abs(projectedOffset) / (stepWidth * 0.8));
+        const rawSkip = Math.ceil(Math.abs(projectedOffset) / (stepWidth * 0.8));
+        const clampedSkip = Math.min(rawSkip, windowRadius);
+        move = projectedOffset > 0 ? -clampedSkip : clampedSkip;
       }
     }
 
@@ -243,7 +251,8 @@ export default function PremiumCarousel({
       commitIndex(nextIndex);
     } else {
       // If we didn't cross a threshold, snap back forcefully but smoothly
-      animate(x, -(index * stepWidth), snapTransition as any);
+      activeAnimationRef.current?.stop();
+      activeAnimationRef.current = animate(x, -(index * stepWidth), snapTransition as any);
     }
 
     setTimeout(() => {
@@ -251,59 +260,75 @@ export default function PremiumCarousel({
     }, 80);
   };
 
+  // Compute windowed indices to render (max 7 in editorial, max 5 in centered)
+  const safeActiveIndex = Math.max(0, Math.min(Math.max(0, items.length - 1), index));
+  const windowStart = Math.max(0, safeActiveIndex - windowRadius);
+  const windowEnd = Math.min(items.length - 1, safeActiveIndex + windowRadius);
+  const visibleIndices: number[] = [];
+  for (let i = windowStart; i <= windowEnd; i++) {
+    visibleIndices.push(i);
+  }
+
+  const maxTrackLeft = -Math.max(0, items.length - 1) * stepWidth;
+
   if (isEditorial) {
     return (
       <div
         ref={containerRef}
         data-testid="home-editorial-carousel"
-        data-active-index={index}
+        data-active-index={safeActiveIndex}
+        data-carousel-window-count={visibleIndices.length}
         className="relative overflow-hidden touch-pan-y overscroll-x-contain transition-[height] duration-200 ease-out"
         style={{
           height: height === 'auto' ? (activeCardHeight ? `${activeCardHeight}px` : undefined) : height,
+          minHeight: height === 'auto' && !activeCardHeight ? '360px' : undefined,
         }}
       >
         <motion.div
           drag="x"
           dragConstraints={{
-            left: -Math.max(0, items.length - 1) * stepWidth,
+            left: maxTrackLeft,
             right: 0,
           }}
           dragElastic={0.18}
+          dragMomentum={false}
           dragPropagation={false}
           dragDirectionLock={true}
           style={{
             x,
-            paddingLeft: editorialLeftPad,
-            paddingRight: editorialLeftPad,
-            gap: editorialGap,
+            height: height === 'auto' ? (activeCardHeight ? `${activeCardHeight}px` : '360px') : '100%',
           }}
           onDragStart={handleDragStart}
           onDrag={handleDrag}
           onDragEnd={handleDragEnd}
-          className="flex items-start cursor-grab active:cursor-grabbing will-change-transform"
+          className="relative w-full cursor-grab active:cursor-grabbing"
         >
-          {items.map((item, i) => (
-            <EditorialCarouselItem
-              key={item.id || i}
-              item={item}
-              index={i}
-              currentIndex={index}
-              cardWidth={effectiveCardWidth}
-              stepWidth={stepWidth}
-              x={x}
-              renderItem={renderItem}
-              itemRef={index === i ? activeItemRef : undefined}
-              onClick={() => {
-                if (didDragRef.current) return;
-                triggerHaptic(6);
-                if (index === i && onSelect) {
-                  onSelect(item.id);
-                } else if (index !== i) {
-                  commitIndex(i);
-                }
-              }}
-            />
-          ))}
+          {visibleIndices.map((i) => {
+            const item = items[i];
+            return (
+              <EditorialCarouselItem
+                key={item.id || i}
+                item={item}
+                index={i}
+                currentIndex={safeActiveIndex}
+                stepWidth={stepWidth}
+                editorialLeftPad={editorialLeftPad}
+                editorialGap={editorialGap}
+                x={x}
+                renderItem={renderItem}
+                itemRef={safeActiveIndex === i ? activeItemRef : undefined}
+                onClick={() => {
+                  if (didDragRef.current) return;
+                  triggerHaptic(6);
+                  if (safeActiveIndex === i && onSelect) {
+                    onSelect(item.id);
+                  } else if (safeActiveIndex !== i) {
+                    commitIndex(i);
+                  }
+                }}
+              />
+            );
+          })}
         </motion.div>
       </div>
     );
@@ -312,46 +337,47 @@ export default function PremiumCarousel({
   return (
     <div 
       ref={containerRef}
+      data-carousel-window-count={visibleIndices.length}
       className="relative overflow-hidden touch-pan-y overscroll-x-contain" 
       style={{ height }}
     >
-      <div className="absolute left-1/2 top-0 h-full flex items-center">
-        <motion.div
-          drag="x"
-          dragConstraints={{ 
-            left: -((items.length - 1) * stepWidth), 
-            right: 0
-          }}
-          dragElastic={0.6}
-          dragPropagation={false}
-          dragDirectionLock={true}
-          style={{ x }}
-          onDragStart={handleDragStart}
-          onDrag={handleDrag}
-          onDragEnd={handleDragEnd}
-          className="flex items-center cursor-grab active:cursor-grabbing"
-        >
-          {items.map((item, i) => {
-            return (
-              <CarouselItem 
-                key={item.id || i}
-                item={item}
-                index={i}
-                currentIndex={index}
-                itemWidth={stepWidth}
-                x={x}
-                renderItem={renderItem}
-                onClick={() => {
-                  if (didDragRef.current) return;
-                  triggerHaptic(6);
-                  if (index === i && onSelect) onSelect(item.id);
-                  else if (index !== i) commitIndex(i);
-                }}
-              />
-            );
-          })}
-        </motion.div>
-      </div>
+      <motion.div
+        drag="x"
+        dragConstraints={{ 
+          left: maxTrackLeft, 
+          right: 0
+        }}
+        dragElastic={0.6}
+        dragMomentum={false}
+        dragPropagation={false}
+        dragDirectionLock={true}
+        style={{ x }}
+        onDragStart={handleDragStart}
+        onDrag={handleDrag}
+        onDragEnd={handleDragEnd}
+        className="relative w-full h-full cursor-grab active:cursor-grabbing"
+      >
+        {visibleIndices.map((i) => {
+          const item = items[i];
+          return (
+            <CarouselItem 
+              key={item.id || i}
+              item={item}
+              index={i}
+              currentIndex={safeActiveIndex}
+              itemWidth={stepWidth}
+              x={x}
+              renderItem={renderItem}
+              onClick={() => {
+                if (didDragRef.current) return;
+                triggerHaptic(6);
+                if (safeActiveIndex === i && onSelect) onSelect(item.id);
+                else if (safeActiveIndex !== i) commitIndex(i);
+              }}
+            />
+          );
+        })}
+      </motion.div>
     </div>
   );
 }
@@ -360,13 +386,15 @@ function EditorialCarouselItem({
   item,
   index,
   currentIndex,
-  cardWidth,
   stepWidth,
+  editorialLeftPad,
+  editorialGap,
   x,
   renderItem,
   itemRef,
   onClick,
 }: any) {
+  const isCurrent = index === currentIndex;
   const targetPos = -(index * stepWidth);
   const distance = useTransform(x, (val: number) => Math.abs(val - targetPos));
   const opacity = useTransform(distance, [0, stepWidth], [1, 0.88]);
@@ -375,29 +403,30 @@ function EditorialCarouselItem({
     <motion.div
       ref={itemRef}
       style={{
-        width: cardWidth,
+        position: 'absolute',
+        top: 0,
+        left: editorialLeftPad + index * stepWidth,
+        width: stepWidth,
+        paddingRight: editorialGap,
         opacity,
-        willChange: 'transform, opacity',
       }}
       onClick={onClick}
       className="shrink-0 cursor-pointer select-none"
     >
-      {renderItem(item, currentIndex === index)}
+      {renderItem(item, isCurrent)}
     </motion.div>
   );
 }
 
 function CarouselItem({ item, index, currentIndex, itemWidth, x, renderItem, onClick }: any) {
-  // Center pos is just index * itemWidth because x starts at 0 at index 0 and moves left
+  // Center pos is -(index * itemWidth) because x starts at 0 at index 0 and moves left
   const targetPos = -(index * itemWidth);
-  
+
   // Calculate distance from center for scaling/opacity
   const distance = useTransform(x, (val: number) => Math.abs(val - targetPos));
   
   const scale = useTransform(distance, [0, itemWidth], [1.0, 0.9]);
   const opacity = useTransform(distance, [0, itemWidth * 1.2], [1, 0.65]);
-  const blurValue = useTransform(distance, [0, itemWidth], [0, 0.5]);
-  const filter = useTransform(blurValue, (v) => `blur(${v}px)`);
   const zIndex = useTransform(distance, [0, itemWidth], [20, 10]);
   
   // Subtle rotation as it moves away from center
@@ -412,20 +441,23 @@ function CarouselItem({ item, index, currentIndex, itemWidth, x, renderItem, onC
       whileHover={{ y: -4 }}
       transition={{ type: "spring", stiffness: 400, damping: 25 }}
       style={{
+        position: 'absolute',
+        top: 0,
+        bottom: 0,
+        left: `calc(50% + ${index * itemWidth - itemWidth / 2}px)`,
         width: itemWidth,
         scale,
         rotateY,
         opacity,
-        filter,
         zIndex,
         perspective: 1000,
-        x: -itemWidth / 2, // Shift left by half width to center the first card
-        willChange: "transform, opacity",
       }}
       onClick={onClick}
-      className="px-2 h-full cursor-pointer origin-center flex-shrink-0"
+      className="px-2 h-full flex items-center cursor-pointer origin-center"
     >
-      {renderItem(item, currentIndex === index)}
+      <div className="w-full">
+        {renderItem(item, currentIndex === index)}
+      </div>
     </motion.div>
   );
 }

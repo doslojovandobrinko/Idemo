@@ -42,6 +42,21 @@ export const HUNGARY_UI_COPY: Record<string, HungaryInsiderCopy> = {
     partnersSubtitle: 'Vetted local heritage guides, private Danube & Balaton skippers, Tokaj & Villány sommeliers, and licensed chauffeurs across Hungary’s 6 canonical regions.',
     partnersRegionsHeader: 'Active Hungary Service Areas (+36)',
   },
+  hu: {
+    featuredTitle: 'Tokaji aszúpincék és budapesti gyógyfürdők',
+    featuredThumb: '/assets/countries/hungary-hero/tokaj.jpg',
+    vistaTitle: 'Dunakanyar és a tihanyi vulkáni félsziget',
+    eveningTitle: 'Esti Duna-part és budapesti romkocsma-udvarok',
+    dispatchSubtitle: 'Ez a válogatott ajánlás az Ön aktív Hangulat-pályájához illeszkedő magyarországi élményt választ ki a történelmi fürdők, UNESCO borvidékek és pannon birtokok közül.',
+    emptyPlanMessage: 'Magyarországi tervezője még üres. Fedezze fel mind a 6 régiót és mentse el kedvenc helyeit.',
+    savePlanHelpSubtitle: 'Gyűjtse össze a kedvenc helyeit, állítson be dátumokat és építse fel személyes magyarországi útitervét.',
+    heritageCardSubtitle: 'Fedezze fel a római Pannóniát, a török kori fürdőket, a palotákat és Tokaj borkultúráját Magyarország-szerte',
+    heritageFallbackBody: 'Magyarország egyesíti a császári Duna-parti építészetet, a 16. századi török és szecessziós gyógyfürdőket, a tokaji UNESCO borvidéket, a balatoni vitorláshagyományokat és az ezeréves bencés apátságokat.',
+    vipHotlineNotice: 'Kapcsolódás az ellenőrzött magyarországi helyi concierge-hez...',
+    partnersHeadline: 'IDEMO Magyarország Partnerhálózat',
+    partnersSubtitle: 'Ellenőrzött helyi idegenvezetők, dunai és balatoni magánkapitányok, tokaji és villányi sommelier-k, valamint engedéllyel rendelkező sofőrök Magyarország mind a 6 régiójában.',
+    partnersRegionsHeader: 'Aktív magyarországi szolgáltatási területek (+36)',
+  },
   sr: {
     featuredTitle: 'Podrumi Tokaja i termalne banje Budimpešte',
     featuredThumb: '/assets/countries/hungary-hero/tokaj.jpg',
@@ -128,20 +143,26 @@ export interface HungaryDecodedItem {
 export const HUNGARY_ESSENTIALS_NOTES = [
   {
     titleEn: 'Currency & Payments (HUF / Forint)',
+    titleHu: 'Pénznem és fizetés (HUF / Forint)',
     titleSr: 'Valuta i plaćanje (HUF / Forinta)',
     bodyEn: 'Hungary uses the Hungarian Forint (HUF / Ft). Contactless cards are required by law at nearly all shops and restaurants—always select "Pay in HUF" on card terminals to avoid poor conversion rates.',
+    bodyHu: 'Magyarország hivatalos pénzneme a magyar forint (HUF / Ft). Az érintéses bankkártyás fizetés szinte minden üzletben és étteremben elérhető – terminálokon mindig válassza a HUF elszámolást.',
     bodySr: 'Zvanična valuta u Mađarskoj je mađarska forinta (HUF / Ft). Beskontaktne kartice prihvaćene su gotovo svuda—na terminalu uvek izaberite plaćanje u HUF da biste izbegli loš kurs.',
   },
   {
     titleEn: 'Emergency & Highway E-Vignette (112)',
+    titleHu: 'Segélyhívó és autópálya e-Matrica (112)',
     titleSr: 'Hitne službe i e-vinjeta za auto-put (112)',
     bodyEn: 'Dial 112 for universal EU emergency dispatch (107 Police, 105 Fire, 104 Ambulance). Driving on Hungarian motorways (M1–M7) requires a digital e-vignette (e-Matrica) registered to your license plate before entering.',
+    bodyHu: 'Hívja a 112-es általános európai segélyhívót (107 Rendőrség, 105 Tűzoltóság, 104 Mentők). A magyar autópályákhoz (M1–M7) felhajtás előtt rendszámhoz kötött e-Matrica szükséges.',
     bodySr: 'Pozovite 112 za jedinstveni evropski broj (107 Policija, 105 Vatrogasci, 104 Hitna pomoć). Za mađarske auto-puteve (M1–M7) obavezna je elektronska e-vinjeta (e-Matrica) pre ulaska na deonicu.',
   },
   {
     titleEn: 'Thermal Baths & Cellar Timing',
+    titleHu: 'Gyógyfürdők és pincelátogatások időzítése',
     titleSr: 'Termalne banje i termini vinskih podruma',
     bodyEn: 'Enter Széchenyi, Gellért, or Rudas Baths right at morning opening or during twilight, bring flip-flops, and book family wine cellars in Tokaj and Villány 24 hours ahead.',
+    bodyHu: 'A Széchenyi, Gellért vagy Rudas gyógyfürdőbe érdemes reggeli nyitáskor vagy alkonyatkor érkezni, papucsot vinni, a tokaji és villányi családi pincészeteket pedig 24 órával előre lefoglalni.',
     bodySr: 'Posetite banje Sečenji, Gelert ili Rudaš odmah po otvaranju ujutru ili u sumrak, ponesite papuče, a porodične podrume u Tokaju i Vilanju rezervišite 24 sata unapred.',
   },
 ];

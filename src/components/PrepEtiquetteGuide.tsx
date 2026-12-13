@@ -1011,6 +1011,53 @@ export function PrepEtiquetteGuide({ recommendation, language, countryId = 'serb
         },
       },
     },
+    hu: {
+      title: 'Felkészülés és helyi etikett',
+      subtitle: 'Gyakorlati útmutató a budapesti gyógyfürdőkhöz, a Balatonhoz és Magyarország borvidékeihez',
+      tipping_label: 'Borravaló és forint (Ft) szokások',
+      dress_label: 'Öltözködés és kényelem',
+      checklist_label: 'Alapvető előkészületek',
+      completed_status: 'Elkészítve',
+      not_completed: 'Bepakolásra vár',
+      types: {
+        gastronomy_clubbing: {
+          tipping: 'Ellenőrizze, hogy a számla tartalmaz-e már 10–15% szervizdíjat; ha nem, az asztali kiszolgálásnál ~10% borravaló szokásos forintban.',
+          dress: 'Közép-európai smart casual. Ápolt öltözék a klasszikus pesti kávéházakba, és kényelmes réteges ruházat a borospincékbe.',
+          items: [
+            { id: 'cash_huf', label: 'Tartson magánál kisebb forint (Ft) címleteket piacokra, falusi pincékbe és borravalóra (terminálon mindig HUF-ban fizessen)' },
+            { id: 'confirm_res', label: 'Foglaljon előre a történelmi kávéházakba, bisztrókba és tokaji vagy villányi borkóstolókra' },
+            { id: 'dress_chk', label: 'Vigyen könnyű pulóvert a hűvös, egész évben 10–12 °C-os vulkanikus borospincékbe' },
+          ],
+        },
+        history_culture: {
+          tipping: 'Múzeumokban, várakban és a Parlamentben nem szokásos; privát idegenvezetőknek vagy sofőröknek 2 000–5 000 Ft szép gesztus.',
+          dress: 'Takart váll és halk tisztelet a Szent István-bazilikában, a Mátyás-templomban, Pannonhalmán és a pécsi székesegyházban.',
+          items: [
+            { id: 'modest_attire', label: 'Vigyen könnyű sálat vagy kendőt az apátságok és székesegyházak látogatásához' },
+            { id: 'footwear', label: 'Viseljen kényelmes sétacipőt a Budai Vár macskaköveire és várhegyeire' },
+            { id: 'tickets_id', label: 'Tartsa kéznél a parlamenti vagy kastélybelépő QR-kódját és fényképes igazolványát' },
+          ],
+        },
+        wellbeing_nature: {
+          tipping: 'A fürdőpénztáraknál nem várnak borravalót; privát terapeutáknak, vezetőknek vagy pusztai fogathajtóknak 2 000–4 000 Ft szokásos.',
+          dress: 'A gyógyfürdőkben kötelező a papucs, fürdőruha és törölköző; az úszómedencékben úszósapka szükséges. A Bükkben és a Hortobágyon öltözzön rétegesen.',
+          items: [
+            { id: 'bath_kit', label: 'Csomagoljon fürdőruhát, csúszásmentes papucsot és törölközőt a Széchenyi, Rudas vagy Hévízi-tó fürdőzéshez' },
+            { id: 'layer_up', label: 'Vigyen szélálló réteget a balatoni kompokra, a Hortobágyra és a bükki túrákra' },
+            { id: 'offline_ok', label: 'Mentse le offline a koordinátákat és a MÁV / BudapestGO jegyeket vidéki kirándulás előtt' },
+          ],
+        },
+        general: {
+          tipping: 'Ha nincs szervizdíj a számlán, kisebb kávéházi összegeknél kerekítsen forintban. A „Jó napot!” és „Köszönöm!” mindig mosolyt vált ki.',
+          dress: 'Ápolt, kényelmes városi öltözék a Duna-parti sétákhoz és változékony időjáráshoz.',
+          items: [
+            { id: 'hello_local', label: 'Hasznos magyar üdvözlések: Jó napot!, Szia! és Köszönöm!' },
+            { id: 'cash_huf', label: 'ATM-nél és kártyaterminálon mindig HUF (Ft) elszámolást válasszon' },
+            { id: 'battery', label: 'Tartsa feltöltve a telefonját a BudapestGO jegyekhez és offline térképekhez' },
+          ],
+        },
+      },
+    },
     es: {
       title: 'Preparación y Etiqueta Local',
       subtitle: 'Guía práctica para balnearios termales, el lago Balaton y las regiones vinícolas de Hungría',
