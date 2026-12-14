@@ -26,6 +26,8 @@ const getEnvVar = (key: string): string => {
 export interface SubmitInquiryParams {
   recommendation?: Recommendation;
   madeInSerbiaOfferId?: string;
+  partnerPrivilegeId?: string;
+  countryCode?: string;
   partySize?: number;
   clientRequestId?: string;
   inquiryTitle?: string;
@@ -49,6 +51,8 @@ export async function submitInquiry(params: SubmitInquiryParams): Promise<Submit
   const {
     recommendation,
     madeInSerbiaOfferId,
+    partnerPrivilegeId,
+    countryCode: providedCountryCode,
     partySize,
     clientRequestId: providedClientRequestId,
     inquiryTitle,
@@ -61,9 +65,10 @@ export async function submitInquiry(params: SubmitInquiryParams): Promise<Submit
   } = params;
 
   const isMadeInSerbia = Boolean(madeInSerbiaOfferId && madeInSerbiaOfferId.trim().length > 0);
+  const isPartnerPrivilege = Boolean(partnerPrivilegeId && partnerPrivilegeId.trim().length > 0);
 
-  // 1. Ensure recommendation has backend dbId for tour inquiries (optional for standalone Made in Serbia tastings)
-  if (!isMadeInSerbia && !recommendation?.dbId) {
+  // 1. Ensure recommendation has backend dbId for tour inquiries (optional for Made-in-Country tastings & standalone associate Private Openings)
+  if (!isMadeInSerbia && !isPartnerPrivilege && !recommendation?.dbId) {
     return {
       success: false,
       error: 'NO_DB_ID: Online Concierge arrangements require a live database recommendation.',
@@ -117,11 +122,20 @@ export async function submitInquiry(params: SubmitInquiryParams): Promise<Submit
     requestedEndAt = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
   }
 
-  const effectiveRecId = recommendation?.id || (isMadeInSerbia ? `mis_${madeInSerbiaOfferId}` : 'unknown');
-  const effectiveTitle = inquiryTitle || recommendation?.title || 'Made in Serbia Tasting';
+  const effectiveRecId =
+    recommendation?.id ||
+    (isPartnerPrivilege
+      ? `priv_${partnerPrivilegeId}`
+      : isMadeInSerbia
+        ? `mis_${madeInSerbiaOfferId}`
+        : 'unknown');
+  const effectiveTitle =
+    inquiryTitle ||
+    recommendation?.title ||
+    (isPartnerPrivilege ? 'Private Opening Request' : 'Made in Serbia Tasting');
   const inferredCountryId: CountryId = recommendation
     ? inferCountryFromInquiry({
-        country_code: (recommendation as any)?.countryCode || (recommendation as any)?.country_code,
+        country_code: providedCountryCode || (recommendation as any)?.countryCode || (recommendation as any)?.country_code,
         country_id: (recommendation as any)?.countryId || (recommendation as any)?.country_id,
         recommendation_id: effectiveRecId,
         recommendation_title: effectiveTitle,
@@ -134,7 +148,10 @@ export async function submitInquiry(params: SubmitInquiryParams): Promise<Submit
     croatia: 'HR',
     hungary: 'HU',
   };
-  const resolvedCountryCode = countryCodeMap[inferredCountryId];
+  const resolvedCountryCode =
+    (providedCountryCode && providedCountryCode.trim().toUpperCase()) ||
+    countryCodeMap[inferredCountryId] ||
+    'RS';
 
   const initialRecord: InquiryRecordV2 = {
     local_queue_id: localQueueId,
@@ -154,7 +171,7 @@ export async function submitInquiry(params: SubmitInquiryParams): Promise<Submit
     created_at: new Date().toISOString(),
     client_request_id: clientRequestId,
     country_id: inferredCountryId,
-    country_code: resolvedCountryCode,
+    country_code: resolvedCountryCode as any,
   };
 
   saveInquiryRecordV2(initialRecord);
@@ -181,6 +198,7 @@ export async function submitInquiry(params: SubmitInquiryParams): Promise<Submit
     const payload = {
       recommendation_id: recommendation?.dbId || undefined,
       made_in_serbia_offer_id: isMadeInSerbia ? madeInSerbiaOfferId?.trim() : undefined,
+      partner_privilege_id: isPartnerPrivilege ? partnerPrivilegeId?.trim() : undefined,
       party_size: typeof partySize === 'number' && partySize > 0 ? Math.round(partySize) : undefined,
       visitor_notes: visitorNotes,
       preferred_language_id: taxonomy.defaultLanguageId,
@@ -251,8 +269,9 @@ export async function submitInquiry(params: SubmitInquiryParams): Promise<Submit
         recId: effectiveRecId,
         recTitle: effectiveTitle,
         country_id: inferredCountryId,
-        country_code: resolvedCountryCode,
+        country_code: resData.country_code || resolvedCountryCode,
         partnerId:
+          resData.first_partner_id ||
           (recommendation as any)?.assignedPartnerId ||
           (inferredCountryId === 'serbia' ? '556035b0-8926-42c9-8cb9-2bb83b67c795' : ''),
         matchStatus: 'dispatched',

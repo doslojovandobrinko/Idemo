@@ -22,7 +22,11 @@ import {
   FileCheck,
   MessageSquare,
   Send,
-  Activity
+  Activity,
+  Sparkles,
+  PauseCircle,
+  PlayCircle,
+  RefreshCw
 } from 'lucide-react';
 import { Partner } from '../../types';
 import { PARTNERS as INITIAL_PARTNERS } from '../../data/partners';
@@ -44,12 +48,21 @@ import { StudioInquiryMonitor } from './StudioInquiryMonitor';
 import { CountryIsoCode, COUNTRY_BY_CODE } from '../../config/countries';
 import { isRecordForCountry, isPartnerForCountry } from '../../lib/destinationIsolation';
 import { countryCodeToId } from '../../lib/studioCountryScopeService';
+import {
+  AdminPartnerPrivilege,
+  AdminPartnerPrivilegePermissionRow,
+  fetchAdminPartnerPrivileges,
+  formatPrivilegeTimeRemaining,
+  pausePartnerPrivilegeAdmin,
+  resumePartnerPrivilegeAdmin,
+  togglePartnerPrivilegePermissionAdmin,
+} from '../../lib/partnerPrivilegesApi';
 
 interface StudioPartnersProps {
   activeCountryCode?: CountryIsoCode;
   targetPartnerId?: string;
   session?: StudioUserSession;
-  initialSubTab?: 'directory' | 'passport-review' | 'gateway-carousel' | 'inquiry-monitor';
+  initialSubTab?: 'directory' | 'passport-review' | 'gateway-carousel' | 'inquiry-monitor' | 'private-openings';
 }
 
 export function StudioPartners({ activeCountryCode = 'RS', targetPartnerId, session, initialSubTab = 'directory' }: StudioPartnersProps) {
@@ -57,8 +70,13 @@ export function StudioPartners({ activeCountryCode = 'RS', targetPartnerId, sess
   const activeCountryMeta = COUNTRY_BY_CODE[activeCountryCode] || COUNTRY_BY_CODE.RS;
   const [partnerList, setPartnerList] = useState<Partner[]>(() => getAllPartners());
   const [selectedPartnerId, setSelectedPartnerId] = useState<string>('P-001');
-  const [activeSubTab, setActiveSubTab] = useState<'directory' | 'passport-review' | 'gateway-carousel' | 'inquiry-monitor'>(initialSubTab);
+  const [activeSubTab, setActiveSubTab] = useState<'directory' | 'passport-review' | 'gateway-carousel' | 'inquiry-monitor' | 'private-openings'>(initialSubTab);
   const [monitorPartnerFilterId, setMonitorPartnerFilterId] = useState<string | undefined>(undefined);
+  const [adminPrivileges, setAdminPrivileges] = useState<AdminPartnerPrivilege[]>([]);
+  const [adminPrivPartners, setAdminPrivPartners] = useState<AdminPartnerPrivilegePermissionRow[]>([]);
+  const [adminPrivLoading, setAdminPrivLoading] = useState<boolean>(false);
+  const [adminPrivError, setAdminPrivError] = useState<string | null>(null);
+  const [adminPrivBusyId, setAdminPrivBusyId] = useState<string | null>(null);
   const [messageText, setMessageText] = useState<string>('');
   const [requestChangesWithMsg, setRequestChangesWithMsg] = useState<boolean>(false);
   const [sendingMessage, setSendingMessage] = useState<boolean>(false);
@@ -128,6 +146,25 @@ export function StudioPartners({ activeCountryCode = 'RS', targetPartnerId, sess
         .catch(() => {});
     }
   }, [activeSubTab, activeCountryCode]);
+
+  const loadAdminPrivileges = React.useCallback(async () => {
+    setAdminPrivLoading(true);
+    setAdminPrivError(null);
+    const res = await fetchAdminPartnerPrivileges(activeCountryCode);
+    if (res.success) {
+      setAdminPrivileges(res.privileges);
+      setAdminPrivPartners(res.partners);
+    } else {
+      setAdminPrivError(res.error || 'Could not load Private Openings.');
+    }
+    setAdminPrivLoading(false);
+  }, [activeCountryCode]);
+
+  useEffect(() => {
+    if (activeSubTab === 'private-openings') {
+      void loadAdminPrivileges();
+    }
+  }, [activeSubTab, loadAdminPrivileges]);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedStageFilter, setSelectedStageFilter] = useState<string>('ALL');
@@ -286,9 +323,193 @@ export function StudioPartners({ activeCountryCode = 'RS', targetPartnerId, sess
           <Compass size={14} className={activeSubTab === 'gateway-carousel' ? 'text-[#C5A059]' : ''} />
           <span>Gateway Carousel</span>
         </button>
+
+        <button
+          data-testid="studio-tab-private-openings"
+          onClick={() => setActiveSubTab('private-openings')}
+          className={`px-4 py-2 rounded-xl font-mono text-xs font-bold flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer ${
+            activeSubTab === 'private-openings'
+              ? 'bg-[#800020] text-white shadow-xs'
+              : 'bg-white text-[#8C8A7D] hover:text-[#1E2E20] border border-[#E5E3DB]'
+          }`}
+        >
+          <Sparkles size={14} className={activeSubTab === 'private-openings' ? 'text-[#F5E6CA]' : ''} />
+          <span>Private Openings</span>
+        </button>
       </div>
 
-      {activeSubTab === 'gateway-carousel' ? (
+      {activeSubTab === 'private-openings' ? (
+        <div className="space-y-6" data-testid="studio-private-openings-panel">
+          <div className="bg-white border border-[#E5E3DB] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h2 className="font-serif text-lg font-bold text-[#1E2E20]">
+                {activeCountryMeta.name.en} ({activeCountryCode}) — Private Openings Governance
+              </h2>
+              <p className="text-xs text-[#6B6A60] mt-0.5">
+                Grant trusted partners instant-publish access (max 2 active openings, max 7 days) or pause any live offer immediately.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadAdminPrivileges()}
+              disabled={adminPrivLoading}
+              className="min-h-[40px] px-3.5 py-2 rounded-xl border border-[#E5E3DB] bg-[#FAF9F5] hover:bg-[#EFECE3] font-mono text-xs font-bold text-[#1E2E20] flex items-center gap-2 self-start sm:self-auto cursor-pointer"
+            >
+              <RefreshCw size={13} className={adminPrivLoading ? 'animate-spin' : ''} />
+              <span>Refresh</span>
+            </button>
+          </div>
+
+          {adminPrivError && (
+            <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-xs text-red-900">
+              {adminPrivError}
+            </div>
+          )}
+
+          {/* Live & Historical Openings with Kill Switch */}
+          <div className="bg-white border border-[#E5E3DB] rounded-2xl p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-[#E5E3DB] pb-3">
+              <h3 className="font-serif text-base font-bold text-[#1E2E20]">
+                Live & Recent Private Openings ({adminPrivileges.length})
+              </h3>
+            </div>
+
+            {adminPrivileges.length === 0 ? (
+              <p className="text-xs text-[#6B6A60] py-4">
+                No Private Openings have been published in {activeCountryMeta.name.en} ({activeCountryCode}) yet.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {adminPrivileges.map((priv) => {
+                  const busy = adminPrivBusyId === priv.id;
+                  return (
+                    <div
+                      key={priv.id}
+                      className="p-4 rounded-xl border border-[#E5E3DB] bg-[#FAF9F5] flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                    >
+                      <div className="space-y-1 min-w-0">
+                        <div className="text-[11px] font-mono text-[#6B6A60]">
+                          {priv.country_code} · {priv.partner_name} ({priv.partner_public_code || 'Partner'}) ·{' '}
+                          <span className={priv.status === 'active' ? 'text-[#2E7D32] font-bold' : 'text-[#800020] font-bold'}>
+                            {priv.status.toUpperCase().replace('_', ' ')}
+                          </span>{' '}
+                          · {priv.spots_remaining}/{priv.spots_total} spots · {formatPrivilegeTimeRemaining(priv.expires_at)}
+                        </div>
+                        <div className="font-serif text-sm font-bold text-[#1E2E20]">{priv.headline}</div>
+                        <div className="text-xs text-[#5A5950]">
+                          {priv.venue_name} · {priv.locality}
+                          {priv.indicative_rate ? ` · ${priv.indicative_rate}` : ''}
+                        </div>
+                        <p className="text-xs text-[#43453C] leading-relaxed">{priv.summary}</p>
+                        {priv.admin_pause_reason && (
+                          <p className="text-[11px] text-[#800020]">Pause reason: {priv.admin_pause_reason}</p>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        {priv.status === 'active' && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={async () => {
+                              setAdminPrivBusyId(priv.id);
+                              const res = await pausePartnerPrivilegeAdmin(priv.id, 'Paused by Studio Admin kill switch');
+                              setAdminPrivBusyId(null);
+                              if (!res.success) setAdminPrivError(res.error || 'Failed to pause opening.');
+                              else await loadAdminPrivileges();
+                            }}
+                            className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#800020] hover:bg-[#66001A] disabled:opacity-50 text-white font-mono text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <PauseCircle size={14} />
+                            <span>Pause Now</span>
+                          </button>
+                        )}
+                        {priv.status === 'admin_paused' && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={async () => {
+                              setAdminPrivBusyId(priv.id);
+                              const res = await resumePartnerPrivilegeAdmin(priv.id);
+                              setAdminPrivBusyId(null);
+                              if (!res.success) setAdminPrivError(res.error || 'Failed to resume opening.');
+                              else await loadAdminPrivileges();
+                            }}
+                            className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#2E7D32] hover:bg-[#1B5E20] disabled:opacity-50 text-white font-mono text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <PlayCircle size={14} />
+                            <span>Resume</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Trusted Partner Permissions Roster */}
+          <div className="bg-white border border-[#E5E3DB] rounded-2xl p-5 space-y-4">
+            <div className="border-b border-[#E5E3DB] pb-3">
+              <h3 className="font-serif text-base font-bold text-[#1E2E20]">
+                Trusted Partner Publishing Permissions ({adminPrivPartners.length})
+              </h3>
+              <p className="text-xs text-[#6B6A60] mt-0.5">
+                Only Active partners in {activeCountryMeta.name.en} ({activeCountryCode}) can be enabled for instant publishing. Revoking hides their live offers immediately.
+              </p>
+            </div>
+
+            {adminPrivPartners.length === 0 ? (
+              <p className="text-xs text-[#6B6A60] py-2">
+                No cloud partner records found for {activeCountryCode}.
+              </p>
+            ) : (
+              <div className="divide-y divide-[#ECE9E0]">
+                {adminPrivPartners.map((p) => {
+                  const busy = adminPrivBusyId === p.id;
+                  const isActivePartner = String(p.status || '').toLowerCase() === 'active';
+                  return (
+                    <div key={p.id} className="py-3 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="font-serif text-sm font-bold text-[#1E2E20] truncate">
+                          {p.name}
+                        </div>
+                        <div className="text-[11px] font-mono text-[#6B6A60]">
+                          {p.public_code || p.id.slice(0, 8)} · {p.country_code} · Status: {p.status} ·{' '}
+                          {p.can_publish_privileges ? 'Trusted for Private Openings' : 'Standard partner'}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={busy || (!p.can_publish_privileges && !isActivePartner)}
+                        onClick={async () => {
+                          setAdminPrivBusyId(p.id);
+                          const res = await togglePartnerPrivilegePermissionAdmin({
+                            partnerId: p.id,
+                            publicCode: p.public_code || undefined,
+                            canPublishPrivileges: !p.can_publish_privileges,
+                          });
+                          setAdminPrivBusyId(null);
+                          if (!res.success) setAdminPrivError(res.error || 'Could not update permission.');
+                          else await loadAdminPrivileges();
+                        }}
+                        className={`min-h-[38px] px-3.5 py-1.5 rounded-xl font-mono text-[11px] font-bold uppercase cursor-pointer disabled:opacity-40 shrink-0 ${
+                          p.can_publish_privileges
+                            ? 'bg-[#800020] hover:bg-[#66001A] text-white'
+                            : 'bg-[#23251E] hover:bg-[#34372D] text-white'
+                        }`}
+                      >
+                        {busy ? 'Saving...' : p.can_publish_privileges ? 'Revoke' : 'Grant Trusted'}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      ) : activeSubTab === 'gateway-carousel' ? (
         <StudioPartnerCarousel activeCountryCode={activeCountryCode} />
       ) : activeSubTab === 'inquiry-monitor' ? (
         <StudioInquiryMonitor

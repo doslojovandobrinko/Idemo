@@ -132,6 +132,7 @@ import {
 } from './components/ExploreMoodOrbitModal';
 import { CountrySelectorScreen } from './components/CountrySelectorScreen';
 import {
+  COUNTRY_BY_ID,
   CountryId,
   getCountryConfig,
   getPersistedCountryId,
@@ -201,6 +202,12 @@ import {
   fetchMadeInSerbiaPublicCatalog,
 } from './lib/madeInSerbiaService';
 import { isSupabaseConfigured } from './lib/supabaseClient';
+import { PrivatePrivilegesModal } from './components/PrivatePrivilegesModal';
+import {
+  type PublicPartnerPrivilege,
+  fetchPublicPartnerPrivileges,
+  formatPrivilegeTimeRemaining,
+} from './lib/partnerPrivilegesApi';
 const uvacHeroImg = getOptimizedImageUrl('/assets/images/uvac_meanders_1778841048759.webp');
 const golubacHeroImg = getOptimizedImageUrl('/assets/images/golubac_fortress_danube_1778842880053.webp');
 const manasijaHeroImg = getOptimizedImageUrl('/assets/images/manasija_monastery_1778841065960.webp');
@@ -3292,6 +3299,41 @@ export default function App() {
     [selectedCountryId, madeInSerbiaProducers]
   );
 
+  // All-country Visitor Private Openings (offline-safe: stays empty/hidden when offline or none live)
+  const activeCountryIsoCode = useMemo(
+    () => (COUNTRY_BY_ID[selectedCountryId]?.countryCode || 'RS').toUpperCase(),
+    [selectedCountryId]
+  );
+  const [publicPrivileges, setPublicPrivileges] = useState<PublicPartnerPrivilege[]>([]);
+  const [isPrivatePrivilegesOpen, setIsPrivatePrivilegesOpen] = useState(false);
+
+  const refreshPublicPrivileges = useCallback(async () => {
+    if (lowSignalMode) {
+      setPublicPrivileges([]);
+      return;
+    }
+    const items = await fetchPublicPartnerPrivileges(activeCountryIsoCode);
+    setPublicPrivileges(items);
+  }, [activeCountryIsoCode, lowSignalMode]);
+
+  useEffect(() => {
+    let active = true;
+    if (lowSignalMode) {
+      setPublicPrivileges([]);
+      return;
+    }
+    fetchPublicPartnerPrivileges(activeCountryIsoCode)
+      .then((items) => {
+        if (active) setPublicPrivileges(items);
+      })
+      .catch(() => {
+        if (active) setPublicPrivileges([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeCountryIsoCode, lowSignalMode]);
+
   const exploreViewStateRef = useRef<{
     searchQuery: string;
     selectedCategory: string | null;
@@ -3566,6 +3608,11 @@ export default function App() {
             budget={budget}
             time={time}
             isSeasonalGreetingReady={!showOnboarding}
+            publicPrivileges={publicPrivileges}
+            onOpenPrivatePrivileges={() => {
+              triggerHaptic(8);
+              setIsPrivatePrivilegesOpen(true);
+            }}
           />
         )}
 
@@ -3659,6 +3706,11 @@ export default function App() {
                 ? handleOpenMadeInSerbiaProducer
                 : undefined
             }
+            publicPrivileges={publicPrivileges}
+            onOpenPrivatePrivileges={() => {
+              triggerHaptic(8);
+              setIsPrivatePrivilegesOpen(true);
+            }}
             triggerHaptic={triggerHaptic}
           />
         )}
@@ -3809,6 +3861,19 @@ export default function App() {
             />
           </React.Suspense>
         )}
+
+        <PrivatePrivilegesModal
+          isOpen={isPrivatePrivilegesOpen}
+          onClose={() => setIsPrivatePrivilegesOpen(false)}
+          countryName={COUNTRY_BY_ID[selectedCountryId]?.name?.en || activeCountryIsoCode}
+          countryCode={activeCountryIsoCode}
+          privileges={publicPrivileges}
+          allRecommendations={allRecommendations}
+          isSr={language === 'sr'}
+          onInquirySubmitted={() => {
+            void refreshPublicPrivileges();
+          }}
+        />
 
         {currentScreen === 'profile' && (
           <React.Suspense fallback={<div className="min-h-[60vh] flex items-center justify-center font-mono text-xs text-brand-charcoal/40 animate-pulse">Loading...</div>}>
@@ -5918,7 +5983,7 @@ function PulsatingProfileButton({
   );
 }
 
-function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwitchToSerbia, likedIds, onSelectRec, language, setLanguage, recommendations, allRecommendations, onNavigateToProfile, onOpenQuickPlans, seasonalTips, vibeSettings, orbitX, orbitY, isCustomOrbit, ratings, lowSignalMode, onToggleLowSignal, onEmblemTap, onOpenExternalLink, triggerHaptic: propHaptic, budget, time, onBackToLanding, isSeasonalGreetingReady = true }: any) {
+function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwitchToSerbia, likedIds, onSelectRec, language, setLanguage, recommendations, allRecommendations, onNavigateToProfile, onOpenQuickPlans, seasonalTips, vibeSettings, orbitX, orbitY, isCustomOrbit, ratings, lowSignalMode, onToggleLowSignal, onEmblemTap, onOpenExternalLink, triggerHaptic: propHaptic, budget, time, onBackToLanding, isSeasonalGreetingReady = true, publicPrivileges = [], onOpenPrivatePrivileges }: any) {
   const activeCountryId: CountryId = selectedCountryId || 'serbia';
   const activeCountryConfig = getCountryConfig(activeCountryId);
   const switchCopy = COUNTRY_SWITCH_COPY[language] || COUNTRY_SWITCH_COPY.en;
@@ -6126,6 +6191,31 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
 
           <ChevronRight size={19} className="text-[#23251E] shrink-0 stroke-[1.8]" aria-hidden="true" />
         </button>
+
+        {/* Quiet All-Country Private Openings Entry (renders 0 pixels when none live) */}
+        {Array.isArray(publicPrivileges) && publicPrivileges.length > 0 && onOpenPrivatePrivileges && (
+          <button
+            type="button"
+            data-testid="home-private-openings-trigger"
+            onClick={onOpenPrivatePrivileges}
+            className="mt-2 w-full rounded-[12px] border border-[#800020]/30 bg-[#FAF9F5]/85 hover:bg-[#FAF9F5] px-3.5 py-2.5 flex items-center gap-3 text-left min-h-[48px] transition-colors cursor-pointer"
+          >
+            <span className="w-2.5 h-2.5 rounded-full bg-[#800020] shrink-0" aria-hidden="true" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-[13.5px] font-sans font-semibold text-[#1D1F19] leading-tight truncate">
+                {language === 'sr'
+                  ? `Privatne ponude (${publicPrivileges.length})`
+                  : `Private Openings (${publicPrivileges.length})`}
+              </span>
+              <span className="block text-[12px] font-sans text-[#5A5950] leading-tight mt-0.5 truncate">
+                {publicPrivileges[0].headline} · {publicPrivileges[0].spots_remaining}{' '}
+                {language === 'sr' ? 'slobodno' : 'left'} ·{' '}
+                {formatPrivilegeTimeRemaining(publicPrivileges[0].expires_at)}
+              </span>
+            </span>
+            <ChevronRight size={17} className="text-[#800020] shrink-0" aria-hidden="true" />
+          </button>
+        )}
 
         {/* 3. Prominent Destination Carousel (or clean Editorial Curation Preview for non-Serbia draft countries) */}
         {isExpansionCurationEmpty ? (
@@ -7967,7 +8057,7 @@ function DetailsCTA({
   );
 }
 
-function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, onToggleLike, onBack, onSchedule, onNavigate, onRemove, language, rating, onSaveRating, vibeSettings, onSelectRec, lowSignalMode, allRecommendations, isAdminPreview = false, onConfirmAccuracy, onNestedModalStateChange, onExploreRecoveryPlans, madeInSerbiaProducers = [], onOpenMadeInSerbiaProducer, triggerHaptic: propHaptic }: any) {
+function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, onToggleLike, onBack, onSchedule, onNavigate, onRemove, language, rating, onSaveRating, vibeSettings, onSelectRec, lowSignalMode, allRecommendations, isAdminPreview = false, onConfirmAccuracy, onNestedModalStateChange, onExploreRecoveryPlans, madeInSerbiaProducers = [], onOpenMadeInSerbiaProducer, publicPrivileges = [], onOpenPrivatePrivileges, triggerHaptic: propHaptic }: any) {
   const activeCountryId: CountryId =
     recommendation?.countryCode === 'ME'
       ? 'montenegro'
@@ -9034,6 +9124,38 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, 
               </div>
             </AccordionSection>
           )}
+
+          {/* Contextual Private Opening hairline notice (only when a live privilege links to this recommendation) */}
+          {(() => {
+            const matchedPriv = Array.isArray(publicPrivileges)
+              ? publicPrivileges.find(
+                  (p: PublicPartnerPrivilege) =>
+                    (p.recommendation_id && recommendation?.dbId && p.recommendation_id === recommendation.dbId) ||
+                    (p.recommendation_source_id && String(p.recommendation_source_id) === String(recommendation?.id))
+                )
+              : null;
+            if (!matchedPriv || !onOpenPrivatePrivileges) return null;
+            return (
+              <button
+                type="button"
+                data-testid="details-private-opening-strip"
+                onClick={onOpenPrivatePrivileges}
+                className="w-full rounded-[14px] border border-[#800020]/30 bg-[#FAF9F5] hover:bg-[#F3EFE6] px-4 py-3 flex items-center justify-between gap-3 text-left min-h-[48px] transition-colors cursor-pointer"
+              >
+                <div className="min-w-0">
+                  <div className="text-[11.5px] font-sans font-semibold text-[#800020]">
+                    {language === 'sr' ? 'Privatna ponuda' : 'Private Opening'} · {matchedPriv.spots_remaining}{' '}
+                    {language === 'sr' ? 'slobodno' : 'left'} · {formatPrivilegeTimeRemaining(matchedPriv.expires_at)}
+                  </div>
+                  <div className="text-[13.5px] font-serif font-bold text-[#1D1F19] truncate mt-0.5">
+                    {matchedPriv.headline}
+                    {matchedPriv.indicative_rate ? ` — ${matchedPriv.indicative_rate}` : ''}
+                  </div>
+                </div>
+                <ChevronRight size={17} className="text-[#800020] shrink-0" aria-hidden="true" />
+              </button>
+            );
+          })()}
 
           {/* 4A. BIDIRECTIONAL MADE IN SERBIA / MONTENEGRO / CROATIA / HUNGARY REGIONAL PRODUCERS LINK (TWO-TIER SAFE CROSS-REFERENCE) */}
           {(activeCountryId === 'serbia' || activeCountryId === 'montenegro' || activeCountryId === 'croatia' || activeCountryId === 'hungary') && (() => {

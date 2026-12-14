@@ -42,6 +42,7 @@ import {
   PartnerPassportBackHeader,
   type PassportSectionId,
 } from './PartnerPassportWorkspace';
+import { PartnerPrivilegesSection } from './PartnerPrivilegesSection';
 import type { MadeInSerbiaV1Role } from '../lib/madeInSerbiaConfig';
 import {
   COUNTRY_BY_ID,
@@ -2342,26 +2343,44 @@ export default function PartnersScreen({
     try {
       const allVisitorInquiries = getAllInquiriesV2();
 
-      // Find the matching visitor inquiry record
+      // Find the matching visitor inquiry record:
+      // Pass 1: exact inquiryId / id match (critical when same recommendation is booked on multiple dates)
       let target = allVisitorInquiries?.find(vInq => {
         if (inquiry.inquiryId && (vInq.server_inquiry_id === inquiry.inquiryId || vInq.local_queue_id === inquiry.inquiryId)) return true;
         if (inquiry.id && (vInq.server_inquiry_id === inquiry.id || vInq.local_queue_id === inquiry.id)) return true;
-        
-        // Strip prefixes if present for numeric ID comparison (e.g. "rec_12" -> "12")
-        const normInqRecId = String(inquiry.recId || '').replace(/^rec_/, '').trim();
-        const normVRecId = String(vInq.recommendation_id || '').replace(/^rec_/, '').trim();
-        const normVDbId = String(vInq.recommendation_db_id || '').replace(/^rec_/, '').trim();
-
-        if (normInqRecId && (normVRecId === normInqRecId || normVDbId === normInqRecId)) return true;
-        if (inquiry.recId && (vInq.recommendation_id === inquiry.recId || vInq.recommendation_db_id === inquiry.recId)) return true;
-
-        if (inquiry.recTitle && vInq.recommendation_title) {
-          const t1 = inquiry.recTitle.toLowerCase().trim();
-          const t2 = vInq.recommendation_title.toLowerCase().trim();
-          if (t1.includes(t2) || t2.includes(t1) || (t1.includes('banjska') && t2.includes('banjska'))) return true;
-        }
         return false;
       });
+
+      // Pass 2: fallback by recommendation + requested date (preferring unconfirmed inquiries)
+      if (!target && allVisitorInquiries?.length) {
+        const normInqRecId = String(inquiry.recId || '').replace(/^rec_/, '').trim();
+        const targetDateIso = String(inquiry.requestedStartAt || '').trim().slice(0, 10);
+        const recMatches = allVisitorInquiries.filter(vInq => {
+          const normVRecId = String(vInq.recommendation_id || '').replace(/^rec_/, '').trim();
+          const normVDbId = String(vInq.recommendation_db_id || '').replace(/^rec_/, '').trim();
+          if (normInqRecId && (normVRecId === normInqRecId || normVDbId === normInqRecId)) return true;
+          if (inquiry.recId && (vInq.recommendation_id === inquiry.recId || vInq.recommendation_db_id === inquiry.recId)) return true;
+          if (inquiry.recTitle && vInq.recommendation_title) {
+            const t1 = inquiry.recTitle.toLowerCase().trim();
+            const t2 = vInq.recommendation_title.toLowerCase().trim();
+            if (t1.includes(t2) || t2.includes(t1) || (t1.includes('banjska') && t2.includes('banjska'))) return true;
+          }
+          return false;
+        });
+
+        if (recMatches.length > 0) {
+          const dateMatch = targetDateIso && /^\d{4}-\d{2}-\d{2}$/.test(targetDateIso)
+            ? recMatches.find(vInq => {
+                const vDate = String(vInq.preferred_date || vInq.requested_start_at || '').trim().slice(0, 10);
+                return vDate === targetDateIso;
+              })
+            : undefined;
+          target =
+            dateMatch ||
+            [...recMatches].reverse().find(vInq => !vInq.confirmed_arrangement) ||
+            recMatches[recMatches.length - 1];
+        }
+      }
 
       if (!target) {
         // Fallback creation if inquiry originated directly in runtime testing
@@ -8127,6 +8146,19 @@ export default function PartnersScreen({
                           </div>
                         </div>
                       )}
+
+                      <PartnerPrivilegesSection
+                        isSr={isSr}
+                        countryCode={COUNTRY_BY_ID[activeCountryId]?.countryCode || 'RS'}
+                        availableRecommendations={(allRecommendations || [])
+                          .filter((r: any) => isRecommendationForCountry(activeCountryId, r))
+                          .map((r: any) => ({
+                            id: String(r.id),
+                            dbId: r.dbId,
+                            title: r.title,
+                            location: r.location,
+                          }))}
+                      />
 
                       {assignedInquiries.length === 0 ? (
                         <div className="text-center py-8 text-brand-charcoal/40 text-[11px] font-mono">

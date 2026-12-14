@@ -92,24 +92,104 @@ export function getAllInquiriesV2(): InquiryRecordV2[] {
   }
 }
 
-export function getInquiryByRecommendationId(recId: string, recDbId?: string): InquiryRecordV2 | null {
-  if (!recId) return null;
+export function normalizeInquiryDateIso(record?: Partial<InquiryRecordV2> | null): string {
+  if (!record) return '';
+  const pref = String(record.preferred_date || '').trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(pref)) {
+    return pref.slice(0, 10);
+  }
+  const reqStart = String(record.requested_start_at || '').trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(reqStart)) {
+    return reqStart.slice(0, 10);
+  }
+  return '';
+}
+
+export function getInquiriesByRecommendationId(recId: string, recDbId?: string): InquiryRecordV2[] {
+  if (!recId && !recDbId) return [];
   const all = getAllInquiriesV2();
-  const normId = String(recId).trim();
+  const normId = recId ? String(recId).trim() : '';
   const normDbId = recDbId ? String(recDbId).trim() : null;
 
-  const matches = all.filter((i) => {
+  return all.filter((i) => {
+    const statusLower = String(i.status || '').toLowerCase();
+    if (statusLower === 'failed' || statusLower === 'canceled') return false;
     const iRecId = String(i.recommendation_id || '').trim();
     const iDbId = i.recommendation_db_id ? String(i.recommendation_db_id).trim() : null;
-    return (
-      iRecId === normId ||
+    return Boolean(
+      (normId && iRecId === normId) ||
       (normDbId && iRecId === normDbId) ||
       (normDbId && iDbId && iDbId === normDbId) ||
-      (iDbId && iDbId === normId)
+      (normId && iDbId && iDbId === normId)
     );
   });
+}
+
+export function getInquiryById(inquiryId?: string | null): InquiryRecordV2 | null {
+  if (!inquiryId) return null;
+  const norm = String(inquiryId).trim();
+  if (!norm) return null;
+  const all = getAllInquiriesV2();
+  return (
+    all.find(
+      (i) =>
+        String(i.server_inquiry_id || '').trim() === norm ||
+        String(i.local_queue_id || '').trim() === norm
+    ) || null
+  );
+}
+
+export function getInquiryByRecommendationId(
+  recId: string,
+  recDbId?: string,
+  targetDateIso?: string
+): InquiryRecordV2 | null {
+  if (!recId && !recDbId) return null;
+  const matches = getInquiriesByRecommendationId(recId, recDbId);
   if (matches.length === 0) return null;
+
+  const cleanDate = targetDateIso ? String(targetDateIso).trim().slice(0, 10) : '';
+  if (cleanDate && /^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
+    const dateMatches = matches.filter((i) => normalizeInquiryDateIso(i) === cleanDate);
+    if (dateMatches.length === 0) return null;
+    return dateMatches[dateMatches.length - 1];
+  }
+
   return matches[matches.length - 1];
+}
+
+export function removeInquiryById(inquiryId: string): boolean {
+  if (!inquiryId) return false;
+  try {
+    const norm = String(inquiryId).trim();
+    if (!norm) return false;
+    const all = getAllInquiriesV2();
+    const target = all.find(
+      (i) =>
+        String(i.server_inquiry_id || '').trim() === norm ||
+        String(i.local_queue_id || '').trim() === norm
+    );
+    if (!target) return false;
+
+    const filtered = all.filter((i) => i !== target);
+    safeStorage.setItem(STORAGE_KEY_V2, JSON.stringify(filtered));
+
+    if (target.server_inquiry_id) {
+      removeVisitorCredential(target.server_inquiry_id);
+      removeSeenProposal(target.server_inquiry_id);
+    }
+    if (target.local_queue_id) {
+      removeVisitorCredential(target.local_queue_id);
+      removeSeenProposal(target.local_queue_id);
+    }
+    removeVisitorCredential(norm);
+    removeSeenProposal(norm);
+    safeStorage.removeItem(STORAGE_KEY_V1);
+    return true;
+  } catch (err) {
+    console.error('Failed to remove inquiry by ID:', err);
+    return false;
+  }
 }
 
 export function removeInquiryByRecommendation(

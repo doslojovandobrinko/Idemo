@@ -36,6 +36,7 @@ serve(async (req) => {
     const {
       recommendation_id,
       made_in_serbia_offer_id,
+      partner_privilege_id,
       party_size,
       visitor_notes,
       preferred_language_id,
@@ -59,9 +60,28 @@ serve(async (req) => {
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
     const hasMadeInSerbiaOffer = isNonEmptyString(made_in_serbia_offer_id);
+    const hasPartnerPrivilege = isNonEmptyString(partner_privilege_id);
+    if (hasMadeInSerbiaOffer && hasPartnerPrivilege) {
+      return new Response(
+        JSON.stringify({ error: "Cannot combine made_in_serbia_offer_id and partner_privilege_id" }),
+        {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        }
+      );
+    }
     if (hasMadeInSerbiaOffer && !UUID_RE.test(String(made_in_serbia_offer_id).trim())) {
       return new Response(
         JSON.stringify({ error: "Invalid made_in_serbia_offer_id format" }),
+        {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        }
+      );
+    }
+    if (hasPartnerPrivilege && !UUID_RE.test(String(partner_privilege_id).trim())) {
+      return new Response(
+        JSON.stringify({ error: "Invalid partner_privilege_id format" }),
         {
           status: 400,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -91,8 +111,9 @@ serve(async (req) => {
     const hasValidEmailOrPhone =
       isNonEmptyString(email) || isNonEmptyString(phone_number);
 
-    // Tour inquiries strictly require recommendation_id; Made in Serbia tasting requests require made_in_serbia_offer_id (recommendation_id optional discovery context)
-    const hasValidTarget = hasMadeInSerbiaOffer || isNonEmptyString(recommendation_id);
+    // Tour inquiries require recommendation_id; Made-in-Country tastings require made_in_serbia_offer_id;
+    // All-country Partner Private Openings require partner_privilege_id (recommendation_id optional for off-catalogue associate venues).
+    const hasValidTarget = hasMadeInSerbiaOffer || hasPartnerPrivilege || isNonEmptyString(recommendation_id);
 
     const isValidInput =
       hasValidTarget &&
@@ -171,6 +192,9 @@ serve(async (req) => {
     };
     if (hasMadeInSerbiaOffer) {
       rpcParams.p_made_in_serbia_offer_id = String(made_in_serbia_offer_id).trim();
+    }
+    if (hasPartnerPrivilege) {
+      rpcParams.p_partner_privilege_id = String(partner_privilege_id).trim();
     }
     if (normalizedPartySize !== null) {
       rpcParams.p_party_size = normalizedPartySize;

@@ -194,6 +194,7 @@ export interface Partner {
   serviceCoverageScope?: 'regional' | 'nationwide' | null;
   serviceCoverageRegions?: string[] | null;
   noticeWindow?: 'same_day' | '24h' | '48h' | string;
+  canPublishPrivileges?: boolean;
   stage?: 'Candidate' | 'Verification' | 'Approved' | 'Active' | 'Suspended' | 'Archived' | string;
   status?: 'invited' | 'active' | 'paused' | 'suspended' | 'closed' | string;
 }

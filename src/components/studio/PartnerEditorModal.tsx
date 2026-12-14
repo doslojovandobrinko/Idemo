@@ -39,6 +39,7 @@ import {
   reactivatePartnerAction 
 } from '../../lib/partnerLifecycleService';
 import { provisionNewPartnerOnServer, persistPartnerLifecycleToServer, PartnerDirectoryLifecycleAction } from '../../lib/partnerService';
+import { togglePartnerPrivilegePermissionAdmin } from '../../lib/partnerPrivilegesApi';
 import { safeStorage } from '../../lib/safeStorage';
 
 export type PartnerLifecycleStage = 'Candidate' | 'Verification' | 'Approved' | 'Active' | 'Suspended' | 'Archived';
@@ -168,6 +169,7 @@ export function PartnerEditorModal({
   const [activeTab, setActiveTab] = useState<'info' | 'contact' | 'routing' | 'governance'>('info');
   const [syncFeedback, setSyncFeedback] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
   const [isSyncingRemote, setIsSyncingRemote] = useState<boolean>(false);
+  const [isTogglingPrivileges, setIsTogglingPrivileges] = useState<boolean>(false);
 
   useEffect(() => {
     setSyncFeedback(null);
@@ -361,6 +363,36 @@ export function PartnerEditorModal({
     setLifecycleStage(st.stage);
     onSave(updated, st.stage);
     await syncLifecycleAction(form.id, 'reactivate', undefined, 'Partner reactivated & persisted to Supabase.');
+  };
+
+  const handleTogglePrivateOpeningsPermission = async (nextAllowed: boolean) => {
+    if (!form.id) return;
+    setIsTogglingPrivileges(true);
+    setSyncFeedback(null);
+    const res = await togglePartnerPrivilegePermissionAdmin({
+      partnerId: form.id,
+      publicCode: form.publicCode || form.id,
+      canPublishPrivileges: nextAllowed,
+    });
+    setIsTogglingPrivileges(false);
+    if (!res.success) {
+      setSyncFeedback({
+        type: 'error',
+        text: res.error || 'Could not update Private Openings permission in Supabase.',
+      });
+      return;
+    }
+    const nextVal = Boolean(res.canPublishPrivileges);
+    const updatedPartner = { ...form, canPublishPrivileges: nextVal } as Partner;
+    setForm(updatedPartner);
+    savePartnerProfile(updatedPartner);
+    onSave(updatedPartner, getPartnerLifecycleState(updatedPartner).stage);
+    setSyncFeedback({
+      type: 'success',
+      text: nextVal
+        ? `Trusted Private Openings enabled for ${effectiveCountryCode} partner.`
+        : 'Trusted Private Openings permission revoked immediately.',
+    });
   };
 
   const handleSyncLocalGovernanceToCloud = async () => {
@@ -944,6 +976,45 @@ export function PartnerEditorModal({
                   onChange={(e) => setForm({ ...form, lastVerified: e.target.value })}
                   className="w-full h-10 px-3 bg-[#FAF9F5] border border-[#E5E3DB] rounded-xl text-xs font-mono text-[#1E2E20] outline-none"
                 />
+              </div>
+
+              {/* Trusted Partner Instant Publish for Private Openings (Option B) */}
+              <div className="p-4 rounded-xl border border-[#E5E3DB] bg-[#FAF9F5] space-y-2.5">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <span className="font-mono text-[10px] uppercase font-bold text-[#8C8A7D] block">
+                      Urgent Limited-Time Openings ({effectiveCountryCode})
+                    </span>
+                    <div className="font-serif text-sm font-bold text-[#1E2E20] mt-0.5">
+                      Trusted for Private Openings
+                    </div>
+                    <p className="text-[11.5px] font-sans text-[#6B6A60] mt-0.5 leading-relaxed">
+                      Allows this active partner to publish up to 2 live last-minute openings (max 7 days) directly for {effectiveCountryCode} visitors, with instant Admin kill-switch control.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="studio-toggle-can-publish-privileges"
+                    disabled={isTogglingPrivileges || (!form.canPublishPrivileges && !lifecycleState.isActive)}
+                    onClick={() => handleTogglePrivateOpeningsPermission(!form.canPublishPrivileges)}
+                    className={`min-h-[40px] px-3.5 py-2 rounded-xl font-mono text-[11px] font-bold uppercase transition-colors shrink-0 cursor-pointer disabled:opacity-45 ${
+                      form.canPublishPrivileges
+                        ? 'bg-[#800020] hover:bg-[#66001A] text-white'
+                        : 'bg-[#23251E] hover:bg-[#34372D] text-white'
+                    }`}
+                  >
+                    {isTogglingPrivileges
+                      ? 'Saving...'
+                      : form.canPublishPrivileges
+                        ? 'Revoke Access'
+                        : 'Grant Access'}
+                  </button>
+                </div>
+                {!lifecycleState.isActive && !form.canPublishPrivileges && (
+                  <p className="text-[11px] font-mono text-[#8C8A7D]">
+                    Activate this partner first before granting Trusted Private Openings access.
+                  </p>
+                )}
               </div>
             </div>
           )}

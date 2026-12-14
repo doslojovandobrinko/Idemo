@@ -6,13 +6,13 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Calendar, Trash2, MapPin, Clock, Car, Euro, Globe, Phone, Zap, ChevronLeft, ChevronRight, X, Mail, MessageSquare, ExternalLink, CheckCircle2, User } from 'lucide-react';
-import { Recommendation, ConfirmedArrangementRecord } from '../types';
+import { Recommendation, ConfirmedArrangementRecord, InquiryRecordV2 } from '../types';
 import { UI_TRANSLATIONS as TRANSLATIONS } from '../data/translations/loader';
 import { getLocalizedValue, formatCategory, formatCurrencyByLanguage } from '../lib/utils';
 import { triggerHaptic, CONCIERGE_T } from '../App';
 import { LazyImage } from './LazyImage';
 import { safeStorage } from '../lib/safeStorage';
-import { getInquiryByRecommendationId, getVisitorCredential, removeVisitorCredential, removeInquiryRecordV2, removeInquiryByRecommendation, markProposalAsSeen, removeSeenProposal, isProposalSeen, getUnreadProposalsCount, updateInquiryServerStatusV2, getCachedProposalByServerId, updateInquiryCachedProposalV2, clearCachedProposalV2, getConfirmedArrangementByServerId, saveConfirmedArrangementV2, clearConfirmedArrangementV2 } from '../lib/inquiryStorage';
+import { getInquiryByRecommendationId, getInquiriesByRecommendationId, getInquiryById, normalizeInquiryDateIso, getVisitorCredential, removeVisitorCredential, removeInquiryRecordV2, removeInquiryById, removeInquiryByRecommendation, markProposalAsSeen, removeSeenProposal, isProposalSeen, getUnreadProposalsCount, updateInquiryServerStatusV2, getCachedProposalByServerId, updateInquiryCachedProposalV2, clearCachedProposalV2, getConfirmedArrangementByServerId, saveConfirmedArrangementV2, clearConfirmedArrangementV2 } from '../lib/inquiryStorage';
 import { submitInquiry, fetchActiveProposal, markProposalReadOnBackend, confirmProposal, declineProposal, cancelInquiry, counterProposal, requestAlternativeProposal, fetchPartnerIntroduction, PartnerIntroductionResult } from '../lib/inquiryService';
 import { executeCoordinatedVisitorRequest } from '../lib/visitorRateCoordinator';
 import { isSupabaseConfigured } from '../lib/supabaseClient';
@@ -304,6 +304,14 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
   const t = TRANSLATIONS[language] || TRANSLATIONS['en'];
 
   const [isExpanded, setIsExpanded] = React.useState(false);
+  const [isBookingNewDate, setIsBookingNewDate] = React.useState(false);
+  const [isInquiryPanelOpen, setIsInquiryPanelOpen] = React.useState(true);
+  const bookingFormRef = React.useRef<HTMLDivElement | null>(null);
+  const inquiryPanelRef = React.useRef<HTMLDivElement | null>(null);
+  const cardDateIso = React.useMemo(() => {
+    const parsed = parseLocalCalendarDate(item.scheduledDate);
+    return parsed ? formatLocalCalendarDateIso(parsed) : (item.scheduledDate ? String(item.scheduledDate).trim().slice(0, 10) : '');
+  }, [item.scheduledDate]);
   const [startDateInput, setStartDateInput] = React.useState<string>(() => {
     const parsed = parseLocalCalendarDate(item.scheduledDate);
     return parsed ? formatLocalCalendarDateIso(parsed) : formatLocalCalendarDateIso(new Date());
@@ -335,6 +343,7 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
     setTransportMode(initialTailorDraft.transportMode);
     setPickupPlace(initialTailorDraft.pickupPlace);
     setNotes(initialTailorDraft.notes.slice(0, 256));
+    setIsBookingNewDate(true);
     setIsExpanded(true);
     onConsumeTailorDraft?.();
   }, [initialTailorDraft, onConsumeTailorDraft]);
@@ -401,62 +410,93 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
     return cleanFreeText ? `${headerBlock} ${cleanFreeText}` : `${headerBlock} Arrangement request`;
   }, [visitorNameInput, partySize, languageReq, dateFlexibility, transportMode, pickupPlace, orbTimeLabel, orbBudgetLabel]);
 
+  const [recInquiries, setRecInquiries] = React.useState<InquiryRecordV2[]>(() =>
+    getInquiriesByRecommendationId(item.id, item.dbId)
+  );
+
+  const buildUiInquiryFromRecord = React.useCallback((existing: InquiryRecordV2) => {
+    const isConfirmed = Boolean(existing.confirmed_arrangement || (existing as any).status === 'Arrangement Confirmed');
+    return {
+      itemId: item.id,
+      serverInquiryId: existing.server_inquiry_id || existing.local_queue_id,
+      status: isConfirmed ? "Arrangement Confirmed" : "Assistance Requested",
+      visitorStatusLabel: isConfirmed
+        ? ((existing as any).visitor_status_label || (language === 'sr' ? 'Prihvaćeno — Potvrđeno sa partnerom' : 'Accepted — Confirmed with Partner'))
+        : ((existing as any).visitor_status_label || undefined),
+      referenceCode: existing.public_reference_code || `IDEMO-REC${item.id}`,
+      preferredDate: normalizeInquiryDateIso(existing),
+      preferredTime: existing.preferred_time || '',
+      notes: (existing.visitor_notes || '').replace(/^\[[^\]]+\]\s*/, ''),
+      timestamp: existing.created_at,
+      isAuthoritative: existing.is_server_authoritative,
+    };
+  }, [item.id, language]);
+
+  const hydrateProposalFromRecord = React.useCallback((existing: InquiryRecordV2 | null) => {
+    const lookupId = existing?.server_inquiry_id || existing?.local_queue_id;
+    if (!lookupId) return null;
+    const cached = getCachedProposalByServerId(lookupId);
+    if (!cached) return null;
+    return {
+      success: true,
+      proposal_found: true,
+      match_id: cached.match_id,
+      response_id: cached.response_id,
+      response_type: cached.response_type,
+      message: ensureEnglishSync(cached.message),
+      proposed_start_at: cached.proposed_start_at,
+      proposed_end_at: cached.proposed_end_at,
+      visitor_read_at: cached.visitor_read_at ?? null,
+      partner_name: cached.partner_name,
+      partner_code: cached.partner_code,
+      partner_category: cached.partner_category,
+      partner_photo_url: cached.partner_photo_url,
+      partner_intro: cached.partner_intro,
+      partner_languages: cached.partner_languages,
+      contact_phone: cached.contact_phone,
+      contact_email: cached.contact_email,
+    };
+  }, []);
+
+  const hydrateConfirmedFromRecord = React.useCallback((existing: InquiryRecordV2 | null): ConfirmedArrangementRecord | null => {
+    const lookupId = existing?.server_inquiry_id || existing?.local_queue_id;
+    if (!lookupId) return null;
+    const pendingProposal = getCachedProposalByServerId(lookupId);
+    const existingConfirmed = getConfirmedArrangementByServerId(lookupId);
+    if (pendingProposal && existingConfirmed) {
+      clearConfirmedArrangementV2(lookupId);
+      return null;
+    }
+    return existingConfirmed;
+  }, []);
+
+  const initialMatchedRecord = React.useMemo(() => {
+    return (
+      (cardDateIso ? getInquiryByRecommendationId(item.id, item.dbId, cardDateIso) : null) ||
+      getInquiryByRecommendationId(item.id, item.dbId)
+    );
+  }, [item.id, item.dbId]);
+
   const [checkingStatus, setCheckingStatus] = React.useState(false);
   const [statusFeedback, setStatusFeedback] = React.useState<string | null>(null);
   const [activeProposal, setActiveProposal] = React.useState<any | null>(() => {
     try {
-      const existing = getInquiryByRecommendationId(item.id, item.dbId);
-      const lookupId = existing?.server_inquiry_id || existing?.local_queue_id;
-      if (lookupId) {
-        const cached = getCachedProposalByServerId(lookupId);
-        if (cached) {
-          return {
-            success: true,
-            proposal_found: true,
-            match_id: cached.match_id,
-            response_id: cached.response_id,
-            response_type: cached.response_type,
-            message: ensureEnglishSync(cached.message),
-            proposed_start_at: cached.proposed_start_at,
-            proposed_end_at: cached.proposed_end_at,
-            visitor_read_at: cached.visitor_read_at ?? null,
-            partner_name: cached.partner_name,
-            partner_code: cached.partner_code,
-            partner_category: cached.partner_category,
-            partner_photo_url: cached.partner_photo_url,
-            partner_intro: cached.partner_intro,
-            partner_languages: cached.partner_languages,
-            contact_phone: cached.contact_phone,
-            contact_email: cached.contact_email,
-          };
-        }
-      }
+      return hydrateProposalFromRecord(initialMatchedRecord);
     } catch (e) {
       console.warn('Failed to hydrate cached proposal:', e);
+      return null;
     }
-    return null;
   });
   const [proposalReason, setProposalReason] = React.useState('');
   const [actionInProgress, setActionInProgress] = React.useState(false);
 
   const [confirmedArrangement, setConfirmedArrangement] = React.useState<ConfirmedArrangementRecord | null>(() => {
     try {
-      const existing = getInquiryByRecommendationId(item.id, item.dbId);
-      const lookupId = existing?.server_inquiry_id || existing?.local_queue_id;
-      if (lookupId) {
-        const pendingProposal = getCachedProposalByServerId(lookupId);
-        const existingConfirmed = getConfirmedArrangementByServerId(lookupId);
-        // If a pending proposal still exists in cache, it was never explicitly confirmed by the visitor
-        if (pendingProposal && existingConfirmed) {
-          clearConfirmedArrangementV2(lookupId);
-          return null;
-        }
-        return existingConfirmed;
-      }
+      return hydrateConfirmedFromRecord(initialMatchedRecord);
     } catch (e) {
       console.warn('Failed to hydrate confirmed arrangement:', e);
+      return null;
     }
-    return null;
   });
   const [passportPhotoError, setPassportPhotoError] = React.useState(false);
 
@@ -502,10 +542,74 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
 
   const lastIntroAttemptKeyRef = React.useRef<string>('');
 
+  const [inquiry, setInquiry] = React.useState<any>(() => {
+    try {
+      if (initialMatchedRecord) {
+        return buildUiInquiryFromRecord(initialMatchedRecord);
+      }
+    } catch (e) {
+      console.warn('Failed to load inquiry from storage:', e);
+    }
+    return null;
+  });
+
+  const resolveActiveStoredInquiry = React.useCallback((): InquiryRecordV2 | null => {
+    if (inquiry?.serverInquiryId) {
+      const exact = getInquiryById(inquiry.serverInquiryId);
+      if (exact) return exact;
+    }
+    return (
+      (cardDateIso ? getInquiryByRecommendationId(item.id, item.dbId, cardDateIso) : null) ||
+      getInquiryByRecommendationId(item.id, item.dbId)
+    );
+  }, [inquiry?.serverInquiryId, item.id, item.dbId, cardDateIso]);
+
+  const selectInquiryRecord = React.useCallback((rec: InquiryRecordV2 | null) => {
+    if (!rec) {
+      setInquiry(null);
+      setActiveProposal(null);
+      setConfirmedArrangement(null);
+      setIntroData(null);
+      lastIntroAttemptKeyRef.current = '';
+      setStatusFeedback(null);
+      return;
+    }
+    setInquiry(buildUiInquiryFromRecord(rec));
+    setActiveProposal(hydrateProposalFromRecord(rec));
+    setConfirmedArrangement(hydrateConfirmedFromRecord(rec));
+    setIntroData(null);
+    lastIntroAttemptKeyRef.current = '';
+    setStatusFeedback(null);
+  }, [buildUiInquiryFromRecord, hydrateProposalFromRecord, hydrateConfirmedFromRecord]);
+
+  const inquiryForCardDate = React.useMemo(() => {
+    if (!cardDateIso) return recInquiries.length > 0 ? recInquiries[recInquiries.length - 1] : null;
+    const matches = recInquiries.filter((r) => normalizeInquiryDateIso(r) === cardDateIso);
+    return matches.length > 0 ? matches[matches.length - 1] : null;
+  }, [recInquiries, cardDateIso]);
+
+  const hasInquiryForCardDate = Boolean(inquiryForCardDate);
+
+  // When the user edits the card's scheduled date, sync active booking if that date is already booked
+  const prevCardDateRef = React.useRef<string>(cardDateIso);
+  React.useEffect(() => {
+    if (prevCardDateRef.current === cardDateIso) return;
+    prevCardDateRef.current = cardDateIso;
+    const freshList = getInquiriesByRecommendationId(item.id, item.dbId);
+    setRecInquiries(freshList);
+    if (!cardDateIso) return;
+    const matchForDate = getInquiryByRecommendationId(item.id, item.dbId, cardDateIso);
+    if (matchForDate) {
+      selectInquiryRecord(matchForDate);
+      setIsBookingNewDate(false);
+      setIsInquiryPanelOpen(true);
+    }
+  }, [cardDateIso, item.id, item.dbId, selectInquiryRecord]);
+
   const handleToggleIntro = async () => {
     if (!introOpen) {
       setIntroOpen(true);
-      const existing = getInquiryByRecommendationId(item.id, item.dbId);
+      const existing = resolveActiveStoredInquiry();
       const targetId = inquiry?.serverInquiryId || existing?.server_inquiry_id || existing?.local_queue_id;
       if ((!introData || !introData.introduction_available) && targetId && !introLoading) {
         await loadIntroduction(targetId);
@@ -515,30 +619,32 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
     }
   };
 
-  const [inquiry, setInquiry] = React.useState<any>(() => {
-    try {
-      const existing = getInquiryByRecommendationId(item.id, item.dbId);
-      if (existing) {
-        const isConfirmed = Boolean(existing.confirmed_arrangement || (existing as any).status === 'Arrangement Confirmed');
-        return {
-          itemId: item.id,
-          serverInquiryId: existing.server_inquiry_id || existing.local_queue_id,
-          status: isConfirmed ? "Arrangement Confirmed" : "Assistance Requested",
-          visitorStatusLabel: isConfirmed
-            ? ((existing as any).visitor_status_label || (language === 'sr' ? 'Prihvaćeno — Potvrđeno sa partnerom' : 'Accepted — Confirmed with Partner'))
-            : ((existing as any).visitor_status_label || undefined),
-          referenceCode: existing.public_reference_code || `IDEMO-REC${item.id}`,
-          preferredTime: existing.preferred_time || '',
-          notes: (existing.visitor_notes || '').replace(/^\[[^\]]+\]\s*/, ''),
-          timestamp: existing.created_at,
-          isAuthoritative: existing.is_server_authoritative,
-        };
+  const handleStartNewDateBooking = React.useCallback((preferredIso?: string) => {
+    triggerHaptic(10);
+    const bookedDates = new Set(recInquiries.map((r) => normalizeInquiryDateIso(r)).filter(Boolean));
+    let targetDate = preferredIso || cardDateIso;
+    if (!targetDate || bookedDates.has(targetDate)) {
+      const baseDate = parseLocalCalendarDate(targetDate) ?? new Date();
+      const nextDate = new Date(baseDate);
+      for (let i = 1; i <= 30; i++) {
+        nextDate.setDate(baseDate.getDate() + i);
+        const candidate = formatLocalCalendarDateIso(nextDate);
+        if (!bookedDates.has(candidate)) {
+          targetDate = candidate;
+          break;
+        }
       }
-    } catch (e) {
-      console.warn('Failed to load inquiry from storage:', e);
     }
-    return null;
-  });
+    if (targetDate) {
+      setStartDateInput(targetDate);
+    }
+    setSubmissionError(null);
+    setIsBookingNewDate(true);
+    setIsExpanded(true);
+    setTimeout(() => {
+      bookingFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 80);
+  }, [recInquiries, cardDateIso]);
 
   const handleRequestArrangement = async () => {
     triggerHaptic(15);
@@ -569,17 +675,31 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
     setSubmitting(false);
 
     if (res.success && res.referenceCode) {
+      const updatedList = getInquiriesByRecommendationId(item.id, item.dbId);
+      setRecInquiries(updatedList);
       setInquiry({
         itemId: item.id,
         serverInquiryId: res.inquiryId,
         status: "Assistance Requested",
         visitorStatusLabel: undefined,
         referenceCode: res.referenceCode,
+        preferredDate: effectiveDate,
         preferredTime: `${effectiveDate} · ${effectiveTime}`,
         notes: notes.trim().slice(0, 256) || structuredNotes,
         timestamp: new Date().toISOString(),
         isAuthoritative: true,
       });
+      setActiveProposal(null);
+      setConfirmedArrangement(null);
+      setIntroData(null);
+      lastIntroAttemptKeyRef.current = '';
+      setStatusFeedback(null);
+      setIsBookingNewDate(false);
+      setIsExpanded(false);
+      setIsInquiryPanelOpen(true);
+      setTimeout(() => {
+        inquiryPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, 80);
     } else {
       setSubmissionError(res.error || 'Submission failed.');
     }
@@ -597,7 +717,7 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
     }
 
     try {
-      const existingRecordPre = getInquiryByRecommendationId(item.id, item.dbId);
+      const existingRecordPre = getInquiryById(serverId) || resolveActiveStoredInquiry();
       const lookupIdPre = existingRecordPre?.server_inquiry_id || existingRecordPre?.local_queue_id || serverId;
       const alreadyConfirmed = lookupIdPre ? getConfirmedArrangementByServerId(lookupIdPre) : null;
       if (alreadyConfirmed) {
@@ -623,7 +743,7 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
       if (result.executed) {
         if (result.success && result.data) {
           const proposalRes = result.data;
-          const existingRecord = getInquiryByRecommendationId(item.id, item.dbId);
+          const existingRecord = getInquiryById(serverId) || resolveActiveStoredInquiry();
           const lookupId = existingRecord?.server_inquiry_id || existingRecord?.local_queue_id || serverId;
           const existingCached = lookupId ? getCachedProposalByServerId(lookupId) : null;
 
@@ -736,7 +856,7 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
         }
       } else {
         // Request was skipped by coordinator due to in-flight lock, rate budget, or cooldown
-        const existing = getInquiryByRecommendationId(item.id, item.dbId);
+        const existing = getInquiryById(serverId) || resolveActiveStoredInquiry();
         const lookupId = existing?.server_inquiry_id || existing?.local_queue_id || serverId;
         if (lookupId) {
           const cached = getCachedProposalByServerId(lookupId);
@@ -815,10 +935,21 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
       try {
         const detail = (event as CustomEvent)?.detail;
         const targetServerId = detail?.inquiryId;
-        const existing = getInquiryByRecommendationId(item.id, item.dbId);
+        const freshRecList = getInquiriesByRecommendationId(item.id, item.dbId);
+        setRecInquiries(freshRecList);
+
+        const matchedByTarget = targetServerId
+          ? freshRecList.find(
+              (r) =>
+                r.server_inquiry_id === targetServerId ||
+                r.local_queue_id === targetServerId
+            ) || null
+          : null;
+        const existing = matchedByTarget || resolveActiveStoredInquiry();
         const currentServerId = inquiry?.serverInquiryId || existing?.server_inquiry_id || existing?.local_queue_id;
 
         const isMatch = !targetServerId ||
+          Boolean(matchedByTarget) ||
           targetServerId === currentServerId ||
           targetServerId === existing?.server_inquiry_id ||
           targetServerId === existing?.local_queue_id ||
@@ -830,6 +961,10 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
           if (lookupId) {
             const cached = getCachedProposalByServerId(lookupId);
             const confirmed = getConfirmedArrangementByServerId(lookupId);
+            if (matchedByTarget && lookupId !== inquiry?.serverInquiryId) {
+              setInquiry(buildUiInquiryFromRecord(existing));
+              setIsInquiryPanelOpen(true);
+            }
             if (!confirmed) {
               setConfirmedArrangement(null);
             }
@@ -853,16 +988,17 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
                 contact_phone: cached.contact_phone,
                 contact_email: cached.contact_email,
               });
+              setIsInquiryPanelOpen(true);
               setIntroOpen(true);
               lastIntroAttemptKeyRef.current = '';
               loadIntroduction(lookupId);
               const awaitingLabel = (existing as any).visitor_status_label || (language === 'sr' ? 'Ponuda partnera — čeka Vašu odluku' : 'Partner Proposal — Awaiting Your Decision');
               setInquiry((prev: any) => prev ? {
                 ...prev,
-                serverInquiryId: prev.serverInquiryId || existing.server_inquiry_id || existing.local_queue_id,
+                serverInquiryId: lookupId,
                 visitorStatusLabel: awaitingLabel,
                 isAuthoritative: true,
-              } : prev);
+              } : buildUiInquiryFromRecord(existing));
             }
           }
         }
@@ -877,10 +1013,21 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
       try {
         const detail = (event as CustomEvent)?.detail;
         const targetServerId = detail?.inquiryId;
-        const existing = getInquiryByRecommendationId(item.id, item.dbId);
+        const freshRecList = getInquiriesByRecommendationId(item.id, item.dbId);
+        setRecInquiries(freshRecList);
+
+        const matchedByTarget = targetServerId
+          ? freshRecList.find(
+              (r) =>
+                r.server_inquiry_id === targetServerId ||
+                r.local_queue_id === targetServerId
+            ) || null
+          : null;
+        const existing = matchedByTarget || resolveActiveStoredInquiry();
         const currentServerId = inquiry?.serverInquiryId || existing?.server_inquiry_id || existing?.local_queue_id;
 
         const isMatch = !targetServerId ||
+          Boolean(matchedByTarget) ||
           targetServerId === currentServerId ||
           targetServerId === existing?.server_inquiry_id ||
           targetServerId === existing?.local_queue_id ||
@@ -889,13 +1036,14 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
 
         if (isMatch && detail?.arrangement) {
           setConfirmedArrangement(detail.arrangement);
+          setIsInquiryPanelOpen(true);
           const label = language === 'sr' ? 'Upit prihvaćen — kontakt otključan' : 'Inquiry accepted — contact unlocked';
           setInquiry((prev: any) => prev ? {
             ...prev,
             status: 'Arrangement Confirmed',
             visitorStatusLabel: label,
             isAuthoritative: true,
-          } : prev);
+          } : (existing ? buildUiInquiryFromRecord(existing) : prev));
           // If introduction is open or being viewed, ensure contacts are present
           setIntroData((prev: any) => prev ? {
             ...prev,
@@ -913,14 +1061,14 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
       window.removeEventListener('idemo_proposal_state_change', handleProposalStateChange);
       window.removeEventListener('idemo_arrangement_confirmed', handleArrangementConfirmed);
     };
-  }, [inquiry?.serverInquiryId, item.id, item.dbId, language]);
+  }, [inquiry?.serverInquiryId, item.id, item.dbId, language, resolveActiveStoredInquiry, buildUiInquiryFromRecord]);
 
   // Explicit proposal read-status persistence:
   // Merely opening the app, navigating to My Planner, or tapping a push notification
   // MUST NOT automatically mark proposals as read. Proposals are marked as read only
   // when explicitly opened/acknowledged by the visitor and persisted.
   const handleMarkProposalRead = React.useCallback(async () => {
-    const existing = getInquiryByRecommendationId(item.id, item.dbId);
+    const existing = resolveActiveStoredInquiry();
     const serverId = inquiry?.serverInquiryId || existing?.server_inquiry_id || existing?.local_queue_id;
     if (!activeProposal || !activeProposal.proposal_found || !serverId) return;
 
@@ -967,10 +1115,10 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
       }
       window.dispatchEvent(new Event('idemo_proposal_state_change'));
     }
-  }, [activeProposal, inquiry?.serverInquiryId, item.id, item.dbId]);
+  }, [activeProposal, inquiry?.serverInquiryId, resolveActiveStoredInquiry]);
 
   const isCurrentProposalUnread = React.useMemo(() => {
-    const existing = getInquiryByRecommendationId(item.id, item.dbId);
+    const existing = resolveActiveStoredInquiry();
     const serverId = inquiry?.serverInquiryId || existing?.server_inquiry_id || existing?.local_queue_id;
     if (!activeProposal || !activeProposal.proposal_found || !serverId || !activeProposal.match_id) {
       return false;
@@ -980,11 +1128,11 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
     }
     const sig = `${activeProposal.match_id}_${activeProposal.response_id || 'active'}`;
     return !isProposalSeen(serverId, sig);
-  }, [activeProposal, inquiry?.serverInquiryId, item.id, item.dbId]);
+  }, [activeProposal, inquiry?.serverInquiryId, resolveActiveStoredInquiry]);
 
   // Auto-fetch partner passport & introduction when proposal is active or arrangement is confirmed
   React.useEffect(() => {
-    const existing = getInquiryByRecommendationId(item.id, item.dbId);
+    const existing = resolveActiveStoredInquiry();
     const serverId = inquiry?.serverInquiryId || existing?.server_inquiry_id || existing?.local_queue_id;
     if (!serverId) return;
 
@@ -995,7 +1143,7 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
       lastIntroAttemptKeyRef.current = attemptKey;
       loadIntroduction(serverId);
     }
-  }, [inquiry?.serverInquiryId, item.id, item.dbId, activeProposal?.proposal_found, activeProposal?.match_id, !!confirmedArrangement, introData, introLoading, loadIntroduction]);
+  }, [inquiry?.serverInquiryId, resolveActiveStoredInquiry, activeProposal?.proposal_found, activeProposal?.match_id, !!confirmedArrangement, introData, introLoading, loadIntroduction]);
 
   const handleCheckStatus = async () => {
     const serverId = inquiry?.serverInquiryId;
@@ -1008,7 +1156,7 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
   };
 
   const handleConfirmProposal = async () => {
-    const existing = getInquiryByRecommendationId(item.id, item.dbId);
+    const existing = resolveActiveStoredInquiry();
     const serverId = inquiry?.serverInquiryId || existing?.server_inquiry_id || existing?.local_queue_id;
     if (!serverId || !activeProposal?.match_id) return;
     triggerHaptic(10);
@@ -1093,18 +1241,28 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
           let foundMatch = false;
           const normItemId = String(item.id || '').replace(/^rec_/, '').trim();
           const normDbId = String(item.dbId || '').replace(/^rec_/, '').trim();
+          const hasExactIdMatch = portalList.some((pInq: any) =>
+            pInq.id === serverId ||
+            pInq.inquiryId === serverId ||
+            (existing?.local_queue_id && (pInq.id === existing.local_queue_id || pInq.inquiryId === existing.local_queue_id)) ||
+            pInq.matchId === activeProposal.match_id ||
+            pInq.id === activeProposal.match_id
+          );
           const updated = portalList.map((pInq: any) => {
             const normPRecId = String(pInq.recId || '').replace(/^rec_/, '').trim();
-            const isMatch =
+            const exactMatch =
               pInq.id === serverId ||
               pInq.inquiryId === serverId ||
               (existing?.local_queue_id && (pInq.id === existing.local_queue_id || pInq.inquiryId === existing.local_queue_id)) ||
               pInq.matchId === activeProposal.match_id ||
-              pInq.id === activeProposal.match_id ||
-              (normItemId && normPRecId === normItemId) ||
-              (normDbId && normPRecId === normDbId) ||
-              pInq.recId === String(item.id) ||
-              (item.dbId && pInq.recId === item.dbId);
+              pInq.id === activeProposal.match_id;
+            const fallbackRecMatch =
+              !hasExactIdMatch &&
+              ((normItemId && normPRecId === normItemId) ||
+                (normDbId && normPRecId === normDbId) ||
+                pInq.recId === String(item.id) ||
+                (item.dbId && pInq.recId === item.dbId));
+            const isMatch = exactMatch || fallbackRecMatch;
             if (isMatch) {
               foundMatch = true;
               if (pInq.id) matchedPortalIds.push(pInq.id);
@@ -1204,7 +1362,7 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
   };
 
   const handleDeclineProposal = async () => {
-    const existing = getInquiryByRecommendationId(item.id, item.dbId);
+    const existing = resolveActiveStoredInquiry();
     const serverId = inquiry?.serverInquiryId || existing?.server_inquiry_id || existing?.local_queue_id;
     if (!serverId || !activeProposal?.match_id) return;
     triggerHaptic(10);
@@ -1294,11 +1452,20 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
     setActionInProgress(false);
 
     if (res.success) {
-      removeInquiryRecordV2(serverId);
+      if (!removeInquiryById(serverId)) {
+        removeInquiryRecordV2(serverId);
+      }
       removeSeenProposal(serverId);
+      const remaining = getInquiriesByRecommendationId(item.id, item.dbId);
+      setRecInquiries(remaining);
       window.dispatchEvent(new Event('idemo_proposal_state_change'));
-      setInquiry(null);
-      setActiveProposal(null);
+      if (remaining.length > 0) {
+        selectInquiryRecord(remaining[remaining.length - 1]);
+      } else {
+        setInquiry(null);
+        setActiveProposal(null);
+        setConfirmedArrangement(null);
+      }
       setProposalReason('');
       setStatusFeedback(language === 'sr' ? 'Zahtev je otkazan.' : 'Inquiry request canceled.');
     } else {
@@ -1369,18 +1536,24 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
     setActionInProgress(false);
 
     if (res.success && res.referenceCode && res.inquiryId) {
+      setRecInquiries(getInquiriesByRecommendationId(item.id, item.dbId));
       setInquiry({
         itemId: item.id,
         serverInquiryId: res.inquiryId,
         status: "Assistance Requested",
         visitorStatusLabel: language === 'sr' ? 'Tražimo dostupnog lokalnog partnera' : 'Finding suitable local assistance',
         referenceCode: res.referenceCode,
+        preferredDate: effectiveDate,
         preferredTime: `${effectiveDate} · ${effectiveTime}`,
         notes: notes.trim().slice(0, 256) || structuredNotes,
         timestamp: new Date().toISOString(),
         isAuthoritative: true,
       });
       setActiveProposal(null);
+      setConfirmedArrangement(null);
+      setIsBookingNewDate(false);
+      setIsExpanded(false);
+      setIsInquiryPanelOpen(true);
       clearCachedProposalV2(res.inquiryId);
       setStatusFeedback(language === 'sr' ? 'Novi upit je uspešno kreiran.' : 'New inquiry created successfully.');
     } else {
@@ -1421,19 +1594,35 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
     const serverId = inquiry?.serverInquiryId;
     const refCode = inquiry?.referenceCode;
 
-    removeInquiryByRecommendation(item.id, item.dbId, serverId, refCode);
-    clearConfirmedArrangementV2(item.id);
-    if (item.dbId) {
-      clearConfirmedArrangementV2(item.dbId);
-    }
-    if (serverId) {
+    if (serverId && removeInquiryById(serverId)) {
       clearConfirmedArrangementV2(serverId);
+    } else {
+      removeInquiryByRecommendation(item.id, item.dbId, serverId, refCode);
+      clearConfirmedArrangementV2(item.id);
+      if (item.dbId) {
+        clearConfirmedArrangementV2(item.dbId);
+      }
+      if (serverId) {
+        clearConfirmedArrangementV2(serverId);
+      }
     }
+
+    const remaining = getInquiriesByRecommendationId(item.id, item.dbId);
+    setRecInquiries(remaining);
     window.dispatchEvent(new Event('idemo_proposal_state_change'));
+
+    if (remaining.length > 0) {
+      selectInquiryRecord(remaining[remaining.length - 1]);
+      setIsBookingNewDate(false);
+      setIsExpanded(false);
+      return;
+    }
+
     setInquiry(null);
     setActiveProposal(null);
     setConfirmedArrangement(null);
     setStatusFeedback(null);
+    setIsBookingNewDate(false);
     setIsExpanded(false);
     onRemove?.(item.id);
   };
@@ -1609,15 +1798,52 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
     }
   };
 
+  const isBookingFormVisible = isExpanded && !submitting && (!inquiry || isBookingNewDate);
+  const showExpandedDetails = isBookingFormVisible || (Boolean(inquiry) && isInquiryPanelOpen);
+
   const handleGuideButtonClick = () => {
     if (item.isAvailable === false) return;
     triggerHaptic(10);
-    if (inquiry) {
-      // Inquiry/Proposal/Confirmed block is already visible below; toggle extra info if needed
-      setIsExpanded((prev) => !prev);
+
+    // If the currently displayed card date has NO active booking yet (even if another date is booked),
+    // open/close the 10-field booking form pre-filled for this date.
+    if (!hasInquiryForCardDate) {
+      const willOpen = !isBookingFormVisible;
+      if (willOpen && cardDateIso) {
+        setStartDateInput(cardDateIso);
+      }
+      setIsBookingNewDate(willOpen);
+      setIsExpanded(willOpen);
+      if (willOpen) {
+        setTimeout(() => {
+          bookingFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }, 80);
+      }
       return;
     }
-    setIsExpanded((prev) => !prev);
+
+    // Current date already has a booking: toggle the active inquiry details panel responsively
+    if (inquiryForCardDate) {
+      const targetId = inquiryForCardDate.server_inquiry_id || inquiryForCardDate.local_queue_id;
+      if (targetId && inquiry?.serverInquiryId !== targetId) {
+        selectInquiryRecord(inquiryForCardDate);
+        setIsBookingNewDate(false);
+        setIsExpanded(false);
+        setIsInquiryPanelOpen(true);
+        setTimeout(() => {
+          inquiryPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }, 80);
+        return;
+      }
+    }
+
+    const nextOpen = !isInquiryPanelOpen;
+    setIsInquiryPanelOpen(nextOpen);
+    if (nextOpen) {
+      setTimeout(() => {
+        inquiryPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, 80);
+    }
   };
 
   return (
@@ -1707,7 +1933,7 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
           </div>
         )}
 
-        {(isExpanded || inquiry) && (
+        {showExpandedDetails && (
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1">
             {item.duration && (
               <span className="flex items-center gap-1 text-[10px] text-brand-charcoal/75 font-medium bg-[#F1EFE8] px-2 py-0.5 rounded leading-none select-none">
@@ -1732,7 +1958,7 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
           </div>
         )}
 
-        {(isExpanded || inquiry) && (item.website || item.phone) && (
+        {showExpandedDetails && (item.website || item.phone) && (
           <div className="flex flex-wrap gap-x-3 gap-y-1 pt-2 border-t border-dashed border-brand-charcoal/10 text-[11px] text-brand-charcoal/80">
             {item.website && (
               <button 
@@ -1799,23 +2025,34 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
             type="button"
             data-testid={`plan-card-guide-${item.id}`}
             onClick={handleGuideButtonClick}
-            className={`flex-[1.22_1_152px] min-h-[44px] px-3 py-2 rounded-full border text-[13px] font-sans font-medium leading-tight text-center transition-colors active:scale-[0.98] cursor-pointer ${
-              isExpanded || inquiry
+            className={`flex-[1.22_1_152px] min-h-[44px] px-3 py-2 rounded-full border text-[13px] font-sans font-medium leading-tight text-center transition-colors active:scale-[0.98] cursor-pointer flex items-center justify-center gap-1.5 ${
+              (hasInquiryForCardDate ? isInquiryPanelOpen : isBookingFormVisible)
                 ? 'bg-[#800020]/[0.08] border-[#800020] text-[#800020] font-semibold'
                 : 'bg-transparent border-[#800020] text-[#800020] hover:bg-[#800020]/[0.05]'
             }`}
           >
-            {inquiry
-              ? (t.planner_guide_request_active || 'Guide request active')
-              : isExpanded
-                ? (t.planner_hide_guide_request || 'Hide guide request')
-                : (t.planner_request_local_guide || 'Request a local guide')}
+            {hasInquiryForCardDate ? (
+              isInquiryPanelOpen ? (
+                <span>{t.planner_hide_guide_request || 'Hide guide request'}</span>
+              ) : (
+                <>
+                  {isCurrentProposalUnread && (
+                    <span className="w-2 h-2 rounded-full bg-[#800020] animate-pulse shrink-0" />
+                  )}
+                  <span>{t.planner_guide_request_active || 'Guide request active'} ▾</span>
+                </>
+              )
+            ) : isBookingFormVisible ? (
+              <span>{t.planner_hide_guide_request || 'Hide guide request'}</span>
+            ) : (
+              <span>{t.planner_request_local_guide || 'Request a local guide'}</span>
+            )}
           </button>
         )}
       </div>
 
       {/* Localized Seasonal weather forecast modeling */}
-      {(isExpanded || inquiry) && (() => {
+      {showExpandedDetails && (() => {
         if (!item.scheduledDate) return null;
         
         // Match outdoor properties dynamically based on categories, titles, coordinates, and locale keywords
@@ -1978,18 +2215,33 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
       })()}
 
       {/* Arrange This / Request Arrangement Expanded Inputs (Sunlight High-Contrast +15% Typography) */}
-      {isExpanded && !submitting && !inquiry && (
-        <div className="space-y-4 p-4 bg-[#FAF9F5] rounded-2xl border-2 border-[#3E5037]/25 shadow-sm text-left">
+      {isBookingFormVisible && (
+        <div ref={bookingFormRef} className="space-y-4 p-4 bg-[#FAF9F5] rounded-2xl border-2 border-[#3E5037]/25 shadow-sm text-left">
           {/* Header Banner */}
-          <div className="flex items-center justify-between border-b border-brand-charcoal/15 pb-2.5">
+          <div className="flex items-start justify-between gap-2 border-b border-brand-charcoal/15 pb-2.5">
             <div>
               <span className="text-xs uppercase tracking-widest font-black text-[#800020] block">
-                {language === 'sr' ? 'ZAHTEV ZA LOKALNOG PARTNERA' : 'PARTNER REQUIREMENT BRIEF'}
+                {recInquiries.length > 0
+                  ? (language === 'sr' ? 'NOVI TERMIN — ZAHTEV ZA LOKALNOG PARTNERA' : 'NEW DATE — PARTNER REQUIREMENT BRIEF')
+                  : (language === 'sr' ? 'ZAHTEV ZA LOKALNOG PARTNERA' : 'PARTNER REQUIREMENT BRIEF')}
               </span>
               <span className="text-xs text-brand-charcoal/80 font-semibold">
                 {language === 'sr' ? 'Unesite detalje kako bi partner razumeo vaš zahtev' : 'Complete details so your Partner understands the requirement'}
               </span>
             </div>
+            {recInquiries.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(5);
+                  setIsBookingNewDate(false);
+                  setIsExpanded(false);
+                }}
+                className="shrink-0 min-h-[36px] px-2.5 py-1 rounded-lg border border-brand-charcoal/20 text-[11px] font-bold text-brand-charcoal/70 hover:text-brand-charcoal cursor-pointer"
+              >
+                {language === 'sr' ? 'Zatvori' : 'Close'}
+              </button>
+            )}
           </div>
 
           {/* 1. Auto-Pulled ORB Parameters (Time Available & Budget Available) */}
@@ -2366,8 +2618,61 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
       )}
 
       {/* Persisted inquiry confirmed record status tracker */}
-      {inquiry && (
-        <div className="p-4 bg-[#F2F5F3] rounded-2xl border border-brand-sage/30 space-y-4">
+      {inquiry && isInquiryPanelOpen && (
+        <div ref={inquiryPanelRef} className="p-4 bg-[#F2F5F3] rounded-2xl border border-brand-sage/30 space-y-4">
+          {/* Multi-date booking switcher + Book Another Date action */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-brand-sage/25">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {recInquiries.map((recItem) => {
+                const recKey = recItem.server_inquiry_id || recItem.local_queue_id;
+                const isSelectedRec = recKey === inquiry.serverInquiryId;
+                const recDateIso = normalizeInquiryDateIso(recItem);
+                const recDateLabel = recDateIso
+                  ? (formatPlannerDisplayDate(recDateIso, language) || recDateIso)
+                  : (recItem.public_reference_code || 'Request');
+                const isRecConfirmed = Boolean(recItem.confirmed_arrangement || (recItem as any).status === 'Arrangement Confirmed');
+                const hasUnreadOffer = Boolean(
+                  recItem.cached_proposal &&
+                  !recItem.confirmed_arrangement &&
+                  !recItem.cached_proposal.visitor_read_at &&
+                  recItem.cached_proposal.match_id &&
+                  !isProposalSeen(recKey, `${recItem.cached_proposal.match_id}_${recItem.cached_proposal.response_id || 'active'}`)
+                );
+                return (
+                  <button
+                    key={recKey}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(6);
+                      selectInquiryRecord(recItem);
+                      setIsBookingNewDate(false);
+                      setIsExpanded(false);
+                      setIsInquiryPanelOpen(true);
+                    }}
+                    className={`min-h-[34px] px-2.5 py-1 rounded-full text-[11px] font-sans font-bold border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                      isSelectedRec
+                        ? 'bg-[#23251E] text-white border-[#23251E]'
+                        : 'bg-white text-[#1D1F19] border-[#D8D3C7] hover:border-[#800020]'
+                    }`}
+                  >
+                    {hasUnreadOffer && (
+                      <span className="w-2 h-2 rounded-full bg-[#800020] animate-pulse shrink-0" />
+                    )}
+                    <span>{recDateLabel}</span>
+                    {isRecConfirmed && <span aria-hidden="true">✓</span>}
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              data-testid={`plan-card-book-another-date-${item.id}`}
+              onClick={() => handleStartNewDateBooking()}
+              className="min-h-[36px] px-3 py-1 rounded-full border border-[#800020] text-[#800020] bg-white hover:bg-[#800020]/[0.06] text-[11.5px] font-sans font-bold transition-colors cursor-pointer whitespace-nowrap"
+            >
+              + {language === 'sr' ? 'Rezerviši drugi datum' : 'Book another date'}
+            </button>
+          </div>
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-[10px] uppercase tracking-widest font-black text-brand-charcoal/60">
@@ -2583,7 +2888,7 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
               {/* Active Proposal Review Card (Visitor Must Accept or Reject Before Transaction Completes) */}
               {activeProposal && activeProposal.proposal_found && !confirmedArrangement && (
                 <div
-                  data-inquiry-id={inquiry?.serverInquiryId || getInquiryByRecommendationId(item.id, item.dbId)?.server_inquiry_id || ''}
+                  data-inquiry-id={inquiry?.serverInquiryId || resolveActiveStoredInquiry()?.server_inquiry_id || ''}
                   data-proposal-response-id={activeProposal.response_id || ''}
                   className="p-4 bg-white rounded-2xl border-2 border-[#3E5037]/40 space-y-3.5 shadow-sm text-left"
                 >
