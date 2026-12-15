@@ -302,37 +302,32 @@ export function StudioPartnerCoverage({
     return Array.from(deduped.values());
   }, [activeCountryCode, activeCountryId, customRecommendations, refreshing]);
 
-  // 2. Authoritative list of APPROVED PARTNERS (strictly isolated to active country)
+  // Track partners deactivated via the existing partner lifecycle (suspended/closed/not open)
+  const inactivePartnerIds = useMemo(() => {
+    const set = new Set<string>();
+    const allPartners = getAllPartners();
+    allPartners.forEach((p) => {
+      const state = getPartnerLifecycleState(p);
+      if (state.isSuspended || state.isRetired || !state.isActive) {
+        if (p.id) set.add(String(p.id).toLowerCase());
+        if (p.publicCode) set.add(String(p.publicCode).toLowerCase());
+      }
+    });
+    coverageRecords.forEach((r) => {
+      const isInactive =
+        (r.partner_status && r.partner_status.toLowerCase() !== 'active') ||
+        r.partner_is_open_for_inquiries === false;
+      if (isInactive) {
+        if (r.partner_id) set.add(String(r.partner_id).toLowerCase());
+        if (r.partner_code) set.add(String(r.partner_code).toLowerCase());
+      }
+    });
+    return set;
+  }, [refreshing, coverageRecords]);
+
+  // 2. Authoritative list of ACTIVE APPROVED PARTNERS (strictly isolated to active country; excludes deactivated partners)
   const approvedPartners = useMemo(() => {
     const list: Array<{ id: string; code: string; nameEn: string; email?: string; phone?: string; stage: string }> = [];
-
-    // Serbia QA test partners are strictly restricted to RS workspace
-    if (activeCountryCode === 'RS') {
-      list.push({
-        id: 'a0000000-0000-0000-0000-000000000099',
-        code: 'IDEMO',
-        nameEn: 'IDEMO — Universal Concierge & Partner',
-        email: 'office@idemo.group',
-        phone: '+381600000003',
-        stage: 'Approved'
-      });
-      list.push({
-        id: 'a0000000-0000-0000-0000-000000000091',
-        code: 'UNO1',
-        nameEn: 'UNO1 — Ethno Village Sunčana Reka',
-        email: 'uno1.test@idemo.internal',
-        phone: '+381600000001',
-        stage: 'Approved'
-      });
-      list.push({
-        id: 'a0000000-0000-0000-0000-000000000092',
-        code: 'UNO2',
-        nameEn: 'UNO2 — Transfer & Adventure Specialist',
-        email: 'uno2.test@idemo.internal',
-        phone: '+381600000002',
-        stage: 'Approved'
-      });
-    }
 
     const all = getAllPartners().filter((p) =>
       isPartnerForCountry(activeCountryId, p, {
@@ -341,6 +336,15 @@ export function StudioPartnerCoverage({
     );
     all.forEach(p => {
       const state = getPartnerLifecycleState(p);
+      if (
+        state.isSuspended ||
+        state.isRetired ||
+        !state.isActive ||
+        inactivePartnerIds.has(String(p.id).toLowerCase()) ||
+        (p.publicCode && inactivePartnerIds.has(String(p.publicCode).toLowerCase()))
+      ) {
+        return;
+      }
       const vStatus = (p.verificationStatus || '').toLowerCase();
       const isApprovedOrActive = state.isVerified || state.isActive || state.stage === 'Approved' || state.stage === 'Active' || vStatus.includes('verified') || vStatus.includes('approved');
       if (isApprovedOrActive && !list.some(item => item.id === p.id)) {
@@ -355,8 +359,49 @@ export function StudioPartnerCoverage({
       }
     });
 
+    // Serbia baseline partner display fallback ONLY when active (never re-introduces deactivated partners)
+    if (activeCountryCode === 'RS') {
+      const rsFallbacks = [
+        {
+          id: 'a0000000-0000-0000-0000-000000000099',
+          code: 'IDEMO',
+          nameEn: 'IDEMO — Universal Concierge & Partner',
+          email: 'office@idemo.group',
+          phone: '+381600000003',
+          stage: 'Active',
+        },
+        {
+          id: 'a0000000-0000-0000-0000-000000000091',
+          code: 'UNO1',
+          nameEn: 'UNO1 — Ethno Village Sunčana Reka',
+          email: 'uno1.test@idemo.internal',
+          phone: '+381600000001',
+          stage: 'Active',
+        },
+        {
+          id: 'a0000000-0000-0000-0000-000000000092',
+          code: 'UNO2',
+          nameEn: 'UNO2 — Transfer & Adventure Specialist',
+          email: 'uno2.test@idemo.internal',
+          phone: '+381600000002',
+          stage: 'Active',
+        },
+      ];
+      rsFallbacks.forEach((fb) => {
+        const isDeactivated =
+          inactivePartnerIds.has(fb.id.toLowerCase()) ||
+          inactivePartnerIds.has(fb.code.toLowerCase());
+        const existsInAll = all.some(
+          (p) => p.id.toLowerCase() === fb.id.toLowerCase() || (p.publicCode || '').toLowerCase() === fb.code.toLowerCase()
+        );
+        if (!isDeactivated && !existsInAll && !list.some((item) => item.id.toLowerCase() === fb.id.toLowerCase())) {
+          list.push(fb);
+        }
+      });
+    }
+
     return list;
-  }, [refreshing, activeCountryCode, activeCountryId]);
+  }, [refreshing, activeCountryCode, activeCountryId, inactivePartnerIds]);
 
   // Load Matrix Data and Operational Funnel Telemetry
   const loadMatrix = async () => {
@@ -414,6 +459,14 @@ export function StudioPartnerCoverage({
       const recIdLower = String(recId).trim().toLowerCase();
       const recTitleLower = String(recTitle).trim().toLowerCase();
       const dbMatches = coverageRecords.filter((r) => {
+        if (r.partner_status && r.partner_status.toLowerCase() !== 'active') return false;
+        if (r.partner_is_open_for_inquiries === false) return false;
+        if (
+          inactivePartnerIds.has(String(r.partner_id || '').toLowerCase()) ||
+          (r.partner_code && inactivePartnerIds.has(String(r.partner_code).toLowerCase()))
+        ) {
+          return false;
+        }
         const rid = String(r.recommendation_id || '').trim().toLowerCase();
         return rid === recIdLower || rid === recTitleLower || (Boolean(recDbId) && rid === recDbId);
       });
@@ -479,26 +532,30 @@ export function StudioPartnerCoverage({
       const hasServerData = coverageRecords.length > 0;
       if (!hasServerData && activeCountryCode === 'RS') {
         PARTNERS.forEach(p => {
-
-        const links = p.linkedRecommendations || [];
-        if (links.includes(recId) || links.includes(recTitle)) {
-          const pObj = approvedPartners.find(ap => ap.id === p.id);
-          const name = p.nameEn;
-          const code = p.id;
-          const phone = p.phone;
-          const statusBadge = p.conciergeRoutingEligible === 'Yes' ? 'Active' : 'Approved';
-
-          if (!p1 && p2?.id !== p.id && p3?.id !== p.id) {
-            p1 = { id: p.id, name, code, phone, statusBadge };
-          } else if (!p2 && p1?.id !== p.id && p3?.id !== p.id) {
-            p2 = { id: p.id, name, code, phone, statusBadge };
-          } else if (!p3 && p1?.id !== p.id && p2?.id !== p.id) {
-            p3 = { id: p.id, name, code, phone, statusBadge };
+          if (
+            inactivePartnerIds.has(String(p.id).toLowerCase()) ||
+            (p.publicCode && inactivePartnerIds.has(String(p.publicCode).toLowerCase()))
+          ) {
+            return;
           }
-        }
-      });
 
+          const links = p.linkedRecommendations || [];
+          if (links.includes(recId) || links.includes(recTitle)) {
+            const name = p.nameEn;
+            const code = p.id;
+            const phone = p.phone;
+            const statusBadge = p.conciergeRoutingEligible === 'Yes' ? 'Active' : 'Approved';
+
+            if (!p1 && p2?.id !== p.id && p3?.id !== p.id) {
+              p1 = { id: p.id, name, code, phone, statusBadge };
+            } else if (!p2 && p1?.id !== p.id && p3?.id !== p.id) {
+              p2 = { id: p.id, name, code, phone, statusBadge };
+            } else if (!p3 && p1?.id !== p.id && p2?.id !== p.id) {
+              p3 = { id: p.id, name, code, phone, statusBadge };
             }
+          }
+        });
+      }
 
       const assignedCount = [p1, p2, p3].filter(Boolean).length;
       let healthStatus: CoverageHealthStatus = 'GAP';
@@ -519,7 +576,7 @@ export function StudioPartnerCoverage({
         recObj: rec
       };
     });
-  }, [approvedRecommendations, approvedPartners, coverageRecords, refreshing, activeCountryCode, activeCountryMeta.name.en]);
+  }, [approvedRecommendations, approvedPartners, coverageRecords, refreshing, activeCountryCode, activeCountryMeta.name.en, inactivePartnerIds]);
 
   // ─────────────────────────────────────────────────────────────────────────────
   // FILTERED MATRIX COMPUTATION (WITH PARTNER FILTER & RECOMMENDATION FILTER)

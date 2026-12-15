@@ -417,6 +417,8 @@ export async function checkAndSyncDestinationPackage(destinationId: string = 'se
         return {
           id: recId,
           dbId: row.id,
+          countryCode: row.country_code || undefined,
+          serviceAreaId: row.service_area_id || undefined,
           title: row.title_en,
           category: row.category || 'Travel',
           shortDescription: row.short_description_en || '',

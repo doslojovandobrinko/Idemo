@@ -385,7 +385,7 @@ serve(async (req) => {
       ] = await Promise.all([
         supabase.from("partners").select("id, name, public_code").eq("id", partnerId).single(),
         supabase.from("partner_profile_content").select("*").eq("partner_id", partnerId).single(),
-        supabase.from("partner_languages").select("languages(name_en)").eq("partner_id", partnerId),
+        supabase.from("partner_languages").select("status, languages(code, name)").eq("partner_id", partnerId).eq("status", "approved"),
         supabase.from("partner_service_areas").select("service_areas(name_en)").eq("partner_id", partnerId),
         supabase.from("partner_capabilities").select("capabilities(name_en)").eq("partner_id", partnerId),
         supabase.from("partner_portfolio_snapshots").select("portfolio_data").eq("partner_id", partnerId).order("created_at", { ascending: false }).limit(1).maybeSingle(),
@@ -407,7 +407,16 @@ serve(async (req) => {
       }
 
       // 4. Extract portfolio metadata
-      const languages = (langRows || []).map((r: any) => r.languages?.name_en).filter(Boolean);
+      const publishedPassportLangs = Array.isArray(profileRow.published_languages)
+        ? profileRow.published_languages
+            .map((l: any) => String(l || "").trim())
+            .filter((l: string) => l.length > 0 && l.toLowerCase() !== "en-test" && l.toLowerCase() !== "english test")
+        : [];
+      const approvedCanonicalLangs = (langRows || [])
+        .filter((r: any) => String(r.languages?.code || "").toLowerCase() !== "en-test")
+        .map((r: any) => r.languages?.name)
+        .filter(Boolean);
+      const languages = publishedPassportLangs.length > 0 ? publishedPassportLangs : approvedCanonicalLangs;
       const serviceAreas = (areaRows || []).map((r: any) => r.service_areas?.name_en).filter(Boolean);
       const capabilities = (capRows || []).map((r: any) => r.capabilities?.name_en).filter(Boolean);
       const portfolioItems = snapshotRow?.portfolio_data?.portfolio_items || [];

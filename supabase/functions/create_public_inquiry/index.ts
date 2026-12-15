@@ -40,6 +40,7 @@ serve(async (req) => {
       party_size,
       visitor_notes,
       preferred_language_id,
+      preferred_language_code,
       service_area_id,
       requested_start_at,
       requested_end_at,
@@ -111,15 +112,41 @@ serve(async (req) => {
     const hasValidEmailOrPhone =
       isNonEmptyString(email) || isNonEmptyString(phone_number);
 
-    // Tour inquiries require recommendation_id; Made-in-Country tastings require made_in_serbia_offer_id;
+    const hasServiceAreaId = isNonEmptyString(service_area_id);
+    if (hasServiceAreaId && !UUID_RE.test(String(service_area_id).trim())) {
+      return new Response(
+        JSON.stringify({ error: "Invalid service_area_id format" }),
+        {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        }
+      );
+    }
+
+    // Tour inquiries require recommendation_id (backend resolves authoritative service_area_id if omitted by older cached cards);
+    // Made-in-Country tastings require made_in_serbia_offer_id;
     // All-country Partner Private Openings require partner_privilege_id (recommendation_id optional for off-catalogue associate venues).
-    const hasValidTarget = hasMadeInSerbiaOffer || hasPartnerPrivilege || isNonEmptyString(recommendation_id);
+    const hasRecommendationId = isNonEmptyString(recommendation_id);
+    const hasValidTarget = hasMadeInSerbiaOffer || hasPartnerPrivilege || hasRecommendationId;
+    const hasValidServiceArea = hasServiceAreaId || hasRecommendationId;
+
+    const hasPreferredLanguageId = isNonEmptyString(preferred_language_id);
+    const hasPreferredLanguageCode = isNonEmptyString(preferred_language_code);
+    if (hasPreferredLanguageId && !UUID_RE.test(String(preferred_language_id).trim())) {
+      return new Response(
+        JSON.stringify({ error: "Invalid preferred_language_id format" }),
+        {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        }
+      );
+    }
 
     const isValidInput =
       hasValidTarget &&
       isNonEmptyString(visitor_notes) &&
-      isNonEmptyString(preferred_language_id) &&
-      isNonEmptyString(service_area_id) &&
+      (hasPreferredLanguageId || hasPreferredLanguageCode) &&
+      hasValidServiceArea &&
       isNonEmptyString(requested_start_at) &&
       isNonEmptyString(requested_end_at) &&
       isNonEmptyString(visitor_name) &&
@@ -173,11 +200,46 @@ serve(async (req) => {
       ? required_capability_ids
       : null;
 
+    // Stage 1B: Resolve canonical preferred_language_id when caller passes preferred_language_code.
+    // Strictly rejects unknown codes and NEVER infers spoken English from legacy 'en-test'.
+    let resolvedPreferredLanguageId: string | null = hasPreferredLanguageId
+      ? String(preferred_language_id).trim()
+      : null;
+
+    if (!resolvedPreferredLanguageId && hasPreferredLanguageCode) {
+      const cleanCode = String(preferred_language_code).trim().toLowerCase();
+      if (cleanCode === "en-test") {
+        return new Response(
+          JSON.stringify({ error: "Unsupported legacy language code" }),
+          {
+            status: 400,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          }
+        );
+      }
+      const { data: langRow, error: langLookupErr } = await supabase
+        .from("languages")
+        .select("id, code")
+        .ilike("code", cleanCode)
+        .maybeSingle();
+
+      if (langLookupErr || !langRow?.id) {
+        return new Response(
+          JSON.stringify({ error: `Requested service language '${cleanCode}' is not configured.` }),
+          {
+            status: 400,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          }
+        );
+      }
+      resolvedPreferredLanguageId = String(langRow.id);
+    }
+
     const rpcParams: Record<string, unknown> = {
-      p_recommendation_id: isNonEmptyString(recommendation_id) ? recommendation_id : null,
+      p_recommendation_id: hasRecommendationId ? String(recommendation_id).trim() : null,
       p_visitor_notes: visitor_notes,
-      p_preferred_language_id: preferred_language_id,
-      p_service_area_id: service_area_id,
+      p_preferred_language_id: resolvedPreferredLanguageId,
+      p_service_area_id: hasServiceAreaId ? String(service_area_id).trim() : null,
       p_requested_start_at: requested_start_at,
       p_requested_end_at: requested_end_at,
       p_visitor_name: visitor_name,

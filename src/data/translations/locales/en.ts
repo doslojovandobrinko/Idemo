@@ -381,5 +381,5 @@ export const en: Record<string, any> = {
     "planner_today_adjust_preferences": "Adjust preferences",
     "planner_today_live_location": "My Live Location",
     "planner_today_stops_and": "{first} and {second}",
-    "planner_itinerary_empty_quiet": "Your saved plans will appear here."
+    "planner_itinerary_empty_quiet": "You have not selected anything so far, take a look below. Maybe you like it."
 };

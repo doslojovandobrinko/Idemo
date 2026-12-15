@@ -73,17 +73,16 @@ export function PrivatePrivilegesModal({
         )
       : undefined;
 
-    const structuredNotes = [
-      `[Private Opening: ${priv.headline}]`,
-      `[Venue: ${priv.venue_name}, ${priv.locality}]`,
-      priv.indicative_rate ? `[Exclusive Rate: ${priv.indicative_rate}]` : '',
-      `[Guest: ${visitorName.trim()}]`,
-      `[Party: ${partySize}]`,
-      `[Start: ${preferredDate}]`,
-      personalNote.trim() ? `Note: ${personalNote.trim()}` : 'Requesting this limited-time Private Opening.',
-    ]
-      .filter(Boolean)
-      .join(' | ');
+    const headerParts = [
+      `Guest: ${visitorName.trim()}`,
+      `Party of ${partySize}`,
+      `Lang: ${isSr ? 'Serbian' : 'English'}`,
+      `Start: ${preferredDate} 12:00`,
+      `Pickup: ${priv.venue_name}, ${priv.locality}`,
+    ];
+    const offerPrefix = `Private Opening: ${priv.headline} — ${priv.venue_name}, ${priv.locality}${priv.indicative_rate ? ` (${priv.indicative_rate})` : ''}.`;
+    const cleanPersonalNote = personalNote.trim();
+    const structuredNotes = `[${headerParts.join(' | ')}] ${cleanPersonalNote ? `${offerPrefix} ${cleanPersonalNote}` : offerPrefix}`;
 
     const res = await submitInquiry({
       recommendation: matchedRec,

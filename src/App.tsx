@@ -565,9 +565,18 @@ import { fetchActiveProposal, submitInquiry } from './lib/inquiryService';
 import { executeCoordinatedVisitorRequest } from './lib/visitorRateCoordinator';
 import { badgingService } from './lib/badgingService';
 import { checkAnyPartnerUnseenBadge, refreshPartnerOpportunitiesBackground } from './lib/partnerBadgeStorage';
+import {
+  MOOD_SNAP_TIMES,
+  budgetToNormalizedRatio,
+  timeToNormalizedRatio,
+  computeMoodAngleFromTime,
+  formatMoodDurationCompact,
+  formatMoodDurationLabel,
+  formatMoodBudgetDisplay,
+} from './lib/moodOrbitRange';
 
-// Available travel durations steps
-export const ALLOWED_TIMES = [4, 8, 12, 24, 36, 72];
+// Available travel durations steps (4h up to 10 days / 240h)
+export const ALLOWED_TIMES = [...MOOD_SNAP_TIMES];
 
 function NavButton({ icon, label, active, onClick, isQuiet, showIndicator }: { icon: React.ReactNode; label: string; active: boolean; onClick: () => void; isQuiet?: boolean; showIndicator?: boolean }) {
   return (
@@ -2825,10 +2834,10 @@ export default function App() {
     let oy = count > 0 ? totalY / count : 0.5;
 
     // Blend coordinates with budget and time sliders to keep perfect 2-way sync
-    const budgetFactor = Math.min(1, Math.max(0, (budget - 100) / 400)); // App budget [100, 500]
+    const budgetFactor = budgetToNormalizedRatio(budget); // App budget [50, 2000]
     ox = ox * 0.75 + (1 - budgetFactor) * 0.25;
 
-    const timeFactor = Math.min(1, Math.max(0, (time - 2) / 70)); // App time [2, 72]
+    const timeFactor = timeToNormalizedRatio(time); // App time [2, 240] (up to 10 days)
     oy = oy * 0.75 + timeFactor * 0.25;
 
     ox = Math.min(0.92, Math.max(0.08, ox));
@@ -3846,9 +3855,8 @@ export default function App() {
         )}
 
         {currentScreen === 'partners' && (
-          <React.Suspense fallback={<div className="min-h-[60vh] flex items-center justify-center font-mono text-xs text-brand-charcoal/40 animate-pulse">Loading...</div>}>
-            <PartnersScreen 
-              key="partners"
+          <React.Suspense key="partners" fallback={<div className="min-h-[60vh] flex items-center justify-center font-mono text-xs text-brand-charcoal/40 animate-pulse">Loading...</div>}>
+            <PartnersScreen
               selectedCountryId={selectedCountryId}
               allRecommendations={allRecommendations}
               language={language}
@@ -3862,23 +3870,9 @@ export default function App() {
           </React.Suspense>
         )}
 
-        <PrivatePrivilegesModal
-          isOpen={isPrivatePrivilegesOpen}
-          onClose={() => setIsPrivatePrivilegesOpen(false)}
-          countryName={COUNTRY_BY_ID[selectedCountryId]?.name?.en || activeCountryIsoCode}
-          countryCode={activeCountryIsoCode}
-          privileges={publicPrivileges}
-          allRecommendations={allRecommendations}
-          isSr={language === 'sr'}
-          onInquirySubmitted={() => {
-            void refreshPublicPrivileges();
-          }}
-        />
-
         {currentScreen === 'profile' && (
-          <React.Suspense fallback={<div className="min-h-[60vh] flex items-center justify-center font-mono text-xs text-brand-charcoal/40 animate-pulse">Loading...</div>}>
-            <ProfileScreen 
-              key="profile"
+          <React.Suspense key="profile" fallback={<div className="min-h-[60vh] flex items-center justify-center font-mono text-xs text-brand-charcoal/40 animate-pulse">Loading...</div>}>
+            <ProfileScreen
               selectedCountryId={selectedCountryId}
               language={language}
               setLanguage={setLanguage}
@@ -3988,10 +3982,24 @@ export default function App() {
         </nav>
       )}
 
+      {/* All-Country Partner Private Openings Modal */}
+      <PrivatePrivilegesModal
+        isOpen={isPrivatePrivilegesOpen}
+        onClose={() => setIsPrivatePrivilegesOpen(false)}
+        countryName={COUNTRY_BY_ID[selectedCountryId]?.name?.en || activeCountryIsoCode}
+        countryCode={activeCountryIsoCode}
+        privileges={publicPrivileges}
+        allRecommendations={allRecommendations}
+        isSr={language === 'sr'}
+        onInquirySubmitted={() => {
+          void refreshPublicPrivileges();
+        }}
+      />
+
       {/* Hidden Admin Verification Popup dialog */}
       <AnimatePresence>
         {import.meta.env.DEV && showAdminLogin && (
-          <React.Suspense fallback={null}>
+          <React.Suspense key="admin-login-dialog" fallback={null}>
             <AdminAccessDialog 
               language={language}
               onSuccess={() => {
@@ -4009,7 +4017,7 @@ export default function App() {
       {/* CEMS ACCURACY CONFIRMATION OVERLAY MODAL */}
       <AnimatePresence>
         {accuracyModalOpen && accuracySelectedItem && (
-          <>
+          <React.Fragment key="cems-accuracy-modal">
             {/* Backdrop */}
             <motion.div 
               className="fixed inset-0 bg-black/60 backdrop-blur-md z-[700]"
@@ -4410,14 +4418,14 @@ export default function App() {
                   )}
                 </div>
               </motion.div>
-            </>
+            </React.Fragment>
           )}
         </AnimatePresence>
 
       {/* Hidden Admin Executive Campaign Dashboard overlay */}
       <AnimatePresence>
         {import.meta.env.DEV && isAdmin && (
-          <React.Suspense fallback={null}>
+          <React.Suspense key="admin-dashboard-overlay" fallback={null}>
             <AdminDashboard 
               language={language}
               onClose={() => setIsAdmin(false)}
@@ -4541,6 +4549,7 @@ export default function App() {
       <AnimatePresence>
         {networkToast && (
           <motion.div
+            key="network-toast"
             initial={{ opacity: 0, y: -20, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -10, scale: 0.95 }}
@@ -4563,6 +4572,7 @@ export default function App() {
         )}
         {actionToast && (
           <motion.div
+            key="action-toast"
             initial={{ opacity: 0, y: -20, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -10, scale: 0.95 }}
@@ -5230,7 +5240,7 @@ export default function App() {
     {/* IDEMO Studio Operations Shell */}
     <AnimatePresence>
       {currentScreen === 'studio' && (
-        <React.Suspense fallback={<div className="fixed inset-0 z-[200] bg-[#FAF9F5] flex items-center justify-center font-mono text-xs text-[#1E2E20]">Loading IDEMO Studio...</div>}>
+        <React.Suspense key="studio-shell" fallback={<div className="fixed inset-0 z-[200] bg-[#FAF9F5] flex items-center justify-center font-mono text-xs text-[#1E2E20]">Loading IDEMO Studio...</div>}>
           <div className="fixed inset-0 z-[200] bg-[#FAF9F5] overflow-y-auto overflow-x-hidden overscroll-y-contain flex flex-col">
             <IdemoStudio
               onReturnToApp={() => setCurrentScreen('home')}
@@ -5250,7 +5260,7 @@ export default function App() {
           hasPreviewParam: isPreviewMode,
         });
         return (
-          <div className="fixed inset-0 z-[200] bg-[#FAF9F5] overflow-y-auto overflow-x-hidden overscroll-y-contain select-text">
+          <div key="mis-review-shell" className="fixed inset-0 z-[200] bg-[#FAF9F5] overflow-y-auto overflow-x-hidden overscroll-y-contain select-text">
             {!allowCandidatePreview ? (
               <div
                 data-testid="mis-candidate-review-blocked"
@@ -5689,7 +5699,7 @@ function LandingScreen({
 
       <AnimatePresence>
         {showPrivacy && (
-          <>
+          <React.Fragment key="landing-privacy-modal">
             {/* Backdrop */}
             <motion.div 
               className="fixed inset-0 bg-black/50 backdrop-blur-md z-[600]"
@@ -5728,7 +5738,7 @@ function LandingScreen({
                 {language === 'sr' ? 'Zatvori' : language === 'es' ? 'Cerrar' : language === 'de' ? 'Schließen' : language === 'ru' ? 'Закрыть' : language === 'zh' ? '关闭' : 'Close'}
               </button>
             </motion.div>
-          </>
+          </React.Fragment>
         )}
       </AnimatePresence>
     </motion.div>
@@ -5747,22 +5757,9 @@ function PulsatingProfileButton({
 
   const text = "TO START CLICK HERE";
 
-  // Match Intro Card 1 magnetic visual dial calculation
-  const SNAP_TIMES = [4, 8, 12, 24, 36, 72];
-  const SNAP_ANGLES = [0, 60, 120, 180, 240, 300];
-
-  const computeAngle = (tVal: number) => {
-    for (let i = 0; i < SNAP_TIMES.length - 1; i++) {
-      if (tVal >= SNAP_TIMES[i] && tVal <= SNAP_TIMES[i + 1]) {
-        const r = (tVal - SNAP_TIMES[i]) / (SNAP_TIMES[i + 1] - SNAP_TIMES[i]);
-        return SNAP_ANGLES[i] + r * (SNAP_ANGLES[i + 1] - SNAP_ANGLES[i]);
-      }
-    }
-    return 0;
-  };
-
-  const visualAngle = computeAngle(time || 4);
-  const ratio = Math.max(0, Math.min(1, ((budget || 250) - 100) / 400));
+  // Match Mood Orbit magnetic visual dial calculation (4h to 10 days, €50 to €2,000)
+  const visualAngle = computeMoodAngleFromTime(time || 4);
+  const ratio = budgetToNormalizedRatio(budget || 250);
   const outerBezelWidth = 8 + ratio * 4;
   
   // Custom micro-jitter haptic values for premium tactile physical feel on press
@@ -6114,9 +6111,8 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
       else moodSummary = t.mood_balanced || 'Balanced';
     }
     const safeHours = Math.max(1, Math.round(typeof time === 'number' && Number.isFinite(time) ? time : 24));
-    const hourUnit = language === 'ru' ? 'ч' : language === 'zh' ? '小时' : 'h';
     const safeBudget = Math.max(0, Math.round(typeof budget === 'number' && Number.isFinite(budget) ? budget : 100));
-    return `${moodSummary} · ${safeHours} ${hourUnit} · €${safeBudget}`;
+    return `${moodSummary} · ${formatMoodDurationCompact(safeHours, language)} · ${formatMoodBudgetDisplay(safeBudget, language)}`;
   })();
 
   const kafanaDiscoveryThumb = getOptimizedImageUrl('/assets/images/zemun_danube_kafana_1778846414640.webp');
@@ -9443,7 +9439,7 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, 
         {/* LIGHTWEIGHT FEATURED PARTNER MODAL/INFORMATION SHEET */}
         <AnimatePresence>
           {showPartnerModal && (
-            <>
+            <React.Fragment key="featured-partner-modal">
               {/* Backdrop */}
               <motion.div 
                 className="fixed inset-0 bg-black/50 backdrop-blur-md z-[600]"
@@ -9479,14 +9475,14 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, 
                   {language === 'sr' ? 'U redu' : 'Acknowledged'}
                 </button>
               </motion.div>
-            </>
+            </React.Fragment>
           )}
         </AnimatePresence>
 
         {/* PREMIUM CONCIERGE VISUAL BOTTOM SHEET */}
         <AnimatePresence>
           {showConcierge && (
-            <>
+            <React.Fragment key="concierge-sheet-modal">
               {/* Backdrop */}
               <motion.div 
                 className="fixed inset-0 bg-black/60 backdrop-blur-md z-[500]"
@@ -9684,7 +9680,7 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, 
                   )}
                 </div>
               </motion.div>
-            </>
+            </React.Fragment>
           )}
         </AnimatePresence>
 
@@ -10127,11 +10123,32 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, onSelectRec,
   const orbSummaryLine = React.useMemo(() => {
     const safeHours = Math.max(1, Math.round(typeof time === 'number' && Number.isFinite(time) ? time : 24));
     const safeBudget = Math.max(0, Math.round(typeof budget === 'number' && Number.isFinite(budget) ? budget : 100));
+    const formattedBudget = formatMoodBudgetDisplay(safeBudget, language);
+    if (safeHours >= 24 && safeHours % 24 === 0) {
+      const dur = formatMoodDurationLabel(safeHours, language);
+      switch (language) {
+        case 'sr':
+          return `${dur} dostupno · ${formattedBudget} budžet`;
+        case 'es':
+          return `${dur} disponibles · ${formattedBudget} presupuesto`;
+        case 'de':
+          return `${dur} verfügbar · ${formattedBudget} Budget`;
+        case 'ru':
+          return `${dur} доступно · ${formattedBudget} бюджет`;
+        case 'hu':
+          return `${dur} elérhető · ${formattedBudget} keret`;
+        case 'zh':
+          return `可用 ${dur} · 预算 ${formattedBudget}`;
+        default:
+          return `${dur} available · ${formattedBudget} budget`;
+      }
+    }
     const template = t.planner_orb_available_budget || '{time} h available · €{budget} budget';
+    const budgetNumeric = safeBudget >= 1000 ? safeBudget.toLocaleString('en-US') : String(safeBudget);
     return template
       .replace('{time}', String(safeHours))
-      .replace('{budget}', String(safeBudget));
-  }, [time, budget, t.planner_orb_available_budget]);
+      .replace('{budget}', budgetNumeric);
+  }, [time, budget, language, t.planner_orb_available_budget]);
 
   const shareBtnLabels: Record<string, string> = {
     en: 'SHARE EVENT PLANNER AS PDF',
@@ -12331,44 +12348,7 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, onSelectRec,
         />
       </div>
 
-      {/* 2. "What can I do today?" — Calm Editorial Single-Card Outing Carousel (Country-Aware Hubs) */}
-      {(selectedCountryId === 'serbia' || selectedCountryId === 'montenegro' || selectedCountryId === 'croatia' || selectedCountryId === 'hungary') && (
-        <>
-          <TimeBoxedPlanComposer
-            allRecommendations={allRecommendations || []}
-            scheduledItemIds={scheduledItemIds}
-            language={language}
-            selectedCountryId={selectedCountryId}
-            orbitX={orbitX}
-            orbitY={orbitY}
-            hasAppliedMoodOrbit={hasAppliedMoodOrbit}
-            budget={budget}
-            selectedCategories={selectedCats}
-            currentWeather={currentWeather}
-            lowSignalMode={lowSignalMode}
-            recoveryAnchor={recoveryAnchor}
-            onClearRecoveryAnchor={onClearRecoveryAnchor}
-            onSavePlan={handleSaveTimeBoxedPlan}
-            onViewInPlanner={handleViewInPlanner}
-            onAskLocalToTailor={handleAskLocalToTailorPlan}
-            onSelectRec={onSelectRec}
-            onOpenProducer={
-              activeCountryId === 'serbia' || activeCountryId === 'montenegro' || activeCountryId === 'croatia' || activeCountryId === 'hungary'
-                ? onOpenMadeInSerbiaProducer
-                : undefined
-            }
-            onOpenMoodOrbit={() => {
-              triggerHaptic(8);
-              setMoodOrbitModalOpen(true);
-            }}
-          />
-
-          {/* Fine Editorial Hairline Divider */}
-          <div className="h-[1px] w-full bg-[#DFDAD0]" aria-hidden="true" />
-        </>
-      )}
-
-      {/* 3. Your Itinerary Section */}
+      {/* 2. Your Itinerary Section — always at the top of the Planner card */}
       <div id="planner-itinerary-section" className="scroll-mt-4 space-y-3">
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-3 flex-wrap">
@@ -12426,21 +12406,13 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, onSelectRec,
       </div>
 
       {scheduledItems.length === 0 ? (
-        <div className="space-y-4">
+        <div className="space-y-2">
           <p
             data-testid="planner-empty-state"
             className="-mt-2 font-sans text-[15px] text-[#5A584F] leading-relaxed"
           >
-            {t.planner_itinerary_empty_quiet || 'Your saved plans will appear here.'}
+            {t.planner_itinerary_empty_quiet || 'You have not selected anything so far, take a look below. Maybe you like it.'}
           </p>
-          {(activeCountryId === 'serbia' || activeCountryId === 'montenegro' || activeCountryId === 'croatia' || activeCountryId === 'hungary') && onOpenMadeInSerbiaProducer && (
-            <MadeInSerbiaPlannerSection
-              countryId={activeCountryId}
-              language={language}
-              lowSignalMode={lowSignalMode}
-              onOpenProducer={onOpenMadeInSerbiaProducer}
-            />
-          )}
         </div>
       ) : (
         <div className="space-y-4">
@@ -12475,15 +12447,6 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, onSelectRec,
                </div>
              ))}
            </AnimatePresence>
-
-           {(activeCountryId === 'serbia' || activeCountryId === 'montenegro' || activeCountryId === 'croatia' || activeCountryId === 'hungary') && onOpenMadeInSerbiaProducer && (
-             <MadeInSerbiaPlannerSection
-               countryId={activeCountryId}
-               language={language}
-               lowSignalMode={lowSignalMode}
-               onOpenProducer={onOpenMadeInSerbiaProducer}
-             />
-           )}
 
             {/* HIGH-FIDELITY LIVE DOCUMENT PREVIEW MODAL OVERLAY */}
             <AnimatePresence>
@@ -13543,6 +13506,52 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, onSelectRec,
               document.body
             )}
         </div>
+      )}
+
+      {/* 3. "What can I do today?" — Calm Editorial Single-Card Outing Carousel below Your Itinerary */}
+      {(selectedCountryId === 'serbia' || selectedCountryId === 'montenegro' || selectedCountryId === 'croatia' || selectedCountryId === 'hungary') && (
+        <>
+          {/* Fine Editorial Hairline Divider */}
+          <div className="h-[1px] w-full bg-[#DFDAD0]" aria-hidden="true" />
+
+          <TimeBoxedPlanComposer
+            allRecommendations={allRecommendations || []}
+            scheduledItemIds={scheduledItemIds}
+            language={language}
+            selectedCountryId={selectedCountryId}
+            orbitX={orbitX}
+            orbitY={orbitY}
+            hasAppliedMoodOrbit={hasAppliedMoodOrbit}
+            budget={budget}
+            selectedCategories={selectedCats}
+            currentWeather={currentWeather}
+            lowSignalMode={lowSignalMode}
+            recoveryAnchor={recoveryAnchor}
+            onClearRecoveryAnchor={onClearRecoveryAnchor}
+            onSavePlan={handleSaveTimeBoxedPlan}
+            onViewInPlanner={handleViewInPlanner}
+            onAskLocalToTailor={handleAskLocalToTailorPlan}
+            onSelectRec={onSelectRec}
+            onOpenProducer={
+              activeCountryId === 'serbia' || activeCountryId === 'montenegro' || activeCountryId === 'croatia' || activeCountryId === 'hungary'
+                ? onOpenMadeInSerbiaProducer
+                : undefined
+            }
+            onOpenMoodOrbit={() => {
+              triggerHaptic(8);
+              setMoodOrbitModalOpen(true);
+            }}
+          />
+        </>
+      )}
+
+      {(activeCountryId === 'serbia' || activeCountryId === 'montenegro' || activeCountryId === 'croatia' || activeCountryId === 'hungary') && onOpenMadeInSerbiaProducer && (
+        <MadeInSerbiaPlannerSection
+          countryId={activeCountryId}
+          language={language}
+          lowSignalMode={lowSignalMode}
+          onOpenProducer={onOpenMadeInSerbiaProducer}
+        />
       )}
 
       {/* Mood Orbit Control Modal for Planner (commits only on Apply) */}

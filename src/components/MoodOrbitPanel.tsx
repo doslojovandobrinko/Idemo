@@ -3,6 +3,14 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Sparkles, HelpCircle, Compass, Sliders, Info, Zap } from 'lucide-react';
 import { Category } from '../types';
 import { safeStorage } from '../lib/safeStorage';
+import {
+  MOOD_TIME_SLIDER_STOPS,
+  budgetToNormalizedRatio,
+  normalizedRatioToBudget,
+  timeToNormalizedRatio,
+  formatMoodDurationLabel,
+  formatMoodBudgetDisplay,
+} from '../lib/moodOrbitRange';
 
 interface MoodOrbitPanelProps {
   language: string;
@@ -63,11 +71,11 @@ export function MoodOrbitPanel({
     let y = count > 0 ? totalY / count : 0.5;
 
     // Blend coordinates slightly with budget and time sliders to keep perfect 2-way sync
-    const budgetFactor = Math.min(1, Math.max(0, (budget - 10) / 190)); // 0 to 1
+    const budgetFactor = budgetToNormalizedRatio(budget); // 0 to 1 (€50..€2,000)
     // High budget pulls left (Hedonist), low budget pulls right (Adventurer)
     x = x * 0.75 + (1 - budgetFactor) * 0.25;
 
-    const timeFactor = Math.min(1, Math.max(0, (time - 2) / 46)); // 0 to 1
+    const timeFactor = timeToNormalizedRatio(time); // 0 to 1 (2h..240h)
     // Long time available pulls down (Nature/Excursions), short time pulls up (Urban/Quick stops)
     y = y * 0.75 + timeFactor * 0.25;
 
@@ -137,18 +145,20 @@ export function MoodOrbitPanel({
     }
 
     // Map x to Budget (0 is Hedonist/Lux, 1 is Adventurer/Budget)
-    // Left (x=0) -> €200. Right (x=1) -> €20.
-    const rawBudget = 200 - x * 180;
-    const stepBudget = Math.round(Math.min(200, Math.max(10, rawBudget)) / 10) * 10;
+    // Left (x=0) -> €2,000. Right (x=1) -> €50.
+    const stepBudget = normalizedRatioToBudget(1 - x);
     if (stepBudget !== budget) {
       setBudget(stepBudget);
       triggerHaptic(6);
     }
 
     // Map y to Time (0 is Urban/Short, 1 is Nature/Long)
-    // Top (y=0) -> 2 hr. Bottom (y=1) -> 72 hr.
-    const rawTime = 2 + y * 70;
-    const stepTime = Math.round(Math.min(72, Math.max(2, rawTime)));
+    // Top (y=0) -> 2 hr. Bottom (y=1) -> 10 days (240 hr).
+    const stopIdx = Math.min(
+      MOOD_TIME_SLIDER_STOPS.length - 1,
+      Math.max(0, Math.round(y * (MOOD_TIME_SLIDER_STOPS.length - 1)))
+    );
+    const stepTime = MOOD_TIME_SLIDER_STOPS[stopIdx];
     if (stepTime !== time) {
       setTime(stepTime);
       triggerHaptic(5);
@@ -218,31 +228,36 @@ export function MoodOrbitPanel({
 
   // Format budget label
   const budgetLabel = useMemo(() => {
-    if (budget >= 150) return language === 'sr' ? 'Premium / €' + budget : 'Premium / €' + budget;
-    if (budget >= 80) return language === 'sr' ? 'Umereno / €' + budget : 'Moderate / €' + budget;
-    return language === 'sr' ? 'Ekonomično / €' + budget : 'Affordable / €' + budget;
+    const amt = formatMoodBudgetDisplay(budget, language);
+    if (budget >= 1000) return language === 'sr' ? `Privatni luksuz / ${amt}` : `Private Luxury / ${amt}`;
+    if (budget >= 500) return language === 'sr' ? `Bespoke / ${amt}` : `Bespoke / ${amt}`;
+    if (budget >= 180) return language === 'sr' ? `Premium / ${amt}` : `Premium / ${amt}`;
+    if (budget >= 80) return language === 'sr' ? `Umereno / ${amt}` : `Moderate / ${amt}`;
+    return language === 'sr' ? `Ekonomično / ${amt}` : `Affordable / ${amt}`;
   }, [budget, language]);
 
   // Format time label
   const timeLabel = useMemo(() => {
     const isSr = language === 'sr';
-    if (time <= 4) return isSr ? 'Kratak obilazak (2-4 sata)' : 'Brief stop (2-4 hours)';
-    if (time <= 12) return isSr ? `Pola dana (${time} sati)` : `Half-day (${time} hours)`;
-    if (time <= 24) return isSr ? `Ceo dan (${time} sata)` : `Full-day (${time} hours)`;
-    return isSr ? `Višednevno (${time} sati)` : `Multi-day (${time} hours)`;
+    const dur = formatMoodDurationLabel(time, language);
+    if (time <= 4) return isSr ? `Kratak obilazak (${dur})` : `Brief stop (${dur})`;
+    if (time <= 12) return isSr ? `Pola dana (${dur})` : `Half-day (${dur})`;
+    if (time <= 24) return isSr ? `Ceo dan (${dur})` : `Full-day (${dur})`;
+    if (time <= 72) return isSr ? `Višednevno (${dur})` : `Multi-day (${dur})`;
+    return isSr ? `Duže putovanje (${dur})` : `Extended journey (${dur})`;
   }, [time, language]);
 
-  // Size of the orb represents budget. Small (48px) -> Large (96px)
+  // Size of the orb represents budget. Strictly bounded: Small (48px) -> Large (96px)
   const orbSize = useMemo(() => {
     const minSize = 48;
     const maxSize = 96;
-    const budgetFactor = (budget - 10) / 190; // 0 to 1
+    const budgetFactor = budgetToNormalizedRatio(budget); // strictly [0, 1]
     return minSize + budgetFactor * (maxSize - minSize);
   }, [budget]);
 
-  // Time is visualized inside: Black fraction represents available time
+  // Time is visualized inside: Black fraction represents available time (2h..10d)
   const timePercentage = useMemo(() => {
-    return (time / 72) * 100;
+    return Math.round(timeToNormalizedRatio(time) * 100);
   }, [time]);
 
   // Translations

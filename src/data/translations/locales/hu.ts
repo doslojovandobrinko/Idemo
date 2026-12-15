@@ -383,6 +383,6 @@ export const hu: Record<string, any> = {
     "planner_today_adjust_preferences": "Preferenciák módosítása",
     "planner_today_live_location": "Jelenlegi helyzetem",
     "planner_today_stops_and": "{first} és {second}",
-    "planner_itinerary_empty_quiet": "A mentett tervei itt fognak megjelenni.",
+    "planner_itinerary_empty_quiet": "Még nem választott semmit, nézzen körül alább. Talán talál kedvére valót.",
     "back": "Vissza"
 };

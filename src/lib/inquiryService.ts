@@ -5,7 +5,13 @@
 
 import { InquiryRecordV2, Recommendation, VisitorStatusResult, VisitorProposalResult, VisitorActionResult } from '../types';
 import { saveInquiryRecordV2, saveVisitorCredential, getVisitorCredential, removeVisitorCredential, getAllInquiriesV2, getAuthenticatedVisitorInquiriesPayload } from './inquiryStorage';
-import { bootstrapTaxonomy, getTaxonomyCache } from './taxonomyStore';
+import {
+  bootstrapTaxonomy,
+  getTaxonomyCache,
+  resolveLanguageIdForServiceLanguage,
+  resolveServiceAreaIdForCountry,
+  resolveStandaloneCountryServiceAreaId,
+} from './taxonomyStore';
 import { getSupabaseClient, isSupabaseConfigured } from './supabaseClient';
 import { safeStorage } from './safeStorage';
 import { ensureEnglishSync } from './inquiryTranslation';
@@ -37,6 +43,16 @@ export interface SubmitInquiryParams {
   visitorNotes: string;
   preferredDate: string; // YYYY-MM-DD
   preferredTime: string; // HH:MM or free text time
+  /** Stage 1B: Visitor-requested tour/guide service language (label or ISO code, decoupled from app UI language). */
+  preferredServiceLanguage?: string;
+  /** Optional explicit canonical public.languages UUID when visitor selects an offered verified alternative. */
+  preferredLanguageId?: string;
+}
+
+export interface AvailableServiceLanguageOption {
+  id: string;
+  code: string;
+  name: string;
 }
 
 export interface SubmitInquiryResult {
@@ -44,6 +60,10 @@ export interface SubmitInquiryResult {
   referenceCode?: string;
   inquiryId?: string;
   isDuplicate?: boolean;
+  routingReason?: string;
+  requestedLanguageCode?: string | null;
+  requestedLanguageName?: string | null;
+  availableServiceLanguages?: AvailableServiceLanguageOption[];
   error?: string;
 }
 
@@ -62,6 +82,8 @@ export async function submitInquiry(params: SubmitInquiryParams): Promise<Submit
     visitorNotes,
     preferredDate,
     preferredTime,
+    preferredServiceLanguage,
+    preferredLanguageId,
   } = params;
 
   const isMadeInSerbia = Boolean(madeInSerbiaOfferId && madeInSerbiaOfferId.trim().length > 0);
@@ -194,6 +216,87 @@ export async function submitInquiry(params: SubmitInquiryParams): Promise<Submit
   const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
   const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
+  let resolvedServiceAreaId: string | null = resolveServiceAreaIdForCountry(
+    resolvedCountryCode,
+    recommendation?.serviceAreaId,
+    taxonomy
+  );
+
+  // For older cached tour recommendations missing serviceAreaId, attempt a targeted authoritative lookup
+  // by recommendation.dbId before falling back to backend authoritative resolution (NEVER countryAreas[0]).
+  if (!isMadeInSerbia && !isPartnerPrivilege && !resolvedServiceAreaId && recommendation?.dbId) {
+    try {
+      const sbClient = getSupabaseClient();
+      if (sbClient) {
+        const { data: recAreaRow } = await sbClient
+          .from('recommendations')
+          .select('service_area_id, country_code')
+          .eq('id', recommendation.dbId)
+          .maybeSingle();
+        if (recAreaRow?.service_area_id) {
+          const authCountry = String(recAreaRow.country_code || resolvedCountryCode).trim().toUpperCase();
+          resolvedServiceAreaId = resolveServiceAreaIdForCountry(
+            authCountry,
+            String(recAreaRow.service_area_id),
+            taxonomy
+          );
+        }
+      }
+    } catch {
+      // Non-fatal: backend create_public_inquiry will resolve recommendations.service_area_id authoritatively.
+    }
+  }
+
+  // Standalone off-catalogue Private Openings / Made-in-Country tastings without a linked recommendation
+  if ((isMadeInSerbia || isPartnerPrivilege) && !resolvedServiceAreaId) {
+    resolvedServiceAreaId = resolveStandaloneCountryServiceAreaId(
+      resolvedCountryCode,
+      recommendation?.serviceAreaId,
+      taxonomy
+    );
+  }
+
+  if (!resolvedServiceAreaId && (isMadeInSerbia || isPartnerPrivilege || !recommendation?.dbId)) {
+    const errorMsg = `COUNTRY_SERVICE_AREA_UNAVAILABLE: No active service area found for country ${resolvedCountryCode}.`;
+    const failedRecord: InquiryRecordV2 = {
+      ...initialRecord,
+      status: 'failed',
+      last_error: errorMsg,
+    };
+    saveInquiryRecordV2(failedRecord);
+    return {
+      success: false,
+      error: errorMsg,
+    };
+  }
+
+  // Stage 1B: Resolve visitor-requested service language strictly against canonical public.languages
+  // (decoupled from UI locale; NEVER infers spoken English from en-test or silently substitutes).
+  const resolvedLanguage = resolveLanguageIdForServiceLanguage(
+    preferredLanguageId || preferredServiceLanguage,
+    taxonomy
+  );
+  const effectivePreferredLanguageId =
+    preferredLanguageId?.trim() ||
+    resolvedLanguage.id ||
+    (resolvedLanguage.isLegacyEnTestOnlyCatalog ? taxonomy.defaultLanguageId : null);
+  const effectivePreferredLanguageCode =
+    !effectivePreferredLanguageId && resolvedLanguage.code ? resolvedLanguage.code : undefined;
+
+  if (!effectivePreferredLanguageId && !effectivePreferredLanguageCode) {
+    const errorMsg = `SERVICE_LANGUAGE_UNSUPPORTED: Requested service language "${preferredServiceLanguage || 'unspecified'}" is not available in the canonical registry.`;
+    const failedRecord: InquiryRecordV2 = {
+      ...initialRecord,
+      status: 'failed',
+      last_error: errorMsg,
+    };
+    saveInquiryRecordV2(failedRecord);
+    return {
+      success: false,
+      error: errorMsg,
+    };
+  }
+
   try {
     const payload = {
       recommendation_id: recommendation?.dbId || undefined,
@@ -201,8 +304,10 @@ export async function submitInquiry(params: SubmitInquiryParams): Promise<Submit
       partner_privilege_id: isPartnerPrivilege ? partnerPrivilegeId?.trim() : undefined,
       party_size: typeof partySize === 'number' && partySize > 0 ? Math.round(partySize) : undefined,
       visitor_notes: visitorNotes,
-      preferred_language_id: taxonomy.defaultLanguageId,
-      service_area_id: taxonomy.defaultServiceAreaId,
+      preferred_language_id: effectivePreferredLanguageId || undefined,
+      preferred_language_code: effectivePreferredLanguageCode,
+      // Omit service_area_id if an older cached tour recommendation lacks it so backend resolves authoritatively
+      service_area_id: resolvedServiceAreaId || undefined,
       requested_start_at: requestedStartAt,
       requested_end_at: requestedEndAt,
       visitor_name: visitorName,
@@ -211,7 +316,8 @@ export async function submitInquiry(params: SubmitInquiryParams): Promise<Submit
       consent_text_version: 'v1.0',
       consent_purpose: 'concierge_service',
       consent_channel: 'web_form',
-      required_capability_ids: taxonomy.defaultCapabilityIds,
+      // Stage 1 Hardening: Mandatory specialist capabilities are enforced authoritatively
+      // on the backend from public.recommendation_capabilities (never blanket client arrays).
       client_request_id: clientRequestId,
     };
 
@@ -247,6 +353,18 @@ export async function submitInquiry(params: SubmitInquiryParams): Promise<Submit
       saveVisitorCredential(resData.inquiry_id, resData.raw_recovery_token);
     }
 
+    const availableServiceLanguages: AvailableServiceLanguageOption[] = Array.isArray(
+      resData.available_service_languages
+    )
+      ? resData.available_service_languages
+          .filter((l: any) => Boolean(l?.id && l?.code && l?.name))
+          .map((l: any) => ({
+            id: String(l.id),
+            code: String(l.code),
+            name: String(l.name),
+          }))
+      : [];
+
     const submittedRecord: InquiryRecordV2 = {
       ...initialRecord,
       status: 'submitted',
@@ -255,6 +373,17 @@ export async function submitInquiry(params: SubmitInquiryParams): Promise<Submit
       is_server_authoritative: true,
       submitted_at: new Date().toISOString(),
       last_error: undefined,
+      language_requirements: preferredServiceLanguage || resolvedLanguage.name || undefined,
+      routing_reason: typeof resData.routing_reason === 'string' ? resData.routing_reason : undefined,
+      requested_language_code:
+        typeof resData.requested_language_code === 'string'
+          ? resData.requested_language_code
+          : resolvedLanguage.code || undefined,
+      requested_language_name:
+        typeof resData.requested_language_name === 'string'
+          ? resData.requested_language_name
+          : resolvedLanguage.name || preferredServiceLanguage || undefined,
+      available_service_languages: availableServiceLanguages.length > 0 ? availableServiceLanguages : undefined,
     };
 
     // Ensure raw_recovery_token is NEVER placed inside InquiryRecordV2 or idemo_inquiries_v2
@@ -330,6 +459,12 @@ export async function submitInquiry(params: SubmitInquiryParams): Promise<Submit
       referenceCode: resData.public_reference_code,
       inquiryId: resData.inquiry_id,
       isDuplicate: !!resData.is_duplicate,
+      routingReason: typeof resData.routing_reason === 'string' ? resData.routing_reason : undefined,
+      requestedLanguageCode:
+        typeof resData.requested_language_code === 'string' ? resData.requested_language_code : resolvedLanguage.code,
+      requestedLanguageName:
+        typeof resData.requested_language_name === 'string' ? resData.requested_language_name : resolvedLanguage.name,
+      availableServiceLanguages,
     };
   } catch (err: any) {
     const errorMsg = `NETWORK_OR_TIMEOUT_FAILURE: ${err?.message || String(err)}`;
@@ -998,7 +1133,8 @@ export async function fetchPartnerIntroduction(inquiryId: string): Promise<Partn
             introduction: resData.introduction,
             photo_available: !!remotePhotoUrl,
             photo_url: remotePhotoUrl,
-            languages: Array.isArray(resData.languages) && resData.languages.length > 0 ? resData.languages : ['English', 'Serbian'],
+            // Stage 1B: Never fabricate unverified ['English', 'Serbian'] when partner has no verified languages
+            languages: Array.isArray(resData.languages) ? resData.languages : [],
             service_areas: Array.isArray(resData.service_areas) && resData.service_areas.length > 0 ? resData.service_areas : ['Belgrade'],
             capabilities: Array.isArray(resData.capabilities) && resData.capabilities.length > 0 ? resData.capabilities : ['Licensed Guide'],
             portfolio_items: Array.isArray(resData.portfolio_items) ? resData.portfolio_items : [],

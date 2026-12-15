@@ -21,6 +21,7 @@ import { ensureEnglishSync } from '../lib/inquiryTranslation';
 import { badgingService } from '../lib/badgingService';
 import { unmarkPartnerInquiriesAsSeen } from '../lib/partnerBadgeStorage';
 import { inferCountryFromInquiry } from '../lib/destinationIsolation';
+import { formatMoodDurationLabel, formatMoodBudgetDisplay } from '../lib/moodOrbitRange';
 import {
   formatLocalCalendarDateIso,
   formatPlannerDisplayDate,
@@ -294,7 +295,19 @@ interface PlanCardProps {
   onConsumeTailorDraft?: () => void;
 }
 
-const LANGUAGE_REQ_OPTIONS = ['English', 'Serbian', 'German', 'French', 'Russian', 'Spanish', 'Chinese'];
+const LANGUAGE_REQ_OPTIONS = [
+  'English',
+  'Serbian',
+  'German',
+  'Hungarian',
+  'Spanish',
+  'Russian',
+  'Chinese',
+  'French',
+  'Italian',
+  'Croatian',
+  'Montenegrin',
+];
 const PARTY_SIZE_OPTIONS = ['1', '2', '3', '4', '5-7', '8+'];
 const QUICK_TIME_SLOTS = ['09:00', '11:00', '14:00', '18:00'];
 
@@ -319,7 +332,15 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
   const [preferredTime, setPreferredTime] = React.useState('10:00');
   const [dateFlexibility, setDateFlexibility] = React.useState<'exact' | 'flexible'>('flexible');
   const [languageReq, setLanguageReq] = React.useState<string>(() => {
-    const map: Record<string, string> = { en: 'English', sr: 'Serbian', de: 'German', es: 'Spanish', ru: 'Russian', zh: 'Chinese' };
+    const map: Record<string, string> = {
+      en: 'English',
+      sr: 'Serbian',
+      de: 'German',
+      hu: 'Hungarian',
+      es: 'Spanish',
+      ru: 'Russian',
+      zh: 'Chinese',
+    };
     return map[language] || 'English';
   });
   const [partySize, setPartySize] = React.useState<string>('2');
@@ -374,16 +395,24 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
       ? (language === 'sr' ? 'Mikro-izlet' : 'Micro-Trip')
       : resolvedTime <= 8
       ? (language === 'sr' ? 'Poludnevno' : 'Half-Day')
-      : (language === 'sr' ? 'Celodnevno' : 'Full-Day');
+      : resolvedTime <= 24
+      ? (language === 'sr' ? 'Celodnevno' : 'Full-Day')
+      : resolvedTime <= 72
+      ? (language === 'sr' ? 'Višednevno' : 'Multi-Day')
+      : (language === 'sr' ? 'Duže putovanje' : 'Extended Journey');
     const budgetTier = resolvedBudget <= 60
       ? (language === 'sr' ? 'Skromno (€)' : 'Modest (€)')
       : resolvedBudget <= 180
       ? (language === 'sr' ? 'Balansirano (€€)' : 'Balanced (€€)')
-      : (language === 'sr' ? 'Luksuzno (€€€)' : 'Luxury (€€€)');
+      : resolvedBudget <= 500
+      ? (language === 'sr' ? 'Luksuzno (€€€)' : 'Luxury (€€€)')
+      : resolvedBudget <= 1000
+      ? (language === 'sr' ? 'Bespoke (€€€€)' : 'Bespoke (€€€€)')
+      : (language === 'sr' ? 'Privatni luksuz (€€€€+)' : 'Private Luxury (€€€€+)');
 
     return {
-      orbTimeLabel: `${resolvedTime}h (${timeTier})`,
-      orbBudgetLabel: `€${resolvedBudget} (${budgetTier})`,
+      orbTimeLabel: `${formatMoodDurationLabel(resolvedTime, language)} (${timeTier})`,
+      orbBudgetLabel: `${formatMoodBudgetDisplay(resolvedBudget, language)} (${budgetTier})`,
     };
   }, [orbTime, orbBudget, language]);
 
@@ -419,16 +448,25 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
     return {
       itemId: item.id,
       serverInquiryId: existing.server_inquiry_id || existing.local_queue_id,
-      status: isConfirmed ? "Arrangement Confirmed" : "Assistance Requested",
+      status: isConfirmed
+        ? "Arrangement Confirmed"
+        : existing.routing_reason === 'no_language_match'
+          ? 'needs_assistance'
+          : "Assistance Requested",
       visitorStatusLabel: isConfirmed
         ? ((existing as any).visitor_status_label || (language === 'sr' ? 'Prihvaćeno — Potvrđeno sa partnerom' : 'Accepted — Confirmed with Partner'))
-        : ((existing as any).visitor_status_label || undefined),
+        : existing.routing_reason === 'no_language_match'
+          ? 'needs_assistance'
+          : ((existing as any).visitor_status_label || undefined),
       referenceCode: existing.public_reference_code || `IDEMO-REC${item.id}`,
       preferredDate: normalizeInquiryDateIso(existing),
       preferredTime: existing.preferred_time || '',
       notes: (existing.visitor_notes || '').replace(/^\[[^\]]+\]\s*/, ''),
       timestamp: existing.created_at,
       isAuthoritative: existing.is_server_authoritative,
+      routingReason: existing.routing_reason,
+      requestedLanguageName: existing.requested_language_name || existing.language_requirements,
+      availableServiceLanguages: existing.available_service_languages || [],
     };
   }, [item.id, language]);
 
@@ -669,6 +707,7 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
       visitorNotes: structuredNotes,
       preferredDate: effectiveDate,
       preferredTime: effectiveTime,
+      preferredServiceLanguage: languageReq,
     });
 
     setProgress(100);
@@ -677,17 +716,21 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
     if (res.success && res.referenceCode) {
       const updatedList = getInquiriesByRecommendationId(item.id, item.dbId);
       setRecInquiries(updatedList);
+      const isNoLangMatch = res.routingReason === 'no_language_match';
       setInquiry({
         itemId: item.id,
         serverInquiryId: res.inquiryId,
-        status: "Assistance Requested",
-        visitorStatusLabel: undefined,
+        status: isNoLangMatch ? 'needs_assistance' : "Assistance Requested",
+        visitorStatusLabel: isNoLangMatch ? 'needs_assistance' : undefined,
         referenceCode: res.referenceCode,
         preferredDate: effectiveDate,
         preferredTime: `${effectiveDate} · ${effectiveTime}`,
         notes: notes.trim().slice(0, 256) || structuredNotes,
         timestamp: new Date().toISOString(),
         isAuthoritative: true,
+        routingReason: res.routingReason,
+        requestedLanguageName: res.requestedLanguageName || languageReq,
+        availableServiceLanguages: res.availableServiceLanguages || [],
       });
       setActiveProposal(null);
       setConfirmedArrangement(null);
@@ -1531,23 +1574,30 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
       visitorNotes: structuredNotes,
       preferredDate: effectiveDate,
       preferredTime: effectiveTime,
+      preferredServiceLanguage: languageReq,
     });
 
     setActionInProgress(false);
 
     if (res.success && res.referenceCode && res.inquiryId) {
       setRecInquiries(getInquiriesByRecommendationId(item.id, item.dbId));
+      const isNoLangMatch = res.routingReason === 'no_language_match';
       setInquiry({
         itemId: item.id,
         serverInquiryId: res.inquiryId,
-        status: "Assistance Requested",
-        visitorStatusLabel: language === 'sr' ? 'Tražimo dostupnog lokalnog partnera' : 'Finding suitable local assistance',
+        status: isNoLangMatch ? 'needs_assistance' : "Assistance Requested",
+        visitorStatusLabel: isNoLangMatch
+          ? 'needs_assistance'
+          : (language === 'sr' ? 'Tražimo dostupnog lokalnog partnera' : 'Finding suitable local assistance'),
         referenceCode: res.referenceCode,
         preferredDate: effectiveDate,
         preferredTime: `${effectiveDate} · ${effectiveTime}`,
         notes: notes.trim().slice(0, 256) || structuredNotes,
         timestamp: new Date().toISOString(),
         isAuthoritative: true,
+        routingReason: res.routingReason,
+        requestedLanguageName: res.requestedLanguageName || languageReq,
+        availableServiceLanguages: res.availableServiceLanguages || [],
       });
       setActiveProposal(null);
       setConfirmedArrangement(null);
@@ -1558,6 +1608,73 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
       setStatusFeedback(language === 'sr' ? 'Novi upit je uspešno kreiran.' : 'New inquiry created successfully.');
     } else {
       setStatusFeedback(res.error || (language === 'sr' ? 'Greška pri kreiranju novog upita.' : 'Failed to create new inquiry.'));
+    }
+  };
+
+  // Stage 1B: Explicit visitor choice of a verified alternative service language when 0 partners speak
+  // the initially requested language (never silently substitutes another language).
+  const handleSelectAlternativeServiceLanguage = async (altLang: { id: string; code: string; name: string }) => {
+    triggerHaptic(15);
+    setLanguageReq(altLang.name);
+    setActionInProgress(true);
+    setStatusFeedback(
+      language === 'sr'
+        ? `Šaljemo novi upit na izabranom jeziku (${altLang.name})...`
+        : `Sending a new request in your chosen service language (${altLang.name})...`
+    );
+
+    const effectiveDate = startDateInput || (item.scheduledDate ? item.scheduledDate.split('T')[0] : new Date().toISOString().split('T')[0]);
+    const effectiveTime = preferredTime.trim() || '10:00';
+    const altStructuredNotes = buildStructuredVisitorNotes(notes, effectiveDate, effectiveTime).replace(
+      /Lang:\s*[^|]+/i,
+      `Lang: ${altLang.name}`
+    );
+
+    const isEmail = contactInfoInput.includes('@');
+    const res = await submitInquiry({
+      recommendation: item,
+      visitorName: visitorNameInput.trim() || 'Traveler',
+      email: isEmail ? contactInfoInput.trim() : undefined,
+      phoneNumber: !isEmail && contactInfoInput.trim().length > 0 ? contactInfoInput.trim() : '+381621873260',
+      visitorNotes: altStructuredNotes,
+      preferredDate: effectiveDate,
+      preferredTime: effectiveTime,
+      preferredServiceLanguage: altLang.name,
+      preferredLanguageId: altLang.id,
+    });
+
+    setActionInProgress(false);
+
+    if (res.success && res.referenceCode && res.inquiryId) {
+      setRecInquiries(getInquiriesByRecommendationId(item.id, item.dbId));
+      const isNoLangMatch = res.routingReason === 'no_language_match';
+      setInquiry({
+        itemId: item.id,
+        serverInquiryId: res.inquiryId,
+        status: isNoLangMatch ? 'needs_assistance' : 'Assistance Requested',
+        visitorStatusLabel: isNoLangMatch ? 'needs_assistance' : undefined,
+        referenceCode: res.referenceCode,
+        preferredDate: effectiveDate,
+        preferredTime: `${effectiveDate} · ${effectiveTime}`,
+        notes: notes.trim().slice(0, 256) || altStructuredNotes,
+        timestamp: new Date().toISOString(),
+        isAuthoritative: true,
+        routingReason: res.routingReason,
+        requestedLanguageName: res.requestedLanguageName || altLang.name,
+        availableServiceLanguages: res.availableServiceLanguages || [],
+      });
+      setActiveProposal(null);
+      setConfirmedArrangement(null);
+      setIntroData(null);
+      lastIntroAttemptKeyRef.current = '';
+      clearCachedProposalV2(res.inquiryId);
+      setStatusFeedback(
+        language === 'sr'
+          ? `Upit prosleđen partnerima na jeziku: ${altLang.name}.`
+          : `Request routed to verified ${altLang.name}-speaking partners.`
+      );
+    } else {
+      setStatusFeedback(res.error || 'Failed to submit inquiry with selected service language.');
     }
   };
 
@@ -2310,11 +2427,18 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
             </div>
           </div>
 
-          {/* 3. Language Requirements */}
+          {/* 3. Tour / Guide Service Language (independent of app UI language & written translation) */}
           <div className="space-y-1.5">
             <label className="text-xs uppercase tracking-wider text-[#2C2A24] font-extrabold block">
-              {language === 'sr' ? 'Zahtevani jezik (Language Requirements)' : 'Language Requirements'}
+              {language === 'sr'
+                ? 'Jezik vođenja / usluge (Tour Service Language)'
+                : 'Tour / Guide Service Language'}
             </label>
+            <p className="text-[11px] font-medium text-[#5C5A4D] leading-snug">
+              {language === 'sr'
+                ? 'Izaberite jezik na kome želite da partner vodi iskustvo (nezavisno od jezika aplikacije).'
+                : 'Choose the spoken language for your guide or host (independent of your app interface language).'}
+            </p>
             <div className="flex flex-wrap gap-1.5">
               {LANGUAGE_REQ_OPTIONS.map((langOpt) => {
                 const selected = languageReq === langOpt;
@@ -2769,9 +2893,32 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
 
               {(inquiry.status === 'needs_assistance' || inquiry.visitorStatusLabel === 'needs_assistance' || statusFeedback?.includes('engaged') || statusFeedback?.includes('zauzeti')) && (
                 <div className="space-y-2.5">
-                  <p className="text-[9px] font-medium text-amber-950 text-center bg-amber-500/10 p-2.5 rounded-xl border border-amber-500/20 leading-relaxed font-sans">
-                    {ARRANGE_TR[language]?.exhausted_partners || ARRANGE_TR['en'].exhausted_partners}
-                  </p>
+                  {inquiry.routingReason === 'no_language_match' && Array.isArray(inquiry.availableServiceLanguages) && inquiry.availableServiceLanguages.length > 0 ? (
+                    <div className="p-3 bg-amber-50/90 rounded-xl border border-amber-500/30 space-y-2.5 text-left">
+                      <p className="text-[11px] font-bold text-amber-950 leading-relaxed font-sans">
+                        {language === 'sr'
+                          ? `Trenutno nema verifikovanog partnera za jezik ${inquiry.requestedLanguageName || languageReq} na ovoj ruti. Izaberite drugi verifikovani jezik vođenja ispod ili sačekajte pomoć IDEMO Concierge tima:`
+                          : `No verified partner is currently available in ${inquiry.requestedLanguageName || languageReq} for this experience. You can explicitly choose an available verified service language below, or keep your Concierge assistance request:`}
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {inquiry.availableServiceLanguages.map((altLang: { id: string; code: string; name: string }) => (
+                          <button
+                            key={altLang.id}
+                            type="button"
+                            disabled={actionInProgress}
+                            onClick={() => handleSelectAlternativeServiceLanguage(altLang)}
+                            className="min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold bg-[#3E5037] text-white border border-[#3E5037] hover:bg-[#2E3D29] active:scale-95 transition-all cursor-pointer disabled:opacity-50"
+                          >
+                            {language === 'sr' ? `Izaberi ${altLang.name}` : `Request in ${altLang.name}`}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-[9px] font-medium text-amber-950 text-center bg-amber-500/10 p-2.5 rounded-xl border border-amber-500/20 leading-relaxed font-sans">
+                      {ARRANGE_TR[language]?.exhausted_partners || ARRANGE_TR['en'].exhausted_partners}
+                    </p>
+                  )}
 
                   {/* Proposal 2: Direct Venue Contact & Practical Visit Info Fallback */}
                   {(item.practicalInfo?.contact_phone || item.practicalInfo?.contact_email || item.practicalInfo?.website || item.practicalInfo?.opening_hours) && (

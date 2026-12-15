@@ -381,5 +381,5 @@ export const zh: Record<string, any> = {
     "planner_today_adjust_preferences": "调整偏好",
     "planner_today_live_location": "我的实时位置",
     "planner_today_stops_and": "{first}与{second}",
-    "planner_itinerary_empty_quiet": "您保存的行程将显示在这里。"
+    "planner_itinerary_empty_quiet": "您目前尚未选择任何项目，不妨看看下方的精选推荐，也许会有您喜欢的。"
 };

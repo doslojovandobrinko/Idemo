@@ -47,6 +47,8 @@ export interface PartnerCoverageRecord {
   partner_id: string;
   partner_code?: string;
   partner_name?: string;
+  partner_status?: string;
+  partner_is_open_for_inquiries?: boolean;
   priority_rank?: number;
   qualification_state: QualificationState;
   participation_state: ParticipationState;

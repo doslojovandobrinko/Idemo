@@ -143,6 +143,7 @@ async function resolveLocalFallbackRecommendations(errorMessage: string | null =
 export interface SupabaseRecommendationRow {
   id: string;
   source_id?: string | null;
+  service_area_id?: string | null;
   title_en: string;
   title_sr?: string | null;
   category?: string | null;
@@ -282,6 +283,7 @@ export const loadRecommendations = async (): Promise<LoadRecommendationsResult> 
     const baseSelectColumns = `
         id,
         source_id,
+        service_area_id,
         title_en,
         title_sr,
         category,
@@ -464,6 +466,7 @@ export const loadRecommendations = async (): Promise<LoadRecommendationsResult> 
         id: recId,
         dbId: row.id,
         countryCode: rowCountryCode,
+        serviceAreaId: row.service_area_id || staticMatch?.serviceAreaId || undefined,
         title: row.title_en,
         category: row.category,
         shortDescription: row.short_description_en,

@@ -54,6 +54,14 @@ const triggerHaptic = (pattern: number | number[]) => {
 };
 
 import { ARCHETYPES, deriveArchetype, ARCHETYPE_INTERESTS_MAP, getMoodQuadrantTheme } from '../lib/archetypeHelper';
+import {
+  MOOD_BUDGET_SLIDER_STOPS,
+  MOOD_TIME_SLIDER_STOPS,
+  findClosestStopIndex,
+  formatMoodDurationCompact,
+  formatMoodDurationLabel,
+  formatMoodBudgetDisplay,
+} from '../lib/moodOrbitRange';
 export { ARCHETYPES, deriveArchetype, ARCHETYPE_INTERESTS_MAP };
 
 
@@ -665,8 +673,8 @@ export default function ProfileScreen({
   // Interpolation and scoring logic
   useEffect(() => {
     const weights = ARCHETYPES.map(arch => {
-      const budgetDiff = Math.abs(budget - arch.targetBudget) / 200;
-      const timeDiff = Math.abs(time - arch.targetTime) / 72;
+      const budgetDiff = Math.min(1, Math.abs(budget - arch.targetBudget) / 1950);
+      const timeDiff = Math.min(1, Math.abs(time - arch.targetTime) / 238);
       const maxCats = arch.categories.length;
       let catMatchedCount = 0;
       for (const c of arch.categories) {
@@ -985,7 +993,25 @@ export default function ProfileScreen({
           />
         </div>
 
-        {/* 4. 3-Control Toolbar (Position / Size / Rotation) immediately beneath Orbit field, matching intro demonstration */}
+        {/* 4. Full-Width Oxblood Apply Action — immediately below the 2D field and above Move / Resize / Rotate */}
+        <button
+          id="mood-orbit-apply-btn"
+          data-testid="mood-orbit-apply-btn"
+          type="button"
+          onClick={handleApplyMoodOrbit}
+          className="mt-2.5 w-full min-h-[48px] py-3 px-4 rounded-[12px] font-sans text-[16px] font-bold tracking-[0.01em] transition-all shadow-[0_2px_10px_rgba(128,0,32,0.18)] flex items-center justify-center gap-2 cursor-pointer select-none active:scale-[0.99] bg-[#800020] hover:bg-[#660019] text-white"
+        >
+          {appliedToast ? (
+            <>
+              <Check className="w-4 h-4 text-white" />
+              <span>{t.profile_applied_choice || 'Selection applied'}</span>
+            </>
+          ) : (
+            <span>{t.profile_apply_choice || 'Apply selection'}</span>
+          )}
+        </button>
+
+        {/* 5. 3-Control Toolbar (Position / Size / Rotation) beneath Apply button */}
         <div className="mt-2.5 grid grid-cols-3 gap-2 w-full flex-shrink-0" id="mood-orbit-mode-buttons">
           {introCard0.actions.map((act: any, aIdx: number) => {
             const modeKeys: Array<'move' | 'resize' | 'rotate'> = ['move', 'resize', 'rotate'];
@@ -1028,7 +1054,7 @@ export default function ProfileScreen({
           })}
         </div>
 
-        {/* 5. Compact Live Travel Style, Time & Budget Summary (Reads live from pendingOrbit state) */}
+        {/* 6. Compact Live Travel Style, Time & Budget Summary (Reads live from pendingOrbit state) */}
         <div
           id="profile-live-profile-label"
           data-mood-color={pendingMoodTheme.colorName}
@@ -1051,35 +1077,19 @@ export default function ProfileScreen({
           >
             <span>
               <span className="font-bold">{t.profile_summary_time || 'Time'}</span>{' '}
-              <span data-testid="profile-live-time" className="font-semibold">{pendingOrbit.time} h</span>
+              <span data-testid="profile-live-time" className="font-semibold">
+                {formatMoodDurationLabel(pendingOrbit.time, language)}
+              </span>
             </span>
             <span className="text-[#1D1F19]/80 font-bold" aria-hidden="true">·</span>
             <span>
               <span className="font-bold">{t.profile_summary_budget || 'Budget'}</span>{' '}
               <span data-testid="profile-live-budget" className="font-semibold">
-                {isSr ? `${Math.round(pendingOrbit.budget)} €` : `€${Math.round(pendingOrbit.budget)}`}
+                {formatMoodBudgetDisplay(pendingOrbit.budget, language)}
               </span>
             </span>
           </div>
         </div>
-
-        {/* 6. Full-Width Oxblood Apply Action (Preserves handleApplyMoodOrbit persistence) */}
-        <button
-          id="mood-orbit-apply-btn"
-          data-testid="mood-orbit-apply-btn"
-          type="button"
-          onClick={handleApplyMoodOrbit}
-          className="mt-3 w-full min-h-[48px] py-3 px-4 rounded-[12px] font-sans text-[16px] font-bold tracking-[0.01em] transition-all shadow-[0_2px_10px_rgba(128,0,32,0.18)] flex items-center justify-center gap-2 cursor-pointer select-none active:scale-[0.99] bg-[#800020] hover:bg-[#660019] text-white"
-        >
-          {appliedToast ? (
-            <>
-              <Check className="w-4 h-4 text-white" />
-              <span>{t.profile_applied_choice || 'Selection applied'}</span>
-            </>
-          ) : (
-            <span>{t.profile_apply_choice || 'Apply selection'}</span>
-          )}
-        </button>
 
         {/* Fine-Tuning Secondary Control - Hidden from user visibility per directive (redundant with 2D Orb field; preserved for structure stability) */}
         <div className="hidden" id="fine-tuning-section" aria-hidden="true" style={{ display: 'none' }}>
@@ -1114,24 +1124,25 @@ export default function ProfileScreen({
                 className="overflow-hidden"
               >
                 <div className="pt-3 space-y-3">
-                  {/* Budget Slider */}
+                  {/* Budget Slider (€50 - €2,000) */}
                   <div className="space-y-2 bg-white/95 rounded-2xl border border-[#2D3025]/10 p-3.5" id="budget-slider-container">
                     <div className="flex justify-between items-center leading-none">
                       <span className="text-[13px] uppercase tracking-wider text-brand-charcoal font-bold">
                         {isSr ? 'BUDŽET (KLIZAČ)' : isZh ? '预算微调' : 'BUDGET SLIDER'}
                       </span>
                       <span className="text-[18px] font-mono font-black text-brand-charcoal">
-                        €{Math.round(pendingOrbit.budget)}
+                        {formatMoodBudgetDisplay(pendingOrbit.budget, language)}
                       </span>
                     </div>
                     <input 
                       type="range" 
-                      min="50" 
-                      max="500" 
-                      step="25"
-                      value={pendingOrbit.budget}
+                      min={0}
+                      max={MOOD_BUDGET_SLIDER_STOPS.length - 1}
+                      step={1}
+                      value={findClosestStopIndex(pendingOrbit.budget, MOOD_BUDGET_SLIDER_STOPS)}
                       onChange={(e) => {
-                        const val = parseInt(e.target.value);
+                        const idx = parseInt(e.target.value, 10);
+                        const val = MOOD_BUDGET_SLIDER_STOPS[idx] ?? 100;
                         isEditingRef.current = true;
                         setPendingOrbit(prev => ({ ...prev, budget: val }));
                         if (val % 100 === 0) playHaptic(3);
@@ -1140,39 +1151,42 @@ export default function ProfileScreen({
                     />
                     <div className="flex justify-between text-[13px] text-brand-charcoal font-mono font-medium">
                       <span>€50</span>
-                      <span>€250</span>
                       <span>€500</span>
+                      <span>€1,000</span>
+                      <span>€2,000</span>
                     </div>
                   </div>
 
-                  {/* Time Slider */}
+                  {/* Time Slider (2h - 10 days / 240h) */}
                   <div className="space-y-2 bg-white/95 rounded-2xl border border-[#2D3025]/10 p-3.5" id="time-slider-container">
                     <div className="flex justify-between items-center leading-none">
                       <span className="text-[13px] uppercase tracking-wider text-brand-charcoal font-bold">
                         {isSr ? 'VREME (KLIZAČ)' : isZh ? '时间微调' : 'TIME SLIDER'}
                       </span>
                       <span className="text-[18px] font-mono font-black text-brand-charcoal">
-                        {pendingOrbit.time}h
+                        {formatMoodDurationCompact(pendingOrbit.time, language)}
                       </span>
                     </div>
                     <input 
                       type="range" 
-                      min="2" 
-                      max="72" 
-                      step="2"
-                      value={pendingOrbit.time}
+                      min={0}
+                      max={MOOD_TIME_SLIDER_STOPS.length - 1}
+                      step={1}
+                      value={findClosestStopIndex(pendingOrbit.time, MOOD_TIME_SLIDER_STOPS)}
                       onChange={(e) => {
-                        const val = parseInt(e.target.value);
+                        const idx = parseInt(e.target.value, 10);
+                        const val = MOOD_TIME_SLIDER_STOPS[idx] ?? 24;
                         isEditingRef.current = true;
                         setPendingOrbit(prev => ({ ...prev, time: val }));
-                        if (val % 12 === 0) playHaptic(3);
+                        if (val % 24 === 0) playHaptic(3);
                       }}
                       className="w-full h-1.5 bg-[#2D3025]/10 rounded-lg appearance-none cursor-pointer accent-[#800020]"
                     />
                     <div className="flex justify-between text-[13px] text-brand-charcoal font-mono font-medium">
                       <span>2h</span>
-                      <span>36h</span>
-                      <span>72h</span>
+                      <span>{formatMoodDurationCompact(24, language)}</span>
+                      <span>{formatMoodDurationCompact(120, language)}</span>
+                      <span>{formatMoodDurationCompact(240, language)}</span>
                     </div>
                   </div>
 

@@ -9,6 +9,7 @@ import { ChevronRight, Compass, Move, Maximize2, RotateCw, X } from 'lucide-reac
 import MoodOrbit from './MoodOrbit';
 import { ONBOARDING_TRANSLATIONS } from './OnboardingOverlay';
 import { deriveArchetype, getMoodQuadrantTheme, MoodAxisQuadrant } from '../lib/archetypeHelper';
+import { formatMoodDurationLabel, formatMoodBudgetDisplay } from '../lib/moodOrbitRange';
 import { Category } from '../types';
 
 export interface AppliedMoodSummary {
@@ -17,31 +18,7 @@ export interface AppliedMoodSummary {
 }
 
 export function formatLocalizedHours(hours: number, language: string): string {
-  const n = Math.max(1, Math.round(hours));
-  switch (language) {
-    case 'sr': {
-      const mod10 = n % 10;
-      const mod100 = n % 100;
-      if (mod10 === 1 && mod100 !== 11) return `${n} sat`;
-      if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${n} sata`;
-      return `${n} sati`;
-    }
-    case 'es':
-      return n === 1 ? '1 hora' : `${n} horas`;
-    case 'de':
-      return n === 1 ? '1 Stunde' : `${n} Stunden`;
-    case 'ru': {
-      const mod10 = n % 10;
-      const mod100 = n % 100;
-      if (mod10 === 1 && mod100 !== 11) return `${n} час`;
-      if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${n} часа`;
-      return `${n} часов`;
-    }
-    case 'zh':
-      return `${n} 小时`;
-    default:
-      return n === 1 ? '1 hour' : `${n} hours`;
-  }
+  return formatMoodDurationLabel(hours, language);
 }
 
 export function formatAppliedMoodSummary(params: {
@@ -64,7 +41,7 @@ export function formatAppliedMoodSummary(params: {
 
   const safeTime = typeof time === 'number' && Number.isFinite(time) ? time : 24;
   const safeBudget = typeof budget === 'number' && Number.isFinite(budget) ? Math.round(budget) : 100;
-  const timeBudgetLabel = `${formatLocalizedHours(safeTime, language)} · €${safeBudget}`;
+  const timeBudgetLabel = `${formatLocalizedHours(safeTime, language)} · ${formatMoodBudgetDisplay(safeBudget, language)}`;
 
   if (!hasAppliedMoodOrbit) {
     return {

@@ -381,5 +381,5 @@ export const ru: Record<string, any> = {
     "planner_today_adjust_preferences": "Изменить параметры",
     "planner_today_live_location": "Моя геопозиция",
     "planner_today_stops_and": "{first} и {second}",
-    "planner_itinerary_empty_quiet": "Ваши сохранённые планы появятся здесь."
+    "planner_itinerary_empty_quiet": "Вы пока ничего не выбрали — загляните ниже. Возможно, вам что-то понравится."
 };

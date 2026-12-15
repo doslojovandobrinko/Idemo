@@ -1002,7 +1002,7 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
       {/* Exact Privacy Policy Modal — 100% Parity with LandingScreen */}
       <AnimatePresence>
         {showPrivacy && (
-          <>
+          <React.Fragment key="country-selector-privacy-modal">
             <motion.div
               className="fixed inset-0 bg-black/50 backdrop-blur-md z-[600]"
               initial={{ opacity: 0 }}
@@ -1075,7 +1075,7 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
                             : 'Close'}
               </button>
             </motion.div>
-          </>
+          </React.Fragment>
         )}
       </AnimatePresence>
     </motion.div>

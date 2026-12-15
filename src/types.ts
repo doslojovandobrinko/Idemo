@@ -302,6 +302,10 @@ export interface InquiryRecordV2 {
   confirmed_arrangement?: ConfirmedArrangementRecord | null;
   country_id?: 'serbia' | 'montenegro' | 'croatia' | 'hungary';
   country_code?: 'RS' | 'ME' | 'HR' | 'HU';
+  routing_reason?: string;
+  requested_language_code?: string;
+  requested_language_name?: string;
+  available_service_languages?: Array<{ id: string; code: string; name: string }>;
 }
 
 export interface VisitorStatusResult {

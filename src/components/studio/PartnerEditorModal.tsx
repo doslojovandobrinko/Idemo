@@ -40,6 +40,7 @@ import {
 } from '../../lib/partnerLifecycleService';
 import { provisionNewPartnerOnServer, persistPartnerLifecycleToServer, PartnerDirectoryLifecycleAction } from '../../lib/partnerService';
 import { togglePartnerPrivilegePermissionAdmin } from '../../lib/partnerPrivilegesApi';
+import { StudioCapabilityPanel } from './StudioCapabilityPanel';
 import { safeStorage } from '../../lib/safeStorage';
 
 export type PartnerLifecycleStage = 'Candidate' | 'Verification' | 'Approved' | 'Active' | 'Suspended' | 'Archived';
@@ -929,6 +930,9 @@ export function PartnerEditorModal({
                   </p>
                 </div>
               </div>
+
+              {/* Stage 1 Verified Specialist Capabilities */}
+              <StudioCapabilityPanel mode="partner" entityId={form.id} />
 
               {/* QR Attribution Generator */}
               <div className="p-4 bg-[#FAF9F5] border border-[#E5E3DB] rounded-2xl space-y-3">

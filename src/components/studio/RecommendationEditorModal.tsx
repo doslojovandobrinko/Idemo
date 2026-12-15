@@ -85,6 +85,7 @@ import {
 import { getOptimizedImageUrl } from '../../utils/assetHelper';
 import { AIRecommendationAgentModal } from './AIRecommendationAgentModal';
 import { PartnerIntelligenceReview } from './PartnerIntelligenceReview';
+import { StudioCapabilityPanel } from './StudioCapabilityPanel';
 import { evaluatePartnerSuitability, PartnerIntelligenceResult, StagedPartner } from '../../lib/partnerIntelligenceService';
 import { AgentCompilationResult, compileRecommendationProposal, AgentProposalInput } from '../../lib/recommendationAgentService';
 import { CountryIsoCode } from '../../config/countries';
@@ -3539,6 +3540,9 @@ export function RecommendationEditorModal({
                 recommendationId={form.id || form.dbId}
                 isExistingCanonical={Boolean(form.dbId && isUuid(form.dbId))}
               />
+
+              {/* Stage 1 Authoritative Specialist Capability Requirements */}
+              <StudioCapabilityPanel mode="recommendation" entityId={form.dbId} />
 
               {/* 4-Tier Readiness Gate Audit */}
               <div className="p-5 bg-white border border-[#E5E3DB] rounded-2xl space-y-4">

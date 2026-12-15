@@ -3,6 +3,21 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Compass, Sparkles, Sliders, Shield, Zap, Info, ChevronLeft, ChevronRight, Check, Clock, Coins, Target, Building2, TreePine, Wine, Footprints } from 'lucide-react';
 import { safeStorage } from '../lib/safeStorage';
 import { ONBOARDING_TRANSLATIONS } from './OnboardingOverlay';
+import {
+  MOOD_SNAP_TIMES,
+  MOOD_SNAP_ANGLES,
+  budgetToNormalizedRatio,
+  normalizedRatioToBudget,
+  computeMoodOrbDiameter,
+  computeMoodOrbBezelWidth,
+  stepMoodBudget,
+  getSnappedMoodTime,
+  computeMoodAngleFromTime,
+  computeMoodTimeFromAngle,
+  formatMoodDurationCompact,
+  formatMoodDurationLabel,
+  formatMoodBudgetDisplay,
+} from '../lib/moodOrbitRange';
 
 export interface MoodOrbitProps {
   /**
@@ -17,12 +32,12 @@ export interface MoodOrbitProps {
   y?: number;
   /**
    * Current budget limit value.
-   * Range [100, 500].
+   * Range [50, 2000].
    */
   budget?: number;
   /**
    * Current available time in hours.
-   * Range [4, 72].
+   * Range [2, 240] (up to 10 days).
    */
   time?: number;
   /**
@@ -59,23 +74,10 @@ export interface MoodOrbitProps {
   variant?: 'default' | 'editorial';
 }
 
-// Fixed Travel Duration Snaps (Magnetic Detents)
-const SNAP_TIMES = [4, 8, 12, 24, 36, 72];
-const SNAP_ANGLES = [0, 60, 120, 180, 240, 300];
-
-// Get snapped time interval helper
-const getSnappedTime = (time: number) => {
-  let closest = SNAP_TIMES[0];
-  let minDiff = Infinity;
-  for (const t of SNAP_TIMES) {
-    const diff = Math.abs(time - t);
-    if (diff < minDiff) {
-      minDiff = diff;
-      closest = t;
-    }
-  }
-  return closest;
-};
+// Fixed Travel Duration Snaps (Magnetic Detents: 4h up to 10 days / 240h)
+const SNAP_TIMES = MOOD_SNAP_TIMES;
+const SNAP_ANGLES = MOOD_SNAP_ANGLES;
+const getSnappedTime = getSnappedMoodTime;
 
 // Dynamic matching archetypes in MoodOrbit Space for continuous score calibration
 const MO_ARCHETYPES = [
@@ -298,8 +300,8 @@ export default function MoodOrbit({
         flowItinerary: "Itinerary",
         guideBtn: "✨ Interactive Guide",
         guideTitle: "Calibration Tutorial",
-        guideStep0: "1. AVAILABLE TIME (Ring): Click and drag clockwise around the outermost bezel track to wind your travel hours (4 to 72 hours), auto-adjusting daily itineraries.",
-        guideStep1: "2. BUDGET LIMIT (Bezel): Drag outward or inward on the inner dial area to scale your budget limit (€50 - €450). The luxury watch physically scales to match!",
+        guideStep0: "1. AVAILABLE TIME (Ring): Click and drag clockwise around the outermost bezel track to wind your travel duration (4h to 10 days), auto-adjusting itineraries.",
+        guideStep1: "2. BUDGET LIMIT (Bezel): Drag outward or inward on the inner dial area to scale your budget limit (€50 - €2,000). The luxury watch physically scales to match!",
         guideStep2: "3. TRAVEL VIBE (Center): Drag the watch core in any direction on the grid to change your mood quadrant (e.g. Nature/Urban, Adventure/Hedonist) and update recommendations instantly.",
         next: "Next",
         prev: "Back",
@@ -335,8 +337,8 @@ export default function MoodOrbit({
         flowItinerary: "Plan puta",
         guideBtn: "✨ Interaktivni vodič",
         guideTitle: "Vodič za kalibraciju",
-        guideStep0: "1. VREME (Prsten): Prevlačite kružno oko najudaljenijeg prstena sata da podesite sate puta (4-72h). Ovo automatski prilagođava trajanje plana puta.",
-        guideStep1: "2. BUDŽET (Brojčanik): Prevucite ka spolja/unutra središnju zonu da podesite budžet (€50-€450). Brojčanik sata se fizički širi ili smanjuje!",
+        guideStep0: "1. VREME (Prsten): Prevlačite kružno oko najudaljenijeg prstena sata da podesite trajanje puta (4h - 10 dana). Ovo automatski prilagođava plan puta.",
+        guideStep1: "2. BUDŽET (Brojčanik): Prevucite ka spolja/unutra središnju zonu da podesite budžet (€50 - €2,000). Brojčanik sata se fizički širi ili smanjuje!",
         guideStep2: "3. KOORDINATE (Središte): Prevucite krunicu sata u bilo kom smeru. Ovo kalibriše vaše raspoloženje (Priroda/Grad, Hedonizam/Avantura) i odmah ažurira sve preporuke.",
         next: "Sledeće",
         prev: "Nazad",
@@ -372,8 +374,8 @@ export default function MoodOrbit({
         flowItinerary: "定制行程",
         guideBtn: "✨ 互动玩转指南",
         guideTitle: "互动式罗盘指南",
-        guideStep0: "1. 专属时间（外圈）：沿最外圈轨道顺时针旋转，即可调节行程可用小时数（4-72小时），动态计算与填充您的单日行程图谱。",
-        guideStep1: "2. 预算极限（内圈）：在其中段区域向外拉伸或向内收缩，即可调节行旅预算上限（€50-€450）。表壳将随其档次优雅进行等比缩放！",
+        guideStep0: "1. 专属时间（外圈）：沿最外圈轨道顺时针旋转，即可调节行程可用时长（4小时至10天），动态计算与填充您的行程图谱。",
+        guideStep1: "2. 预算极限（内圈）：在其中段区域向外拉伸或向内收缩，即可调节行旅预算上限（€50-€2,000）。表壳将随其档次优雅进行等比缩放！",
         guideStep2: "3. 探索偏好（中心）：在雷达图上拖拽表壳中心。这会即时调整您的旅行偏好（如自然/都市，探索/享乐）并实时刷新个性化定制推荐。",
         next: "下一步",
         prev: "上一步",
@@ -383,28 +385,15 @@ export default function MoodOrbit({
     return translations[language] || translations['en'];
   }, [language]);
 
-  // Non-linear continuous budget mapping curves
-  const computeBudgetFromS = (s: number) => {
-    // Power curve yields ultra high-precision in lower tiers (€50 - €200)
-    return Math.round((50 + 400 * Math.pow(s, 1.5)) / 10) * 10;
-  };
+  // Non-linear continuous budget mapping curves (€50 - €2,000)
+  const computeBudgetFromS = (s: number) => normalizedRatioToBudget(s);
+  const computeSFromBudget = (b: number) => budgetToNormalizedRatio(b);
 
-  const computeSFromBudget = (b: number) => {
-    return Math.pow((b - 100) / 400, 1 / 1.5);
-  };
+  // Orb Diameter based on budget size - strictly bounded [54px, 170px] across €50 - €2,000
+  const orbDiameter = useMemo(() => computeMoodOrbDiameter(localBudget), [localBudget]);
 
-  // Orb Diameter based on budget size - scaled proportionally with 20% reduction of 2D field
-  const orbDiameter = useMemo(() => {
-    const ratio = (localBudget - 100) / 400;
-    // Preserves ~54px minimum at €100, reaching ~170px at €500 (scaled by 0.8 with 20% 2D field reduction)
-    return Math.max(54, Math.round((68 + ratio * 144) * 0.8));
-  }, [localBudget]);
-
-  // Titanium outer bezel width matching Intro Card 1
-  const outerBezelWidth = useMemo(() => {
-    const ratio = (localBudget - 100) / 400;
-    return Math.round((8 + ratio * 4) * 0.8);
-  }, [localBudget]);
+  // Titanium outer bezel width matching Intro Card 1 - strictly bounded [6px, 10px]
+  const outerBezelWidth = useMemo(() => computeMoodOrbBezelWidth(localBudget), [localBudget]);
 
   // Measure field dimensions for safe visual boundary clamping without mutating normalized mood coordinates
   const [fieldSize, setFieldSize] = useState({ width: 272, height: 272 });
@@ -443,39 +432,9 @@ export default function MoodOrbit({
   const visualX = Math.max(visualMinX, Math.min(visualMaxX, localX));
   const visualY = Math.max(visualMinY, Math.min(visualMaxY, localY));
 
-  // Synchronize time value directly to polar angle coordinates
-  const computeAngleFromTime = (time: number) => {
-    for (let i = 0; i < SNAP_TIMES.length - 1; i++) {
-      if (time >= SNAP_TIMES[i] && time <= SNAP_TIMES[i + 1]) {
-        const t = (time - SNAP_TIMES[i]) / (SNAP_TIMES[i + 1] - SNAP_TIMES[i]);
-        return SNAP_ANGLES[i] + t * (SNAP_ANGLES[i + 1] - SNAP_ANGLES[i]);
-      }
-    }
-    return 300; // max angle
-  };
-
-  const computeTimeFromAngle = (angle: number) => {
-    // Map angle back to snapped travel durations
-    let rawAngle = angle;
-    if (rawAngle < 0) rawAngle += 360;
-    
-    // Find closest snap indices
-    let closestIndex = 0;
-    let minDiff = Infinity;
-    for (let i = 0; i < SNAP_ANGLES.length; i++) {
-      let diff = Math.abs(rawAngle - SNAP_ANGLES[i]);
-      if (diff > 180) diff = 360 - diff;
-      if (diff < minDiff) {
-        minDiff = diff;
-        closestIndex = i;
-      }
-    }
-    return {
-      timeValue: SNAP_TIMES[closestIndex],
-      snapAngle: SNAP_ANGLES[closestIndex],
-      diff: minDiff
-    };
-  };
+  // Synchronize time value directly to polar angle coordinates (4h to 10 days / 240h)
+  const computeAngleFromTime = computeMoodAngleFromTime;
+  const computeTimeFromAngle = computeMoodTimeFromAngle;
 
   // Calculated visual magnetic dial rotation angle
   const visualAngle = useMemo(() => {
@@ -488,9 +447,9 @@ export default function MoodOrbit({
   const confidenceScore = useMemo(() => {
     let minDistance = Infinity;
     MO_ARCHETYPES.forEach(arch => {
-      // Scale differences between [0, 1] relative to domain limits
-      const dBudget = Math.abs(localBudget - arch.budget) / 400;
-      const dTime = Math.abs(localTime - arch.time) / 68;
+      // Scale differences between [0, 1] relative to extended domain limits (€50-€2,000, 2h-240h)
+      const dBudget = Math.min(1, Math.abs(localBudget - arch.budget) / 1950);
+      const dTime = Math.min(1, Math.abs(localTime - arch.time) / 238);
       const dist = Math.hypot(dBudget, dTime);
       if (dist < minDistance) minDistance = dist;
     });
@@ -523,9 +482,9 @@ export default function MoodOrbit({
     };
   }, [visualAngle]);
 
-  // Map budget range [100, 500] to [0, 360] degrees for the chronograph minute hand rotation
+  // Map budget range [50, 2000] to [0, 360] degrees for the chronograph minute hand rotation
   const budgetAngle = useMemo(() => {
-    return ((localBudget - 100) / 400) * 360;
+    return budgetToNormalizedRatio(localBudget) * 360;
   }, [localBudget]);
 
   // Dynamic travel recommendations summary interpretation
@@ -709,9 +668,8 @@ export default function MoodOrbit({
         const maxDragDistance = 140; // pixels from center
         const fraction = (currentDistance - minDragDistance) / (maxDragDistance - minDragDistance);
         const clampedFraction = Math.max(0, Math.min(1, fraction));
-        // Map across €50 to €500 in fine-tuned €25 steps for precision
-        let targetBudget = Math.round((50 + clampedFraction * 450) / 25) * 25;
-        targetBudget = Math.max(50, Math.min(500, targetBudget));
+        // Map across €50 to €2,000 using smooth non-linear precision curve
+        const targetBudget = normalizedRatioToBudget(clampedFraction);
 
         if (targetBudget !== localBudget) {
           setLocalBudget(targetBudget);
@@ -788,19 +746,15 @@ export default function MoodOrbit({
 
   // Handle accessibility stepper changes
   const adjustBudgetStep = (direction: 'up' | 'down') => {
-    let nextBudget = localBudget;
-    if (direction === 'up') {
-      nextBudget = Math.min(500, localBudget + 100);
-    } else {
-      nextBudget = Math.max(100, localBudget - 100);
-    }
+    const nextBudget = stepMoodBudget(localBudget, direction);
     setLocalBudget(nextBudget);
     triggerHapticProxy(10);
     if (onChange) onChange(localX, localY, nextBudget, localTime);
   };
 
   const adjustTimeStep = (direction: 'up' | 'down') => {
-    const currentIndex = SNAP_TIMES.indexOf(localTime);
+    const snapped = getSnappedTime(localTime);
+    const currentIndex = Math.max(0, SNAP_TIMES.indexOf(snapped));
     let nextIndex = currentIndex;
     if (direction === 'up') {
       nextIndex = Math.min(SNAP_TIMES.length - 1, currentIndex + 1);
@@ -1075,12 +1029,12 @@ export default function MoodOrbit({
               y="-32" 
               textAnchor="middle" 
               fill="#FFFFFF" 
-              fontSize="18" 
+              fontSize="17" 
               fontWeight="bold" 
               fontFamily="sans-serif"
               className="select-none pointer-events-none"
             >
-              {localTime}h
+              {formatMoodDurationCompact(localTime, language)}
             </text>
 
             {/* Budget text indicator in dial */}
@@ -1089,7 +1043,7 @@ export default function MoodOrbit({
               y="42" 
               textAnchor="middle" 
               fill="#FFFFFF" 
-              fontSize="18" 
+              fontSize={localBudget >= 1000 ? '15' : '18'} 
               fontWeight="bold" 
               fontFamily="sans-serif"
               className="select-none pointer-events-none"
@@ -1243,7 +1197,7 @@ export default function MoodOrbit({
                     <span className="text-[8.5px] uppercase tracking-wider text-[#8C8A7D] font-black">
                       💰 Budget Limit
                     </span>
-                    <span className="text-[13px] font-black">€{Math.round(localBudget)}</span>
+                    <span className="text-[13px] font-black">{formatMoodBudgetDisplay(localBudget, language)}</span>
                   </div>
                   <div className="flex items-center gap-1.5">
                     <button 
@@ -1267,7 +1221,7 @@ export default function MoodOrbit({
                     <span className="text-[8.5px] uppercase tracking-wider text-[#8C8A7D] font-black">
                       ⏱️ Available Time
                     </span>
-                    <span className="text-[13px] font-black">{getSnappedTime(localTime)} Hours</span>
+                    <span className="text-[13px] font-black">{formatMoodDurationLabel(getSnappedTime(localTime), language)}</span>
                   </div>
                   <div className="flex items-center gap-1.5">
                     <button 

@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { Recommendation, Category } from '../types';
 import { ShieldCheck, Plus, Check, Info, Grid, RefreshCw } from 'lucide-react';
+import { budgetToNormalizedRatio, timeToNormalizedRatio } from '../lib/moodOrbitRange';
 
 interface MoodOrbGridAnalyzerProps {
   language: string;
@@ -294,10 +295,10 @@ export default function MoodOrbGridAnalyzer({
     let ox = count > 0 ? totalX / count : 0.5;
     let oy = count > 0 ? totalY / count : 0.5;
 
-    const budgetFactor = Math.min(1, Math.max(0, (budget - 100) / 400));
+    const budgetFactor = budgetToNormalizedRatio(budget);
     ox = ox * 0.75 + (1 - budgetFactor) * 0.25;
 
-    const timeFactor = Math.min(1, Math.max(0, (time - 2) / 46));
+    const timeFactor = timeToNormalizedRatio(time);
     oy = oy * 0.75 + timeFactor * 0.25;
 
     ox = Math.min(0.92, Math.max(0.08, ox));

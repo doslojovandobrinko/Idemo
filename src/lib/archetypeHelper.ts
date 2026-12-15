@@ -341,11 +341,11 @@ export function deriveArchetype(
     const targetY = arch.targetCoords?.y ?? 0.5;
     const coordDist = Math.hypot(safeX - targetX, safeY - targetY) / Math.SQRT2; // normalized to [0, 1]
 
-    // 2. Budget divergence (scaled to 0-1 range)
-    const budgetDiff = Math.abs(budget - arch.targetBudget) / 400;
+    // 2. Budget divergence (scaled to 0-1 range across €50-€2,000)
+    const budgetDiff = Math.min(1, Math.abs(budget - arch.targetBudget) / 1950);
 
-    // 3. Time available divergence (scaled to 0-1 range)
-    const timeDiff = Math.abs(time - arch.targetTime) / 72;
+    // 3. Time available divergence (scaled to 0-1 range across 2h-240h / 10 days)
+    const timeDiff = Math.min(1, Math.abs(time - arch.targetTime) / 238);
 
     // 4. Category overlap score (0 is complete overlap, 1 is no overlap)
     let catDivergence = 0;

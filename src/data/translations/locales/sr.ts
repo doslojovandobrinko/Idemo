@@ -381,5 +381,5 @@ export const sr: Record<string, any> = {
     "planner_today_adjust_preferences": "Izmeni izbore",
     "planner_today_live_location": "Moja lokacija",
     "planner_today_stops_and": "{first} i {second}",
-    "planner_itinerary_empty_quiet": "Vaši sačuvani planovi pojaviće se ovde."
+    "planner_itinerary_empty_quiet": "Još uvek niste ništa izabrali, pogledajte predloge ispod. Možda vam se dopadne."
 };
