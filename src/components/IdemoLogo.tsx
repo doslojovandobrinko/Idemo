@@ -4,6 +4,11 @@
  */
 
 import React from 'react';
+import {
+  type CountryId,
+  getInvariantBrandName,
+  getInvariantCountryBrandSuffix,
+} from '../config/countries';
 
 interface IdemoLogoProps {
   className?: string;
@@ -63,3 +68,69 @@ export default function IdemoLogo({
     </svg>
   );
 }
+
+export interface IdemoCountryBrandProps {
+  countryId?: CountryId | string | null;
+  /**
+   * 'masthead' — primary screen headers (Home, Explore, Planner, Partners, Profile)
+   * 'compact'  — sticky secondary headers (EditorialCollectionViewer, Partner Access card)
+   */
+  variant?: 'masthead' | 'compact';
+  className?: string;
+  logoClassName?: string;
+  suffixClassName?: string;
+  testId?: string;
+}
+
+/**
+ * Shared authoritative IDEMO country brand lockup.
+ * Always displays the official invariant brand identity across all 7 interface languages:
+ *   IDEMO SERBIA | IDEMO MONTENEGRO | IDEMO CROATIA | IDEMO HUNGARY
+ */
+export const IdemoCountryBrand: React.FC<IdemoCountryBrandProps> = ({
+  countryId = 'serbia',
+  variant = 'masthead',
+  className = '',
+  logoClassName,
+  suffixClassName,
+  testId,
+}) => {
+  const suffix = getInvariantCountryBrandSuffix(countryId);
+  const fullBrandName = getInvariantBrandName(countryId);
+  const isCompact = variant === 'compact';
+
+  return (
+    <span
+      data-testid={testId}
+      data-brand={fullBrandName}
+      aria-label={fullBrandName}
+      className={`inline-flex items-center min-w-0 shrink-0 ${
+        isCompact
+          ? 'gap-1 min-[375px]:gap-1.5'
+          : 'gap-1.5 min-[375px]:gap-2'
+      } ${className}`}
+    >
+      <IdemoLogo
+        showBg={false}
+        tight
+        className={
+          logoClassName ||
+          (isCompact
+            ? 'h-[13px] min-[375px]:h-[15px] w-auto shrink-0'
+            : 'h-[22px] min-[375px]:h-[27px] min-[390px]:h-[30px] w-auto shrink-0')
+        }
+      />
+      <span
+        data-testid={testId ? `${testId}-suffix` : 'idemo-brand-country-suffix'}
+        className={
+          suffixClassName ||
+          (isCompact
+            ? 'text-[8.5px] min-[375px]:text-[9.5px] min-[390px]:text-[10px] font-sans font-bold uppercase tracking-[0.12em] min-[375px]:tracking-[0.16em] min-[390px]:tracking-[0.18em] text-[#6C6A5D] leading-none whitespace-nowrap pt-[1px]'
+            : 'text-[9px] min-[375px]:text-[10px] min-[390px]:text-[10.5px] font-sans font-bold uppercase tracking-[0.12em] min-[375px]:tracking-[0.16em] min-[390px]:tracking-[0.18em] text-[#6C6A5D] leading-none whitespace-nowrap pt-[1.5px]')
+        }
+      >
+        {suffix}
+      </span>
+    </span>
+  );
+};

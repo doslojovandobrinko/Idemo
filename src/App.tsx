@@ -55,8 +55,16 @@ import {
   AppScreen, 
   Recommendation, 
   Category,
-  EditorialCollection
+  EditorialCollection,
+  EditorialPillar
 } from './types';
+import {
+  buildCanonicalCollectionPath,
+  buildCanonicalRecommendationPath,
+  buildCanonicalRecommendationUrl,
+  countryIdToIsoCode,
+  parseCampaignDeepLink,
+} from './lib/canonicalLinks';
 import {
   LANGUAGES,
   USEFUL_TIPS,
@@ -135,6 +143,7 @@ import {
   COUNTRY_BY_ID,
   CountryId,
   getCountryConfig,
+  getInvariantBrandName,
   getPersistedCountryId,
   normalizeCountryId,
   setPersistedCountryId,
@@ -519,7 +528,7 @@ const CATEGORY_COORDS: Record<string, { x: number; y: number }> = {
 import { getRecommendationStatus } from './utils/statusHelper';
 import { getRecommendationWalkability } from './utils/walkabilityHelper';
 import { Sliders, Compass, Printer, X, Share2, Download, FileText, UserCheck, Move, Maximize2, RotateCw, Send, TreePine, Building2, Mountain, Handshake, SlidersHorizontal } from 'lucide-react';
-import { getLocalizedValue, formatCategory } from './lib/utils';
+import { getLocalizedValue, formatCategory, localizeDurationExpression } from './lib/utils';
 import { getRankedRecommendations, UserPreferences } from './lib/recommendationEngine';
 import branding from './branding.json';
 import { 
@@ -561,8 +570,9 @@ import {
   getUnreadProposalsCount,
   markProposalAsSeen
 } from './lib/inquiryStorage';
-import { fetchActiveProposal, submitInquiry } from './lib/inquiryService';
+import { fetchActiveProposal, fetchInquiryStatus, submitInquiry } from './lib/inquiryService';
 import { executeCoordinatedVisitorRequest } from './lib/visitorRateCoordinator';
+import { isPartnerUnavailabilityOutcome } from './lib/conciergeUnavailabilityCopy';
 import { badgingService } from './lib/badgingService';
 import { checkAnyPartnerUnseenBadge, refreshPartnerOpportunitiesBackground } from './lib/partnerBadgeStorage';
 import {
@@ -593,7 +603,7 @@ function NavButton({ icon, label, active, onClick, isQuiet, showIndicator }: { i
           <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-accent-red border-2 border-white animate-pulse shrink-0" />
         )}
       </div>
-      <span className="text-[9px] uppercase font-mono tracking-wider truncate max-w-full text-center px-0.5">{label}</span>
+      <span className="text-[9px] uppercase font-sans font-semibold tracking-[-0.01em] leading-[1.15] max-w-full text-center px-0.5 break-words">{label}</span>
       {showIndicator && <span className="sr-only">New partner response</span>}
     </button>
   );
@@ -611,7 +621,17 @@ function DetailStatSmall({ icon, label, value, onClick, link }: { icon: React.Re
   );
 
   if (link) {
-    return <a href={link} className="block hover:opacity-80 transition-opacity">{content}</a>;
+    const isExternalHttp = /^https?:\/\//i.test(link);
+    return (
+      <a
+        href={link}
+        target={isExternalHttp ? '_blank' : undefined}
+        rel={isExternalHttp ? 'noopener noreferrer' : undefined}
+        className="block hover:opacity-80 transition-opacity"
+      >
+        {content}
+      </a>
+    );
   }
   if (onClick) {
     return <button onClick={onClick} className="block w-full text-left hover:opacity-80 transition-opacity cursor-pointer">{content}</button>;
@@ -1201,6 +1221,7 @@ function resolvePlannerItems(storedItems: Recommendation[], userFacingRecs: Reco
 interface NavigationHistoryEntry {
   screen: AppScreen;
   recId?: string | null;
+  collectionId?: string | null;
   previousScreen?: AppScreen;
   modal?: 'accuracy' | 'externalLink' | 'adminLogin' | 'detailNested' | null;
   depth: number;
@@ -1257,8 +1278,15 @@ export default function App() {
   const [selectedRecId, setSelectedRecId] = useState<string | null>(null);
   const [selectedCollectionId, setSelectedCollectionId] = useState<string | null>(null);
   const [editorialCollections, setEditorialCollections] = useState<EditorialCollection[]>([]);
+  const [editorialPillars, setEditorialPillars] = useState<EditorialPillar[]>([]);
+  const [collectionsIsLive, setCollectionsIsLive] = useState<boolean>(false);
   const [isLoadingCollections, setIsLoadingCollections] = useState<boolean>(false);
   const [hasAuthorizedStudioSession, setHasAuthorizedStudioSession] = useState<boolean>(false);
+  const [studioPreviewScope, setStudioPreviewScope] = useState<{
+    isSuperAdmin: boolean;
+    authorizedCountries: string[];
+  }>({ isSuperAdmin: false, authorizedCountries: [] });
+  const [pendingConciergeAutoOpen, setPendingConciergeAutoOpen] = useState<boolean>(false);
   const [isPreviewMode, setIsPreviewMode] = useState<boolean>(false);
   const [previewPreviousScreen, setPreviewPreviousScreen] = useState<AppScreen>('home');
   const [isAdmin, setIsAdmin] = useState(false);
@@ -1626,13 +1654,40 @@ export default function App() {
   const likedIdsRef = React.useRef<Set<string>>(likedIds);
 
   const [scheduledItems, setScheduledItems] = useState<Recommendation[]>(() => getInitialSchedule());
-  const [language, setLanguage] = useState<string>(() => {
+  const [language, setLanguageState] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      const campaignLang = parseCampaignDeepLink(window.location.search).langParam;
+      if (campaignLang) {
+        return campaignLang;
+      }
+    }
     try {
       return resolveInitialLanguage(safeStorage.getItem(PREFERRED_LANGUAGE_STORAGE_KEY));
     } catch {
       return resolveInitialLanguage(null);
     }
   });
+  const hasCampaignLangOverrideRef = useRef<boolean>(
+    typeof window !== 'undefined'
+      ? Boolean(parseCampaignDeepLink(window.location.search).langParam)
+      : false
+  );
+  const languageRef = useRef<string>(language);
+  languageRef.current = language;
+
+  // Explicit visitor language actions persist preference; campaign ?lang= overrides stay session-only.
+  const setLanguage = useCallback((next: React.SetStateAction<string>) => {
+    hasCampaignLangOverrideRef.current = false;
+    setLanguageState((prev) => {
+      const resolved = typeof next === 'function' ? next(prev) : next;
+      try {
+        safeStorage.setItem(PREFERRED_LANGUAGE_STORAGE_KEY, resolved);
+      } catch {
+        // Ignore storage failures
+      }
+      return resolved;
+    });
+  }, []);
   const [translationNonce, setTranslationNonce] = useState(0);
 
   useEffect(() => {
@@ -1642,20 +1697,27 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    try {
-      safeStorage.setItem(PREFERRED_LANGUAGE_STORAGE_KEY, language);
-    } catch {
-      // Ignore storage failures
-    }
     void ensureUiTranslationLoaded(language);
   }, [language]);
 
-  // Hungarian ('hu') replaces Serbian ONLY for Hungary; non-Hungary countries never show Hungarian.
+  // Preserve country-specific default language behavior for Hungary only when the visitor
+  // has neither a saved language preference nor an active ?lang= campaign override.
+  // All 7 interface languages (EN, SR, HU, DE, ES, RU, ZH) remain available across all 4 countries.
   useEffect(() => {
-    if (selectedCountryId === 'hungary' && language === 'sr') {
-      setLanguage('hu');
-    } else if (selectedCountryId !== 'hungary' && language === 'hu') {
-      setLanguage('en');
+    const hasSavedLang = (() => {
+      try {
+        return Boolean(safeStorage.getItem(PREFERRED_LANGUAGE_STORAGE_KEY));
+      } catch {
+        return false;
+      }
+    })();
+    if (
+      selectedCountryId === 'hungary' &&
+      language === 'sr' &&
+      !hasSavedLang &&
+      !hasCampaignLangOverrideRef.current
+    ) {
+      setLanguageState('hu');
     }
   }, [selectedCountryId, language]);
 
@@ -1830,31 +1892,41 @@ export default function App() {
 
     // Check query string QR attribution and deep routing parameters
     try {
-      const qParams = new URLSearchParams(window.location.search);
-      const isPreviewParam = qParams.get('preview') === 'true' || qParams.get('showPreview') === 'true' || qParams.get('includeDrafts') === 'true' || qParams.get('includeResearchCandidates') === 'true';
+      const parsedLink = parseCampaignDeepLink(window.location.search);
+      const {
+        countryParam,
+        countryId: parsedCountryId,
+        langParam,
+        collectionParam,
+        recIdParam,
+        screenParam,
+        isPreviewParam,
+        selectorPreviewParam,
+        misReviewParam,
+        srcAttribution,
+        proposalInquiryIdParam,
+      } = parsedLink;
+
       if (isPreviewParam) {
         setIsPreviewMode(true);
       }
 
-      const srcAttribution = qParams.get('src');
       if (srcAttribution) {
         trackQRScan(srcAttribution);
       }
 
-      const screenParam = qParams.get('screen') || qParams.get('route');
-      const recIdParam = qParams.get('rec_id') || qParams.get('recId') || qParams.get('recommendation');
-      const collectionParam = qParams.get('collection');
-      const misReviewParam = qParams.get('mis_review');
-      const selectorPreviewParam = qParams.get('selector_preview');
-      const countryParam = qParams.get('country');
-      const proposalInquiryIdParam = qParams.get('proposal_inquiry_id') || qParams.get('inquiry_id');
-
-      if (countryParam) {
-        const requestedCountry = normalizeCountryId(countryParam);
-        const requestedConfig = getCountryConfig(requestedCountry);
-        if (requestedConfig.publicLaunchStatus === 'LIVE' || isPreviewParam || selectorPreviewParam === 'true' || selectorPreviewParam === '1') {
-          setSelectedCountryId(requestedCountry);
+      let resolvedCountry: CountryId = selectedCountryIdRef.current;
+      if (countryParam && parsedCountryId) {
+        const requestedConfig = getCountryConfig(parsedCountryId);
+        if (requestedConfig.publicLaunchStatus === 'LIVE' || isPreviewParam || selectorPreviewParam) {
+          resolvedCountry = parsedCountryId;
+          setSelectedCountryId(parsedCountryId);
         }
+      }
+
+      if (langParam) {
+        hasCampaignLangOverrideRef.current = true;
+        setLanguageState(langParam);
       }
 
       if (proposalInquiryIdParam && getVisitorCredential(proposalInquiryIdParam)) {
@@ -1869,15 +1941,15 @@ export default function App() {
             (targetEl as HTMLElement).scrollIntoView({ behavior: 'smooth', block: 'center' });
           }
         }, 350);
-      } else if (selectorPreviewParam === 'true' || selectorPreviewParam === '1') {
+      } else if (selectorPreviewParam) {
         setIsPreviewMode(true);
         setCurrentScreen('country-selector');
         setShowOnboarding(false);
-      } else if (countryParam && isPreviewParam && !screenParam && !recIdParam) {
+      } else if (countryParam && isPreviewParam && !screenParam && !recIdParam && !collectionParam) {
         setIsPreviewMode(true);
         setCurrentScreen(HIDE_COUNTRY_LANDING_CARDS ? 'home' : 'landing');
         setShowOnboarding(false);
-      } else if (misReviewParam === 'true' || misReviewParam === '1') {
+      } else if (misReviewParam) {
         setIsPreviewMode(true);
         setCurrentScreen('mis-review');
         safeStorage.setItem('idemo_onboarded_v3', 'true');
@@ -1887,6 +1959,20 @@ export default function App() {
         setCurrentScreen('collection');
         safeStorage.setItem('idemo_onboarded_v3', 'true');
         setShowOnboarding(false);
+        window.history.replaceState(
+          {
+            screen: 'collection',
+            collectionId: collectionParam,
+            depth: 0,
+          } as NavigationHistoryEntry,
+          document.title,
+          buildCanonicalCollectionPath({
+            countryId: resolvedCountry,
+            lang: langParam || languageRef.current,
+            collectionSlugOrId: collectionParam,
+            includePreview: isPreviewParam,
+          })
+        );
       } else if (screenParam) {
         const validScreens: AppScreen[] = ['country-selector', 'landing', 'home', 'explore', 'plan', 'profile'];
         if (validScreens.includes(screenParam as AppScreen)) {
@@ -1904,6 +1990,22 @@ export default function App() {
         setCurrentScreen('details');
         safeStorage.setItem('idemo_onboarded_v3', 'true');
         setShowOnboarding(false);
+        window.history.replaceState(
+          {
+            screen: 'details',
+            recId: recIdParam,
+            previousScreen: collectionParam ? 'collection' : 'home',
+            collectionId: collectionParam || null,
+            depth: 0,
+          } as NavigationHistoryEntry,
+          document.title,
+          buildCanonicalRecommendationPath({
+            countryId: resolvedCountry,
+            lang: langParam || languageRef.current,
+            recId: recIdParam,
+            includePreview: isPreviewParam,
+          })
+        );
       }
 
       // Cleanse parameters only if there's tracking data without direct routes
@@ -1921,30 +2023,91 @@ export default function App() {
     let cancelled = false;
     setIsLoadingCollections(true);
     setHasAuthorizedStudioSession(false);
+    setStudioPreviewScope({ isSuperAdmin: false, authorizedCountries: [] });
 
-    const checkStudioAuth = async (): Promise<boolean> => {
-      if (!isSupabaseConfigured()) return false;
+    const targetCountryCode = countryIdToIsoCode(selectedCountryId);
+
+    const resolveStudioPreviewAuth = async (): Promise<{
+      studioAuthed: boolean;
+      isSuperAdmin: boolean;
+      authorizedCountries: string[];
+    }> => {
+      if (!isSupabaseConfigured()) {
+        return { studioAuthed: false, isSuperAdmin: false, authorizedCountries: [] };
+      }
       const supabase = getSupabaseClient();
-      if (!supabase) return false;
+      if (!supabase) {
+        return { studioAuthed: false, isSuperAdmin: false, authorizedCountries: [] };
+      }
       try {
-        const { data: { session: sbSession } } = await supabase.auth.getSession();
-        return Boolean(sbSession?.user && parseAndValidateStudioRole(sbSession.user.app_metadata?.role));
+        const {
+          data: { session: sbSession },
+        } = await supabase.auth.getSession();
+        const rawRole = sbSession?.user?.app_metadata?.role;
+        const validatedRole = sbSession?.user ? parseAndValidateStudioRole(rawRole) : null;
+        if (!validatedRole) {
+          return { studioAuthed: false, isSuperAdmin: false, authorizedCountries: [] };
+        }
+        const isSuperAdmin = validatedRole === 'Super Admin';
+        if (isSuperAdmin) {
+          return {
+            studioAuthed: true,
+            isSuperAdmin: true,
+            authorizedCountries: ['RS', 'ME', 'HR', 'HU'],
+          };
+        }
+        const { data: scopeData, error: scopeError } = await supabase.rpc(
+          'idemo_get_my_studio_country_scope'
+        );
+        if (scopeError || !scopeData) {
+          return { studioAuthed: true, isSuperAdmin: false, authorizedCountries: [] };
+        }
+        const allowed = Array.isArray((scopeData as any).allowed_countries)
+          ? (scopeData as any).allowed_countries
+              .map((entry: any) => String(entry?.country_code || '').trim().toUpperCase())
+              .filter(Boolean)
+          : [];
+        return {
+          studioAuthed: true,
+          isSuperAdmin: Boolean((scopeData as any).is_super_admin),
+          authorizedCountries: allowed,
+        };
       } catch {
-        return false;
+        return { studioAuthed: false, isSuperAdmin: false, authorizedCountries: [] };
       }
     };
 
-    Promise.all([loadEditorialCollections(), checkStudioAuth()])
-      .then(([res, studioAuthed]) => {
+    resolveStudioPreviewAuth()
+      .then(async (authScope) => {
+        const allowUnpublishedLoad = canPreviewUnpublishedCollection({
+          isDevBuild: Boolean(import.meta.env.DEV),
+          isAdmin,
+          hasAuthorizedStudioSession: authScope.studioAuthed,
+          isSuperAdmin: authScope.isSuperAdmin,
+          authorizedCountries: authScope.authorizedCountries,
+          targetCountryCode,
+          hasPreviewParam: isPreviewMode,
+        });
+        const res = await loadEditorialCollections({
+          countryCode: targetCountryCode,
+          includeUnpublished: allowUnpublishedLoad,
+        });
         if (!cancelled) {
-          if (Array.isArray(res.data)) {
-            setEditorialCollections(res.data);
-          }
-          setHasAuthorizedStudioSession(studioAuthed);
+          setEditorialCollections(Array.isArray(res.data) ? res.data : []);
+          setEditorialPillars(Array.isArray(res.pillars) ? res.pillars : []);
+          setCollectionsIsLive(Boolean(res.isLive));
+          setHasAuthorizedStudioSession(authScope.studioAuthed);
+          setStudioPreviewScope({
+            isSuperAdmin: authScope.isSuperAdmin,
+            authorizedCountries: authScope.authorizedCountries,
+          });
         }
       })
       .catch(() => {
-        if (!cancelled) setHasAuthorizedStudioSession(false);
+        if (!cancelled) {
+          setHasAuthorizedStudioSession(false);
+          setStudioPreviewScope({ isSuperAdmin: false, authorizedCountries: [] });
+        }
       })
       .finally(() => {
         if (!cancelled) setIsLoadingCollections(false);
@@ -1952,7 +2115,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [selectedCollectionId]);
+  }, [selectedCollectionId, selectedCountryId, isPreviewMode, isAdmin]);
 
   React.useEffect(() => {
     if (language) {
@@ -2035,6 +2198,9 @@ export default function App() {
     window.addEventListener('idemo_push_notification_open', handlePushNotificationOpen);
 
     let pollTimeoutId: ReturnType<typeof setTimeout> | null = null;
+    const lastBackgroundStatusCheckByInquiry: Record<string, number> = {};
+    const BACKGROUND_STATUS_MIN_INTERVAL_MS = 240_000; // 4m spacing stays strictly within 4/15m STATUS budget
+    const INITIAL_STATUS_GRACE_MS = 20_000;
 
     // Background proposal status refresh for active inquiries (runs outside PlanCard)
     const refreshActiveInquiryProposals = async () => {
@@ -2047,7 +2213,27 @@ export default function App() {
           if (!serverId) continue;
 
           const cred = getVisitorCredential(serverId);
-          if (!cred || inq.status === 'failed' || inq.confirmed_arrangement || (inq as any).status === 'Arrangement Confirmed') {
+          if (
+            !cred ||
+            inq.status === 'failed' ||
+            inq.status === 'draft' ||
+            inq.confirmed_arrangement ||
+            (inq as any).status === 'Arrangement Confirmed'
+          ) {
+            continue;
+          }
+
+          const alreadyUnavailable = isPartnerUnavailabilityOutcome({
+            localStatus: inq.status,
+            serverStatus: inq.server_status,
+            visitorStatusLabel: inq.visitor_status_label,
+            routingReason: inq.routing_reason,
+            candidatesCount: inq.candidates_count,
+            availableServiceLanguages: inq.available_service_languages,
+            hasActiveProposal: Boolean(inq.cached_proposal),
+            isConfirmed: Boolean(inq.confirmed_arrangement),
+          });
+          if (alreadyUnavailable) {
             continue;
           }
 
@@ -2092,7 +2278,7 @@ export default function App() {
                 if (proposalRes.visitor_read_at) {
                   markProposalAsSeen(serverId, `${proposalRes.match_id}_${proposalRes.response_id || 'active'}`);
                 }
-                updateInquiryServerStatusV2(serverId, 'Waiting for confirmation');
+                updateInquiryServerStatusV2(serverId, 'Waiting for confirmation', 'awaiting_visitor');
                 stateChanged = true;
               } else if (proposalRes.success && !proposalRes.proposal_found) {
                 const isLocallyBridgedProposal = Boolean(
@@ -2105,6 +2291,48 @@ export default function App() {
                 if (existingCache && !isLocallyBridgedProposal) {
                   clearCachedProposalV2(serverId);
                   stateChanged = true;
+                }
+
+                // Delayed partner unavailability detection:
+                // When no active proposal exists, check authoritative inquiry status at most once
+                // every 4 minutes so all-declined / SLA-expired / watchdog-exhausted transitions
+                // surface cleanly with the universal unavailability notice and Red Dot.
+                if (!isLocallyBridgedProposal && isPendingActive) {
+                  const now = Date.now();
+                  const createdAtMs = Date.parse(inq.created_at || '');
+                  const pastInitialGrace =
+                    Number.isNaN(createdAtMs) || now - createdAtMs >= INITIAL_STATUS_GRACE_MS;
+                  const lastCheckedAt = lastBackgroundStatusCheckByInquiry[serverId] || 0;
+                  if (pastInitialGrace && now - lastCheckedAt >= BACKGROUND_STATUS_MIN_INTERVAL_MS) {
+                    const statusResult = await executeCoordinatedVisitorRequest(
+                      serverId,
+                      'background',
+                      'STATUS',
+                      () => fetchInquiryStatus(serverId),
+                      true
+                    );
+                    if (statusResult.executed) {
+                      lastBackgroundStatusCheckByInquiry[serverId] = Date.now();
+                      if (
+                        statusResult.success &&
+                        statusResult.data?.success &&
+                        statusResult.data.status
+                      ) {
+                        const normalizedServerStatus = String(statusResult.data.status).toLowerCase();
+                        if (
+                          normalizedServerStatus === 'needs_assistance' ||
+                          normalizedServerStatus === 'closed'
+                        ) {
+                          updateInquiryServerStatusV2(
+                            serverId,
+                            statusResult.data.visitor_status_label,
+                            normalizedServerStatus
+                          );
+                          stateChanged = true;
+                        }
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -2132,11 +2360,34 @@ export default function App() {
     const scheduleNextPoll = () => {
       if (pollTimeoutId) clearTimeout(pollTimeoutId);
       const allInquiries = getAllInquiriesV2();
-      const hasActivePending = allInquiries.some(
-        (inq) => (inq.status === 'submitted' || inq.status === 'submitting') && !inq.cached_proposal && !inq.confirmed_arrangement
-      );
-      // Adaptive interval: 15s if actively waiting for partner response, 45s otherwise
-      const nextDelay = hasActivePending ? 15000 : 45000;
+      const activePendingCount = allInquiries.filter(
+        (inq) =>
+          (inq.status === 'submitted' || inq.status === 'submitting') &&
+          !inq.cached_proposal &&
+          !inq.confirmed_arrangement &&
+          !isPartnerUnavailabilityOutcome({
+            localStatus: inq.status,
+            serverStatus: inq.server_status,
+            visitorStatusLabel: inq.visitor_status_label,
+            routingReason: inq.routing_reason,
+            candidatesCount: inq.candidates_count,
+            availableServiceLanguages: inq.available_service_languages,
+            hasActiveProposal: Boolean(inq.cached_proposal),
+            isConfirmed: Boolean(inq.confirmed_arrangement),
+          })
+      ).length;
+      const trackedPollableCount = allInquiries.filter(
+        (inq) =>
+          Boolean(inq.server_inquiry_id || inq.local_queue_id) &&
+          inq.status !== 'failed' &&
+          inq.status !== 'draft' &&
+          !inq.confirmed_arrangement
+      ).length;
+      // Adaptive interval bounded well below visitor_resolution's 60 req/min IP limit
+      // (scales by pollable inquiry count so aggregate traffic stays <= 15 req/min).
+      const nextDelay = activePendingCount > 0
+        ? Math.max(15000, trackedPollableCount * 4000)
+        : Math.max(45000, trackedPollableCount * 4000);
       pollTimeoutId = setTimeout(async () => {
         await refreshActiveInquiryProposals();
         scheduleNextPoll();
@@ -2704,30 +2955,63 @@ export default function App() {
     const fromScreen = currentScreenRef.current === 'details' ? previewPreviousScreenRef.current : currentScreenRef.current;
     setPreviewPreviousScreen(fromScreen);
     setSelectedRecId(id);
-    const rec = allRecommendations.find(r => r.id === id);
+    const rec = allRecommendations.find(r => r.id === id || r.dbId === id);
     if (rec) {
-      trackImplicitInterest(id, rec.category);
-      trackRecView(id); // Track recommendation views for privacy analytics
+      trackImplicitInterest(rec.id, rec.category);
+      trackRecView(rec.id); // Track recommendation views for privacy analytics
       recordViewDetailsSignal(rec);
     }
     setCurrentScreen('details');
 
     if (!isPoppingStateRef.current) {
       const currentDepth = typeof window.history.state?.depth === 'number' ? window.history.state.depth : 0;
-      window.history.pushState({
-        screen: 'details',
-        recId: id,
-        previousScreen: fromScreen,
-        depth: currentDepth + 1
-      } as NavigationHistoryEntry, document.title);
+      const canonicalRecUrl = buildCanonicalRecommendationPath({
+        countryId: selectedCountryIdRef.current,
+        lang: languageRef.current,
+        recId: rec?.id || id,
+        includePreview: isPreviewMode,
+      });
+      window.history.pushState(
+        {
+          screen: 'details',
+          recId: rec?.id || id,
+          collectionId: fromScreen === 'collection' ? selectedCollectionId : null,
+          previousScreen: fromScreen,
+          depth: currentDepth + 1,
+        } as NavigationHistoryEntry,
+        document.title,
+        canonicalRecUrl
+      );
     }
-  }, [allRecommendations]);
+  }, [allRecommendations, isPreviewMode, selectedCollectionId]);
+
+  const handleInquireRecFromCollection = useCallback(
+    (id: string) => {
+      setPendingConciergeAutoOpen(true);
+      handleSelectRec(id);
+    },
+    [handleSelectRec]
+  );
 
   // Centralized Android Back / Edge Gesture & Browser PopState Navigation Engine
   useEffect(() => {
-    // Ensure initial entry has valid navigation state
+    // Ensure initial entry has valid navigation state without clobbering deep-link URLs
     if (!window.history.state || typeof window.history.state.depth !== 'number') {
-      window.history.replaceState({ screen: resolveInitialScreen(), depth: 0 } as NavigationHistoryEntry, document.title);
+      const parsed = parseCampaignDeepLink(window.location.search);
+      const initialScreen: AppScreen = parsed.recIdParam
+        ? 'details'
+        : parsed.collectionParam
+          ? 'collection'
+          : resolveInitialScreen();
+      window.history.replaceState(
+        {
+          screen: initialScreen,
+          recId: parsed.recIdParam || null,
+          collectionId: parsed.collectionParam || null,
+          depth: 0,
+        } as NavigationHistoryEntry,
+        document.title
+      );
     }
 
     const handlePopState = (event: PopStateEvent) => {
@@ -2776,12 +3060,16 @@ export default function App() {
         return;
       }
 
-      // 6. DetailsScreen -> return to previous screen
+      // 6. DetailsScreen -> return to previous screen (preserving collection context if applicable)
       if (currentScreenRef.current === 'details') {
         setSelectedRecId(null);
+        setPendingConciergeAutoOpen(false);
         const targetScreen = (state?.screen && state.screen !== 'details')
           ? state.screen
           : (previewPreviousScreenRef.current || 'home');
+        if (targetScreen === 'collection' && state?.collectionId) {
+          setSelectedCollectionId(state.collectionId);
+        }
         setCurrentScreen(targetScreen);
         setTimeout(() => { isPoppingStateRef.current = false; }, 50);
         return;
@@ -3272,9 +3560,11 @@ export default function App() {
   const selectedRec = React.useMemo(() => {
     if (!selectedRecId) return null;
     const normId = String(selectedRecId).trim();
-    let found = userFacingRecommendations.find(r => String(r.id).trim() === normId);
+    const matchRec = (r: Recommendation) =>
+      String(r.id).trim() === normId || (r.dbId ? String(r.dbId).trim() === normId : false);
+    let found = userFacingRecommendations.find(matchRec);
     if (!found && (isPreviewMode || isAdmin || currentScreen === 'studio')) {
-      found = allRecommendations.find(r => String(r.id).trim() === normId) || null;
+      found = allRecommendations.find(matchRec) || null;
     }
     return found || null;
   }, [selectedRecId, userFacingRecommendations, allRecommendations, isPreviewMode, isAdmin, currentScreen]);
@@ -3506,10 +3796,15 @@ export default function App() {
             onSelectCountry={(countryId) => {
               setSelectedCountryId(countryId);
               setPersistedCountryId(countryId);
-              if (countryId === 'hungary' && language === 'sr') {
-                setLanguage('hu');
-              } else if (countryId !== 'hungary' && language === 'hu') {
-                setLanguage('en');
+              const hasSavedLang = (() => {
+                try {
+                  return Boolean(safeStorage.getItem(PREFERRED_LANGUAGE_STORAGE_KEY));
+                } catch {
+                  return false;
+                }
+              })();
+              if (countryId === 'hungary' && language === 'sr' && !hasSavedLang && !hasCampaignLangOverrideRef.current) {
+                setLanguageState('hu');
               }
               if (isOnboardingDiagEnabled()) {
                 setShowOnboarding(true);
@@ -3626,29 +3921,53 @@ export default function App() {
         )}
 
         {currentScreen === 'collection' && (() => {
+          const targetCountryCode = countryIdToIsoCode(selectedCountryId);
           const allowUnpublishedPreview = canPreviewUnpublishedCollection({
             isDevBuild: Boolean(import.meta.env.DEV),
             isAdmin,
             hasAuthorizedStudioSession,
+            isSuperAdmin: studioPreviewScope.isSuperAdmin,
+            authorizedCountries: studioPreviewScope.authorizedCountries,
+            targetCountryCode,
             hasPreviewParam: isPreviewMode,
           });
           const resolved = resolvePublicCollectionById(
             selectedCollectionId || '',
             editorialCollections,
-            allowUnpublishedPreview
+            allowUnpublishedPreview,
+            {
+              countryCode: targetCountryCode,
+              isLiveAuthoritative: collectionsIsLive,
+            }
           );
           return (
             <EditorialCollectionViewer
               key="collection"
               collection={resolved.collection}
+              knownPillars={editorialPillars}
+              selectedCountryId={selectedCountryId}
               blockedAsUnpublished={resolved.blockedAsUnpublished}
               isPreviewMode={allowUnpublishedPreview}
               isLoading={isLoadingCollections}
               language={language}
-              onChangeLanguage={setLanguage}
+              onChangeLanguage={(nextLang) => {
+                setLanguage(nextLang);
+                if (typeof window !== 'undefined' && selectedCollectionId) {
+                  const canonicalPath = buildCanonicalCollectionPath({
+                    countryId: selectedCountryId,
+                    lang: nextLang,
+                    collectionSlugOrId: resolved.collection?.slug || selectedCollectionId,
+                    includePreview: Boolean(
+                      resolved.collection?.isPublished === false && allowUnpublishedPreview
+                    ),
+                  });
+                  window.history.replaceState(window.history.state, document.title, canonicalPath);
+                }
+              }}
               allRecommendations={allowUnpublishedPreview ? allRecommendations : userFacingRecommendations}
               scheduledRecIds={new Set(resolvedScheduledItems.map((item: any) => String(item.id)))}
               onSelectRec={handleSelectRec}
+              onInquireRec={handleInquireRecFromCollection}
               onAddToPlanner={(rec) => {
                 triggerHaptic(10);
                 scheduleItem(rec, new Date().toISOString().split('T')[0], true);
@@ -3680,6 +3999,8 @@ export default function App() {
             lowSignalMode={lowSignalMode}
             allRecommendations={isPreviewMode || currentScreen === 'studio' ? allRecommendations : userFacingRecommendations}
             isAdminPreview={isPreviewMode || isAdmin}
+            initialOpenConcierge={pendingConciergeAutoOpen}
+            onConsumedInitialConcierge={() => setPendingConciergeAutoOpen(false)}
             onConfirmAccuracy={() => handleOpenAccuracyModal(selectedRec)}
             onNestedModalStateChange={handleDetailNestedModalStateChange}
             onExploreRecoveryPlans={(rec: Recommendation) => {
@@ -5149,9 +5470,30 @@ export default function App() {
               return new Date(a.scheduledDate).getTime() - new Date(b.scheduledDate).getTime();
             })
             .map((item: any, idx: number) => {
+              const printLocaleMap: Record<string, string> = {
+                sr: 'sr-RS',
+                hu: 'hu-HU',
+                de: 'de-DE',
+                es: 'es-ES',
+                ru: 'ru-RU',
+                zh: 'zh-CN',
+                en: 'en-US',
+              };
+              const printUi: Record<string, { flex: string; duration: string; transit: string; transport: string; cost: string; website: string; phone: string }> = {
+                en: { flex: 'Flexible Schedule', duration: 'Duration', transit: 'Transit', transport: 'Transport', cost: 'Cost', website: 'Website', phone: 'Phone' },
+                sr: { flex: 'Fleksibilan raspored', duration: 'Trajanje', transit: 'Tranzit', transport: 'Prevoz', cost: 'Budžet', website: 'Vebsajt', phone: 'Telefon' },
+                hu: { flex: 'Rugalmas időbeosztás', duration: 'Időtartam', transit: 'Utazás', transport: 'Közlekedés', cost: 'Költség', website: 'Weboldal', phone: 'Telefon' },
+                de: { flex: 'Flexibler Zeitplan', duration: 'Dauer', transit: 'Anreise', transport: 'Transport', cost: 'Kosten', website: 'Webseite', phone: 'Telefon' },
+                es: { flex: 'Horario flexible', duration: 'Duración', transit: 'Traslado', transport: 'Transporte', cost: 'Presupuesto', website: 'Sitio web', phone: 'Teléfono' },
+                ru: { flex: 'Гибкий график', duration: 'Длительность', transit: 'Дорога', transport: 'Транспорт', cost: 'Бюджет', website: 'Веб-сайт', phone: 'Телефон' },
+                zh: { flex: '灵活安排', duration: '时长', transit: '路程', transport: '交通', cost: '费用', website: '网站', phone: '电话' },
+              };
+              const pUi = printUi[language] || printUi.en;
               const dateFormatted = item.scheduledDate 
-                ? new Date(item.scheduledDate.split('T')[0].replace(/-/g, '/')).toLocaleDateString(language === 'sr' ? 'sr-RS' : 'en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })
-                : (language === 'sr' ? 'Период посете' : 'Flexible Schedule');
+                ? new Date(item.scheduledDate.split('T')[0].replace(/-/g, '/')).toLocaleDateString(printLocaleMap[language] || 'en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })
+                : pUi.flex;
+              const localizedPrintDuration = item.duration ? getLocalizedValue(item, 'duration', language) : '';
+              const localizedPrintCost = item.estimatedCost ? getLocalizedValue(item, 'estimatedCost', language) : '';
               
               return (
                 <div key={item.id} className="bg-white border border-[#E5E3DB] rounded-xl overflow-hidden itinerary-card">
@@ -5166,9 +5508,9 @@ export default function App() {
                       <p className="text-[9.5px] text-[#8C8A7D] mb-2.5">📍 {getLocalizedValue(item, 'location', language)}</p>
                       
                       <div className="flex flex-wrap gap-1.5">
-                        {item.duration && (
+                        {localizedPrintDuration && (
                           <span className="bg-[#F3F1ED] border border-[#E5E3DB] rounded px-2 py-0.5 text-[8.5px] font-medium text-[#5C5E54]">
-                            🕒 {language === 'sr' ? 'Трајање' : 'Duration'}: {item.duration}
+                            🕒 {pUi.duration}: {localizedPrintDuration}
                           </span>
                         )}
                         {(() => {
@@ -5180,18 +5522,18 @@ export default function App() {
                           );
                           return dynamicCardTravelTime ? (
                             <span className="bg-[#F3F1ED] border border-[#E5E3DB] rounded px-2 py-0.5 text-[8.5px] font-medium text-[#5C5E54]">
-                              ⚡ {language === 'sr' ? 'Транзит' : 'Transit'}: {dynamicCardTravelTime}
+                              ⚡ {pUi.transit}: {dynamicCardTravelTime}
                             </span>
                           ) : null;
                         })()}
                         {item.preferredTransport && (
                           <span className="bg-[#F3F1ED] border border-[#E5E3DB] rounded px-2 py-0.5 text-[8.5px] font-medium text-[#5C5E54]">
-                            🚗 {language === 'sr' ? 'Транспорт' : 'Transport'}: {item.preferredTransport}
+                            🚗 {pUi.transport}: {item.preferredTransport}
                           </span>
                         )}
-                        {item.estimatedCost && (
+                        {localizedPrintCost && (
                           <span className="bg-[#F3F1ED] border border-[#E5E3DB] rounded px-2 py-0.5 text-[8.5px] font-medium text-[#5C5E54]">
-                            💶 {language === 'sr' ? 'Буџет' : 'Cost'}: {item.estimatedCost}
+                            💶 {pUi.cost}: {localizedPrintCost}
                           </span>
                         )}
                       </div>
@@ -5200,12 +5542,12 @@ export default function App() {
                         <div className="mt-3 text-[8.5px] text-[#5C5E54] space-y-0.5 border-t border-[#E5E3DB]/80 pt-2">
                           {item.website && (
                             <p className="truncate">
-                              🌐 <span className="font-bold">{language === 'sr' ? 'Вебсајт' : 'Website'}:</span> {item.website}
+                              🌐 <span className="font-bold">{pUi.website}:</span> {item.website}
                             </p>
                           )}
                           {item.phone && (
                             <p className="truncate">
-                              📞 <span className="font-bold">{language === 'sr' ? 'Телефон' : 'Phone'}:</span> {item.phone}
+                              📞 <span className="font-bold">{pUi.phone}:</span> {item.phone}
                             </p>
                           )}
                         </div>
@@ -6677,39 +7019,61 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
                   {(() => {
                     const mystery = getMysteryRec(openedEnvelope) || {};
                     const mysteryId = mystery.id || '';
+                    const mysteryUi: Record<string, { dispatch: string; match: string; note: string; duration: string; transit: string; viewDetails: string; flexible: string; calibrated: string; central: string }> = {
+                      en: { dispatch: 'REVEALED DISPATCH', match: 'DYNAMIC CALIBRATION MATCH', note: 'Concierge Secret Note:', duration: 'Duration', transit: 'Transit', viewDetails: 'View Details', flexible: 'Flexible', calibrated: 'Calibrated experience.', central: 'Central' },
+                      sr: { dispatch: 'OTKRIVENA PREPORUKA', match: 'KALIBRISANI IZBOR', note: 'Tajna beleška konsijerža:', duration: 'Trajanje', transit: 'Prevoz', viewDetails: 'Prikaži detalje', flexible: 'Fleksibilno', calibrated: 'Kalibrisano iskustvo.', central: 'Centar' },
+                      hu: { dispatch: 'FELFEDEZETT AJÁNLÁS', match: 'SZEMÉLYRE SZABOTT TALÁLAT', note: 'Concierge titkos jegyzet:', duration: 'Időtartam', transit: 'Közlekedés', viewDetails: 'Részletek megtekintése', flexible: 'Rugalmas', calibrated: 'Személyre szabott élmény.', central: 'Központi' },
+                      de: { dispatch: 'ENTHÜLLTE EMPFEHLUNG', match: 'PERSÖNLICHE PASSUNG', note: 'Geheimtipp des Concierge:', duration: 'Dauer', transit: 'Anreise', viewDetails: 'Details ansehen', flexible: 'Flexibel', calibrated: 'Kuratierte Empfehlung.', central: 'Zentral' },
+                      es: { dispatch: 'RECOMENDACIÓN REVELADA', match: 'SELECCIÓN CALIBRADA', note: 'Nota secreta del Concierge:', duration: 'Duración', transit: 'Traslado', viewDetails: 'Ver detalles', flexible: 'Flexible', calibrated: 'Experiencia calibrada.', central: 'Céntrico' },
+                      ru: { dispatch: 'ОТКРЫТАЯ РЕКОМЕНДАЦИЯ', match: 'ПОДБОР ПО НАСТРОЕНИЮ', note: 'Секретная заметка консьержа:', duration: 'Длительность', transit: 'Транспорт', viewDetails: 'Подробнее', flexible: 'Гибко', calibrated: 'Подобранный опыт.', central: 'Центр' },
+                      zh: { dispatch: '专属揭晓推荐', match: '动态灵感匹配', note: '礼宾私藏笔记：', duration: '时长', transit: '交通', viewDetails: '查看详情', flexible: '灵活安排', calibrated: '为您臻选的体验。', central: '市中心' },
+                    };
+                    const mUi = mysteryUi[language] || mysteryUi.en;
+                    const localizedMysteryTitle = getLocalizedValue(mystery, 'title', language) || mystery.title || 'Exclusive Secret';
+                    const localizedMysteryNote =
+                      (language === 'en' && activeCountryId === 'serbia' ? CYRILLIC_DICTIONARY[mysteryId]?.tip : null) ||
+                      resolveLocalizedPlanField(mystery, 'insiderTip', language) ||
+                      getLocalizedValue(mystery, 'shortDescription', language) ||
+                      mUi.calibrated;
+                    const localizedMysteryDuration = mystery.duration
+                      ? getLocalizedValue(mystery, 'duration', language)
+                      : mUi.flexible;
+                    const localizedMysteryTransit = mystery.preferredTransport
+                      ? getCompactTransportIndicator(mystery.preferredTransport, language)
+                      : mUi.central;
                     return (
                       <>
                         <div className="border-b border-border-main/50 pb-4">
                           <div className="flex justify-between items-center mb-1">
-                            <span className="text-[8px] uppercase tracking-[0.2em] font-black text-accent-red">REVEALED DISPATCH</span>
-                            <span className="text-[9px] font-mono text-[#8C8A7D]">🌿 DYNAMIC CALIBRATION MATCH</span>
+                            <span className="text-[8px] uppercase tracking-[0.2em] font-black text-accent-red">{mUi.dispatch}</span>
+                            <span className="text-[9px] font-mono text-[#8C8A7D]">🌿 {mUi.match}</span>
                           </div>
                           <h4 className="text-2xl font-serif text-brand-charcoal tracking-tight">
-                            {mystery.title || 'Exclusive Secret'}
+                            {localizedMysteryTitle}
                           </h4>
                           {activeCountryId === 'serbia' && CYRILLIC_DICTIONARY[mysteryId] && (
                             <p className="text-xs font-serif italic text-[#8C8A7D] mt-1">
-                              Serbian: {CYRILLIC_DICTIONARY[mysteryId].cyrillic}
+                              {CYRILLIC_DICTIONARY[mysteryId].cyrillic}
                             </p>
                           )}
                         </div>
 
                         <div className="space-y-3.5">
                           <div className="p-4 bg-[#F5F4EE] rounded-2xl border border-border-main/40 text-xs text-[#3A3D32] leading-relaxed relative">
-                            <p className="font-serif italic text-brand-charcoal/80 mb-2 font-medium font-bold text-accent-red">Concierge Secret Note:</p>
+                            <p className="font-serif italic text-brand-charcoal/80 mb-2 font-medium font-bold text-accent-red">{mUi.note}</p>
                             <p className="font-sans font-light">
-                              {(activeCountryId === 'serbia' ? CYRILLIC_DICTIONARY[mysteryId]?.tip : null) || mystery.insiderTip || mystery.shortDescription || 'Calibrated experience.'}
+                              {localizedMysteryNote}
                             </p>
                           </div>
 
                           <div className="grid grid-cols-2 gap-2 text-[10px] text-brand-charcoal/70 bg-white/40 border border-[#EBEBE6] p-3 rounded-2xl">
                             <div>
-                              <span className="block text-[#8C8A7D] uppercase tracking-wider text-[7.5px] font-bold">Duration</span>
-                              <span className="font-medium text-brand-charcoal">{mystery.duration || 'Flexible'}</span>
+                              <span className="block text-[#8C8A7D] uppercase tracking-wider text-[7.5px] font-bold">{mUi.duration}</span>
+                              <span className="font-medium text-brand-charcoal">{localizedMysteryDuration}</span>
                             </div>
                             <div>
-                              <span className="block text-[#8C8A7D] uppercase tracking-wider text-[7.5px] font-bold">Transit</span>
-                              <span className="font-medium text-brand-charcoal">{mystery.preferredTransport || 'Central'}</span>
+                              <span className="block text-[#8C8A7D] uppercase tracking-wider text-[7.5px] font-bold">{mUi.transit}</span>
+                              <span className="font-medium text-brand-charcoal">{localizedMysteryTransit}</span>
                             </div>
                           </div>
                         </div>
@@ -6724,7 +7088,7 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
                             }}
                             className="flex-1 h-11 bg-[#800020] hover:bg-[#660019] text-white rounded-xl font-sans font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 shadow-xs border border-[#800020]/20 active:translate-y-[1px] active:shadow-none cursor-pointer"
                           >
-                            <Eye size={14} /> View Details
+                            <Eye size={14} /> {mUi.viewDetails}
                           </button>
                           <button 
                             onClick={() => {
@@ -7730,6 +8094,41 @@ export const CONCIERGE_T: Record<string, any> = {
       "安排专业多语种高端随行翻译",
       "预订奢华礼宾专车接送服务"
     ]
+  },
+  hu: {
+    desk: "✦ PRÉMIUM CONCIERGE SZOLGÁLAT ✦",
+    sub: "Biztonságos egyeztetés és szervezés ehhez:",
+    hidden_id: "Érdeklődési azonosító",
+    inquiry_reference: "Érdeklődési azonosító",
+    regarding: "Tárgy",
+    select_template: "Válasszon előre kitöltött kérési sablont:",
+    custom_details: "Egyedi kérések és megjegyzések (opcionális)",
+    placeholder: "pl. Preferált időpont, létszám, étrendi igények, nyelvi kérések...",
+    despatch: "Küldés a Concierge-nek",
+    submitting: "Biztonságos kapcsolat létrehozása...",
+    logging: "Partner-egyeztetés rögzítése...",
+    confirmed_title: "ÉRDEKLŐDÉS RÖGZÍTVE",
+    confirmed_msg: "Érdeklődése rögzítésre került az IDEMO rendszerében. Az ellenőrzött partnerek ajánlatai közvetlenül az Utazási tervem felületen jelennek meg.",
+    via_whatsapp: "Üzenet WhatsAppon",
+    via_instagram: "Üzenet Instagramon",
+    via_call: "Privát hívás indítása",
+    close: "Vissza az ajánláshoz",
+    warning: "Az IDEMO Concierge támogatás opcionális. Minden megkeresést ellenőrzött helyi partnerhálózatunk teljesít.",
+    temp_gastronomy: [
+      "Privát asztalfoglalás kérése",
+      "Séf kóstolómenü egyeztetése",
+      "Exkluzív VIP asztal elérhetőségének lekérdezése"
+    ],
+    temp_medical: [
+      "Elsőbbségi konzultációs időpont egyeztetése",
+      "Előzetes kezelési terv egyeztetése",
+      "Prémium reptéri transzfer szervezése"
+    ],
+    temp_default: [
+      "Privát vezetett VIP élmény kérése",
+      "Többnyelvű szakértő kísérő egyeztetése",
+      "Prémium sofőrös transzfer kérése"
+    ]
   }
 };
 
@@ -7747,22 +8146,43 @@ export const getConciergePhone = (rec: any, countryId?: CountryId): string => {
 };
 
 export const getCompactTransportIndicator = (transportStr: string, lang: string): string => {
-  if (!transportStr) return "🚗 Car Recommended";
+  const carByLang: Record<string, string> = {
+    en: "🚗 Car Recommended",
+    sr: "🚗 Preporučen auto",
+    hu: "🚗 Autó ajánlott",
+    de: "🚗 Auto empfohlen",
+    es: "🚗 Coche recomendado",
+    ru: "🚗 Рекомендуется авто",
+    zh: "🚗 建议自驾",
+  };
+  const trainByLang: Record<string, string> = {
+    en: "🚆 Accessible by Train",
+    sr: "🚆 Voz dostupan",
+    hu: "🚆 Vonattal elérhető",
+    de: "🚆 Mit dem Zug erreichbar",
+    es: "🚆 Accesible en tren",
+    ru: "🚆 Доступно на поезде",
+    zh: "🚆 火车可达",
+  };
+  const taxiByLang: Record<string, string> = {
+    en: "🚕 Taxi Recommended",
+    sr: "🚕 Preporučen taksi",
+    hu: "🚕 Taxi ajánlott",
+    de: "🚕 Taxi empfohlen",
+    es: "🚕 Taxi recomendado",
+    ru: "🚕 Рекомендуется такси",
+    zh: "🚕 推荐打车",
+  };
+  if (!transportStr) return carByLang[lang] || carByLang.en;
   const lower = transportStr.toLowerCase();
-  
+
   if (lower.includes("train") || lower.includes("soko")) {
-    if (lang === 'sr') return "🚆 Voz dostupan";
-    if (lang === 'zh') return "🚆 火车可达";
-    return "🚆 Accessible by Train";
+    return trainByLang[lang] || trainByLang.en;
   }
   if (lower.includes("taxi") || lower.includes("rideshare") || lower.includes("cargo") || lower.includes("foot") || lower.includes("walking") || lower.includes("tram")) {
-    if (lang === 'sr') return "🚕 Preporučen taksi";
-    if (lang === 'zh') return "🚕 推荐打车";
-    return "🚕 Taxi Recommended";
+    return taxiByLang[lang] || taxiByLang.en;
   }
-  if (lang === 'sr') return "🚗 Preporučen auto";
-  if (lang === 'zh') return "🚗 建议自驾";
-  return "🚗 Car Recommended";
+  return carByLang[lang] || carByLang.en;
 };
 
 const DETAIL_UI_T: Record<string, any> = {
@@ -7793,6 +8213,62 @@ const DETAIL_UI_T: Record<string, any> = {
     history_title: "Istorija i kulturni kontekst",
     show_more: "Prikaži više",
     show_less: "Prikaži manje"
+  },
+  hu: {
+    ask_concierge: "Kérdezze az IDEMO Concierge-t",
+    add_to_plan: "MENTÉS AZ UTAZÁSI TERVBE",
+    added_to_plan: "Mentve az utazási tervbe",
+    pronunciation_title: "Helyi név és kiejtés",
+    prep_title: "Felkészülés és etikett",
+    anti_advice_title: "Helyi tippek és tanácsok",
+    transit_title: "Megközelítés és logisztika",
+    companions_title: "Közeli felfedezések",
+    feedback_title: "Finomhangolja a Concierge-t",
+    history_title: "Történelem és kulturális háttér",
+    show_more: "Több mutatása",
+    show_less: "Összecsukás"
+  },
+  de: {
+    ask_concierge: "IDEMO Concierge fragen",
+    add_to_plan: "IM REISEPLANER SPEICHERN",
+    added_to_plan: "Im Reiseplaner gespeichert",
+    pronunciation_title: "Lokaler Name & Aussprache",
+    prep_title: "Vorbereitung & Etikette",
+    anti_advice_title: "Lokale Einblicke & Hinweise",
+    transit_title: "Anreise & Logistik",
+    companions_title: "Entdeckungen in der Nähe",
+    feedback_title: "Concierge kalibrieren",
+    history_title: "Geschichte & kultureller Kontext",
+    show_more: "Aufklappen",
+    show_less: "Zuklappen"
+  },
+  es: {
+    ask_concierge: "Consultar a IDEMO Concierge",
+    add_to_plan: "GUARDAR EN MI PLANIFICADOR",
+    added_to_plan: "Guardado en mi planificador",
+    pronunciation_title: "Nombre local y pronunciación",
+    prep_title: "Preparación y etiqueta",
+    anti_advice_title: "Consejos e información local",
+    transit_title: "Logística y cómo llegar",
+    companions_title: "Descubrimientos cercanos",
+    feedback_title: "Calibrar tu Concierge",
+    history_title: "Historia y contexto cultural",
+    show_more: "Expandir",
+    show_less: "Contraer"
+  },
+  ru: {
+    ask_concierge: "Спросить консьержа IDEMO",
+    add_to_plan: "СОХРАНИТЬ В ПЛАНИРОВЩИК",
+    added_to_plan: "Сохранено в планировщик",
+    pronunciation_title: "Местное название и произношение",
+    prep_title: "Подготовка и этикет",
+    anti_advice_title: "Местные советы и детали",
+    transit_title: "Логистика и как добраться",
+    companions_title: "Интересное рядом",
+    feedback_title: "Настроить консьержа",
+    history_title: "История и культурный контекст",
+    show_more: "Развернуть",
+    show_less: "Свернуть"
   },
   zh: {
     ask_concierge: "联系 IDEMO 礼宾部",
@@ -8053,7 +8529,7 @@ function DetailsCTA({
   );
 }
 
-function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, onToggleLike, onBack, onSchedule, onNavigate, onRemove, language, rating, onSaveRating, vibeSettings, onSelectRec, lowSignalMode, allRecommendations, isAdminPreview = false, onConfirmAccuracy, onNestedModalStateChange, onExploreRecoveryPlans, madeInSerbiaProducers = [], onOpenMadeInSerbiaProducer, publicPrivileges = [], onOpenPrivatePrivileges, triggerHaptic: propHaptic }: any) {
+function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, onToggleLike, onBack, onSchedule, onNavigate, onRemove, language, rating, onSaveRating, vibeSettings, onSelectRec, lowSignalMode, allRecommendations, isAdminPreview = false, initialOpenConcierge = false, onConsumedInitialConcierge, onConfirmAccuracy, onNestedModalStateChange, onExploreRecoveryPlans, madeInSerbiaProducers = [], onOpenMadeInSerbiaProducer, publicPrivileges = [], onOpenPrivatePrivileges, triggerHaptic: propHaptic }: any) {
   const activeCountryId: CountryId =
     recommendation?.countryCode === 'ME'
       ? 'montenegro'
@@ -8094,11 +8570,20 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, 
 
   const detailT = DETAIL_UI_T[language] || DETAIL_UI_T['en'];
   const [copiedShare, setCopiedShare] = useState(false);
-  const [showConcierge, setShowConcierge] = useState(false);
+  const [showConcierge, setShowConcierge] = useState(Boolean(initialOpenConcierge));
   const [inquirySuffix, setInquirySuffix] = useState('');
   const [selectedTemplate, setSelectedTemplate] = useState('');
   const [customNote, setCustomNote] = useState('');
   const [conciergeStep, setConciergeStep] = useState<'form' | 'submitting' | 'confirmed'>('form');
+
+  useEffect(() => {
+    if (initialOpenConcierge) {
+      setShowConcierge(true);
+      if (typeof onConsumedInitialConcierge === 'function') {
+        onConsumedInitialConcierge();
+      }
+    }
+  }, [initialOpenConcierge, onConsumedInitialConcierge]);
 
   const generateInquirySuffix = () => {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -8186,23 +8671,15 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, 
     return NEARBY_TRAILS_BY_REC_ID[String(recommendation.id)] || [];
   }, [recommendation?.id]);
 
-  const handleTrailGuideInquiry = (trailTitle: string) => {
-    const guidePrefix = language === 'sr'
-      ? `Upit za lokalnog planinskog vodiča: ${trailTitle}`
-      : language === 'de'
-      ? `Anfrage für lizenzierten Bergführer: ${trailTitle}`
-      : language === 'es'
-      ? `Consulta sobre guía local de montaña: ${trailTitle}`
-      : language === 'ru'
-      ? `Запрос лицензированного горного гида: ${trailTitle}`
-      : language === 'zh'
-      ? `咨询持证高山向导: ${trailTitle}`
-      : `Inquiry for licensed mountain guide: ${trailTitle}`;
-
-    setSelectedTemplate(guidePrefix);
-    setCustomNote(`[Guest inquiry regarding verified trail: ${trailTitle} at ${getLocalizedValue(recommendation, 'title', language)}]`);
-    setConciergeStep('form');
-    setShowConcierge(true);
+  const handleTrailGuideInquiry = (_trailTitle: string) => {
+    triggerHaptic(12);
+    // Route directly into the real Planner & server-backed Concierge workflow (never legacy simulated modal).
+    if (typeof onSchedule === 'function') {
+      onSchedule(undefined, true);
+    }
+    if (typeof onNavigate === 'function') {
+      onNavigate('plan');
+    }
   };
 
   const nearbyCompanions = React.useMemo(() => {
@@ -8314,13 +8791,19 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, 
                 const loc = getLocalizedValue(recommendation, 'location', language);
                 const coords = recommendation.coordinates ? `${recommendation.coordinates.lat},${recommendation.coordinates.lng}` : '';
                 const shareText = `${title}\n${desc}\n📍 ${loc}\n🛰️ Coordinates: ${coords}`;
+                const canonicalShareUrl = buildCanonicalRecommendationUrl({
+                  origin: window.location.origin,
+                  countryId: activeCountryId,
+                  lang: language,
+                  recId: String(recommendation.id),
+                });
                 
                 if (navigator.share) {
                   try {
                     await navigator.share({
                       title: title,
                       text: shareText,
-                      url: window.location.href
+                      url: canonicalShareUrl
                     });
                     triggerHaptic(30);
                   } catch (err) {
@@ -8328,7 +8811,7 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, 
                   }
                 } else {
                   try {
-                    await navigator.clipboard.writeText(`${shareText}\n${window.location.href}`);
+                    await navigator.clipboard.writeText(`${shareText}\n${canonicalShareUrl}`);
                     setCopiedShare(true);
                     triggerHaptic(10);
                     setTimeout(() => setCopiedShare(false), 2000);
@@ -8920,11 +9403,11 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, 
                     icon={<Globe size={14} />} 
                     label={t.website} 
                     value={t.visit_website || 'Visit Website'} 
-                    onClick={() => {
-                      setSelectedTemplate(CONCIERGE_T[language]?.temp_default?.[0] || 'Inquire details');
-                      setConciergeStep('form');
-                      setShowConcierge(true);
-                    }}
+                    link={
+                      /^https?:\/\//i.test(String(recommendation.website).trim())
+                        ? String(recommendation.website).trim()
+                        : `https://${String(recommendation.website).trim()}`
+                    }
                   />
                 )}
                 {recommendation.phone && getConciergePhone(recommendation, activeCountryId) && (
@@ -11284,11 +11767,43 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, onSelectRec,
       gettingThere: "TRANSPORTE Y NAVEGACION",
       afterYourVisitTitle: "DESPUES DE SU VISITA",
       afterYourVisitCopy: "Actualice el Mood Orb si su ritmo o la atmosfera de su preferencia evolucionaron."
+    },
+    hu: {
+      title: "IDEMO — EGYEDI UTAZASI TERV",
+      mastheadEyebrow: "IDEMO EGYEDI UTAZASI TERV • PRIVAT CONCIERGE DOSSZIE",
+      subtitle: "Kurator altal valogatott utiterv",
+      planItem: "Tervpont",
+      curatorBrief: "KURATORI TORTENET ES HANGULAT",
+      insiderTipTitle: "HELYI CONCIERGE TIPP",
+      bestTimeToVisitTitle: "OPTIMALIS IDOZITES",
+      nearbyTitle: "KOZELI AJANLAS • KIEGESZITO MEGALLO",
+      nearbySubtitle: "Ajanlott kozeli kiegeszito latogatas",
+      noNearbyText: "Szanjon boseges idot erre a kivalasztott helyszinre a tovabbutazas elott.",
+      timeBudget: "IDOKERET ES LATOGATASI MENET",
+      gettingThereLabel: "Odajutas",
+      enjoyingVisitLabel: "Helyszini felfedezes",
+      gettingBackLabel: "Visszaut",
+      totalTimeLabel: "Teljes idokeret",
+      approx: "Kb.",
+      allowApprox: "Szamoljon kb.",
+      notSpecified: "Rugalmas",
+      moodOrbContext: "MOOD ORB SZEMELYRE SZABAS",
+      knowBeforeYouGo: "HASZNOS TUDNIVALOK INDULAS ELOTT",
+      culturalContext: "EGOHAJLAT ES KULTURALIS HATTER",
+      typicalConditions: "Jellemzo idojari viszonyok ebben a honapban",
+      travelEssentials: "IDEMO CONCIERGE ALAPINFORMACIOK",
+      emergencyAssistance: "SEGELYHIVO",
+      moneyPayment: "PENZNEM ES FIZETES",
+      usefulPhrases: "HASZNOS KIFEJEZESEK",
+      gettingThere: "KOZLEKEDES ES MEGKÖZELITES",
+      afterYourVisitTitle: "A LATOGATAS UTAN",
+      afterYourVisitCopy: "Frissitse a Mood Orb beallitasait, ha utazasi tempoja vagy hangulata valtozott."
     }
   };
 
   const getKnowBeforeYouGoBullets = (recItem: any, lang: string) => {
     const isSR = lang === 'sr';
+    const isHU = lang === 'hu';
     const isDE = lang === 'de';
     const isRU = lang === 'ru';
     const isES = lang === 'es';
@@ -11302,6 +11817,8 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, onSelectRec,
     if (recItem.preferredTransport) {
       if (isSR) {
         bulletsList.push(`Preporuceni nacin transporta: ${recItem.preferredTransport}.`);
+      } else if (isHU) {
+        bulletsList.push(`Ajanlott kozlekedesi mod: ${recItem.preferredTransport}.`);
       } else if (isDE) {
         bulletsList.push(`Empfohlenes Transportmittel: ${recItem.preferredTransport}.`);
       } else if (isRU) {
@@ -11316,22 +11833,25 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, onSelectRec,
     }
     
     const defaultRegionLabel = activeCountryId === 'montenegro'
-      ? (isSR ? 'Crna Gora' : isRU ? 'Chernogoriya' : 'Montenegro')
+      ? (isSR ? 'Crna Gora' : isHU ? 'Montenegro' : isRU ? 'Chernogoriya' : 'Montenegro')
       : activeCountryId === 'croatia'
-        ? (isSR ? 'Hrvatska' : isDE ? 'Kroatien' : isRU ? 'Horvatiya' : isES ? 'Croacia' : 'Croatia')
+        ? (isSR ? 'Hrvatska' : isHU ? 'Horvatorszag' : isDE ? 'Kroatien' : isRU ? 'Horvatiya' : isES ? 'Croacia' : 'Croatia')
         : activeCountryId === 'hungary'
-          ? (isSR ? 'Mađarska' : isDE ? 'Ungarn' : isRU ? 'Vengriya' : isES ? 'Hungría' : 'Hungary')
-          : (isSR ? 'Srbija' : isDE ? 'Serbien' : isRU ? 'Serbiya' : 'Serbia');
+          ? (isSR ? 'Mađarska' : isHU ? 'Magyarorszag' : isDE ? 'Ungarn' : isRU ? 'Vengriya' : isES ? 'Hungría' : 'Hungary')
+          : (isSR ? 'Srbija' : isHU ? 'Szerbia' : isDE ? 'Serbien' : isRU ? 'Serbiya' : 'Serbia');
+    const locLabel = getLocalizedValue(recItem, 'location', lang) || recItem.location || defaultRegionLabel;
     if (isSR) {
-      bulletsList.push(`Ova lokacija se nalazi u regiji ${recItem.location || defaultRegionLabel}. Planirajte u skladu sa tim.`);
+      bulletsList.push(`Ova lokacija se nalazi u regiji ${locLabel}. Planirajte u skladu sa tim.`);
+    } else if (isHU) {
+      bulletsList.push(`Ez a helyszin a(z) ${locLabel} regioban talalhato. Tervezzen ennek megfeleloen.`);
     } else if (isDE) {
-      bulletsList.push(`Dieser Ort befindet sich in der Region ${recItem.location || defaultRegionLabel}. Planen Sie entsprechend.`);
+      bulletsList.push(`Dieser Ort befindet sich in der Region ${locLabel}. Planen Sie entsprechend.`);
     } else if (isRU) {
-      bulletsList.push(`Eto mesto nahoditsya v regione ${recItem.location || defaultRegionLabel}. Zaplanirujte zaranee.`);
+      bulletsList.push(`Eto mesto nahoditsya v regione ${locLabel}. Zaplanirujte zaranee.`);
     } else if (isES) {
-      bulletsList.push(`Este lugar se encuentra en la region de ${recItem.location || defaultRegionLabel}. Planifique en consecuencia.`);
+      bulletsList.push(`Este lugar se encuentra en la region de ${locLabel}. Planifique en consecuencia.`);
     } else {
-      bulletsList.push(`This location is situated in ${recItem.location || defaultRegionLabel}. Please plan accordingly.`);
+      bulletsList.push(`This location is situated in ${locLabel}. Please plan accordingly.`);
     }
     
     return bulletsList;
@@ -11342,6 +11862,8 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, onSelectRec,
     const m = mins % 60;
     if (lang === 'sr') {
       return hrs > 0 ? `${hrs}h ${m}m` : `${m}m`;
+    } else if (lang === 'hu') {
+      return hrs > 0 ? `${hrs} óra ${m} perc` : `${m} perc`;
     } else if (lang === 'de') {
       return hrs > 0 ? `${hrs} Std. ${m} Min.` : `${m} Min.`;
     } else if (lang === 'ru') {
@@ -11705,7 +12227,7 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, onSelectRec,
 
       doc.setFont('helvetica', 'normal');
       doc.setTextColor(92, 94, 84);
-      doc.text(sanitizePdfText(item.estimatedCost || 'Curated Experience'), 111, metricsStartY + 13.5);
+      doc.text(sanitizePdfText((item.estimatedCost ? getLocalizedValue(item, 'estimatedCost', pdfLang) : '') || 'Curated Experience'), 111, metricsStartY + 13.5);
       const gpsString = item.coordinates
         ? `${item.coordinates.lat.toFixed(2)}°N, ${item.coordinates.lng.toFixed(2)}°E`
         : 'Geolocated';
@@ -11715,7 +12237,7 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, onSelectRec,
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(6);
       doc.setTextColor(138, 31, 31);
-      doc.text(`📅 ${day} ${monthLabel} ${year} • Serbia Concierge`, 111, 81.5);
+      doc.text(`📅 ${day} ${monthLabel} ${year} • ${getInvariantBrandName(activeCountryId)} Concierge`, 111, 81.5);
 
       // --- EDITORIAL DIVIDING LINE (Y: 85.5 mm) ---
       doc.setDrawColor(220, 218, 208);
@@ -11751,7 +12273,7 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, onSelectRec,
       const hasVisitDuration = (typeof item.recommendedVisitDuration === 'number' && item.recommendedVisitDuration > 0) || (!!item.duration && item.duration.trim().length > 0);
       const visitDurationText = (typeof item.recommendedVisitDuration === 'number' && item.recommendedVisitDuration > 0)
         ? formatDuration(item.recommendedVisitDuration, pdfLang)
-        : (item.duration || '2-3 hours');
+        : (item.duration ? getLocalizedValue(item, 'duration', pdfLang) : localizeDurationExpression('2-3 hours', pdfLang));
 
       // --- 3. DUAL-COLUMN MAGAZINE SPREAD (Y: 87.5 – 226 mm) ---
 
@@ -12722,7 +13244,7 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, onSelectRec,
                                       </div>
                                       <div>
                                         <span className="font-bold text-[#1E2E20] block">{pL.investmentLabel}</span>
-                                        <span className="text-[#5C5E54]">{item.estimatedCost || pL.defaultInvestment}</span>
+                                        <span className="text-[#5C5E54]">{(item.estimatedCost ? getLocalizedValue(item, 'estimatedCost', previewLang) : '') || pL.defaultInvestment}</span>
                                       </div>
                                       <div>
                                         <span className="font-bold text-[#1E2E20] block">{pL.gpsLocationLabel}</span>

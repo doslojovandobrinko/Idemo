@@ -179,13 +179,13 @@ const MONTENEGRO_EDITORIAL_ANNOUNCEMENTS: CommunityActivityEvent[] = [
     },
   },
   ...SHARED_SIGNATURE_AND_COLLAB_BASE({
-    sr: 'IDEMO Crna Gora',
-    hu: 'IDEMO Montenegró',
-    en: 'IDEMO Montenegro',
-    de: 'IDEMO Montenegro',
-    ru: 'IDEMO Черногория',
-    es: 'IDEMO Montenegro',
-    zh: 'IDEMO 黑山',
+    sr: 'IDEMO MONTENEGRO',
+    hu: 'IDEMO MONTENEGRO',
+    en: 'IDEMO MONTENEGRO',
+    de: 'IDEMO MONTENEGRO',
+    ru: 'IDEMO MONTENEGRO',
+    es: 'IDEMO MONTENEGRO',
+    zh: 'IDEMO MONTENEGRO',
   }),
 ];
 
@@ -223,13 +223,13 @@ const CROATIA_EDITORIAL_ANNOUNCEMENTS: CommunityActivityEvent[] = [
     },
   },
   ...SHARED_SIGNATURE_AND_COLLAB_BASE({
-    sr: 'IDEMO Hrvatska',
-    hu: 'IDEMO Horvátország',
-    en: 'IDEMO Croatia',
-    de: 'IDEMO Kroatien',
-    ru: 'IDEMO Хорватия',
-    es: 'IDEMO Croacia',
-    zh: 'IDEMO 克罗地亚',
+    sr: 'IDEMO CROATIA',
+    hu: 'IDEMO CROATIA',
+    en: 'IDEMO CROATIA',
+    de: 'IDEMO CROATIA',
+    ru: 'IDEMO CROATIA',
+    es: 'IDEMO CROATIA',
+    zh: 'IDEMO CROATIA',
   }),
 ];
 
@@ -267,13 +267,13 @@ const HUNGARY_EDITORIAL_ANNOUNCEMENTS: CommunityActivityEvent[] = [
     },
   },
   ...SHARED_SIGNATURE_AND_COLLAB_BASE({
-    sr: 'IDEMO Mađarska',
-    hu: 'IDEMO Magyarország',
-    en: 'IDEMO Hungary',
-    de: 'IDEMO Ungarn',
-    ru: 'IDEMO Венгрия',
-    es: 'IDEMO Hungría',
-    zh: 'IDEMO 匈牙利',
+    sr: 'IDEMO HUNGARY',
+    hu: 'IDEMO HUNGARY',
+    en: 'IDEMO HUNGARY',
+    de: 'IDEMO HUNGARY',
+    ru: 'IDEMO HUNGARY',
+    es: 'IDEMO HUNGARY',
+    zh: 'IDEMO HUNGARY',
   }),
 ];
 

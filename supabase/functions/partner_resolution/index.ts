@@ -900,7 +900,7 @@ serve(async (req: Request) => {
 
       const { data: assignments, error: assignErr } = await supabase
         .from("recommendation_partner_eligibility")
-        .select("id, recommendation_id, qualification_state, participation_state, routing_state, passport_state, updated_at")
+        .select("id, recommendation_id, priority_rank, qualification_state, participation_state, routing_state, passport_state, updated_at")
         .eq("partner_id", partnerId)
         .eq("qualification_state", "idemo_selected")
         .eq("routing_state", "active")
@@ -910,10 +910,48 @@ serve(async (req: Request) => {
         return jsonResponse({ success: false, error: "DATABASE_ERROR", message: assignErr.message }, 500);
       }
 
+      const rawRows = assignments || [];
+      const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      const uuidKeys = Array.from(
+        new Set(
+          rawRows
+            .map((r: any) => String(r.recommendation_id || "").trim())
+            .filter((k: string) => uuidPattern.test(k))
+        )
+      );
+
+      const uuidToSourceId = new Map<string, string>();
+      if (uuidKeys.length > 0) {
+        const { data: recRows } = await supabase
+          .from("recommendations")
+          .select("id, source_id")
+          .in("id", uuidKeys);
+
+        for (const rec of recRows || []) {
+          const recUuid = String((rec as any).id || "").trim();
+          const recSourceId = typeof (rec as any).source_id === "string" ? (rec as any).source_id.trim() : "";
+          if (recUuid && recSourceId) {
+            uuidToSourceId.set(recUuid, recSourceId);
+          }
+        }
+      }
+
+      const enrichedAssignments = rawRows.map((row: any) => {
+        const rawRecId = String(row.recommendation_id || "").trim();
+        const mappedSourceId = uuidToSourceId.get(rawRecId) || null;
+        return {
+          ...row,
+          // Preserve source_id in recommendation_id for cached legacy Partner Portal clients during deployment transition
+          recommendation_id: mappedSourceId || rawRecId,
+          canonical_recommendation_id: rawRecId,
+          recommendation_source_id: mappedSourceId,
+        };
+      });
+
       return jsonResponse({
         success: true,
         partner_id: partnerId,
-        assignments: assignments || [],
+        assignments: enrichedAssignments,
       });
     }
 

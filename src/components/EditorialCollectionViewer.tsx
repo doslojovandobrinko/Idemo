@@ -3,22 +3,50 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
-import { ArrowLeft, CalendarPlus, Check, Clock, Compass, MapPin } from 'lucide-react';
-import { EditorialCollection, Recommendation } from '../types';
+import React, { useState } from 'react';
 import {
+  ArrowLeft,
+  Calendar,
+  CalendarPlus,
+  Check,
+  Clock,
+  Compass,
+  MapPin,
+  MessageSquare,
+  Share2,
+  Wallet,
+} from 'lucide-react';
+import { EditorialCollection, EditorialPillar, Recommendation } from '../types';
+import {
+  getLocalizedCollectionBudget,
+  getLocalizedCollectionDuration,
   getLocalizedCollectionIntroduction,
+  getLocalizedCollectionScope,
+  getLocalizedCollectionSeason,
+  getLocalizedCollectionStopRationale,
   getLocalizedCollectionSubtitle,
+  getLocalizedCollectionTakeaway,
   getLocalizedCollectionTitle,
+  getLocalizedPillarLabelsForCollection,
+  getLocalizedPilotStopField,
   getRecommendationsForCollection,
+  localizeDurationExpression,
+  localizeIndicativeCost,
 } from '../lib/editorialCollectionService';
 import { getLocalizedValue } from '../lib/utils';
 import { getApprovedPrimaryMedia } from '../lib/recommendationMediaService';
+import { getOptimizedImageUrl } from '../utils/assetHelper';
 import { LazyImage } from './LazyImage';
+import { IdemoCountryBrand } from './IdemoLogo';
 import { SupportedPlannerLang, normalizePlannerLang } from '../lib/plannerLocalization';
+import { type CountryId, getCountryConfig } from '../config/countries';
+import { getLanguagesForCountry } from '../data/montenegroCultureData';
+import { buildCanonicalCollectionUrl } from '../lib/canonicalLinks';
 
 interface EditorialCollectionViewerProps {
   collection: EditorialCollection | null;
+  knownPillars?: EditorialPillar[];
+  selectedCountryId?: CountryId;
   blockedAsUnpublished: boolean;
   isPreviewMode: boolean;
   isLoading: boolean;
@@ -27,150 +55,265 @@ interface EditorialCollectionViewerProps {
   allRecommendations: Recommendation[];
   scheduledRecIds: Set<string>;
   onSelectRec: (id: string) => void;
+  onInquireRec?: (id: string) => void;
   onAddToPlanner: (rec: Recommendation) => void;
   onOpenExplore: () => void;
 }
-
-const LANGUAGES: Array<{ code: SupportedPlannerLang; label: string }> = [
-  { code: 'sr', label: 'SR' },
-  { code: 'en', label: 'EN' },
-  { code: 'es', label: 'ES' },
-  { code: 'de', label: 'DE' },
-  { code: 'ru', label: 'RU' },
-  { code: 'zh', label: 'ZH' },
-];
 
 const VIEWER_COPY: Record<
   SupportedPlannerLang,
   {
     eyebrow: string;
+    brandPromise: string;
     stopPrefix: string;
     openDetails: string;
     addToPlan: string;
     inPlan: string;
-    exploreSerbia: string;
+    inquireExperience: string;
+    share: string;
+    copied: string;
+    exploreCountry: (countryName: string) => string;
     backToExplore: string;
     loading: string;
     unpublishedTitle: string;
     unpublishedBody: string;
     notFoundTitle: string;
-    notFoundBody: string;
+    notFoundBody: (countryName: string) => string;
     previewBanner: string;
     suggestedSequence: string;
+    curatedSelectionHeading: string;
+    curatedSelectionNote: string;
+    durationLabel: string;
+    budgetLabel: string;
+    seasonLabel: string;
+    practicalSummaryNote: string;
+    editorialNoteHeading: string;
     practicalNoteDisclaimer: string;
+    countLabel: (n: number) => string;
   }
 > = {
   en: {
-    eyebrow: 'IDEMO EDITORIAL COLLECTION',
+    eyebrow: 'EDITORIAL COLLECTION',
+    brandPromise: 'Private Local Access',
     stopPrefix: 'STOP',
-    openDetails: 'View details',
+    openDetails: 'Details',
     addToPlan: 'Add to Planner',
     inPlan: 'In Planner',
-    exploreSerbia: 'Explore Serbia in IDEMO',
-    backToExplore: 'Explore',
+    inquireExperience: 'Concierge',
+    share: 'Share',
+    copied: 'Copied',
+    exploreCountry: (c) => `Explore ${c} in IDEMO`,
+    backToExplore: 'Back',
     loading: 'Loading collection…',
     unpublishedTitle: 'Collection Pending Verification',
     unpublishedBody:
-      'This curated collection is not yet published. Practical details are still being verified before public release.',
+      'This curated collection is currently an unpublished draft. It will become publicly available once editorial review is complete.',
     notFoundTitle: 'Collection Not Found',
-    notFoundBody: 'We could not find this curated collection. Explore all published Serbia recommendations in IDEMO.',
-    previewBanner: 'UNPUBLISHED CANDIDATE PREVIEW — NOT VISIBLE PUBLICLY',
+    notFoundBody: (c) => `We could not find this curated collection. Explore published ${c} recommendations in IDEMO.`,
+    previewBanner: 'STUDIO DRAFT PREVIEW — UNPUBLISHED & NOT VISIBLE TO PUBLIC VISITORS',
     suggestedSequence: 'Suggested Sequence',
-    practicalNoteDisclaimer: 'Opening hours and access may change. Verify on the day of your visit.',
+    curatedSelectionHeading: 'Curated Experiences',
+    curatedSelectionNote: 'Distinct places across Serbia—enjoy individually or combine at your own pace.',
+    durationLabel: 'Duration',
+    budgetLabel: 'Est. Cost',
+    seasonLabel: 'Best Season',
+    practicalSummaryNote: 'Guide values per experience; timing and local access vary by season.',
+    editorialNoteHeading: 'Editorial Note',
+    practicalNoteDisclaimer:
+      'Durations, euro ranges, and seasonal openings are indicative and confirmed individually upon enquiry.',
+    countLabel: (n) => `${n} ${n === 1 ? 'Experience' : 'Experiences'}`,
   },
   sr: {
-    eyebrow: 'IDEMO UREDNIČKA KOLEKCIJA',
+    eyebrow: 'UREDNIČKA KOLEKCIJA',
+    brandPromise: 'Privatni lokalni pristup',
     stopPrefix: 'STANICA',
     openDetails: 'Detalji',
     addToPlan: 'Dodaj u planer',
     inPlan: 'U planeru',
-    exploreSerbia: 'Istraži Srbiju u IDEMO',
-    backToExplore: 'Istraži',
+    inquireExperience: 'Konsijerž',
+    share: 'Podeli',
+    copied: 'Kopirano',
+    exploreCountry: (c) => `Istraži ${c} u IDEMO`,
+    backToExplore: 'Nazad',
     loading: 'Učitavanje kolekcije…',
     unpublishedTitle: 'Kolekcija čeka proveru',
     unpublishedBody:
-      'Ova kolekcija još nije javno objavljena. Praktične informacije se trenutno proveravaju na terenu.',
+      'Ova kolekcija je trenutno neobjavljen nacrt i postaće javno dostupna nakon završetka uredničke provere.',
     notFoundTitle: 'Kolekcija nije pronađena',
-    notFoundBody: 'Tražena kolekcija nije dostupna. Istražite sve objavljene preporuke za Srbiju u IDEMO aplikaciji.',
-    previewBanner: 'NEOBJAVLJENI KANDIDAT (PREGLED) — NIJE JAVNO VIDLJIVO',
+    notFoundBody: (c) => `Tražena kolekcija nije dostupna. Istražite objavljene preporuke (${c}) u IDEMO aplikaciji.`,
+    previewBanner: 'STUDIO NACRT (PREGLED) — NEOBJAVLJENO I NIJE JAVNO VIDLJIVO',
     suggestedSequence: 'Predloženi redosled',
-    practicalNoteDisclaimer: 'Radno vreme i pristup mogu da se promene. Proverite na dan posete.',
+    curatedSelectionHeading: 'Odabrana iskustva',
+    curatedSelectionNote: 'Posebni predeli širom Srbije — posetite pojedinačno ili povežite u svom ritmu.',
+    durationLabel: 'Trajanje',
+    budgetLabel: 'Trošak',
+    seasonLabel: 'Sezona',
+    practicalSummaryNote: 'Okvirne vrednosti po iskustvu; raspored i pristup zavise od sezone.',
+    editorialNoteHeading: 'Urednička napomena',
+    practicalNoteDisclaimer:
+      'Trajanje, okvirni iznosi u evrima i sezonska dostupnost potvrđuju se pojedinačno prilikom upita.',
+    countLabel: (n) => `${n} iskustava`,
+  },
+  hu: {
+    eyebrow: 'SZERKESZTŐI VÁLOGATÁS',
+    brandPromise: 'Helyi szakértői hozzáférés',
+    stopPrefix: 'MEGÁLLÓ',
+    openDetails: 'Részletek',
+    addToPlan: 'Tervezőbe',
+    inPlan: 'A tervezőben',
+    inquireExperience: 'Concierge',
+    share: 'Megosztás',
+    copied: 'Másolva',
+    exploreCountry: (c) => `${c} felfedezése az IDEMO-ban`,
+    backToExplore: 'Vissza',
+    loading: 'Válogatás betöltése…',
+    unpublishedTitle: 'Ellenőrzés alatt álló válogatás',
+    unpublishedBody:
+      'Ez a válogatás jelenleg nem nyilvános tervezet. A szerkesztői jóváhagyás után válik elérhetővé.',
+    notFoundTitle: 'A válogatás nem található',
+    notFoundBody: (c) => `Ez a válogatás nem érhető el. Fedezze fel ${c} publikált ajánlásait az IDEMO alkalmazásban.`,
+    previewBanner: 'STUDIO TERVEZET ELŐNÉZET — NEM NYILVÁNOS',
+    suggestedSequence: 'Ajánlott sorrend',
+    curatedSelectionHeading: 'Válogatott élmények',
+    curatedSelectionNote: 'Különböző szerbiai tájak — önállóan vagy saját tempóban összekapcsolva is élvezhetők.',
+    durationLabel: 'Időtartam',
+    budgetLabel: 'Költség',
+    seasonLabel: 'Időszak',
+    practicalSummaryNote: 'Tájékoztató értékek élményenként; a nyitvatartás szezonálisan változhat.',
+    editorialNoteHeading: 'Szerkesztői megjegyzés',
+    practicalNoteDisclaimer:
+      'Az időtartamok, euró-irányárak és szezonális időpontok minden megkeresésnél egyedileg kerülnek egyeztetésre.',
+    countLabel: (n) => `${n} élmény`,
   },
   de: {
-    eyebrow: 'IDEMO REDAKTIONELLE KOLLEKTION',
+    eyebrow: 'REDAKTIONELLE KOLLEKTION',
+    brandPromise: 'Persönlicher lokaler Zugang',
     stopPrefix: 'STATION',
-    openDetails: 'Details ansehen',
+    openDetails: 'Details',
     addToPlan: 'Zum Planer',
     inPlan: 'Im Planer',
-    exploreSerbia: 'Serbien in IDEMO entdecken',
-    backToExplore: 'Entdecken',
+    inquireExperience: 'Concierge',
+    share: 'Teilen',
+    copied: 'Kopiert',
+    exploreCountry: (c) => `${c} in IDEMO entdecken`,
+    backToExplore: 'Zurück',
     loading: 'Kollektion wird geladen…',
-    unpublishedTitle: 'Kollektion wird noch geprüft',
+    unpublishedTitle: 'Kollektion in Prüfung',
     unpublishedBody:
-      'Diese Kollektion ist noch nicht veröffentlicht. Praktische Angaben werden vor der Freigabe geprüft.',
+      'Diese Kollektion ist derzeit ein unveröffentlichter Entwurf und wird nach redaktioneller Freigabe sichtbar.',
     notFoundTitle: 'Kollektion nicht gefunden',
-    notFoundBody: 'Diese Kollektion wurde nicht gefunden. Entdecken Sie alle veröffentlichten Empfehlungen in IDEMO.',
-    previewBanner: 'UNVERÖFFENTLICHTE VORSCHAU — ÖFFENTLICH NICHT SICHTBAR',
+    notFoundBody: (c) => `Diese Kollektion wurde nicht gefunden. Entdecken Sie veröffentlichte Empfehlungen (${c}) in IDEMO.`,
+    previewBanner: 'STUDIO-ENTWURFSVORSCHAU — NICHT ÖFFENTLICH SICHTBAR',
     suggestedSequence: 'Empfohlene Reihenfolge',
-    practicalNoteDisclaimer: 'Öffnungszeiten und Zugang können sich ändern. Bitte am Besuchstag prüfen.',
+    curatedSelectionHeading: 'Kuratierte Erlebnisse',
+    curatedSelectionNote: 'Eigenständige Regionen — einzeln erlebbar oder im eigenen Tempo kombinierbar.',
+    durationLabel: 'Dauer',
+    budgetLabel: 'Kosten',
+    seasonLabel: 'Beste Zeit',
+    practicalSummaryNote: 'Richtwerte je Erlebnis; Zeiten und Zugang richten sich nach der Saison.',
+    editorialNoteHeading: 'Redaktioneller Hinweis',
+    practicalNoteDisclaimer:
+      'Zeitangaben, Euro-Richtwerte und saisonale Verfügbarkeit werden bei jeder Anfrage individuell bestätigt.',
+    countLabel: (n) => `${n} Erlebnisse`,
   },
   es: {
-    eyebrow: 'COLECCIÓN EDITORIAL IDEMO',
+    eyebrow: 'COLECCIÓN EDITORIAL',
+    brandPromise: 'Acceso local privado',
     stopPrefix: 'PARADA',
-    openDetails: 'Ver detalles',
+    openDetails: 'Detalles',
     addToPlan: 'Añadir al plan',
     inPlan: 'En el plan',
-    exploreSerbia: 'Explorar Serbia en IDEMO',
-    backToExplore: 'Explorar',
+    inquireExperience: 'Concierge',
+    share: 'Compartir',
+    copied: 'Copiado',
+    exploreCountry: (c) => `Explorar ${c} en IDEMO`,
+    backToExplore: 'Volver',
     loading: 'Cargando colección…',
-    unpublishedTitle: 'Colección pendiente de verificación',
+    unpublishedTitle: 'Colección en revisión',
     unpublishedBody:
-      'Esta colección aún no está publicada. Los detalles prácticos están en proceso de verificación.',
+      'Esta colección es actualmente un borrador no publicado y estará disponible tras su aprobación editorial.',
     notFoundTitle: 'Colección no encontrada',
-    notFoundBody: 'No encontramos esta colección. Explore todas las recomendaciones publicadas de Serbia en IDEMO.',
-    previewBanner: 'VISTA PREVIA NO PUBLICADA — NO VISIBLE AL PÚBLICO',
+    notFoundBody: (c) => `No encontramos esta colección. Explora las recomendaciones publicadas de ${c} en IDEMO.`,
+    previewBanner: 'VISTA PREVIA DE BORRADOR STUDIO — NO VISIBLE AL PÚBLICO',
     suggestedSequence: 'Secuencia sugerida',
-    practicalNoteDisclaimer: 'Los horarios y el acceso pueden cambiar. Verifique el día de su visita.',
+    curatedSelectionHeading: 'Experiencias seleccionadas',
+    curatedSelectionNote: 'Enclaves en distintas regiones: descúbrelos por separado o combínalos a tu ritmo.',
+    durationLabel: 'Duración',
+    budgetLabel: 'Coste',
+    seasonLabel: 'Temporada',
+    practicalSummaryNote: 'Valores orientativos por experiencia; horarios y acceso varían según la temporada.',
+    editorialNoteHeading: 'Nota editorial',
+    practicalNoteDisclaimer:
+      'Duraciones, importes en euros y aperturas de temporada se confirman de forma personalizada en cada consulta.',
+    countLabel: (n) => `${n} experiencias`,
   },
   ru: {
-    eyebrow: 'РЕДАКЦИОННАЯ КОЛЛЕКЦИЯ IDEMO',
+    eyebrow: 'РЕДАКЦИОННАЯ КОЛЛЕКЦИЯ',
+    brandPromise: 'Локальный частный доступ',
     stopPrefix: 'ТОЧКА',
     openDetails: 'Подробнее',
-    addToPlan: 'В планировщик',
+    addToPlan: 'В план',
     inPlan: 'В плане',
-    exploreSerbia: 'Открыть IDEMO Сербия',
-    backToExplore: 'Обзор',
+    inquireExperience: 'Консьерж',
+    share: 'Поделиться',
+    copied: 'Скопировано',
+    exploreCountry: (c) => `Открыть ${c} в IDEMO`,
+    backToExplore: 'Назад',
     loading: 'Загрузка коллекции…',
-    unpublishedTitle: 'Коллекция ожидает проверки',
+    unpublishedTitle: 'Коллекция на проверке',
     unpublishedBody:
-      'Эта коллекция ещё не опубликована. Практические сведения проходят проверку перед публикацией.',
+      'Эта коллекция находится в статусе неопубликованного черновика и станет доступна после редакционного подтверждения.',
     notFoundTitle: 'Коллекция не найдена',
-    notFoundBody: 'Мы не нашли эту коллекцию. Посмотрите все опубликованные рекомендации Сербии в IDEMO.',
-    previewBanner: 'ПРЕДПРОСМОТР ЧЕРНОВИКА — НЕ ОПУБЛИКОВАНО ПУБЛИЧНО',
+    notFoundBody: (c) => `Мы не нашли эту коллекцию. Посмотрите опубликованные рекомендации (${c}) в IDEMO.`,
+    previewBanner: 'ПРЕДПРОСМОТР ЧЕРНОВИКА STUDIO — НЕ ОПУБЛИКОВАНО ПУБЛИЧНО',
     suggestedSequence: 'Рекомендуемый порядок',
-    practicalNoteDisclaimer: 'Часы работы и доступ могут меняться. Уточняйте в день визита.',
+    curatedSelectionHeading: 'Кураторские впечатления',
+    curatedSelectionNote: 'Самобытные регионы Сербии — посещайте отдельно или объединяйте в своём темпе.',
+    durationLabel: 'Время',
+    budgetLabel: 'Бюджет',
+    seasonLabel: 'Сезон',
+    practicalSummaryNote: 'Ориентиры на одно впечатление; расписание и доступ зависят от сезона.',
+    editorialNoteHeading: 'Примечание редакции',
+    practicalNoteDisclaimer:
+      'Ориентировочные сроки, бюджет в евро и сезонная доступность уточняются индивидуально при запросе.',
+    countLabel: (n) => `${n} впечатлений`,
   },
   zh: {
-    eyebrow: 'IDEMO 编辑精选合集',
+    eyebrow: '编辑精选合集',
+    brandPromise: '深度在地私享通道',
     stopPrefix: '第',
-    openDetails: '查看详情',
+    openDetails: '详情',
     addToPlan: '加入行程',
     inPlan: '已加入行程',
-    exploreSerbia: '在 IDEMO 中探索塞尔维亚',
-    backToExplore: '探索',
+    inquireExperience: '礼宾咨询',
+    share: '分享',
+    copied: '已复制',
+    exploreCountry: (c) => `在 IDEMO 探索 ${c}`,
+    backToExplore: '返回',
     loading: '正在加载合集…',
-    unpublishedTitle: '合集待核实发布',
-    unpublishedBody: '该精选合集尚未公开发布，相关实用信息正在实地核实中。',
+    unpublishedTitle: '合集审核中',
+    unpublishedBody: '该精选合集目前为未发布草稿，将在编辑团队核实批准后向公众开放。',
     notFoundTitle: '未找到该合集',
-    notFoundBody: '未找到对应的精选合集，欢迎在 IDEMO 中浏览塞尔维亚已发布的精选推荐。',
-    previewBanner: '未发布候选预览 — 公众不可见',
+    notFoundBody: (c) => `未找到对应的精选合集，欢迎在 IDEMO 浏览 ${c} 已发布的精选推荐。`,
+    previewBanner: 'STUDIO 草稿预览 — 未公开发布',
     suggestedSequence: '建议游览顺序',
-    practicalNoteDisclaimer: '开放时间与通行条件可能调整，请于造访当日确认。',
+    curatedSelectionHeading: '精选体验一览',
+    curatedSelectionNote: '以下体验分布于不同地区，可按个人节奏单独探访或自由组合。',
+    durationLabel: '时长',
+    budgetLabel: '参考费用',
+    seasonLabel: '最佳季节',
+    practicalSummaryNote: '以上为单项参考区间，具体开放时间与接待安排随季节调整。',
+    editorialNoteHeading: '编辑寄语',
+    practicalNoteDisclaimer:
+      '参考时长、欧元费用区间及季节性开放情况将在您提交礼宾咨询后逐一核实确认。',
+    countLabel: (n) => `${n} 项精选体验`,
   },
 };
 
 export const EditorialCollectionViewer: React.FC<EditorialCollectionViewerProps> = ({
   collection,
+  knownPillars,
+  selectedCountryId = 'serbia',
   blockedAsUnpublished,
   isPreviewMode,
   isLoading,
@@ -179,59 +322,170 @@ export const EditorialCollectionViewer: React.FC<EditorialCollectionViewerProps>
   allRecommendations,
   scheduledRecIds,
   onSelectRec,
+  onInquireRec,
   onAddToPlanner,
   onOpenExplore,
 }) => {
   const safeLang = normalizePlannerLang(language);
-  const copy = VIEWER_COPY[safeLang];
+  const copy = VIEWER_COPY[safeLang] || VIEWER_COPY.en;
+  const countryConfig = getCountryConfig(selectedCountryId);
+  const countryDisplayName =
+    countryConfig.name[safeLang] || countryConfig.name.en || countryConfig.nativeName;
+  const languageOptions = React.useMemo(
+    () => getLanguagesForCountry(selectedCountryId),
+    [selectedCountryId]
+  );
+
+  const [shareCopied, setShareCopied] = useState(false);
 
   const orderedStops = React.useMemo(() => {
     if (!collection) return [];
     return getRecommendationsForCollection(collection, allRecommendations);
   }, [collection, allRecommendations]);
 
-  const localizedDuration =
-    collection?.translations?.[safeLang]?.estimatedDuration || collection?.estimatedDuration || '';
-  const localizedScope =
-    collection?.translations?.[safeLang]?.geographicScope || collection?.geographicScope || '';
+  const pillarLabels = React.useMemo(() => {
+    if (!collection) return [];
+    return getLocalizedPillarLabelsForCollection(collection, safeLang, knownPillars);
+  }, [collection, safeLang, knownPillars]);
+
+  const localizedTitle = collection ? getLocalizedCollectionTitle(collection, safeLang) : '';
+  const localizedSubtitle = collection ? getLocalizedCollectionSubtitle(collection, safeLang) : '';
+  const localizedIntro = collection ? getLocalizedCollectionIntroduction(collection, safeLang) : '';
+  const localizedDuration = collection ? getLocalizedCollectionDuration(collection, safeLang) : '';
+  const localizedBudget = collection ? getLocalizedCollectionBudget(collection, safeLang) : '';
+  const localizedSeason = collection ? getLocalizedCollectionSeason(collection, safeLang) : '';
+  const localizedScope = collection ? getLocalizedCollectionScope(collection, safeLang) : '';
+  const localizedTakeaway = collection ? getLocalizedCollectionTakeaway(collection, safeLang) : '';
+  const isOrderedJourney = collection?.presentationMode === 'ordered_journey';
+
+  const resolvedHeroImage = React.useMemo(() => {
+    if (!collection) return '';
+    if (collection.heroImage) {
+      return getOptimizedImageUrl(collection.heroImage);
+    }
+    const firstStop = orderedStops[0];
+    return firstStop ? getApprovedPrimaryMedia(String(firstStop.id), firstStop.image) : '';
+  }, [collection, orderedStops]);
+
+  const handleShareCollection = async () => {
+    if (!collection) return;
+    const origin =
+      typeof window !== 'undefined' && window.location?.origin
+        ? window.location.origin
+        : 'https://idemo.rs';
+    const canonicalUrl = buildCanonicalCollectionUrl({
+      origin,
+      countryId: selectedCountryId,
+      lang: safeLang,
+      collectionSlugOrId: collection.slug || collection.id,
+      includePreview: Boolean(collection.isPublished === false && isPreviewMode),
+    });
+
+    const shareText = `${localizedTitle}${localizedSubtitle ? `\n${localizedSubtitle}` : ''}`;
+
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: localizedTitle,
+          text: shareText,
+          url: canonicalUrl,
+        });
+        return;
+      } catch {
+        // Fall through to clipboard copy if user dismissed or native share unavailable
+      }
+    }
+
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(canonicalUrl);
+        setShareCopied(true);
+        setTimeout(() => setShareCopied(false), 2400);
+      }
+    } catch {
+      // Non-fatal clipboard failure
+    }
+  };
 
   return (
     <div
       data-testid="editorial-collection-viewer"
-      className="flex-1 overflow-y-auto bg-[#FAF9F5] text-[#23251E] pb-28 no-scrollbar"
+      className="flex-1 overflow-y-auto bg-[#FAF9F5] text-[#2D3025] pb-36 no-scrollbar"
     >
-      {/* Top Bar: Back + 6-language inline switcher */}
-      <div className="sticky top-0 z-20 bg-[#FAF9F5]/95 backdrop-blur-md border-b border-[#E5E3DB] px-4 py-3 flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={onOpenExplore}
-          data-testid="collection-back-explore-btn"
-          className="min-h-[44px] px-2.5 -ml-1 flex items-center gap-1.5 text-[13px] font-sans font-semibold text-[#23251E] hover:text-[#800020] cursor-pointer"
-        >
-          <ArrowLeft size={17} />
-          <span>{copy.backToExplore}</span>
-        </button>
+      {/* Compact Sticky IDEMO Masthead (single row only; language bar scrolls naturally with content) */}
+      <div
+        data-testid="collection-sticky-header"
+        className="sticky top-0 z-20 bg-[#FAF9F5]/95 backdrop-blur-md border-b border-[#E5E3DB]"
+      >
+        <div className="px-3 min-[375px]:px-4 py-1.5 flex items-center justify-between gap-1.5 min-[375px]:gap-2 max-w-xl mx-auto">
+          <button
+            type="button"
+            onClick={onOpenExplore}
+            data-testid="collection-back-explore-btn"
+            aria-label={copy.backToExplore}
+            className="min-w-[44px] min-h-[44px] px-1.5 min-[375px]:px-2 -ml-1 inline-flex items-center justify-center gap-1.5 text-[12.5px] min-[390px]:text-[13px] font-sans font-semibold text-[#2D3025] hover:text-[#800020] cursor-pointer shrink-0"
+          >
+            <ArrowLeft size={16} className="shrink-0" />
+            <span className="hidden min-[360px]:inline whitespace-nowrap">{copy.backToExplore}</span>
+          </button>
 
+          <IdemoCountryBrand
+            countryId={selectedCountryId}
+            variant="compact"
+            testId="collection-brand-header"
+          />
+
+          {collection ? (
+            <button
+              type="button"
+              onClick={handleShareCollection}
+              data-testid="collection-share-btn"
+              aria-label={copy.share}
+              className="min-w-[44px] min-h-[44px] px-1.5 min-[375px]:px-2 -mr-1 inline-flex items-center justify-center gap-1.5 text-[11.5px] min-[390px]:text-[12px] font-sans font-semibold text-[#2D3025] hover:text-[#800020] cursor-pointer shrink-0"
+            >
+              {shareCopied ? (
+                <>
+                  <Check size={14} className="text-[#800020] shrink-0" />
+                  <span className="hidden min-[360px]:inline text-[#800020] whitespace-nowrap">{copy.copied}</span>
+                </>
+              ) : (
+                <>
+                  <Share2 size={14} className="shrink-0" />
+                  <span className="hidden min-[360px]:inline whitespace-nowrap">{copy.share}</span>
+                </>
+              )}
+            </button>
+          ) : (
+            <div className="w-[44px]" />
+          )}
+        </div>
+      </div>
+
+      {/* Scrollable 7-Language Selector (naturally scrolls away so hero & title stay unobstructed) */}
+      <div
+        data-testid="collection-language-bar"
+        className="px-5 pt-2.5 pb-1 max-w-xl mx-auto"
+      >
         <div
           role="group"
           aria-label="Language"
-          className="flex items-center gap-1 bg-white border border-[#E5E3DB] rounded-full p-1"
+          className="flex items-center justify-between gap-1 bg-white/90 border border-[#E5E3DB] rounded-full p-1"
         >
-          {LANGUAGES.map((item) => {
-            const active = language === item.code;
+          {languageOptions.map((item) => {
+            const active = safeLang === item.code;
             return (
               <button
                 key={item.code}
                 type="button"
                 data-testid={`collection-lang-${item.code}`}
                 onClick={() => onChangeLanguage(item.code)}
-                className={`min-w-[34px] min-h-[34px] px-2 rounded-full text-[11px] font-sans font-bold transition-colors cursor-pointer ${
+                className={`flex-1 min-h-[36px] px-1.5 rounded-full text-[11px] font-sans font-bold tracking-wider transition-colors cursor-pointer ${
                   active
                     ? 'bg-[#800020] text-white'
-                    : 'text-[#5C5E54] hover:text-[#23251E]'
+                    : 'text-[#5C5E54] hover:text-[#2D3025]'
                 }`}
               >
-                {item.label}
+                {item.badge}
               </button>
             );
           })}
@@ -247,89 +501,185 @@ export const EditorialCollectionViewer: React.FC<EditorialCollectionViewerProps>
           <div className="w-12 h-12 mx-auto rounded-full bg-[#EFECE4] flex items-center justify-center text-[#800020]">
             <Compass size={22} />
           </div>
-          <h1 className="font-serif text-[24px] font-bold text-[#1E2E20] leading-snug">
+          <h1 className="font-serif text-[24px] font-bold text-[#2D3025] leading-snug">
             {blockedAsUnpublished ? copy.unpublishedTitle : copy.notFoundTitle}
           </h1>
           <p className="text-[14px] font-sans text-[#5C5E54] leading-relaxed">
-            {blockedAsUnpublished ? copy.unpublishedBody : copy.notFoundBody}
+            {blockedAsUnpublished ? copy.unpublishedBody : copy.notFoundBody(countryDisplayName)}
           </p>
           <button
             type="button"
             onClick={onOpenExplore}
             className="min-h-[48px] px-6 rounded-xl bg-[#800020] hover:bg-[#660019] text-white font-sans font-semibold text-[14px] cursor-pointer"
           >
-            {copy.exploreSerbia}
+            {copy.exploreCountry(countryDisplayName)}
           </button>
         </div>
       ) : (
-        <div className="px-5 pt-5 space-y-6 max-w-xl mx-auto">
+        <div className="px-5 pt-2.5 space-y-5 max-w-xl mx-auto">
           {collection.isPublished === false && isPreviewMode && (
             <div
               data-testid="collection-unpublished-preview-banner"
-              className="rounded-xl border border-[#C5A059] bg-[#FDF8EC] px-3.5 py-2.5 text-[11px] font-sans font-bold uppercase tracking-wider text-[#6B4E16]"
+              className="rounded-xl border border-[#C5A059] bg-[#FDF8EC] px-3.5 py-2 text-[10.5px] font-sans font-bold uppercase tracking-wider text-[#6B4E16]"
             >
               {copy.previewBanner}
             </div>
           )}
 
-          {/* Editorial Header */}
-          <header className="space-y-2.5">
-            <div className="flex items-center gap-2">
-              <span className="w-5 h-[1.5px] bg-[#800020]" />
-              <span className="text-[10px] font-sans font-black uppercase tracking-[0.22em] text-[#6C6A5D]">
-                {copy.eyebrow}
-              </span>
-            </div>
-            <h1 className="font-serif text-[28px] font-bold text-[#1E2E20] leading-tight">
-              {getLocalizedCollectionTitle(collection, safeLang)}
-            </h1>
-            <p className="text-[15px] font-sans font-medium text-[#5C5E54] leading-snug">
-              {getLocalizedCollectionSubtitle(collection, safeLang)}
-            </p>
-            {(localizedDuration || localizedScope) && (
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-1 text-[12.5px] font-sans font-semibold text-[#1E2E20]">
-                {localizedDuration && (
-                  <span className="inline-flex items-center gap-1.5">
-                    <Clock size={14} className="text-[#800020]" />
-                    {localizedDuration}
-                  </span>
-                )}
-                {localizedScope && (
-                  <span className="inline-flex items-center gap-1.5">
-                    <MapPin size={14} className="text-[#800020]" />
-                    {localizedScope}
+          {/* Approved Hero Photograph (compact 16:9 proportion so collection title appears earlier on mobile) */}
+          {resolvedHeroImage && (
+            <div className="relative w-full aspect-[16/9] rounded-2xl overflow-hidden bg-[#EFECE4] border border-[#E5E3DB] shadow-[0_6px_24px_rgba(45,48,37,0.08)]">
+              <LazyImage
+                src={resolvedHeroImage}
+                alt={localizedTitle}
+                containerClassName="w-full h-full"
+                className="w-full h-full object-cover"
+              />
+              <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/50 via-black/15 to-transparent pointer-events-none" />
+              <div className="absolute bottom-3 left-3.5 right-3.5 flex items-center justify-between gap-2 text-[#FAF9F5]">
+                <span className="text-[10px] font-sans font-bold uppercase tracking-[0.2em] drop-shadow-xs">
+                  {copy.brandPromise}
+                </span>
+                {orderedStops.length > 0 && (
+                  <span className="text-[10px] font-sans font-bold uppercase tracking-[0.14em] bg-[#2D3025]/80 backdrop-blur-xs px-2.5 py-1 rounded-md">
+                    {copy.countLabel(orderedStops.length)}
                   </span>
                 )}
               </div>
+            </div>
+          )}
+
+          {/* Editorial Header */}
+          <header className="space-y-3">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="w-5 h-[1.5px] bg-[#800020]" />
+              <span className="text-[10px] font-sans font-extrabold uppercase tracking-[0.22em] text-[#800020]">
+                {pillarLabels.length > 0
+                  ? pillarLabels.map((p) => p.label).join(' · ')
+                  : copy.eyebrow}
+              </span>
+            </div>
+
+            <h1 className="font-serif text-[27px] sm:text-[31px] font-bold text-[#2D3025] leading-[1.15] tracking-[-0.01em]">
+              {localizedTitle}
+            </h1>
+
+            {localizedSubtitle && (
+              <p className="text-[14.5px] font-sans font-medium text-[#5C5E54] leading-snug">
+                {localizedSubtitle}
+              </p>
             )}
-            <p className="text-[14px] font-sans text-[#3C3E36] leading-relaxed pt-1">
-              {getLocalizedCollectionIntroduction(collection, safeLang)}
-            </p>
+
+            {/* Simplified Practical Information Cards + Single Explanatory Line */}
+            {(localizedDuration || localizedBudget || localizedSeason) && (
+              <div className="space-y-1.5 pt-1">
+                <div className="grid grid-cols-3 gap-2">
+                  {localizedDuration && (
+                    <div className="min-w-0 rounded-xl bg-white border border-[#E5E3DB] px-2.5 py-2.5">
+                      <div className="flex items-center gap-1 text-[9px] font-sans font-bold uppercase tracking-[0.1em] text-[#6C6A5D]">
+                        <Clock size={11} className="text-[#800020] shrink-0" />
+                        <span className="truncate">{copy.durationLabel}</span>
+                      </div>
+                      <p className="mt-1 text-[12px] sm:text-[12.5px] font-sans font-semibold text-[#2D3025] leading-snug break-words">
+                        {localizedDuration}
+                      </p>
+                    </div>
+                  )}
+                  {localizedBudget && (
+                    <div className="min-w-0 rounded-xl bg-white border border-[#E5E3DB] px-2.5 py-2.5">
+                      <div className="flex items-center gap-1 text-[9px] font-sans font-bold uppercase tracking-[0.1em] text-[#6C6A5D]">
+                        <Wallet size={11} className="text-[#800020] shrink-0" />
+                        <span className="truncate">{copy.budgetLabel}</span>
+                      </div>
+                      <p className="mt-1 text-[12px] sm:text-[12.5px] font-sans font-semibold text-[#2D3025] leading-snug break-words">
+                        {localizedBudget}
+                      </p>
+                    </div>
+                  )}
+                  {localizedSeason && (
+                    <div className="min-w-0 rounded-xl bg-white border border-[#E5E3DB] px-2.5 py-2.5">
+                      <div className="flex items-center gap-1 text-[9px] font-sans font-bold uppercase tracking-[0.1em] text-[#6C6A5D]">
+                        <Calendar size={11} className="text-[#800020] shrink-0" />
+                        <span className="truncate">{copy.seasonLabel}</span>
+                      </div>
+                      <p className="mt-1 text-[12px] sm:text-[12.5px] font-sans font-semibold text-[#2D3025] leading-snug break-words">
+                        {localizedSeason}
+                      </p>
+                    </div>
+                  )}
+                </div>
+                <p className="text-[11.5px] font-sans text-[#6C6A5D] leading-snug px-0.5">
+                  {copy.practicalSummaryNote}
+                </p>
+              </div>
+            )}
+
+            {localizedScope && (
+              <div className="flex items-start gap-1.5 text-[12.5px] font-sans font-medium text-[#5C5E54] pt-0.5">
+                <MapPin size={14} className="text-[#800020] shrink-0 mt-0.5" />
+                <span>{localizedScope}</span>
+              </div>
+            )}
+
+            {localizedIntro && (
+              <div className="space-y-3 pt-1">
+                {localizedIntro
+                  .split(/\n\n+/)
+                  .map((paragraph, idx) => (
+                    <p
+                      key={idx}
+                      className="text-[14.5px] font-sans text-[#2D3025]/90 leading-[1.65]"
+                    >
+                      {paragraph.trim()}
+                    </p>
+                  ))}
+              </div>
+            )}
           </header>
 
-          {/* Ordered Stops */}
-          <section className="space-y-3.5" aria-label={copy.suggestedSequence}>
-            <h2 className="text-[11px] font-sans font-black uppercase tracking-[0.22em] text-[#6C6A5D]">
-              {copy.suggestedSequence}
-            </h2>
+          {/* Curated Experiences / Suggested Sequence */}
+          <section
+            className="space-y-4 pt-1"
+            aria-label={isOrderedJourney ? copy.suggestedSequence : copy.curatedSelectionHeading}
+          >
+            <div className="space-y-1">
+              <h2 className="text-[11px] font-sans font-extrabold uppercase tracking-[0.22em] text-[#6C6A5D]">
+                {isOrderedJourney ? copy.suggestedSequence : copy.curatedSelectionHeading}
+              </h2>
+              {!isOrderedJourney && (
+                <p className="text-[12.5px] font-sans text-[#5C5E54] leading-snug">
+                  {copy.curatedSelectionNote}
+                </p>
+              )}
+            </div>
 
             {orderedStops.map((rec, index) => {
-              const title = getLocalizedValue(rec, 'title', safeLang) || rec.title;
-              const location = getLocalizedValue(rec, 'location', safeLang) || rec.location;
-              const shortDesc = getLocalizedValue(rec, 'shortDescription', safeLang) || rec.shortDescription;
-              const duration = getLocalizedValue(rec, 'duration', safeLang) || rec.duration;
+              const title = getLocalizedPilotStopField(rec, 'title', safeLang) || rec.title;
+              const location = getLocalizedPilotStopField(rec, 'location', safeLang) || rec.location;
+              const shortDesc =
+                getLocalizedPilotStopField(rec, 'shortDescription', safeLang) || rec.shortDescription;
+              const hasLocalizedShortDesc = Boolean(
+                safeLang !== 'en' && shortDesc && shortDesc !== rec.shortDescription
+              );
+              const rawDuration = getLocalizedValue(rec, 'duration', safeLang) || rec.duration;
+              const duration = localizeDurationExpression(rawDuration, safeLang);
+              const localizedCost = localizeIndicativeCost(rec.estimatedCost, safeLang);
+              const rationale = getLocalizedCollectionStopRationale(collection, rec, safeLang, {
+                allowEnglishFallback: safeLang === 'en' || !hasLocalizedShortDesc,
+              });
               const imgUrl = getApprovedPrimaryMedia(String(rec.id), rec.image);
               const isInPlan = scheduledRecIds.has(String(rec.id));
-              const stopBadge =
-                safeLang === 'zh'
+              const badgeLabel = isOrderedJourney
+                ? safeLang === 'zh'
                   ? `${copy.stopPrefix} ${index + 1} 站`
-                  : `${copy.stopPrefix} ${index + 1}`;
+                  : `${copy.stopPrefix} ${index + 1}`
+                : `${String(index + 1).padStart(2, '0')}`;
 
               return (
                 <article
                   key={rec.id}
                   data-testid={`collection-stop-${rec.id}`}
-                  className="bg-white border border-[#E5E3DB] rounded-2xl overflow-hidden shadow-[0_2px_10px_rgba(35,37,30,0.04)]"
+                  className="bg-white border border-[#E5E3DB] rounded-2xl overflow-hidden shadow-[0_2px_12px_rgba(45,48,37,0.04)]"
                 >
                   <button
                     type="button"
@@ -344,63 +694,116 @@ export const EditorialCollectionViewer: React.FC<EditorialCollectionViewerProps>
                         containerClassName="w-full h-full"
                         className="w-full h-full object-cover"
                       />
-                      <span className="absolute top-3 left-3 bg-[#1E2E20]/90 text-[#FAF9F5] px-2.5 py-1 rounded-md text-[10px] font-sans font-bold uppercase tracking-widest">
-                        {stopBadge}
+                      <span className="absolute top-3 left-3 bg-[#2D3025]/90 text-[#FAF9F5] px-2.5 py-1 rounded-md text-[10px] font-sans font-bold uppercase tracking-widest">
+                        {badgeLabel}
                       </span>
                     </div>
                     <div className="p-4 space-y-1.5">
-                      <h3 className="font-serif text-[20px] font-bold text-[#1E2E20] leading-snug">
+                      <h3 className="font-serif text-[20px] font-bold text-[#2D3025] leading-snug">
                         {title}
                       </h3>
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] font-sans font-medium text-[#6C6A5D]">
                         {location && (
                           <span className="inline-flex items-center gap-1">
-                            <MapPin size={12} />
-                            {location}
+                            <MapPin size={12} className="text-[#800020] shrink-0" />
+                            <span>{location}</span>
                           </span>
                         )}
                         {duration && (
                           <span className="inline-flex items-center gap-1">
-                            <Clock size={12} />
-                            {duration}
+                            <Clock size={12} className="text-[#800020] shrink-0" />
+                            <span>{duration}</span>
+                          </span>
+                        )}
+                        {localizedCost && (
+                          <span className="inline-flex items-center gap-1">
+                            <Wallet size={12} className="text-[#800020] shrink-0" />
+                            <span>{localizedCost}</span>
                           </span>
                         )}
                       </div>
-                      {shortDesc && (
-                        <p className="text-[13.5px] font-sans text-[#3C3E36] leading-relaxed pt-1">
-                          {shortDesc}
+                      {(rationale || shortDesc) && (
+                        <p className="text-[13.5px] font-sans text-[#2D3025]/85 leading-relaxed pt-1">
+                          {rationale || shortDesc}
                         </p>
                       )}
                     </div>
                   </button>
 
-                  <div className="px-4 pb-4 pt-1 flex items-center gap-2.5">
+                  {/* Signature Experiences Action Hierarchy:
+                      Details (discreet outline) · Add to Planner (oxblood outline) · Concierge (solid oxblood primary) */}
+                  <div className="px-4 pb-4 pt-1 flex flex-wrap items-center gap-2">
                     <button
                       type="button"
+                      data-testid={`collection-details-${rec.id}`}
                       onClick={() => onSelectRec(String(rec.id))}
-                      className="flex-1 min-h-[44px] px-3 rounded-xl border border-[#23251E]/25 bg-[#FAF9F5] hover:bg-[#EFECE4] text-[#1E2E20] text-[13px] font-sans font-semibold cursor-pointer"
+                      className="min-h-[44px] px-3.5 rounded-xl border border-[#2D3025]/20 bg-[#FAF9F5] hover:bg-[#EFECE4] text-[#2D3025] text-[12.5px] font-sans font-semibold cursor-pointer"
                     >
                       {copy.openDetails}
                     </button>
                     <button
                       type="button"
+                      data-testid={`collection-planner-${rec.id}`}
                       onClick={() => onAddToPlanner(rec)}
-                      className={`flex-1 min-h-[44px] px-3 rounded-xl text-[13px] font-sans font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
+                      className={`flex-1 min-w-[116px] min-h-[44px] px-3 rounded-xl border text-[12.5px] font-sans font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                         isInPlan
-                          ? 'bg-[#1E2E20] text-[#FAF9F5]'
-                          : 'bg-[#800020] hover:bg-[#660019] text-white'
+                          ? 'border-[#800020] bg-[#800020]/10 text-[#800020]'
+                          : 'border-[#800020] bg-white hover:bg-[#800020]/5 text-[#800020]'
                       }`}
                     >
-                      {isInPlan ? <Check size={15} /> : <CalendarPlus size={15} />}
+                      {isInPlan ? <Check size={14} className="shrink-0" /> : <CalendarPlus size={14} className="shrink-0" />}
                       <span>{isInPlan ? copy.inPlan : copy.addToPlan}</span>
                     </button>
+                    {onInquireRec && (
+                      <button
+                        type="button"
+                        data-testid={`collection-inquire-${rec.id}`}
+                        onClick={() => onInquireRec(String(rec.id))}
+                        aria-label={`${copy.inquireExperience}: ${title}`}
+                        className="flex-1 min-w-[112px] min-h-[44px] px-3.5 rounded-xl bg-[#800020] hover:bg-[#660019] text-white text-[12.5px] font-sans font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-xs transition-colors"
+                      >
+                        <MessageSquare size={14} className="shrink-0" />
+                        <span>{copy.inquireExperience}</span>
+                      </button>
+                    )}
                   </div>
                 </article>
               );
             })}
           </section>
 
-          <p className="text-[11.5px] font-sans text-[#6C6A5D] text-center leading-relaxed pt-2">
+          {/* Closing Editorial Note */}
+          {localizedTakeaway && (
+            <aside className="rounded-2xl border border-[#E5E3DB] bg-white px-4 py-4 space-y-1.5">
+              <h3 className="text-[10px] font-sans font-extrabold uppercase tracking-[0.2em] text-[#800020]">
+                {copy.editorialNoteHeading}
+              </h3>
+              <p className="text-[13.5px] font-sans text-[#2D3025]/85 leading-relaxed">
+                {localizedTakeaway}
+              </p>
+            </aside>
+          )}
+
+          {/* Bottom Share & Explore Actions */}
+          <div className="flex items-center gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={handleShareCollection}
+              className="flex-1 min-h-[46px] px-4 rounded-xl border border-[#2D3025]/25 bg-white hover:bg-[#EFECE4] text-[#2D3025] text-[13px] font-sans font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+            >
+              {shareCopied ? <Check size={15} className="text-[#800020]" /> : <Share2 size={15} />}
+              <span>{shareCopied ? copy.copied : copy.share}</span>
+            </button>
+            <button
+              type="button"
+              onClick={onOpenExplore}
+              className="flex-1 min-h-[46px] px-4 rounded-xl bg-[#2D3025] hover:bg-[#1E2019] text-[#FAF9F5] text-[13px] font-sans font-semibold cursor-pointer"
+            >
+              {copy.exploreCountry(countryDisplayName)}
+            </button>
+          </div>
+
+          <p className="text-[11.5px] font-sans text-[#6C6A5D] text-center leading-relaxed pt-1">
             {copy.practicalNoteDisclaimer}
           </p>
         </div>

@@ -35,7 +35,7 @@ import {
   canPartnerApplyToRecommendation,
   isPartnerExclusiveOwner,
 } from '../lib/partnerExclusivity';
-import IdemoLogo from './IdemoLogo';
+import { IdemoCountryBrand } from './IdemoLogo';
 import { IdemoScreenMasthead } from './IdemoScreenMasthead';
 import {
   PartnerPassportWorkspace,
@@ -47,6 +47,7 @@ import type { MadeInSerbiaV1Role } from '../lib/madeInSerbiaConfig';
 import {
   COUNTRY_BY_ID,
   type CountryId,
+  getInvariantBrandName,
 } from '../config/countries';
 import { isRecommendationForCountry, inferCountryFromInquiry } from '../lib/destinationIsolation';
 import { MONTENEGRO_UI_COPY } from '../config/montenegroEditorialContent';
@@ -1134,25 +1135,7 @@ export default function PartnersScreen({
   // Level 0 Card Language Translations (Strictly synchronized with portalLang & activeCountryId; IDEMO Serbia strings preserved verbatim)
   const tL0 = (key: string) => {
     const code = (portalLang || 'sr').toLowerCase();
-    const isNonSerbia = activeCountryId !== 'serbia';
-    const countryBrandUpper = activeCountryPortalMeta.brandUpper;
-    const countryBrandEn = activeCountryPortalMeta.brandEn;
-    const countryBrandSr =
-      activeCountryId === 'montenegro'
-        ? 'IDEMO Crna Gora'
-        : activeCountryId === 'croatia'
-          ? 'IDEMO Hrvatska'
-          : activeCountryId === 'hungary'
-            ? 'IDEMO Mađarska'
-            : 'IDEMO';
-    const countryBrandHu =
-      activeCountryId === 'hungary'
-        ? 'IDEMO Magyarország'
-        : activeCountryId === 'montenegro'
-          ? 'IDEMO Montenegró'
-          : activeCountryId === 'croatia'
-            ? 'IDEMO Horvátország'
-            : 'IDEMO Szerbia';
+    const invariantBrand = getInvariantBrandName(activeCountryId);
 
     const dict: Record<string, Record<string, string>> = {
       gatewayTag: {
@@ -1165,13 +1148,13 @@ export default function PartnersScreen({
         en: 'PRIVATE GATEWAY'
       },
       communityTag: {
-        sr: isNonSerbia ? `${countryBrandSr.toUpperCase()} PARTNERSKA MREŽA` : 'IDEMO PARTNERSKA MREŽA',
-        hu: `${countryBrandHu.toUpperCase()} PARTNERHÁLÓZAT`,
-        ru: isNonSerbia ? `ПАРТНЕРСКАЯ СЕТЬ ${countryBrandUpper}` : 'ПАРТНЕРСКАЯ СЕТЬ IDEMO',
-        zh: isNonSerbia ? `${countryBrandUpper} 合作伙伴网络` : 'IDEMO 合作伙伴网络',
-        de: isNonSerbia ? `${countryBrandUpper} PARTNERNETZWERK` : 'IDEMO PARTNERNETZWERK',
-        es: isNonSerbia ? `RED DE SOCIOS ${countryBrandUpper}` : 'RED DE SOCIOS DE IDEMO',
-        en: isNonSerbia ? `${countryBrandUpper} PARTNER NETWORK` : 'IDEMO PARTNER NETWORK'
+        sr: `${invariantBrand} PARTNERSKA MREŽA`,
+        hu: `${invariantBrand} PARTNERHÁLÓZAT`,
+        ru: `ПАРТНЕРСКАЯ СЕТЬ ${invariantBrand}`,
+        zh: `${invariantBrand} 合作伙伴网络`,
+        de: `${invariantBrand} PARTNERNETZWERK`,
+        es: `RED DE SOCIOS ${invariantBrand}`,
+        en: `${invariantBrand} PARTNER NETWORK`
       },
       communityTitle: {
         sr: 'Pregled zajednice',
@@ -1249,34 +1232,22 @@ export default function PartnersScreen({
         en: 'Private Partner Access'
       },
       welcomeHead: {
-        sr: isNonSerbia ? `Dobrodošli u ${countryBrandSr} partnersku mrežu.` : 'Dobrodošli u IDEMO partnersku mrežu.',
-        hu: `Üdvözöljük a(z) ${countryBrandHu} partnerhálózatban.`,
-        ru: isNonSerbia ? `Добро пожаловать в партнерскую сеть ${countryBrandEn}.` : 'Добро пожаловать в партнерскую сеть IDEMO.',
-        zh: isNonSerbia ? `欢迎来到 ${countryBrandEn} 合作伙伴网络。` : '欢迎来到 IDEMO 合作伙伴网络。',
-        de: isNonSerbia ? `Willkommen im ${countryBrandEn} Partnernetzwerk.` : 'Willkommen im IDEMO Partnernetzwerk.',
-        es: isNonSerbia ? `Bienvenido a la red de socios de ${countryBrandEn}.` : 'Bienvenido a la red de socios de IDEMO.',
-        en: isNonSerbia ? `Welcome to the ${countryBrandEn} Partner Network.` : 'Welcome to the IDEMO Partner Network.'
+        sr: `Dobrodošli u ${invariantBrand} partnersku mrežu.`,
+        hu: `Üdvözöljük a(z) ${invariantBrand} partnerhálózatban.`,
+        ru: `Добро пожаловать в партнерскую сеть ${invariantBrand}.`,
+        zh: `欢迎来到 ${invariantBrand} 合作伙伴网络。`,
+        de: `Willkommen im ${invariantBrand} Partnernetzwerk.`,
+        es: `Bienvenido a la red de socios de ${invariantBrand}.`,
+        en: `Welcome to the ${invariantBrand} Partner Network.`
       },
       welcomeDesc: {
-        sr: isNonSerbia
-          ? `Ovo je bezbedan, privatni radni prostor za pozvane ${countryBrandSr} partnere i pružaoce usluga. Pristup zahteva autorizaciju mreže.`
-          : 'Ovo je bezbedan, privatni radni prostor za pozvane IDEMO partnere i pružaoce usluga. Pristup zahteva autorizaciju mreže.',
-        hu: `Ez egy biztonságos, privát munkaterület a meghívott ${countryBrandHu} partnerek és szolgáltatók számára. A belépéshez hálózati hitelesítés szükséges.`,
-        ru: isNonSerbia
-          ? `Это защищенное частное рабочее пространство для приглашенных партнеров и поставщиков услуг ${countryBrandEn}. Доступ требует авторизации в сети.`
-          : 'Это защищенное частное рабочее пространство для приглашенных партнеров и поставщиков услуг IDEMO. Доступ требует авторизации в сети.',
-        zh: isNonSerbia
-          ? `这是面向受邀 ${countryBrandEn} 合作伙伴和服务提供商的安全私密工作区。访问需要网络授权。`
-          : '这是面向受邀 IDEMO 合作伙伴和服务提供商的安全私密工作区。访问需要网络授权。',
-        de: isNonSerbia
-          ? `Dies ist ein sicherer, privater Arbeitsbereich für eingeladene ${countryBrandEn}-Partner und Dienstleister. Der Zugriff erfordert eine Netzwerkautorisierung.`
-          : 'Dies ist ein sicherer, privater Arbeitsbereich für eingeladene IDEMO-Partner und Dienstleister. Der Zugriff erfordert eine Netzwerkautorisierung.',
-        es: isNonSerbia
-          ? `Este es un espacio de trabajo privado y seguro para socios y proveedores invitados de ${countryBrandEn}. El acceso requiere verificación de red.`
-          : 'Este es un espacio de trabajo privado y seguro para socios y proveedores invitados de IDEMO. El acceso requiere verificación de red.',
-        en: isNonSerbia
-          ? `This is a secure, private workspace for invited ${countryBrandEn} partners and service providers. Access requires network verification.`
-          : 'This is a secure, private workspace for invited IDEMO partners and service providers. Access requires network verification.'
+        sr: `Ovo je bezbedan, privatni radni prostor za pozvane ${invariantBrand} partnere i pružaoce usluga. Pristup zahteva autorizaciju mreže.`,
+        hu: `Ez egy biztonságos, privát munkaterület a meghívott ${invariantBrand} partnerek és szolgáltatók számára. A belépéshez hálózati hitelesítés szükséges.`,
+        ru: `Это защищенное частное рабочее пространство для приглашенных партнеров и поставщиков услуг ${invariantBrand}. Доступ требует авторизации в сети.`,
+        zh: `这是面向受邀 ${invariantBrand} 合作伙伴和服务提供商的安全私密工作区。访问需要网络授权。`,
+        de: `Dies ist ein sicherer, privater Arbeitsbereich für eingeladene ${invariantBrand}-Partner und Dienstleister. Der Zugriff erfordert eine Netzwerkautorisierung.`,
+        es: `Este es un espacio de trabajo privado y seguro para socios y proveedores invitados de ${invariantBrand}. El acceso requiere verificación de red.`,
+        en: `This is a secure, private workspace for invited ${invariantBrand} partners and service providers. Access requires network verification.`
       },
       pinLabel: {
         sr: 'UNESITE MREŽNI PIN PARTNERA',
@@ -1653,6 +1624,8 @@ export default function PartnersScreen({
         } else {
           const recItems = assignedRes.assignments.map(a => ({
             recId: String(a.recommendation_id),
+            canonicalRecId: a.canonical_recommendation_id ? String(a.canonical_recommendation_id) : undefined,
+            recommendationSourceId: a.recommendation_source_id ? String(a.recommendation_source_id) : null,
             priorityRank: a.priority_rank && a.priority_rank <= 3 ? (a.priority_rank as 1 | 2 | 3) : undefined,
             qualificationState: a.qualification_state,
             participationState: a.participation_state,
@@ -1760,7 +1733,7 @@ export default function PartnersScreen({
   // Selection state for logged-in Partner
   const [activePartnerId, setActivePartnerId] = useState<string | null>(null);
   const [partnerCodeInput, setPartnerCodeInput] = useState('');
-  const [serverAssignedRecs, setServerAssignedRecs] = useState<Array<{ recId: string; priorityRank?: number; qualificationState?: string; participationState?: string; routingState?: string }>>([]);
+  const [serverAssignedRecs, setServerAssignedRecs] = useState<Array<{ recId: string; canonicalRecId?: string; recommendationSourceId?: string | null; priorityRank?: number; qualificationState?: string; participationState?: string; routingState?: string }>>([]);
   const [assignedRecsFetchError, setAssignedRecsFetchError] = useState<string | null>(null);
 
   // Active Partner tabs: 'new' | 'mine' | 'history' | 'profile'
@@ -2201,16 +2174,28 @@ export default function PartnersScreen({
           ? INITIAL_RECOMMENDATIONS
           : [];
 
+    const getCandidateKeys = (item: { recId: string; canonicalRecId?: string; recommendationSourceId?: string | null }): string[] => {
+      const keys = [item.recId, item.canonicalRecId, item.recommendationSourceId]
+        .filter((k): k is string => typeof k === 'string' && k.trim().length > 0)
+        .map(k => k.trim());
+      return Array.from(new Set(keys));
+    };
+
+    const matchesRec = (r: any, keys: string[]): boolean => {
+      const rId = r?.id != null ? String(r.id) : '';
+      const rDbId = r?.dbId != null ? String(r.dbId) : '';
+      const rTitle = typeof r?.title === 'string' ? r.title : '';
+      return keys.some(k => k === rId || (rDbId !== '' && k === rDbId) || (rTitle !== '' && k === rTitle));
+    };
+
     // Strictly retain only assigned recommendations that belong to activeCountryId
     const scopedItems = items.filter((item) => {
-      const recIdStr = String(item.recId);
-      const inCountryCatalog = allRecsList.some(
-        (r) => String(r.id) === recIdStr || (r as any).title === recIdStr
-      );
+      const keys = getCandidateKeys(item);
+      const inCountryCatalog = allRecsList.some((r) => matchesRec(r, keys));
       if (inCountryCatalog) return true;
       if (
         activeCountryId === 'serbia' &&
-        RECOMMENDATIONS_LOOKUP.some((r) => String(r.id) === recIdStr || r.title === recIdStr)
+        RECOMMENDATIONS_LOOKUP.some((r) => matchesRec(r, keys))
       ) {
         return true;
       }
@@ -2220,7 +2205,7 @@ export default function PartnersScreen({
     const orderedRecIds =
       countryScopedAppliedRecs.length > 0
         ? [
-            ...countryScopedAppliedRecs.filter(id => scopedItems.some(it => String(it.recId) === String(id))),
+            ...countryScopedAppliedRecs.filter(id => scopedItems.some(it => getCandidateKeys(it).includes(String(id)))),
             ...scopedItems.map(it => String(it.recId)).filter(id => !countryScopedAppliedRecs.includes(id)),
           ]
         : scopedItems.map(it => String(it.recId));
@@ -2239,20 +2224,24 @@ export default function PartnersScreen({
     return scopedItems
       .map(item => {
         const recIdStr = String(item.recId);
+        const keys = getCandidateKeys(item);
         const matched =
-          allRecsList.find(r => String(r.id) === recIdStr || (r as any).title === recIdStr) ||
+          allRecsList.find(r => matchesRec(r, keys)) ||
           (activeCountryId === 'serbia'
-            ? RECOMMENDATIONS_LOOKUP.find(r => String(r.id) === recIdStr || (r as any).title === recIdStr)
+            ? RECOMMENDATIONS_LOOKUP.find(r => matchesRec(r, keys))
             : undefined);
+        const displayRecId = matched?.id != null ? String(matched.id) : recIdStr;
         const title = matched ? (isSr ? (matched.titleSr || matched.title) : matched.title) : `Spot #${recIdStr}`;
         const explicitRank =
           (item.priorityRank && item.priorityRank <= 3 ? item.priorityRank : undefined) ||
-          getPartnerCoveragePriorityRank(recIdStr, activePartnerId) ||
+          getPartnerCoveragePriorityRank(displayRecId, activePartnerId) ||
+          (item.canonicalRecId ? getPartnerCoveragePriorityRank(item.canonicalRecId, activePartnerId) : undefined) ||
+          fallbackRanks[displayRecId] ||
           fallbackRanks[recIdStr];
         const rank = explicitRank && explicitRank <= 3 ? (explicitRank as 1 | 2 | 3) : undefined;
 
         return {
-          recId: recIdStr,
+          recId: displayRecId,
           title,
           category: matched?.category || 'Curated Spot',
           location: (matched as any)?.location || (matched as any)?.region,
@@ -3446,6 +3435,8 @@ export default function PartnersScreen({
               } else {
                 const recItems = assignedRes.assignments.map(a => ({
                   recId: String(a.recommendation_id),
+                  canonicalRecId: a.canonical_recommendation_id ? String(a.canonical_recommendation_id) : undefined,
+                  recommendationSourceId: a.recommendation_source_id ? String(a.recommendation_source_id) : null,
                   priorityRank: a.priority_rank && a.priority_rank <= 3 ? (a.priority_rank as 1 | 2 | 3) : undefined,
                   qualificationState: a.qualification_state,
                   participationState: a.participation_state,
@@ -5096,8 +5087,13 @@ export default function PartnersScreen({
                   {/* BOTTOM SECTION (~55%): Informational & Auth Controls */}
                   <div className="p-6 sm:p-8 space-y-5 bg-[#FAF9F5]">
                     {/* LOGO & HEADING */}
-                    <div className="flex items-center gap-3 pb-3 border-b border-[#E5E3DB]">
-                      <IdemoLogo showBg={false} className="h-6 w-auto text-brand-charcoal" />
+                    <div className="flex items-center gap-2.5 pb-3 border-b border-[#E5E3DB] flex-wrap">
+                      <IdemoCountryBrand
+                        countryId={activeCountryId}
+                        variant="compact"
+                        logoClassName="h-[18px] w-auto shrink-0"
+                        testId="partners-access-brand-header"
+                      />
                       <div className="h-4 w-[1px] bg-[#2D3025]/15" />
                       <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#8A1F1F] font-bold">
                         {isHu ? 'PRIVÁT PARTNER HOZZÁFÉRÉS' : isSr ? 'PRIVATNI PRISTUP ZA PARTNERE' : 'PRIVATE PARTNER ACCESS'}

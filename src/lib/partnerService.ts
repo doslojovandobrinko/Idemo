@@ -554,6 +554,8 @@ export async function fetchPartnerOpportunities(scope: 'new' | 'active' | 'histo
 export interface PartnerAssignedRecommendationItem {
   id?: string;
   recommendation_id: string;
+  canonical_recommendation_id?: string;
+  recommendation_source_id?: string | null;
   qualification_state?: string;
   participation_state?: string;
   routing_state?: string;

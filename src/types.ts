@@ -306,6 +306,9 @@ export interface InquiryRecordV2 {
   requested_language_code?: string;
   requested_language_name?: string;
   available_service_languages?: Array<{ id: string; code: string; name: string }>;
+  server_status?: string;
+  visitor_status_label?: string;
+  candidates_count?: number;
 }
 
 export interface VisitorStatusResult {
@@ -318,6 +321,7 @@ export interface VisitorStatusResult {
   requested_end_at?: string;
   created_at?: string;
   error?: string;
+  retryAfter?: number;
 }
 
 export interface VisitorProposalResult {
@@ -366,9 +370,41 @@ export interface EditorialCollectionMapRouteItem {
   recommendationId?: string;
 }
 
+export type EditorialCollectionPresentationMode = 'curated_selection' | 'ordered_journey';
+
+export interface EditorialPillarTranslation {
+  label: string;
+  tagline?: string;
+}
+
+export interface EditorialPillar {
+  code: string;
+  sortOrder: number;
+  translations: Record<string, EditorialPillarTranslation>;
+  isActive: boolean;
+}
+
+export interface EditorialCollectionTranslation {
+  title?: string;
+  subtitle?: string;
+  introduction?: string;
+  estimatedDuration?: string;
+  geographicScope?: string;
+  estimatedBudget?: string;
+  recommendedSeasonLabel?: string;
+  visitorTakeaway?: string;
+  journeyRationale?: Record<string, string>;
+}
+
 export interface EditorialCollection {
   id: string;
   dbId?: string;
+  countryCode?: string;
+  slug?: string;
+  pillarCodes?: string[];
+  pillars?: EditorialPillar[];
+  presentationMode?: EditorialCollectionPresentationMode;
+  sortOrder?: number;
   titleEn: string;
   titleSr?: string;
   titleZh?: string;
@@ -393,15 +429,7 @@ export interface EditorialCollection {
   visitorTakeawaySr?: string;
   visitorTakeawayZh?: string;
   journeyRationale?: Record<string, string>;
-  translations?: Record<string, {
-    title?: string;
-    subtitle?: string;
-    introduction?: string;
-    estimatedDuration?: string;
-    geographicScope?: string;
-    estimatedBudget?: string;
-    visitorTakeaway?: string;
-  }>;
+  translations?: Record<string, EditorialCollectionTranslation>;
   isPublished?: boolean;
   createdAt?: string;
   updatedAt?: string;
@@ -409,14 +437,26 @@ export interface EditorialCollection {
 
 export interface LoadEditorialCollectionsResult {
   data: EditorialCollection[] | null;
+  pillars?: EditorialPillar[];
   error: string | null;
   isLive: boolean;
+}
+
+export interface SupabaseEditorialPillarRow {
+  code: string;
+  sort_order?: number | null;
+  translations?: Record<string, EditorialPillarTranslation> | null;
+  is_active?: boolean | null;
 }
 
 export interface SupabaseEditorialCollectionRow {
   id: string;
   source_id?: string | null;
-  title_en: string;
+  country_code?: string | null;
+  slug?: string | null;
+  presentation_mode?: EditorialCollectionPresentationMode | null;
+  sort_order?: number | null;
+  title_en?: string | null;
   title_sr?: string | null;
   title_zh?: string | null;
   subtitle_en?: string | null;
@@ -436,6 +476,11 @@ export interface SupabaseEditorialCollectionRow {
   recommendation_ids?: string[] | null;
   recommended_order?: number[] | null;
   map_route?: any | null;
+  translations?: Record<string, EditorialCollectionTranslation> | null;
+  editorial_collection_pillars?: Array<{
+    pillar_code: string;
+    editorial_pillars?: SupabaseEditorialPillarRow | SupabaseEditorialPillarRow[] | null;
+  }> | null;
   is_published?: boolean;
   created_at?: string | null;
   updated_at?: string | null;

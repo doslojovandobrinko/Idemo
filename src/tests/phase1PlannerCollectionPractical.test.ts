@@ -130,8 +130,8 @@ function runTests() {
     assert.ok(!output.includes('secret-partner@example.com'), 'Partner email must never leak');
     assert.ok(!output.includes('Private passport note'), 'Visitor private note must never leak');
   }
-  assert.ok(formatCopyableItinerary(stops, 'ru').includes('IDEMO Сербия'));
-  assert.ok(formatCopyableItinerary(stops, 'zh').includes('IDEMO 塞尔维亚'));
+  assert.ok(formatCopyableItinerary(stops, 'ru').includes('IDEMO SERBIA — Маршрут'));
+  assert.ok(formatCopyableItinerary(stops, 'zh').includes('IDEMO SERBIA — 行程安排'));
   console.log('✅ PASS: Copy Itinerary formatting and Principle 41 contact exclusion verified.');
 
   // 5. Verified date-stamped practical notes separation + hardcoded Accessibility tile removed

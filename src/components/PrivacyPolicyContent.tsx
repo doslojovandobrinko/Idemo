@@ -1,6 +1,6 @@
 import React from 'react';
 import { routeOutboundAction } from '../lib/outboundRouter';
-import type { CountryId } from '../config/countries';
+import { type CountryId, getInvariantBrandName } from '../config/countries';
 
 interface PrivacyPolicyContentProps {
   language: string;
@@ -11,10 +11,8 @@ export default function PrivacyPolicyContent({ language, countryId = 'serbia' }:
   const isSr = language === 'sr';
   const isHu = language === 'hu';
   const isZh = language === 'zh';
-  const isMontenegro = countryId === 'montenegro';
-  const isCroatia = countryId === 'croatia';
-  const isHungary = countryId === 'hungary';
   const isSerbia = countryId === 'serbia';
+  const invariantBrandName = getInvariantBrandName(countryId);
 
   if (isHu) {
     return (
@@ -24,7 +22,7 @@ export default function PrivacyPolicyContent({ language, countryId = 'serbia' }:
         </p>
 
         <p className="font-semibold text-brand-charcoal text-[11.5px]">
-          Az IDEMO Magyarország („IDEMO”, „mi”, „minket”) tiszteletben tartja az Ön magánéletét és elkötelezett adatai védelme mellett. Az IDEMO adatvédelem-központú filozófiára épül: személyre szabott utazási ajánlásokat és concierge-szintű útmutatást nyújt felhasználói fiók, regisztráció vagy személyes profil létrehozása nélkül.
+          Az {invariantBrandName} („IDEMO”, „mi”, „minket”) tiszteletben tartja az Ön magánéletét és elkötelezett adatai védelme mellett. Az IDEMO adatvédelem-központú filozófiára épül: személyre szabott utazási ajánlásokat és concierge-szintű útmutatást nyújt felhasználói fiók, regisztráció vagy személyes profil létrehozása nélkül.
         </p>
 
         <div className="space-y-3 pt-2">
@@ -94,7 +92,7 @@ export default function PrivacyPolicyContent({ language, countryId = 'serbia' }:
         </p>
 
         <p className="font-semibold text-brand-charcoal text-[11.5px]">
-          {isHungary ? 'IDEMO Mađarska' : isCroatia ? 'IDEMO Hrvatska' : isMontenegro ? 'IDEMO Crna Gora' : 'IDEMO Srbija'} („IDEMO“, „mi“, „naš“ ili „nas“) poštuje vašu privatnost i posvećen je zaštiti vaših podataka. IDEMO je dizajniran oko filozofije na prvom mestu privatnosti, pružajući preporuke za putovanja i vođenje u stilu konsijerža bez potrebe za korisničkim nalozima, registracijama ili ličnim profilima.
+          {invariantBrandName} („IDEMO“, „mi“, „naš“ ili „nas“) poštuje vašu privatnost i posvećen je zaštiti vaših podataka. IDEMO je dizajniran oko filozofije na prvom mestu privatnosti, pružajući preporuke za putovanja i vođenje u stilu konsijerža bez potrebe za korisničkim nalozima, registracijama ili ličnim profilima.
         </p>
 
         <div className="space-y-3 pt-2">
@@ -265,7 +263,7 @@ export default function PrivacyPolicyContent({ language, countryId = 'serbia' }:
         </p>
 
         <p className="font-semibold text-brand-charcoal text-[11.5px]">
-          {isHungary ? 'IDEMO 匈牙利' : isCroatia ? 'IDEMO 克罗地亚' : isMontenegro ? 'IDEMO 黑山' : 'IDEMO 塞尔维亚'}（下称“IDEMO”、“我们”、“我们的”或“本司”）尊重并致力于保护您的隐私。IDEMO 秉承隐私至上的设计理念，在无需创建用户账户、注册或填写个人资料的情况下，为您提供量身定制的旅行推荐和专属管家式指导。
+          {invariantBrandName}（下称“IDEMO”、“我们”、“我们的”或“本司”）尊重并致力于保护您的隐私。IDEMO 秉承隐私至上的设计理念，在无需创建用户账户、注册或填写个人资料的情况下，为您提供量身定制的旅行推荐和专属管家式指导。
         </p>
 
         <div className="space-y-3 pt-2">
@@ -436,7 +434,7 @@ export default function PrivacyPolicyContent({ language, countryId = 'serbia' }:
       </p>
 
       <p className="font-semibold text-brand-charcoal text-[11.5px]">
-        {isHungary ? 'IDEMO Hungary' : isCroatia ? 'IDEMO Croatia' : isMontenegro ? 'IDEMO Montenegro' : 'IDEMO Serbia'} (“IDEMO”, “we”, “our”, or “us”) respects your privacy and is committed to protecting your information. IDEMO is designed around a privacy-first philosophy, providing travel recommendations and concierge-style guidance without requiring user accounts, registrations, or personal profiles.
+        {invariantBrandName} (“IDEMO”, “we”, “our”, or “us”) respects your privacy and is committed to protecting your information. IDEMO is designed around a privacy-first philosophy, providing travel recommendations and concierge-style guidance without requiring user accounts, registrations, or personal profiles.
       </p>
 
       <div className="space-y-3 pt-2">

@@ -20,17 +20,22 @@ export interface CountryLanguageOption {
 }
 
 export function getLanguagesForCountry(countryId: CountryId = 'serbia'): CountryLanguageOption[] {
-  const localOption: CountryLanguageOption =
+  const serbianRegionalOption: CountryLanguageOption =
     countryId === 'montenegro'
       ? { code: 'sr', label: 'Crnogorski', badge: 'ME' }
       : countryId === 'croatia'
         ? { code: 'sr', label: 'Hrvatski', badge: 'HR' }
-        : countryId === 'hungary'
-          ? { code: 'hu', label: 'Magyar', badge: 'HU' }
-          : { code: 'sr', label: 'Srpski', badge: 'SR' };
+        : { code: 'sr', label: 'Srpski', badge: 'SR' };
+
+  const hungarianOption: CountryLanguageOption = { code: 'hu', label: 'Magyar', badge: 'HU' };
+
+  const primaryLocalOptions: CountryLanguageOption[] =
+    countryId === 'hungary'
+      ? [hungarianOption, serbianRegionalOption]
+      : [serbianRegionalOption, hungarianOption];
 
   return [
-    localOption,
+    ...primaryLocalOptions,
     { code: 'en', label: 'English', badge: 'EN' },
     { code: 'es', label: 'Español', badge: 'ES' },
     { code: 'de', label: 'Deutsch', badge: 'DE' },
@@ -42,12 +47,11 @@ export function getLanguagesForCountry(countryId: CountryId = 'serbia'): Country
 export function getLanguageBadgeForCountry(langCode: string, countryId: CountryId = 'serbia'): string {
   const normalized = String(langCode || 'en').toLowerCase();
   if (normalized === 'hu') {
-    return countryId === 'hungary' ? 'HU' : 'EN';
+    return 'HU';
   }
   if (normalized === 'sr') {
     if (countryId === 'montenegro') return 'ME';
     if (countryId === 'croatia') return 'HR';
-    if (countryId === 'hungary') return 'HU';
     return 'SR';
   }
   return normalized.toUpperCase();

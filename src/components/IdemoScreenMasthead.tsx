@@ -6,8 +6,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronDown, ChevronLeft } from 'lucide-react';
-import IdemoLogo from './IdemoLogo';
-import type { CountryId } from '../config/countries';
+import { IdemoCountryBrand } from './IdemoLogo';
+import { type CountryId, getInvariantBrandName } from '../config/countries';
 import {
   getLanguagesForCountry,
   getLanguageBadgeForCountry,
@@ -111,10 +111,14 @@ export const IdemoScreenMasthead: React.FC<IdemoScreenMastheadProps> = ({
             type="button"
             data-testid={`${testIdPrefix}-logo-btn`}
             onClick={onEmblemTap}
-            aria-label="IDEMO"
+            aria-label={getInvariantBrandName(selectedCountryId)}
             className="p-0 min-h-[40px] shrink-0 flex items-center cursor-pointer select-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#800020]"
           >
-            <IdemoLogo showBg={false} tight className="w-[126px] h-[35px]" />
+            <IdemoCountryBrand
+              countryId={selectedCountryId}
+              variant="masthead"
+              testId={`${testIdPrefix}-brand-header`}
+            />
           </button>
         </div>
 

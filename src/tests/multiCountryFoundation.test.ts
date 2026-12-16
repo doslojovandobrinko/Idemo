@@ -35,6 +35,7 @@ import {
 import {
   isSerbiaDestinationRecord,
   isRecordForCountry,
+  isRecommendationForCountry,
   isServiceAreaForCountry,
 } from '../lib/destinationIsolation';
 import {
@@ -1167,7 +1168,7 @@ async function runSuite() {
   assert.ok(appSrc.includes('idemo-montenegro-travel-plan.pdf'), 'Montenegro PDF export must use Montenegro filename');
   assert.ok(appSrc.includes("activeCountryId === 'montenegro'") && appSrc.includes('INDEPENDENT CURATED GUIDE TO MONTENEGRO'), 'Welcome & Plan disclaimers must exclude EXPO 2027 for Montenegro');
   assert.ok(onboardingSrc.includes('MONTENEGRO_ONBOARDING_OVERRIDES') && onboardingSrc.includes('countryId?: CountryId'), 'OnboardingOverlay must support 6-language Montenegro overrides');
-  assert.ok(privacySrc.includes('IDEMO Montenegro') && privacySrc.includes('IDEMO Crna Gora') && privacySrc.includes('IDEMO 黑山'), 'PrivacyPolicyContent must support Montenegro branding and hide EXPO 2027 link');
+  assert.ok(privacySrc.includes('getInvariantBrandName(countryId)') && !privacySrc.includes('IDEMO Crna Gora') && !privacySrc.includes('IDEMO 黑山'), 'PrivacyPolicyContent must use invariant IDEMO country brand names across all languages and hide EXPO 2027 link');
   assert.ok(profileSrc.includes("params.set('country', selectedCountryId)") && profileSrc.includes('Curated Montenegro Concierge & Planner'), 'ProfileScreen share links must preserve ?country=montenegro and Montenegro metadata');
   assert.ok(passportSrc.includes("selectedCountryId === 'serbia' || selectedCountryId === 'montenegro'") && passportSrc.includes('Made in Montenegro'), 'PartnerPassportWorkspace must expose Made in Montenegro section');
   assert.ok(partnerMisSrc.includes('DEFAULT_MADE_IN_MONTENEGRO_PRODUCERS') && partnerMisSrc.includes('You make the product in Montenegro.'), 'PartnerMadeInSerbiaSection must support Montenegro producers and copy');
@@ -2102,7 +2103,7 @@ async function runSuite() {
   assert.ok(appSrcHr.includes('CROATIA PRIVATE CONCIERGE') && appSrcHr.includes('INDEPENDENT CURATED GUIDE TO CROATIA'), 'App.tsx must use Croatia branding & disclaimer without Serbia/Montenegro/EXPO leaks');
   assert.ok(appSrcHr.includes('Explore Croatia') && appSrcHr.includes('Istraži Hrvatsku') && appSrcHr.includes('CROATIA DECODED'), 'App.tsx Explore & Home Decoded must support Croatia');
   assert.ok(onboardingSrcHr.includes('CROATIA_ONBOARDING_OVERRIDES') && onboardingSrcHr.includes('Discover Croatia. Your way.'), 'OnboardingOverlay must support 6-language Croatia overrides');
-  assert.ok(privacySrcHr.includes('IDEMO Croatia') && privacySrcHr.includes('IDEMO Hrvatska') && privacySrcHr.includes('IDEMO 克罗地亚'), 'PrivacyPolicyContent must support Croatia branding and hide EXPO 2027 link');
+  assert.ok(privacySrcHr.includes('getInvariantBrandName(countryId)') && !privacySrcHr.includes('IDEMO Hrvatska') && !privacySrcHr.includes('IDEMO 克罗地亚'), 'PrivacyPolicyContent must use invariant IDEMO country brand names across all languages and hide EXPO 2027 link');
   assert.ok(profileSrcHr.includes('Curated Croatia Concierge & Planner') && profileSrcHr.includes('My curated travel preferences and saved routes for Croatia:'), 'ProfileScreen share links must support Croatia metadata');
   assert.ok(passportSrcHr.includes('CROATIA_OPERATIONAL_LANGUAGES') && passportSrcHr.includes('Made in Croatia') && passportSrcHr.includes('+385 91 123 4567') && passportSrcHr.includes('12345678901'), 'PartnerPassportWorkspace must support Croatia OIB (11 digits), +385, Croatian languages & Made in Croatia');
   assert.ok(partnersScreenSrcHr.includes('CROATIA_UI_COPY') && partnersScreenSrcHr.includes('sa-hr-dubrovnik-south') && partnersScreenSrcHr.includes('/assets/countries/croatia-hero/dubrovnik.jpg'), 'PartnersScreen must wire Croatia hero, copy, and canonical region default');
@@ -2408,7 +2409,7 @@ async function runSuite() {
   assert.ok(indexHtmlSrcHr.includes('HUNGARY CONCIERGE') && indexHtmlSrcHr.includes('IDEMO Hungary Concierge & Planner'), 'index.html splash must support ?country=hungary');
   assert.ok(passportSrcHr.includes('HUNGARY_OPERATIONAL_LANGUAGES') && passportSrcHr.includes('Made in Hungary'), 'PartnerPassportWorkspace must support Hungary');
   assert.ok(onboardingSrcHr.includes('HUNGARY_ONBOARDING_OVERRIDES'), 'OnboardingOverlay must support Hungary');
-  assert.ok(privacySrcHr.includes('IDEMO Hungary'), 'PrivacyPolicyContent must support Hungary');
+  assert.ok(privacySrcHr.includes('getInvariantBrandName(countryId)') && !privacySrcHr.includes('IDEMO Magyarország'), 'PrivacyPolicyContent must use invariant IDEMO HUNGARY brand name across all languages');
 
   console.log('✅ PASS 32: Hungary Made in Hungary, Quick Plans, Planner, Partner Passport/Fit & UI parity verified.');
 
@@ -2479,34 +2480,36 @@ async function runSuite() {
   console.log('✅ PASS 33: Hungary Phase 2 & 3 — All 43 CDN image paths, Principle 40 HUMAN_APPROVED migration, Explore tiles & 12-month calendar verified.');
 
   // ============================================================================
-  // TEST 34: Hungary-Exclusive Hungarian (Magyar / HU) Language & Hidden Landing Cards
+  // TEST 34: All 7 Interface Languages Across All 4 Countries (Stage 2 Decision #1)
   // ============================================================================
   const huLangs = getLanguagesForCountry('hungary');
-  assert.equal(huLangs.length, 6, 'Hungary language selector must have 6 languages');
-  assert.equal(huLangs[0].code, 'hu', 'Hungary local language code must be hu');
-  assert.equal(huLangs[0].label, 'Magyar', 'Hungary local language label must be Magyar');
-  assert.equal(huLangs[0].badge, 'HU', 'Hungary local language badge must be HU');
+  assert.equal(huLangs.length, 7, 'Hungary language selector must include all 7 interface languages');
+  assert.equal(huLangs[0].code, 'hu', 'Hungary primary local language code must be hu');
+  assert.equal(huLangs[0].label, 'Magyar', 'Hungary primary local language label must be Magyar');
+  assert.equal(huLangs[0].badge, 'HU', 'Hungary primary local language badge must be HU');
   assert.equal(
     huLangs.some((l) => l.code === 'sr'),
-    false,
-    'Hungary language selector must replace Serbian (sr) with Hungarian (hu)'
+    true,
+    'Hungary language selector must also allow Serbian (sr) under Stage 2 7-language availability'
   );
   assert.equal(getLanguageBadgeForCountry('hu', 'hungary'), 'HU');
+  assert.equal(getLanguageBadgeForCountry('hu', 'serbia'), 'HU');
 
-  // Serbia, Montenegro, and Croatia must remain strictly untouched (no hu)
+  // Serbia, Montenegro, and Croatia keep their primary local option first while exposing all 7 languages including hu
   for (const [cid, expectedBadge, expectedLabel] of [
     ['serbia', 'SR', 'Srpski'],
     ['montenegro', 'ME', 'Crnogorski'],
     ['croatia', 'HR', 'Hrvatski'],
   ] as const) {
     const langs = getLanguagesForCountry(cid);
-    assert.equal(langs[0].code, 'sr', `${cid} must keep local sr code`);
+    assert.equal(langs.length, 7, `${cid} language selector must include all 7 interface languages`);
+    assert.equal(langs[0].code, 'sr', `${cid} must keep local sr code first`);
     assert.equal(langs[0].badge, expectedBadge, `${cid} must keep badge ${expectedBadge}`);
     assert.equal(langs[0].label, expectedLabel, `${cid} must keep label ${expectedLabel}`);
     assert.equal(
       langs.some((l) => l.code === 'hu'),
-      false,
-      `${cid} language selector must NOT include Hungarian (hu)`
+      true,
+      `${cid} language selector must include Hungarian (hu) under Stage 2 7-language availability`
     );
   }
 
@@ -2846,16 +2849,43 @@ async function runSuite() {
     partnersScreenUnifiedSrc.includes('PARTNER_COMMUNITY_HERO_BY_COUNTRY[activeCountryId]'),
     'PartnersScreen Level 1 panoramic hero must resolve dynamically per country'
   );
+  // Behavioural verification of canonical country isolation used by PartnersScreen Level 2 catalog
+  const sampleCatalogRecs = [
+    { id: '101', title: 'Kalemegdan Fortress', countryCode: 'RS' },
+    { id: '102', title: 'Legacy Untagged Serbia Venue' },
+    { id: 'me-01', title: 'Kotor Old Town', countryCode: 'ME' },
+    { id: 'hr-01', title: 'Diocletian Palace', countryCode: 'HR' },
+    { id: 'hu-01', title: 'Széchenyi Thermal Bath', countryCode: 'HU' },
+  ];
+  assert.deepEqual(
+    sampleCatalogRecs.filter((r) => isRecommendationForCountry('serbia', r)).map((r) => r.id),
+    ['101', '102'],
+    'Serbia catalog must include RS and legacy untagged Serbia recommendations only'
+  );
+  assert.deepEqual(
+    sampleCatalogRecs.filter((r) => isRecommendationForCountry('montenegro', r)).map((r) => r.id),
+    ['me-01'],
+    'Montenegro catalog must strictly exclude Serbia (including untagged), Croatia, and Hungary records'
+  );
+  assert.deepEqual(
+    sampleCatalogRecs.filter((r) => isRecommendationForCountry('croatia', r)).map((r) => r.id),
+    ['hr-01'],
+    'Croatia catalog must strictly exclude Serbia (including untagged), Montenegro, and Hungary records'
+  );
+  assert.deepEqual(
+    sampleCatalogRecs.filter((r) => isRecommendationForCountry('hungary', r)).map((r) => r.id),
+    ['hu-01'],
+    'Hungary catalog must strictly exclude Serbia (including untagged), Montenegro, and Croatia records'
+  );
   assert.ok(
-    partnersScreenUnifiedSrc.includes('isRecordForCountry(activeCountryId,') &&
-      partnersScreenUnifiedSrc.includes('}, [activeCountryId]);'),
-    'PartnersScreen Level 2 recommendation catalog must filter strictly by activeCountryId'
+    partnersScreenUnifiedSrc.includes('isRecommendationForCountry(activeCountryId,'),
+    'PartnersScreen Level 2 recommendation catalog must filter through canonical isRecommendationForCountry(activeCountryId, ...)'
   );
 
   // Verify Hungary isolation in PartnerMadeInSerbiaSection.tsx
   const partnerMisUnifiedSrc = readSrc('src/components/PartnerMadeInSerbiaSection.tsx');
   assert.ok(
-    partnerMisUnifiedSrc.includes('!isMontenegro && !isCroatia && !isHungary') &&
+    partnerMisUnifiedSrc.includes('isMadeInProductForCountry(countryId,') &&
       partnerMisUnifiedSrc.includes('Optional · Made in Hungary') &&
       partnerMisUnifiedSrc.includes('Opcionális · Készült Magyarországon') &&
       partnerMisUnifiedSrc.includes('You make the product in Hungary.'),

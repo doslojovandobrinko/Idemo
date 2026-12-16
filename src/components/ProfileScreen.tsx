@@ -32,7 +32,8 @@ import { Category, Recommendation } from '../types';
 import { UI_TRANSLATIONS as TRANSLATIONS } from '../data/translations/loader';
 import { VibeSettings, DEFAULT_VIBE_SETTINGS, calculateVibeMatch } from './VibeCalibration';
 import MoodOrbit from './MoodOrbit';
-import IdemoLogo from './IdemoLogo';
+import { IdemoCountryBrand } from './IdemoLogo';
+import { getInvariantBrandName } from '../config/countries';
 import {
   getLanguagesForCountry,
   getLanguageBadgeForCountry,
@@ -287,6 +288,7 @@ export default function ProfileScreen({
 
   const getResetSuccessMessage = () => {
     if (isSr) return 'Vodič je uspešno resetovan. Pri sledećem pokretanju biće Vam ponovo prikazan.';
+    if (isHu) return 'A bevezető útmutató visszaállítva. A következő indításkor ismét megjelenik.';
     if (isZh) return '新手指南重置成功！下次启动应用时将自动展示。';
     if (isEs) return 'Guía de inicio restablecida con éxito.';
     if (isDe) return 'Einführung erfolgreich zurückgesetzt.';
@@ -307,6 +309,7 @@ export default function ProfileScreen({
     if (x !== undefined && y !== undefined) {
       if (x <= 0.45 && y <= 0.45) {
         if (isSr) return "Gradski hedonista";
+        if (isHu) return "Városi hedonista";
         if (isZh) return "都市享乐派";
         if (isEs) return "Hedonista Urbano";
         if (isDe) return "Urbaner Hedonist";
@@ -314,6 +317,7 @@ export default function ProfileScreen({
         return "Metropolis Hedonist";
       } else if (x > 0.55 && y <= 0.45) {
         if (isSr) return "Kulturno istraživanje";
+        if (isHu) return "Kulturális felfedező";
         if (isZh) return "历史人文";
         if (isEs) return "Exploración Cultural";
         if (isDe) return "Kulturerkundung";
@@ -321,6 +325,7 @@ export default function ProfileScreen({
         return "Cultural Explorer";
       } else if (x <= 0.45 && y > 0.55) {
         if (isSr) return "Oaza spokoja";
+        if (isHu) return "Wellness menedék";
         if (isZh) return "林野康养";
         if (isEs) return "Santuario de Bienestar";
         if (isDe) return "Wellness-Oase";
@@ -328,6 +333,7 @@ export default function ProfileScreen({
         return "Wellness Sanctuary";
       } else if (x > 0.55 && y > 0.55) {
         if (isSr) return "Avantura na terenu";
+        if (isHu) return "Horizont-felfedező";
         if (isZh) return "荒野探险";
         if (isEs) return "Aventura del Horizonte";
         if (isDe) return "Horizont-Abenteuer";
@@ -335,6 +341,7 @@ export default function ProfileScreen({
         return "Horizon Explorer";
       } else {
         if (isSr) return "Uravnotežen putnik";
+        if (isHu) return "Kiegyensúlyozott utazó";
         if (isZh) return "平衡探索";
         if (isEs) return "Viajero Equilibrado";
         if (isDe) return "Ausgewogener Reisender";
@@ -345,21 +352,22 @@ export default function ProfileScreen({
 
     let tag = 'Curated';
     if (lang === 'sr') tag = 'Odabrano';
+    else if (lang === 'hu') tag = 'Válogatott';
     else if (lang === 'zh') tag = '臻选推荐';
     else if (lang === 'es') tag = 'Curado';
     else if (lang === 'de') tag = 'Kuratiert';
     else if (lang === 'ru') tag = 'Кураторский';
 
     if (cats.includes(Category.HISTORY)) {
-      tag = isSr ? 'Autentično' : isZh ? '地道体验' : isEs ? 'Auténtico' : isDe ? 'Authentisch' : isRu ? 'Аутентичный' : 'Authentic';
+      tag = isSr ? 'Autentično' : isHu ? 'Hiteles' : isZh ? '地道体验' : isEs ? 'Auténtico' : isDe ? 'Authentisch' : isRu ? 'Аутентичный' : 'Authentic';
     } else if (cats.includes(Category.WELLBEING)) {
-      tag = isSr ? 'Obnavljajuće' : isZh ? '正念康养' : isEs ? 'Restaurativo' : isDe ? 'Regenerativ' : isRu ? 'Оздоровительный' : 'Restorative';
+      tag = isSr ? 'Obnavljajuće' : isHu ? 'Feltöltő' : isZh ? '正念康养' : isEs ? 'Restaurativo' : isDe ? 'Regenerativ' : isRu ? 'Оздоровительный' : 'Restorative';
     } else if (cats.includes(Category.NATURE)) {
-      tag = isSr ? 'Slikovito' : isZh ? '自然风光' : isEs ? 'Escénico' : isDe ? 'Malerisch' : isRu ? 'Живописный' : 'Scenic';
+      tag = isSr ? 'Slikovito' : isHu ? 'Festői' : isZh ? '自然风光' : isEs ? 'Escénico' : isDe ? 'Malerisch' : isRu ? 'Живописный' : 'Scenic';
     } else if (cats.includes(Category.GASTRONOMY)) {
-      tag = isSr ? 'Kulinarsko' : isZh ? '美食品鉴' : isEs ? 'Gastronómico' : isDe ? 'Kulinarisch' : isRu ? 'Кулинарный' : 'Gastronomic';
+      tag = isSr ? 'Kulinarsko' : isHu ? 'Gasztronómiai' : isZh ? '美食品鉴' : isEs ? 'Gastronómico' : isDe ? 'Kulinarisch' : isRu ? 'Кулинарный' : 'Gastronomic';
     } else if (cats.includes(Category.CLUBBING)) {
-      tag = isSr ? 'Dinamično' : isZh ? '活力派对' : isEs ? 'Vibrante' : isDe ? 'Vibrant' : isRu ? 'Динамичный' : 'Vibrant';
+      tag = isSr ? 'Dinamično' : isHu ? 'Élénk' : isZh ? '活力派对' : isEs ? 'Vibrante' : isDe ? 'Vibrant' : isRu ? 'Динамичный' : 'Vibrant';
     }
     return tag;
   };
@@ -382,15 +390,29 @@ export default function ProfileScreen({
     const isCroatia = selectedCountryId === 'croatia';
     const isHungary = selectedCountryId === 'hungary';
     const shareUrl = `${window.location.origin}${window.location.pathname}?${params.toString()}`;
+    const shareTitle = isSr
+      ? 'IDEMO Putna Propusnica'
+      : isHu
+        ? 'IDEMO Utazási Bérlet'
+        : isDe
+          ? 'IDEMO Reisepass'
+          : isEs
+            ? 'Pase de Viaje IDEMO'
+            : isRu
+              ? 'Тревел-пасс IDEMO'
+              : isZh
+                ? 'IDEMO 专属旅行通行证'
+                : 'IDEMO Travel Pass';
+    const shareText = isHungary
+      ? (isSr ? 'Moje sačuvane rute i preferencije za Mađarsku:' : isHu ? 'Mentett útvonalaim és utazási beállításaim Magyarországra:' : isDe ? 'Meine kuratierten Reisevorlieben und gespeicherten Routen für Ungarn:' : isEs ? 'Mis preferencias de viaje y rutas guardadas para Hungría:' : isRu ? 'Мои сохранённые маршруты и предпочтения по Венгрии:' : isZh ? '您在匈牙利的专属旅行通票：' : 'My curated travel preferences and saved routes for Hungary:')
+      : isCroatia
+        ? (isSr ? 'Moje spremljene rute i preferencije za Hrvatsku:' : isHu ? 'Mentett útvonalaim és utazási beállításaim Horvátországba:' : isDe ? 'Meine kuratierten Reisevorlieben und gespeicherten Routen für Kroatien:' : isEs ? 'Mis preferencias de viaje y rutas guardadas para Croacia:' : isRu ? 'Мои сохранённые маршруты и предпочтения по Хорватии:' : isZh ? '您在克罗地亚的专属旅行通票：' : 'My curated travel preferences and saved routes for Croatia:')
+        : isMontenegro
+          ? (isSr ? 'Moje sačuvane rute i preferencije za Crnu Goru:' : isHu ? 'Mentett útvonalaim és utazási beállításaim Montenegróba:' : isDe ? 'Meine kuratierten Reisevorlieben und gespeicherten Routen für Montenegro:' : isEs ? 'Mis preferencias de viaje y rutas guardadas para Montenegro:' : isRu ? 'Мои сохранённые маршруты и предпочтения по Черногории:' : isZh ? '您在黑山的专属旅行通票：' : 'My curated travel preferences and saved routes for Montenegro:')
+          : (isSr ? 'Moje sačuvane rute i preferencije za Srbiju:' : isHu ? 'Mentett útvonalaim és utazási beállításaim Szerbiába:' : isDe ? 'Meine kuratierten Reisevorlieben und gespeicherten Routen für Serbien:' : isEs ? 'Mis preferencias de viaje y rutas guardadas para Serbia:' : isRu ? 'Мои сохранённые маршруты и предпочтения по Сербии:' : isZh ? '您在塞尔维亚的专属旅行通票：' : 'My curated travel preferences and saved routes for Serbia:');
     const shareData = {
-      title: isSr ? 'IDEMO Putna Propusnica' : isZh ? '专属旅游通票' : 'IDEMO Travel Pass',
-      text: isHungary
-        ? (isSr ? 'Moje sačuvane rute i preferencije za Mađarsku:' : isZh ? '您在匈牙利的专属旅行通票：' : 'My curated travel preferences and saved routes for Hungary:')
-        : isCroatia
-          ? (isSr ? 'Moje spremljene rute i preferencije za Hrvatsku:' : isZh ? '您在克罗地亚的专属旅行通票：' : 'My curated travel preferences and saved routes for Croatia:')
-          : isMontenegro
-            ? (isSr ? 'Moje sačuvane rute i preferencije za Crnu Goru:' : isZh ? '您在黑山的专属旅行通票：' : 'My curated travel preferences and saved routes for Montenegro:')
-            : (isSr ? 'Moje sačuvane rute i preferencije za Beograd:' : isZh ? '您在贝尔格莱德的专属旅行通票：' : 'My curated travel preferences and saved routes for Belgrade:'),
+      title: shareTitle,
+      text: shareText,
       url: shareUrl
     };
 
@@ -426,28 +448,29 @@ export default function ProfileScreen({
     const isHungary = selectedCountryId === 'hungary';
     const countryQuery = selectedCountryId !== 'serbia' ? `?country=${encodeURIComponent(selectedCountryId)}` : '';
     const appUrl = `${window.location.origin}${window.location.pathname}${countryQuery}`;
+    const invariantBrand = getInvariantBrandName(selectedCountryId);
     const shareTitle = isHungary
       ? (isSr
         ? 'IDEMO — Kurirani vodič i konsijerž za Mađarsku'
         : isZh
-        ? 'IDEMO 匈牙利专属尊享旅行管家'
+        ? `${invariantBrand} — 专属尊享旅行管家`
         : 'IDEMO — Curated Hungary Concierge & Planner')
       : isCroatia
         ? (isSr
           ? 'IDEMO — Kurirani vodič i konsijerž za Hrvatsku'
           : isZh
-          ? 'IDEMO 克罗地亚专属尊享旅行管家'
+          ? `${invariantBrand} — 专属尊享旅行管家`
           : 'IDEMO — Curated Croatia Concierge & Planner')
         : isMontenegro
           ? (isSr
             ? 'IDEMO — Kurirani vodič i konsjerž za Crnu Goru'
             : isZh
-            ? 'IDEMO 黑山专属尊享旅行管家'
+            ? `${invariantBrand} — 专属尊享旅行管家`
             : 'IDEMO — Curated Montenegro Concierge & Planner')
           : (isSr 
             ? 'IDEMO — Kurirani vodič i konsjerž za Srbiju' 
             : isZh 
-            ? 'IDEMO 塞尔维亚专属尊享旅行管家' 
+            ? `${invariantBrand} — 专属尊享旅行管家` 
             : 'IDEMO — Curated Serbia Concierge & Planner');
     
     const shareText = isHungary
@@ -848,10 +871,14 @@ export default function ProfileScreen({
               onTouchStart={handleLogoPressStart}
               onTouchEnd={handleLogoPressEnd}
               onClick={handleLogoTap}
-              aria-label="IDEMO"
+              aria-label={getInvariantBrandName(selectedCountryId)}
               className="p-0 min-h-[40px] flex items-center cursor-pointer select-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#800020]"
             >
-              <IdemoLogo showBg={false} tight className="w-[126px] h-[35px]" />
+              <IdemoCountryBrand
+                countryId={selectedCountryId}
+                variant="masthead"
+                testId="profile-brand-header"
+              />
             </button>
 
             <div ref={langMenuRef} className="relative">
@@ -1105,8 +1132,8 @@ export default function ProfileScreen({
               <Sliders size={16} className="text-[#800020]" />
               <span className="uppercase tracking-wider text-[14.5px] sm:text-[15px] text-brand-charcoal font-bold">
                 {refineOpen
-                  ? (isSr ? 'ZATVORI PRECIZNO PODEŠAVANJE' : isZh ? '收起精确数值微调' : isEs ? 'CERRAR PANEL DE AJUSTE' : isDe ? 'FEINABSTIMMUNG SCHLIESSEN' : isRu ? 'ЗАКРЫТЬ ТОЧНУЮ НАСТРОЙКУ' : 'CLOSE FINE-TUNING PANEL')
-                  : (isSr ? 'PRECIZNO PODEŠAVANJE (KLIZAČI)' : isZh ? '精确数值微调 (滑块)' : isEs ? 'AJUSTE EXACTO (DESLIZADORES)' : isDe ? 'EXAKTE FEINABSTIMMUNG (REGLER)' : isRu ? 'ТОЧНАЯ НАСТРОЙКА (ПОЛЗУНКИ)' : 'EXACT FINE-TUNING (SLIDERS)')}
+                  ? (isSr ? 'ZATVORI PRECIZNO PODEŠAVANJE' : isHu ? 'FINOMHANGOLÁS BEZÁRÁSA' : isZh ? '收起精确数值微调' : isEs ? 'CERRAR PANEL DE AJUSTE' : isDe ? 'FEINABSTIMMUNG SCHLIESSEN' : isRu ? 'ЗАКРЫТЬ ТОЧНУЮ НАСТРОЙКУ' : 'CLOSE FINE-TUNING PANEL')
+                  : (isSr ? 'PRECIZNO PODEŠAVANJE (KLIZAČI)' : isHu ? 'PONTOS FINOMHANGOLÁS (CSÚSZKÁK)' : isZh ? '精确数值微调 (滑块)' : isEs ? 'AJUSTE EXACTO (DESLIZADORES)' : isDe ? 'EXAKTE FEINABSTIMMUNG (REGLER)' : isRu ? 'ТОЧНАЯ НАСТРОЙКА (ПОЛЗУНКИ)' : 'EXACT FINE-TUNING (SLIDERS)')}
               </span>
             </div>
             <span className="text-[14px] text-[#800020] font-mono font-black group-hover:translate-x-0.5 transition-transform flex items-center gap-1">
@@ -1128,7 +1155,7 @@ export default function ProfileScreen({
                   <div className="space-y-2 bg-white/95 rounded-2xl border border-[#2D3025]/10 p-3.5" id="budget-slider-container">
                     <div className="flex justify-between items-center leading-none">
                       <span className="text-[13px] uppercase tracking-wider text-brand-charcoal font-bold">
-                        {isSr ? 'BUDŽET (KLIZAČ)' : isZh ? '预算微调' : 'BUDGET SLIDER'}
+                        {isSr ? 'BUDŽET (KLIZAČ)' : isHu ? 'KÖLTSÉGKERET' : isDe ? 'BUDGET-REGLER' : isEs ? 'PRESUPUESTO' : isRu ? 'БЮДЖЕТ' : isZh ? '预算微调' : 'BUDGET SLIDER'}
                       </span>
                       <span className="text-[18px] font-mono font-black text-brand-charcoal">
                         {formatMoodBudgetDisplay(pendingOrbit.budget, language)}
@@ -1161,7 +1188,7 @@ export default function ProfileScreen({
                   <div className="space-y-2 bg-white/95 rounded-2xl border border-[#2D3025]/10 p-3.5" id="time-slider-container">
                     <div className="flex justify-between items-center leading-none">
                       <span className="text-[13px] uppercase tracking-wider text-brand-charcoal font-bold">
-                        {isSr ? 'VREME (KLIZAČ)' : isZh ? '时间微调' : 'TIME SLIDER'}
+                        {isSr ? 'VREME (KLIZAČ)' : isHu ? 'IDŐKERET' : isDe ? 'ZEIT-REGLER' : isEs ? 'TIEMPO' : isRu ? 'ВРЕМЯ' : isZh ? '时间微调' : 'TIME SLIDER'}
                       </span>
                       <span className="text-[18px] font-mono font-black text-brand-charcoal">
                         {formatMoodDurationCompact(pendingOrbit.time, language)}
@@ -1193,15 +1220,15 @@ export default function ProfileScreen({
                   {/* Day Preference */}
                   <div className="space-y-2 bg-white/95 rounded-2xl border border-[#2D3025]/10 p-3.5">
                     <span className="text-[13px] uppercase tracking-wider text-brand-charcoal font-bold block leading-none">
-                      {isSr ? 'DAN U NEDELJI' : isZh ? '出行日期筛选' : 'DAY PREFERENCE'}
+                      {isSr ? 'DAN U NEDELJI' : isHu ? 'NAP PREFERENCIA' : isDe ? 'TAGESPRÄFERENZ' : isEs ? 'PREFERENCIA DE DÍA' : isRu ? 'ДЕНЬ НЕДЕЛИ' : isZh ? '出行日期筛选' : 'DAY PREFERENCE'}
                     </span>
                     <div className="grid grid-cols-3 gap-2">
                       {['any', 'weekday', 'weekend'].map((dayOpt) => {
                         const active = days === dayOpt;
                         let label = dayOpt;
-                        if (dayOpt === 'any') label = isSr ? 'Bilo koji' : isZh ? '不限日期' : 'Any Day';
-                        if (dayOpt === 'weekday') label = isSr ? 'Radni dan' : isZh ? '工作日' : 'Weekday';
-                        if (dayOpt === 'weekend') label = isSr ? 'Vikend' : isZh ? '周末' : 'Weekend';
+                        if (dayOpt === 'any') label = isSr ? 'Bilo koji' : isHu ? 'Bármely' : isDe ? 'Jeder Tag' : isEs ? 'Cualquiera' : isRu ? 'Любой' : isZh ? '不限日期' : 'Any Day';
+                        if (dayOpt === 'weekday') label = isSr ? 'Radni dan' : isHu ? 'Hétköznap' : isDe ? 'Werktag' : isEs ? 'Entre semana' : isRu ? 'Будни' : isZh ? '工作日' : 'Weekday';
+                        if (dayOpt === 'weekend') label = isSr ? 'Vikend' : isHu ? 'Hétvége' : isDe ? 'Wochenende' : isEs ? 'Fin de semana' : isRu ? 'Выходные' : isZh ? '周末' : 'Weekend';
                         return (
                           <button
                             key={dayOpt}
@@ -1226,16 +1253,16 @@ export default function ProfileScreen({
                   {/* Time of Day */}
                   <div className="space-y-2 bg-white/95 rounded-2xl border border-[#2D3025]/10 p-3.5">
                     <span className="text-[13px] uppercase tracking-wider text-brand-charcoal font-bold block leading-none">
-                      {isSr ? 'DOBA DANA' : isZh ? '时段偏好设置' : 'TIME OF DAY'}
+                      {isSr ? 'DOBA DANA' : isHu ? 'NAPSZAK' : isDe ? 'TAGESZEIT' : isEs ? 'HORA DEL DÍA' : isRu ? 'ВРЕМЯ СУТОК' : isZh ? '时段偏好设置' : 'TIME OF DAY'}
                     </span>
                     <div className="grid grid-cols-4 gap-1.5">
                       {['any', 'morning', 'afternoon', 'night'].map((tOpt) => {
                         const active = timeOfDay === tOpt;
                         let label = tOpt;
-                        if (tOpt === 'any') label = isSr ? 'Sve' : isZh ? '不限' : 'Any';
-                        if (tOpt === 'morning') label = isSr ? 'Jutro' : isZh ? '早晨' : 'AM';
-                        if (tOpt === 'afternoon') label = isSr ? 'Podne' : isZh ? '下午' : 'PM';
-                        if (tOpt === 'night') label = isSr ? 'Noć' : isZh ? '夜间' : 'Night';
+                        if (tOpt === 'any') label = isSr ? 'Sve' : isHu ? 'Mind' : isDe ? 'Alle' : isEs ? 'Todo' : isRu ? 'Любое' : isZh ? '不限' : 'Any';
+                        if (tOpt === 'morning') label = isSr ? 'Jutro' : isHu ? 'Reggel' : isDe ? 'Morgens' : isEs ? 'Mañana' : isRu ? 'Утро' : isZh ? '早晨' : 'AM';
+                        if (tOpt === 'afternoon') label = isSr ? 'Podne' : isHu ? 'Délután' : isDe ? 'Nachm.' : isEs ? 'Tarde' : isRu ? 'День' : isZh ? '下午' : 'PM';
+                        if (tOpt === 'night') label = isSr ? 'Noć' : isHu ? 'Este' : isDe ? 'Nacht' : isEs ? 'Noche' : isRu ? 'Ночь' : isZh ? '夜间' : 'Night';
                         return (
                           <button
                             key={tOpt}
@@ -1262,12 +1289,12 @@ export default function ProfileScreen({
                     <div className="flex items-center justify-between">
                       <div className="space-y-0.5">
                         <span className="text-[13px] uppercase tracking-wider text-brand-charcoal font-bold block leading-none">
-                          {isSr ? 'PUTNI REŽIM RADNJE' : isZh ? '旅行连线模式' : 'TRAVEL CONNECTIVITY'}
+                          {isSr ? 'PUTNI REŽIM RADA' : isHu ? 'UTAZÁSI KAPCSOLAT' : isDe ? 'REISE-KONNEKTIVITÄT' : isEs ? 'CONECTIVIDAD DE VIAJE' : isRu ? 'РЕЖИМ СВЯЗИ' : isZh ? '旅行连线模式' : 'TRAVEL CONNECTIVITY'}
                         </span>
                         <span className="text-[15px] font-bold text-brand-charcoal">
                           {lowSignalMode 
-                            ? (isSr ? 'Ušteda signala (Offline)' : isZh ? '离线优先模式' : 'Low Signal Mode')
-                            : (isSr ? 'Standardni režim (Online)' : isZh ? '标准在线模式' : 'Standard Online Mode')
+                            ? (isSr ? 'Ušteda signala (Offline)' : isHu ? 'Alacsony jelerősség (Offline)' : isDe ? 'Offline-Sparmodus' : isEs ? 'Modo señal baja (Offline)' : isRu ? 'Режим слабого сигнала (Офлайн)' : isZh ? '离线优先模式' : 'Low Signal Mode')
+                            : (isSr ? 'Standardni režim (Online)' : isHu ? 'Normál online mód' : isDe ? 'Standard-Online-Modus' : isEs ? 'Modo online estándar' : isRu ? 'Стандартный онлайн-режим' : isZh ? '标准在线模式' : 'Standard Online Mode')
                           }
                         </span>
                       </div>
@@ -1300,19 +1327,27 @@ export default function ProfileScreen({
           <div className="flex items-center gap-2">
             <QrCode className="text-[#800020] w-4 h-4" />
             <h2 className="text-[13px] uppercase tracking-[0.25em] font-black text-brand-charcoal">
-              {isSr ? 'DELJENJE & PUTNA PROPUSNICA' : isZh ? '应用分享与旅行通行证' : isEs ? 'COMPARTIR Y PASE DE VIAJE' : isDe ? 'TEILEN & REISEPASS' : isRu ? 'ПОДЕЛИТЬСЯ И ТРЕВЕЛ-ПАСС' : 'APP SHARING & TRAVEL PASS'}
+              {isSr ? 'DELJENJE & PUTNA PROPUSNICA' : isHu ? 'MEGOSZTÁS ÉS UTAZÁSI BÉRLET' : isZh ? '应用分享与旅行通行证' : isEs ? 'COMPARTIR Y PASE DE VIAJE' : isDe ? 'TEILEN & REISEPASS' : isRu ? 'ПОДЕЛИТЬСЯ И ТРЕВЕЛ-ПАСС' : 'APP SHARING & TRAVEL PASS'}
             </h2>
           </div>
           <span className="text-[10px] font-mono text-[#800020] bg-[#800020]/10 px-2 py-0.5 rounded font-black tracking-wider">
-            {isSr ? 'BEZ INSTALACIJE' : isZh ? '即点即用' : 'ZERO CLUTTER'}
+            {isSr ? 'BEZ INSTALACIJE' : isHu ? 'TELEPÍTÉS NÉLKÜL' : isDe ? 'OHNE INSTALLATION' : isEs ? 'SIN INSTALACIÓN' : isRu ? 'БЕЗ УСТАНОВКИ' : isZh ? '即点即用' : 'ZERO CLUTTER'}
           </span>
         </div>
 
         <p className="text-[13.5px] text-brand-charcoal/80 leading-relaxed font-normal">
           {isSr 
             ? 'Preporučite IDEMO prijateljima, pošaljite im Vaš izbor ruta i omogućite im da sačuvaju aplikaciju direktno na svoj telefon jednim dodirom.'
+            : isHu
+            ? 'Ossza meg az IDEMO-t barátaival, küldje el személyre szabott utazási bérletét, és tegye lehetővé számukra az azonnali használatot telefonjukon.'
+            : isDe
+            ? 'Teilen Sie IDEMO mit Freunden, senden Sie Ihren kalibrierten Reisepass und ermöglichen Sie ihnen die sofortige Nutzung direkt im Browser.'
+            : isEs
+            ? 'Comparte IDEMO con amigos, envía tu pase de viaje calibrado y permíteles abrir la aplicación al instante desde su teléfono.'
+            : isRu
+            ? 'Поделитесь IDEMO с друзьями, отправьте свой настроенный тревел-пасс и откройте им мгновенный доступ прямо в браузере.'
             : isZh
-            ? '将 IDEMO 推荐给好友，一键分享您的定制行程，或直接添加至手机桌面畅享地道塞尔维亚之旅。'
+            ? '将 IDEMO 推荐给好友，一键分享您的定制行程，或直接添加至手机桌面畅享地道旅程。'
             : 'Share IDEMO with friends, send your calibrated travel pass, and allow them to install the application instantly on their home screen.'}
         </p>
 
@@ -1338,7 +1373,7 @@ export default function ProfileScreen({
               >
                 <Share2 size={16} className="shrink-0" />
                 <span className="truncate">
-                  {isSr ? 'PODELI & PREUZMI APLIKACIJU' : isZh ? '分享与安装应用' : 'SHARE & INSTALL APP'}
+                  {isSr ? 'PODELI & PREUZMI APLIKACIJU' : isHu ? 'MEGOSZTÁS ÉS TELEPÍTÉS' : isDe ? 'APP TEILEN & INSTALLIEREN' : isEs ? 'COMPARTIR E INSTALAR' : isRu ? 'ПОДЕЛИТЬСЯ И УСТАНОВИТЬ' : isZh ? '分享与安装应用' : 'SHARE & INSTALL APP'}
                 </span>
               </button>
 
@@ -1350,8 +1385,8 @@ export default function ProfileScreen({
                   setActiveTooltip(activeTooltip === 'share' ? null : 'share');
                   playHaptic(10);
                 }}
-                aria-label="Info: Podeli aplikaciju"
-                title={isSr ? 'Saznaj kako radi deljenje' : 'Learn how sharing works'}
+                aria-label={isSr ? 'Info: Podeli aplikaciju' : isHu ? 'Információ: Megosztás' : isDe ? 'Info: App teilen' : isEs ? 'Info: Compartir' : isRu ? 'Инфо: Поделиться' : isZh ? '了解分享方式' : 'Info: Share app'}
+                title={isSr ? 'Saznaj kako radi deljenje' : isHu ? 'Hogyan működik a megosztás?' : isDe ? 'So funktioniert das Teilen' : isEs ? 'Cómo funciona compartir' : isRu ? 'Как работает отправка' : isZh ? '了解分享方式' : 'Learn how sharing works'}
                 className="absolute top-2.5 right-2 w-7 h-7 rounded-lg bg-white/20 hover:bg-white/30 text-white flex items-center justify-center transition-colors z-20 cursor-pointer"
               >
                 <Info size={13} />
@@ -1367,7 +1402,7 @@ export default function ProfileScreen({
               >
                 <div className="flex items-center justify-between border-b border-white/10 pb-1.5 mb-1.5">
                   <span className="text-[10px] font-mono font-bold tracking-wider uppercase text-amber-300">
-                    {isSr ? 'KAKO RADI OVO DUGME?' : 'HOW DOES THIS WORK?'}
+                    {isSr ? 'KAKO RADI OVO DUGME?' : isHu ? 'HOGYAN MŰKÖDIK?' : isDe ? 'WIE FUNKTIONIERT DAS?' : isEs ? '¿CÓMO FUNCIONA?' : isRu ? 'КАК ЭТО РАБОТАЕТ?' : isZh ? '如何运作？' : 'HOW DOES THIS WORK?'}
                   </span>
                   {activeTooltip === 'share' && (
                     <button
@@ -1385,11 +1420,21 @@ export default function ProfileScreen({
                 <p className="text-[11.5px] leading-relaxed text-white/90">
                   {isSr
                     ? 'Šalje link za celu IDEMO aplikaciju prijatelju (preko WhatsApp-a, Vibera, Telegrama ili SMS-a). Prijatelj je odmah otvara u pretraživaču bez skidanja sa prodavnice!'
+                    : isHu
+                    ? 'Linket küld a teljes IDEMO alkalmazáshoz (WhatsApp, Viber, SMS). Barátai azonnal megnyithatják böngészőben, áruházból való letöltés nélkül.'
+                    : isDe
+                    ? 'Sendet einen Link zur kompletten IDEMO App (über WhatsApp, Viber oder SMS). Freunde öffnen sie sofort im Browser ohne App-Store-Download.'
+                    : isEs
+                    ? 'Envía un enlace a toda la aplicación IDEMO (por WhatsApp, Viber o SMS). Tus amigos la abren al instante en el navegador sin descargar nada.'
+                    : isRu
+                    ? 'Отправляет ссылку на приложение IDEMO друзьям (через WhatsApp, Viber, SMS). Оно открывается сразу в браузере без скачивания из магазина.'
+                    : isZh
+                    ? '通过 WhatsApp、短信等发送完整 IDEMO 应用链接，好友直接在浏览器中打开，无需商店下载。'
                     : 'Sends a link to the complete IDEMO app to friends (via WhatsApp, Viber, SMS). Friends open it immediately in their browser without downloading from an app store!'}
                 </p>
                 <div className="mt-2 pt-1.5 border-t border-white/10 flex items-center gap-1.5 text-[10px] text-amber-200/90 font-mono">
                   <Smartphone size={11} className="shrink-0" />
-                  <span>{isSr ? 'Bez registracije • Radi odmah' : 'No store download • Instant access'}</span>
+                  <span>{isSr ? 'Bez registracije • Radi odmah' : isHu ? 'Nincs letöltés • Azonnali hozzáférés' : isDe ? 'Kein Download • Sofort nutzbar' : isEs ? 'Sin descargas • Acceso inmediato' : isRu ? 'Без скачивания • Мгновенный доступ' : isZh ? '无需下载 • 即开即用' : 'No store download • Instant access'}</span>
                 </div>
               </div>
             </div>
@@ -1408,8 +1453,8 @@ export default function ProfileScreen({
                 {linkCopied ? <Check size={16} className="shrink-0" /> : <Copy size={16} className="shrink-0" />}
                 <span className="truncate">
                   {linkCopied 
-                    ? (isSr ? 'PROPUSNICA KOPIRANA!' : isZh ? '通行证已复制！' : 'PASS COPIED!') 
-                    : (isSr ? 'KOPIRAJ MOJU PROPUSNICU' : isZh ? '复制我的通行证' : 'COPY MY TRAVEL PASS')
+                    ? (isSr ? 'PROPUSNICA KOPIRANA!' : isHu ? 'BÉRLET MÁSOLVA!' : isDe ? 'REISEPASS KOPIERT!' : isEs ? '¡PASE COPIADO!' : isRu ? 'ССЫЛКА СКОПИРОВАНА!' : isZh ? '通行证已复制！' : 'PASS COPIED!') 
+                    : (isSr ? 'KOPIRAJ MOJU PROPUSNICU' : isHu ? 'UTAZÁSI BÉRLET MÁSOLÁSA' : isDe ? 'REISEPASS KOPIEREN' : isEs ? 'COPIAR MI PASE DE VIAJE' : isRu ? 'СКОПИРОВАТЬ ТРЕВЕЛ-ПАСС' : isZh ? '复制我的通行证' : 'COPY MY TRAVEL PASS')
                   }
                 </span>
               </button>
@@ -1422,8 +1467,8 @@ export default function ProfileScreen({
                   setActiveTooltip(activeTooltip === 'pass' ? null : 'pass');
                   playHaptic(10);
                 }}
-                aria-label="Info: Putna propusnica"
-                title={isSr ? 'Saznaj šta je putna propusnica' : 'Learn what travel pass is'}
+                aria-label={isSr ? 'Info: Putna propusnica' : isHu ? 'Információ: Utazási bérlet' : isDe ? 'Info: Reisepass' : isEs ? 'Info: Pase de viaje' : isRu ? 'Инфо: Тревел-пасс' : isZh ? '了解旅行通行证' : 'Info: Travel pass'}
+                title={isSr ? 'Saznaj šta je putna propusnica' : isHu ? 'Mi az utazási bérlet?' : isDe ? 'Was ist der Reisepass?' : isEs ? 'Qué es el pase de viaje' : isRu ? 'Что такое тревел-пасс' : isZh ? '了解什么是旅行通行证' : 'Learn what travel pass is'}
                 className="absolute top-2.5 right-2 w-7 h-7 rounded-lg bg-brand-charcoal/5 hover:bg-brand-charcoal/10 text-brand-charcoal flex items-center justify-center transition-colors z-20 cursor-pointer"
               >
                 <Info size={13} />
@@ -1439,7 +1484,7 @@ export default function ProfileScreen({
               >
                 <div className="flex items-center justify-between border-b border-white/10 pb-1.5 mb-1.5">
                   <span className="text-[10px] font-mono font-bold tracking-wider uppercase text-amber-300">
-                    {isSr ? 'ŠTA JE PUTNA PROPUSNICA?' : 'WHAT IS TRAVEL PASS?'}
+                    {isSr ? 'ŠTA JE PUTNA PROPUSNICA?' : isHu ? 'MI AZ UTAZÁSI BÉRLET?' : isDe ? 'WAS IST DER REISEPASS?' : isEs ? '¿QUÉ ES EL PASE DE VIAJE?' : isRu ? 'ЧТО ТАКОЕ ТРЕВЕЛ-ПАСС?' : isZh ? '什么是旅行通行证？' : 'WHAT IS TRAVEL PASS?'}
                   </span>
                   {activeTooltip === 'pass' && (
                     <button
@@ -1457,11 +1502,21 @@ export default function ProfileScreen({
                 <p className="text-[11.5px] leading-relaxed text-white/90">
                   {isSr
                     ? 'Kopira Vaš personalizovani link koji prenosi Vaša podešavanja (Mood Orbit raspoloženje, omiljene kategorije i rute). Prijatelj klikom odmah vidi Vaš profil bez ikakve instalacije!'
+                    : isHu
+                    ? 'Kimásolja személyes linkjét, amely tartalmazza Mood Orbit beállításait, érdeklődési köreit és mentett helyeit. Regisztráció és telepítés nélkül megnyitható.'
+                    : isDe
+                    ? 'Kopiert Ihren persönlichen Link mit kalibriertem Mood Orbit, Interessen und gespeicherten Orten. Freunde öffnen ihn direkt im Browser ohne App-Download.'
+                    : isEs
+                    ? 'Copia tu enlace personal con tu Mood Orbit calibrado, intereses y lugares guardados. Tus amigos lo abren directamente en el navegador.'
+                    : isRu
+                    ? 'Копирует персональную ссылку с вашими настройками Mood Orbit, интересами и сохранёнными местами. Открывается прямо в браузере.'
+                    : isZh
+                    ? '复制包含您 Mood Orbit 偏好、兴趣与收藏地点的专属链接，好友无需安装即可在浏览器中查看。'
                     : 'Copies your personal link containing your calibrated Mood Orbit, selected interests, and venues. Friends open it directly in their browser without downloading any app!'}
                 </p>
                 <div className="mt-2 pt-1.5 border-t border-white/10 flex items-center gap-1.5 text-[10px] text-amber-200/90 font-mono">
                   <Sparkles size={11} className="shrink-0" />
-                  <span>{isSr ? 'Vaše preporuke • Lični profil' : 'Your preferences • Personal profile'}</span>
+                  <span>{isSr ? 'Vaše preporuke • Lični profil' : isHu ? 'Beállításai • Személyes profil' : isDe ? 'Ihre Auswahl • Persönliches Profil' : isEs ? 'Tus preferencias • Perfil personal' : isRu ? 'Ваши настройки • Личный профиль' : isZh ? '您的偏好 • 专属档案' : 'Your preferences • Personal profile'}</span>
                 </div>
               </div>
             </div>
@@ -1480,7 +1535,7 @@ export default function ProfileScreen({
               <div className="flex items-center gap-2">
                 <Info size={14} className="text-[#800020] shrink-0" />
                 <span className="text-[11px] font-mono font-black tracking-wider uppercase text-brand-charcoal group-hover:text-[#800020] transition-colors">
-                  {isSr ? 'Da li prijatelj mora da skida aplikaciju? (Saznaj kako radi)' : isZh ? '好友需要下载应用吗？（工作原理）' : 'DOES A FRIEND NEED TO DOWNLOAD THE APP? (HOW IT WORKS)'}
+                  {isSr ? 'Da li prijatelj mora da skida aplikaciju? (Saznaj kako radi)' : isHu ? 'Kell-e letölteni az alkalmazást? (Így működik)' : isDe ? 'Muss mein Freund eine App herunterladen? (So funktioniert es)' : isEs ? '¿Necesita mi amigo descargar la app? (Cómo funciona)' : isRu ? 'Нужно ли скачивать приложение? (Как это работает)' : isZh ? '好友需要下载应用吗？（工作原理）' : 'DOES A FRIEND NEED TO DOWNLOAD THE APP? (HOW IT WORKS)'}
                 </span>
               </div>
               <ChevronDown size={14} className={`text-brand-charcoal/60 transition-transform duration-200 shrink-0 ${passExplainerOpen ? 'rotate-180 text-[#800020]' : ''}`} />
@@ -1499,27 +1554,63 @@ export default function ProfileScreen({
                     <div className="flex items-start gap-2.5">
                       <span className="w-5 h-5 rounded-full bg-[#800020]/10 text-[#800020] font-mono font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">1</span>
                       <p>
-                        <strong className="text-brand-charcoal font-bold">{isSr ? 'Može potpuno bez skidanja sa prodavnice:' : 'No App Store download required:'}</strong>{' '}
+                        <strong className="text-brand-charcoal font-bold">
+                          {isSr ? 'Može potpuno bez skidanja sa prodavnice:' : isHu ? 'Nincs szükség alkalmazásbolt-letöltésre:' : isDe ? 'Kein App-Store-Download nötig:' : isEs ? 'Sin descargar desde tiendas de apps:' : isRu ? 'Без скачивания из магазинов приложений:' : isZh ? '无需从应用商店下载：' : 'No App Store download required:'}
+                        </strong>{' '}
                         {isSr 
                           ? 'Prijatelj ne mora da traži IDEMO na App Store-u ili Google Play-u. Kada klikne na Vaš link, aplikacija se istog trenutka otvara u Safariju, Chrome-u ili bilo kom telefonu.'
+                          : isHu
+                          ? 'Nem kell az IDEMO-t keresni az App Store-ban vagy a Google Play-en. A linkre kattintva azonnal megnyílik Safari, Chrome vagy bármely mobilböngészőben.'
+                          : isDe
+                          ? 'Ihr Freund muss nicht im App Store oder bei Google Play suchen. Ein Klick auf Ihren Link öffnet IDEMO sofort in Safari, Chrome oder jedem mobilen Browser.'
+                          : isEs
+                          ? 'Tu amigo no necesita buscar en App Store ni Google Play. Al pulsar tu enlace, IDEMO se abre al instante en Safari, Chrome o cualquier navegador móvil.'
+                          : isRu
+                          ? 'Другу не нужно искать IDEMO в App Store или Google Play. По вашей ссылке приложение сразу открывается в Safari, Chrome или любом мобильном браузере.'
+                          : isZh
+                          ? '好友无需在 App Store 或 Google Play 搜索，点击您的链接即可在 Safari、Chrome 或任意手机浏览器中立即打开 IDEMO。'
                           : 'Your friend does not need to search App Store or Google Play. Clicking your link opens IDEMO instantly in Safari, Chrome, or any mobile browser.'}
                       </p>
                     </div>
                     <div className="flex items-start gap-2.5">
                       <span className="w-5 h-5 rounded-full bg-[#800020]/10 text-[#800020] font-mono font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">2</span>
                       <p>
-                        <strong className="text-brand-charcoal font-bold">{isSr ? 'Odmah vidi Vaš lični profil:' : 'Instantly sees your calibrated profile:'}</strong>{' '}
+                        <strong className="text-brand-charcoal font-bold">
+                          {isSr ? 'Odmah vidi Vaš lični profil:' : isHu ? 'Azonnal látja az Ön profilját:' : isDe ? 'Sofortige Ansicht Ihres kalibrierten Profils:' : isEs ? 'Ve al instante tu perfil calibrado:' : isRu ? 'Мгновенный доступ к вашему профилю:' : isZh ? '即时查看您的定制档案：' : 'Instantly sees your calibrated profile:'}
+                        </strong>{' '}
                         {isSr 
                           ? 'Kada pošaljete „Putnu propusnicu“, prijatelj odmah vidi Vaš izbor raspoloženja (Mood Orbit), odabrane kategorije i sačuvane rute — bez kreiranja naloga.'
+                          : isHu
+                          ? 'Az Utazási bérlet elküldésével azonnal láthatják Mood Orbit beállításait, érdeklődési köreit és mentett helyeit — regisztráció nélkül.'
+                          : isDe
+                          ? 'Mit Ihrem Reisepass sehen Freunde sofort Ihre Mood-Orbit-Einstellungen, Interessen und gespeicherten Orte — ganz ohne Registrierung.'
+                          : isEs
+                          ? 'Al enviar tu Pase de Viaje, verán al instante tus preferencias de Mood Orbit, intereses y lugares guardados — sin necesidad de registro.'
+                          : isRu
+                          ? 'Отправив Тревел-пасс, вы сразу передаёте свои настройки Mood Orbit, интересы и сохранённые места — без регистрации.'
+                          : isZh
+                          ? '发送旅行通行证后，好友无需注册即可直接体验您的 Mood Orbit 偏好、兴趣标签与收藏路线。'
                           : 'Sending your Travel Pass allows them to instantly experience your Mood Orbit preferences, interests, and saved spots — zero registration required.'}
                       </p>
                     </div>
                     <div className="flex items-start gap-2.5">
                       <span className="w-5 h-5 rounded-full bg-[#800020]/10 text-[#800020] font-mono font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">3</span>
                       <p>
-                        <strong className="text-brand-charcoal font-bold">{isSr ? 'Opciono čuvanje na ekran telefona:' : 'Optional Home Screen shortcut:'}</strong>{' '}
+                        <strong className="text-brand-charcoal font-bold">
+                          {isSr ? 'Opciono čuvanje na ekran telefona:' : isHu ? 'Opcionális kezdőképernyő-parancsikon:' : isDe ? 'Optionale Verknüpfung auf dem Startbildschirm:' : isEs ? 'Acceso directo opcional en la pantalla de inicio:' : isRu ? 'Опциональный ярлык на главном экране:' : isZh ? '可选添加至主屏幕：' : 'Optional Home Screen shortcut:'}
+                        </strong>{' '}
                         {isSr 
                           ? 'Ako prijatelj želi stalnu ikonicu kao pravu aplikaciju, u meniju pretraživača bira „Dodaj na početni ekran“ (Add to Home Screen) i IDEMO radi offline brzo i pouzdano.'
+                          : isHu
+                          ? 'Tartós offline hozzáféréshez a böngésző menüjében a „Hozzáadás a kezdőképernyőhöz” lehetőséggel egy érintéssel elmentheti az IDEMO ikont.'
+                          : isDe
+                          ? 'Für dauerhaften Offline-Zugriff genügt im Browsermenü „Zum Home-Bildschirm hinzufügen“, um das IDEMO-Symbol direkt abzulegen.'
+                          : isEs
+                          ? 'Para acceso sin conexión permanente, basta con elegir «Añadir a la pantalla de inicio» en el menú del navegador.'
+                          : isRu
+                          ? 'Для постоянного офлайн-доступа достаточно выбрать «На экран „Домой“» в меню браузера, чтобы сохранить значок IDEMO.'
+                          : isZh
+                          ? '如需随时离线访问，只需在浏览器菜单中点击“添加到主屏幕”即可保存 IDEMO 图标。'
                           : 'For permanent offline access, they can simply tap "Add to Home Screen" in their browser menu to install the IDEMO emblem.'}
                       </p>
                     </div>
@@ -1703,16 +1794,8 @@ export default function ProfileScreen({
                     <p className="text-[14px] leading-relaxed text-brand-charcoal font-normal">
                       {isNonSerbiaCountry
                         ? isSr
-                          ? selectedCountryId === 'montenegro'
-                            ? 'IDEMO Crna Gora je nezavisni urednički vodič i lični planer putovanja. Informacije, dostupnost, cene i usluge trećih strana mogu se promeniti bez najave — proverite pre rezervacije ili putovanja.'
-                            : selectedCountryId === 'croatia'
-                              ? 'IDEMO Hrvatska je nezavisni urednički vodič i lični planer putovanja. Informacije, dostupnost, cene i usluge trećih strana mogu se promeniti bez najave — proverite pre rezervacije ili putovanja.'
-                              : 'IDEMO Mađarska je nezavisni urednički vodič i lični planer putovanja. Informacije, dostupnost, cene i usluge trećih strana mogu se promeniti bez najave — proverite pre rezervacije ili putovanja.'
-                          : selectedCountryId === 'montenegro'
-                            ? 'IDEMO Montenegro is an independent curated guide and personal travel planner. Information, availability, pricing, and third-party services may change without notice — verify before booking or travel.'
-                            : selectedCountryId === 'croatia'
-                              ? 'IDEMO Croatia is an independent curated guide and personal travel planner. Information, availability, pricing, and third-party services may change without notice — verify before booking or travel.'
-                              : 'IDEMO Hungary is an independent curated guide and personal travel planner. Information, availability, pricing, and third-party services may change without notice — verify before booking or travel.'
+                          ? `${getInvariantBrandName(selectedCountryId)} je nezavisni urednički vodič i lični planer putovanja. Informacije, dostupnost, cene i usluge trećih strana mogu se promeniti bez najave — proverite pre rezervacije ili putovanja.`
+                          : `${getInvariantBrandName(selectedCountryId)} is an independent curated guide and personal travel planner. Information, availability, pricing, and third-party services may change without notice — verify before booking or travel.`
                         : isSr 
                         ? 'IDEMO je nezavisna, autentična platforma nastala u saradnji sa lokalnim turističkim kustosima i entuzijastima Beograda. Nije povezana sa, podržana od strane, niti predstavlja EXPO 2027, njegove organizatore, niti Turističku organizaciju Beograda. Informacije, dostupnost, cene i usluge trećih strana mogu se promeniti bez najave — proverite pre rezervacije ili putovanja.' 
                         : isZh 

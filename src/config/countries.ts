@@ -57,6 +57,7 @@ export const COUNTRIES: readonly CountryConfig[] = [
     name: {
       en: 'SERBIA',
       sr: 'SRBIJA',
+      hu: 'SZERBIA',
       de: 'SERBIEN',
       es: 'SERBIA',
       ru: 'СЕРБИЯ',
@@ -95,6 +96,7 @@ export const COUNTRIES: readonly CountryConfig[] = [
     name: {
       en: 'MONTENEGRO',
       sr: 'CRNA GORA',
+      hu: 'MONTENEGRÓ',
       de: 'MONTENEGRO',
       es: 'MONTENEGRO',
       ru: 'ЧЕРНОГОРИЯ',
@@ -133,6 +135,7 @@ export const COUNTRIES: readonly CountryConfig[] = [
     name: {
       en: 'CROATIA',
       sr: 'HRVATSKA',
+      hu: 'HORVÁTORSZÁG',
       de: 'KROATIEN',
       es: 'CROACIA',
       ru: 'ХОРВАТИЯ',
@@ -240,6 +243,47 @@ export function normalizeCountryId(raw: unknown): CountryId {
 
 export function getCountryConfig(countryId?: CountryId | string | null): CountryConfig {
   return COUNTRY_BY_ID[normalizeCountryId(countryId)];
+}
+
+export type InvariantCountryBrandSuffix = 'SERBIA' | 'MONTENEGRO' | 'CROATIA' | 'HUNGARY';
+export type InvariantCountryBrandName =
+  | 'IDEMO SERBIA'
+  | 'IDEMO MONTENEGRO'
+  | 'IDEMO CROATIA'
+  | 'IDEMO HUNGARY';
+
+export const INVARIANT_COUNTRY_BRAND_SUFFIX: Record<CountryId, InvariantCountryBrandSuffix> = {
+  serbia: 'SERBIA',
+  montenegro: 'MONTENEGRO',
+  croatia: 'CROATIA',
+  hungary: 'HUNGARY',
+};
+
+export const INVARIANT_COUNTRY_BRAND_NAME: Record<CountryId, InvariantCountryBrandName> = {
+  serbia: 'IDEMO SERBIA',
+  montenegro: 'IDEMO MONTENEGRO',
+  croatia: 'IDEMO CROATIA',
+  hungary: 'IDEMO HUNGARY',
+};
+
+/**
+ * Official invariant country suffix for IDEMO logo lockups and brand headers.
+ * Never translated across any of the 7 interface languages (EN, SR, HU, DE, ES, RU, ZH).
+ */
+export function getInvariantCountryBrandSuffix(
+  countryId?: CountryId | string | null
+): InvariantCountryBrandSuffix {
+  return INVARIANT_COUNTRY_BRAND_SUFFIX[normalizeCountryId(countryId)];
+}
+
+/**
+ * Official invariant IDEMO country brand name (e.g. "IDEMO SERBIA").
+ * Never translated across any of the 7 interface languages (EN, SR, HU, DE, ES, RU, ZH).
+ */
+export function getInvariantBrandName(
+  countryId?: CountryId | string | null
+): InvariantCountryBrandName {
+  return INVARIANT_COUNTRY_BRAND_NAME[normalizeCountryId(countryId)];
 }
 
 export function getLivePublicCountries(): CountryConfig[] {

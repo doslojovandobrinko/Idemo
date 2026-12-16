@@ -3,216 +3,283 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { EditorialCollection, LoadEditorialCollectionsResult, SupabaseEditorialCollectionRow } from '../types';
+import {
+  EditorialCollection,
+  EditorialPillar,
+  LoadEditorialCollectionsResult,
+  SupabaseEditorialCollectionRow,
+  SupabaseEditorialPillarRow,
+} from '../types';
 import { getSupabaseClient, isSupabaseConfigured } from './supabaseClient';
-import { isSerbiaDestinationRecord } from './destinationIsolation';
 import { safeStorage } from './safeStorage';
+import { DEFAULT_EDITORIAL_PILLARS } from '../data/editorialCollections';
 
-const LAST_KNOWN_COLLECTIONS_STORAGE_KEY = 'idemo_last_known_live_collections_v1';
-const CANONICAL_SERBIA_COLLECTION_IDS = new Set(['EC-001', 'EC-002', 'EC-003', 'EC-004', 'EC-005']);
+const CACHE_KEY_PREFIX = 'idemo_live_collections_v2_';
 
-let lazyStaticCollectionsPromise: Promise<EditorialCollection[]> | null = null;
-
-async function getStaticEditorialCollections(): Promise<EditorialCollection[]> {
-  if (!lazyStaticCollectionsPromise) {
-    lazyStaticCollectionsPromise = import('../data/editorialCollections')
-      .then((mod) => mod.INITIAL_EDITORIAL_COLLECTIONS)
-      .catch(() => []);
-  }
-  return lazyStaticCollectionsPromise;
+export interface LoadEditorialCollectionsOptions {
+  countryCode?: string;
+  includeUnpublished?: boolean;
 }
 
-function readCachedEditorialCollections(): EditorialCollection[] | null {
+let lazyStaticSerbiaCollectionsPromise: Promise<EditorialCollection[]> | null = null;
+
+async function getStaticSerbiaEditorialCollections(): Promise<EditorialCollection[]> {
+  if (!lazyStaticSerbiaCollectionsPromise) {
+    lazyStaticSerbiaCollectionsPromise = import('../data/editorialCollections')
+      .then((mod) => mod.INITIAL_EDITORIAL_COLLECTIONS.filter((c) => c.isPublished === true))
+      .catch(() => []);
+  }
+  return lazyStaticSerbiaCollectionsPromise;
+}
+
+export function getCountryCollectionsCacheKey(countryCode: string): string {
+  const cc = String(countryCode || 'RS').trim().toUpperCase();
+  return `${CACHE_KEY_PREFIX}${cc}`;
+}
+
+export function readCachedEditorialCollections(countryCode: string = 'RS'): EditorialCollection[] | null {
   try {
-    const raw = safeStorage.getItem(LAST_KNOWN_COLLECTIONS_STORAGE_KEY);
+    const raw = safeStorage.getItem(getCountryCollectionsCacheKey(countryCode));
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     const items = Array.isArray(parsed) ? parsed : parsed?.collections;
-    return Array.isArray(items) && items.length > 0 ? items : null;
+    if (!Array.isArray(items)) return null;
+    // Hard invariant: drafts MUST NEVER be read from public offline cache
+    const publishedOnly = items.filter((item: EditorialCollection) => item && item.isPublished === true);
+    return publishedOnly.length > 0 ? publishedOnly : null;
   } catch {
     return null;
   }
 }
 
-function persistCachedEditorialCollections(collections: EditorialCollection[]): void {
-  if (!Array.isArray(collections) || collections.length === 0) return;
+export function persistCachedEditorialCollections(
+  countryCode: string,
+  collections: EditorialCollection[]
+): void {
+  if (!Array.isArray(collections)) return;
+  // Hard invariant: drafts MUST NEVER enter public offline caches
+  const publishedOnly = collections.filter((c) => c && c.isPublished === true);
   try {
+    if (publishedOnly.length === 0) {
+      safeStorage.removeItem(getCountryCollectionsCacheKey(countryCode));
+      return;
+    }
     safeStorage.setItem(
-      LAST_KNOWN_COLLECTIONS_STORAGE_KEY,
-      JSON.stringify({ savedAt: new Date().toISOString(), collections })
+      getCountryCollectionsCacheKey(countryCode),
+      JSON.stringify({
+        savedAt: new Date().toISOString(),
+        countryCode: String(countryCode || 'RS').trim().toUpperCase(),
+        collections: publishedOnly,
+      })
     );
   } catch {
     // Non-fatal offline cache write error
   }
 }
 
-async function resolveFallbackCollections(error: string | null, isLive = false): Promise<LoadEditorialCollectionsResult> {
-  const cached = readCachedEditorialCollections();
+async function resolveOfflineOrErrorFallback(
+  countryCode: string,
+  error: string | null
+): Promise<LoadEditorialCollectionsResult> {
+  const cc = String(countryCode || 'RS').trim().toUpperCase();
+  const cached = readCachedEditorialCollections(cc);
   if (cached && cached.length > 0) {
-    return { data: cached, error, isLive };
+    return { data: cached, pillars: DEFAULT_EDITORIAL_PILLARS, error, isLive: false };
   }
-  const staticFallback = await getStaticEditorialCollections();
-  return { data: staticFallback, error, isLive };
+  // Static fallback applies strictly to RS published baseline when offline or unreachable
+  if (cc === 'RS') {
+    const staticFallback = await getStaticSerbiaEditorialCollections();
+    return { data: staticFallback, pillars: DEFAULT_EDITORIAL_PILLARS, error, isLive: false };
+  }
+  return { data: [], pillars: DEFAULT_EDITORIAL_PILLARS, error, isLive: false };
+}
+
+function mapSupabasePillarRow(row: SupabaseEditorialPillarRow): EditorialPillar {
+  return {
+    code: String(row.code),
+    sortOrder: typeof row.sort_order === 'number' ? row.sort_order : 100,
+    translations: row.translations && typeof row.translations === 'object' ? row.translations : {},
+    isActive: row.is_active !== false,
+  };
+}
+
+export function mapSupabaseEditorialCollectionRow(
+  row: SupabaseEditorialCollectionRow
+): EditorialCollection {
+  const translations = row.translations && typeof row.translations === 'object' ? row.translations : {};
+  const enTr = translations.en || {};
+  const srTr = translations.sr || {};
+  const zhTr = translations.zh || {};
+
+  const pillarJoins = Array.isArray(row.editorial_collection_pillars)
+    ? row.editorial_collection_pillars
+    : [];
+  const pillarCodes: string[] = [];
+  const pillars: EditorialPillar[] = [];
+
+  for (const join of pillarJoins) {
+    if (!join?.pillar_code) continue;
+    pillarCodes.push(join.pillar_code);
+    const rawPillar = Array.isArray(join.editorial_pillars)
+      ? join.editorial_pillars[0]
+      : join.editorial_pillars;
+    if (rawPillar && rawPillar.code) {
+      pillars.push(mapSupabasePillarRow(rawPillar));
+    }
+  }
+  pillars.sort((a, b) => a.sortOrder - b.sortOrder);
+
+  return {
+    id: row.source_id || row.id,
+    dbId: row.id,
+    countryCode: String(row.country_code || 'RS').trim().toUpperCase(),
+    slug: row.slug || undefined,
+    pillarCodes,
+    pillars: pillars.length > 0 ? pillars : undefined,
+    presentationMode:
+      row.presentation_mode === 'ordered_journey' ? 'ordered_journey' : 'curated_selection',
+    sortOrder: typeof row.sort_order === 'number' ? row.sort_order : 100,
+    titleEn: enTr.title || row.title_en || '',
+    titleSr: srTr.title || row.title_sr || undefined,
+    titleZh: zhTr.title || row.title_zh || undefined,
+    subtitleEn: enTr.subtitle || row.subtitle_en || '',
+    subtitleSr: srTr.subtitle || row.subtitle_sr || undefined,
+    subtitleZh: zhTr.subtitle || row.subtitle_zh || undefined,
+    introductionEn: enTr.introduction || row.introduction_en || '',
+    introductionSr: srTr.introduction || row.introduction_sr || undefined,
+    introductionZh: zhTr.introduction || row.introduction_zh || undefined,
+    heroImage: row.hero_image || '',
+    gallery: Array.isArray(row.gallery) ? row.gallery : undefined,
+    category: row.category || 'Special Journey',
+    estimatedDuration: enTr.estimatedDuration || row.estimated_duration || undefined,
+    visitorProfile: Array.isArray(row.visitor_profile) ? row.visitor_profile : undefined,
+    recommendedSeason: Array.isArray(row.recommended_season) ? row.recommended_season : undefined,
+    estimatedBudget: enTr.estimatedBudget || row.estimated_budget || undefined,
+    geographicScope: enTr.geographicScope || row.geographic_scope || undefined,
+    recommendationIds: Array.isArray(row.recommendation_ids) ? row.recommendation_ids : [],
+    recommendedOrder: Array.isArray(row.recommended_order) ? row.recommended_order : undefined,
+    mapRoute: row.map_route || undefined,
+    visitorTakeawayEn: enTr.visitorTakeaway || undefined,
+    visitorTakeawaySr: srTr.visitorTakeaway || undefined,
+    visitorTakeawayZh: zhTr.visitorTakeaway || undefined,
+    journeyRationale: enTr.journeyRationale || undefined,
+    translations,
+    isPublished: row.is_published === true,
+    createdAt: row.created_at || undefined,
+    updatedAt: row.updated_at || undefined,
+  };
 }
 
 /**
- * Loads Editorial Collections from Supabase backend if available,
- * falling back gracefully to cached snapshot or lazy static collections for offline-first support.
+ * Loads Editorial Collections for a specific country from Supabase.
+ * - When Supabase responds successfully, strictly respects its authoritative publication
+ *   state (never resurrects intentionally unpublished collections via static fallback).
+ * - Draft collections (`isPublished === false`) are NEVER written to public offline cache.
+ * - Static fallback is used ONLY when offline, unconfigured, or when Supabase errors.
  */
-export const loadEditorialCollections = async (): Promise<LoadEditorialCollectionsResult> => {
+export const loadEditorialCollections = async (
+  options?: LoadEditorialCollectionsOptions
+): Promise<LoadEditorialCollectionsResult> => {
+  const countryCode = String(options?.countryCode || 'RS').trim().toUpperCase();
+  const includeUnpublished = Boolean(options?.includeUnpublished);
+
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-    return resolveFallbackCollections(null, false);
+    return resolveOfflineOrErrorFallback(countryCode, null);
   }
 
   if (!isSupabaseConfigured()) {
-    return resolveFallbackCollections(
-      'MISSING_CONFIG: Supabase environment variables not set. Using local static baseline.',
-      false
+    return resolveOfflineOrErrorFallback(
+      countryCode,
+      'MISSING_CONFIG: Supabase environment variables not set. Using local offline baseline.'
     );
   }
 
   const supabase = getSupabaseClient();
   if (!supabase) {
-    return resolveFallbackCollections(
-      'CLIENT_INIT_FAILED: Unable to initialize Supabase client instance. Using local static baseline.',
-      false
+    return resolveOfflineOrErrorFallback(
+      countryCode,
+      'CLIENT_INIT_FAILED: Unable to initialize Supabase client instance. Using local offline baseline.'
     );
   }
 
   try {
-    const { data, error } = await supabase
+    let query = supabase
       .from('editorial_collections')
       .select(`
         id,
-        source_id,
-        title_en,
-        title_sr,
-        title_zh,
-        subtitle_en,
-        subtitle_sr,
-        subtitle_zh,
-        introduction_en,
-        introduction_sr,
-        introduction_zh,
+        country_code,
+        slug,
+        category,
+        presentation_mode,
+        sort_order,
         hero_image,
         gallery,
-        category,
-        estimated_duration,
+        recommendation_ids,
         visitor_profile,
         recommended_season,
-        estimated_budget,
-        geographic_scope,
-        recommendation_ids,
-        recommended_order,
         map_route,
+        translations,
         is_published,
         created_at,
-        updated_at
+        updated_at,
+        editorial_collection_pillars (
+          pillar_code,
+          editorial_pillars (
+            code,
+            sort_order,
+            translations,
+            is_active
+          )
+        )
       `)
-      .eq('is_published', true);
+      .eq('country_code', countryCode)
+      .order('sort_order', { ascending: true })
+      .order('id', { ascending: true });
+
+    if (!includeUnpublished) {
+      query = query.eq('is_published', true);
+    }
+
+    const { data, error } = await query;
 
     if (error) {
-      return resolveFallbackCollections(
-        `QUERY_FAILED: ${error.message} (code: ${error.code || 'N/A'}). Using local static baseline.`,
-        false
+      return resolveOfflineOrErrorFallback(
+        countryCode,
+        `QUERY_FAILED: ${error.message} (code: ${error.code || 'N/A'}). Using local offline baseline.`
       );
     }
 
-    if (!data || data.length === 0) {
-      return resolveFallbackCollections(null, true);
+    // Supabase responded authoritatively — respect its exact published/unpublished state!
+    const rows = Array.isArray(data) ? (data as SupabaseEditorialCollectionRow[]) : [];
+    const mappedCollections = rows
+      .filter((r) => String(r.country_code || '').trim().toUpperCase() === countryCode)
+      .map(mapSupabaseEditorialCollectionRow);
+
+    // Cache ONLY published collections for this country; drafts NEVER enter public cache.
+    const publishedCollections = mappedCollections.filter((c) => c.isPublished === true);
+    persistCachedEditorialCollections(countryCode, publishedCollections);
+
+    // Collect distinct pillars from loaded collections (or default fallback list)
+    const pillarMap = new Map<string, EditorialPillar>();
+    for (const p of DEFAULT_EDITORIAL_PILLARS) {
+      pillarMap.set(p.code, p);
     }
-
-    const rows = data as SupabaseEditorialCollectionRow[];
-    const needsStaticHydration = rows.some(
-      (row) => !row.title_en || !row.subtitle_en || !row.introduction_en || !row.hero_image
-    );
-    const staticCollectionsMap = needsStaticHydration
-      ? new Map((await getStaticEditorialCollections()).map((c) => [c.id, c]))
-      : new Map<string, EditorialCollection>();
-
-    const mappedCollections: EditorialCollection[] = [];
-
-    for (const row of rows) {
-      const collectionId = row.source_id || row.id;
-      const staticMatch = staticCollectionsMap.get(collectionId);
-
-      // Multi-Country Destination Isolation Guard:
-      // Strictly exclude Montenegro, Croatia, North Macedonia, Bulgaria, and any other non-Serbia collections
-      if (
-        !isSerbiaDestinationRecord(row as Record<string, any>, {
-          isKnownCanonicalSerbiaRecord: CANONICAL_SERBIA_COLLECTION_IDS.has(collectionId) || Boolean(staticMatch),
-          idCandidates: [collectionId],
-          textCandidates: [
-            row.geographic_scope,
-            row.title_en,
-            row.title_sr,
-            row.subtitle_en,
-            row.subtitle_sr,
-          ],
-        })
-      ) {
-        continue;
+    for (const c of mappedCollections) {
+      for (const p of c.pillars || []) {
+        pillarMap.set(p.code, p);
       }
-
-      mappedCollections.push({
-        id: collectionId,
-        dbId: row.id,
-        titleEn: row.title_en || staticMatch?.titleEn || '',
-        titleSr: row.title_sr || staticMatch?.titleSr,
-        titleZh: row.title_zh || staticMatch?.titleZh,
-        subtitleEn: row.subtitle_en || staticMatch?.subtitleEn || '',
-        subtitleSr: row.subtitle_sr || staticMatch?.subtitleSr,
-        subtitleZh: row.subtitle_zh || staticMatch?.subtitleZh,
-        introductionEn: row.introduction_en || staticMatch?.introductionEn || '',
-        introductionSr: row.introduction_sr || staticMatch?.introductionSr,
-        introductionZh: row.introduction_zh || staticMatch?.introductionZh,
-        heroImage: row.hero_image || staticMatch?.heroImage || '',
-        gallery: row.gallery || staticMatch?.gallery,
-        category: row.category || staticMatch?.category || 'Special Journey',
-        estimatedDuration: row.estimated_duration || staticMatch?.estimatedDuration,
-        visitorProfile: row.visitor_profile || staticMatch?.visitorProfile,
-        recommendedSeason: row.recommended_season || staticMatch?.recommendedSeason,
-        estimatedBudget: row.estimated_budget || staticMatch?.estimatedBudget,
-        geographicScope: row.geographic_scope || staticMatch?.geographicScope,
-        recommendationIds: row.recommendation_ids || staticMatch?.recommendationIds || [],
-        recommendedOrder: row.recommended_order || staticMatch?.recommendedOrder,
-        mapRoute: row.map_route || staticMatch?.mapRoute,
-        isPublished: row.is_published ?? true,
-        createdAt: row.created_at || undefined,
-        updatedAt: row.updated_at || undefined,
-        translations: {
-          sr: {
-            title: row.title_sr || staticMatch?.translations?.sr?.title,
-            subtitle: row.subtitle_sr || staticMatch?.translations?.sr?.subtitle,
-            introduction: row.introduction_sr || staticMatch?.translations?.sr?.introduction,
-            estimatedDuration: row.estimated_duration || staticMatch?.translations?.sr?.estimatedDuration,
-            geographicScope: row.geographic_scope || staticMatch?.translations?.sr?.geographicScope,
-            estimatedBudget: row.estimated_budget || staticMatch?.translations?.sr?.estimatedBudget,
-          },
-          zh: {
-            title: row.title_zh || staticMatch?.translations?.zh?.title,
-            subtitle: row.subtitle_zh || staticMatch?.translations?.zh?.subtitle,
-            introduction: row.introduction_zh || staticMatch?.translations?.zh?.introduction,
-          },
-        },
-      });
     }
-
-    if (mappedCollections.length === 0) {
-      return resolveFallbackCollections(null, true);
-    }
-
-    persistCachedEditorialCollections(mappedCollections);
 
     return {
       data: mappedCollections,
+      pillars: Array.from(pillarMap.values()).sort((a, b) => a.sortOrder - b.sortOrder),
       error: null,
       isLive: true,
     };
   } catch (err: any) {
-    return resolveFallbackCollections(
-      `UNEXPECTED_EXCEPTION: ${err?.message || String(err)}. Using local static baseline.`,
-      false
+    return resolveOfflineOrErrorFallback(
+      countryCode,
+      `UNEXPECTED_EXCEPTION: ${err?.message || String(err)}. Using local offline baseline.`
     );
   }
 };

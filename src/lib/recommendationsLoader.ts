@@ -11,6 +11,7 @@ import { getApprovedPrimaryMedia } from './recommendationMediaService';
 import { isRecordForCountry, isSerbiaDestinationRecord } from './destinationIsolation';
 import { safeStorage } from './safeStorage';
 import { CountryIsoCode } from '../config/countries';
+import { PILOT_STOP_MISSING_TRANSLATIONS } from '../data/translations/serbia/pilotStopTranslations';
 
 function normalizeLoadedCountryCode(raw: unknown, recId?: string): CountryIsoCode {
   const clean = String(raw || '').trim().toUpperCase();
@@ -233,6 +234,19 @@ function mergeRecommendationTranslations(
     for (const [lang, entry] of Object.entries(row.translations)) {
       if (entry && typeof entry === 'object') {
         merged[lang] = { ...(merged[lang] || {}), ...entry };
+      }
+    }
+  }
+
+  // Strictly additive fallback for missing pilot-stop locales (e.g. hu, or missing de/es/ru/zh on 116/132/G-01..G-07).
+  // NEVER overwrites any translation already present on the live Supabase recommendation row.
+  const recKey = String(row.source_id || '').trim();
+  if (recKey) {
+    for (const [lang, recMap] of Object.entries(PILOT_STOP_MISSING_TRANSLATIONS)) {
+      const candidate = recMap?.[recKey];
+      if (!candidate) continue;
+      if (!merged[lang] || (!merged[lang].title && !merged[lang].shortDescription)) {
+        merged[lang] = { ...candidate, ...(merged[lang] || {}) };
       }
     }
   }

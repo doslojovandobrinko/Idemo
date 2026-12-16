@@ -59,7 +59,7 @@ export const INITIAL_RECOMMENDATIONS: Recommendation[] = rawRecommendations.map(
 
   const translations = { ...(rec.translations || {}) };
   if (isCanonical && CANONICAL_SERBIA_TRANSLATIONS) {
-    for (const lang of ['sr', 'zh', 'de', 'ru', 'es']) {
+    for (const lang of ['sr', 'zh', 'de', 'ru', 'es', 'hu']) {
       const langData = CANONICAL_SERBIA_TRANSLATIONS[lang]?.[rec.id];
       if (langData) {
         translations[lang] = {

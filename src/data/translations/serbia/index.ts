@@ -8,11 +8,13 @@ import { zhCanonicalTranslations } from './zhTranslations';
 import { deCanonicalTranslations } from './deTranslations';
 import { ruCanonicalTranslations } from './ruTranslations';
 import { esCanonicalTranslations } from './esTranslations';
+import { PILOT_STOP_MISSING_TRANSLATIONS } from './pilotStopTranslations';
 
 export const CANONICAL_SERBIA_TRANSLATIONS: Record<string, Record<string, { title: string; shortDescription: string; longDescription: string; location: string }>> = {
-  sr: srCanonicalTranslations,
-  zh: zhCanonicalTranslations,
-  de: deCanonicalTranslations,
-  ru: ruCanonicalTranslations,
-  es: esCanonicalTranslations
+  sr: { ...PILOT_STOP_MISSING_TRANSLATIONS.sr, ...srCanonicalTranslations },
+  zh: { ...PILOT_STOP_MISSING_TRANSLATIONS.zh, ...zhCanonicalTranslations },
+  de: { ...PILOT_STOP_MISSING_TRANSLATIONS.de, ...deCanonicalTranslations },
+  ru: { ...PILOT_STOP_MISSING_TRANSLATIONS.ru, ...ruCanonicalTranslations },
+  es: { ...PILOT_STOP_MISSING_TRANSLATIONS.es, ...esCanonicalTranslations },
+  hu: { ...PILOT_STOP_MISSING_TRANSLATIONS.hu },
 };

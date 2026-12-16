@@ -3,9 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { getLocalizedValue } from './utils';
+import { getLocalizedValue, localizeSeasonExpression } from './utils';
 import { parseLocalCalendarDate } from './plannerDates';
-import type { CountryId } from '../config/countries';
+import { type CountryId, getInvariantBrandName } from '../config/countries';
 
 export type SupportedPlannerLang = 'en' | 'sr' | 'hu' | 'de' | 'es' | 'ru' | 'zh';
 
@@ -796,9 +796,13 @@ export function resolveLocalizedPlanField(
 
   // 1. Direct nested translations record for active language
   const nestedActive = item?.translations?.[safeLang]?.[field];
-  if (isUsableText(nestedActive)) return nestedActive.trim();
+  if (isUsableText(nestedActive)) {
+    return field === 'bestTimeToVisit'
+      ? localizeSeasonExpression(nestedActive.trim(), safeLang)
+      : nestedActive.trim();
+  }
 
-  // 2. Language-matched legacy top-level columns (never let English legacy preempt de/es/ru/zh)
+  // 2. Language-matched legacy top-level columns (never let English legacy preempt de/es/ru/zh/hu)
   if (safeLang === 'sr') {
     const srLegacy = field === 'insiderTip' ? item?.insiderTipSr : item?.bestTimeToVisitSr;
     if (isUsableText(srLegacy)) return srLegacy.trim();
@@ -808,20 +812,30 @@ export function resolveLocalizedPlanField(
     if (isUsableText(item?.[field])) return item[field].trim();
   }
 
-  // 3. Dictionary lookup via getLocalizedValue (respects translation maps)
+  // 3. Dictionary lookup via getLocalizedValue (respects translation maps + standardized season expressions)
   const dictVal = getLocalizedValue(item, field, safeLang);
   if (isUsableText(dictVal)) {
-    // Only accept dictionary return if it wasn't just echoing English when a specific non-English nested/dict value exists
-    // (getLocalizedValue already falls back to English if active lang is missing, which is desired as step 4)
     return dictVal.trim();
   }
 
   // 4. Explicit English fallback if record only stores English
   const enNested = item?.translations?.en?.[field];
-  if (isUsableText(enNested)) return enNested.trim();
+  if (isUsableText(enNested)) {
+    return field === 'bestTimeToVisit'
+      ? localizeSeasonExpression(enNested.trim(), safeLang)
+      : enNested.trim();
+  }
   const enLegacy = field === 'insiderTip' ? item?.insiderTipEn : item?.bestTimeToVisitEn;
-  if (isUsableText(enLegacy)) return enLegacy.trim();
-  if (isUsableText(item?.[field])) return item[field].trim();
+  if (isUsableText(enLegacy)) {
+    return field === 'bestTimeToVisit'
+      ? localizeSeasonExpression(enLegacy.trim(), safeLang)
+      : enLegacy.trim();
+  }
+  if (isUsableText(item?.[field])) {
+    return field === 'bestTimeToVisit'
+      ? localizeSeasonExpression(item[field].trim(), safeLang)
+      : item[field].trim();
+  }
 
   // 5. Clean localized default fallback
   if (field === 'insiderTip') {
@@ -1521,44 +1535,14 @@ export function buildPublicMapLink(
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }
 
-const COPY_HEADER_LABELS: Record<SupportedPlannerLang, { title: string; mapLabel: string; timeLabel: string; durationLabel: string; footer: string }> = {
-  en: { title: 'IDEMO Serbia — Itinerary', mapLabel: 'Map', timeLabel: 'Time', durationLabel: 'Typical visit', footer: 'Public map links only. Verify opening hours before departure.' },
-  sr: { title: 'IDEMO Srbija — Plan puta', mapLabel: 'Mapa', timeLabel: 'Termin', durationLabel: 'Trajanje posete', footer: 'Samo javni linkovi ka mapama. Proverite radno vreme pre polaska.' },
-  hu: { title: 'IDEMO Magyarország — Útiterv', mapLabel: 'Térkép', timeLabel: 'Időpont', durationLabel: 'Becsült időtartam', footer: 'Csak nyilvános térképlinkek. Indulás előtt ellenőrizze a nyitvatartást.' },
-  de: { title: 'IDEMO Serbien — Reiseplan', mapLabel: 'Karte', timeLabel: 'Zeit', durationLabel: 'Besuchsdauer', footer: 'Nur öffentliche Kartenlinks. Öffnungszeiten vor Abreise prüfen.' },
-  es: { title: 'IDEMO Serbia — Itinerario', mapLabel: 'Mapa', timeLabel: 'Horario', durationLabel: 'Duración', footer: 'Solo enlaces públicos de mapas. Verifique horarios antes de salir.' },
-  ru: { title: 'IDEMO Сербия — Маршрут', mapLabel: 'Карта', timeLabel: 'Время', durationLabel: 'Длительность', footer: 'Только публичные ссылки на карты. Уточняйте часы работы перед выходом.' },
-  zh: { title: 'IDEMO 塞尔维亚 — 行程安排', mapLabel: '地图', timeLabel: '时间', durationLabel: '建议时长', footer: '仅含公开地图链接，出发前请核实开放时间。' },
-};
-
-const MONTENEGRO_COPY_TITLES: Record<SupportedPlannerLang, string> = {
-  en: 'IDEMO Montenegro — Itinerary',
-  sr: 'IDEMO Crna Gora — Plan puta',
-  hu: 'IDEMO Montenegró — Útiterv',
-  de: 'IDEMO Montenegro — Reiseplan',
-  es: 'IDEMO Montenegro — Itinerario',
-  ru: 'IDEMO Черногория — Маршрут',
-  zh: 'IDEMO 黑山 — 行程安排',
-};
-
-const CROATIA_COPY_TITLES: Record<SupportedPlannerLang, string> = {
-  en: 'IDEMO Croatia — Itinerary',
-  sr: 'IDEMO Hrvatska — Plan puta',
-  hu: 'IDEMO Horvátország — Útiterv',
-  de: 'IDEMO Kroatien — Reiseplan',
-  es: 'IDEMO Croacia — Itinerario',
-  ru: 'IDEMO Хорватия — Маршрут',
-  zh: 'IDEMO 克罗地亚 — 行程安排',
-};
-
-const HUNGARY_COPY_TITLES: Record<SupportedPlannerLang, string> = {
-  en: 'IDEMO Hungary — Itinerary',
-  sr: 'IDEMO Mađarska — Plan puta',
-  hu: 'IDEMO Magyarország — Útiterv',
-  de: 'IDEMO Ungarn — Reiseplan',
-  es: 'IDEMO Hungría — Itinerario',
-  ru: 'IDEMO Венгрия — Маршрут',
-  zh: 'IDEMO 匈牙利 — 行程安排',
+const COPY_HEADER_LABELS: Record<SupportedPlannerLang, { itineraryLabel: string; mapLabel: string; timeLabel: string; durationLabel: string; footer: string }> = {
+  en: { itineraryLabel: 'Itinerary', mapLabel: 'Map', timeLabel: 'Time', durationLabel: 'Typical visit', footer: 'Public map links only. Verify opening hours before departure.' },
+  sr: { itineraryLabel: 'Plan puta', mapLabel: 'Mapa', timeLabel: 'Termin', durationLabel: 'Trajanje posete', footer: 'Samo javni linkovi ka mapama. Proverite radno vreme pre polaska.' },
+  hu: { itineraryLabel: 'Útiterv', mapLabel: 'Térkép', timeLabel: 'Időpont', durationLabel: 'Becsült időtartam', footer: 'Csak nyilvános térképlinkek. Indulás előtt ellenőrizze a nyitvatartást.' },
+  de: { itineraryLabel: 'Reiseplan', mapLabel: 'Karte', timeLabel: 'Zeit', durationLabel: 'Besuchsdauer', footer: 'Nur öffentliche Kartenlinks. Öffnungszeiten vor Abreise prüfen.' },
+  es: { itineraryLabel: 'Itinerario', mapLabel: 'Mapa', timeLabel: 'Horario', durationLabel: 'Duración', footer: 'Solo enlaces públicos de mapas. Verifique horarios antes de salir.' },
+  ru: { itineraryLabel: 'Маршрут', mapLabel: 'Карта', timeLabel: 'Время', durationLabel: 'Длительность', footer: 'Только публичные ссылки на карты. Уточняйте часы работы перед выходом.' },
+  zh: { itineraryLabel: '行程安排', mapLabel: '地图', timeLabel: '时间', durationLabel: '建议时长', footer: '仅含公开地图链接，出发前请核实开放时间。' },
 };
 
 const DATE_LOCALE_BY_LANG: Record<SupportedPlannerLang, string> = {
@@ -1582,14 +1566,7 @@ export function formatCopyableItinerary(
 ): string {
   const safeLang = normalizePlannerLang(lang);
   const labels = COPY_HEADER_LABELS[safeLang];
-  const headerTitle =
-    countryId === 'montenegro'
-      ? MONTENEGRO_COPY_TITLES[safeLang]
-      : countryId === 'croatia'
-        ? CROATIA_COPY_TITLES[safeLang]
-        : countryId === 'hungary'
-          ? HUNGARY_COPY_TITLES[safeLang]
-          : labels.title;
+  const headerTitle = `${getInvariantBrandName(countryId)} — ${labels.itineraryLabel}`;
   const locale = countryId === 'croatia' && safeLang === 'sr' ? 'hr-HR' : DATE_LOCALE_BY_LANG[safeLang];
 
   const lines: string[] = [headerTitle, ''];

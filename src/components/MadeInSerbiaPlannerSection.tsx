@@ -17,6 +17,7 @@ import {
   removeSavedProducerPlanItem,
 } from '../lib/madeInSerbiaStore';
 import { getAllInquiriesV2, getConfirmedArrangementByServerId } from '../lib/inquiryStorage';
+import { getConciergeUnavailabilityCopy } from '../lib/conciergeUnavailabilityCopy';
 import { getOptimizedImageUrl } from '../utils/assetHelper';
 
 interface MadeInSerbiaPlannerSectionProps {
@@ -102,6 +103,10 @@ export const MadeInSerbiaPlannerSection: React.FC<MadeInSerbiaPlannerSectionProp
   onOpenProducer,
 }) => {
   const copy = useMemo(() => getMadeInCountryCopy(language, countryId), [language, countryId]);
+  const unavailabilityCopy = useMemo(
+    () => getConciergeUnavailabilityCopy(language, countryId),
+    [language, countryId]
+  );
   const [allItems, setAllItems] = useState<SavedProducerPlanItem[]>(() => getSavedProducerPlanItems());
 
   useEffect(() => {
@@ -110,9 +115,13 @@ export const MadeInSerbiaPlannerSection: React.FC<MadeInSerbiaPlannerSectionProp
     if (typeof window !== 'undefined') {
       window.addEventListener(MADE_IN_SERBIA_PLANNER_UPDATED_EVENT, sync);
       window.addEventListener('idemo_inquiries_updated', sync);
+      window.addEventListener('idemo_inquiry_updated', sync);
+      window.addEventListener('idemo_proposal_state_change', sync);
       return () => {
         window.removeEventListener(MADE_IN_SERBIA_PLANNER_UPDATED_EVENT, sync);
         window.removeEventListener('idemo_inquiries_updated', sync);
+        window.removeEventListener('idemo_inquiry_updated', sync);
+        window.removeEventListener('idemo_proposal_state_change', sync);
       };
     }
   }, []);
@@ -156,8 +165,8 @@ export const MadeInSerbiaPlannerSection: React.FC<MadeInSerbiaPlannerSectionProp
         };
       case 'declined':
         return {
-          label: language === 'sr' ? 'Nije dostupno' : 'Host unavailable',
-          badgeClass: 'bg-[#F5EFEA] text-[#6B4423] border border-[#E3D1C3]',
+          label: unavailabilityCopy.statusBadge,
+          badgeClass: 'bg-[#F4F1EA] text-[#4B463B] border border-[#D7D0C2]',
           showCheck: false,
         };
       case 'requested':
@@ -289,6 +298,26 @@ export const MadeInSerbiaPlannerSection: React.FC<MadeInSerbiaPlannerSectionProp
                       Ref: {item.inquiryReferenceCode}
                     </p>
                   )}
+                </div>
+              )}
+
+              {resolved.state === 'declined' && (
+                <div
+                  data-testid={`made-in-serbia-unavailability-${item.id}`}
+                  className="rounded-[12px] bg-[#FAF8F4] border border-[#DDD5C7] px-3.5 py-3 space-y-2 text-left"
+                >
+                  <p className="font-serif text-[15px] font-bold text-[#1D1F19] leading-snug">
+                    {unavailabilityCopy.heading}
+                  </p>
+                  <p className="font-sans text-[13px] text-[#2D3025] leading-relaxed">
+                    {unavailabilityCopy.bodyPrimary}
+                  </p>
+                  <p className="font-sans text-[13px] text-[#45433A] leading-relaxed">
+                    {unavailabilityCopy.bodySecondary}
+                  </p>
+                  <p className="font-serif text-[13.5px] font-semibold text-[#800020] leading-snug">
+                    {unavailabilityCopy.closingLine}
+                  </p>
                 </div>
               )}
 

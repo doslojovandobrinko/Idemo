@@ -1,0 +1,144 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import { type CountryId, normalizeCountryId } from '../config/countries';
+
+export const SUPPORTED_INTERFACE_LANGS = ['en', 'sr', 'hu', 'de', 'es', 'ru', 'zh'] as const;
+export type SupportedInterfaceLang = (typeof SUPPORTED_INTERFACE_LANGS)[number];
+
+const SUPPORTED_LANG_SET = new Set<string>(SUPPORTED_INTERFACE_LANGS);
+
+export function normalizeInterfaceLang(raw: string | null | undefined): SupportedInterfaceLang | null {
+  if (!raw) return null;
+  const cleaned = String(raw).trim().toLowerCase().split(/[-_]/)[0];
+  if (SUPPORTED_LANG_SET.has(cleaned)) {
+    return cleaned as SupportedInterfaceLang;
+  }
+  return null;
+}
+
+export function countryIdToUrlCode(countryId: CountryId | string): 'rs' | 'me' | 'hr' | 'hu' {
+  const normalized = normalizeCountryId(countryId);
+  switch (normalized) {
+    case 'montenegro':
+      return 'me';
+    case 'croatia':
+      return 'hr';
+    case 'hungary':
+      return 'hu';
+    case 'serbia':
+    default:
+      return 'rs';
+  }
+}
+
+export function countryIdToIsoCode(countryId: CountryId | string): 'RS' | 'ME' | 'HR' | 'HU' {
+  return countryIdToUrlCode(countryId).toUpperCase() as 'RS' | 'ME' | 'HR' | 'HU';
+}
+
+export interface ParsedCampaignDeepLink {
+  countryParam: string | null;
+  countryId: CountryId | null;
+  langParam: SupportedInterfaceLang | null;
+  collectionParam: string | null;
+  recIdParam: string | null;
+  screenParam: string | null;
+  isPreviewParam: boolean;
+  selectorPreviewParam: boolean;
+  misReviewParam: boolean;
+  srcAttribution: string | null;
+  proposalInquiryIdParam: string | null;
+}
+
+export function parseCampaignDeepLink(search: string): ParsedCampaignDeepLink {
+  const qParams = new URLSearchParams(search || '');
+  const countryParam = qParams.get('country');
+  const langRaw = qParams.get('lang');
+  const collectionParam = qParams.get('collection')?.trim() || null;
+  const recIdParam =
+    (
+      qParams.get('rec') ||
+      qParams.get('rec_id') ||
+      qParams.get('recId') ||
+      qParams.get('recommendation') ||
+      ''
+    ).trim() || null;
+  const screenParam = (qParams.get('screen') || qParams.get('route') || '').trim() || null;
+  const isPreviewParam =
+    qParams.get('preview') === 'true' ||
+    qParams.get('showPreview') === 'true' ||
+    qParams.get('includeDrafts') === 'true' ||
+    qParams.get('includeResearchCandidates') === 'true';
+  const selectorRaw = qParams.get('selector_preview');
+  const misRaw = qParams.get('mis_review');
+
+  return {
+    countryParam,
+    countryId: countryParam ? normalizeCountryId(countryParam) : null,
+    langParam: normalizeInterfaceLang(langRaw),
+    collectionParam,
+    recIdParam,
+    screenParam,
+    isPreviewParam,
+    selectorPreviewParam: selectorRaw === 'true' || selectorRaw === '1',
+    misReviewParam: misRaw === 'true' || misRaw === '1',
+    srcAttribution: qParams.get('src')?.trim() || null,
+    proposalInquiryIdParam: (qParams.get('proposal_inquiry_id') || qParams.get('inquiry_id') || '').trim() || null,
+  };
+}
+
+export function buildCanonicalCollectionPath(params: {
+  countryId: CountryId | string;
+  lang: string;
+  collectionSlugOrId: string;
+  includePreview?: boolean;
+}): string {
+  const search = new URLSearchParams();
+  search.set('country', countryIdToUrlCode(params.countryId));
+  search.set('lang', normalizeInterfaceLang(params.lang) || 'en');
+  search.set('collection', String(params.collectionSlugOrId || '').trim());
+  if (params.includePreview) {
+    search.set('preview', 'true');
+  }
+  return `/?${search.toString()}`;
+}
+
+export function buildCanonicalCollectionUrl(params: {
+  origin: string;
+  countryId: CountryId | string;
+  lang: string;
+  collectionSlugOrId: string;
+  includePreview?: boolean;
+}): string {
+  const cleanOrigin = String(params.origin || '').replace(/\/+$/, '');
+  return `${cleanOrigin}${buildCanonicalCollectionPath(params)}`;
+}
+
+export function buildCanonicalRecommendationPath(params: {
+  countryId: CountryId | string;
+  lang: string;
+  recId: string;
+  includePreview?: boolean;
+}): string {
+  const search = new URLSearchParams();
+  search.set('country', countryIdToUrlCode(params.countryId));
+  search.set('lang', normalizeInterfaceLang(params.lang) || 'en');
+  search.set('rec', String(params.recId || '').trim());
+  if (params.includePreview) {
+    search.set('preview', 'true');
+  }
+  return `/?${search.toString()}`;
+}
+
+export function buildCanonicalRecommendationUrl(params: {
+  origin: string;
+  countryId: CountryId | string;
+  lang: string;
+  recId: string;
+  includePreview?: boolean;
+}): string {
+  const cleanOrigin = String(params.origin || '').replace(/\/+$/, '');
+  return `${cleanOrigin}${buildCanonicalRecommendationPath(params)}`;
+}

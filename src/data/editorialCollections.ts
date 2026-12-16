@@ -3,15 +3,69 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { EditorialCollection, EditorialCollectionCategory } from '../types';
+import { EditorialCollection, EditorialCollectionCategory, EditorialPillar } from '../types';
 
 /**
- * Canonical Wave 1 Editorial Collections Dataset.
- * Museum-quality editorial collections establishing Serbia's thematic journeys.
+ * Default baseline multilingual Editorial Pillars used strictly for offline/fallback display.
+ * Authoritative configuration lives in Supabase `public.editorial_pillars`.
+ */
+export const DEFAULT_EDITORIAL_PILLARS: EditorialPillar[] = [
+  {
+    code: 'roots',
+    sortOrder: 10,
+    isActive: true,
+    translations: {
+      en: { label: 'Roots', tagline: 'Sacred heritage, historical memory, and enduring cultural foundations' },
+      sr: { label: 'Koreni', tagline: 'Sakralno nasleđe, istorijsko pamćenje i trajni kulturni temelji' },
+      hu: { label: 'Gyökerek', tagline: 'Szakrális örökség, történelmi emlékezet és maradandó kulturális alapok' },
+      de: { label: 'Wurzeln', tagline: 'Sakrales Erbe, historisches Gedächtnis und beständige kulturelle Grundlagen' },
+      es: { label: 'Raíces', tagline: 'Patrimonio sacro, memoria histórica y fundamentos culturales perdurables' },
+      ru: { label: 'Корни', tagline: 'Сакральное наследие, историческая память и устойчивые культурные основы' },
+      zh: { label: '根脉', tagline: '宗教遗产、历史记忆与延续至今的文化根基' },
+    },
+  },
+  {
+    code: 'nature_wellbeing',
+    sortOrder: 20,
+    isActive: true,
+    translations: {
+      en: { label: 'Nature & Wellbeing', tagline: 'Botanical traditions, mountain air, and unhurried restorative landscapes' },
+      sr: { label: 'Priroda i blagostanje', tagline: 'Botaničke tradicije, planinski vazduh i mirni predeli za oporavak' },
+      hu: { label: 'Természet és jóllét', tagline: 'Botanikai hagyományok, hegyi levegő és nyugodt, feltöltő tájak' },
+      de: { label: 'Natur & Wohlbefinden', tagline: 'Botanische Traditionen, Bergluft und entschleunigte Erholungslandschaften' },
+      es: { label: 'Naturaleza y Bienestar', tagline: 'Tradiciones botánicas, aire de montaña y paisajes serenos de recuperación' },
+      ru: { label: 'Природа и благополучие', tagline: 'Ботанические традиции, горный воздух и спокойные восстановительные ландшафты' },
+      zh: { label: '自然与疗愈', tagline: '草本传统、山林空气与从容休养的自然地貌' },
+    },
+  },
+  {
+    code: 'craft_table',
+    sortOrder: 30,
+    isActive: true,
+    translations: {
+      en: { label: 'Craft & Table', tagline: 'Living workshops, master artisans, regional cellars, and local harvest' },
+      sr: { label: 'Zanati i trpeza', tagline: 'Žive radionice, majstori zanata, regionalni podrumi i lokalna trpeza' },
+      hu: { label: 'Kézművesség és asztal', tagline: 'Élő műhelyek, kézműves mesterek, borospincék és helyi ízek' },
+      de: { label: 'Handwerk & Tafel', tagline: 'Lebendige Werkstätten, Meisterhandwerk, regionale Keller und lokale Küche' },
+      es: { label: 'Oficios y Mesa', tagline: 'Talleres vivos, maestros artesanos, bodegas regionales y productos locales' },
+      ru: { label: 'Ремесло и стол', tagline: 'Живые мастерские, мастера ремёсел, региональные погреба и местные вкусы' },
+      zh: { label: '匠艺与风味', tagline: '传统工坊、手作匠人、地方酒窖与乡土物产' },
+    },
+  },
+];
+
+/**
+ * Canonical Wave 1 Editorial Collections Dataset (offline/degraded fallback for Serbia).
+ * Preserves exact IDs EC-001 through EC-005, titles, stops, imagery, and isPublished = true.
  */
 export const INITIAL_EDITORIAL_COLLECTIONS: EditorialCollection[] = [
   {
     id: "EC-001",
+    countryCode: "RS",
+    slug: "global-diplomacy-twentieth-century",
+    pillarCodes: ["roots"],
+    presentationMode: "ordered_journey",
+    sortOrder: 10,
     titleEn: "Serbia’s Role in Global Diplomacy During the Twentieth Century",
     titleSr: "Uloga Srbije u globalnoj diplomatiji dvadesetog veka",
     titleZh: "二十世纪塞尔维亚在全球外交中的角色",
@@ -57,10 +111,46 @@ Diplomatska arhitektura Beograda namenski je građena da izrazi suverenitet i me
       "7": "UNESCO-registered global archival legacy illustrating Serbia's international scientific diplomacy.",
       "PKG-024": "Royal spa retreat patronized by 19th-century Serbian dynasties and historic fin-de-siècle diplomatic leisure sanctuary."
     },
+    translations: {
+      hu: {
+        title: "Szerbia szerepe a huszadik századi globális diplomáciában",
+        subtitle: "Belgrád az el nem kötelezettség és a hidegháborús geopolitika metszéspontján",
+        introduction: "A huszadik században Belgrád különleges helyet foglalt el a nemzetközi diplomáciában, semleges fórumként összekötve a nyugati és keleti tömböt, valamint a fejlődő világ országait.",
+        estimatedDuration: "1 nap",
+        estimatedBudget: "Mérsékelt",
+        geographicScope: "Belgrád (Dedinje és Új-Belgrád)"
+      },
+      de: {
+        title: "Serbiens Rolle in der globalen Diplomatie des 20. Jahrhunderts",
+        subtitle: "Belgrad als Drehkreuz der Blockfreiheit und der Geopolitik des Kalten Krieges",
+        estimatedDuration: "1 Tag",
+        estimatedBudget: "Moderat",
+        geographicScope: "Belgrad (Dedinje & Neu-Belgrad)"
+      },
+      es: {
+        title: "El papel de Serbia en la diplomacia global del siglo XX",
+        subtitle: "Belgrado como eje del no alineamiento y la geopolítica de la Guerra Fría",
+        estimatedDuration: "1 día",
+        estimatedBudget: "Moderado",
+        geographicScope: "Belgrado (Dedinje y Nuevo Belgrado)"
+      },
+      ru: {
+        title: "Роль Сербии в мировой дипломатии XX века",
+        subtitle: "Белград как центр неприсоединения и геополитики холодной войны",
+        estimatedDuration: "1 день",
+        estimatedBudget: "Умеренный",
+        geographicScope: "Белград (Дединье и Новый Белград)"
+      }
+    },
     isPublished: true
   },
   {
     id: "EC-002",
+    countryCode: "RS",
+    slug: "serbia-non-aligned-movement",
+    pillarCodes: ["roots"],
+    presentationMode: "ordered_journey",
+    sortOrder: 20,
     titleEn: "Serbia and the Non-Aligned Movement",
     titleSr: "Srbija i Pokret nesvrstanih",
     titleZh: "塞尔维亚与不结盟运动",
@@ -100,10 +190,46 @@ This collection guides visitors through the key sites associated with the foundi
       "68": "International theatre festival founded in 1967 as a direct cultural extension of Non-Aligned intercultural dialogue.",
       "7": "Global archival center honoring transnational scientific heritage and international exchange."
     },
+    translations: {
+      hu: {
+        title: "Szerbia és az El Nem Kötelezett Mozgalom",
+        subtitle: "Az 1961-es belgrádi csúcstalálkozó és a kontinenseken átívelő együttműködés öröksége",
+        introduction: "1961 szeptemberében huszonöt ország vezetői gyűltek össze Belgrádban az El Nem Kötelezett Országok első csúcstalálkozóján.",
+        estimatedDuration: "1 nap",
+        estimatedBudget: "Mérsékelt",
+        geographicScope: "Belgrád (Dedinje, Ušće és Új-Belgrád)"
+      },
+      de: {
+        title: "Serbien und die Bewegung der Blockfreien Staaten",
+        subtitle: "Das Erbe des Belgrader Gipfels von 1961 und transkontinentaler Zusammenarbeit",
+        estimatedDuration: "1 Tag",
+        estimatedBudget: "Moderat",
+        geographicScope: "Belgrad (Dedinje, Ušće & Neu-Belgrad)"
+      },
+      es: {
+        title: "Serbia y el Movimiento de Países No Alineados",
+        subtitle: "El legado de la Cumbre de Belgrado de 1961 y la cooperación transcontinental",
+        estimatedDuration: "1 día",
+        estimatedBudget: "Moderado",
+        geographicScope: "Belgrado (Dedinje, Ušće y Nuevo Belgrado)"
+      },
+      ru: {
+        title: "Сербия и Движение неприсоединения",
+        subtitle: "Наследие Белградского саммита 1961 года и трансконтинентального сотрудничества",
+        estimatedDuration: "1 день",
+        estimatedBudget: "Умеренный",
+        geographicScope: "Белград (Дединье, Ушче и Новый Белград)"
+      }
+    },
     isPublished: true
   },
   {
     id: "EC-003",
+    countryCode: "RS",
+    slug: "serbia-of-three-faiths",
+    pillarCodes: ["roots"],
+    presentationMode: "curated_selection",
+    sortOrder: 30,
     titleEn: "Serbia of Three Faiths",
     titleSr: "Srbija tri vere",
     titleZh: "三信仰之地的塞尔维亚",
@@ -115,7 +241,7 @@ This collection guides visitors through the key sites associated with the foundi
 The architectural expressions of these three faiths demonstrate how spiritual life adapted to regional materials, imperial craftsmanship, and international artistic influences. From the monumental Serbo-Byzantine gold mosaics of the Temple of Saint Sava to the 16th-century Ottoman stone masonry of Belgrade’s Bajrakli Mosque, and the vivid Hungarian Secessionist tilework of the Subotica Synagogue, each site represents a masterwork of sacral design.
 
 Beyond individual monuments, this collection illuminates the shared urban fabric of Serbian towns and cities, where minarets, bell towers, and synagogue domes shaped historical skyline vistas. Visiting these sacred spaces provides visitors with a thoughtful perspective on the multicultural tapestry and religious tolerance that have defined the historical character of the region.`,
-    introductionSr: `Već više od dvijemilenijuma, Centralni Balkan predstavlja susretište civilizacija i veroispovesti. Sakralno nasleđe Srbije svedoči o vekovnom suživotu pravoslavne, islamske i jevrejske tradicije.`,
+    introductionSr: `Već više od dva milenijuma, Centralni Balkan predstavlja susretište civilizacija i veroispovesti. Sakralno nasleđe Srbije svedoči o vekovnom suživotu pravoslavne, islamske i jevrejske tradicije.`,
     heroImage: "/src/assets/images/saint_sava_temple_interior_1778845911761.webp",
     gallery: [
       "/src/assets/images/subotica_palic_lake_villa_1778843996440.webp"
@@ -145,10 +271,46 @@ Beyond individual monuments, this collection illuminates the shared urban fabric
       "123": "Centuries-old Ottoman sacred architecture including the Altun-Alem mosque and traditional hammam masonry.",
       "2": "Fortified 15th-century Orthodox monastic citadel preserving medieval Resava scriptorium art."
     },
+    translations: {
+      hu: {
+        title: "Három hit Szerbiája",
+        subtitle: "Évszázados ortodox, iszlám és zsidó szakrális örökség válogatása",
+        introduction: "Több mint két évezrede a Közép-Balkán civilizációk és vallási hagyományok találkozóhelye.",
+        estimatedDuration: "1 - 2 nap",
+        estimatedBudget: "Mérsékelt",
+        geographicScope: "Belgrád, Szabadka és regionális Szerbia"
+      },
+      de: {
+        title: "Serbien der drei Glaubensrichtungen",
+        subtitle: "Orthodoxes, islamisches und jüdisches Sakralerbe über Jahrhunderte",
+        estimatedDuration: "1 - 2 Tage",
+        estimatedBudget: "Moderat",
+        geographicScope: "Belgrad, Subotica & Regionen Serbiens"
+      },
+      es: {
+        title: "Serbia de tres confesiones",
+        subtitle: "Patrimonio sacro ortodoxo, islámico y judío a través de los siglos",
+        estimatedDuration: "1 - 2 días",
+        estimatedBudget: "Moderado",
+        geographicScope: "Belgrado, Subotica y regiones de Serbia"
+      },
+      ru: {
+        title: "Сербия трёх вер",
+        subtitle: "Многовековое православное, исламское и иудейское сакральное наследие",
+        estimatedDuration: "1 - 2 дня",
+        estimatedBudget: "Умеренный",
+        geographicScope: "Белград, Суботица и регионы Сербии"
+      }
+    },
     isPublished: true
   },
   {
     id: "EC-004",
+    countryCode: "RS",
+    slug: "roman-emperors-serbia",
+    pillarCodes: ["roots"],
+    presentationMode: "curated_selection",
+    sortOrder: 40,
     titleEn: "The Roman Emperors’ Serbia",
     titleSr: "Srbija rimskih imperatora",
     titleZh: "罗马皇帝的塞尔维亚",
@@ -195,10 +357,46 @@ Further east, the UNESCO World Heritage site of Felix Romuliana showcases the fo
       "PKG-007": "UNESCO-listed imperial palace complex of Emperor Galerius featuring monumental fortification towers, world-class floor mosaics, and Negotin stone wine cellars.",
       "PKG-016": "Birthplace of Constantine the Great featuring more than 1,000 m² of preserved Roman mosaics, Ottoman fortress ramparts, and Ćele Kula."
     },
+    translations: {
+      hu: {
+        title: "A római császárok Szerbiája",
+        subtitle: "Császári paloták, katonai táborok és mozaikok tizennyolc római uralkodó szülőföldjén",
+        introduction: "A késő római korban a mai Szerbia területén tizennyolc római császár született, köztük Nagy Konstantin és Galerius.",
+        estimatedDuration: "2 - 3 nap",
+        estimatedBudget: "Mérsékelt",
+        geographicScope: "Sirmium, Viminacium, Mediana (Niš), Felix Romuliana"
+      },
+      de: {
+        title: "Serbien der römischen Kaiser",
+        subtitle: "Kaiserpaläste, Legionslager und Mosaike im Geburtsland von achtzehn römischen Herrschern",
+        estimatedDuration: "2 - 3 Tage",
+        estimatedBudget: "Moderat",
+        geographicScope: "Sirmium, Viminacium, Mediana (Niš), Felix Romuliana"
+      },
+      es: {
+        title: "La Serbia de los emperadores romanos",
+        subtitle: "Palacios imperiales, campamentos y mosaicos en la tierra de dieciocho emperadores",
+        estimatedDuration: "2 - 3 días",
+        estimatedBudget: "Moderado",
+        geographicScope: "Sirmium, Viminacium, Mediana (Niš), Felix Romuliana"
+      },
+      ru: {
+        title: "Сербия римских императоров",
+        subtitle: "Императорские дворцы, каструмы и мозаики на родине восемнадцати римских правителей",
+        estimatedDuration: "2 - 3 дня",
+        estimatedBudget: "Умеренный",
+        geographicScope: "Сирмий, Виминациум, Медиана (Ниш), Феликс Ромулиана"
+      }
+    },
     isPublished: true
   },
   {
     id: "EC-005",
+    countryCode: "RS",
+    slug: "hidden-belgrade",
+    pillarCodes: ["roots", "craft_table"],
+    presentationMode: "ordered_journey",
+    sortOrder: 50,
     titleEn: "Hidden Belgrade",
     titleSr: "Skriveni Beograd",
     titleZh: "隐藏的贝尔格莱德",
@@ -239,6 +437,37 @@ Below the pavement lies Underground Belgrade—a subterranean labyrinth of Roman
       "58": "Habsburg-era cobbled alleys of Gardoš Hill leading to traditional riverside fish taverns along the Danube.",
       "23": "Repurposed industrial Danube grain silos transformed into an open-air public art and community space.",
       "10": "Intimate artisanal tasting venue preserving authentic Serbian spirit heritage and local hospitality culture."
+    },
+    translations: {
+      hu: {
+        title: "Rejtett Belgrád",
+        subtitle: "Titkos átjárók, hangulatos negyedek és a főváros mindennapi lelke",
+        introduction: "A fő sugárutakon és az erődnél túl Belgrád csendes macskaköves utcákat, dunai művészeti tereket és autentikus helyi műhelyeket rejt.",
+        estimatedDuration: "1 - 2 nap",
+        estimatedBudget: "Mérsékelt",
+        geographicScope: "Belgrád (Zimony, Kosančićev Venac, Dorćol)"
+      },
+      de: {
+        title: "Verborgenes Belgrad",
+        subtitle: "Versteckte Passagen, atmosphärische Viertel und der Alltag der Hauptstadt",
+        estimatedDuration: "1 - 2 Tage",
+        estimatedBudget: "Moderat",
+        geographicScope: "Belgrad (Zemun, Kosančićev Venac, Dorćol)"
+      },
+      es: {
+        title: "Belgrado oculto",
+        subtitle: "Pasajes discretos, barrios con carácter y el alma cotidiana de la capital",
+        estimatedDuration: "1 - 2 días",
+        estimatedBudget: "Moderado",
+        geographicScope: "Belgrado (Zemun, Kosančićev Venac, Dorćol)"
+      },
+      ru: {
+        title: "Скрытый Белград",
+        subtitle: "Тихие кварталы, атмосферные улочки и повседневная душа столицы",
+        estimatedDuration: "1 - 2 дня",
+        estimatedBudget: "Умеренный",
+        geographicScope: "Белград (Земун, Косанчичев венац, Дорчол)"
+      }
     },
     isPublished: true
   }

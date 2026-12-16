@@ -7,6 +7,10 @@ import { InquiryRecordV2 } from '../types';
 import { safeStorage } from './safeStorage';
 import { type CountryId, getPersistedCountryId } from '../config/countries';
 import { isInquiryForCountry } from './destinationIsolation';
+import {
+  isPartnerUnavailabilityOutcome,
+  UNAVAILABLE_SEEN_SIGNATURE,
+} from './conciergeUnavailabilityCopy';
 
 const STORAGE_KEY_V2 = 'idemo_inquiries_v2';
 const STORAGE_KEY_V1 = 'idemo_inquiries_v1';
@@ -279,15 +283,22 @@ export function removeInquiryRecordV2(id: string): void {
   removeInquiryByRecommendation(normId, normId, normId, normId);
 }
 
-export function updateInquiryServerStatusV2(serverInquiryId: string, visitorStatusLabel?: string): void {
+export function updateInquiryServerStatusV2(
+  serverInquiryId: string,
+  visitorStatusLabel?: string,
+  serverStatus?: string
+): void {
   if (!serverInquiryId) return;
   try {
     const all = getAllInquiriesV2();
     const target = all.find((i) => i.server_inquiry_id === serverInquiryId || i.local_queue_id === serverInquiryId);
     if (target) {
       target.is_server_authoritative = true;
-      if (visitorStatusLabel) {
-        (target as any).visitor_status_label = visitorStatusLabel;
+      if (visitorStatusLabel !== undefined) {
+        target.visitor_status_label = visitorStatusLabel;
+      }
+      if (serverStatus !== undefined) {
+        target.server_status = serverStatus;
       }
       safeStorage.setItem(STORAGE_KEY_V2, JSON.stringify(all));
     }
@@ -583,6 +594,22 @@ export function getUnreadProposalsCount(targetCountry?: CountryId): number {
           if (!isProposalSeen(serverId, sig)) {
             count++;
           }
+        }
+      } else if (
+        !inq.confirmed_arrangement &&
+        isPartnerUnavailabilityOutcome({
+          localStatus: inq.status,
+          serverStatus: inq.server_status,
+          visitorStatusLabel: inq.visitor_status_label,
+          routingReason: inq.routing_reason,
+          candidatesCount: inq.candidates_count,
+          availableServiceLanguages: inq.available_service_languages,
+          hasActiveProposal: false,
+          isConfirmed: false,
+        })
+      ) {
+        if (!isProposalSeen(serverId, UNAVAILABLE_SEEN_SIGNATURE)) {
+          count++;
         }
       }
     }

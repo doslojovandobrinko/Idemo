@@ -13,7 +13,7 @@ import { triggerHaptic, CONCIERGE_T } from '../App';
 import { LazyImage } from './LazyImage';
 import { safeStorage } from '../lib/safeStorage';
 import { getInquiryByRecommendationId, getInquiriesByRecommendationId, getInquiryById, normalizeInquiryDateIso, getVisitorCredential, removeVisitorCredential, removeInquiryRecordV2, removeInquiryById, removeInquiryByRecommendation, markProposalAsSeen, removeSeenProposal, isProposalSeen, getUnreadProposalsCount, updateInquiryServerStatusV2, getCachedProposalByServerId, updateInquiryCachedProposalV2, clearCachedProposalV2, getConfirmedArrangementByServerId, saveConfirmedArrangementV2, clearConfirmedArrangementV2 } from '../lib/inquiryStorage';
-import { submitInquiry, fetchActiveProposal, markProposalReadOnBackend, confirmProposal, declineProposal, cancelInquiry, counterProposal, requestAlternativeProposal, fetchPartnerIntroduction, PartnerIntroductionResult } from '../lib/inquiryService';
+import { submitInquiry, fetchActiveProposal, fetchInquiryStatus, markProposalReadOnBackend, confirmProposal, declineProposal, cancelInquiry, counterProposal, requestAlternativeProposal, fetchPartnerIntroduction, PartnerIntroductionResult } from '../lib/inquiryService';
 import { executeCoordinatedVisitorRequest } from '../lib/visitorRateCoordinator';
 import { isSupabaseConfigured } from '../lib/supabaseClient';
 import { routeOutboundAction } from '../lib/outboundRouter';
@@ -21,6 +21,13 @@ import { ensureEnglishSync } from '../lib/inquiryTranslation';
 import { badgingService } from '../lib/badgingService';
 import { unmarkPartnerInquiriesAsSeen } from '../lib/partnerBadgeStorage';
 import { inferCountryFromInquiry } from '../lib/destinationIsolation';
+import { getPersistedCountryId } from '../config/countries';
+import {
+  getConciergeUnavailabilityCopy,
+  hasAlternativeLanguageChoice,
+  isPartnerUnavailabilityOutcome,
+  UNAVAILABLE_SEEN_SIGNATURE,
+} from '../lib/conciergeUnavailabilityCopy';
 import { formatMoodDurationLabel, formatMoodBudgetDisplay } from '../lib/moodOrbitRange';
 import {
   formatLocalCalendarDateIso,
@@ -181,8 +188,6 @@ const ARRANGE_TR: Record<string, any> = {
     inquiry_reference: "Inquiry Reference",
     regarding: "Regarding",
     time_placeholder: "e.g., 14:00, Morning, Evening...",
-    exhausted_partners: "All suitable partners are currently engaged. Please try again later.",
-    try_again: "TRY AGAIN",
     direct_contact_title: "DIRECT VENUE & VISIT INFO",
     direct_contact_desc: "While partners are engaged, you may reach the venue or view visiting details directly:",
   },
@@ -198,8 +203,6 @@ const ARRANGE_TR: Record<string, any> = {
     inquiry_reference: "Referenca upita",
     regarding: "Povodom",
     time_placeholder: "npr. 14:00, prepodne, veče...",
-    exhausted_partners: "Svi odgovarajući partneri su trenutno zauzeti. Molimo pokušajte ponovo kasnije.",
-    try_again: "POKUŠAJ PONOVO",
     direct_contact_title: "DIREKTNE INFORMACIJE I KONTAKT LOKACIJE",
     direct_contact_desc: "Dok su partneri zauzeti, lokaciju možete kontaktirati ili posetiti direktno:",
   },
@@ -215,8 +218,6 @@ const ARRANGE_TR: Record<string, any> = {
     inquiry_reference: "Referencia de la solicitud",
     regarding: "Respecto a",
     time_placeholder: "Ej. 14:00, mañana, tarde...",
-    exhausted_partners: "Todos los socios adecuados están ocupados actualmente. Por favor, inténtelo de nuevo más tarde.",
-    try_again: "INTENTAR DE NUEVO",
     direct_contact_title: "CONTACTO DIRECTO DEL LUGAR",
     direct_contact_desc: "Mientras los socios están ocupados, puede contactar el lugar directamente:",
   },
@@ -232,8 +233,6 @@ const ARRANGE_TR: Record<string, any> = {
     inquiry_reference: "Anfrage-Referenz",
     regarding: "Betrifft",
     time_placeholder: "z.B. 14:00 Uhr, Vormittag, Abend...",
-    exhausted_partners: "Alle passenden Partner sind derzeit ausgebucht. Bitte versuchen Sie es später erneut.",
-    try_again: "ERNEUT VERSUCHEN",
     direct_contact_title: "DIREKTER KONTAKT ZUM STANDORT",
     direct_contact_desc: "Während unsere Partner ausgelastet sind, können Sie den Ort direkt kontaktieren:",
   },
@@ -249,8 +248,6 @@ const ARRANGE_TR: Record<string, any> = {
     inquiry_reference: "Номер запроса",
     regarding: "По поводу",
     time_placeholder: "например, 14:00, утро, вечер...",
-    exhausted_partners: "Все подходящие партнеры в настоящее время заняты. Пожалуйста, попробуйте позже.",
-    try_again: "ПОПРОБОВАТЬ СНОВА",
     direct_contact_title: "ПРЯМОЙ КОНТАКТ С ЛОКАЦИЕЙ",
     direct_contact_desc: "Пока партнеры заняты, вы можете связаться напрямую:",
   },
@@ -266,10 +263,23 @@ const ARRANGE_TR: Record<string, any> = {
     inquiry_reference: "查询参考号",
     regarding: "关于项目",
     time_placeholder: "例如：14:00、上午、晚上...",
-    exhausted_partners: "所有合适的合作伙伴目前均已忙碌。请稍后再试。",
-    try_again: "重试",
     direct_contact_title: "场地直接联络信息",
     direct_contact_desc: "在合作伙伴忙碌期间，您可以直接联络场地：",
+  },
+  hu: {
+    arrange_this: "HELYI SZAKÉRTŐ KÉRÉSE",
+    request_arrangement: "Szervezés kérése",
+    preferred_time: "Preferált időpont",
+    personal_notes: "Személyes megjegyzések",
+    notes_placeholder: "pl. Létszám, étkezési igények, nyelvi kérés...",
+    assistance_requested: "Segítség kérve",
+    under_review: "Áttekintés alatt",
+    arrangement_confirmed: "Szervezés megerősítve",
+    inquiry_reference: "Érdeklődési azonosító",
+    regarding: "Élmény",
+    time_placeholder: "pl. 14:00, délelőtt, este...",
+    direct_contact_title: "KÖZVETLEN HELYSZÍNI INFORMÁCIÓK",
+    direct_contact_desc: "Önálló látogatásához az alábbi gyakorlati adatokat használhatja:",
   }
 };
 
@@ -445,18 +455,34 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
 
   const buildUiInquiryFromRecord = React.useCallback((existing: InquiryRecordV2) => {
     const isConfirmed = Boolean(existing.confirmed_arrangement || (existing as any).status === 'Arrangement Confirmed');
+    const isAltLangChoice = hasAlternativeLanguageChoice({
+      routingReason: existing.routing_reason,
+      availableServiceLanguages: existing.available_service_languages,
+    });
+    const isUnavailable = isPartnerUnavailabilityOutcome({
+      localStatus: existing.status,
+      serverStatus: existing.server_status,
+      visitorStatusLabel: existing.visitor_status_label,
+      routingReason: existing.routing_reason,
+      candidatesCount: existing.candidates_count,
+      availableServiceLanguages: existing.available_service_languages,
+      hasActiveProposal: Boolean(existing.cached_proposal),
+      isConfirmed,
+    });
     return {
       itemId: item.id,
       serverInquiryId: existing.server_inquiry_id || existing.local_queue_id,
       status: isConfirmed
         ? "Arrangement Confirmed"
-        : existing.routing_reason === 'no_language_match'
+        : (isAltLangChoice || isUnavailable)
           ? 'needs_assistance'
           : "Assistance Requested",
+      serverStatus: existing.server_status,
+      candidatesCount: existing.candidates_count,
       visitorStatusLabel: isConfirmed
         ? ((existing as any).visitor_status_label || (language === 'sr' ? 'Prihvaćeno — Potvrđeno sa partnerom' : 'Accepted — Confirmed with Partner'))
-        : existing.routing_reason === 'no_language_match'
-          ? 'needs_assistance'
+        : (isAltLangChoice || isUnavailable)
+          ? ((existing as any).visitor_status_label || 'needs_assistance')
           : ((existing as any).visitor_status_label || undefined),
       referenceCode: existing.public_reference_code || `IDEMO-REC${item.id}`,
       preferredDate: normalizeInquiryDateIso(existing),
@@ -716,12 +742,25 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
     if (res.success && res.referenceCode) {
       const updatedList = getInquiriesByRecommendationId(item.id, item.dbId);
       setRecInquiries(updatedList);
-      const isNoLangMatch = res.routingReason === 'no_language_match';
+      const isAltLangChoice = hasAlternativeLanguageChoice({
+        routingReason: res.routingReason,
+        availableServiceLanguages: res.availableServiceLanguages,
+      });
+      const isImmediateUnavailable = isPartnerUnavailabilityOutcome({
+        serverStatus: res.serverStatus,
+        routingReason: res.routingReason,
+        candidatesCount: res.candidatesCount,
+        availableServiceLanguages: res.availableServiceLanguages,
+        hasActiveProposal: false,
+        isConfirmed: false,
+      });
       setInquiry({
         itemId: item.id,
         serverInquiryId: res.inquiryId,
-        status: isNoLangMatch ? 'needs_assistance' : "Assistance Requested",
-        visitorStatusLabel: isNoLangMatch ? 'needs_assistance' : undefined,
+        status: (isAltLangChoice || isImmediateUnavailable) ? 'needs_assistance' : "Assistance Requested",
+        serverStatus: res.serverStatus,
+        candidatesCount: res.candidatesCount,
+        visitorStatusLabel: (isAltLangChoice || isImmediateUnavailable) ? 'needs_assistance' : undefined,
         referenceCode: res.referenceCode,
         preferredDate: effectiveDate,
         preferredTime: `${effectiveDate} · ${effectiveTime}`,
@@ -887,7 +926,42 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
               // Authoritative server response proves no active proposal is currently pending
               setActiveProposal(null);
               clearCachedProposalV2(serverId);
-              if (isManual) {
+
+              // Check authoritative inquiry status to detect delayed exhaustion (all partners declined,
+              // SLA offers expired, or watchdog recovery to needs_assistance / closed).
+              const statusRes = await executeCoordinatedVisitorRequest(
+                serverId,
+                role,
+                'STATUS',
+                () => fetchInquiryStatus(serverId),
+                true
+              );
+
+              const resolvedSrvStatus =
+                statusRes.executed && statusRes.success && statusRes.data?.success && statusRes.data.status
+                  ? String(statusRes.data.status).toLowerCase()
+                  : null;
+
+              if (resolvedSrvStatus === 'needs_assistance' || resolvedSrvStatus === 'closed') {
+                updateInquiryServerStatusV2(
+                  serverId,
+                  statusRes.data?.visitor_status_label,
+                  resolvedSrvStatus
+                );
+                setInquiry((prev: any) =>
+                  prev
+                    ? {
+                        ...prev,
+                        status: 'needs_assistance',
+                        serverStatus: resolvedSrvStatus,
+                        visitorStatusLabel: statusRes.data?.visitor_status_label || prev.visitorStatusLabel,
+                        isAuthoritative: true,
+                      }
+                    : prev
+                );
+                setStatusFeedback(null);
+                window.dispatchEvent(new Event('idemo_proposal_state_change'));
+              } else if (isManual) {
                 setStatusFeedback(language === 'sr' ? 'Status je osvežen. Čeka se odgovor partnera.' : 'Status updated. Awaiting partner response.');
               }
             }
@@ -1042,6 +1116,22 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
                 visitorStatusLabel: awaitingLabel,
                 isAuthoritative: true,
               } : buildUiInquiryFromRecord(existing));
+            } else if (
+              !confirmed &&
+              isPartnerUnavailabilityOutcome({
+                localStatus: existing.status,
+                serverStatus: existing.server_status,
+                visitorStatusLabel: existing.visitor_status_label,
+                routingReason: existing.routing_reason,
+                candidatesCount: existing.candidates_count,
+                availableServiceLanguages: existing.available_service_languages,
+                hasActiveProposal: false,
+                isConfirmed: false,
+              })
+            ) {
+              setActiveProposal(null);
+              setInquiry(buildUiInquiryFromRecord(existing));
+              setStatusFeedback(null);
             }
           }
         }
@@ -1159,6 +1249,76 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
       window.dispatchEvent(new Event('idemo_proposal_state_change'));
     }
   }, [activeProposal, inquiry?.serverInquiryId, resolveActiveStoredInquiry]);
+
+  const activeCountryForCopy = React.useMemo(() => {
+    const existing = resolveActiveStoredInquiry();
+    return (
+      (item as any).countryCode ||
+      (item as any).country_code ||
+      (existing ? inferCountryFromInquiry(existing) : null) ||
+      getPersistedCountryId()
+    );
+  }, [item, resolveActiveStoredInquiry]);
+
+  const unavailabilityCopy = React.useMemo(
+    () => getConciergeUnavailabilityCopy(language, activeCountryForCopy),
+    [language, activeCountryForCopy]
+  );
+
+  const isCurrentAltLangChoice = React.useMemo(
+    () =>
+      Boolean(
+        inquiry &&
+        !confirmedArrangement &&
+        !activeProposal?.proposal_found &&
+        hasAlternativeLanguageChoice({
+          routingReason: inquiry.routingReason,
+          availableServiceLanguages: inquiry.availableServiceLanguages,
+        })
+      ),
+    [inquiry, confirmedArrangement, activeProposal?.proposal_found]
+  );
+
+  const isCurrentUnavailable = React.useMemo(
+    () =>
+      Boolean(
+        inquiry &&
+        isPartnerUnavailabilityOutcome({
+          localStatus: inquiry.status,
+          serverStatus: inquiry.serverStatus,
+          visitorStatusLabel: inquiry.visitorStatusLabel,
+          routingReason: inquiry.routingReason,
+          candidatesCount: inquiry.candidatesCount,
+          availableServiceLanguages: inquiry.availableServiceLanguages,
+          hasActiveProposal: Boolean(activeProposal?.proposal_found),
+          isConfirmed: Boolean(confirmedArrangement || inquiry.status === 'Arrangement Confirmed'),
+        })
+      ),
+    [inquiry, activeProposal?.proposal_found, confirmedArrangement]
+  );
+
+  const isCurrentUnavailabilityUnread = React.useMemo(() => {
+    const existing = resolveActiveStoredInquiry();
+    const serverId = inquiry?.serverInquiryId || existing?.server_inquiry_id || existing?.local_queue_id;
+    if (!serverId || !isCurrentUnavailable) return false;
+    return !isProposalSeen(serverId, UNAVAILABLE_SEEN_SIGNATURE);
+  }, [inquiry?.serverInquiryId, isCurrentUnavailable, resolveActiveStoredInquiry]);
+
+  // Clear delayed unavailability Red Dot once the visitor actually views the open unavailability card
+  React.useEffect(() => {
+    if (!isInquiryPanelOpen || !isCurrentUnavailable || !isCurrentUnavailabilityUnread) return;
+    const existing = resolveActiveStoredInquiry();
+    const serverId = inquiry?.serverInquiryId || existing?.server_inquiry_id || existing?.local_queue_id;
+    if (!serverId) return;
+    markProposalAsSeen(serverId, UNAVAILABLE_SEEN_SIGNATURE);
+    const remainingUnread = getUnreadProposalsCount();
+    if (remainingUnread > 0) {
+      badgingService.setBadge(remainingUnread).catch(() => {});
+    } else {
+      badgingService.clearBadge().catch(() => {});
+    }
+    window.dispatchEvent(new Event('idemo_proposal_state_change'));
+  }, [isInquiryPanelOpen, isCurrentUnavailable, isCurrentUnavailabilityUnread, inquiry?.serverInquiryId, resolveActiveStoredInquiry]);
 
   const isCurrentProposalUnread = React.useMemo(() => {
     const existing = resolveActiveStoredInquiry();
@@ -1412,6 +1572,7 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
     setActionInProgress(true);
 
     let res = await declineProposal(serverId, activeProposal.match_id, proposalReason);
+    const realServerDeclineSucceeded = res.success;
     // Graceful fallback if local queue or bridged proposal in preview environment
     if (!res.success) {
       res = {
@@ -1421,19 +1582,30 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
         status: 'matching',
       };
     }
+
+    // Check if rejecting this partner exhausted the final ranked candidate in queue
+    let exhaustedAfterDecline = false;
+    let exhaustedStatusLabel: string | undefined;
+    let exhaustedServerStatus: string | undefined;
+    if (realServerDeclineSucceeded && getVisitorCredential(serverId)) {
+      try {
+        const postDeclineStatus = await fetchInquiryStatus(serverId);
+        if (postDeclineStatus.success && postDeclineStatus.status) {
+          const normalizedSrv = String(postDeclineStatus.status).toLowerCase();
+          if (normalizedSrv === 'needs_assistance' || normalizedSrv === 'closed') {
+            exhaustedAfterDecline = true;
+            exhaustedServerStatus = normalizedSrv;
+            exhaustedStatusLabel = postDeclineStatus.visitor_status_label;
+          }
+        }
+      } catch {
+        // Keep active matching state on transient network error
+      }
+    }
+
     setActionInProgress(false);
 
     if (res.success) {
-      // Rejection of current candidate immediately routes to next eligible partner in queue (no 30-min wait)
-      const label = language === 'sr'
-        ? 'Partner odbijen — upit odmah prosleđen sledećem partneru u redu'
-        : 'Partner rejected — immediately advancing to next partner in queue';
-      setInquiry((prev: any) => prev ? {
-        ...prev,
-        status: 'matching',
-        visitorStatusLabel: label,
-      } : prev);
-      updateInquiryServerStatusV2(serverId, label);
       setActiveProposal(null);
       setConfirmedArrangement(null);
       setIntroData(null);
@@ -1471,15 +1643,41 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
         console.warn('Failed to update portal inquiries on visitor reject:', err);
       }
 
+      if (exhaustedAfterDecline) {
+        // Visitor rejected the final eligible candidate — transition cleanly to universal unavailability
+        updateInquiryServerStatusV2(serverId, exhaustedStatusLabel, exhaustedServerStatus || 'needs_assistance');
+        markProposalAsSeen(serverId, UNAVAILABLE_SEEN_SIGNATURE);
+        setInquiry((prev: any) => prev ? {
+          ...prev,
+          status: 'needs_assistance',
+          serverStatus: exhaustedServerStatus || 'needs_assistance',
+          visitorStatusLabel: exhaustedStatusLabel || 'needs_assistance',
+        } : prev);
+        setProposalReason('');
+        setStatusFeedback(null);
+      } else {
+        // Rejection of current candidate immediately routes to next eligible partner in queue (no 30-min wait)
+        const label = language === 'sr'
+          ? 'Partner odbijen — upit odmah prosleđen sledećem partneru u redu'
+          : 'Partner rejected — immediately advancing to next partner in queue';
+        setInquiry((prev: any) => prev ? {
+          ...prev,
+          status: 'matching',
+          serverStatus: 'matching',
+          visitorStatusLabel: label,
+        } : prev);
+        updateInquiryServerStatusV2(serverId, label, 'matching');
+        setProposalReason('');
+        setStatusFeedback(
+          language === 'sr'
+            ? 'Ponuda partnera je odbijena. Sistem je odmah (bez čekanja od 30 min) prosledio vaš zahtev sledećem rangiranom partneru u redu.'
+            : 'Partner proposal rejected. The system has immediately advanced your request to the next ranked partner in queue (without waiting 30 mins).'
+        );
+      }
+
       window.dispatchEvent(new Event('idemo_proposal_state_change'));
       window.dispatchEvent(new CustomEvent('idemo_inquiry_updated'));
       window.dispatchEvent(new CustomEvent('idemo_partner_opportunity_change'));
-      setProposalReason('');
-      setStatusFeedback(
-        language === 'sr'
-          ? 'Ponuda partnera je odbijena. Sistem je odmah (bez čekanja od 30 min) prosledio vaš zahtev sledećem rangiranom partneru u redu.'
-          : 'Partner proposal rejected. The system has immediately advanced your request to the next ranked partner in queue (without waiting 30 mins).'
-      );
     } else {
       setStatusFeedback(res.error || 'Failed to decline partner proposal.');
     }
@@ -1555,62 +1753,6 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
     }
   };
 
-  const handleTryAgain = async () => {
-    triggerHaptic(15);
-    badgingService.requestNotificationPermission().catch(() => {});
-    setActionInProgress(true);
-    setStatusFeedback(language === 'sr' ? 'Kreiramo novi upit za traženje partnera...' : 'Creating new inquiry to search for available partners...');
-
-    const effectiveDate = counterDateInput || startDateInput || (item.scheduledDate ? item.scheduledDate.split('T')[0] : new Date().toISOString().split('T')[0]);
-    const effectiveTime = preferredTime.trim() || '10:00';
-    const structuredNotes = buildStructuredVisitorNotes(notes, effectiveDate, effectiveTime);
-
-    const isEmail = contactInfoInput.includes('@');
-    const res = await submitInquiry({
-      recommendation: item,
-      visitorName: visitorNameInput.trim() || 'Traveler',
-      email: isEmail ? contactInfoInput.trim() : undefined,
-      phoneNumber: !isEmail && contactInfoInput.trim().length > 0 ? contactInfoInput.trim() : '+381621873260',
-      visitorNotes: structuredNotes,
-      preferredDate: effectiveDate,
-      preferredTime: effectiveTime,
-      preferredServiceLanguage: languageReq,
-    });
-
-    setActionInProgress(false);
-
-    if (res.success && res.referenceCode && res.inquiryId) {
-      setRecInquiries(getInquiriesByRecommendationId(item.id, item.dbId));
-      const isNoLangMatch = res.routingReason === 'no_language_match';
-      setInquiry({
-        itemId: item.id,
-        serverInquiryId: res.inquiryId,
-        status: isNoLangMatch ? 'needs_assistance' : "Assistance Requested",
-        visitorStatusLabel: isNoLangMatch
-          ? 'needs_assistance'
-          : (language === 'sr' ? 'Tražimo dostupnog lokalnog partnera' : 'Finding suitable local assistance'),
-        referenceCode: res.referenceCode,
-        preferredDate: effectiveDate,
-        preferredTime: `${effectiveDate} · ${effectiveTime}`,
-        notes: notes.trim().slice(0, 256) || structuredNotes,
-        timestamp: new Date().toISOString(),
-        isAuthoritative: true,
-        routingReason: res.routingReason,
-        requestedLanguageName: res.requestedLanguageName || languageReq,
-        availableServiceLanguages: res.availableServiceLanguages || [],
-      });
-      setActiveProposal(null);
-      setConfirmedArrangement(null);
-      setIsBookingNewDate(false);
-      setIsExpanded(false);
-      setIsInquiryPanelOpen(true);
-      clearCachedProposalV2(res.inquiryId);
-      setStatusFeedback(language === 'sr' ? 'Novi upit je uspešno kreiran.' : 'New inquiry created successfully.');
-    } else {
-      setStatusFeedback(res.error || (language === 'sr' ? 'Greška pri kreiranju novog upita.' : 'Failed to create new inquiry.'));
-    }
-  };
-
   // Stage 1B: Explicit visitor choice of a verified alternative service language when 0 partners speak
   // the initially requested language (never silently substitutes another language).
   const handleSelectAlternativeServiceLanguage = async (altLang: { id: string; code: string; name: string }) => {
@@ -1647,12 +1789,25 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
 
     if (res.success && res.referenceCode && res.inquiryId) {
       setRecInquiries(getInquiriesByRecommendationId(item.id, item.dbId));
-      const isNoLangMatch = res.routingReason === 'no_language_match';
+      const isAltLangChoice = hasAlternativeLanguageChoice({
+        routingReason: res.routingReason,
+        availableServiceLanguages: res.availableServiceLanguages,
+      });
+      const isImmediateUnavailable = isPartnerUnavailabilityOutcome({
+        serverStatus: res.serverStatus,
+        routingReason: res.routingReason,
+        candidatesCount: res.candidatesCount,
+        availableServiceLanguages: res.availableServiceLanguages,
+        hasActiveProposal: false,
+        isConfirmed: false,
+      });
       setInquiry({
         itemId: item.id,
         serverInquiryId: res.inquiryId,
-        status: isNoLangMatch ? 'needs_assistance' : 'Assistance Requested',
-        visitorStatusLabel: isNoLangMatch ? 'needs_assistance' : undefined,
+        status: (isAltLangChoice || isImmediateUnavailable) ? 'needs_assistance' : 'Assistance Requested',
+        serverStatus: res.serverStatus,
+        candidatesCount: res.candidatesCount,
+        visitorStatusLabel: (isAltLangChoice || isImmediateUnavailable) ? 'needs_assistance' : undefined,
         referenceCode: res.referenceCode,
         preferredDate: effectiveDate,
         preferredTime: `${effectiveDate} · ${effectiveTime}`,
@@ -1669,9 +1824,11 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
       lastIntroAttemptKeyRef.current = '';
       clearCachedProposalV2(res.inquiryId);
       setStatusFeedback(
-        language === 'sr'
-          ? `Upit prosleđen partnerima na jeziku: ${altLang.name}.`
-          : `Request routed to verified ${altLang.name}-speaking partners.`
+        isImmediateUnavailable
+          ? null
+          : language === 'sr'
+            ? `Upit prosleđen partnerima na jeziku: ${altLang.name}.`
+            : `Request routed to verified ${altLang.name}-speaking partners.`
       );
     } else {
       setStatusFeedback(res.error || 'Failed to submit inquiry with selected service language.');
@@ -2054,7 +2211,7 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1">
             {item.duration && (
               <span className="flex items-center gap-1 text-[10px] text-brand-charcoal/75 font-medium bg-[#F1EFE8] px-2 py-0.5 rounded leading-none select-none">
-                <Clock size={10} className="text-[#2E7D32]" /> {item.duration}
+                <Clock size={10} className="text-[#2E7D32]" /> {getLocalizedValue(item, 'duration', language)}
               </span>
             )}
             {item.travelTime && (
@@ -2153,7 +2310,7 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
                 <span>{t.planner_hide_guide_request || 'Hide guide request'}</span>
               ) : (
                 <>
-                  {isCurrentProposalUnread && (
+                  {(isCurrentProposalUnread || isCurrentUnavailabilityUnread) && (
                     <span className="w-2 h-2 rounded-full bg-[#800020] animate-pulse shrink-0" />
                   )}
                   <span>{t.planner_guide_request_active || 'Guide request active'} ▾</span>
@@ -2756,11 +2913,21 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
                   : (recItem.public_reference_code || 'Request');
                 const isRecConfirmed = Boolean(recItem.confirmed_arrangement || (recItem as any).status === 'Arrangement Confirmed');
                 const hasUnreadOffer = Boolean(
-                  recItem.cached_proposal &&
-                  !recItem.confirmed_arrangement &&
-                  !recItem.cached_proposal.visitor_read_at &&
-                  recItem.cached_proposal.match_id &&
-                  !isProposalSeen(recKey, `${recItem.cached_proposal.match_id}_${recItem.cached_proposal.response_id || 'active'}`)
+                  (recItem.cached_proposal &&
+                    !recItem.confirmed_arrangement &&
+                    !recItem.cached_proposal.visitor_read_at &&
+                    recItem.cached_proposal.match_id &&
+                    !isProposalSeen(recKey, `${recItem.cached_proposal.match_id}_${recItem.cached_proposal.response_id || 'active'}`)) ||
+                  (isPartnerUnavailabilityOutcome({
+                    localStatus: recItem.status,
+                    serverStatus: recItem.server_status,
+                    visitorStatusLabel: recItem.visitor_status_label,
+                    routingReason: recItem.routing_reason,
+                    candidatesCount: recItem.candidates_count,
+                    availableServiceLanguages: recItem.available_service_languages,
+                    hasActiveProposal: Boolean(recItem.cached_proposal),
+                    isConfirmed: isRecConfirmed,
+                  }) && !isProposalSeen(recKey, UNAVAILABLE_SEEN_SIGNATURE))
                 );
                 return (
                   <button
@@ -2805,44 +2972,58 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
               <div className={`flex items-center gap-1.5 px-3 py-1 rounded-full border ${
                 confirmedArrangement || inquiry.status === 'Arrangement Confirmed'
                   ? 'bg-emerald-700 text-white border-emerald-600 shadow-2xs'
-                  : 'bg-[#E8EFE9] border-brand-sage/40 text-[#3E5037]'
+                  : isCurrentUnavailable
+                    ? 'bg-[#F4F1EA] border-[#D7D0C2] text-[#4B463B]'
+                    : isCurrentAltLangChoice
+                      ? 'bg-amber-50 border-amber-500/40 text-amber-950'
+                      : 'bg-[#E8EFE9] border-brand-sage/40 text-[#3E5037]'
               }`}>
                 <span className={`w-2 h-2 rounded-full ${
                   confirmedArrangement || inquiry.status === 'Arrangement Confirmed'
                     ? 'bg-white'
-                    : 'bg-accent-teal animate-pulse'
+                    : isCurrentUnavailable
+                      ? 'bg-[#8E8677]'
+                      : isCurrentAltLangChoice
+                        ? 'bg-amber-600'
+                        : 'bg-accent-teal animate-pulse'
                 }`} />
                 <span className="text-[11px] font-black uppercase tracking-wider">
                   {confirmedArrangement || inquiry.status === 'Arrangement Confirmed'
                     ? (language === 'sr' ? 'PRIHVAĆENO — POTVRĐENO SA PARTNEROM' : 'ACCEPTED — CONFIRMED WITH PARTNER')
-                    : (inquiry.visitorStatusLabel || inquiry.status || (ARRANGE_TR[language]?.assistance_requested || ARRANGE_TR['en'].assistance_requested))}
+                    : isCurrentUnavailable
+                      ? unavailabilityCopy.statusBadge
+                      : isCurrentAltLangChoice
+                        ? (language === 'sr' ? 'IZABERITE JEZIK VOĐENJA' : 'SELECT SERVICE LANGUAGE')
+                        : (inquiry.visitorStatusLabel || inquiry.status || (ARRANGE_TR[language]?.assistance_requested || ARRANGE_TR['en'].assistance_requested))}
                 </span>
               </div>
             </div>
             
-            {/* Steps Timeline visual feedback */}
-            <div className="flex items-center justify-between px-1.5 pt-1">
-              <div className="flex flex-col items-center gap-1">
-                <div className="w-6 h-6 rounded-full bg-[#3E5037] text-white flex items-center justify-center text-[11px] font-black">✓</div>
-                <span className="text-[9px] font-black text-brand-charcoal uppercase leading-none">Requested</span>
-              </div>
-              <div className="h-0.5 flex-1 bg-brand-charcoal/10 mx-1 -translate-y-2" />
-              <div className="flex flex-col items-center gap-1">
-                <div className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold border ${activeProposal || confirmedArrangement || inquiry.status === 'Arrangement Confirmed' ? 'bg-[#3E5037] text-white border-[#3E5037]' : 'bg-white text-brand-charcoal/40 border-brand-charcoal/15'}`}>
-                  {activeProposal || confirmedArrangement || inquiry.status === 'Arrangement Confirmed' ? '✓' : '2'}
+            {/* Steps Timeline visual feedback (hidden when personal assistance is unavailable) */}
+            {!isCurrentUnavailable && (
+              <div className="flex items-center justify-between px-1.5 pt-1">
+                <div className="flex flex-col items-center gap-1">
+                  <div className="w-6 h-6 rounded-full bg-[#3E5037] text-white flex items-center justify-center text-[11px] font-black">✓</div>
+                  <span className="text-[9px] font-black text-brand-charcoal uppercase leading-none">Requested</span>
                 </div>
-                <span className="text-[9px] font-bold text-brand-charcoal/50 uppercase leading-none">Review</span>
-              </div>
-              <div className="h-0.5 flex-1 bg-brand-charcoal/10 mx-1 -translate-y-2" />
-              <div className="flex flex-col items-center gap-1">
-                <div className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold border ${confirmedArrangement || inquiry.status === 'Arrangement Confirmed' ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white text-brand-charcoal/40 border-brand-charcoal/15'}`}>
-                  {confirmedArrangement || inquiry.status === 'Arrangement Confirmed' ? '✓' : '3'}
+                <div className="h-0.5 flex-1 bg-brand-charcoal/10 mx-1 -translate-y-2" />
+                <div className="flex flex-col items-center gap-1">
+                  <div className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold border ${activeProposal || confirmedArrangement || inquiry.status === 'Arrangement Confirmed' ? 'bg-[#3E5037] text-white border-[#3E5037]' : 'bg-white text-brand-charcoal/40 border-brand-charcoal/15'}`}>
+                    {activeProposal || confirmedArrangement || inquiry.status === 'Arrangement Confirmed' ? '✓' : '2'}
+                  </div>
+                  <span className="text-[9px] font-bold text-brand-charcoal/50 uppercase leading-none">Review</span>
                 </div>
-                <span className={`text-[9px] font-bold uppercase leading-none ${confirmedArrangement || inquiry.status === 'Arrangement Confirmed' ? 'text-emerald-800 font-black' : 'text-brand-charcoal/50'}`}>
-                  {confirmedArrangement || inquiry.status === 'Arrangement Confirmed' ? (language === 'sr' ? 'Prihvaćeno' : 'Accepted') : 'Confirm'}
-                </span>
+                <div className="h-0.5 flex-1 bg-brand-charcoal/10 mx-1 -translate-y-2" />
+                <div className="flex flex-col items-center gap-1">
+                  <div className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold border ${confirmedArrangement || inquiry.status === 'Arrangement Confirmed' ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white text-brand-charcoal/40 border-brand-charcoal/15'}`}>
+                    {confirmedArrangement || inquiry.status === 'Arrangement Confirmed' ? '✓' : '3'}
+                  </div>
+                  <span className={`text-[9px] font-bold uppercase leading-none ${confirmedArrangement || inquiry.status === 'Arrangement Confirmed' ? 'text-emerald-800 font-black' : 'text-brand-charcoal/50'}`}>
+                    {confirmedArrangement || inquiry.status === 'Arrangement Confirmed' ? (language === 'sr' ? 'Prihvaćeno' : 'Accepted') : 'Confirm'}
+                  </span>
+                </div>
               </div>
-            </div>
+            )}
           </div>
 
           {/* Reference Badge details */}
@@ -2869,33 +3050,37 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
           {Boolean(
             (inquiry.serverInquiryId && getVisitorCredential(inquiry.serverInquiryId)) ||
             (activeProposal && activeProposal.proposal_found) ||
-            confirmedArrangement
+            confirmedArrangement ||
+            isCurrentUnavailable ||
+            isCurrentAltLangChoice
           ) && (
             <div className="space-y-2.5 pt-1 border-t border-brand-sage/20">
-              <button
-                type="button"
-                onClick={handleCheckStatus}
-                disabled={checkingStatus}
-                className="w-full min-h-[44px] bg-[#3E5037]/10 hover:bg-[#3E5037]/20 text-[#3E5037] text-xs uppercase tracking-wider font-extrabold rounded-xl border border-[#3E5037]/25 flex items-center justify-center gap-1.5 cursor-pointer transition-all disabled:opacity-50"
-              >
-                {checkingStatus ? (
-                  <span className="animate-spin text-sm">⚙</span>
-                ) : (
-                  <span>{language === 'sr' ? 'PROVERI STATUS UPITA' : 'CHECK STATUS'}</span>
-                )}
-              </button>
+              {!isCurrentUnavailable && (
+                <button
+                  type="button"
+                  onClick={handleCheckStatus}
+                  disabled={checkingStatus}
+                  className="w-full min-h-[44px] bg-[#3E5037]/10 hover:bg-[#3E5037]/20 text-[#3E5037] text-xs uppercase tracking-wider font-extrabold rounded-xl border border-[#3E5037]/25 flex items-center justify-center gap-1.5 cursor-pointer transition-all disabled:opacity-50"
+                >
+                  {checkingStatus ? (
+                    <span className="animate-spin text-sm">⚙</span>
+                  ) : (
+                    <span>{language === 'sr' ? 'PROVERI STATUS UPITA' : 'CHECK STATUS'}</span>
+                  )}
+                </button>
+              )}
 
-              {statusFeedback && (
-                <p className="text-[8.5px] font-medium text-[#3E5037] text-center bg-white/80 p-2 rounded-lg border border-brand-sage/30">
+              {statusFeedback && !isCurrentUnavailable && (
+                <p className="text-[11px] font-medium text-[#3E5037] text-center bg-white/80 p-2.5 rounded-lg border border-brand-sage/30">
                   {statusFeedback}
                 </p>
               )}
 
-              {(inquiry.status === 'needs_assistance' || inquiry.visitorStatusLabel === 'needs_assistance' || statusFeedback?.includes('engaged') || statusFeedback?.includes('zauzeti')) && (
-                <div className="space-y-2.5">
+              {(isCurrentAltLangChoice || isCurrentUnavailable) && (
+                <div className="space-y-3">
                   {inquiry.routingReason === 'no_language_match' && Array.isArray(inquiry.availableServiceLanguages) && inquiry.availableServiceLanguages.length > 0 ? (
                     <div className="p-3 bg-amber-50/90 rounded-xl border border-amber-500/30 space-y-2.5 text-left">
-                      <p className="text-[11px] font-bold text-amber-950 leading-relaxed font-sans">
+                      <p className="text-[12px] font-bold text-amber-950 leading-relaxed font-sans">
                         {language === 'sr'
                           ? `Trenutno nema verifikovanog partnera za jezik ${inquiry.requestedLanguageName || languageReq} na ovoj ruti. Izaberite drugi verifikovani jezik vođenja ispod ili sačekajte pomoć IDEMO Concierge tima:`
                           : `No verified partner is currently available in ${inquiry.requestedLanguageName || languageReq} for this experience. You can explicitly choose an available verified service language below, or keep your Concierge assistance request:`}
@@ -2915,29 +3100,63 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
                       </div>
                     </div>
                   ) : (
-                    <p className="text-[9px] font-medium text-amber-950 text-center bg-amber-500/10 p-2.5 rounded-xl border border-amber-500/20 leading-relaxed font-sans">
-                      {ARRANGE_TR[language]?.exhausted_partners || ARRANGE_TR['en'].exhausted_partners}
-                    </p>
+                    <div
+                      data-testid="concierge-unavailability-card"
+                      className="p-4 sm:p-5 bg-[#FAF8F4] rounded-2xl border border-[#DDD5C7] space-y-3 text-left shadow-2xs"
+                    >
+                      <h4 className="font-serif text-[17px] font-bold text-[#1D1F19] leading-snug">
+                        {unavailabilityCopy.heading}
+                      </h4>
+                      <p className="font-sans text-[14px] text-[#2D3025] leading-relaxed">
+                        {unavailabilityCopy.bodyPrimary}
+                      </p>
+                      <p className="font-sans text-[14px] text-[#45433A] leading-relaxed">
+                        {unavailabilityCopy.bodySecondary}
+                      </p>
+                      <p className="font-serif text-[14.5px] font-semibold text-[#800020] pt-0.5 leading-snug">
+                        {unavailabilityCopy.closingLine}
+                      </p>
+
+                      <div className="pt-1.5 flex flex-wrap items-center gap-2">
+                        {onSelectRec && (
+                          <button
+                            type="button"
+                            data-testid="concierge-unavailability-view-details"
+                            onClick={() => {
+                              triggerHaptic(8);
+                              onSelectRec(item.id);
+                            }}
+                            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#23251E] hover:bg-[#36392E] text-white font-sans text-[13px] font-semibold transition-colors cursor-pointer"
+                          >
+                            {unavailabilityCopy.viewDetailsLabel}
+                          </button>
+                        )}
+                        <span className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1 rounded-full bg-white border border-[#DDD5C7] text-[#3E5037] font-sans text-[12px] font-semibold">
+                          <CheckCircle2 size={14} aria-hidden="true" />
+                          <span>{unavailabilityCopy.savedInPlannerLabel}</span>
+                        </span>
+                      </div>
+                    </div>
                   )}
 
-                  {/* Proposal 2: Direct Venue Contact & Practical Visit Info Fallback */}
+                  {/* Direct Venue Contact & Practical Visit Info for independent visit organisation */}
                   {(item.practicalInfo?.contact_phone || item.practicalInfo?.contact_email || item.practicalInfo?.website || item.practicalInfo?.opening_hours) && (
-                    <div className="p-3 bg-white rounded-xl border border-[#3E5037]/20 text-left space-y-2 shadow-2xs">
-                      <div className="flex items-center justify-between border-b border-[#3E5037]/10 pb-1.5">
-                        <span className="text-[8px] font-mono font-black uppercase tracking-wider text-[#3E5037]">
-                          {ARRANGE_TR[language]?.direct_contact_title || ARRANGE_TR['en'].direct_contact_title}
+                    <div className="p-3.5 bg-white rounded-xl border border-[#3E5037]/20 text-left space-y-2.5 shadow-2xs">
+                      <div className="flex items-center justify-between gap-2 border-b border-[#3E5037]/10 pb-1.5">
+                        <span className="text-[10px] font-mono font-black uppercase tracking-wider text-[#3E5037]">
+                          {unavailabilityCopy.directInfoHeading}
                         </span>
-                        <span className="text-[7.5px] font-mono font-bold text-brand-charcoal/50 uppercase">
+                        <span className="text-[10px] font-mono font-bold text-brand-charcoal/55 uppercase truncate">
                           {getLocalizedValue(item, 'title', language)}
                         </span>
                       </div>
-                      <p className="text-[9.5px] text-brand-charcoal/80 leading-relaxed font-sans">
-                        {ARRANGE_TR[language]?.direct_contact_desc || ARRANGE_TR['en'].direct_contact_desc}
+                      <p className="text-[12.5px] text-brand-charcoal/80 leading-relaxed font-sans">
+                        {unavailabilityCopy.directInfoDescription}
                       </p>
 
                       {item.practicalInfo.opening_hours && (
-                        <div className="text-[8.5px] font-mono text-brand-charcoal/70 bg-[#FAF9F5] p-2 rounded-lg border border-[#E5E3DB] flex items-center gap-1.5">
-                          <Clock size={12} className="text-[#3E5037] shrink-0" />
+                        <div className="text-[12px] font-mono text-brand-charcoal/80 bg-[#FAF9F5] p-2.5 rounded-lg border border-[#E5E3DB] flex items-center gap-1.5">
+                          <Clock size={14} className="text-[#3E5037] shrink-0" />
                           <span>{item.practicalInfo.opening_hours}</span>
                         </div>
                       )}
@@ -2953,9 +3172,9 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
                                 fallbackData: { copyText: item.practicalInfo?.contact_phone }
                               });
                             }}
-                            className="min-h-[44px] flex-1 px-3 py-2 bg-[#FAF9F5] hover:bg-[#E5E3DB] border border-[#3E5037]/25 text-[#1E2E20] rounded-xl flex items-center justify-center gap-1.5 font-mono text-[9px] font-bold transition-colors cursor-pointer"
+                            className="min-h-[44px] flex-1 px-3 py-2 bg-[#FAF9F5] hover:bg-[#E5E3DB] border border-[#3E5037]/25 text-[#1E2E20] rounded-xl flex items-center justify-center gap-1.5 font-mono text-[11px] font-bold transition-colors cursor-pointer"
                           >
-                            <Phone size={12} className="text-[#3E5037]" />
+                            <Phone size={13} className="text-[#3E5037]" />
                             <span>{item.practicalInfo.contact_phone}</span>
                           </button>
                         )}
@@ -2975,7 +3194,7 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
                                 fallbackData: { copyText: item.practicalInfo?.contact_phone }
                               });
                             }}
-                            className="min-h-[44px] px-3 py-2 bg-[#25D366]/15 hover:bg-[#25D366]/25 border border-[#25D366]/40 text-[#075E54] rounded-xl flex items-center justify-center gap-1.5 font-mono text-[9px] font-bold transition-colors cursor-pointer"
+                            className="min-h-[44px] px-3 py-2 bg-[#25D366]/15 hover:bg-[#25D366]/25 border border-[#25D366]/40 text-[#075E54] rounded-xl flex items-center justify-center gap-1.5 font-mono text-[11px] font-bold transition-colors cursor-pointer"
                           >
                             <span>💬 WhatsApp</span>
                           </button>
@@ -2992,9 +3211,9 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
                                 fallbackData: { copyText: item.practicalInfo?.contact_email }
                               });
                             }}
-                            className="min-h-[44px] flex-1 px-3 py-2 bg-[#FAF9F5] hover:bg-[#E5E3DB] border border-[#3E5037]/25 text-[#1E2E20] rounded-xl flex items-center justify-center gap-1.5 font-mono text-[9px] font-bold transition-colors cursor-pointer truncate"
+                            className="min-h-[44px] flex-1 px-3 py-2 bg-[#FAF9F5] hover:bg-[#E5E3DB] border border-[#3E5037]/25 text-[#1E2E20] rounded-xl flex items-center justify-center gap-1.5 font-mono text-[11px] font-bold transition-colors cursor-pointer truncate"
                           >
-                            <Mail size={12} className="text-[#3E5037]" />
+                            <Mail size={13} className="text-[#3E5037]" />
                             <span className="truncate">{item.practicalInfo.contact_email}</span>
                           </button>
                         )}
@@ -3010,25 +3229,15 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
                                 fallbackData: { copyText: item.practicalInfo?.website }
                               });
                             }}
-                            className="min-h-[44px] flex-1 px-3 py-2 bg-[#FAF9F5] hover:bg-[#E5E3DB] border border-[#3E5037]/25 text-[#1E2E20] rounded-xl flex items-center justify-center gap-1.5 font-mono text-[9px] font-bold transition-colors cursor-pointer"
+                            className="min-h-[44px] flex-1 px-3 py-2 bg-[#FAF9F5] hover:bg-[#E5E3DB] border border-[#3E5037]/25 text-[#1E2E20] rounded-xl flex items-center justify-center gap-1.5 font-mono text-[11px] font-bold transition-colors cursor-pointer"
                           >
-                            <ExternalLink size={12} className="text-[#3E5037]" />
+                            <ExternalLink size={13} className="text-[#3E5037]" />
                             <span>{language === 'sr' ? 'Zvanični sajt' : 'Official Site'}</span>
                           </button>
                         )}
                       </div>
                     </div>
                   )}
-
-                  <button
-                    type="button"
-                    onClick={handleTryAgain}
-                    disabled={actionInProgress}
-                    className="w-full h-9 bg-[#C5A059] hover:bg-[#C5A059]/90 text-white text-[9px] uppercase tracking-wider font-black rounded-xl shadow-sm flex items-center justify-center gap-1.5 cursor-pointer transition-all disabled:opacity-50"
-                  >
-                    <span>🔄</span>
-                    <span>{ARRANGE_TR[language]?.try_again || ARRANGE_TR['en'].try_again}</span>
-                  </button>
                 </div>
               )}
 

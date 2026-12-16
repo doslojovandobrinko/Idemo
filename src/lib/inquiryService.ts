@@ -4,7 +4,7 @@
  */
 
 import { InquiryRecordV2, Recommendation, VisitorStatusResult, VisitorProposalResult, VisitorActionResult } from '../types';
-import { saveInquiryRecordV2, saveVisitorCredential, getVisitorCredential, removeVisitorCredential, getAllInquiriesV2, getAuthenticatedVisitorInquiriesPayload } from './inquiryStorage';
+import { saveInquiryRecordV2, saveVisitorCredential, getVisitorCredential, removeVisitorCredential, getAllInquiriesV2, getAuthenticatedVisitorInquiriesPayload, markProposalAsSeen } from './inquiryStorage';
 import {
   bootstrapTaxonomy,
   getTaxonomyCache,
@@ -19,6 +19,10 @@ import { refreshPartnerOpportunitiesBackground, unmarkPartnerInquiriesAsSeen } f
 import { partnerSessionStorage } from './partnerSessionStorage';
 import { type CountryId, getPersistedCountryId } from '../config/countries';
 import { inferCountryFromInquiry } from './destinationIsolation';
+import {
+  hasAlternativeLanguageChoice,
+  UNAVAILABLE_SEEN_SIGNATURE,
+} from './conciergeUnavailabilityCopy';
 
 const metaEnv = (import.meta as unknown as { env?: Record<string, string> }).env || {};
 const getEnvVar = (key: string): string => {
@@ -60,6 +64,8 @@ export interface SubmitInquiryResult {
   referenceCode?: string;
   inquiryId?: string;
   isDuplicate?: boolean;
+  candidatesCount?: number;
+  serverStatus?: string;
   routingReason?: string;
   requestedLanguageCode?: string | null;
   requestedLanguageName?: string | null;
@@ -365,6 +371,17 @@ export async function submitInquiry(params: SubmitInquiryParams): Promise<Submit
           }))
       : [];
 
+    const candidatesCount =
+      typeof resData.candidates_count === 'number' && Number.isFinite(resData.candidates_count)
+        ? resData.candidates_count
+        : undefined;
+    const routingReason =
+      typeof resData.routing_reason === 'string' ? resData.routing_reason : undefined;
+    const isImmediateZeroCandidates =
+      candidatesCount === 0 ||
+      (!resData.first_partner_id && Boolean(routingReason && routingReason !== 'matched'));
+    const derivedServerStatus = isImmediateZeroCandidates ? 'needs_assistance' : 'matching';
+
     const submittedRecord: InquiryRecordV2 = {
       ...initialRecord,
       status: 'submitted',
@@ -374,7 +391,7 @@ export async function submitInquiry(params: SubmitInquiryParams): Promise<Submit
       submitted_at: new Date().toISOString(),
       last_error: undefined,
       language_requirements: preferredServiceLanguage || resolvedLanguage.name || undefined,
-      routing_reason: typeof resData.routing_reason === 'string' ? resData.routing_reason : undefined,
+      routing_reason: routingReason,
       requested_language_code:
         typeof resData.requested_language_code === 'string'
           ? resData.requested_language_code
@@ -384,67 +401,83 @@ export async function submitInquiry(params: SubmitInquiryParams): Promise<Submit
           ? resData.requested_language_name
           : resolvedLanguage.name || preferredServiceLanguage || undefined,
       available_service_languages: availableServiceLanguages.length > 0 ? availableServiceLanguages : undefined,
+      server_status: derivedServerStatus,
+      candidates_count: candidatesCount,
     };
 
     // Ensure raw_recovery_token is NEVER placed inside InquiryRecordV2 or idemo_inquiries_v2
     saveInquiryRecordV2(submittedRecord);
 
-    // Sync to portal inquiries and dispatch partner badge events so partner icon red dot appears
+    // Immediate inline unavailability is already displayed directly upon submission,
+    // so mark it seen to avoid triggering a redundant delayed Red Dot notification.
+    if (
+      isImmediateZeroCandidates &&
+      !hasAlternativeLanguageChoice({
+        routingReason,
+        availableServiceLanguages,
+      })
+    ) {
+      markProposalAsSeen(resData.inquiry_id || localQueueId, UNAVAILABLE_SEEN_SIGNATURE);
+    }
+
+    // Sync to portal inquiries and dispatch partner badge events ONLY when a partner was actually matched
     try {
-      const portalItem = {
-        id: resData.inquiry_id || localQueueId,
-        inquiryId: resData.inquiry_id || localQueueId,
-        local_queue_id: localQueueId,
-        recId: effectiveRecId,
-        recTitle: effectiveTitle,
-        country_id: inferredCountryId,
-        country_code: resData.country_code || resolvedCountryCode,
-        partnerId:
-          resData.first_partner_id ||
-          (recommendation as any)?.assignedPartnerId ||
-          (inferredCountryId === 'serbia' ? '556035b0-8926-42c9-8cb9-2bb83b67c795' : ''),
-        matchStatus: 'dispatched',
-        rawMatchStatus: 'dispatched',
-        inquiryStatus: 'Active',
-        status: 'Active',
-        visitorConfirmed: false,
-        visitorName: visitorName,
-        query: visitorNotes || `Traveler requested direct partner assistance for ${effectiveTitle}.`,
-        createdAt: new Date().toISOString(),
-        requestedStartAt,
-        requestedEndAt,
-      };
+      if (!isImmediateZeroCandidates) {
+        const portalItem = {
+          id: resData.inquiry_id || localQueueId,
+          inquiryId: resData.inquiry_id || localQueueId,
+          local_queue_id: localQueueId,
+          recId: effectiveRecId,
+          recTitle: effectiveTitle,
+          country_id: inferredCountryId,
+          country_code: resData.country_code || resolvedCountryCode,
+          partnerId:
+            resData.first_partner_id ||
+            (recommendation as any)?.assignedPartnerId ||
+            (inferredCountryId === 'serbia' ? '556035b0-8926-42c9-8cb9-2bb83b67c795' : ''),
+          matchStatus: 'dispatched',
+          rawMatchStatus: 'dispatched',
+          inquiryStatus: 'Active',
+          status: 'Active',
+          visitorConfirmed: false,
+          visitorName: visitorName,
+          query: visitorNotes || `Traveler requested direct partner assistance for ${effectiveTitle}.`,
+          createdAt: new Date().toISOString(),
+          requestedStartAt,
+          requestedEndAt,
+        };
 
-      // Save portal item for local tracking
-      const rawPortal = safeStorage.getItem('idemo_portal_inquiries');
-      const portalInqs: any[] = rawPortal ? JSON.parse(rawPortal) : [];
-      const existingIdx = portalInqs.findIndex((i: any) =>
-        i.id === portalItem.id || i.inquiryId === portalItem.inquiryId || i.local_queue_id === portalItem.local_queue_id
-      );
-      if (existingIdx >= 0) {
-        portalInqs[existingIdx] = { ...portalInqs[existingIdx], ...portalItem };
-      } else {
-        portalInqs.unshift(portalItem);
-      }
-      safeStorage.setItem('idemo_portal_inquiries', JSON.stringify(portalInqs));
-
-      // Dispatch partner badge events ONLY if an active partner session is logged in on this specific device
-      if (partnerSessionStorage.hasActiveSession()) {
-        unmarkPartnerInquiriesAsSeen([portalItem.id, portalItem.inquiryId, portalItem.local_queue_id].filter(Boolean));
-        try {
-          const rawCleared = safeStorage.getItem('idemo_cleared_portal_inquiry_ids');
-          if (rawCleared) {
-            const clearedList: string[] = JSON.parse(rawCleared);
-            const filteredCleared = clearedList.filter(cid => cid !== portalItem.id && cid !== portalItem.inquiryId && cid !== portalItem.local_queue_id);
-            safeStorage.setItem('idemo_cleared_portal_inquiry_ids', JSON.stringify(filteredCleared));
-          }
-        } catch {}
-
-        if (typeof window !== 'undefined') {
-          window.dispatchEvent(new Event('idemo_partner_badge_change'));
-          window.dispatchEvent(new CustomEvent('idemo_partner_opportunity_change'));
+        // Save portal item for local tracking
+        const rawPortal = safeStorage.getItem('idemo_portal_inquiries');
+        const portalInqs: any[] = rawPortal ? JSON.parse(rawPortal) : [];
+        const existingIdx = portalInqs.findIndex((i: any) =>
+          i.id === portalItem.id || i.inquiryId === portalItem.inquiryId || i.local_queue_id === portalItem.local_queue_id
+        );
+        if (existingIdx >= 0) {
+          portalInqs[existingIdx] = { ...portalInqs[existingIdx], ...portalItem };
+        } else {
+          portalInqs.unshift(portalItem);
         }
-        refreshPartnerOpportunitiesBackground().catch(() => {});
+        safeStorage.setItem('idemo_portal_inquiries', JSON.stringify(portalInqs));
+
+        // Dispatch partner badge events ONLY if an active partner session is logged in on this specific device
+        if (partnerSessionStorage.hasActiveSession()) {
+          unmarkPartnerInquiriesAsSeen([portalItem.id, portalItem.inquiryId, portalItem.local_queue_id].filter(Boolean));
+          try {
+            const rawCleared = safeStorage.getItem('idemo_cleared_portal_inquiry_ids');
+            if (rawCleared) {
+              const clearedList: string[] = JSON.parse(rawCleared);
+              const filteredCleared = clearedList.filter(cid => cid !== portalItem.id && cid !== portalItem.inquiryId && cid !== portalItem.local_queue_id);
+              safeStorage.setItem('idemo_cleared_portal_inquiry_ids', JSON.stringify(filteredCleared));
+            }
+          } catch {}
+
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new Event('idemo_partner_badge_change'));
+            window.dispatchEvent(new CustomEvent('idemo_partner_opportunity_change'));
+          }
+          refreshPartnerOpportunitiesBackground().catch(() => {});
+        }
       }
 
       if (typeof window !== 'undefined') {
@@ -459,7 +492,9 @@ export async function submitInquiry(params: SubmitInquiryParams): Promise<Submit
       referenceCode: resData.public_reference_code,
       inquiryId: resData.inquiry_id,
       isDuplicate: !!resData.is_duplicate,
-      routingReason: typeof resData.routing_reason === 'string' ? resData.routing_reason : undefined,
+      candidatesCount,
+      serverStatus: derivedServerStatus,
+      routingReason,
       requestedLanguageCode:
         typeof resData.requested_language_code === 'string' ? resData.requested_language_code : resolvedLanguage.code,
       requestedLanguageName:
@@ -509,6 +544,15 @@ export async function fetchInquiryStatus(inquiryId: string): Promise<VisitorStat
 
     const resData = await response.json();
     if (!response.ok || !resData.success) {
+      if (response.status === 429) {
+        const headerRetry = response.headers.get('Retry-After');
+        const retryAfterSec = parseRetryAfter(headerRetry, resData.retry_after);
+        return {
+          success: false,
+          error: 'RATE_LIMIT_EXCEEDED: Too many requests. Please slow down.',
+          retryAfter: retryAfterSec,
+        };
+      }
       const errMsg = resData.error || 'Failed to fetch status';
       if (errMsg.includes('expired') || errMsg.includes('revoked') || errMsg.includes('Inquiry not found')) {
         removeVisitorCredential(inquiryId);
