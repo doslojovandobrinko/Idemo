@@ -98,6 +98,7 @@ import {
   resolvePublicCollectionById,
 } from './lib/editorialCollectionPilot';
 import { EditorialCollectionViewer } from './components/EditorialCollectionViewer';
+import { ExploreSignatureCollectionsSection } from './components/ExploreSignatureCollectionsSection';
 import { MadeInSerbiaCandidateReview } from './components/studio/MadeInSerbiaCandidateReview';
 import { parseAndValidateStudioRole } from './components/studio/StudioAuthShell';
 import { getSupabaseClient } from './lib/supabaseClient';
@@ -1286,7 +1287,15 @@ export default function App() {
     isSuperAdmin: boolean;
     authorizedCountries: string[];
   }>({ isSuperAdmin: false, authorizedCountries: [] });
-  const [pendingConciergeAutoOpen, setPendingConciergeAutoOpen] = useState<boolean>(false);
+  const [directConciergeTarget, setDirectConciergeTarget] = useState<{
+    recommendation: Recommendation;
+    initialNote?: string;
+  } | null>(null);
+  const directConciergeTargetRef = useRef<{
+    recommendation: Recommendation;
+    initialNote?: string;
+  } | null>(null);
+  directConciergeTargetRef.current = directConciergeTarget;
   const [isPreviewMode, setIsPreviewMode] = useState<boolean>(false);
   const [previewPreviousScreen, setPreviewPreviousScreen] = useState<AppScreen>('home');
   const [isAdmin, setIsAdmin] = useState(false);
@@ -2019,13 +2028,20 @@ export default function App() {
   }, []);
 
   React.useEffect(() => {
-    if (!selectedCollectionId) return;
+    const shouldLoadCollections =
+      Boolean(selectedCollectionId) ||
+      currentScreen === 'explore' ||
+      currentScreen === 'collection';
+    if (!shouldLoadCollections) return;
     let cancelled = false;
     setIsLoadingCollections(true);
     setHasAuthorizedStudioSession(false);
     setStudioPreviewScope({ isSuperAdmin: false, authorizedCountries: [] });
 
     const targetCountryCode = countryIdToIsoCode(selectedCountryId);
+    setEditorialCollections((prev) =>
+      prev.filter((c) => String(c.countryCode || '').trim().toUpperCase() === targetCountryCode)
+    );
 
     const resolveStudioPreviewAuth = async (): Promise<{
       studioAuthed: boolean;
@@ -2115,7 +2131,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [selectedCollectionId, selectedCountryId, isPreviewMode, isAdmin]);
+  }, [selectedCollectionId, selectedCountryId, currentScreen, isPreviewMode, isAdmin]);
 
   React.useEffect(() => {
     if (language) {
@@ -2985,12 +3001,50 @@ export default function App() {
     }
   }, [allRecommendations, isPreviewMode, selectedCollectionId]);
 
-  const handleInquireRecFromCollection = useCallback(
-    (id: string) => {
-      setPendingConciergeAutoOpen(true);
-      handleSelectRec(id);
+  const openDirectConciergeForRecommendation = useCallback(
+    (recOrId: Recommendation | string, initialNote?: string) => {
+      const resolvedRec =
+        typeof recOrId === 'string'
+          ? allRecommendations.find((r) => String(r.id) === String(recOrId) || String(r.dbId) === String(recOrId))
+          : recOrId;
+      if (!resolvedRec) return;
+      triggerHaptic(10);
+      setDirectConciergeTarget({
+        recommendation: resolvedRec,
+        initialNote,
+      });
     },
-    [handleSelectRec]
+    [allRecommendations]
+  );
+
+  const handleOpenCollectionFromExplore = useCallback(
+    (collection: EditorialCollection) => {
+      const slugOrId = collection.slug || collection.id;
+      triggerHaptic(8);
+      setPreviewPreviousScreen('explore');
+      setSelectedCollectionId(slugOrId);
+      setCurrentScreen('collection');
+      if (!isPoppingStateRef.current) {
+        const currentDepth = typeof window.history.state?.depth === 'number' ? window.history.state.depth : 0;
+        const canonicalColUrl = buildCanonicalCollectionPath({
+          countryId: selectedCountryIdRef.current,
+          lang: languageRef.current,
+          collectionSlugOrId: slugOrId,
+          includePreview: Boolean(collection.isPublished === false && isPreviewMode),
+        });
+        window.history.pushState(
+          {
+            screen: 'collection',
+            collectionId: slugOrId,
+            previousScreen: 'explore',
+            depth: currentDepth + 1,
+          } as NavigationHistoryEntry,
+          document.title,
+          canonicalColUrl
+        );
+      }
+    },
+    [isPreviewMode]
   );
 
   // Centralized Android Back / Edge Gesture & Browser PopState Navigation Engine
@@ -3037,7 +3091,15 @@ export default function App() {
         return;
       }
 
-      // 3. Nested modal inside DetailsScreen (Partner modal, concierge, driver card, etc.)
+      // 2b. Unified Real Direct Concierge Sheet
+      if (directConciergeTargetRef.current) {
+        directConciergeTargetRef.current = null;
+        setDirectConciergeTarget(null);
+        setTimeout(() => { isPoppingStateRef.current = false; }, 50);
+        return;
+      }
+
+      // 3. Nested modal inside DetailsScreen (Partner modal, driver card, etc.)
       if (detailNestedModalCloseRef.current) {
         const closeFn = detailNestedModalCloseRef.current;
         detailNestedModalCloseRef.current = null;
@@ -3063,7 +3125,6 @@ export default function App() {
       // 6. DetailsScreen -> return to previous screen (preserving collection context if applicable)
       if (currentScreenRef.current === 'details') {
         setSelectedRecId(null);
-        setPendingConciergeAutoOpen(false);
         const targetScreen = (state?.screen && state.screen !== 'details')
           ? state.screen
           : (previewPreviousScreenRef.current || 'home');
@@ -3967,7 +4028,7 @@ export default function App() {
               allRecommendations={allowUnpublishedPreview ? allRecommendations : userFacingRecommendations}
               scheduledRecIds={new Set(resolvedScheduledItems.map((item: any) => String(item.id)))}
               onSelectRec={handleSelectRec}
-              onInquireRec={handleInquireRecFromCollection}
+              onInquireRec={openDirectConciergeForRecommendation}
               onAddToPlanner={(rec) => {
                 triggerHaptic(10);
                 scheduleItem(rec, new Date().toISOString().split('T')[0], true);
@@ -3999,8 +4060,7 @@ export default function App() {
             lowSignalMode={lowSignalMode}
             allRecommendations={isPreviewMode || currentScreen === 'studio' ? allRecommendations : userFacingRecommendations}
             isAdminPreview={isPreviewMode || isAdmin}
-            initialOpenConcierge={pendingConciergeAutoOpen}
-            onConsumedInitialConcierge={() => setPendingConciergeAutoOpen(false)}
+            onOpenConcierge={(rec: Recommendation, note?: string) => openDirectConciergeForRecommendation(rec, note)}
             onConfirmAccuracy={() => handleOpenAccuracyModal(selectedRec)}
             onNestedModalStateChange={handleDetailNestedModalStateChange}
             onExploreRecoveryPlans={(rec: Recommendation) => {
@@ -4166,6 +4226,11 @@ export default function App() {
             madeInSerbiaProducers={activeCountryProducers}
             onOpenIntroCards={handleOpenIntroCards}
             allRecommendations={allRecommendations}
+            editorialCollections={editorialCollections.filter(
+              (c) => String(c.countryCode || '').trim().toUpperCase() === activeCountryIsoCode
+            )}
+            editorialPillars={editorialPillars}
+            onSelectCollection={handleOpenCollectionFromExplore}
             onSubmitMadeInSerbiaEnquiry={handleSubmitMadeInSerbiaEnquiry}
             onOpenPlanner={() => {
               triggerHaptic(8);
@@ -4302,6 +4367,88 @@ export default function App() {
           </div>
         </nav>
       )}
+
+      {/* Unified Real Server-Backed Direct Concierge Sheet (Single Pipeline via PlanCard) */}
+      <AnimatePresence>
+        {directConciergeTarget && (
+          <React.Fragment key="unified-direct-concierge-sheet">
+            <motion.div
+              data-testid="direct-concierge-backdrop"
+              className="fixed inset-0 bg-black/55 backdrop-blur-xs z-[500]"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setDirectConciergeTarget(null)}
+            />
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              data-testid="direct-concierge-sheet"
+              className="fixed bottom-0 left-0 right-0 max-w-[440px] mx-auto bg-[#FAF9F5] border-t border-[#E5E3DB] rounded-t-[28px] z-[510] shadow-2xl flex flex-col max-h-[90vh] overflow-hidden"
+              initial={{ y: '100%' }}
+              animate={{ y: 0 }}
+              exit={{ y: '100%' }}
+              transition={{ type: 'spring', damping: 26, stiffness: 240 }}
+            >
+              <div className="px-5 pt-3.5 pb-2.5 border-b border-[#E5E3DB] flex items-center justify-between gap-3 bg-[#FAF9F5] shrink-0">
+                <div className="min-w-0">
+                  <p className="text-[10px] font-sans font-extrabold uppercase tracking-[0.2em] text-[#800020]">
+                    {CONCIERGE_T[language]?.desk || CONCIERGE_T.en.desk}
+                  </p>
+                  <p className="text-[12.5px] font-sans text-[#5C5E54] truncate">
+                    {getLocalizedValue(directConciergeTarget.recommendation, 'title', language) || directConciergeTarget.recommendation.title}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  data-testid="direct-concierge-close-btn"
+                  onClick={() => setDirectConciergeTarget(null)}
+                  aria-label={CONCIERGE_T[language]?.close || 'Close'}
+                  className="min-w-[44px] min-h-[44px] -mr-2 rounded-full flex items-center justify-center text-[#5C5E54] hover:text-[#1D1F19] hover:bg-[#EFECE4] cursor-pointer text-[16px] font-bold"
+                >
+                  ✕
+                </button>
+              </div>
+              <div className="flex-1 overflow-y-auto p-4 no-scrollbar">
+                <React.Suspense
+                  fallback={
+                    <div className="py-10 text-center text-[13px] font-sans text-[#6C6A5D]">
+                      {language === 'sr' ? 'Učitavanje konsijerž formulara…' : 'Loading Concierge form…'}
+                    </div>
+                  }
+                >
+                  <PlanCard
+                    key={`direct-concierge-${directConciergeTarget.recommendation.id}`}
+                    item={{
+                      ...directConciergeTarget.recommendation,
+                      scheduledDate:
+                        directConciergeTarget.recommendation.scheduledDate ||
+                        new Date().toISOString().split('T')[0],
+                    }}
+                    language={language}
+                    onRemove={() => setDirectConciergeTarget(null)}
+                    onUpdateDate={(id, date) => updateScheduledDate(id, date)}
+                    onSelectRec={(recId) => {
+                      setDirectConciergeTarget(null);
+                      handleSelectRec(recId);
+                    }}
+                    orbTime={time}
+                    orbBudget={budget}
+                    lowSignalMode={lowSignalMode}
+                    autoOpenInquiry={true}
+                    initialNote={directConciergeTarget.initialNote}
+                    hideRemoveButton={true}
+                    onSubmissionSuccess={(rec, effectiveDate) => {
+                      // Silently add confirmed server-backed inquiry to Planner for ongoing 4-stage tracking
+                      scheduleItem(rec, effectiveDate, true);
+                    }}
+                  />
+                </React.Suspense>
+              </div>
+            </motion.div>
+          </React.Fragment>
+        )}
+      </AnimatePresence>
 
       {/* All-Country Partner Private Openings Modal */}
       <PrivatePrivilegesModal
@@ -8529,7 +8676,7 @@ function DetailsCTA({
   );
 }
 
-function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, onToggleLike, onBack, onSchedule, onNavigate, onRemove, language, rating, onSaveRating, vibeSettings, onSelectRec, lowSignalMode, allRecommendations, isAdminPreview = false, initialOpenConcierge = false, onConsumedInitialConcierge, onConfirmAccuracy, onNestedModalStateChange, onExploreRecoveryPlans, madeInSerbiaProducers = [], onOpenMadeInSerbiaProducer, publicPrivileges = [], onOpenPrivatePrivileges, triggerHaptic: propHaptic }: any) {
+function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, onToggleLike, onBack, onSchedule, onNavigate, onRemove, language, rating, onSaveRating, vibeSettings, onSelectRec, lowSignalMode, allRecommendations, isAdminPreview = false, onOpenConcierge, onConfirmAccuracy, onNestedModalStateChange, onExploreRecoveryPlans, madeInSerbiaProducers = [], onOpenMadeInSerbiaProducer, publicPrivileges = [], onOpenPrivatePrivileges, triggerHaptic: propHaptic }: any) {
   const activeCountryId: CountryId =
     recommendation?.countryCode === 'ME'
       ? 'montenegro'
@@ -8570,36 +8717,6 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, 
 
   const detailT = DETAIL_UI_T[language] || DETAIL_UI_T['en'];
   const [copiedShare, setCopiedShare] = useState(false);
-  const [showConcierge, setShowConcierge] = useState(Boolean(initialOpenConcierge));
-  const [inquirySuffix, setInquirySuffix] = useState('');
-  const [selectedTemplate, setSelectedTemplate] = useState('');
-  const [customNote, setCustomNote] = useState('');
-  const [conciergeStep, setConciergeStep] = useState<'form' | 'submitting' | 'confirmed'>('form');
-
-  useEffect(() => {
-    if (initialOpenConcierge) {
-      setShowConcierge(true);
-      if (typeof onConsumedInitialConcierge === 'function') {
-        onConsumedInitialConcierge();
-      }
-    }
-  }, [initialOpenConcierge, onConsumedInitialConcierge]);
-
-  const generateInquirySuffix = () => {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    let result = '';
-    for (let i = 0; i < 4; i++) {
-      result += chars.charAt(Math.floor(Math.random() * chars.length));
-    }
-    return result;
-  };
-
-  useEffect(() => {
-    if (showConcierge) {
-      setInquirySuffix(generateInquirySuffix());
-    }
-  }, [showConcierge]);
-  const [submissionProgress, setSubmissionProgress] = useState(0);
   const [whatsappCopied, setWhatsappCopied] = useState(false);
   const [instagramCopied, setInstagramCopied] = useState(false);
   const [callCopied, setCallCopied] = useState(false);
@@ -8624,7 +8741,7 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, 
 
   // Synchronize nested modal state with App-level navigation authority
   useEffect(() => {
-    const hasOpenNestedModal = showPartnerModal || showConcierge || showDriverCard || showPronunciation || showAssistanceChannels || showSavePlanHelp;
+    const hasOpenNestedModal = showPartnerModal || showDriverCard || showPronunciation || showAssistanceChannels || showSavePlanHelp;
     if (hasOpenNestedModal && onNestedModalStateChange) {
       onNestedModalStateChange(true, () => {
         if (showSavePlanHelp) setShowSavePlanHelp(false);
@@ -8632,12 +8749,11 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, 
         else if (showDriverCard) setShowDriverCard(false);
         else if (showPronunciation) setShowPronunciation(false);
         else if (showAssistanceChannels) setShowAssistanceChannels(false);
-        else if (showConcierge) setShowConcierge(false);
       });
     } else if (onNestedModalStateChange) {
       onNestedModalStateChange(false, null);
     }
-  }, [showPartnerModal, showConcierge, showDriverCard, showPronunciation, showAssistanceChannels, showSavePlanHelp, onNestedModalStateChange]);
+  }, [showPartnerModal, showDriverCard, showPronunciation, showAssistanceChannels, showSavePlanHelp, onNestedModalStateChange]);
 
   const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
 
@@ -8671,9 +8787,13 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, 
     return NEARBY_TRAILS_BY_REC_ID[String(recommendation.id)] || [];
   }, [recommendation?.id]);
 
-  const handleTrailGuideInquiry = (_trailTitle: string) => {
+  const handleTrailGuideInquiry = (trailTitle: string) => {
     triggerHaptic(12);
-    // Route directly into the real Planner & server-backed Concierge workflow (never legacy simulated modal).
+    if (typeof onOpenConcierge === 'function') {
+      const prefill = trailTitle ? `Trail guide enquiry: ${trailTitle}` : undefined;
+      onOpenConcierge(recommendation, prefill);
+      return;
+    }
     if (typeof onSchedule === 'function') {
       onSchedule(undefined, true);
     }
@@ -9313,7 +9433,7 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, 
           )}
 
           {/* FIRST VIEWPORT CONVERSION ACTIONS */}
-          <div className="pt-3 w-full">
+          <div className="pt-3 w-full space-y-2.5">
             <DetailsCTA
               language={language}
               recommendation={recommendation}
@@ -9327,6 +9447,20 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, 
               detailT={detailT}
               idPrefix="first-viewport"
             />
+            {typeof onOpenConcierge === 'function' && (
+              <button
+                type="button"
+                data-testid="details-direct-concierge-btn"
+                onClick={() => {
+                  triggerHaptic(10);
+                  onOpenConcierge(recommendation);
+                }}
+                className="w-full min-h-[46px] px-4 rounded-2xl border border-[#800020] bg-white hover:bg-[#800020]/5 active:scale-[0.99] text-[#800020] font-sans font-bold uppercase text-[12px] tracking-wider flex items-center justify-center gap-2 transition-all cursor-pointer"
+              >
+                <MessageSquare size={15} className="shrink-0" aria-hidden="true" />
+                <span>{CONCIERGE_T[language]?.desk || CONCIERGE_T.en.desk}</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -9962,210 +10096,7 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, 
           )}
         </AnimatePresence>
 
-        {/* PREMIUM CONCIERGE VISUAL BOTTOM SHEET */}
-        <AnimatePresence>
-          {showConcierge && (
-            <React.Fragment key="concierge-sheet-modal">
-              {/* Backdrop */}
-              <motion.div 
-                className="fixed inset-0 bg-black/60 backdrop-blur-md z-[500]"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                onClick={() => setShowConcierge(false)}
-              />
-
-              {/* Sheet Container */}
-              <motion.div 
-                className="fixed bottom-0 left-0 right-0 max-w-[420px] mx-auto bg-[#F6F5F2] border-t border-border-main rounded-t-[36px] z-[510] overflow-hidden shadow-2xl flex flex-col max-h-[85vh]"
-                initial={{ y: '100%' }}
-                animate={{ y: 0 }}
-                exit={{ y: '100%' }}
-                transition={{ type: 'spring', damping: 25, stiffness: 220 }}
-              >
-                {/* Drag handle */}
-                <div className="w-12 h-1.5 bg-[#8C8A7D]/20 rounded-full mx-auto mt-4 shrink-0" />
-
-                <div className="p-6 overflow-y-auto no-scrollbar flex-1 space-y-5">
-                  {/* Title Header */}
-                  <div className="text-center space-y-1">
-                    <h3 className="font-serif text-sm tracking-[0.2em] uppercase font-bold text-accent-red">
-                      {CONCIERGE_T[language]?.desk || CONCIERGE_T['en'].desk}
-                    </h3>
-                    <p className="text-[10px] text-brand-charcoal/40 font-mono">
-                      {CONCIERGE_T[language]?.sub || CONCIERGE_T['en'].sub} <span className="font-bold text-brand-charcoal">{getLocalizedValue(recommendation, 'title', language)}</span>
-                    </p>
-                  </div>
-
-                  {conciergeStep === 'form' && (
-                    <div className="space-y-4">
-                      {/* Inquiry Reference Badge Container */}
-                      <div className="bg-[#EAE8DF]/65 p-3 rounded-2xl border border-border-main flex flex-col items-center justify-center text-center">
-                        <span className="text-[12px] uppercase tracking-[0.2em] font-mono text-[#5C5A4D] font-extrabold">
-                          {CONCIERGE_T[language]?.inquiry_reference || CONCIERGE_T['en'].inquiry_reference}
-                        </span>
-                        <span className="text-sm font-mono font-bold text-accent-teal mt-0.5 select-all">
-                          IDEMO–REC{recommendation.id}–{inquirySuffix}
-                        </span>
-                        <span className="text-[11px] text-brand-charcoal/70 mt-1 font-sans">
-                          {CONCIERGE_T[language]?.regarding || CONCIERGE_T['en'].regarding}: {getLocalizedValue(recommendation, 'title', language)}
-                        </span>
-                      </div>
-
-                      {/* Select Quick Templates */}
-                      <div className="space-y-2">
-                        <label className="text-[13px] uppercase tracking-[0.1em] text-[#5C5A4D] font-bold">
-                          {CONCIERGE_T[language]?.select_template || CONCIERGE_T['en'].select_template}
-                        </label>
-                        <div className="grid gap-2">
-                          {(() => {
-                            const cat = (recommendation.category || '').toLowerCase();
-                            const ct = CONCIERGE_T[language] || CONCIERGE_T['en'];
-                            const templates = cat.includes('food') || cat.includes('gastronomy') || cat.includes('clubbing')
-                              ? ct.temp_gastronomy
-                              : cat.includes('medical') || cat.includes('dental') || cat.includes('wellbeing') || cat.includes('clinic')
-                              ? ct.temp_medical
-                              : ct.temp_default;
-                            return templates.map((tmpl: string) => (
-                              <button
-                                key={tmpl}
-                                onClick={() => setSelectedTemplate(tmpl)}
-                                className={`p-4.5 text-[13px] font-semibold rounded-xl border text-left transition-all active:scale-[0.99] min-h-[44px] ${
-                                  selectedTemplate === tmpl
-                                    ? 'bg-accent-teal/10 border-accent-teal/30 text-[#1E2E20] font-bold'
-                                    : 'bg-white border-border-main text-brand-charcoal hover:bg-brand-pearl'
-                                }`}
-                              >
-                                ✦ {tmpl}
-                              </button>
-                            ));
-                          })()}
-                        </div>
-                      </div>
-
-                      {/* Special Request Specifications Textarea */}
-                      <div className="space-y-2">
-                        <label className="text-[13px] uppercase tracking-[0.1em] text-[#5C5A4D] font-bold">
-                          {CONCIERGE_T[language]?.custom_details || CONCIERGE_T['en'].custom_details}
-                        </label>
-                        <textarea
-                          rows={3}
-                          value={customNote}
-                          onChange={(e) => setCustomNote(e.target.value)}
-                          placeholder={CONCIERGE_T[language]?.placeholder || CONCIERGE_T['en'].placeholder}
-                          className="w-full p-4 text-[13px] bg-white border border-border-main rounded-2xl focus:outline-none focus:border-accent-teal font-sans leading-relaxed text-brand-charcoal transition-all placeholder:text-[#5C5A4D]/60"
-                        />
-                      </div>
-
-                      {/* Confirm Dispatch Request */}
-                      <button
-                        onClick={() => {
-                          setConciergeStep('submitting');
-                          setSubmissionProgress(0);
-                          const interval = setInterval(() => {
-                            setSubmissionProgress((p) => {
-                              if (p >= 100) {
-                                clearInterval(interval);
-                                setConciergeStep('confirmed');
-                                return 100;
-                              }
-                              return p + 5;
-                            });
-                          }, 100);
-                        }}
-                        className="w-full h-14 rounded-2xl bg-[#800020] hover:bg-[#660019] text-white font-black uppercase text-[10px] tracking-widest flex items-center justify-center gap-2 active:scale-[0.98] transition-all shadow-md border border-[#660019]/40 cursor-pointer"
-                      >
-                        <ShieldCheck size={16} className="text-white" />
-                        <span>{CONCIERGE_T[language]?.despatch || CONCIERGE_T['en'].despatch}</span>
-                      </button>
-                    </div>
-                  )}
-
-                  {conciergeStep === 'submitting' && (
-                    <div className="py-10 flex flex-col items-center justify-center text-center space-y-6">
-                      <div className="relative w-16 h-16 flex items-center justify-center">
-                        <motion.div 
-                          animate={{ rotate: 360 }}
-                          transition={{ repeat: Infinity, duration: 1.5, ease: 'linear' }}
-                          className="absolute inset-0 border-4 border-accent-teal/10 border-t-accent-teal rounded-full"
-                        />
-                        <Compass size={24} className="text-accent-teal animate-bounce" />
-                      </div>
-
-                      <div className="space-y-2">
-                        <h4 className="font-serif text-sm font-bold text-brand-charcoal">
-                          {CONCIERGE_T[language]?.submitting || CONCIERGE_T['en'].submitting}
-                        </h4>
-                        <div className="w-48 h-1 bg-[#EAE8DF] rounded-full overflow-hidden mx-auto/10">
-                          <motion.div 
-                            className="h-full bg-accent-teal" 
-                            style={{ width: `${submissionProgress}%` }}
-                          />
-                        </div>
-                      </div>
-
-                      <p className="text-[9px] font-mono tracking-wide text-brand-charcoal/40 animate-pulse">
-                        {submissionProgress < 35 
-                          ? 'Initializing premium proxy secure brokering...' 
-                          : submissionProgress < 70 
-                          ? (isNonSerbiaDetail
-                              ? (activeCountryId === 'montenegro'
-                                  ? meDetailCopy.vipHotlineNotice
-                                  : activeCountryId === 'croatia'
-                                    ? hrDetailCopy.vipHotlineNotice
-                                    : activeCountryId === 'hungary'
-                                      ? huDetailCopy.vipHotlineNotice
-                                      : `Connecting to vetted ${getCountryConfig(activeCountryId).brandTitle.replace(/^IDEMO\s+/i, '')} local concierge...`)
-                              : 'Securing connection to designated Belgrade VIP hotline...') 
-                          : 'Registering referral broker handshake...'}
-                      </p>
-                    </div>
-                  )}
-
-                  {conciergeStep === 'confirmed' && (
-                    <div className="space-y-5 py-2">
-                      <div className="text-center space-y-2">
-                        <div className="w-12 h-12 bg-accent-teal/10 rounded-full flex items-center justify-center mx-auto mb-2 text-accent-teal border border-accent-teal/20">
-                          <ShieldCheck size={24} />
-                        </div>
-                        <h4 className="font-serif text-base font-black tracking-tight text-[#1E2E20]">
-                          {CONCIERGE_T[language]?.confirmed_title || CONCIERGE_T['en'].confirmed_title}
-                        </h4>
-                        <p className="text-[11px] leading-relaxed text-brand-charcoal/70">
-                          {CONCIERGE_T[language]?.confirmed_msg || CONCIERGE_T['en'].confirmed_msg}
-                        </p>
-                      </div>
-
-                      {/* Display Inquiry Reference */}
-                      <div className="p-4 bg-white rounded-2xl border border-border-main/40 text-center font-mono space-y-1 shadow-sm select-all">
-                        <span className="text-[7.5px] uppercase tracking-[0.2em] font-mono text-[#8C8A7D]">
-                          {CONCIERGE_T[language]?.inquiry_reference || CONCIERGE_T['en'].inquiry_reference}
-                        </span>
-                        <div className="text-sm font-black text-accent-teal tracking-tighter mt-0.5">
-                          IDEMO–REC{recommendation.id}–{inquirySuffix}
-                        </div>
-                        <div className="text-[10px] text-brand-charcoal/70 font-sans mt-1">
-                          {CONCIERGE_T[language]?.regarding || CONCIERGE_T['en'].regarding}: {getLocalizedValue(recommendation, 'title', language)}
-                        </div>
-                        <div className="text-[8px] italic text-[#8C8A7D] mt-1.5">Show this credential at checkout for priority benefits</div>
-                      </div>
-
-                      {/* Return/Close Button */}
-                      <div className="pt-2">
-                        <button
-                          onClick={() => setShowConcierge(false)}
-                          className="w-full py-3.5 bg-[#800020] hover:bg-[#660019] text-white rounded-xl text-center font-bold text-[10px] uppercase tracking-widest font-mono cursor-pointer transition-all active:scale-[0.98] shadow-md border border-[#660019]/40"
-                        >
-                          {CONCIERGE_T[language]?.close || CONCIERGE_T['en'].close}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </motion.div>
-            </React.Fragment>
-          )}
-        </AnimatePresence>
+        {/* Legacy simulated Concierge modal removed — all Details Concierge actions invoke the unified real server-backed PlanCard sheet. */}
 
         {/* FULL HD CONTRAST DRIVER COMMUNICATION OVERLAY CARD (Taxi Card Mode) */}
         <AnimatePresence>
@@ -14356,6 +14287,9 @@ function ExploreScreen({
   madeInSerbiaProducers = [],
   onOpenIntroCards,
   allRecommendations = [],
+  editorialCollections = [],
+  editorialPillars = [],
+  onSelectCollection,
   onSubmitMadeInSerbiaEnquiry,
   onOpenPlanner,
   triggerHaptic: propHaptic
@@ -15225,6 +15159,18 @@ function ExploreScreen({
               );
             })}
           </div>
+        )}
+
+        {/* 4b. Organic Signature Collections Discovery (Hidden during search/category filter or when country has 0 published collections) */}
+        {!searchQuery.trim() && !selectedCategory && onSelectCollection && (
+          <ExploreSignatureCollectionsSection
+            collections={editorialCollections}
+            knownPillars={editorialPillars}
+            allRecommendations={allRecommendations.length > 0 ? allRecommendations : recommendations}
+            language={language}
+            lowSignalMode={lowSignalMode}
+            onSelectCollection={onSelectCollection}
+          />
         )}
 
         {/* Progressive-Disclosure Medical Subcategory Strip (Visible ONLY when Medical is selected) */}

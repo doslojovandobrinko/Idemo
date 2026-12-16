@@ -11,6 +11,7 @@ import {
   Check,
   Clock,
   Compass,
+  ExternalLink,
   MapPin,
   MessageSquare,
   Share2,
@@ -88,6 +89,8 @@ const VIEWER_COPY: Record<
     seasonLabel: string;
     practicalSummaryNote: string;
     editorialNoteHeading: string;
+    officialResourcesHeading: string;
+    officialResourcesCaution: string;
     practicalNoteDisclaimer: string;
     countLabel: (n: number) => string;
   }
@@ -119,6 +122,9 @@ const VIEWER_COPY: Record<
     seasonLabel: 'Best Season',
     practicalSummaryNote: 'Guide values per experience; timing and local access vary by season.',
     editorialNoteHeading: 'Editorial Note',
+    officialResourcesHeading: 'Official Visitor Resources',
+    officialResourcesCaution:
+      'Protected areas and national parks do not automatically authorize fishing or hunting. Verify current permits, seasonal closures, and local access rules directly with the official managing authority.',
     practicalNoteDisclaimer:
       'Durations, euro ranges, and seasonal openings are indicative and confirmed individually upon enquiry.',
     countLabel: (n) => `${n} ${n === 1 ? 'Experience' : 'Experiences'}`,
@@ -150,6 +156,9 @@ const VIEWER_COPY: Record<
     seasonLabel: 'Sezona',
     practicalSummaryNote: 'Okvirne vrednosti po iskustvu; raspored i pristup zavise od sezone.',
     editorialNoteHeading: 'Urednička napomena',
+    officialResourcesHeading: 'Zvanični izvori za posetioce',
+    officialResourcesCaution:
+      'Status zaštićenog područja ili nacionalnog parka ne podrazumeva automatsku dozvolu za ribolov ili lov. Važeće dozvole, lovostaje i pravila pristupa uvek proverite direktno kod nadležnog upravljača.',
     practicalNoteDisclaimer:
       'Trajanje, okvirni iznosi u evrima i sezonska dostupnost potvrđuju se pojedinačno prilikom upita.',
     countLabel: (n) => `${n} iskustava`,
@@ -181,6 +190,9 @@ const VIEWER_COPY: Record<
     seasonLabel: 'Időszak',
     practicalSummaryNote: 'Tájékoztató értékek élményenként; a nyitvatartás szezonálisan változhat.',
     editorialNoteHeading: 'Szerkesztői megjegyzés',
+    officialResourcesHeading: 'Hivatalos látogatói források',
+    officialResourcesCaution:
+      'A védett területi vagy nemzeti parki státusz nem jelenti automatikusan a horgászat vagy a vadászat engedélyezését. Az aktuális engedélyeket és tilalmi időszakokat mindig közvetlenül a hivatalos kezelőnél ellenőrizze.',
     practicalNoteDisclaimer:
       'Az időtartamok, euró-irányárak és szezonális időpontok minden megkeresésnél egyedileg kerülnek egyeztetésre.',
     countLabel: (n) => `${n} élmény`,
@@ -212,6 +224,9 @@ const VIEWER_COPY: Record<
     seasonLabel: 'Beste Zeit',
     practicalSummaryNote: 'Richtwerte je Erlebnis; Zeiten und Zugang richten sich nach der Saison.',
     editorialNoteHeading: 'Redaktioneller Hinweis',
+    officialResourcesHeading: 'Offizielle Besucherinformationen',
+    officialResourcesCaution:
+      'Ein Schutzgebiets- oder Nationalparkstatus berechtigt nicht automatisch zum Angeln oder Jagen. Prüfen Sie aktuelle Genehmigungen, Schonzeiten und Zugangsregeln direkt bei der zuständigen Behörde.',
     practicalNoteDisclaimer:
       'Zeitangaben, Euro-Richtwerte und saisonale Verfügbarkeit werden bei jeder Anfrage individuell bestätigt.',
     countLabel: (n) => `${n} Erlebnisse`,
@@ -243,6 +258,9 @@ const VIEWER_COPY: Record<
     seasonLabel: 'Temporada',
     practicalSummaryNote: 'Valores orientativos por experiencia; horarios y acceso varían según la temporada.',
     editorialNoteHeading: 'Nota editorial',
+    officialResourcesHeading: 'Recursos oficiales para visitantes',
+    officialResourcesCaution:
+      'El estatus de área protegida o parque nacional no autoriza automáticamente la pesca ni la caza. Verifique permisos vigentes, vedas y normas de acceso directamente con la autoridad gestora oficial.',
     practicalNoteDisclaimer:
       'Duraciones, importes en euros y aperturas de temporada se confirman de forma personalizada en cada consulta.',
     countLabel: (n) => `${n} experiencias`,
@@ -274,6 +292,9 @@ const VIEWER_COPY: Record<
     seasonLabel: 'Сезон',
     practicalSummaryNote: 'Ориентиры на одно впечатление; расписание и доступ зависят от сезона.',
     editorialNoteHeading: 'Примечание редакции',
+    officialResourcesHeading: 'Официальные ресурсы для посетителей',
+    officialResourcesCaution:
+      'Статус охраняемой природной территории или национального парка не означает автоматического разрешения на рыбалку или охоту. Всегда уточняйте актуальные лицензии, сезонные ограничения и правила доступа напрямую у официального управляющего органа.',
     practicalNoteDisclaimer:
       'Ориентировочные сроки, бюджет в евро и сезонная доступность уточняются индивидуально при запросе.',
     countLabel: (n) => `${n} впечатлений`,
@@ -304,11 +325,148 @@ const VIEWER_COPY: Record<
     seasonLabel: '最佳季节',
     practicalSummaryNote: '以上为单项参考区间，具体开放时间与接待安排随季节调整。',
     editorialNoteHeading: '编辑寄语',
+    officialResourcesHeading: '官方访客资讯链接',
+    officialResourcesCaution:
+      '自然保护区或国家公园身份并不自动允许垂钓或狩猎活动。请务必直接向官方管理机构核实最新许可、禁渔/禁猎期及实地准入规定。',
     practicalNoteDisclaimer:
       '参考时长、欧元费用区间及季节性开放情况将在您提交礼宾咨询后逐一核实确认。',
     countLabel: (n) => `${n} 项精选体验`,
   },
 };
+
+export interface OfficialVisitorResourceLink {
+  label: string;
+  url: string;
+  scope: Record<SupportedPlannerLang, string>;
+}
+
+export const VERIFIED_COLLECTION_OFFICIAL_RESOURCES: Record<
+  string,
+  OfficialVisitorResourceLink[]
+> = {
+  'EC-009': [
+    {
+      label: 'Ekološko društvo Gradac',
+      url: 'https://rekagradac.org',
+      scope: {
+        en: 'Gradac Gorge fly-fishing conservation & permits',
+        sr: 'Klisura reke Gradac — mušičarenje, zaštita i dozvole',
+        hu: 'Gradac-szurdok — legyező horgászat, védelem és engedélyek',
+        de: 'Gradac-Schlucht — Fliegenfischen, Schutz & Genehmigungen',
+        es: 'Garganta del Gradac — pesca con mosca, conservación y permisos',
+        ru: 'Ущелье Градац — нахлыст, охрана природы и разрешения',
+        zh: '格拉达茨峡谷 — 飞蝇钓生态保护与许可信息',
+      },
+    },
+    {
+      label: 'JP Srbijašume',
+      url: 'https://www.srbijasume.rs',
+      scope: {
+        en: 'State fishing waters & recreational permits (Central Serbia)',
+        sr: 'Državne ribolovne vode i rekreativne dozvole (centralna Srbija)',
+        hu: 'Állami horgászvizek és engedélyek (Közép-Szerbia)',
+        de: 'Staatliche Fischgewässer & Angelgenehmigungen (Zentralserbien)',
+        es: 'Aguas de pesca estatales y permisos recreativos (Serbia central)',
+        ru: 'Государственные рыболовные воды и разрешения (Центральная Сербия)',
+        zh: '塞尔维亚中部国有渔业水域与休闲垂钓许可',
+      },
+    },
+    {
+      label: 'JVP Vode Vojvodine',
+      url: 'https://www.vodevojvodine.com',
+      scope: {
+        en: 'Vojvodina rivers, canals & recreational fishing permits',
+        sr: 'Reke i kanali Vojvodine — rekreativne ribolovne dozvole',
+        hu: 'Vajdasági folyók, csatornák és horgászengedélyek',
+        de: 'Flüsse, Kanäle & Angelgenehmigungen in der Vojvodina',
+        es: 'Ríos, canales y permisos de pesca recreativa en Vojvodina',
+        ru: 'Реки, каналы Воеводины и лицензии на любительскую рыбалку',
+        zh: '伏伊伏丁那河流、运河及休闲垂钓许可信息',
+      },
+    },
+    {
+      label: 'National Park Đerdap',
+      url: 'https://npdjerdap.rs',
+      scope: {
+        en: 'Danube Iron Gates visitor rules & protected-area guidance',
+        sr: 'Nacionalni park Đerdap — pravila posete i zaštite prirode',
+        hu: 'Đerdap Nemzeti Park — látogatói és természetvédelmi szabályok',
+        de: 'Nationalpark Đerdap — Besucherregeln & Schutzgebietshinweise',
+        es: 'Parque Nacional Đerdap — normas de visita y conservación',
+        ru: 'Национальный парк Джердап — правила посещения и охраны природы',
+        zh: '杰尔达普国家公园 — 访客须知与保护区规定',
+      },
+    },
+  ],
+  'EC-010': [
+    {
+      label: 'JP Vojvodinašume',
+      url: 'https://www.vojvodinasume.rs',
+      scope: {
+        en: 'Vojvodina forests, nature reserves & forestry management',
+        sr: 'Šume Vojvodine, rezervati prirode i gazdovanje šumama',
+        hu: 'Vajdasági erdők, természetvédelmi területek és erdőgazdálkodás',
+        de: 'Wälder, Naturschutzgebiete & Forstwirtschaft der Vojvodina',
+        es: 'Bosques, reservas naturales y gestión forestal de Vojvodina',
+        ru: 'Леса, природные заповедники и лесное хозяйство Воеводины',
+        zh: '伏伊伏丁那森林、自然保护区与林业管理机构',
+      },
+    },
+    {
+      label: 'JP Srbijašume',
+      url: 'https://www.srbijasume.rs',
+      scope: {
+        en: 'Central & mountain Serbia forest estates & wildlife stewardship',
+        sr: 'Šumska područja i očuvanje divljači u centralnoj Srbiji',
+        hu: 'Közép-szerbiai erdőbirtokok és vadgazdálkodás',
+        de: 'Waldgebiete & Wildtierpflege in Zentral- und Bergserbien',
+        es: 'Bosques de montaña y gestión de fauna en Serbia central',
+        ru: 'Лесные угодья и охрана дикой природы Центральной Сербии',
+        zh: '塞尔维亚中部及山地森林保护与野生动物管理',
+      },
+    },
+    {
+      label: 'Lovački savez Srbije',
+      url: 'https://lovackisavezsrbije.rs',
+      scope: {
+        en: 'Hunting Association of Serbia — heritage since 1896 & official rules',
+        sr: 'Lovački savez Srbije — tradicija od 1896. i zvanični propisi',
+        hu: 'Szerbiai Vadászszövetség — hagyomány 1896 óta és szabályzatok',
+        de: 'Jagdverband Serbiens — Tradition seit 1896 & offizielle Regeln',
+        es: 'Asociación de Caza de Serbia — tradición desde 1896 y normativa',
+        ru: 'Охотничий союз Сербии — традиции с 1896 года и официальные правила',
+        zh: '塞尔维亚狩猎协会 — 始于1896年的传统与官方规定',
+      },
+    },
+    {
+      label: 'National Park Tara',
+      url: 'https://nptara.rs',
+      scope: {
+        en: 'Protected mountain forest visitor rules & wildlife conservation',
+        sr: 'Nacionalni park Tara — pravila posete i zaštita šumskog sveta',
+        hu: 'Tara Nemzeti Park — látogatói szabályok és természetvédelem',
+        de: 'Nationalpark Tara — Schutzgebietsregeln & Wildtierschutz',
+        es: 'Parque Nacional Tara — normas de visita y conservación forestal',
+        ru: 'Национальный парк Тара — правила посещения и охрана лесной фауны',
+        zh: '塔拉国家公园 — 山地森林访客须知与生态保护',
+      },
+    },
+  ],
+};
+
+export function getOfficialResourcesForCollection(
+  collection: EditorialCollection | null
+): OfficialVisitorResourceLink[] {
+  if (!collection) return [];
+  const key = String(collection.id || '').trim().toUpperCase();
+  if (VERIFIED_COLLECTION_OFFICIAL_RESOURCES[key]) {
+    return VERIFIED_COLLECTION_OFFICIAL_RESOURCES[key];
+  }
+  const slug = String(collection.slug || '').trim().toLowerCase();
+  if (slug === 'wild-waters') return VERIFIED_COLLECTION_OFFICIAL_RESOURCES['EC-009'];
+  if (slug === 'forest-traditions') return VERIFIED_COLLECTION_OFFICIAL_RESOURCES['EC-010'];
+  return [];
+}
 
 export const EditorialCollectionViewer: React.FC<EditorialCollectionViewerProps> = ({
   collection,
@@ -783,6 +941,54 @@ export const EditorialCollectionViewer: React.FC<EditorialCollectionViewerProps>
               </p>
             </aside>
           )}
+
+          {/* Discreet Verified Official Visitor Resources (for independent planning & regulatory verification) */}
+          {(() => {
+            const officialLinks = getOfficialResourcesForCollection(collection);
+            if (officialLinks.length === 0) return null;
+            return (
+              <section
+                data-testid="collection-official-resources"
+                aria-label={copy.officialResourcesHeading}
+                className="rounded-2xl border border-[#E5E3DB] bg-white px-4 py-4 space-y-3"
+              >
+                <div className="space-y-1">
+                  <h3 className="text-[10px] font-sans font-extrabold uppercase tracking-[0.2em] text-[#800020]">
+                    {copy.officialResourcesHeading}
+                  </h3>
+                  <p className="text-[12px] font-sans text-[#5C5E54] leading-relaxed">
+                    {copy.officialResourcesCaution}
+                  </p>
+                </div>
+                <ul className="divide-y divide-[#EFECE4]">
+                  {officialLinks.map((res) => (
+                    <li key={res.url}>
+                      <a
+                        href={res.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="min-h-[44px] py-2.5 flex items-center justify-between gap-3 text-left group"
+                      >
+                        <div className="min-w-0">
+                          <span className="block text-[13px] font-sans font-semibold text-[#2D3025] group-hover:text-[#800020] transition-colors">
+                            {res.label}
+                          </span>
+                          <span className="block text-[11.5px] font-sans text-[#6C6A5D] leading-snug">
+                            {res.scope[safeLang] || res.scope.en}
+                          </span>
+                        </div>
+                        <ExternalLink
+                          size={14}
+                          className="text-[#800020] shrink-0 opacity-75 group-hover:opacity-100"
+                          aria-hidden="true"
+                        />
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })()}
 
           {/* Bottom Share & Explore Actions */}
           <div className="flex items-center gap-2.5 pt-1">

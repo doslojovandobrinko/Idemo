@@ -296,6 +296,10 @@ interface PlanCardProps {
   orbTime?: number;
   orbBudget?: number;
   lowSignalMode?: boolean;
+  autoOpenInquiry?: boolean;
+  initialNote?: string;
+  hideRemoveButton?: boolean;
+  onSubmissionSuccess?: (rec: Recommendation, effectiveDate: string) => void;
   initialTailorDraft?: {
     requestId: string;
     pickupPlace: string;
@@ -321,13 +325,13 @@ const LANGUAGE_REQ_OPTIONS = [
 const PARTY_SIZE_OPTIONS = ['1', '2', '3', '4', '5-7', '8+'];
 const QUICK_TIME_SLOTS = ['09:00', '11:00', '14:00', '18:00'];
 
-export default function PlanCard({ item, language, onRemove, onUpdateDate, onSelectRec, orbTime, orbBudget, lowSignalMode = false, initialTailorDraft = null, onConsumeTailorDraft }: PlanCardProps) {
+export default function PlanCard({ item, language, onRemove, onUpdateDate, onSelectRec, orbTime, orbBudget, lowSignalMode = false, autoOpenInquiry = false, initialNote, hideRemoveButton = false, onSubmissionSuccess, initialTailorDraft = null, onConsumeTailorDraft }: PlanCardProps) {
   if (!item || !item.id) return null;
 
   const t = TRANSLATIONS[language] || TRANSLATIONS['en'];
 
-  const [isExpanded, setIsExpanded] = React.useState(false);
-  const [isBookingNewDate, setIsBookingNewDate] = React.useState(false);
+  const [isExpanded, setIsExpanded] = React.useState(Boolean(autoOpenInquiry));
+  const [isBookingNewDate, setIsBookingNewDate] = React.useState(Boolean(autoOpenInquiry));
   const [isInquiryPanelOpen, setIsInquiryPanelOpen] = React.useState(true);
   const bookingFormRef = React.useRef<HTMLDivElement | null>(null);
   const inquiryPanelRef = React.useRef<HTMLDivElement | null>(null);
@@ -357,7 +361,7 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
   const [transportMode, setTransportMode] = React.useState<'partner_pickup' | 'own_car'>('partner_pickup');
   const [pickupPlace, setPickupPlace] = React.useState<string>('');
   const [counterDateInput, setCounterDateInput] = React.useState('');
-  const [notes, setNotes] = React.useState('');
+  const [notes, setNotes] = React.useState(() => (initialNote ? initialNote.slice(0, 256) : ''));
   const [submitting, setSubmitting] = React.useState(false);
   const [progress, setProgress] = React.useState(0);
   const [copiedChannel, setCopiedChannel] = React.useState<string | null>(null);
@@ -366,6 +370,13 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
   const [contactInfoInput, setContactInfoInput] = React.useState('');
   const [submissionError, setSubmissionError] = React.useState<string | null>(null);
   const appliedTailorRequestIdRef = React.useRef<string | null>(null);
+
+  // Sync optional initial note when opening Direct Concierge sheet with context (e.g. trail guide)
+  React.useEffect(() => {
+    if (initialNote && !notes) {
+      setNotes(initialNote.slice(0, 256));
+    }
+  }, [initialNote, item.id]);
 
   // Pre-fill frozen 10-field inquiry form when launched via "Ask a local to tailor it"
   React.useEffect(() => {
@@ -779,6 +790,7 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
       setIsBookingNewDate(false);
       setIsExpanded(false);
       setIsInquiryPanelOpen(true);
+      onSubmissionSuccess?.(item, effectiveDate);
       setTimeout(() => {
         inquiryPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }, 80);
@@ -2164,18 +2176,20 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
           </h4>
         </div>
 
-        <button 
-          type="button"
-          data-testid={`plan-card-remove-${item.id}`}
-          onClick={() => {
-            triggerHaptic(8);
-            onRemove(item.id);
-          }}
-          aria-label={t.planner_remove_place || 'Remove place'}
-          className="min-w-[44px] min-h-[44px] -mt-2 -mr-2.5 flex items-center justify-center text-[#949086] hover:text-[#800020] transition-colors cursor-pointer shrink-0 rounded-full"
-        >
-          <Trash2 size={18} strokeWidth={1.7} />
-        </button>
+        {!hideRemoveButton && (
+          <button 
+            type="button"
+            data-testid={`plan-card-remove-${item.id}`}
+            onClick={() => {
+              triggerHaptic(8);
+              onRemove(item.id);
+            }}
+            aria-label={t.planner_remove_place || 'Remove place'}
+            className="min-w-[44px] min-h-[44px] -mt-2 -mr-2.5 flex items-center justify-center text-[#949086] hover:text-[#800020] transition-colors cursor-pointer shrink-0 rounded-full"
+          >
+            <Trash2 size={18} strokeWidth={1.7} />
+          </button>
+        )}
       </div>
 
       {/* 2. Location, Short Approved Description, and View Recommendation Link */}
@@ -2864,37 +2878,52 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
         </div>
       )}
 
-      {/* Dispatching simulated state progress bar */}
+      {/* Live server submission indicator while awaiting authoritative backend confirmation */}
       {submitting && (
-        <div className="py-7 flex flex-col items-center justify-center text-center space-y-3.5 bg-brand-sage/5 rounded-xl border border-brand-sage/20 p-4">
-          <div className="relative w-11 h-11 flex items-center justify-center">
+        <div
+          data-testid="plan-card-submitting-indicator"
+          className="py-7 flex flex-col items-center justify-center text-center space-y-3 bg-[#FAF9F5] rounded-xl border border-[#D8D3C7] p-4"
+        >
+          <div className="relative w-10 h-10 flex items-center justify-center">
             <motion.div 
               animate={{ rotate: 360 }}
-              transition={{ repeat: Infinity, duration: 1.5, ease: 'linear' }}
-              className="absolute inset-0 border-4 border-accent-teal/10 border-t-accent-teal rounded-full"
+              transition={{ repeat: Infinity, duration: 1.2, ease: 'linear' }}
+              className="absolute inset-0 border-3 border-[#800020]/15 border-t-[#800020] rounded-full"
             />
-            <span className="text-accent-teal text-base animate-bounce">🧭</span>
           </div>
 
           <div className="space-y-1 w-full">
-            <h5 className="font-serif text-sm font-bold text-brand-charcoal">
-              {language === 'sr' ? 'Slanje upita u toku...' : language === 'zh' ? '正在传送专属申请...' : 'Dispatching Arrangement Request...'}
+            <h5 className="font-serif text-[15px] font-bold text-[#1D1F19]">
+              {language === 'sr'
+                ? 'Slanje upita IDEMO konsijeržu…'
+                : language === 'hu'
+                  ? 'Érdeklődés küldése az IDEMO Concierge részére…'
+                  : language === 'de'
+                    ? 'Anfrage wird an den IDEMO Concierge gesendet…'
+                    : language === 'es'
+                      ? 'Enviando consulta a IDEMO Concierge…'
+                      : language === 'ru'
+                        ? 'Отправка запроса в IDEMO Консьерж…'
+                        : language === 'zh'
+                          ? '正在向 IDEMO 礼宾部提交咨询…'
+                          : 'Submitting enquiry to IDEMO Concierge…'}
             </h5>
-            <div className="w-36 h-1.5 bg-[#EAE8DF] rounded-full overflow-hidden mx-auto">
-              <div 
-                className="h-full bg-accent-teal transition-all duration-100" 
-                style={{ width: `${progress}%` }}
-              />
-            </div>
+            <p className="text-[12px] font-sans text-[#5C5E54]">
+              {language === 'sr'
+                ? 'Čekamo potvrdu servera i proveru raspoloživosti lokalnih partnera.'
+                : language === 'hu'
+                  ? 'Szerver-visszaigazolásra és helyi partner-elérhetőség ellenőrzésére várunk.'
+                  : language === 'de'
+                    ? 'Warten auf Serverbestätigung und Prüfung der lokalen Partnerverfügbarkeit.'
+                    : language === 'es'
+                      ? 'Esperando confirmación del servidor y disponibilidad de socios locales.'
+                      : language === 'ru'
+                        ? 'Ожидание подтверждения сервера и проверки доступности локальных партнёров.'
+                        : language === 'zh'
+                          ? '正在等待服务器确认并核实当地合作伙伴档期。'
+                          : 'Awaiting authoritative server confirmation and local partner availability.'}
+            </p>
           </div>
-
-          <p className="text-[10px] font-mono tracking-wide text-brand-charcoal/60 min-h-[12px]">
-            {progress < 35 
-              ? 'Initializing premium proxy secure brokering...' 
-              : progress < 70 
-              ? 'Securing connection to designated Belgrade VIP hotline...' 
-              : 'Registering referral broker handshake...'}
-          </p>
         </div>
       )}
 
