@@ -15,7 +15,11 @@ import { DestinationPackage, DestinationManifest, SyncStatus, Recommendation, Ed
 import { safeStorage } from './safeStorage';
 import { getSupabaseClient, isSupabaseConfigured } from './supabaseClient';
 import { CANONICAL_PRIMARY_MEDIA_MAP } from '../data/canonicalPrimaryMediaMap';
-import { validatePublicationMediaGate, getApprovedPrimaryMedia } from './recommendationMediaService';
+import {
+  validatePublicationMediaGate,
+  getApprovedPrimaryMedia,
+  extractPersistedMediaApproval,
+} from './recommendationMediaService';
 import { isSerbiaDestinationRecord } from './destinationIsolation';
 
 const ACTIVE_PACKAGE_STORAGE_KEY = 'idemo_active_destination_package_v1';
@@ -89,7 +93,7 @@ export function getCanonicalRecommendations(allRecs: Recommendation[] = []): Rec
     .filter(r => Boolean(r && r.id && r.id !== 'G-09' && r.title && r.publicationStatus !== 'RETIRED'))
     .map(r => ({
       ...r,
-      image: getApprovedPrimaryMedia(r.id, r.image),
+      image: getApprovedPrimaryMedia(r.id, r.image, r.mediaApproval ?? null),
     }));
 }
 
@@ -413,7 +417,8 @@ export async function checkAndSyncDestinationPackage(destinationId: string = 'se
         const meta = row.metadata && typeof row.metadata === 'object' ? row.metadata : {};
         const rowTranslations = row.translations && typeof row.translations === 'object' ? row.translations : {};
         const candidateImage = row.image_url || CANONICAL_PRIMARY_MEDIA_MAP[recId] || '/src/assets/images/uvac_meanders_1778841048759.png';
-        const approvedImage = getApprovedPrimaryMedia(recId, candidateImage);
+        const persistedMediaApproval = extractPersistedMediaApproval(meta);
+        const approvedImage = getApprovedPrimaryMedia(recId, candidateImage, persistedMediaApproval);
         return {
           id: recId,
           dbId: row.id,
@@ -424,6 +429,7 @@ export async function checkAndSyncDestinationPackage(destinationId: string = 'se
           shortDescription: row.short_description_en || '',
           longDescription: row.long_description_en || row.short_description_en || '',
           image: approvedImage,
+          mediaApproval: persistedMediaApproval,
           duration: row.duration || '2-4 hours',
           travelTime: row.travel_time || '1 hour',
           travelTimeMinutes: row.travel_time_minutes || 60,

@@ -166,7 +166,21 @@ function isGovernedStoragePath(raw: string): boolean {
   );
 }
 
-async function isUrlPresentInBrowserCache(url: string): Promise<boolean> {
+const SESSION_LOADED_APPROVED_IMAGES = new Set<string>();
+
+export function markApprovedImageLoaded(url?: string | null): void {
+  if (!url || typeof url !== 'string') return;
+  const trimmed = url.trim();
+  if (trimmed) SESSION_LOADED_APPROVED_IMAGES.add(trimmed);
+}
+
+export function isApprovedImageSessionCached(url?: string | null): boolean {
+  if (!url || typeof url !== 'string') return false;
+  return SESSION_LOADED_APPROVED_IMAGES.has(url.trim());
+}
+
+export async function isUrlPresentInBrowserCache(url: string): Promise<boolean> {
+  if (isApprovedImageSessionCached(url)) return true;
   if (typeof window === 'undefined' || !('caches' in window)) return false;
   try {
     const exact = await window.caches.match(url);
@@ -196,14 +210,14 @@ export default function HomeRecommendationCard({
   const [resolvedImgSrc, setResolvedImgSrc] = useState<string>(() => {
     if (!rawImage) return '';
     if (isGovernedStoragePath(rawImage)) return '';
-    if (lowSignalMode && isRemoteHttpUrl(directCandidate)) return '';
+    if (lowSignalMode && isRemoteHttpUrl(directCandidate) && !isApprovedImageSessionCached(directCandidate)) return '';
     return directCandidate;
   });
   const [imageState, setImageState] = useState<'ready' | 'checking' | 'fallback'>(() => {
     if (!rawImage) return 'fallback';
     if (isGovernedStoragePath(rawImage)) return lowSignalMode ? 'fallback' : 'checking';
     if (!directCandidate) return 'fallback';
-    if (lowSignalMode && isRemoteHttpUrl(directCandidate)) return 'checking';
+    if (lowSignalMode && isRemoteHttpUrl(directCandidate) && !isApprovedImageSessionCached(directCandidate)) return 'checking';
     return 'ready';
   });
 
@@ -254,7 +268,7 @@ export default function HomeRecommendationCard({
       return;
     }
 
-    if (isLocallyAvailableUrl(candidate) || !lowSignalMode) {
+    if (isLocallyAvailableUrl(candidate) || !lowSignalMode || isApprovedImageSessionCached(candidate)) {
       setResolvedImgSrc(candidate);
       setImageState('ready');
       return;
@@ -265,6 +279,7 @@ export default function HomeRecommendationCard({
     isUrlPresentInBrowserCache(candidate).then((cached) => {
       if (!active) return;
       if (cached) {
+        markApprovedImageLoaded(candidate);
         setResolvedImgSrc(candidate);
         setImageState('ready');
       } else {
@@ -313,86 +328,24 @@ export default function HomeRecommendationCard({
     }
   };
 
-  // Compact, text-led editorial fallback when no approved image is displayable locally or from cache.
-  if (imageState === 'fallback' || (!resolvedImgSrc && imageState !== 'checking')) {
-    return (
-      <article
-        data-testid={`${testIdPrefix}-rec-card-${item.id}`}
-        data-card-mode="text-fallback"
-        onClick={interactiveCard ? handleCardSelect : undefined}
-        onKeyDown={interactiveCard ? handleCardKeyDown : undefined}
-        role={interactiveCard ? 'button' : undefined}
-        tabIndex={interactiveCard ? 0 : undefined}
-        className={`w-full rounded-[14px] bg-[#FAF9F5] border border-[#E2DFD6] p-5 text-left shadow-[0_2px_12px_rgba(29,31,25,0.05)] ${
-          interactiveCard ? 'cursor-pointer active:scale-[0.995] transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#800020]' : ''
-        }`}
-      >
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0 flex-1 pt-0.5">
-            {categoryRegion && (
-              <p
-                data-testid="home-card-meta"
-                className="text-[11px] font-sans font-semibold tracking-[0.14em] uppercase text-[#5A584F] leading-snug"
-              >
-                {categoryRegion}
-              </p>
-            )}
-            {clinicBadgeLabel && (
-              <span
-                data-testid="clinic-onboarding-badge"
-                className={`mt-1.5 inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-sans font-semibold border ${
-                  item.medicalClinic?.onboardingStatus === 'verified_partner'
-                    ? 'bg-[#E8F1E9] text-[#1E4620] border-[#C5DEC7]'
-                    : 'bg-[#F5EFE2] text-[#7A4B12] border-[#DFD2B8]'
-                }`}
-              >
-                {clinicBadgeLabel}
-              </span>
-            )}
-            <h3
-              data-testid="home-card-title"
-              className="font-serif text-[25px] leading-[1.12] font-bold tracking-[-0.015em] text-[#1D1F19] mt-1.5 line-clamp-2"
-            >
-              {title}
-            </h3>
-          </div>
-          <MiniMoodGrid
-            variant="home"
-            coordinateX={item.coordinateX}
-            coordinateY={item.coordinateY}
-            language={language}
-            className="shrink-0"
-          />
-        </div>
-
-        {editorialSentence && (
-          <p
-            data-testid="home-card-editorial"
-            className="font-serif text-[14.5px] leading-[1.36] text-[#23251E] mt-2.5 line-clamp-3"
-          >
-            {editorialSentence}
-          </p>
-        )}
-
-        <div className="mt-1">
-          <button
-            type="button"
-            data-testid="home-card-action"
-            onClick={handleDiscoveryClick}
-            className="inline-flex items-center gap-1.5 min-h-[44px] -my-1.5 -ml-1 px-1 text-[15px] font-sans font-bold text-[#800020] hover:text-[#5E0017] active:opacity-75 transition-opacity"
-          >
-            <span>{discoveryLabel}</span>
-            <span aria-hidden="true" className="text-[16px] font-semibold leading-none">→</span>
-          </button>
-        </div>
-      </article>
-    );
-  }
+  const isFallbackFrame = imageState === 'fallback' || (!resolvedImgSrc && imageState !== 'checking');
+  const lowSignalCaption =
+    language === 'sr'
+      ? 'Sačuvan prikaz pri slabom signalu'
+      : language === 'de'
+      ? 'Datenspar-Ansicht aktiv'
+      : language === 'es'
+      ? 'Vista preservada sin señal'
+      : language === 'ru'
+      ? 'Режим слабого сигнала'
+      : language === 'zh'
+      ? '弱信号精简视图'
+      : 'Low-Signal Editorial Plate';
 
   return (
     <article
       data-testid={`${testIdPrefix}-rec-card-${item.id}`}
-      data-card-mode="photo"
+      data-card-mode={isFallbackFrame ? 'text-fallback' : 'photo'}
       onClick={interactiveCard ? handleCardSelect : undefined}
       onKeyDown={interactiveCard ? handleCardKeyDown : undefined}
       role={interactiveCard ? 'button' : undefined}
@@ -401,9 +354,15 @@ export default function HomeRecommendationCard({
         interactiveCard ? 'cursor-pointer active:scale-[0.995] transition-transform rounded-[14px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#800020]' : ''
       }`}
     >
-      {/* Dominant Approved Photograph with Modest Rounded Corners & Lower-Right Mood Orbit */}
-      <div className="relative w-full aspect-[16/12.2] rounded-[14px] overflow-hidden bg-[#EAE6DC] border border-[#23251E]/10 shadow-[0_2px_10px_rgba(29,31,25,0.06)]">
-        {resolvedImgSrc && (
+      {/* Dominant Approved Photograph (or Stable Branded Ivory Frame in Low-Signal Mode — Zero Height Collapse) */}
+      <div
+        className={`relative w-full aspect-[16/12.2] rounded-[14px] overflow-hidden border shadow-[0_2px_10px_rgba(29,31,25,0.06)] ${
+          isFallbackFrame
+            ? 'bg-[#F3EFE6] border-[#DED9CD]'
+            : 'bg-[#EAE6DC] border-[#23251E]/10'
+        }`}
+      >
+        {!isFallbackFrame && resolvedImgSrc ? (
           <img
             src={resolvedImgSrc}
             alt={title}
@@ -411,13 +370,26 @@ export default function HomeRecommendationCard({
             decoding="async"
             referrerPolicy="no-referrer"
             draggable={false}
+            onLoad={() => markApprovedImageLoaded(resolvedImgSrc)}
             onError={() => {
               setResolvedImgSrc('');
               setImageState('fallback');
             }}
             className="w-full h-full object-cover object-center select-none pointer-events-none"
           />
-        )}
+        ) : isFallbackFrame ? (
+          <div className="w-full h-full flex flex-col items-center justify-center px-6 text-center select-none">
+            <span aria-hidden="true" className="text-[28px] font-serif text-[#800020]/35 leading-none">✦</span>
+            {categoryRegion && (
+              <span className="mt-2.5 text-[10.5px] font-sans font-semibold uppercase tracking-[0.18em] text-[#5A584F]">
+                {categoryRegion}
+              </span>
+            )}
+            <span className="mt-2 text-[10px] font-sans tracking-[0.08em] text-[#7D7A6E]">
+              {lowSignalCaption}
+            </span>
+          </div>
+        ) : null}
 
         <MiniMoodGrid
           variant="home"

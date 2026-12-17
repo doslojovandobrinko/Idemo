@@ -1,0 +1,87 @@
+{
+  "phase": "PHASE_2C_CLASS_C_PHOTO_V2_CREATOR_DECISIONS",
+  "exportedAt": "2026-12-16T17:02:55.064Z",
+  "recordedAt": "2026-12-16T17:03:20.000Z",
+  "explicitApprovalRequired": true,
+  "publicationAuthorised": true,
+  "publishedAt": "2026-12-16T17:09:00.000Z",
+  "approvingHuman": "Creator (office@idemo.group)",
+  "sha256Verification": "4/4_EXACT_MATCH",
+  "sqlMigration": "supabase/migrations/20261216180000_phase2c_class_c_photo_v2_serbia_approved_media.sql",
+  "sqlRollback": "supabase/migrations/rollbacks/20261216180000_phase2c_class_c_photo_v2_serbia_approved_media_rollback.sql",
+  "supersedesVersion": "v1_illustrations_withdrawn_by_creator_for_cross_country_photographic_consistency",
+  "summary": {
+    "total": 4,
+    "approvedAndPublished": 3,
+    "keepOriginalUntouched": 1,
+    "regenerate": 0
+  },
+  "publishedAssets": {
+    "PKG-028": "/media/serbia-curated/rs_pkg_028_kovacica_ateliers_p2c_v2.webp",
+    "PKG-024": "/media/serbia-curated/rs_pkg_024_vrnjacka_banja_p2c_v2.webp",
+    "129": "/media/serbia-curated/rs_129_sokograd_serbia_p2c_v2.webp"
+  },
+  "approvedIds": [
+    "PKG-028",
+    "PKG-024",
+    "129"
+  ],
+  "keepOriginalIds": [
+    "125"
+  ],
+  "lastBulkAction": null,
+  "individualRecords": {
+    "125": {
+      "id": "125",
+      "decision": "KEEP_ORIGINAL",
+      "provenance": "ai_generated",
+      "reclassifiedFrom": "CLASS_C_TO_CLASS_A_PHOTO",
+      "version": "v2",
+      "sha256": "b4b7a41982db68d13cdb9fff52a1c1bac5d60ed7b96d874e7f625c4ffc8bd6aa",
+      "comment": "",
+      "decidedAt": "2026-12-16T17:02:40.559Z",
+      "decidedVia": "INDIVIDUAL_CONTROL",
+      "approvingHuman": "Creator (office@idemo.group)",
+      "unpublishedException": true
+    },
+    "129": {
+      "id": "129",
+      "decision": "APPROVE",
+      "provenance": "ai_generated",
+      "reclassifiedFrom": "CLASS_C_TO_CLASS_A_PHOTO",
+      "version": "v2",
+      "sha256": "5649b7acd63161ab94a3c0745dab08c51063ebeab2fbee0ab44e99e5a0db5531",
+      "comment": "",
+      "decidedAt": "2026-12-16T17:02:51.067Z",
+      "decidedVia": "INDIVIDUAL_CONTROL",
+      "approvingHuman": "Creator (office@idemo.group)",
+      "unpublishedException": false
+    },
+    "PKG-028": {
+      "id": "PKG-028",
+      "decision": "APPROVE",
+      "provenance": "ai_generated",
+      "reclassifiedFrom": "CLASS_C_TO_CLASS_A_PHOTO",
+      "version": "v2",
+      "sha256": "428d0f6a4b825e5ab361c16226b5b4b36b2eaa844c639c9e7c98596ff8fd92d2",
+      "comment": "",
+      "decidedAt": "2026-12-16T17:02:10.783Z",
+      "decidedVia": "INDIVIDUAL_CONTROL",
+      "approvingHuman": "Creator (office@idemo.group)",
+      "unpublishedException": false
+    },
+    "PKG-024": {
+      "id": "PKG-024",
+      "decision": "APPROVE",
+      "provenance": "ai_generated",
+      "reclassifiedFrom": "CLASS_C_TO_CLASS_A_PHOTO",
+      "version": "v2",
+      "sha256": "b76400dc182a5b652d212a60208ac729e6001572ea4ca6b86d54e425884d9229",
+      "comment": "",
+      "decidedAt": "2026-12-16T17:02:24.350Z",
+      "decidedVia": "INDIVIDUAL_CONTROL",
+      "approvingHuman": "Creator (office@idemo.group)",
+      "unpublishedException": false
+    }
+  }
+}

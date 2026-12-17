@@ -119,7 +119,11 @@ import {
 import { getApprovedPrimaryMedia } from './lib/recommendationMediaService';
 import { getOptimizedImageUrl, resolveMediaDisplayUrl } from './utils/assetHelper';
 import PremiumCarousel from './components/PremiumCarousel';
-import HomeRecommendationCard from './components/HomeRecommendationCard';
+import HomeRecommendationCard, {
+  isApprovedImageSessionCached,
+  isUrlPresentInBrowserCache,
+  markApprovedImageLoaded,
+} from './components/HomeRecommendationCard';
 import { IdemoScreenMasthead } from './components/IdemoScreenMasthead';
 import PremiumBadge from './components/PremiumBadge';
 import { WeatherAdvisoryCard, PlannerWeatherBadge } from './components/WeatherAdvisoryCard';
@@ -220,9 +224,9 @@ import {
 } from './lib/partnerPrivilegesApi';
 const uvacHeroImg = getOptimizedImageUrl('/assets/images/uvac_meanders_1778841048759.webp');
 const golubacHeroImg = getOptimizedImageUrl('/assets/images/golubac_fortress_danube_1778842880053.webp');
-const manasijaHeroImg = getOptimizedImageUrl('/assets/images/manasija_monastery_1778841065960.webp');
+const manasijaHeroImg = getOptimizedImageUrl('/media/serbia-curated/rs_welcome_wed_manasija_p2b.webp');
 const banjskaHeroImg = getOptimizedImageUrl('/assets/images/banjska_stena_outlook_1778841232535.webp');
-const splavoviHeroImg = getOptimizedImageUrl('/assets/images/belgrade_splavovi_1778841081901.webp');
+const splavoviHeroImg = getOptimizedImageUrl('/media/serbia-curated/rs_welcome_fri_splavovi_p2b.webp');
 const sremskiHeroImg = getOptimizedImageUrl('/assets/images/sremski_karlovci_town_1778841131222.webp');
 
 export interface DailyHeroCard {
@@ -1475,7 +1479,7 @@ export default function App() {
           delete rec.image;
           sanitizedAny = true;
         }
-        const approved = getApprovedPrimaryMedia(id, rec.image);
+        const approved = getApprovedPrimaryMedia(id, rec.image, rec.mediaApproval ?? null);
         if (rec.image && approved && rec.image !== approved) {
           rec.image = approved;
           sanitizedAny = true;
@@ -1595,7 +1599,7 @@ export default function App() {
         merged = { ...item, ...modifiedRecommendations[item.id] };
       }
       const candidateImage = merged.image;
-      const approvedImage = getApprovedPrimaryMedia(item.id, candidateImage);
+      const approvedImage = getApprovedPrimaryMedia(item.id, candidateImage, merged.mediaApproval ?? null);
       return { ...merged, image: approvedImage };
     });
 
@@ -1606,7 +1610,7 @@ export default function App() {
         merged = { ...item, ...modifiedRecommendations[item.id] };
       }
       const candidateImage = merged.image;
-      const approvedImage = getApprovedPrimaryMedia(item.id, candidateImage);
+      const approvedImage = getApprovedPrimaryMedia(item.id, candidateImage, merged.mediaApproval ?? null);
       return { ...merged, image: approvedImage };
     });
 
@@ -1632,7 +1636,7 @@ export default function App() {
         merged = { ...item, ...modifiedRecommendations[item.id] };
       }
       const candidateImage = merged.image;
-      const approvedImage = getApprovedPrimaryMedia(item.id, candidateImage);
+      const approvedImage = getApprovedPrimaryMedia(item.id, candidateImage, merged.mediaApproval ?? null);
       return { ...merged, image: approvedImage };
     });
 
@@ -1642,7 +1646,7 @@ export default function App() {
         merged = { ...item, ...modifiedRecommendations[item.id] };
       }
       const candidateImage = merged.image;
-      const approvedImage = getApprovedPrimaryMedia(item.id, candidateImage);
+      const approvedImage = getApprovedPrimaryMedia(item.id, candidateImage, merged.mediaApproval ?? null);
       return { ...merged, image: approvedImage };
     });
 
@@ -3330,7 +3334,7 @@ export default function App() {
       id: 'march',
       title: 'MARCH 2027',
       subtitle: 'CULTURAL HERITAGE & ARCHITECTURE',
-      image: '/src/assets/images/march_heritage_1779810042111.webp', // Historic castle/monastery ruins
+      image: '/media/serbia-curated/rs_seasonal_march_studenica_p2b.webp', // Phase 2B Batch 2 Creator-Approved Studenica Monastery
       highlights: [
         { label: 'Secession Design', linkId: '34' }, // Subotica & Palić
         { label: 'Baroque Heritage', linkId: '6' }, // Sremski Karlovci
@@ -3347,7 +3351,7 @@ export default function App() {
       id: 'april',
       title: 'APRIL 2027',
       subtitle: 'ECO-ADVENTURES & FOREST PATHING',
-      image: '/src/assets/images/april_fruska_gora_1779810058272.webp', // Lush green forest/wooden path
+      image: '/media/serbia-curated/rs_seasonal_april_fruska_p2b.webp', // Phase 2B Batch 2 Creator-Approved Fruška Gora Spring Forest
       highlights: [
         { label: 'Fruška Gora Hiking', linkId: '21' }, // Fruška Gora
         { label: 'Zasavica Wetland', linkId: '5' }, // Zasavica Special Nature Reserve
@@ -3398,7 +3402,7 @@ export default function App() {
       id: 'july',
       title: 'JULY 2027',
       subtitle: 'PEAK SUMMER IN THE BALKANS',
-      image: '/src/assets/images/july_exit_1779810113925.webp', // Dramatic mountain river canyon
+      image: '/media/serbia-curated/rs_seasonal_july_petrovaradin_p2b.webp', // Phase 2B Batch 2 Creator-Approved Petrovaradin Summer
       highlights: [
         { label: 'EXIT Festival', linkId: '99' }, // EXIT Festival
         { label: 'Sava Lake Swim', linkId: '80' }, // Ada Ciganlija
@@ -3415,7 +3419,7 @@ export default function App() {
       id: 'august',
       title: 'AUGUST 2027',
       subtitle: 'MID-SUMMER FESTIVITIES & ESCAPERIES',
-      image: '/src/assets/images/august_guca_1779810130927.webp', // Golden late summer lake
+      image: '/media/serbia-curated/rs_seasonal_august_guca_p2b.webp', // Phase 2B Batch 2 Creator-Approved Guča Late Summer
       highlights: [
         { label: 'Lovefest Beats', linkId: '100' }, // Lovefest
         { label: 'Nišville Jazz', linkId: '101' }, // Nišville Jazz Festival
@@ -3432,7 +3436,7 @@ export default function App() {
       id: 'september',
       title: 'SEPTEMBER 2027',
       subtitle: 'GOLDEN HARVESTS & STAGE ARTS',
-      image: '/src/assets/images/september_vineyards_1779810155795.webp', // Vineyards golden mood
+      image: '/media/serbia-curated/rs_seasonal_september_vineyards_p2b.webp', // Phase 2B Batch 2 Creator-Approved Golden Harvest Vineyards
       highlights: [
         { label: 'Bitef Avant-Garde', linkId: '68' }, // Bitef Theatre & Festival
         { label: 'Šumadija Wine', linkId: '55' }, // Wine Routes of Šumadija
@@ -3483,7 +3487,7 @@ export default function App() {
       id: 'december',
       title: 'DECEMBER 2027',
       subtitle: 'WINTER WONDERLANDS & HIGH ALPS',
-      image: '/src/assets/images/december_zemun_1779810208124.webp', // Cozy snow cabins
+      image: '/media/serbia-curated/rs_seasonal_december_zemun_p2b.webp', // Phase 2B Batch 2 Creator-Approved Zemun Winter Dusk
       highlights: [
         { label: 'Kopaonik Skiing', linkId: '57' }, // Kopaonik Mountain Resort
         { label: 'Snowy Peaks', linkId: '26' }, // Stara Planina
@@ -6487,6 +6491,7 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
   const [envelopeRevealed, setEnvelopeRevealed] = useState(false);
   const [selectedTip, setSelectedTip] = useState<any | null>(null);
   const [selectedFact, setSelectedFact] = useState<any | null>(null);
+  const [expandedSeasonalTip, setExpandedSeasonalTip] = useState<any | null>(null);
   const [activeBriefingTab, setActiveBriefingTab] = useState<'stories' | 'wisdom' | 'slang' | 'quiz'>('stories');
   const isMontenegro = activeCountryId === 'montenegro';
   const isCroatia = activeCountryId === 'croatia';
@@ -6516,6 +6521,7 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
   useEffect(() => {
     setSelectedTip(null);
     setSelectedFact(null);
+    setExpandedSeasonalTip(null);
     setActiveRecIndex(0);
   }, [activeCountryId]);
   const [showDiscoveryBanner, setShowDiscoveryBanner] = useState<boolean>(() => {
@@ -6604,7 +6610,7 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
     return `${moodSummary} · ${formatMoodDurationCompact(safeHours, language)} · ${formatMoodBudgetDisplay(safeBudget, language)}`;
   })();
 
-  const kafanaDiscoveryThumb = getOptimizedImageUrl('/assets/images/zemun_danube_kafana_1778846414640.webp');
+  const kafanaDiscoveryThumb = getOptimizedImageUrl('/media/serbia-curated/rs_home_insider_kafana_p2b.webp');
 
   return (
     <motion.div 
@@ -7602,7 +7608,9 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
                       <div className="w-full">
                         <div className="flex justify-between items-start mb-2">
                           <span className="text-[12px] uppercase tracking-widest text-accent-red font-bold">{formatCategory(tip.category, t)}</span>
-                          <span className="text-[15px] font-serif italic text-brand-charcoal/40">{tip.id.replace(/^(me|hr|hu)-/, '').padStart(2, '0')}</span>
+                          <span className="text-[15px] font-serif italic text-brand-charcoal/40">
+                            {String(Math.max(1, activeUsefulTips.findIndex((entry: any) => entry.id === tip.id) + 1)).padStart(2, '0')}
+                          </span>
                         </div>
                         <h4 className="text-[24px] font-serif font-bold leading-tight text-brand-charcoal mb-2">{getLocalizedValue(tip, 'title', language)}</h4>
                         <p className="text-[21px] text-brand-charcoal/70 leading-relaxed font-normal line-clamp-4">{getLocalizedValue(tip, 'description', language)}</p>
@@ -7887,47 +7895,99 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
                     : 'Curated Experiences'
                   : 'Curated Experiences';
 
+              const featuredHighlights = Array.isArray(tip.highlights) ? tip.highlights.slice(0, 2) : [];
+              const totalHighlightsCount = Array.isArray(tip.highlights) ? tip.highlights.length : 0;
+              const viewAllLabel =
+                language === 'sr'
+                  ? `Svi predlozi (${totalHighlightsCount})`
+                  : language === 'de'
+                  ? `Alle ${totalHighlightsCount} Highlights`
+                  : language === 'es'
+                  ? `Ver los ${totalHighlightsCount} destacados`
+                  : language === 'ru'
+                  ? `Все ${totalHighlightsCount} направлений`
+                  : language === 'zh'
+                  ? `查看全部 ${totalHighlightsCount} 项精选`
+                  : `View all ${totalHighlightsCount} highlights`;
+
               return (
               <div 
-                className={`relative h-[480px] rounded-[40px] overflow-hidden shadow-xl transition-all duration-500 border border-border-main group ${isCenter ? 'scale-100 opacity-100' : 'scale-95 opacity-50'}`}
+                className={`relative h-[480px] rounded-[40px] overflow-hidden shadow-xl transition-all duration-500 border border-border-main group ${isCenter ? 'scale-100 opacity-100' : 'scale-95 opacity-55'}`}
               >
-                <LazyImage 
-                  src={tip.image} 
-                  alt={cardTitle} 
-                  className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
-                />
-                <div className="absolute inset-0 bg-black/30 group-hover:bg-black/20 transition-colors" />
+                {lowSignalMode ? (
+                  <div className="w-full h-full bg-[#F3EFE6] flex flex-col items-center justify-center px-6 text-center select-none">
+                    <span aria-hidden="true" className="text-[36px] font-serif text-[#800020]/30 leading-none">✦</span>
+                  </div>
+                ) : (
+                  <>
+                    <LazyImage 
+                      src={tip.image} 
+                      alt={cardTitle} 
+                      className="w-full h-full object-cover object-center transition-transform duration-700 group-hover:scale-105"
+                    />
+                    {/* Restrained top & bottom editorial scrim — preserves mid-frame photograph clarity */}
+                    <div className="absolute inset-0 bg-gradient-to-b from-black/55 via-black/5 to-black/75 pointer-events-none" />
+                  </>
+                )}
                 
-                <div className={`absolute inset-0 p-6 flex flex-col justify-between text-white ${isCenter ? 'backdrop-blur-[1px]' : ''}`}>
-                  <div className="space-y-1">
-                    <p className="text-[11px] uppercase tracking-[0.4em] font-black opacity-80">{cardSubtitle}</p>
-                    <h3 className="text-4xl font-serif tracking-tighter leading-none font-bold">{cardTitle}</h3>
+                <div className={`absolute inset-0 p-6 flex flex-col justify-between ${lowSignalMode ? 'text-[#1D1F19]' : 'text-white'}`}>
+                  <div className="space-y-1.5">
+                    <p className={`text-[11px] uppercase tracking-[0.36em] font-black ${lowSignalMode ? 'text-[#800020]' : 'opacity-85 drop-shadow-sm'}`}>{cardSubtitle}</p>
+                    <h3 className={`text-[34px] font-serif tracking-tight leading-[1.02] font-bold ${lowSignalMode ? 'text-[#1D1F19]' : 'drop-shadow-sm'}`}>{cardTitle}</h3>
                   </div>
 
-                  <div className="space-y-4">
+                  <div className="space-y-3">
                     <div className="space-y-2">
-                      <p className="text-[10px] uppercase tracking-[0.3em] font-bold opacity-60">{curatedLabel}</p>
-                      <div className="grid grid-cols-2 gap-2">
-                        {tip.highlights.map((h: any) => (
+                      <p className={`text-[10px] uppercase tracking-[0.28em] font-bold ${lowSignalMode ? 'text-[#5A584F]' : 'opacity-80'}`}>{curatedLabel}</p>
+                      <div className="flex flex-col gap-2">
+                        {featuredHighlights.map((h: any) => (
                           <button 
                             key={h.label} 
+                            type="button"
                             onClick={(e) => {
                               e.stopPropagation();
                               onSelectRec(h.linkId);
                             }}
-                            className={`px-2 py-2.5 rounded-xl text-[14px] uppercase tracking-wider font-black border border-white/10 transition-all active:scale-95 text-center leading-normal shadow-sm truncate ${
-                              isCenter
-                                ? 'bg-white/10 hover:bg-white/20 active:bg-white/30 backdrop-blur-md'
-                                : 'bg-black/25'
+                            className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-[13px] font-sans font-bold tracking-[0.02em] border transition-all active:scale-[0.98] flex items-center justify-between gap-2 text-left shadow-sm ${
+                              lowSignalMode
+                                ? 'bg-white/90 text-[#1D1F19] border-[#DED9CD] hover:bg-white'
+                                : isCenter
+                                ? 'bg-black/35 hover:bg-black/50 active:bg-black/60 text-white border-white/25 backdrop-blur-md'
+                                : 'bg-black/30 text-white border-white/15'
                             }`}
                           >
-                            {h.label}
+                            <span className="leading-snug line-clamp-1">{h.label}</span>
+                            <span aria-hidden="true" className="shrink-0 opacity-75">→</span>
                           </button>
                         ))}
                       </div>
+                      {totalHighlightsCount > 2 && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setExpandedSeasonalTip({
+                              title: cardTitle,
+                              subtitle: cardSubtitle,
+                              mood: cardMood,
+                              curatedLabel,
+                              highlights: tip.highlights,
+                            });
+                            triggerHaptic(15);
+                          }}
+                          className={`w-full min-h-[44px] px-3 py-2 rounded-xl text-[12px] uppercase tracking-[0.14em] font-black transition-all active:scale-[0.98] flex items-center justify-center gap-1.5 ${
+                            lowSignalMode
+                              ? 'text-[#800020] hover:bg-[#800020]/5'
+                              : 'text-white/95 hover:bg-white/15 border border-white/20 backdrop-blur-sm'
+                          }`}
+                        >
+                          <span>{viewAllLabel}</span>
+                          <span aria-hidden="true">→</span>
+                        </button>
+                      )}
                     </div>
-                    <div className="pt-3 border-t border-white/20 flex items-center justify-between">
-                      <p className="text-[10px] uppercase tracking-[0.3em] font-bold opacity-60 italic">{cardMood}</p>
+                    <div className={`pt-2.5 border-t flex items-center justify-between ${lowSignalMode ? 'border-[#DED9CD]' : 'border-white/20'}`}>
+                      <p className={`text-[10px] uppercase tracking-[0.26em] font-bold italic ${lowSignalMode ? 'text-[#5A584F]' : 'opacity-75'}`}>{cardMood}</p>
                     </div>
                   </div>
                 </div>
@@ -7936,6 +7996,68 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
             }}
           />
         </div>
+
+        {/* Discreet Seasonal Highlights Full-List Modal (preserves all 8 curated links cleanly) */}
+        <AnimatePresence>
+          {expandedSeasonalTip && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-[140] bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-4"
+              onClick={() => setExpandedSeasonalTip(null)}
+            >
+              <motion.div
+                initial={{ opacity: 0, y: 24 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 24 }}
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-md rounded-[28px] bg-[#FAF9F5] border border-[#DED9CD] shadow-2xl p-6 max-h-[82vh] overflow-y-auto"
+              >
+                <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#E5E0D4]">
+                  <div>
+                    <p className="text-[11px] uppercase tracking-[0.24em] font-black text-[#800020]">
+                      {expandedSeasonalTip.subtitle}
+                    </p>
+                    <h3 className="text-[26px] font-serif font-bold text-[#1D1F19] leading-tight mt-0.5">
+                      {expandedSeasonalTip.title}
+                    </h3>
+                    <p className="text-[12px] uppercase tracking-[0.16em] text-[#5A584F] italic mt-1">
+                      {expandedSeasonalTip.mood}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setExpandedSeasonalTip(null)}
+                    aria-label="Close seasonal highlights"
+                    className="w-11 h-11 rounded-xl bg-white border border-[#DED9CD] flex items-center justify-center text-[#1D1F19] shrink-0 active:scale-95"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+
+                <div className="mt-4 space-y-2">
+                  {(expandedSeasonalTip.highlights || []).map((h: any) => (
+                    <button
+                      key={h.label}
+                      type="button"
+                      onClick={() => {
+                        setExpandedSeasonalTip(null);
+                        onSelectRec(h.linkId);
+                      }}
+                      className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-white hover:bg-[#F3EFE6] border border-[#E5E0D4] text-left flex items-center justify-between gap-3 transition-colors active:scale-[0.99]"
+                    >
+                      <span className="font-serif text-[16px] font-bold text-[#1D1F19] leading-snug">
+                        {h.label}
+                      </span>
+                      <span aria-hidden="true" className="text-[#800020] font-bold shrink-0">→</span>
+                    </button>
+                  ))}
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </section>
 
       {import.meta.env.DEV && DevSeasonalPreviewDrawer && devPreviewOpen && (
@@ -8706,6 +8828,30 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, 
   const factCarouselRef = React.useRef<HTMLDivElement>(null);
   const [showSaveToast, setShowSaveToast] = useState(false);
   const toastTimeoutRef = React.useRef<any>(null);
+  const detailImageCandidate = typeof recommendation?.image === 'string'
+    ? (getOptimizedImageUrl(recommendation.image) || recommendation.image)
+    : '';
+  const [detailLowSignalPhotoCached, setDetailLowSignalPhotoCached] = useState<boolean>(() =>
+    Boolean(detailImageCandidate && isApprovedImageSessionCached(detailImageCandidate))
+  );
+
+  useEffect(() => {
+    let active = true;
+    if (!lowSignalMode || !detailImageCandidate) {
+      setDetailLowSignalPhotoCached(false);
+      return;
+    }
+    if (detailImageCandidate.startsWith('/') || isApprovedImageSessionCached(detailImageCandidate)) {
+      setDetailLowSignalPhotoCached(true);
+      return;
+    }
+    isUrlPresentInBrowserCache(detailImageCandidate).then((cached) => {
+      if (active) setDetailLowSignalPhotoCached(cached);
+    });
+    return () => {
+      active = false;
+    };
+  }, [lowSignalMode, detailImageCandidate]);
 
   const handleScroll = (e: any) => {
     if (e.target.scrollTop > 320) {
@@ -8849,6 +8995,13 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, 
     }, 1200);
   };
 
+  const localizedDetailTitle = getLocalizedValue(recommendation, 'title', language) || '';
+  const showLowSignalHeroPlate = Boolean(lowSignalMode && !detailLowSignalPhotoCached);
+  const placeTitleInContentSheet = showLowSignalHeroPlate || localizedDetailTitle.length > 34;
+  const navBtnTheme = showLowSignalHeroPlate
+    ? 'bg-white/90 text-[#1D1F19] border-[#23251E]/15 shadow-sm'
+    : 'bg-black/30 backdrop-blur-3xl text-white border-white/30';
+
   return (
     <motion.div 
       initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%', opacity: 0 }}
@@ -8869,136 +9022,158 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, 
           </motion.div>
         )}
       </AnimatePresence>
-      <div className="relative h-[38vh]">
-        {lowSignalMode ? (
-          <div className="w-full h-full bg-[#FAF9F5] flex flex-col items-center justify-center p-6 text-center select-none border-b border-border-main">
-            <span className="text-[32px] mb-3 font-serif opacity-35 text-[#1E2E20]">✦</span>
-            <span className="text-xl font-serif text-brand-charcoal max-w-xs leading-tight">{getLocalizedValue(recommendation, 'title', language)}</span>
-            <span className="text-[8px] font-mono tracking-wider text-[#8C8A7D] uppercase mt-3 bg-[#EAE8DF]/50 px-3 py-1 rounded-full border border-border-main/20">Media Preserved • Low Signal Mode</span>
-          </div>
-        ) : isAdminPreview ? (
-          <LazyImage 
-            src={recommendation.image} 
-            alt={getLocalizedValue(recommendation, 'title', language)} 
-            className="w-full h-full object-cover" 
-            isAdminPreview={true}
-          />
-        ) : (
-          <LazyImage 
-            src={recommendation.image} 
-            alt={getLocalizedValue(recommendation, 'title', language)} 
-            loading="eager"
-            className="w-full h-full object-cover" 
-          />
-        )}
-        <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-transparent to-transparent pointer-events-none" />
-        
-        <header className="absolute top-10 left-0 right-0 px-8 flex justify-between items-center z-30 pointer-events-auto">
-          <button onClick={onBack} className="w-12 h-12 rounded-2xl bg-black/25 backdrop-blur-3xl flex items-center justify-center text-white border border-white/30 active:scale-90 transition-all cursor-pointer">
-            <ChevronRight className="rotate-180" size={22} />
-          </button>
+      <div className={`relative ${showLowSignalHeroPlate ? 'h-[24vh] min-h-[164px]' : 'h-[38vh] min-h-[270px]'}`}>
+              {showLowSignalHeroPlate ? (
+                <div className="w-full h-full bg-[#F3EFE6] flex flex-col items-center justify-center pt-12 pb-6 px-6 text-center select-none border-b border-border-main">
+                  <span aria-hidden="true" className="text-[28px] font-serif text-[#800020]/35 leading-none">✦</span>
+                  <span className="mt-2 text-[10px] font-sans uppercase tracking-[0.2em] font-semibold text-[#5A584F]">
+                    {formatCategory(recommendation.category, t)}
+                  </span>
+                </div>
+              ) : isAdminPreview ? (
+                <LazyImage 
+                  src={recommendation.image} 
+                  alt={localizedDetailTitle} 
+                  className="w-full h-full object-cover" 
+                  isAdminPreview={true}
+                />
+              ) : (
+                <LazyImage 
+                  src={recommendation.image} 
+                  alt={localizedDetailTitle} 
+                  loading="eager"
+                  onLoad={() => markApprovedImageLoaded(detailImageCandidate)}
+                  className="w-full h-full object-cover" 
+                />
+              )}
 
-          <div className="flex items-center gap-2.5">
-            {recommendation.badge && (
-              <PremiumBadge type={recommendation.badge} onClick={() => setShowPartnerModal(true)} />
-            )}
-            
-            {/* Native Share Sheet Trigger */}
-            <button
-              onClick={async () => {
-                const title = getLocalizedValue(recommendation, 'title', language);
-                const desc = getLocalizedValue(recommendation, 'shortDescription', language) || '';
-                const loc = getLocalizedValue(recommendation, 'location', language);
-                const coords = recommendation.coordinates ? `${recommendation.coordinates.lat},${recommendation.coordinates.lng}` : '';
-                const shareText = `${title}\n${desc}\n📍 ${loc}\n🛰️ Coordinates: ${coords}`;
-                const canonicalShareUrl = buildCanonicalRecommendationUrl({
-                  origin: window.location.origin,
-                  countryId: activeCountryId,
-                  lang: language,
-                  recId: String(recommendation.id),
-                });
-                
-                if (navigator.share) {
-                  try {
-                    await navigator.share({
-                      title: title,
-                      text: shareText,
-                      url: canonicalShareUrl
-                    });
-                    triggerHaptic(30);
-                  } catch (err) {
-                    console.log('Share canceled/failed', err);
-                  }
-                } else {
-                  try {
-                    await navigator.clipboard.writeText(`${shareText}\n${canonicalShareUrl}`);
-                    setCopiedShare(true);
-                    triggerHaptic(10);
-                    setTimeout(() => setCopiedShare(false), 2000);
-                  } catch (err) {
-                    console.error('Copy failed', err);
-                  }
-                }
-              }}
-              className="w-12 h-12 rounded-2xl bg-black/25 backdrop-blur-3xl flex items-center justify-center text-white border border-white/30 active:scale-90 transition-all cursor-pointer"
-              id="native-share-recommendation"
-              title="Share Recommendation"
-            >
-              <Share2 size={20} />
-            </button>
+              {!showLowSignalHeroPlate && (
+                <>
+                  {/* Restrained top navigation contrast edge — keeps middle photograph un-darkened */}
+                  <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/45 via-black/15 to-transparent pointer-events-none" />
+                  {/* Bottom legibility scrim only where text/badge sits */}
+                  <div className={`absolute inset-x-0 bottom-0 pointer-events-none ${placeTitleInContentSheet ? 'h-24 bg-gradient-to-t from-black/40 to-transparent' : 'h-40 bg-gradient-to-t from-black/70 via-black/25 to-transparent'}`} />
+                </>
+              )}
+              
+              <header className="absolute top-10 left-0 right-0 px-8 flex justify-between items-center z-30 pointer-events-auto">
+                <button onClick={onBack} className={`w-12 h-12 rounded-2xl flex items-center justify-center border active:scale-90 transition-all cursor-pointer ${navBtnTheme}`}>
+                  <ChevronRight className="rotate-180" size={22} />
+                </button>
 
-            <button 
-              onClick={onToggleLike}
-              className={`w-12 h-12 rounded-2xl backdrop-blur-3xl flex items-center justify-center shadow-2xl transition-all border active:scale-90 cursor-pointer ${
-                rating?.vibe === 'like'
-                  ? 'bg-accent-red/20 border-accent-red/50 text-[#FFAAAA] shadow-[0_0_15px_rgba(138,31,31,0.35)]'
-                  : rating?.vibe === 'intrigue'
-                  ? 'bg-yellow-500/20 border-yellow-500/50 text-[#FFE57F] shadow-[0_0_15px_rgba(234,179,8,0.35)]'
-                  : isLiked 
-                  ? 'bg-accent-red border-accent-red text-white' 
-                  : 'bg-black/25 border-white/30 text-white'
-              }`}
-            >
-              <Heart 
-                size={20} 
-                fill={
-                  rating?.vibe === 'like'
-                    ? '#8A1F1F'
-                    : rating?.vibe === 'intrigue'
-                    ? '#EAB308'
-                    : isLiked 
-                    ? 'currentColor' 
-                    : 'none'
-                }
-                className="transition-all duration-300"
-              />
-            </button>
-          </div>
-        </header>
+                <div className="flex items-center gap-2.5">
+                  {recommendation.badge && (
+                    <PremiumBadge type={recommendation.badge} onClick={() => setShowPartnerModal(true)} />
+                  )}
+                  
+                  {/* Native Share Sheet Trigger */}
+                  <button
+                    onClick={async () => {
+                      const title = getLocalizedValue(recommendation, 'title', language);
+                      const desc = getLocalizedValue(recommendation, 'shortDescription', language) || '';
+                      const loc = getLocalizedValue(recommendation, 'location', language);
+                      const coords = recommendation.coordinates ? `${recommendation.coordinates.lat},${recommendation.coordinates.lng}` : '';
+                      const shareText = `${title}\n${desc}\n📍 ${loc}\n🛰️ Coordinates: ${coords}`;
+                      const canonicalShareUrl = buildCanonicalRecommendationUrl({
+                        origin: window.location.origin,
+                        countryId: activeCountryId,
+                        lang: language,
+                        recId: String(recommendation.id),
+                      });
+                      
+                      if (navigator.share) {
+                        try {
+                          await navigator.share({
+                            title: title,
+                            text: shareText,
+                            url: canonicalShareUrl
+                          });
+                          triggerHaptic(30);
+                        } catch (err) {
+                          console.log('Share canceled/failed', err);
+                        }
+                      } else {
+                        try {
+                          await navigator.clipboard.writeText(`${shareText}\n${canonicalShareUrl}`);
+                          setCopiedShare(true);
+                          triggerHaptic(10);
+                          setTimeout(() => setCopiedShare(false), 2000);
+                        } catch (err) {
+                          console.error('Copy failed', err);
+                        }
+                      }
+                    }}
+                    className={`w-12 h-12 rounded-2xl flex items-center justify-center border active:scale-90 transition-all cursor-pointer ${navBtnTheme}`}
+                    id="native-share-recommendation"
+                    title="Share Recommendation"
+                  >
+                    <Share2 size={20} />
+                  </button>
 
-        <div className="absolute bottom-10 left-8 right-8">
-           <div className="flex gap-2 items-center mb-2">
-             <motion.div 
-               initial={{ opacity: 0, y: 15 }}
-               animate={{ opacity: 1, y: 0 }}
-               transition={{ delay: 0.3 }}
-               className="inline-flex px-2 py-0.5 bg-white/20 backdrop-blur-md rounded-lg text-white border border-white/20"
-             >
-                <span className="text-[8px] uppercase font-black tracking-[0.2em]">{formatCategory(recommendation.category, t)}</span>
-             </motion.div>
-           </div>
-           <motion.h2 
-             initial={{ opacity: 0, y: 15 }}
-             animate={{ opacity: 1, y: 0 }}
-             transition={{ delay: 0.4 }}
-             className="text-2xl sm:text-3xl md:text-4xl font-serif text-white tracking-tight leading-tight"
-           >
-             {getLocalizedValue(recommendation, 'title', language)}
-           </motion.h2>
-        </div>
-      </div>
+                  <button 
+                    onClick={onToggleLike}
+                    className={`w-12 h-12 rounded-2xl backdrop-blur-3xl flex items-center justify-center shadow-2xl transition-all border active:scale-90 cursor-pointer ${
+                      rating?.vibe === 'like'
+                        ? 'bg-accent-red/20 border-accent-red/50 text-[#FFAAAA] shadow-[0_0_15px_rgba(138,31,31,0.35)]'
+                        : rating?.vibe === 'intrigue'
+                        ? 'bg-yellow-500/20 border-yellow-500/50 text-[#FFE57F] shadow-[0_0_15px_rgba(234,179,8,0.35)]'
+                        : isLiked 
+                        ? 'bg-accent-red border-accent-red text-white' 
+                        : navBtnTheme
+                    }`}
+                  >
+                    <Heart 
+                      size={20} 
+                      fill={
+                        rating?.vibe === 'like'
+                          ? '#8A1F1F'
+                          : rating?.vibe === 'intrigue'
+                          ? '#EAB308'
+                          : isLiked 
+                          ? 'currentColor' 
+                          : 'none'
+                      }
+                      className="transition-all duration-300"
+                    />
+                  </button>
+                </div>
+              </header>
 
-      <div className="px-8 pt-10 pb-10 -mt-6 bg-brand-bg rounded-t-[48px] relative z-20 space-y-6 flex-1 border-t border-border-main">
+              {!showLowSignalHeroPlate && !placeTitleInContentSheet && (
+                <div className="absolute inset-x-0 bottom-0 pt-24 pb-10 px-8 z-10 pointer-events-none">
+                  <div className="flex gap-2 items-center mb-2">
+                    <motion.div 
+                      initial={{ opacity: 0, y: 12 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: 0.25 }}
+                      className="inline-flex px-2.5 py-0.5 bg-black/35 backdrop-blur-md rounded-lg text-white border border-white/25"
+                    >
+                      <span className="text-[9px] uppercase font-black tracking-[0.2em]">{formatCategory(recommendation.category, t)}</span>
+                    </motion.div>
+                  </div>
+                  <motion.h2 
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: 0.35 }}
+                    className="text-2xl sm:text-3xl md:text-4xl font-serif text-white tracking-tight leading-tight drop-shadow-sm"
+                  >
+                    {localizedDetailTitle}
+                  </motion.h2>
+                </div>
+              )}
+            </div>
+
+            <div className="px-8 pt-9 pb-10 -mt-6 bg-brand-bg rounded-t-[48px] relative z-20 space-y-6 flex-1 border-t border-border-main">
+              {placeTitleInContentSheet && (
+                <div className="space-y-2 pb-1">
+                  <span className="inline-block text-[11px] font-sans font-bold uppercase tracking-[0.18em] text-[#800020]">
+                    {formatCategory(recommendation.category, t)}
+                  </span>
+                  <h2 className="text-[28px] sm:text-[32px] font-serif font-bold text-[#1D1F19] tracking-tight leading-[1.12]">
+                    {localizedDetailTitle}
+                  </h2>
+                </div>
+              )}
         {/* KEY METADATA BAR (JOURNEY TIME, ESTIMATED COST, DISTANCE, BEST TRANSPORT) */}
         {(() => {
           const isCalibrated = recommendation.coordinates && typeof recommendation.coordinates.lat === 'number' && typeof recommendation.coordinates.lng === 'number' && recommendation.coordinates.lat !== 0 && recommendation.coordinates.lng !== 0 && !(recommendation.id && recommendation.id.toString().startsWith('draft-'));
@@ -11813,7 +11988,16 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, onSelectRec,
       (r: any) => String(r.id) === String(recItem.id)
     );
     const fallbackMediaUrl = canonicalRec?.image || recItem.image || '';
-    const primaryMediaUrl = getApprovedPrimaryMedia(String(recItem.id), recItem.image || fallbackMediaUrl);
+    const effectiveMediaApproval = canonicalRec?.mediaApproval ?? recItem.mediaApproval ?? null;
+    const effectiveCandidateUrl =
+      effectiveMediaApproval?.status === 'approved' && effectiveMediaApproval.approvedImageUrl
+        ? effectiveMediaApproval.approvedImageUrl
+        : (recItem.image || fallbackMediaUrl);
+    const primaryMediaUrl = getApprovedPrimaryMedia(
+      String(recItem.id),
+      effectiveCandidateUrl,
+      effectiveMediaApproval
+    );
     return {
       primaryMediaUrl: primaryMediaUrl || fallbackMediaUrl,
       fallbackMediaUrl: fallbackMediaUrl || primaryMediaUrl

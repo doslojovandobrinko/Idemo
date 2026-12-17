@@ -1,0 +1,153 @@
+{
+  "phase": "PHASE_2C_CLASS_B_CREATOR_DECISIONS",
+  "exportedAt": "2026-12-16T16:15:21.755Z",
+  "recordedAt": "2026-12-16T16:16:00.000Z",
+  "explicitApprovalRequired": true,
+  "publicationAuthorised": true,
+  "publishedAt": "2026-12-16T16:18:00.000Z",
+  "approvingHuman": "Creator (office@idemo.group)",
+  "sha256Verification": "9/9_EXACT_MATCH",
+  "sqlMigration": "supabase/migrations/20261216170000_phase2c_class_b_serbia_approved_media.sql",
+  "sqlRollback": "supabase/migrations/rollbacks/20261216170000_phase2c_class_b_serbia_approved_media_rollback.sql",
+  "summary": {
+    "total": 9,
+    "approvedAndPublished": 8,
+    "reclassifiedClassDUnpublished": 1,
+    "keepOriginal": 0,
+    "rework": 0
+  },
+  "publishedAssets": {
+    "105": "/media/serbia-curated/rs_105_jerma_gorge_canyon_p2c_cb.webp",
+    "107": "/media/serbia-curated/rs_107_krupaj_spring_homolje_p2c_cb.webp",
+    "112": "/media/serbia-curated/rs_112_zagajicka_hills_4x3_p2c_cb.webp",
+    "161": "/media/serbia-curated/rs_161_babina_reka_ethno_p2c_cb.webp",
+    "F1-02": "/media/serbia-curated/rs_f1_02_midzor_stara_planina_p2c_cb.webp",
+    "F1-04": "/media/serbia-curated/rs_f1_04_rajac_meadow_kosidba_p2c_cb.webp",
+    "F1-07": "/media/serbia-curated/rs_f1_07_divcibare_maljen_p2c_cb.webp",
+    "EC-010 (Gallery #1)": "/media/serbia-curated/rs_ec_010_gal1_zagajicka_hills_p2c_cb.webp"
+  },
+  "approvedIds": [
+    "105",
+    "107",
+    "112",
+    "161",
+    "F1-02",
+    "F1-04",
+    "F1-07",
+    "EC-010 (Gallery #1)"
+  ],
+  "reclassifiedClassDIds": [
+    "156"
+  ],
+  "lastBulkAction": null,
+  "individualRecords": {
+    "105": {
+      "id": "105",
+      "decision": "APPROVE",
+      "provenance": "enhanced",
+      "version": "v1",
+      "sha256": "bcfd844bb2ba46889b0849a02c60e3e34dee98b62c23a86c033aaa1b9af4c642",
+      "comment": "",
+      "decidedAt": "2026-12-16T16:05:02.022Z",
+      "decidedVia": "INDIVIDUAL_CONTROL",
+      "approvingHuman": "Creator (office@idemo.group)",
+      "unpublishedException": false
+    },
+    "107": {
+      "id": "107",
+      "decision": "APPROVE",
+      "provenance": "enhanced",
+      "version": "v1",
+      "sha256": "4e0b03d5f34a55353729946dc8238ed29df16866c565a31cf0213dc99963fc55",
+      "comment": "",
+      "decidedAt": "2026-12-16T16:14:08.708Z",
+      "decidedVia": "INDIVIDUAL_CONTROL",
+      "approvingHuman": "Creator (office@idemo.group)",
+      "unpublishedException": false
+    },
+    "112": {
+      "id": "112",
+      "decision": "APPROVE",
+      "provenance": "enhanced",
+      "version": "v1",
+      "sha256": "6e5e1f8923da7a091911f818308bda56e750f491ac2b0562c1eca03572acb74f",
+      "comment": "",
+      "decidedAt": "2026-12-16T16:14:17.542Z",
+      "decidedVia": "INDIVIDUAL_CONTROL",
+      "approvingHuman": "Creator (office@idemo.group)",
+      "unpublishedException": false
+    },
+    "156": {
+      "id": "156",
+      "decision": "RECLASSIFY_CLASS_D",
+      "provenance": "enhanced",
+      "version": "v1",
+      "sha256": "3cd3556751b9c05388d45610fb05da195a1d7eaf9f525dbbec8ed28a4b0ca13f",
+      "comment": "",
+      "decidedAt": "2026-12-16T16:15:12.642Z",
+      "decidedVia": "INDIVIDUAL_CONTROL",
+      "approvingHuman": "Creator (office@idemo.group)",
+      "unpublishedException": true
+    },
+    "161": {
+      "id": "161",
+      "decision": "APPROVE",
+      "provenance": "enhanced",
+      "version": "v1",
+      "sha256": "9c4a3aa9be24cdf5a29ec72f01ad9c3ad0e5b51231233a4cc1ca43fc29bb6882",
+      "comment": "",
+      "decidedAt": "2026-12-16T16:14:57.887Z",
+      "decidedVia": "INDIVIDUAL_CONTROL",
+      "approvingHuman": "Creator (office@idemo.group)",
+      "unpublishedException": false
+    },
+    "F1-02": {
+      "id": "F1-02",
+      "decision": "APPROVE",
+      "provenance": "enhanced",
+      "version": "v1",
+      "sha256": "81b2e0353885df3c53cb36318194c71ee541d2d5f8fe774bc39330741b256cfd",
+      "comment": "",
+      "decidedAt": "2026-12-16T16:02:52.141Z",
+      "decidedVia": "INDIVIDUAL_CONTROL",
+      "approvingHuman": "Creator (office@idemo.group)",
+      "unpublishedException": false
+    },
+    "EC-010 (Gallery #1)": {
+      "id": "EC-010 (Gallery #1)",
+      "decision": "APPROVE",
+      "provenance": "enhanced",
+      "version": "v1",
+      "sha256": "6076d37d2be2217e0af32db4176066d7899bff3fb88a7ab6489359a0c7d2c9db",
+      "comment": "",
+      "decidedAt": "2026-12-16T16:14:29.126Z",
+      "decidedVia": "INDIVIDUAL_CONTROL",
+      "approvingHuman": "Creator (office@idemo.group)",
+      "unpublishedException": false
+    },
+    "F1-07": {
+      "id": "F1-07",
+      "decision": "APPROVE",
+      "provenance": "enhanced",
+      "version": "v1",
+      "sha256": "c5af29284d990856abf71bbb9e61c76b2c767e9d9eecd3aaf960d8cafda56874",
+      "comment": "",
+      "decidedAt": "2026-12-16T16:14:36.238Z",
+      "decidedVia": "INDIVIDUAL_CONTROL",
+      "approvingHuman": "Creator (office@idemo.group)",
+      "unpublishedException": false
+    },
+    "F1-04": {
+      "id": "F1-04",
+      "decision": "APPROVE",
+      "provenance": "enhanced",
+      "version": "v1",
+      "sha256": "3478c45513178e19bc98031a8fc3834c35326fcde6f36b1026258678b9ffcdd3",
+      "comment": "",
+      "decidedAt": "2026-12-16T16:14:47.484Z",
+      "decidedVia": "INDIVIDUAL_CONTROL",
+      "approvingHuman": "Creator (office@idemo.group)",
+      "unpublishedException": false
+    }
+  }
+}

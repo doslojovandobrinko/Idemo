@@ -12,8 +12,8 @@ export const travelRecommendations: Recommendation[] = [
     "coordinateY": 2.5,
     "title": "Sremski Karlovci",
     "category": "Travel, History",
-    "shortDescription": "Serbiaâ€™s most refined baroque town and the spiritual heart of its culture. Known for unique Bermet wine and stunning Austro-Hungarian architecture.",
-    "longDescription": "Sremski Karlovci is a museum-town reflecting the baroque elegance of the 18th and 19th centuries. As the spiritual seat of the Serbian Orthodox Church in the Habsburg Empire, it hosted the historic Treaty of Karlowitz in 1699. Significant landmarks include the Patriarchate Court (1892), Saint Nicholas Cathedral, and the first Serbian Gymnasium (founded 1791). The town is legendary for \"Bermet,\" a dessert wine with over 20 herbs and spices. Ask any local winemaker about Bermet and, sooner or later, the Titanic story is likely to come up. Whether it is history or local legend is still debatedâ€”but it has become an enduring part of Bermetâ€™s mystique. It is a refined destination for those who appreciate the intersection of high culture, religion, and viticulture.",
+    "shortDescription": "Serbia’s most refined baroque town and the spiritual heart of its culture. Known for unique Bermet wine and stunning Austro-Hungarian architecture.",
+    "longDescription": "Sremski Karlovci is a museum-town reflecting the baroque elegance of the 18th and 19th centuries. As the spiritual seat of the Serbian Orthodox Church in the Habsburg Empire, it hosted the historic Treaty of Karlowitz in 1699. Significant landmarks include the Patriarchate Court (1892), Saint Nicholas Cathedral, and the first Serbian Gymnasium (founded 1791). The town is legendary for \"Bermet,\" a dessert wine with over 20 herbs and spices. Ask any local winemaker about Bermet and, sooner or later, the Titanic story is likely to come up. Whether it is history or local legend is still debated—but it has become an enduring part of Bermet’s mystique. It is a refined destination for those who appreciate the intersection of high culture, religion, and viticulture.",
     "image": "/src/assets/images/sremski_karlovci_town_1778841131222.webp",
     "duration": "Half day to overnight",
     "travelTime": "1 hour",
@@ -54,12 +54,12 @@ export const travelRecommendations: Recommendation[] = [
     "title": "Zlakusa Pottery Village",
     "category": "Travel",
     "shortDescription": "Experience a 400-year-old pottery technique combining clay and calcite, fired in open flames. UNESCO-recognized intangible heritage.",
-    "longDescription": "The village of Zlakusa preserves a unique pottery technique (LonÄŤarstvo) that has remained unchanged for four centuries and is now UNESCO-registered. Unlike standard pottery, Zlakusa artisans blend local clay with \"vrsta\"â€”a specific type of powdered calcite mineral. The vessels are shaped on a slow wooden wheel and fired in an open pit at 600-700Â°C. This ancient method results in pots that are exceptionally resistant to heat, making them essential for \"Slow Food\" cooking. It is a living laboratory of Balkan Neolithic technology perfectly adapted for modern high-end gastronomy.",
+    "longDescription": "The village of Zlakusa preserves a unique pottery technique (Lončarstvo) that has remained unchanged for four centuries and is now UNESCO-registered. Unlike standard pottery, Zlakusa artisans blend local clay with \"vrsta\"—a specific type of powdered calcite mineral. The vessels are shaped on a slow wooden wheel and fired in an open pit at 600-700°C. This ancient method results in pots that are exceptionally resistant to heat, making them essential for \"Slow Food\" cooking. It is a living laboratory of Balkan Neolithic technology perfectly adapted for modern high-end gastronomy.",
     "image": "/src/assets/images/zlakusa_pottery_craft_1778841163739.webp",
     "duration": "2-3 hours",
     "travelTime": "3 hours",
     "travelTimeMinutes": 180,
-    "location": "Zlakusa, UĹľice",
+    "location": "Zlakusa, Užice",
     "estimatedCost":"€20 - €40",
     "preferredTransport": "Car",
     "coordinates": {
@@ -91,15 +91,15 @@ export const travelRecommendations: Recommendation[] = [
     "id": "21",
     "coordinateX": -1.5,
     "coordinateY": -3,
-    "title": "FruĹˇka Gora",
+    "title": "Fruška Gora",
     "category": "Travel",
-    "shortDescription": "Vojvodinaâ€™s \"Holy Mountain\" blends forest wellness with 16 Orthodox monasteries and premium wineries. A refined escape for forest hiking and slow rural gastronomy.",
-    "longDescription": "FruĹˇka Gora is a cultural and natural sanctuary in northern Serbia. Known for its monasteries that preserved Serbian identity during Ottoman rule, it is today a destination for understated luxury. Visitors can enjoy boutique wineries, forest hiking trails, and monastery honey. It is particularly suited for 1-3 day retreats for those seeking tranquility, herbal traditions, and sophisticated forest wellness.",
-    "image": "/src/assets/images/fruska_gora_monastery_vineyard_1778842911981.webp",
+    "shortDescription": "Vojvodina’s \"Holy Mountain\" blends forest wellness with 16 Orthodox monasteries and premium wineries. A refined escape for forest hiking and slow rural gastronomy.",
+    "longDescription": "Fruška Gora is a cultural and natural sanctuary in northern Serbia. Known for its monasteries that preserved Serbian identity during Ottoman rule, it is today a destination for understated luxury. Visitors can enjoy boutique wineries, forest hiking trails, and monastery honey. It is particularly suited for 1-3 day retreats for those seeking tranquility, herbal traditions, and sophisticated forest wellness.",
+    "image": "/media/serbia-curated/rs_21_fruska_gora_hills_p2b.webp",
     "duration": "Day trip to weekend",
     "travelTime": "1 - 1.5 hours",
     "travelTimeMinutes": 75,
-    "location": "FruĹˇka Gora National Park",
+    "location": "Fruška Gora National Park",
     "estimatedCost":"€20 - €300",
     "preferredTransport": "Car",
     "website": "https://npfruskagora.rs",
@@ -134,8 +134,8 @@ export const travelRecommendations: Recommendation[] = [
     "coordinateY": -2.5,
     "title": "Mokra Gora",
     "category": "Travel",
-    "shortDescription": "Serbiaâ€™s most cinematic mountain experience, home to the legendary Ĺ argan Eight heritage railway and traditional wooden architecture.",
-    "longDescription": "Mokra Gora is a nostalgic journey through the Balkan mountains. The centerpiece is the Ĺ argan Eight railway, an engineering feat that loops through tunnels and dramatic landscapes. Associated with filmmaker Emir Kusturica, the region blends mountain culture with Yugoslav industrial heritage, offering a high-quality retreat in a uniquely aesthetic wooden village (Drvenburg).",
+    "shortDescription": "Serbia’s most cinematic mountain experience, home to the legendary Šargan Eight heritage railway and traditional wooden architecture.",
+    "longDescription": "Mokra Gora is a nostalgic journey through the Balkan mountains. The centerpiece is the Šargan Eight railway, an engineering feat that loops through tunnels and dramatic landscapes. Associated with filmmaker Emir Kusturica, the region blends mountain culture with Yugoslav industrial heritage, offering a high-quality retreat in a uniquely aesthetic wooden village (Drvenburg).",
     "image": "/src/assets/images/mokra_gora_sargan_eight_1778842930420.webp",
     "duration": "Full day to 2 days",
     "travelTime": "3.5 - 4 hours",
@@ -173,10 +173,10 @@ export const travelRecommendations: Recommendation[] = [
     "id": "30",
     "coordinateX": -1,
     "coordinateY": -3,
-    "title": "Drvengrad (KĂĽstendorf)",
+    "title": "Drvengrad (Küstendorf)",
     "category": "Travel",
     "shortDescription": "An artistic wooden mountain village created by filmmaker Emir Kusturica. A cinematic blend of traditional architecture, nostalgia, and mountain culture.",
-    "longDescription": "Drvengrad, also known as KĂĽstendorf, is a total-artwork (Gesamtkunstwerk) created by filmmaker Emir Kusturica for his 2004 film \"Life is a Miracle.\" Located on MeÄ‡avnik hill, all of its wooden structuresâ€”including the Church of St. Sava and the cinema boutiqueâ€”were salvaged from original rural buildings. The village promotes a \"Hand-Made Cinema\" philosophy and hosts global stars at its annual festival. For the educated visitor, it offers a visceral, highly aestheticized encounter with Balkan rural memory, mountain biodiversity, and the cinematic imagination.",
+    "longDescription": "Drvengrad, also known as Küstendorf, is a total-artwork (Gesamtkunstwerk) created by filmmaker Emir Kusturica for his 2004 film \"Life is a Miracle.\" Located on Mećavnik hill, all of its wooden structures—including the Church of St. Sava and the cinema boutique—were salvaged from original rural buildings. The village promotes a \"Hand-Made Cinema\" philosophy and hosts global stars at its annual festival. For the educated visitor, it offers a visceral, highly aestheticized encounter with Balkan rural memory, mountain biodiversity, and the cinematic imagination.",
     "image": "/src/assets/images/drvengrad_wooden_village_1778843518053.webp",
     "duration": "2 - 5 hours",
     "travelTime": "4 hours",
@@ -214,10 +214,10 @@ export const travelRecommendations: Recommendation[] = [
     "id": "34",
     "coordinateX": -1.5,
     "coordinateY": 1.5,
-    "title": "Subotica & PaliÄ‡",
+    "title": "Subotica & Palić",
     "category": "Travel",
     "shortDescription": "A refined Austro-Hungarian cultural enclave featuring stunning Hungarian Secessionist architecture and a historic lakeside resort with an Olympic heritage.",
-    "longDescription": "Subotica is the European capital of Hungarian Secessionist (Art Nouveau) architecture, headlined by the Raichle Palace (1904) and the City Hall. Nearby PaliÄ‡ Lake was a sophisticated Austro-Hungarian resort that hosted the PaliÄ‡ Sports Games in 1880â€”predating the modern Olympics. The region is defined by the unique \"Zsolnay\" ceramics that decorate its landmarks and the mineral \"Wines from the Sands.\" For the educated traveler, it offers a sophisticated, multi-ethnic cultural narrative that feels closer to Central Europe than the Pannonian interior.",
+    "longDescription": "Subotica is the European capital of Hungarian Secessionist (Art Nouveau) architecture, headlined by the Raichle Palace (1904) and the City Hall. Nearby Palić Lake was a sophisticated Austro-Hungarian resort that hosted the Palić Sports Games in 1880—predating the modern Olympics. The region is defined by the unique \"Zsolnay\" ceramics that decorate its landmarks and the mineral \"Wines from the Sands.\" For the educated traveler, it offers a sophisticated, multi-ethnic cultural narrative that feels closer to Central Europe than the Pannonian interior.",
     "image": "/src/assets/images/subotica_palic_lake_villa_1778843996440.webp",
     "duration": "Weekend to 3 days",
     "travelTime": "2.5 - 3 hours",
@@ -232,7 +232,7 @@ export const travelRecommendations: Recommendation[] = [
     },
     "equivalents": {
       "en": "Lake Balaton (Hungary)",
-      "es": "San SebastiĂˇn / Biarritz (Spain/France border)",
+      "es": "San Sebastián / Biarritz (Spain/France border)",
       "de": "Baden-Baden (Germany)",
       "ru": "Svetlogorsk (Russia)",
       "zh": "Gulangyu Island (China - in architectural charm)"
@@ -255,10 +255,10 @@ export const travelRecommendations: Recommendation[] = [
     "id": "50",
     "coordinateX": -3.5,
     "coordinateY": -3,
-    "title": "DivÄŤibare Air Spa",
+    "title": "Divčibare Air Spa",
     "category": "Travel, Wellbeing",
     "shortDescription": "A peaceful mountain-air retreat in western Serbia. Known for its restorative pine forests and understated wellness escapes.",
-    "longDescription": "DivÄŤibare, a Plateau on Mount Maljen, has been an official \"Air Spa\" since 1932, recognized for its beneficial impact on the neurovegetative and respiratory systems. At 980 meters, it enjoys a unique microclimate where Mediterranean and continental air currents collide. Historically a retreat for the Belgrade intelligentsia, it maintains a quiet, understated atmosphere defined by pine forest \"Forest Bathing\" and gentle hiking trails like Crni Vrh. It is a sophisticated, low-density alternative for those seeking environmental restorative health without the noise of major ski resorts.",
+    "longDescription": "Divčibare, a Plateau on Mount Maljen, has been an official \"Air Spa\" since 1932, recognized for its beneficial impact on the neurovegetative and respiratory systems. At 980 meters, it enjoys a unique microclimate where Mediterranean and continental air currents collide. Historically a retreat for the Belgrade intelligentsia, it maintains a quiet, understated atmosphere defined by pine forest \"Forest Bathing\" and gentle hiking trails like Crni Vrh. It is a sophisticated, low-density alternative for those seeking environmental restorative health without the noise of major ski resorts.",
     "image": "/src/assets/images/divcibare_pine_forest_1778845837560.webp",
     "duration": "Weekend to 4 days",
     "travelTime": "2 hours",
@@ -296,10 +296,10 @@ export const travelRecommendations: Recommendation[] = [
     "id": "55",
     "coordinateX": -2.5,
     "coordinateY": -0.5,
-    "title": "Wine Routes of Ĺ umadija",
+    "title": "Wine Routes of Šumadija",
     "category": "Travel, Gastronomy",
-    "shortDescription": "Serbiaâ€™s most ambitious modern wine region. Rolling hills, boutique wineries, and a revival of indigenous columns heritage.",
-    "longDescription": "Ĺ umadija, often called the \"Serbian Tuscany,\" is the focus of a sophisticated wine renaissance. Modern wineries like \"AleksandroviÄ‡\" and \"RadovanoviÄ‡\" have successfully revived royal wine traditions from the 1920s Oplenac cellars. The region specializes in Sauvignon Blanc, Riesling, and the indigenous \"Prokupac,\" thriving on the rolling limestone hills of Central Serbia. A wine route here combines high-end tastings with the political and royal history of the KaraÄ‘orÄ‘eviÄ‡ dynasty, offering an intellectually rich narrative of national and gastronomic revival.",
+    "shortDescription": "Serbia’s most ambitious modern wine region. Rolling hills, boutique wineries, and a revival of indigenous columns heritage.",
+    "longDescription": "Šumadija, often called the \"Serbian Tuscany,\" is the focus of a sophisticated wine renaissance. Modern wineries like \"Aleksandrović\" and \"Radovanović\" have successfully revived royal wine traditions from the 1920s Oplenac cellars. The region specializes in Sauvignon Blanc, Riesling, and the indigenous \"Prokupac,\" thriving on the rolling limestone hills of Central Serbia. A wine route here combines high-end tastings with the political and royal history of the Karađorđević dynasty, offering an intellectually rich narrative of national and gastronomic revival.",
     "image": "/src/assets/images/sumadija_wine_route_1778845927893.webp",
     "duration": "Weekend to 3 days",
     "travelTime": "1 - 2 hours",
@@ -339,8 +339,8 @@ export const travelRecommendations: Recommendation[] = [
     "coordinateY": -2,
     "title": "Kopaonik Mountain Resort",
     "category": "Travel",
-    "shortDescription": "Serbiaâ€™s premier high-altitude resort. A year-round destination for skiing, hiking, and sophisticated luxury wellness in the \"Mountain of the Sun.\"",
-    "longDescription": "Kopaonik is Serbia's \"Mountain of the Sun,\" known for its sub-alpine microclimate and 160 sunshine days per year. It was a vital mining center in the Middle Ages (hence the name from \"Kopati\"â€”to dig) and now serves as the country's premier high-altitude ski and wellness resort. The park protects endemic species like the Kopaonik houseleek and serves as an \"Air Spa.\" For the international visitor, it offers a high-spec hospitality infrastructure (hotels like Viceroy and Gorski) that blends Alpine standards with a distinct Balkan social energy and high-end gastronomy.",
+    "shortDescription": "Serbia’s premier high-altitude resort. A year-round destination for skiing, hiking, and sophisticated luxury wellness in the \"Mountain of the Sun.\"",
+    "longDescription": "Kopaonik is Serbia's \"Mountain of the Sun,\" known for its sub-alpine microclimate and 160 sunshine days per year. It was a vital mining center in the Middle Ages (hence the name from \"Kopati\"—to dig) and now serves as the country's premier high-altitude ski and wellness resort. The park protects endemic species like the Kopaonik houseleek and serves as an \"Air Spa.\" For the international visitor, it offers a high-spec hospitality infrastructure (hotels like Viceroy and Gorski) that blends Alpine standards with a distinct Balkan social energy and high-end gastronomy.",
     "image": "/src/assets/images/kopaonik_mountain_winter_1778846397521.webp",
     "duration": "Weekend to 1 week",
     "travelTime": "4 hours",
@@ -356,7 +356,7 @@ export const travelRecommendations: Recommendation[] = [
     "equivalents": {
       "en": "Aspen or Courchevel (Global - in resort status)",
       "es": "Sierra Nevada (Spain)",
-      "de": "KitzbĂĽhel (Austria)",
+      "de": "Kitzbühel (Austria)",
       "ru": "Rosa Khutor (Russia)",
       "zh": "Yabuli Ski Resort (China)"
     },
@@ -378,10 +378,10 @@ export const travelRecommendations: Recommendation[] = [
     "id": "59",
     "coordinateX": -2.5,
     "coordinateY": -2,
-    "title": "GostuĹˇa (The Stone Village)",
+    "title": "Gostuša (The Stone Village)",
     "category": "Travel, History",
     "shortDescription": "An architectural marvel on Stara Planina. A village built entirely of stone, wood, and mud, preserving pre-industrial Balkan mountain life.",
-    "longDescription": "GostuĹˇa is a unique architectural preserve on the banks of Lake Zavoj, built entirely from hand-processed stone, wood, and clayâ€”including the roofs (stone slabs). This \"Vernacular Stone School\" was recognized with a Europa Nostra Award for its preservation of pre-industrial building techniques. Traditionally a village of stone-cutters and shepherds, it offers a visceral, non-simulated experience of Balkan mountain survival. For the architecture specialist and photographer, GostuĹˇa is an atmospheric masterpiece of \"Ecological Honesty,\" untouched by modern cement or glass.",
+    "longDescription": "Gostuša is a unique architectural preserve on the banks of Lake Zavoj, built entirely from hand-processed stone, wood, and clay—including the roofs (stone slabs). This \"Vernacular Stone School\" was recognized with a Europa Nostra Award for its preservation of pre-industrial building techniques. Traditionally a village of stone-cutters and shepherds, it offers a visceral, non-simulated experience of Balkan mountain survival. For the architecture specialist and photographer, Gostuša is an atmospheric masterpiece of \"Ecological Honesty,\" untouched by modern cement or glass.",
     "image": "/src/assets/images/gostusa_stone_village_1778846432213.webp",
     "duration": "Half day to overnight",
     "travelTime": "4 hours",
@@ -396,7 +396,7 @@ export const travelRecommendations: Recommendation[] = [
     },
     "equivalents": {
       "en": "Cotswold stone villages (UK - in raw form)",
-      "es": "AlbarracĂ­n (Spain)",
+      "es": "Albarracín (Spain)",
       "de": "Hallstatt (Austria - for its unique building style)",
       "ru": "Svaneti stone towers village (Georgia)",
       "zh": "Anhui ancient villages (China)"
@@ -421,8 +421,8 @@ export const travelRecommendations: Recommendation[] = [
     "coordinateY": -1.5,
     "title": "Avala Tower & Mountain",
     "category": "Travel, Nature, History",
-    "shortDescription": "The iconic panoramic viewpoint above Belgrade. A symbol of modern resilience and a gateway to the cityâ€™s layered historical memory.",
-    "longDescription": "Avala Tower is the architectural lighthouse of Belgrade, serving as the tallest structure in the Balkans at 204.68 meters. The original 1965 tower was destroyed in 1999 and triumphantly reconstructed in 2010 using over 5,000 tons of reinforced concrete. Nearby, the \"Monument to the Unknown Hero\"â€”a black marble mausoleum designed by Ivan MeĹˇtroviÄ‡ (1938)â€”reflects the cityâ€™s deep historical layeredness. For the sophisticated traveler, Avala offers a 360-degree topographical masterclass, stretching from the Danubian plains to the forested Ĺ umadijan hills.",
+    "shortDescription": "The iconic panoramic viewpoint above Belgrade. A symbol of modern resilience and a gateway to the city’s layered historical memory.",
+    "longDescription": "Avala Tower is the architectural lighthouse of Belgrade, serving as the tallest structure in the Balkans at 204.68 meters. The original 1965 tower was destroyed in 1999 and triumphantly reconstructed in 2010 using over 5,000 tons of reinforced concrete. Nearby, the \"Monument to the Unknown Hero\"—a black marble mausoleum designed by Ivan Meštrović (1938)—reflects the city’s deep historical layeredness. For the sophisticated traveler, Avala offers a 360-degree topographical masterclass, stretching from the Danubian plains to the forested Šumadijan hills.",
     "image": "/src/assets/images/avala_tower_panoramic_view_1778846516735.webp",
     "duration": "Half day",
     "travelTime": "45 minutes",
@@ -437,7 +437,7 @@ export const travelRecommendations: Recommendation[] = [
     },
     "equivalents": {
       "en": "The Shard View (UK)",
-      "es": "MontjuĂŻc (Spain)",
+      "es": "Montjuïc (Spain)",
       "de": "TV Tower Berlin (Germany)",
       "ru": "Ostankino Tower (Russia)",
       "zh": "Oriental Pearl Tower (China)"
@@ -463,12 +463,12 @@ export const travelRecommendations: Recommendation[] = [
     "title": "EXPO 2027 Belgrade Complex",
     "category": "Travel",
     "shortDescription": "The futuristic heart of EXPO 2027. A multi-functional complex designed for global dialogue on \"Play for Humanity.\"",
-    "longDescription": "The EXPO 2027 Belgrade Complex in SurÄŤin is a 250,000-square-meter futuristic \"Smart City\" dedicated to the theme \"Play for Humanity.\" Designed to be one of the world's most sustainable event sites, it features the National Stadium and the centerpiece Expo pavilions that prioritize circular architecture and digital immersion. It serves as the global ground zero for discussing the future of resilience, technology, and social play. For the visitor, it is a visceral glimpse into \"Serbia 2030,\" representing a high-performing, future-ready Belgrade integrated into the global innovation circuit.",
+    "longDescription": "The EXPO 2027 Belgrade Complex in Surčin is a 250,000-square-meter futuristic \"Smart City\" dedicated to the theme \"Play for Humanity.\" Designed to be one of the world's most sustainable event sites, it features the National Stadium and the centerpiece Expo pavilions that prioritize circular architecture and digital immersion. It serves as the global ground zero for discussing the future of resilience, technology, and social play. For the visitor, it is a visceral glimpse into \"Serbia 2030,\" representing a high-performing, future-ready Belgrade integrated into the global innovation circuit.",
     "image": "/src/assets/images/expo_2027_belgrade_render.webp",
     "duration": "Full day",
     "travelTime": "30-45 minutes",
     "travelTimeMinutes": 45,
-    "location": "SurÄŤin, Belgrade",
+    "location": "Surčin, Belgrade",
     "estimatedCost":"Ticket dependent",
     "preferredTransport": "EXPO Shuttle / Taxi",
     "website": "https://expo2027belgrade.rs",
@@ -544,13 +544,13 @@ export const travelRecommendations: Recommendation[] = [
     "coordinateY": 2.5,
     "title": "Bitef Theatre & Festival",
     "category": "Travel",
-    "shortDescription": "Global epicenter of avant-garde theatre performance. Belgradeâ€™s most intellectually daring cultural tradition since 1967.",
-    "longDescription": "BITEF (Belgrade International Theatre Festival), founded in 1967 by Mira TrailoviÄ‡ and Jovan Ä†irilov, is a cornerstone of global avant-garde performance. For decades, it has been the bridge where East met West during the Cold War, hosting figures like Peter Brook, Pina Bausch, and Robert Wilson. The Bitef Theatre, housed in a repurposed 1940s Protestant church in DorÄ‡ol, continues this \"Permanent Revolution\" year-round. For the culturally engaged traveler, Bitef offers an intellectually rigorous and often provocative experience of the modern Serbian creative soul at the peak of its global influence.",
+    "shortDescription": "Global epicenter of avant-garde theatre performance. Belgrade’s most intellectually daring cultural tradition since 1967.",
+    "longDescription": "BITEF (Belgrade International Theatre Festival), founded in 1967 by Mira Trailović and Jovan Ćirilov, is a cornerstone of global avant-garde performance. For decades, it has been the bridge where East met West during the Cold War, hosting figures like Peter Brook, Pina Bausch, and Robert Wilson. The Bitef Theatre, housed in a repurposed 1940s Protestant church in Dorćol, continues this \"Permanent Revolution\" year-round. For the culturally engaged traveler, Bitef offers an intellectually rigorous and often provocative experience of the modern Serbian creative soul at the peak of its global influence.",
     "image": "/src/assets/images/bitef_theatre_belgrade_modern_1778847369770.webp",
     "duration": "2 - 3 hours",
     "travelTime": "Urban access",
     "travelTimeMinutes": 10,
-    "location": "DorÄ‡ol, Belgrade",
+    "location": "Dorćol, Belgrade",
     "estimatedCost":"€20 - €50",
     "preferredTransport": "On Foot / Taxi",
     "website": "https://festival.bitef.rs",
@@ -586,7 +586,7 @@ export const travelRecommendations: Recommendation[] = [
     "title": "Serbian National Theatre (Novi Sad)",
     "category": "Travel",
     "shortDescription": "The oldest professional theatre among the Serbs. A grand brutalist landmark representing the \"Serbian Athens.\"",
-    "longDescription": "The Serbian National Theatre (SNP) in Novi Sad, established in 1861 by Dr. Jovan ÄorÄ‘eviÄ‡, is the oldest professional theatre in the region. Its current Brutalist-Modernist temple of white marble (completed 1981) contains three stages and serves as the epicenter of the \"Serbian Athens.\" The SNP is renowned for its high-spec Opera and Ballet productions, integrating 19th-century formal grandeur with contemporary stagecraft. For the sophisticated visitor, it represents the intellectual and artistic maturity of Vojvodina, offering a grand-scale experience of the Balkan performing arts.",
+    "longDescription": "The Serbian National Theatre (SNP) in Novi Sad, established in 1861 by Dr. Jovan Đorđević, is the oldest professional theatre in the region. Its current Brutalist-Modernist temple of white marble (completed 1981) contains three stages and serves as the epicenter of the \"Serbian Athens.\" The SNP is renowned for its high-spec Opera and Ballet productions, integrating 19th-century formal grandeur with contemporary stagecraft. For the sophisticated visitor, it represents the intellectual and artistic maturity of Vojvodina, offering a grand-scale experience of the Balkan performing arts.",
     "image": "/src/assets/images/national_theatre_novi_sad_1778847437149.webp",
     "duration": "3 hours",
     "travelTime": "1 hour (Fast train)",
@@ -624,15 +624,15 @@ export const travelRecommendations: Recommendation[] = [
     "id": "74",
     "coordinateX": -2,
     "coordinateY": 1.5,
-    "title": "The Silk Thread Craft (PanÄŤevo)",
+    "title": "The Silk Thread Craft (Pančevo)",
     "category": "Travel",
     "shortDescription": "Preserving the rare Pannonian silk-weaving heritage. Hand-crafted textiles and accessories made with historical artisanal techniques.",
-    "longDescription": "PanÄŤevo was historically the primary silk-weaving hub of the Austro-Hungarian Empire, with the \"Silk Thread\" craft thriving under Empress Maria Theresa. Today, a few specialized workshopsâ€”like \"Svilarska manufaktura\"â€”preserve the delicate 18th-century art of silk thread work and hand-spinning. These pieces are rare, highly artisanal, and represent a fading Central European luxury tradition. For the visitor looking for a truly unique and lightweight souvenir, PanÄŤevo silk work is a refined and intellectually rewarding choice, reflecting the cityâ€™s industrial and artisanal maturity.",
+    "longDescription": "Pančevo was historically the primary silk-weaving hub of the Austro-Hungarian Empire, with the \"Silk Thread\" craft thriving under Empress Maria Theresa. Today, a few specialized workshops—like \"Svilarska manufaktura\"—preserve the delicate 18th-century art of silk thread work and hand-spinning. These pieces are rare, highly artisanal, and represent a fading Central European luxury tradition. For the visitor looking for a truly unique and lightweight souvenir, Pančevo silk work is a refined and intellectually rewarding choice, reflecting the city’s industrial and artisanal maturity.",
     "image": "/src/assets/images/pancevo_silk_thread_craft_1778847501434.webp",
     "duration": "1 hour",
     "travelTime": "30 minutes",
     "travelTimeMinutes": 30,
-    "location": "PanÄŤevo",
+    "location": "Pančevo",
     "estimatedCost":"€40 - €240",
     "preferredTransport": "Bus / Taxi",
     "coordinates": {
@@ -664,10 +664,10 @@ export const travelRecommendations: Recommendation[] = [
     "id": "83",
     "coordinateX": 2.5,
     "coordinateY": -3.5,
-    "title": "Äerdap Danube Cycling Segments",
+    "title": "Đerdap Danube Cycling Segments",
     "category": "Travel, Nature",
-    "shortDescription": "Moderate cycling segments passing Roman ruins, fortresses, and river viewpoints in Europeâ€™s longest river canyon.",
-    "longDescription": "The Äerdap cycling segments follow the Danube through the \"Iron Gates\" (Gvozdena Kapija), Europeâ€™s longest and deepest gorge. The route is a masterclass in monumental geography, passing the 14th-century Golubac Fortress and the 8,000-year-old Lepenski Vir settlement. Unlike the crowded sections of the Danube Cycle Path in Austria, the Serbian segments offer a visceral, raw encounter with the riverâ€™s power. It is an intellectually dense active-travel route where every turn reveals a new layer of the Roman and Byzantine frontier history.",
+    "shortDescription": "Moderate cycling segments passing Roman ruins, fortresses, and river viewpoints in Europe’s longest river canyon.",
+    "longDescription": "The Đerdap cycling segments follow the Danube through the \"Iron Gates\" (Gvozdena Kapija), Europe’s longest and deepest gorge. The route is a masterclass in monumental geography, passing the 14th-century Golubac Fortress and the 8,000-year-old Lepenski Vir settlement. Unlike the crowded sections of the Danube Cycle Path in Austria, the Serbian segments offer a visceral, raw encounter with the river’s power. It is an intellectually dense active-travel route where every turn reveals a new layer of the Roman and Byzantine frontier history.",
     "image": "/src/assets/images/djerdap_danube_cycling_1778848308378.webp",
     "duration": "2 - 4 days",
     "travelTime": "3 hours",
@@ -682,7 +682,7 @@ export const travelRecommendations: Recommendation[] = [
     },
     "equivalents": {
       "en": "Danube Cycle Path (Austria/Germany)",
-      "es": "VĂ­as Verdes (Spain)",
+      "es": "Vías Verdes (Spain)",
       "de": "Elbe Cycle Route (Germany)",
       "ru": "Golden Ring cycling (Russia)",
       "zh": "Qinghai Lake cycling (China)"
@@ -708,7 +708,7 @@ export const travelRecommendations: Recommendation[] = [
     "title": "Belgrade Dance Festival",
     "category": "Travel",
     "shortDescription": "Witness leading contemporary dance companies from across the globe gather in Belgrade. A premium spring artistic spectacle during the EXPO 2027 window.",
-    "longDescription": "The Belgrade Dance Festival has evolved into one of Europeâ€™s most critical platforms for contemporary choreography and performance art. Showcasing world-class dance companies at the National Theatre and Sava Centar, it represents the ideal cultural companion for EXPO 2027 delegates. Emphasizing high-production standards, abstract aesthetics, and professional international networking, this springtime festival provides an elegant and intellectually stimulating evening of contemporary corporate hospitality.",
+    "longDescription": "The Belgrade Dance Festival has evolved into one of Europe’s most critical platforms for contemporary choreography and performance art. Showcasing world-class dance companies at the National Theatre and Sava Centar, it represents the ideal cultural companion for EXPO 2027 delegates. Emphasizing high-production standards, abstract aesthetics, and professional international networking, this springtime festival provides an elegant and intellectually stimulating evening of contemporary corporate hospitality.",
     "image": "/src/assets/images/belgrade_dance_festival_1779796215276.webp",
     "duration": "2 - 3 hours",
     "travelTime": "Urban access",
@@ -721,8 +721,8 @@ export const travelRecommendations: Recommendation[] = [
       "lng": 20.4608
     },
     "equivalents": {
-      "en": "ThĂ©Ă˘tre de la Ville season (Paris)",
-      "es": "Festival de OtoĂ±o Madrid (Spain)",
+      "en": "Théâtre de la Ville season (Paris)",
+      "es": "Festival de Otoño Madrid (Spain)",
       "de": "Tanz im August Berlin (Germany)",
       "ru": "Context Diana Vishneva (Russia)",
       "zh": "Shanghai International Dance Festival (China)"
@@ -730,15 +730,15 @@ export const travelRecommendations: Recommendation[] = [
     "translations": {
       "sr": {
         "title": "Beogradski festival igre",
-        "shortDescription": "Izuzetan proleÄ‡ni festival savremene igre koji okuplja svetske trupe u Beogradu.",
-        "longDescription": "Beogradski festival igre (Belgrade Dance Festival) postao je jedan od najvaĹľnijih evropskih plesnih dogaÄ‘aja. Tokom proleÄ‡a, pod pokroviteljstvom EXPO 2027, festival okuplja najznaÄŤajnije svetske koreografe i prestiĹľne plesne trupe u Narodnom pozoriĹˇtu i Sava Centru. SavrĹˇen kulturni program za poslovne goste i diplomate koji cene savremenu estetiku, vrhunsku produkciju i kosmopolitsku atmosferu.",
+        "shortDescription": "Izuzetan prolećni festival savremene igre koji okuplja svetske trupe u Beogradu.",
+        "longDescription": "Beogradski festival igre (Belgrade Dance Festival) postao je jedan od najvažnijih evropskih plesnih događaja. Tokom proleća, pod pokroviteljstvom EXPO 2027, festival okuplja najznačajnije svetske koreografe i prestižne plesne trupe u Narodnom pozorištu i Sava Centru. Savršen kulturni program za poslovne goste i diplomate koji cene savremenu estetiku, vrhunsku produkciju i kosmopolitsku atmosferu.",
         "location": "Beograd"
       },
       "zh": {
-        "title": "č´ťĺ°”ć ĽčŽ±ĺľ·čžčąčŠ‚",
-        "shortDescription": "éˇ¶ĺ°–çŽ°ä»Łčžćśşćž„çš„é›†ĺ¤§ćç››äĽšďĽŚĺ‘çŽ°ä¸–ç•Śä¸€ćµçĽ–čžä˝śĺ“ďĽŚč‰şćśŻĺş•č•´ć·±ĺŽšă€‚",
-        "longDescription": "č´ťĺ°”ć ĽčŽ±ĺľ·čžčąčŠ‚ďĽBelgrade Dance FestivalďĽ‰ćŻć¬§ć´˛ćś€ĺ…·ĺ˝±ĺ“ŤĺŠ›çš„çŽ°ä»ŁčžćĽ”ĺ‡şç››äĽšäą‹ä¸€ă€‚ĺś¨2027ĺą´ä¸–ĺŤšäĽšćśźé—´ďĽŚĺ®ĺ°†ć±‡čšĺ…¨çéˇ¶ĺ°–čžĺ›˘ĺŹŠçĽ–čžĺ¤§ĺ¸äşŽč¨ç“¦ä¸­ĺżä¸Žĺ›˝ĺ®¶ĺ¤§ĺ‰§é™˘ă€‚ĺ…¶é«ć°´ĺąłçš„ä˝śĺ“ĺ‰Şčľ‘ă€ç˛ľç›Šć±‚ç˛ľçš„čžĺŹ°ĺŁ°ĺ…‰ă€ä»ĄĺŹŠĺążćł›çš„ĺ­¦č€…ĺŹŠĺ›ä˝śč€…äş¤ćµďĽŚä˝żĺ…¶ćä¸şä¸–ĺŤšé«çźĄĺ’Śĺ•†ĺŠˇç˛ľč‹±ć—…ĺ®˘ĺś¨č´ťĺ°”ć ĽčŽ±ĺľ·çš„é¦–é€‰č‰şćśŻç¤ľäş¤ç››ĺ®´ă€‚",
-        "location": "č´ťĺ°”ć ĽčŽ±ĺľ·"
+        "title": "贝尔格莱德舞蹈节",
+        "shortDescription": "顶尖现代舞机构的集大成盛会，呈现世界一流编舞作品，艺术底蕴深厚。",
+        "longDescription": "贝尔格莱德舞蹈节（Belgrade Dance Festival）是欧洲最具影响力的现代舞演出盛会之一。在2027年世博会期间，它将汇聚全球顶尖舞团及编舞大师于萨瓦中心与国家大剧院。其高水平的作品剪辑、精益求精的舞台声光、以及广泛的学者及创作者交流，使其成为世博高知和商务精英旅客在贝尔格莱德的首选艺术社交盛宴。",
+        "location": "贝尔格莱德"
       }
     },
     "radius": 2.5,
@@ -761,8 +761,8 @@ export const travelRecommendations: Recommendation[] = [
     "coordinateY": 2.5,
     "title": "Mikser Festival",
     "category": "Travel",
-    "shortDescription": "Discover the intersection of urban design, architecture, and sustainable tech. Belgradeâ€™s iconic, future-facing regional design movement.",
-    "longDescription": "Mikser Festival is Southeast Europeâ€™s largest regional exhibition of design, architectural planning, and green tech. Acting as a community-driven movement, it gathers designers, visionaries, and tech startups in Belgradeâ€™s industrial silos. Perfect for EXPO 2027 business tourists, it explores the cityâ€™s thriving creative economy, micro-urban regeneration projects, and future-forward concepts for sustainable living in the Balkans.",
+    "shortDescription": "Discover the intersection of urban design, architecture, and sustainable tech. Belgrade’s iconic, future-facing regional design movement.",
+    "longDescription": "Mikser Festival is Southeast Europe’s largest regional exhibition of design, architectural planning, and green tech. Acting as a community-driven movement, it gathers designers, visionaries, and tech startups in Belgrade’s industrial silos. Perfect for EXPO 2027 business tourists, it explores the city’s thriving creative economy, micro-urban regeneration projects, and future-forward concepts for sustainable living in the Balkans.",
     "image": "/src/assets/images/mikser_festival_1779796233074.webp",
     "duration": "1 day to weekend",
     "travelTime": "Urban access",
@@ -785,14 +785,14 @@ export const travelRecommendations: Recommendation[] = [
       "sr": {
         "title": "M6 Mikser Festival",
         "shortDescription": "Multidisciplinarni festival dizajna, arhitekture i kreativnih industrija prepoznat po startup energiji.",
-        "longDescription": "Mikser Festival je najveÄ‡a regionalna smotra kreativnosti, dizajna i odrĹľivog razvoja. Okuplja mlade talente, industrijske dizajnere i tech preduzetnike u postindustrijskom prostoru Silosa u Beogradu. SavrĹˇen za EXPO 2027 posetioce koji Ĺľele da istraĹľe kreativni puls Balkana, inovativna reĹˇenja u urbanizmu i novu startap zajednicu Srbije.",
+        "longDescription": "Mikser Festival je najveća regionalna smotra kreativnosti, dizajna i održivog razvoja. Okuplja mlade talente, industrijske dizajnere i tech preduzetnike u postindustrijskom prostoru Silosa u Beogradu. Savršen za EXPO 2027 posetioce koji žele da istraže kreativni puls Balkana, inovativna rešenja u urbanizmu i novu startap zajednicu Srbije.",
         "location": "Silosi Beograd"
       },
       "zh": {
-        "title": "ç±łĺ…‹ç‘źĺ›ć„ŹčŠ‚",
-        "shortDescription": "čžŤĺäş†č®ľč®ˇă€ĺ»şç­‘ă€ĺ›ć„Źäş§ä¸šä»ĄĺŹŠĺ……ć»ˇć´»ĺŠ›çš„ĺťĺ›ć–‡ĺŚ–ďĽŚä¸»č¦ĺś¨č´ťĺ°”ć ĽčŽ±ĺľ·çš„ĺŽĺ·Ąä¸šĺŚşä¸ľčˇŚă€‚",
-        "longDescription": "ç±łĺ…‹ç‘źĺ›ć„ŹčŠ‚ďĽMikser FestivalďĽ‰ćŻĺ·´ĺ°”ĺą˛ĺś°ĺŚşćś€ĺ¤§çš„ĺ›ć„Źä¸Žč®ľč®ˇç››äĽšă€‚ĺ®ĺ°†ĺą´č˝»çš„č®ľč®ˇĺ¸ă€ĺ»şç­‘ĺ¸ă€ç§‘ćŠ€ĺ›ĺ§‹äşşĺ’ŚĺŹŻćŚç»­ĺŹ‘ĺ±•ĺ€ˇĺŻĽč€…čšé›†ĺś¨č´ťĺ°”ć ĽčŽ±ĺľ·Silosiç­‰ć ‡ĺż—ć€§ĺŽĺ·Ąä¸šĺśşć‰€ă€‚ĺŻąäşŽ2027ĺą´ä¸–ĺŤšäĽšçš„ĺ•†ĺŠˇĺ’Śč®ľč®ˇč®żé—®č€…č€Śč¨€ďĽŚčż™é‡ŚćŹäľ›äş†ćŽ˘ç´˘ĺ·´ĺ°”ĺą˛ĺ›ć„Źç»ŹćµŽč„‰ćŹă€ĺźŽĺ¸‚ĺľ®ĺž‹ć›´ć–°ä»ĄĺŹŠĺŹ‘ćŽĺˇžĺ›˝ćś¬ĺś°é«ç§‘ćŠ€ĺťĺ›äĽä¸šçš„ç»ťä˝łćśşäĽšďĽŚĺ……ć»ˇĺ‰Ťć˛żć´»ĺŠ›ă€‚",
-        "location": "č´ťĺ°”ć ĽčŽ±ĺľ·Silosi"
+        "title": "米克瑟创意节",
+        "shortDescription": "融合了设计、建筑、创意产业以及充满活力的初创文化，主要在贝尔格莱德的后工业区举行。",
+        "longDescription": "米克瑟创意节（Mikser Festival）是巴尔干地区最大的创意与设计盛会。它将年轻的设计师、建筑师、科技创始人和可持续发展倡导者聚集在贝尔格莱德Silosi等标志性后工业场所。对于2027年世博会的商务和设计访问者而言，这里提供了探索巴尔干创意经济脉搏、城市微型更新以及发掘塞国本地高科技初创企业的绝佳机会，充满前沿活力。",
+        "location": "贝尔格莱德Silosi"
       }
     },
     "radius": 3.2,
@@ -815,8 +815,8 @@ export const travelRecommendations: Recommendation[] = [
     "coordinateY": -3.0,
     "title": "Pirot Kilim Weaving & Stara Planina Wilderness",
     "category": "Travel, Heritage",
-    "shortDescription": "Discover centuries-old UNESCO-inscribed Pirot kilim hand-weaving traditions in the shadow of Stara Planinaâ€™s dramatic alpine peaks, waterfalls, and traditional stone villages.",
-    "longDescription": "Pirot is Serbiaâ€™s capital of carpet-weaving, famous for flat-woven kilims created on vertical looms using dense local sheep wool and natural dye recipes guarded for centuries. The geometric patterns and spiritual symbols reflect Balkan and Ottoman influences. Towering above the city, Stara Planina (Balkan Mountains) offers wild alpine pastures, red rock gorges, and pristine waterfalls. Exploring Pirotâ€™s weaving ateliers alongside Stara Planinaâ€™s mountain villages presents an authentic encounter with ancient mountain culture and living folk art.",
+    "shortDescription": "Discover centuries-old UNESCO-inscribed Pirot kilim hand-weaving traditions in the shadow of Stara Planina’s dramatic alpine peaks, waterfalls, and traditional stone villages.",
+    "longDescription": "Pirot is Serbia’s capital of carpet-weaving, famous for flat-woven kilims created on vertical looms using dense local sheep wool and natural dye recipes guarded for centuries. The geometric patterns and spiritual symbols reflect Balkan and Ottoman influences. Towering above the city, Stara Planina (Balkan Mountains) offers wild alpine pastures, red rock gorges, and pristine waterfalls. Exploring Pirot’s weaving ateliers alongside Stara Planina’s mountain villages presents an authentic encounter with ancient mountain culture and living folk art.",
     "image": "/src/assets/images/pirot_kilim_weaving_craft_1778847353764.webp",
     "duration": "Full day to weekend",
     "travelTime": "3.5 - 4 hours",
@@ -830,8 +830,8 @@ export const travelRecommendations: Recommendation[] = [
     },
     "equivalents": {
       "en": "Navajo Weaving Reserves (USA)",
-      "sr": "Pirotsko Ä‡ilimarstvo",
-      "zh": "çš®ç˝—ç‰ąĺś°ćŻŻç»‡é€ ä¸Žć–Żĺˇ”ć‹‰ĺ±±č„‰"
+      "sr": "Pirotsko ćilimarstvo",
+      "zh": "皮罗特地毯织造与斯塔拉山脉"
     },
     "radius": 3.5,
     "energy": 5,
@@ -848,16 +848,16 @@ export const travelRecommendations: Recommendation[] = [
     "recommendedVisitDuration": 360,
     "translations": {
       "sr": {
-        "title": "Pirotsko Ä‡ilimarstvo i divljina Stare planine",
-        "shortDescription": "Otkrijte viĹˇevekovnu tradiciju ruÄŤnog tkanja pirotskog Ä‡ilima u podnoĹľju dramatiÄŤnih vrhova, vodopada i kamenih sela Stare planine.",
-        "longDescription": "Pirot je prestonica srpskog Ä‡ilimarstva, ÄŤuvena po Ä‡ilimima tkanim na vertikalnom razboju od lokalne vune i prirodnih boja. Geometrijske Ĺˇare i ornamentika nose duboko simbolicno znaÄŤenje. Iznad grada izdiĹľe se Stara planina sa divljim paĹˇnjacima, klisurama i vodopadima. Obilazak tkaÄŤkih radionica uz planinska sela pruĹľa autentiÄŤan susret sa starim planinskim nasleÄ‘em.",
+        "title": "Pirotsko ćilimarstvo i divljina Stare planine",
+        "shortDescription": "Otkrijte viševekovnu tradiciju ručnog tkanja pirotskog ćilima u podnožju dramatičnih vrhova, vodopada i kamenih sela Stare planine.",
+        "longDescription": "Pirot je prestonica srpskog ćilimarstva, čuvena po ćilimima tkanim na vertikalnom razboju od lokalne vune i prirodnih boja. Geometrijske šare i ornamentika nose duboko simbolicno značenje. Iznad grada izdiže se Stara planina sa divljim pašnjacima, klisurama i vodopadima. Obilazak tkačkih radionica uz planinska sela pruža autentičan susret sa starim planinskim nasleđem.",
         "location": "Pirot i Stara planina"
       },
       "zh": {
-        "title": "çš®ç˝—ç‰ąć‰‹ĺ·Ąĺś°ćŻŻä¸Žć–Żĺˇ”ć‹‰ĺ±±č„‰čŤ’é‡Ž",
-        "shortDescription": "ĺś¨ć–Żĺˇ”ć‹‰ĺ±±č„‰é›„ćµ‘çš„é«ĺ±±ĺł°ĺł¦ă€ç€‘ĺ¸ä¸ŽĺŹ¤č€çźłćť‘çš„ć čˇ¬ä¸‹ďĽŚćŽ˘ç´˘äş«čŞ‰ć•°ä¸–çşŞçš„çš®ç˝—ç‰ąć‰‹ĺ·ĄçĽ–ç»‡ĺś°ćŻŻäĽ ç»źă€‚",
-        "longDescription": "çš®ç˝—ç‰ąďĽPirotďĽ‰ćŻĺˇžĺ°”ç»´äşšçš„ĺś°ćŻŻçĽ–ç»‡äą‹é˝ďĽŚä»Ąĺś¨ç«‹ĺĽŹç»‡ĺ¸ćśşä¸Šé‡‡ç”¨ĺ˝“ĺś°äĽč´¨çľŠćŻ›ä¸Žä¸–ä»Łç›¸äĽ çš„ĺ¤©ç„¶ćź“ć–™é…Ťć–ąć‰‹ĺ·Ąć‰“é€ çš„ĺąłç»‡ĺś°ćŻŻč€Śé—»ĺŤă€‚ĺ…¶ĺ‡ ä˝•ĺ›ľćˇä¸Žç˛ľçĄžç¬¦ĺŹ·čžŤć±‡äş†ĺ·´ĺ°”ĺą˛ä¸ŽĺĄĄć–Żć›Ľĺ¸ťĺ›˝ć–‡ĺŚ–é—éźµă€‚çź—ç«‹äşŽĺźŽĺ¸‚äą‹ä¸Šçš„ć–Żĺˇ”ć‹‰ĺ±±č„‰ďĽStara PlaninaďĽ‰ć‹Ąćś‰ĺŽźĺ§‹é«ĺ±±čŤ‰ĺśşă€çş˘ĺ˛©ĺłˇč°·ä¸Žć¸…ćľç€‘ĺ¸ă€‚ĺś¨ĺŹ‚č§‚ĺś°ćŻŻä˝śĺťŠçš„ĺŚć—¶ćŽ˘č®żé«ĺ±±ćť‘č˝ďĽŚĺŹŻĺ¸¦ćťĄä¸€ĺśşć·±ĺ…Ąć„źĺŹ—ĺŹ¤č€ĺ±±ĺś°ć–‡ĺŚ–ä¸Žć´»ć€ć°‘é—´č‰şćśŻçš„çşŻć­Łä˝“éŞŚă€‚",
-        "location": "çš®ç˝—ç‰ąä¸Žć–Żĺˇ”ć‹‰ĺ±±č„‰"
+        "title": "皮罗特手工地毯与斯塔拉山脉荒野",
+        "shortDescription": "在斯塔拉山脉雄浑的高山峰峦、瀑布与古老石村的映衬下，探索享誉数世纪的皮罗特手工编织地毯传统。",
+        "longDescription": "皮罗特（Pirot）是塞尔维亚的地毯编织之都，以在立式织布机上采用当地优质羊毛与世代相传的天然染料配方手工打造的平织地毯而闻名。其几何图案与精神符号融汇了巴尔干与奥斯曼帝国文化遗韵。矗立于城市之上的斯塔拉山脉（Stara Planina）拥有原始高山草场、红岩峡谷与清澈瀑布。在参观地毯作坊的同时探访高山村落，可带来一场深入感受古老山地文化与活态民间艺术的纯正体验。",
+        "location": "皮罗特与斯塔拉山脉"
       }
     }
   },
@@ -867,13 +867,13 @@ export const travelRecommendations: Recommendation[] = [
     "coordinateY": -1,
     "title": "Felix Romuliana & Negotin Stone Wine Cellars",
     "category": "History, Travel",
-    "shortDescription": "Immerse in late Roman imperial grandeur at UNESCO-listed Felix Romuliana, paired with authentic wine tasting in the ancient stone pimnice cellars of RajaÄŤke & RogljevaÄŤke Pimnice.",
-    "longDescription": "Felix Romuliana (Gamzigrad) is a magnificent Late Roman imperial palace built by Emperor Galerius in the late 3rd and early 4th centuries, featuring monumental defensive towers, intricate floor mosaics, and temples. A short drive east leads to the Negotin Valley, celebrated for its unique stone wine villages ('pimnice') in Rajac and Rogljevo. These 18th- and 19th-century stone cellars, built exclusively for wine making and aging, preserve indigenous grape varieties like Prokupac and Tamjanika. Together, they form an extraordinary journey linking Roman imperial heritage with Eastern Serbiaâ€™s viticultural culture.",
+    "shortDescription": "Immerse in late Roman imperial grandeur at UNESCO-listed Felix Romuliana, paired with authentic wine tasting in the ancient stone pimnice cellars of Rajačke & Rogljevačke Pimnice.",
+    "longDescription": "Felix Romuliana (Gamzigrad) is a magnificent Late Roman imperial palace built by Emperor Galerius in the late 3rd and early 4th centuries, featuring monumental defensive towers, intricate floor mosaics, and temples. A short drive east leads to the Negotin Valley, celebrated for its unique stone wine villages ('pimnice') in Rajac and Rogljevo. These 18th- and 19th-century stone cellars, built exclusively for wine making and aging, preserve indigenous grape varieties like Prokupac and Tamjanika. Together, they form an extraordinary journey linking Roman imperial heritage with Eastern Serbia’s viticultural culture.",
     "image": "/src/assets/images/felix_romuliana_ruins_1778841314415.webp",
     "duration": "1 - 2 Days",
     "travelTime": "3 hours",
     "travelTimeMinutes": 180,
-    "location": "ZajeÄŤar & Negotin Valley",
+    "location": "Zaječar & Negotin Valley",
     "estimatedCost":"Moderate",
     "preferredTransport": "Car",
     "coordinates": {
@@ -882,8 +882,8 @@ export const travelRecommendations: Recommendation[] = [
     },
     "equivalents": {
       "en": "Trier Imperial Baths & Mosel Cellars (Germany)",
-      "sr": "Gamzigrad i RajaÄŤke pimnice",
-      "zh": "äĽ˝ĺ§†ćµŽć Ľĺ‹’ä¸Žć‹‰é›…čŚ¨çźłĺ¶é…’çŞ–"
+      "sr": "Gamzigrad i Rajačke pimnice",
+      "zh": "伽姆济格勒与拉雅茨石制酒窖"
     },
     "radius": 3.8,
     "energy": 4,
@@ -900,16 +900,16 @@ export const travelRecommendations: Recommendation[] = [
     "recommendedVisitDuration": 300,
     "translations": {
       "sr": {
-        "title": "Feliks Romulijana i RajaÄŤke pimnice",
-        "shortDescription": "ZakoraÄŤite u poznorimski carski sjaj UNESKO lokaliteta Feliks Romulijana, uz degustaciju vina u drevnim kamenim pimnicama Negotinske krajine.",
-        "longDescription": "Feliks Romulijana (Gamzigrad) je velepni poznorimski carski dvorac cara Galerija sa monumentalnim kulama, mozaicima i hramovima. U blizini, u Negotinskoj krajini, nalaze se RajaÄŤke i RogljevaÄŤke pimnice â€” kamena sela graÄ‘ena iskljuÄŤivo za proizvodnju i ÄŤuvanje vina. Spoj carskog nasleÄ‘a i vinarske tradicije ÄŤini ovaj region jedinstvenim na Balkanu.",
-        "location": "ZajeÄŤar i Negotinska krajina"
+        "title": "Feliks Romulijana i Rajačke pimnice",
+        "shortDescription": "Zakoračite u poznorimski carski sjaj UNESKO lokaliteta Feliks Romulijana, uz degustaciju vina u drevnim kamenim pimnicama Negotinske krajine.",
+        "longDescription": "Feliks Romulijana (Gamzigrad) je velepni poznorimski carski dvorac cara Galerija sa monumentalnim kulama, mozaicima i hramovima. U blizini, u Negotinskoj krajini, nalaze se Rajačke i Rogljevačke pimnice — kamena sela građena isključivo za proizvodnju i čuvanje vina. Spoj carskog nasleđa i vinarske tradicije čini ovaj region jedinstvenim na Balkanu.",
+        "location": "Zaječar i Negotinska krajina"
       },
       "zh": {
-        "title": "äĽ˝ĺ§†ćµŽć Ľĺ‹’ä¸Žĺ†…ćĺ»·çźłĺ¶é…’çŞ–",
-        "shortDescription": "ćĽ«ć­ĄäşŽč”ĺĺ›˝ć•™ç§‘ć–‡ç»„ç»‡ä¸–ç•Śé—äş§äĽ˝ĺ§†ćµŽć Ľĺ‹’ďĽFeliks RomulijanaďĽ‰çš„ć™šćśźç˝—é©¬ĺ¸ťçŽ‹ĺ®«ć®żďĽŚĺą¶ĺś¨ć‹‰é›…čŚ¨ĺŹ¤č€çźłĺ¶é…’çŞ–ä¸­ĺ“ĺ‘łçşŻć­Łé…żé…’č‰şćśŻă€‚",
-        "longDescription": "äĽ˝ĺ§†ćµŽć Ľĺ‹’ďĽFeliks RomulijanaďĽ‰ćŻç˝—é©¬ĺ¸ťĺ›˝çš‡ĺ¸ťäĽ˝ĺ—é‡ŚäąŚć–ŻäşŽĺ…¬ĺ…3ä¸–çşŞćś«č‡ł4ä¸–çşŞĺťĺ»şé€ çš„ĺ®ŹäĽźĺ¸ťçŽ‹ĺ®«ć®żďĽŚäżťç•™ćś‰ĺŁ®č§‚çš„é˛ĺľˇĺˇ”ćĄĽă€ç˛ľçľŽçš„ĺś°éť˘é©¬čµ›ĺ…‹ä¸ŽçĄžĺş™é—ĺť€ă€‚ĺ‘ä¸śé©±č˝¦ç‰‡ĺ»ĺŤłĺŹŻćŠµčľľĺ†…ćĺ»·č°·ĺś°ďĽNegotin ValleyďĽ‰ďĽŚčż™é‡Śä»Ąć‹‰é›…čŚ¨ďĽRajacďĽ‰ĺ’Śç˝—ć Ľĺ—ć˛ďĽRogljevoďĽ‰ç‹¬ç‰ąçš„çźłĺ¶č‘ˇč„é…’ćť‘č˝ďĽPimniceďĽ‰č€Śé—»ĺŤă€‚čż™äş›ĺ»şäşŽ18ä¸Ž19ä¸–çşŞçš„çźłĺ¤´é…’çŞ–ä¸“ä¸şé…żé…’ä¸Žé™é…żč€Śč®ľďĽŚäĽ ć‰żçť€Prokupacĺ’ŚTamjanikaç­‰ćś¬ĺśźč‘ˇč„ĺ“ç§Ťă€‚ä¸¤č€…äş¤ç›¸čľ‰ć ďĽŚćž„ćäş†ä¸€ĺśşč´Żé€šç˝—é©¬ĺ¸ťĺ›˝é—ĺ­ä¸Žä¸śĺˇžĺ°”ç»´äşšé…żé…’ć–‡ĺŚ–çš„éťžĺ‡ˇäą‹ć—…ă€‚",
-        "location": "ć‰Žč€¶ćźĄĺ°”ä¸Žĺ†…ćĺ»·č°·ĺś°"
+        "title": "伽姆济格勒与内戈廷石制酒窖",
+        "shortDescription": "漫步于联合国教科文组织世界遗产伽姆济格勒（Feliks Romulijana）的晚期罗马帝王宫殿，并在拉雅茨古老石制酒窖中品味纯正酿酒艺术。",
+        "longDescription": "伽姆济格勒（Feliks Romulijana）是罗马帝国皇帝伽列里乌斯于公元3世纪末至4世纪初建造的宏伟帝王宫殿，保留有壮观的防御塔楼、精美的地面马赛克与神庙遗址。向东驱车片刻即可抵达内戈廷谷地（Negotin Valley），这里以拉雅茨（Rajac）和罗格列沃（Rogljevo）独特的石制葡萄酒村落（Pimnice）而闻名。这些建于18与19世纪的石头酒窖专为酿酒与陈酿而设，传承着Prokupac和Tamjanika等本土葡萄品种。两者交相辉映，构成了一场贯通罗马帝国遗存与东塞尔维亚酿酒文化的非凡之旅。",
+        "location": "扎耶查尔与内戈廷谷地"
       }
     }
   },
@@ -919,13 +919,13 @@ export const travelRecommendations: Recommendation[] = [
     "coordinateY": -4,
     "title": "Tara Mountain Sanctuary & Drina Canyon",
     "category": "Nature, Travel",
-    "shortDescription": "Surround yourself with ancient pine forests, panoramic clifftop lookouts over the emerald Drina River, and endemic Omorika spruce trees in West Serbiaâ€™s wild heart.",
-    "longDescription": "Tara National Park is West Serbiaâ€™s pristine mountain sanctuary, renowned for dense pine and beech forests, dramatic karst limestone canyons, and the rare PanÄŤiÄ‡ spruce (Omorika)â€”a living fossil tree species. Lookouts such as Banjska Stena present breathtaking vertical panoramas over the turquoise meanders of the Drina River Canyon. Visitors can indulge in serene forest walks, e-biking, kayaked river views, and rustic mountain gastronomy in a serene, eco-rich atmosphere.",
+    "shortDescription": "Surround yourself with ancient pine forests, panoramic clifftop lookouts over the emerald Drina River, and endemic Omorika spruce trees in West Serbia’s wild heart.",
+    "longDescription": "Tara National Park is West Serbia’s pristine mountain sanctuary, renowned for dense pine and beech forests, dramatic karst limestone canyons, and the rare Pančić spruce (Omorika)—a living fossil tree species. Lookouts such as Banjska Stena present breathtaking vertical panoramas over the turquoise meanders of the Drina River Canyon. Visitors can indulge in serene forest walks, e-biking, kayaked river views, and rustic mountain gastronomy in a serene, eco-rich atmosphere.",
     "image": "/src/assets/images/tara_national_park_forest_1778843961956.webp",
     "duration": "1 - 3 Days",
     "travelTime": "3.5 hours",
     "travelTimeMinutes": 210,
-    "location": "Tara National Park & Bajina BaĹˇta",
+    "location": "Tara National Park & Bajina Bašta",
     "estimatedCost":"Moderate",
     "preferredTransport": "Car",
     "coordinates": {
@@ -935,7 +935,7 @@ export const travelRecommendations: Recommendation[] = [
     "equivalents": {
       "en": "Yosemite Valley & Merced River (USA)",
       "sr": "Nacionalni park Tara i kanjon Drine",
-      "zh": "ĺˇ”ć‹‰ĺ›˝ĺ®¶ĺ…¬ĺ›­ä¸Žĺľ·é‡Śçşłć˛łĺłˇč°·"
+      "zh": "塔拉国家公园与德里纳河峡谷"
     },
     "radius": 4.0,
     "energy": 6,
@@ -953,15 +953,15 @@ export const travelRecommendations: Recommendation[] = [
     "translations": {
       "sr": {
         "title": "Nacionalni park Tara i kanjon Drine",
-        "shortDescription": "UĹľivajte u drevnim borovim Ĺˇumama, vidikovcima iznad smaragdne Drine i PanÄŤiÄ‡evoj omorici u srcu zapadne Srbije.",
-        "longDescription": "Nacionalni park Tara je netaknuto planinsko utoÄŤiĹˇte poznato po gustim Ĺˇumama, kanjonima i PanÄŤiÄ‡evoj omorici. Vidikovci poput Banjske stene pruĹľaju veliÄŤanstven pogled na meandre reke Drine. Idealan izbor za planinarenje, biciklizam i uĹľivanje u prirodi.",
+        "shortDescription": "Uživajte u drevnim borovim šumama, vidikovcima iznad smaragdne Drine i Pančićevoj omorici u srcu zapadne Srbije.",
+        "longDescription": "Nacionalni park Tara je netaknuto planinsko utočište poznato po gustim šumama, kanjonima i Pančićevoj omorici. Vidikovci poput Banjske stene pružaju veličanstven pogled na meandre reke Drine. Idealan izbor za planinarenje, biciklizam i uživanje u prirodi.",
         "location": "Nacionalni park Tara"
       },
       "zh": {
-        "title": "ĺˇ”ć‹‰ĺ±±ĺśŁĺś°ä¸Žĺľ·é‡Śçşłĺłˇč°·",
-        "shortDescription": "ć˛‰ćµ¸äşŽĺŹ¤č€çš„ćťľćž—ă€äżŻçž°çżˇçż č‰˛ĺľ·é‡Śçşłć˛łçš„ć‚¬ĺ´–č§‚ć™ŻĺŹ°ďĽŚä»ĄĺŹŠĺˇžĺ°”ç»´äşščĄżé¨é‡Žç”źĺżćşĺś°ĺ¸¦ç‰ąćś‰çš„ć˝ĺĄ‘ĺĄ‡äş‘ćť‰ă€‚",
-        "longDescription": "ĺˇ”ć‹‰ĺ›˝ĺ®¶ĺ…¬ĺ›­ďĽTara National ParkďĽ‰ćŻĺˇžĺ°”ç»´äşščĄżé¨ĺŽźĺ§‹çš„é«ĺ±±ĺśŁĺś°ďĽŚä»ĄčŚ‚ĺŻ†çš„ćťľć ‘ĺ’Śäş‘ćť‰ćž—ă€ĺŁ®ä¸˝çš„ĺ–€ć–Żç‰ąĺłˇč°·ä»ĄĺŹŠç¨€ćś‰çš„â€ść´»ĺŚ–çźłâ€ťć˝ĺĄ‘ĺĄ‡äş‘ćť‰ďĽOmorikaďĽ‰č€Śé—»ĺŤă€‚čŻ¸ĺ¦‚Banjska Stenaç­‰č§‚ć™ŻĺŹ°ĺ±•çŽ°äş†ĺľ·é‡Śçşłć˛łĺłˇč°·ç»żćťľçźłč‰˛ĺĽŻé“çš„ç»ťçľŽĺ…¨ć™Żă€‚ć¸¸ĺ®˘ĺŹŻä»Ąĺś¨ć¸…ĺą˝ä¸”ç”źć€ä¸°ĺŻŚçš„ć°›ĺ›´ä¸­ä˝“éŞŚćŁ®ćž—ćĽ«ć­Ąă€ç”µĺŠ©ĺŠ›č‡ŞčˇŚč˝¦éŞ‘čˇŚă€ĺ’č‰‡ä˝“éŞŚä»ĄĺŹŠĺś°é“çš„ĺ±±ĺś°ç‰ąč‰˛çľŽéŁźă€‚",
-        "location": "ĺˇ”ć‹‰ĺ›˝ĺ®¶ĺ…¬ĺ›­ä¸Žĺ·´äĽŠçşłĺ·´ä»€ĺˇ”"
+        "title": "塔拉山圣地与德里纳峡谷",
+        "shortDescription": "沉浸于古老的松林、俯瞰翡翠色德里纳河的悬崖观景台，以及塞尔维亚西部野生心源地带特有的潘契奇云杉。",
+        "longDescription": "塔拉国家公园（Tara National Park）是塞尔维亚西部原始的高山圣地，以茂密的松树和云杉林、壮丽的喀斯特峡谷以及稀有的“活化石”潘契奇云杉（Omorika）而闻名。诸如Banjska Stena等观景台展现了德里纳河峡谷绿松石色弯道的绝美全景。游客可以在清幽且生态丰富的氛围中体验森林漫步、电助力自行车骑行、划艇体验以及地道的山地特色美食。",
+        "location": "塔拉国家公园与巴伊纳巴什塔"
       }
     }
   },
@@ -969,16 +969,16 @@ export const travelRecommendations: Recommendation[] = [
     "id": "PKG-016",
     "coordinateX": -1.5,
     "coordinateY": 2,
-    "title": "NiĹˇ Imperial Heritage & Monumental Memory",
+    "title": "Niš Imperial Heritage & Monumental Memory",
     "category": "History, Travel",
     "publicationStatus": "PUBLISHED",
-    "shortDescription": "Journey from the birthplace of Emperor Constantine at the Mediana villa complex through the Ottoman Stambol Gate to the poignant Skull Tower (Ä†ele Kula).",
-    "longDescription": "NiĹˇ stands at the crossroads of Balkan history. Mediana, the luxury summer residence of Emperor Constantine the Great, showcases more than 1,000 mÂ˛ of preserved Roman mosaics and thermal baths. Across the NiĹˇava River, the 18th-century Ottoman NiĹˇ Fortress guards the city center with its Stambol Gate and hammam. The journey culminates at Ä†ele Kula (Skull Tower), a uniquely historic 1809 monument built by Ottoman forces following the Battle of ÄŚegar. Together with authentic Southern Serbian gastronomy in KazandĹľijsko SokaÄŤe alley, this experience links classical antiquity, Ottoman heritage, and national memory.",
+    "shortDescription": "Journey from the birthplace of Emperor Constantine at the Mediana villa complex through the Ottoman Stambol Gate to the poignant Skull Tower (Ćele Kula).",
+    "longDescription": "Niš stands at the crossroads of Balkan history. Mediana, the luxury summer residence of Emperor Constantine the Great, showcases more than 1,000 m² of preserved Roman mosaics and thermal baths. Across the Nišava River, the 18th-century Ottoman Niš Fortress guards the city center with its Stambol Gate and hammam. The journey culminates at Ćele Kula (Skull Tower), a uniquely historic 1809 monument built by Ottoman forces following the Battle of Čegar. Together with authentic Southern Serbian gastronomy in Kazandžijsko Sokače alley, this experience links classical antiquity, Ottoman heritage, and national memory.",
     "image": "/src/assets/images/mediana_roman_villa_1778845820866.webp",
     "duration": "Full Day",
     "travelTime": "2.5 hours",
     "travelTimeMinutes": 150,
-    "location": "NiĹˇ & Mediana",
+    "location": "Niš & Mediana",
     "estimatedCost":"Moderate",
     "preferredTransport": "Car",
     "coordinates": {
@@ -987,8 +987,8 @@ export const travelRecommendations: Recommendation[] = [
     },
     "equivalents": {
       "en": "York Roman Fort & Constantine Memorial (UK)",
-      "sr": "Medijana i NiĹˇka tvrÄ‘ava",
-      "zh": "ĺ°Ľć–Żĺ¸ťçŽ‹é—äş§ä¸ŽĺŽ†ĺŹ˛çşŞĺżµç˘‘"
+      "sr": "Medijana i Niška tvrđava",
+      "zh": "尼斯帝王遗产与历史纪念碑"
     },
     "radius": 3.2,
     "energy": 5,
@@ -1005,16 +1005,16 @@ export const travelRecommendations: Recommendation[] = [
     "recommendedVisitDuration": 360,
     "translations": {
       "sr": {
-        "title": "Carsko nasleÄ‘e NiĹˇa i spomenici istorije",
-        "shortDescription": "ProĹˇetajte od rodnog mesta cara Konstantina na Medijani, preko osmanske TvrÄ‘ave, do jedinstvenog spomenika Ä†ele-kula.",
-        "longDescription": "NiĹˇ je vekovna raskrsnica Balkana. Rimska vila Medijana otkriva viĹˇe od 1.000 mÂ˛ oÄŤuvanih mozaika i termalnih kupatila. TvrÄ‘ava iz 18. veka ÄŤuva gradsko jezgro, dok Ä†ele-kula svedoÄŤi o oslobodilaÄŤkim borbama iz 1809. godine. Uz autentiÄŤnu juĹľnjaÄŤku gastronomiju u KazandĹľijskom sokaÄŤetu, ovo je jedno od najbogatijih istorijskih putovanja u Srbiji.",
-        "location": "NiĹˇ i Medijana"
+        "title": "Carsko nasleđe Niša i spomenici istorije",
+        "shortDescription": "Prošetajte od rodnog mesta cara Konstantina na Medijani, preko osmanske Tvrđave, do jedinstvenog spomenika Ćele-kula.",
+        "longDescription": "Niš je vekovna raskrsnica Balkana. Rimska vila Medijana otkriva više od 1.000 m² očuvanih mozaika i termalnih kupatila. Tvrđava iz 18. veka čuva gradsko jezgro, dok Ćele-kula svedoči o oslobodilačkim borbama iz 1809. godine. Uz autentičnu južnjačku gastronomiju u Kazandžijskom sokačetu, ovo je jedno od najbogatijih istorijskih putovanja u Srbiji.",
+        "location": "Niš i Medijana"
       },
       "zh": {
-        "title": "ĺ°Ľć–Żĺ¸ťçŽ‹é—äş§ä¸ŽĺŽ†ĺŹ˛çşŞĺżµç˘‘",
-        "shortDescription": "ćŽ˘č®żĺ›ĺŁ«ĺť¦ä¸ĺ¤§ĺ¸ťčŻžç”źĺś°ç±łčżŞäşšçşłĺş„ĺ›­é—ĺť€ďĽŚç©żčż‡ĺĄĄć–Żć›Ľĺ»şç­‘éŁŽć Ľçš„ĺ°Ľć–Żč¦ĺˇžďĽŚĺ‰Ťĺľ€ć˛‰é‡Ťč€Śç‹¬ç‰ąçš„éŞ·é«…ĺˇ”ďĽÄ†ele KulaďĽ‰ă€‚",
-        "longDescription": "ĺ°Ľć–ŻďĽNiĹˇďĽ‰äĽ«ç«‹äşŽĺ·´ĺ°”ĺą˛ĺŽ†ĺŹ˛çš„ĺŤĺ­—č·ŻĺŹŁă€‚ç±łčżŞäşšçşłďĽMedianaďĽ‰ä˝śä¸şĺ›ĺŁ«ĺť¦ä¸ĺ¤§ĺ¸ťçš„ĺ¤Źć—Ąĺ«č‹‘ďĽŚäżťĺ­ćś‰č¶…čż‡1000ĺąłć–ąç±łçš„ç˛ľçľŽç˝—é©¬é©¬čµ›ĺ…‹ĺ›ľćˇä¸ŽĺŹ¤ç˝—é©¬ćµ´ĺśşé—čżąă€‚č·¨čż‡ĺ°Ľć–Żç“¦ć˛łďĽŚĺ»şäşŽ18ä¸–çşŞçš„ĺĄĄć–Żć›Ľĺ°Ľć–Żč¦ĺˇžĺ®ćŠ¤çť€ĺ¸‚ä¸­ĺżă€‚čˇŚç¨‹ç»ç‚ąä¸şéŞ·é«…ĺˇ”ďĽÄ†ele KulaďĽ‰ďĽŚčż™ćŻä¸€ĺş§ĺ»şäşŽ1809ĺą´ĺ‡ĺŠ ĺ°”ćĺ˝ąĺŽçš„ç‹¬ä¸€ć— äşŚçš„ĺŽ†ĺŹ˛çşŞĺżµç˘‘ă€‚é…Ťä»Ąé“śĺŚ ĺ··ďĽKazandĹľijsko SokaÄŤeďĽ‰ć­Łĺ®—çš„ĺˇžĺ°”ç»´äşšĺŤ—é¨äĽ ç»źçľŽéŁźďĽŚćž„ćäş†ä¸€ĺśşčžŤć±‡ĺŹ¤ĺ…¸ć—¶ä»Łă€ĺĄĄć–Żć›Ľé—éŁŽä¸Žć°‘ć—Źč®°ĺż†çš„éťžĺ‡ˇä˝“éŞŚă€‚",
-        "location": "ĺ°Ľć–Żä¸Žç±łčżŞäşšçşł"
+        "title": "尼斯帝王遗产与历史纪念碑",
+        "shortDescription": "探访君士坦丁大帝诞生地米迪亚纳庄园遗址，穿过奥斯曼建筑风格的尼斯要塞，前往沉重而独特的骷髅塔（Ćele Kula）。",
+        "longDescription": "尼斯（Niš）伫立于巴尔干历史的十字路口。米迪亚纳（Mediana）作为君士坦丁大帝的夏日别苑，保存有超过1000平方米的精美罗马马赛克图案与古罗马浴场遗迹。跨过尼斯瓦河，建于18世纪的奥斯曼尼斯要塞守护着市中心。行程终点为骷髅塔（Ćele Kula），这是一座建于1809年切加尔战役后的独一无二的历史纪念碑。配以铜匠巷（Kazandžijsko Sokače）正宗的塞尔维亚南部传统美食，构成了一场融汇古典时代、奥斯曼遗风与民族记忆的非凡体验。",
+        "location": "尼斯与米迪亚纳"
       }
     }
   },
@@ -1022,16 +1022,16 @@ export const travelRecommendations: Recommendation[] = [
     "id": "PKG-017",
     "coordinateX": 2.8,
     "coordinateY": -4.2,
-    "title": "Äavolja VaroĹˇ & Prolom Mineral Sanctuary",
+    "title": "Đavolja Varoš & Prolom Mineral Sanctuary",
     "category": "Nature, Wellbeing",
     "publicationStatus": "PUBLISHED",
     "shortDescription": "Discover around 200 remarkable earth pillars capped with stone blocks at Devil's Town, paired with thermal mineral relaxation in Prolom Spa.",
-    "longDescription": "Nestled in the Radan Mountains of South Serbia, Äavolja VaroĹˇ (Devil's Town) is a rare natural monument featuring around 200 remarkable earth pillars topped with protective stone caps. Formed by centuries of acidic water erosion and mineral weathering, the towers stand beside red acidic mineral springs. Nearby, Prolom Banja provides a high-alkaline thermal mineral retreat surrounded by untouched oak forests. This experience pairs intriguing geomorphological wonders with therapeutic wellness.",
+    "longDescription": "Nestled in the Radan Mountains of South Serbia, Đavolja Varoš (Devil's Town) is a rare natural monument featuring around 200 remarkable earth pillars topped with protective stone caps. Formed by centuries of acidic water erosion and mineral weathering, the towers stand beside red acidic mineral springs. Nearby, Prolom Banja provides a high-alkaline thermal mineral retreat surrounded by untouched oak forests. This experience pairs intriguing geomorphological wonders with therapeutic wellness.",
     "image": "/src/assets/images/davolja_varos_pillars_1778841249456.webp",
     "duration": "Full Day",
     "travelTime": "3.5 hours",
     "travelTimeMinutes": 210,
-    "location": "KurĹˇumlija & Radan Mountain",
+    "location": "Kuršumlija & Radan Mountain",
     "estimatedCost":"Moderate",
     "preferredTransport": "Car",
     "coordinates": {
@@ -1040,8 +1040,8 @@ export const travelRecommendations: Recommendation[] = [
     },
     "equivalents": {
       "en": "Bryce Canyon Hoodoos (USA)",
-      "sr": "Äavolja VaroĹˇ i Prolom Banja",
-      "zh": "é­”é¬ĽĺźŽä¸Žć™®ç˝—éš†çźżćł‰ĺśŁĺś°"
+      "sr": "Đavolja Varoš i Prolom Banja",
+      "zh": "魔鬼城与普罗隆矿泉圣地"
     },
     "radius": 3.5,
     "energy": 5,
@@ -1058,16 +1058,16 @@ export const travelRecommendations: Recommendation[] = [
     "recommendedVisitDuration": 300,
     "translations": {
       "sr": {
-        "title": "Äavolja VaroĹˇ i Prolom Banja",
-        "shortDescription": "IstraĹľite oko 200 zemljanih figura sa kamenim kapama u Äavoljoj VaroĹˇi uz relaksaciju u visokoalkalnim vodama Prolom Banje.",
-        "longDescription": "SmeĹˇtena na planini Radan, Äavolja VaroĹˇ predstavlja prirodni fenomen sa oko 200 jedinstvenih zemljanih kupa sa kamenim blokovima na vrhu. Nastale viĹˇevekovnom erozijom, ove figure stoje pored crvenih kiselih izvora. U neposrednoj blizini, Prolom Banja nudi oporavak u visokoalkalnoj mineralnoj vodi okruĹľenoj gustim Ĺˇumama.",
-        "location": "KurĹˇumlija i planina Radan"
+        "title": "Đavolja Varoš i Prolom Banja",
+        "shortDescription": "Istražite oko 200 zemljanih figura sa kamenim kapama u Đavoljoj Varoši uz relaksaciju u visokoalkalnim vodama Prolom Banje.",
+        "longDescription": "Smeštena na planini Radan, Đavolja Varoš predstavlja prirodni fenomen sa oko 200 jedinstvenih zemljanih kupa sa kamenim blokovima na vrhu. Nastale viševekovnom erozijom, ove figure stoje pored crvenih kiselih izvora. U neposrednoj blizini, Prolom Banja nudi oporavak u visokoalkalnoj mineralnoj vodi okruženoj gustim šumama.",
+        "location": "Kuršumlija i planina Radan"
       },
       "zh": {
-        "title": "é­”é¬ĽĺźŽä¸Žć™®ç˝—éš†çźżćł‰ĺśŁĺś°",
-        "shortDescription": "ćŽ˘ç§é­”é¬ĽĺźŽďĽÄavolja VaroĹˇďĽ‰çş¦200ĺş§éˇ¶çť€çźłĺ¸˝çš„ç˝•č§ĺśźćź±ĺĄ‡č§‚ďĽŚĺą¶ĺś¨ć™®ç˝—éš†ć°´ç–—ä¸­ĺżäş«ç”¨é«ç˘±ć€§ć¸©ćł‰ç†ç–—ă€‚",
-        "longDescription": "é­”é¬ĽĺźŽďĽÄavolja VaroĹˇďĽ‰ĺťč˝äşŽĺˇžĺ°”ç»´äşšĺŤ—é¨çš„ć‹‰ä¸ąĺ±±č„‰ďĽŚćŻä¸€ĺ¤„ç˝•č§çš„ĺś°č´¨č‡Şç„¶ĺĄ‡č§‚ďĽŚć‹Ąćś‰çş¦200ĺş§éˇ¶é¨ĺ¤©ç„¶č¦†ç›–çť€çźłĺ¸˝çš„ĺĄ‡ç‰ąĺśźćź±ă€‚ç»Źç”±ć•°ä¸Şä¸–çşŞçš„é…¸ć€§ć°´čš€ä¸Žçźżç‰©éŁŽĺŚ–č€ŚćďĽŚĺśźćź±ĺ±ąç«‹äşŽçş˘č‰˛é…¸ć€§çźżćł‰ć—ă€‚é™„čż‘çš„ć™®ç˝—éš†ć¸©ćł‰ďĽProlom BanjaďĽ‰ćŹäľ›č˘«ĺŽźĺ§‹ć©ˇć ‘ćž—çŽŻćŠ±çš„é«ç˘±ć€§ć¸©ćł‰ç–—ĺ…»ä˝“éŞŚă€‚ćś¬čˇŚç¨‹ĺ°†ĺś°č˛ŚĺĄ‡č§‚ä¸Žć·±ĺ±‚č‡Şç„¶ç–—ć„ĺ®ŚçľŽç»“ĺă€‚",
-        "location": "ĺş“ĺ°”č’ĺ§†ĺ©äşšä¸Žć‹‰ä¸ąĺ±±"
+        "title": "魔鬼城与普罗隆矿泉圣地",
+        "shortDescription": "探秘魔鬼城（Đavolja Varoš）约200座顶着石帽的罕见土柱奇观，并在普罗隆水疗中心享用高碱性温泉理疗。",
+        "longDescription": "魔鬼城（Đavolja Varoš）坐落于塞尔维亚南部的拉丹山脉，是一处罕见的地质自然奇观，拥有约200座顶部天然覆盖着石帽的奇特土柱。经由数个世纪的酸性水蚀与矿物风化而成，土柱屹立于红色酸性矿泉旁。附近的普罗隆温泉（Prolom Banja）提供被原始橡树林环抱的高碱性温泉疗养体验。本行程将地貌奇观与深层自然疗愈完美结合。",
+        "location": "库尔舒姆利亚与拉丹山"
       }
     }
   },
@@ -1093,8 +1093,8 @@ export const travelRecommendations: Recommendation[] = [
     },
     "equivalents": {
       "en": "Postojna Cave & Slap Savica (Slovenia)",
-      "sr": "Resavska peÄ‡ina i vodopad Lisine",
-      "zh": "é›·č¨ç“¦ĺś°ä¸‹ĺ®«ć®żä¸Žĺ©čĄżĺ†…ĺ–€ć–Żç‰ąç€‘ĺ¸"
+      "sr": "Resavska pećina i vodopad Lisine",
+      "zh": "雷萨瓦地下宫殿与利西内喀斯特瀑布"
     },
     "radius": 3.0,
     "energy": 4,
@@ -1111,16 +1111,16 @@ export const travelRecommendations: Recommendation[] = [
     "recommendedVisitDuration": 240,
     "translations": {
       "sr": {
-        "title": "Resavska peÄ‡ina i vodopad Lisine",
-        "shortDescription": "Spustite se u dvorane Resavske peÄ‡ine stare 80 miliona godina, a zatim uĹľivajte pored huka vodopada Veliki Buk u Lisinama.",
-        "longDescription": "Resavska peÄ‡ina je jedan od najstarijih i najlepĹˇih speleoloĹˇkih objekata u Srbiji, sa bogatim peÄ‡inskim nakitom u crvenim, Ĺľutim i belim nijansama. U podnoĹľju Beljanice nalazi se vodopad Lisine (Veliki Buk), gde se bistra voda obruĹˇava preko tufa. Restorani pored reke nude sveĹľu kalifornijsku pastrmku i domaÄ‡e specijalitete pomoravskog kraja.",
+        "title": "Resavska pećina i vodopad Lisine",
+        "shortDescription": "Spustite se u dvorane Resavske pećine stare 80 miliona godina, a zatim uživajte pored huka vodopada Veliki Buk u Lisinama.",
+        "longDescription": "Resavska pećina je jedan od najstarijih i najlepših speleoloških objekata u Srbiji, sa bogatim pećinskim nakitom u crvenim, žutim i belim nijansama. U podnožju Beljanice nalazi se vodopad Lisine (Veliki Buk), gde se bistra voda obrušava preko tufa. Restorani pored reke nude svežu kalifornijsku pastrmku i domaće specijalitete pomoravskog kraja.",
         "location": "Despotovac i Beljanica"
       },
       "zh": {
-        "title": "é›·č¨ç“¦ĺś°ä¸‹ĺ®«ć®żä¸Žĺ©čĄżĺ†…ĺ–€ć–Żç‰ąç€‘ĺ¸",
-        "shortDescription": "ć˝śĺ…Ąć‹Ąćś‰8000ä¸‡ĺą´ĺŽ†ĺŹ˛çš„é›·č¨ç“¦ćş¶ć´žĺś°ä¸‹ĺ¤§ĺŽ…ďĽŚéšŹĺŽĺś¨ĺ©čĄżĺ†…ĺŁ®ä¸˝çš„Veliki Bukç€‘ĺ¸ć—äş«ĺŹ—ć¸…ĺą˝çľŽéŁźă€‚",
-        "longDescription": "é›·č¨ç“¦ćş¶ć´žďĽResava CaveďĽ‰ćŻĺˇžĺ°”ç»´äşšćś€ĺŹ¤č€ă€ćś€ĺŁ®č§‚çš„ć´žç©´ç‘°ĺ®ťäą‹ä¸€ďĽŚĺŽ†ç»Ź8000ä¸‡ĺą´ĺ˝˘ćďĽŚéŤĺ¸č‰˛ĺ˝©ć–‘ć–“çš„é’źäąłçźłă€çźłç¬‹ä¸Žçźłĺ¸ă€‚é™„čż‘çš„ĺ«ĺ©äşšĺ°ĽĺŻźĺ±±éş“ĺ­•č‚˛äş†ĺ©čĄżĺ†…ďĽLisine / Veliki BukďĽ‰ĺ–€ć–Żç‰ąç€‘ĺ¸ďĽŚć¸…ćľçš„ćł‰ć°´ĺ€ľćł»äşŽĺ‡ťç°ĺ˛©äą‹ä¸Šă€‚ć˛łç•”čŤ«ĺ‡‰çš„éłźé±Ľé¤é¦†ćŹäľ›çŽ°ćŤ•é˛śé±Ľä¸Žĺś°é“ĺ†śĺ®¶ç‰ąč‰˛čŹśďĽŚćž„ćäş†ä¸€ĺśşĺ›žĺ˝’ĺś°ä¸‹ćŽ˘ç§ä¸Žć°´ç”źĺ¤©ç„¶ĺĄ‡č§‚çš„ć€ˇäşşčˇŚç¨‹ă€‚",
-        "location": "ĺľ·ć–Żćł˘ć‰ç“¦čŚ¨ä¸Žĺ«ĺ©äşšĺ°ĽĺŻź"
+        "title": "雷萨瓦地下宫殿与利西内喀斯特瀑布",
+        "shortDescription": "潜入拥有8000万年历史的雷萨瓦溶洞地下大厅，随后在利西内壮丽的Veliki Buk瀑布旁享受清幽美食。",
+        "longDescription": "雷萨瓦溶洞（Resava Cave）是塞尔维亚最古老、最壮观的洞穴瑰宝之一，历经8000万年形成，遍布色彩斑斓的钟乳石、石笋与石帘。附近的别利亚尼察山麓孕育了利西内（Lisine / Veliki Buk）喀斯特瀑布，清澈的泉水倾泻于凝灰岩之上。河畔荫凉的鳟鱼餐馆提供现捕鲜鱼与地道农家特色菜，构成了一场回归地下探秘与水生天然奇观的怡人行程。",
+        "location": "德斯波托瓦茨与别利亚尼察"
       }
     }
   },
@@ -1128,16 +1128,16 @@ export const travelRecommendations: Recommendation[] = [
     "id": "PKG-024",
     "coordinateX": -3,
     "coordinateY": -2.5,
-    "title": "VrnjaÄŤka Banja Mineral Springs & Thermal Wellness",
+    "title": "Vrnjačka Banja Mineral Springs & Thermal Wellness",
     "category": "Wellbeing, Travel",
     "publicationStatus": "PUBLISHED",
-    "shortDescription": "Stroll through Austria-Hungary-style promenade gardens, cross the historic Bridge of Love, and enjoy mineral springs and thermal wellness in Serbiaâ€™s royal spa town.",
-    "longDescription": "Celebrated since Roman antiquity as Aquae Orcinae and patronized by 19th-century Serbian royalty, VrnjaÄŤka Banja is Serbiaâ€™s premier thermal sanctuary. The promenade weaves past classic fin-de-siĂ¨cle villas, shaded parks, and seven distinct mineral springs. Local tradition associates the Bridge of Love (Most ljubavi) with one of the earliest love-lock stories dating to the First World War. Paired with fresh mountain trout dining along the GoÄŤ foothill streams and high-end hydrotherapy at local spa sanctuaries, this day offers total mental and physical rejuvenation.",
-    "image": "/src/assets/images/vrnjacka_banja_1778841098566.webp",
+    "shortDescription": "Stroll through Austria-Hungary-style promenade gardens, cross the historic Bridge of Love, and enjoy mineral springs and thermal wellness in Serbia’s royal spa town.",
+    "longDescription": "Celebrated since Roman antiquity as Aquae Orcinae and patronized by 19th-century Serbian royalty, Vrnjačka Banja is Serbia’s premier thermal sanctuary. The promenade weaves past classic fin-de-siècle villas, shaded parks, and seven distinct mineral springs. Local tradition associates the Bridge of Love (Most ljubavi) with one of the earliest love-lock stories dating to the First World War. Paired with fresh mountain trout dining along the Goč foothill streams and high-end hydrotherapy at local spa sanctuaries, this day offers total mental and physical rejuvenation.",
+    "image": "/media/serbia-curated/rs_pkg_024_vrnjacka_banja_p2c_v2.webp",
     "duration": "Full Day",
     "travelTime": "2.5 hours",
     "travelTimeMinutes": 150,
-    "location": "VrnjaÄŤka Banja & GoÄŤ",
+    "location": "Vrnjačka Banja & Goč",
     "estimatedCost":"Moderate",
     "preferredTransport": "Car",
     "coordinates": {
@@ -1146,8 +1146,8 @@ export const travelRecommendations: Recommendation[] = [
     },
     "equivalents": {
       "en": "Karlovy Vary & Baden-Baden Spa Traditions",
-      "sr": "VrnjaÄŤka Banja i planina GoÄŤ",
-      "zh": "ĺĽ—ĺ°ĽäşšĺĄ‡ĺŤˇçźżćł‰ä¸Žç­ć¸©ćł‰ç†ç–—"
+      "sr": "Vrnjačka Banja i planina Goč",
+      "zh": "弗尼亚奇卡矿泉与热温泉理疗"
     },
     "radius": 2.5,
     "energy": 3,
@@ -1164,16 +1164,16 @@ export const travelRecommendations: Recommendation[] = [
     "recommendedVisitDuration": 300,
     "translations": {
       "sr": {
-        "title": "VrnjaÄŤka Banja i termalni wellness",
-        "shortDescription": "ProĹˇetajte parkovima u stilu austrougarskih banja, obiÄ‘ite ÄŤuveni Most ljubavi i opustite se u prirodnim lekovitim izvorima.",
-        "longDescription": "Poznata joĹˇ od rimskog doba kao Aquae Orcinae i pod pokroviteljstvom srpskih dinastija, VrnjaÄŤka Banja je kraljica srpskog turizma. Ĺ etaliĹˇte spaja secesijske vile, senovite parkove i sedam mineralnih izvora. Lokalna tradicija povezuje Most ljubavi sa priÄŤom iz Prvog svetskog rata. Uz gastronomski uĹľitak sveĹľe pastrmke sa podnoĹľja GoÄŤa i savremene wellness tretmane, ovo putovanje nudi potpunu obnovu energije.",
-        "location": "VrnjaÄŤka Banja i GoÄŤ"
+        "title": "Vrnjačka Banja i termalni wellness",
+        "shortDescription": "Prošetajte parkovima u stilu austrougarskih banja, obiđite čuveni Most ljubavi i opustite se u prirodnim lekovitim izvorima.",
+        "longDescription": "Poznata još od rimskog doba kao Aquae Orcinae i pod pokroviteljstvom srpskih dinastija, Vrnjačka Banja je kraljica srpskog turizma. Šetalište spaja secesijske vile, senovite parkove i sedam mineralnih izvora. Lokalna tradicija povezuje Most ljubavi sa pričom iz Prvog svetskog rata. Uz gastronomski užitak sveže pastrmke sa podnožja Goča i savremene wellness tretmane, ovo putovanje nudi potpunu obnovu energije.",
+        "location": "Vrnjačka Banja i Goč"
       },
       "zh": {
-        "title": "ĺĽ—ĺ°ĽäşšĺĄ‡ĺŤˇçźżćł‰ä¸Žç­ć¸©ćł‰ç†ç–—",
-        "shortDescription": "ćĽ«ć­ĄäşŽĺĄĄĺŚĺ¸ťĺ›˝éŁŽć…çš„ćž—čŤ«ćž—ĺ›­ďĽŚč·¨č¶ŠĺŽ†ĺŹ˛ć‚ äą…çš„ç±äą‹ćˇĄďĽŚĺś¨ĺˇžĺ°”ç»´äşšçš‡ĺ®¶ć¸©ćł‰ĺ°Źé•‡äş«ĺŹ—ć¸©ćł‰ć°´ç–—ä¸ŽçşŻĺ‡€çźżćł‰ă€‚",
-        "longDescription": "č‡ŞĺŹ¤ç˝—é©¬ć—¶ä»Łčµ·ĺŤłč˘«ĺĄ‰ä¸şAquae OrcinaeďĽŚĺą¶ć·±ĺŹ—19ä¸–çşŞĺˇžĺ°”ç»´äşšçš‡ĺ®¶éť’çťďĽŚĺĽ—ĺ°ĽäşšĺĄ‡ĺŤˇć¸©ćł‰ďĽVrnjaÄŤka BanjaďĽ‰ćŻĺˇžĺ°”ç»´äşšćś€č´źç››ĺŤçš„ć¸©ćł‰ç–—ĺ…»čśĺś°ă€‚ćž—čŤ«ĺ¤§é“ç©żć˘­äşŽä¸–çşŞäą‹äş¤çš„ĺŹ¤ĺ…¸ĺ«ĺ˘…ă€ć¸…ĺą˝ĺ…¬ĺ›­ä¸Žä¸ĺ¤§ç‹¬ç‰ąçźżćł‰äą‹é—´ă€‚ĺ˝“ĺś°äĽ ç»źĺ°†â€śç±äą‹ćˇĄâ€ťďĽMost ljubaviďĽ‰ä¸Žç¬¬ä¸€ć¬ˇä¸–ç•Śĺ¤§ććśźé—´ćś€ć—©çš„é”ç±äĽ čŻ´č”çł»ĺś¨ä¸€čµ·ă€‚é…ŤĺćĺĄ‡ĺ±±éş“ćşŞç•”çš„é˛śçľŽéłźé±Ľé¤éĄ®ďĽŚä»ĄĺŹŠĺ˝“ĺś°é«çş§ć°´ç–—ä¸­ĺżçš„ç†ç–—ćśŤĺŠˇďĽŚä¸şć‚¨ĺ¸¦ćťĄčş«ĺżçš„ĺ˝»ĺş•ç„•ĺŹ‘ä¸Žć”ľćťľă€‚",
-        "location": "ĺĽ—ĺ°ĽäşšĺĄ‡ĺŤˇä¸ŽćĺĄ‡ĺ±±"
+        "title": "弗尼亚奇卡矿泉与热温泉理疗",
+        "shortDescription": "漫步于奥匈帝国风情的林荫林园，跨越历史悠久的爱之桥，在塞尔维亚皇家温泉小镇享受温泉水疗与纯净矿泉。",
+        "longDescription": "自古罗马时代起即被奉为Aquae Orcinae，并深受19世纪塞尔维亚皇家青睐，弗尼亚奇卡温泉（Vrnjačka Banja）是塞尔维亚最负盛名的温泉疗养胜地。林荫大道穿梭于世纪之交的古典别墅、清幽公园与七大独特矿泉之间。当地传统将“爱之桥”（Most ljubavi）与第一次世界大战期间最早的锁爱传说联系在一起。配合戈奇山麓溪畔的鲜美鳟鱼餐饮，以及当地高级水疗中心的理疗服务，为您带来身心的彻底焕发与放松。",
+        "location": "弗尼亚奇卡与戈奇山"
       }
     }
   }

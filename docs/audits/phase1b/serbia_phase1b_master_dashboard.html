@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>IDEMO Serbia — Phase 1B Master Summary &amp; Phase 1C Execution Blueprint</title>
+<style>
+  :root { --ivory:#FAF9F5; --sand:#F1EDE4; --border:#DED9CD; --ink:#1D1F19; --muted:#5F5D54; --oxblood:#800020; --forest:#1E3A2A; --white:#FFFFFF; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--ivory); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",sans-serif; line-height:1.5; }
+  header { background:var(--white); border-bottom:1px solid var(--border); padding:28px 24px 22px; }
+  .wrap { max-width:1200px; margin:0 auto; }
+  .kicker { font-size:11px; letter-spacing:0.22em; text-transform:uppercase; font-weight:800; color:var(--oxblood); }
+  h1 { margin:6px 0 8px; font-family:Georgia,"Playfair Display",serif; font-size:clamp(24px,3vw,34px); }
+  h2 { font-family:Georgia,"Playfair Display",serif; font-size:22px; margin:28px 0 10px; }
+  .lead { margin:0; color:var(--muted); max-width:860px; font-size:14.5px; }
+  .kpi-strip { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:10px; margin-top:18px; }
+  .kpi { background:var(--ivory); border:1px solid var(--border); border-radius:10px; padding:12px 14px; }
+  .kpi .v { font-family:Georgia,serif; font-size:24px; font-weight:700; }
+  .kpi .l { font-size:11px; text-transform:uppercase; letter-spacing:0.08em; color:var(--muted); font-weight:700; }
+  .kpi.good .v { color:var(--forest); }
+  .kpi.danger .v { color:var(--oxblood); }
+  .nav-bar { display:flex; flex-wrap:wrap; gap:8px; margin-top:16px; }
+  .btn { padding:8px 14px; border-radius:8px; font-size:12.5px; font-weight:700; text-decoration:none; border:1px solid var(--border); background:var(--white); color:var(--ink); }
+  .btn-primary { background:var(--oxblood); color:#fff; border-color:var(--oxblood); }
+  main { padding:20px 24px 64px; }
+  .panel { background:var(--white); border:1px solid var(--border); border-radius:14px; padding:18px; margin-bottom:20px; overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:10px 10px; border-bottom:1px solid var(--sand); vertical-align:top; }
+  th { font-size:11px; text-transform:uppercase; letter-spacing:0.08em; color:var(--muted); background:var(--ivory); }
+  a { color:var(--oxblood); font-weight:600; text-decoration:none; }
+  code { background:var(--sand); padding:2px 6px; border-radius:5px; font-size:12px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="kicker">IDEMO SERBIA • PHASE 1B COMPLETE (100% CATALOGUE AUDITED) → PHASE 1C EXECUTION BLUEPRINT</div>
+    <h1>Master Photographic Curation &amp; Remediation Dashboard</h1>
+    <p class="lead">
+      Consolidated from all 4 visually inspected batches (160 unique Serbia URLs / 223 visitor-facing assignments) governed 100% by Creator per-item decisions (Principle 40). Zero production assets or live DB rows have been altered pending Phase 1C authorization.
+    </p>
+    <div class="kpi-strip">
+      <div class="kpi good"><div class="v">160 / 160</div><div class="l">Unique RS Assets Audited (100%)</div></div>
+      <div class="kpi"><div class="v">223</div><div class="l">Total Assignments Decided</div></div>
+      <div class="kpi good"><div class="v">16</div><div class="l">Approved Commons (Self-Host)</div></div>
+      <div class="kpi"><div class="v">95</div><div class="l">Validated &amp; Retained</div></div>
+      <div class="kpi danger"><div class="v">21</div><div class="l">Creator Custom Shoots</div></div>
+      <div class="kpi"><div class="v">13</div><div class="l">Official Clinic Kits</div></div>
+      <div class="kpi"><div class="v">75</div><div class="l">Editorial Briefs</div></div>
+    </div>
+    <div class="nav-bar">
+      <a class="btn btn-primary" href="./serbia_phase1b_master_register.csv" download="idemo_serbia_phase1b_master_register.csv">Download Master Register CSV (223 rows)</a>
+      <a class="btn" href="./phase1c_execution_blueprint.json" download="idemo_serbia_phase1c_blueprint.json">Download Phase 1C Blueprint JSON</a>
+      <a class="btn" href="./batch1_visual_editorial_review.html">Batch 1</a>
+      <a class="btn" href="./batch2_visual_editorial_review.html">Batch 2</a>
+      <a class="btn" href="./batch3_visual_editorial_review.html">Batch 3</a>
+      <a class="btn" href="./batch4_visual_editorial_review.html">Batch 4</a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <h2>Track A — 16 Creator-Approved Wikimedia Commons Assets (Immediate Phase 1C Self-Hosting)</h2>
+  <div class="panel">
+    <table>
+      <thead><tr><th>ID</th><th>Experience</th><th>Score Lift</th><th>Verified Source &amp; License</th><th>Target Self-Hosted File</th></tr></thead>
+      <tbody><tr>
+      <td><code>134</code></td>
+      <td><strong>Wine Behind Monastery Walls (Bukovo Monastery Winery)</strong><br><small style="color:#5F5D54">Batch 1</small></td>
+      <td>41 → <strong style="color:#1E3A2A">80</strong></td>
+      <td><a href="https://commons.wikimedia.org/wiki/File:Wiki.%C4%90erdap_II_Bukovo_monastery_1098_07.jpg" target="_blank" rel="noopener">File:Wiki.Đerdap II Bukovo monastery 1098 07.jpg</a><br><small>Ванилица · CC BY-SA 4.0</small></td>
+      <td><code>rs_134_wine_behind_monastery_walls_bukovo_m.webp</code></td>
+    </tr>
+<tr>
+      <td><code>106</code></td>
+      <td><strong>Serbia’s Layered Canyon (Rosomača Canyon)</strong><br><small style="color:#5F5D54">Batch 1</small></td>
+      <td>42 → <strong style="color:#1E3A2A">82</strong></td>
+      <td><a href="https://commons.wikimedia.org/wiki/File:Dolina_Rosomacke_reke_24.jpg" target="_blank" rel="noopener">File:Dolina Rosomacke reke 24.jpg</a><br><small>Geograf208 · CC BY-SA 4.0</small></td>
+      <td><code>rs_106_serbia_s_layered_canyon_rosomaca_can.webp</code></td>
+    </tr>
+<tr>
+      <td><code>116</code></td>
+      <td><strong>Tara’s Manuscript Trail (Rača Monastery + Surrounding Landscape)</strong><br><small style="color:#5F5D54">Batch 1</small></td>
+      <td>46 → <strong style="color:#1E3A2A">77</strong></td>
+      <td><a href="https://commons.wikimedia.org/wiki/File:%D0%9C%D0%B0%D0%BD%D0%B0%D1%81%D1%82%D0%B8%D1%80_%D0%A0%D0%B0%D1%87%D0%B0_05.JPG" target="_blank" rel="noopener">File:Манастир Рача 05.JPG</a><br><small>Јованвб · CC BY-SA 3.0</small></td>
+      <td><code>rs_116_tara_s_manuscript_trail_raca_monaste.webp</code></td>
+    </tr>
+<tr>
+      <td><code>148</code></td>
+      <td><strong>The Silver River Sanctuary (Silver Lake &amp; Ram Fortress)</strong><br><small style="color:#5F5D54">Batch 1</small></td>
+      <td>52 → <strong style="color:#1E3A2A">83</strong></td>
+      <td><a href="https://commons.wikimedia.org/wiki/File:2020_Ram_tvrdjava_-_bedemi_04.jpg" target="_blank" rel="noopener">File:2020 Ram tvrdjava - bedemi 04.jpg</a><br><small>Milica Buha · CC BY-SA 4.0</small></td>
+      <td><code>rs_148_the_silver_river_sanctuary_silver_la.webp</code></td>
+    </tr>
+<tr>
+      <td><code>17</code></td>
+      <td><strong>Viminacium Archaeological Park</strong><br><small style="color:#5F5D54">Batch 2</small></td>
+      <td>44 → <strong style="color:#1E3A2A">80</strong></td>
+      <td><a href="https://commons.wikimedia.org/wiki/File:Arheolo%C5%A1ko_nalazi%C5%A1te_Viminacijum_5.jpg" target="_blank" rel="noopener">File:Arheološko nalazište Viminacijum 5.jpg</a><br><small>Karolina Đukić · CC BY-SA 4.0</small></td>
+      <td><code>rs_17_viminacium_archaeological_park.webp</code></td>
+    </tr>
+<tr>
+      <td><code>EC-001 (Gallery #1)</code></td>
+      <td><strong>Serbia’s Role in Global Diplomacy During the Twentieth Century — Gallery 1</strong><br><small style="color:#5F5D54">Batch 2</small></td>
+      <td>45 → <strong style="color:#1E3A2A">83</strong></td>
+      <td><a href="https://commons.wikimedia.org/wiki/File:Beograd_-_Palata_Srbija_(45267245181).jpg" target="_blank" rel="noopener">File:Beograd - Palata Srbija (45267245181).jpg</a><br><small>Fred Romero · CC BY 2.0</small></td>
+      <td><code>rs_ec_001_gallery_1_serbia_s_role_in_global_diplomacy_du.webp</code></td>
+    </tr>
+<tr>
+      <td><code>108</code></td>
+      <td><strong>The Clear River Escape (Gradac River Gorge)</strong><br><small style="color:#5F5D54">Batch 2</small></td>
+      <td>56 → <strong style="color:#1E3A2A">82</strong></td>
+      <td><a href="https://commons.wikimedia.org/wiki/File:Reka_Gradac_Valjevo_-_panoramio.jpg" target="_blank" rel="noopener">File:Reka Gradac Valjevo - panoramio.jpg</a><br><small>Nenad Sakovic · CC BY-SA 3.0</small></td>
+      <td><code>rs_108_the_clear_river_escape_gradac_river_.webp</code></td>
+    </tr>
+<tr>
+      <td><code>EC-009 (Hero)</code></td>
+      <td><strong>Nature &amp; Trails</strong><br><small style="color:#5F5D54">Batch 2</small></td>
+      <td>56 → <strong style="color:#1E3A2A">82</strong></td>
+      <td><a href="https://commons.wikimedia.org/wiki/File:Reka_Gradac_Valjevo_-_panoramio.jpg" target="_blank" rel="noopener">File:Reka Gradac Valjevo - panoramio.jpg</a><br><small>Nenad Sakovic · CC BY-SA 3.0</small></td>
+      <td><code>rs_ec_009_hero_nature_trails.webp</code></td>
+    </tr>
+<tr>
+      <td><code>117</code></td>
+      <td><strong>Eastern Serbia Discovery Weekend</strong><br><small style="color:#5F5D54">Batch 2</small></td>
+      <td>68 → <strong style="color:#1E3A2A">88</strong></td>
+      <td><a href="https://commons.wikimedia.org/wiki/File:Djerdap_(Iron_Gate)_gorge.JPG" target="_blank" rel="noopener">File:Djerdap (Iron Gate) gorge.JPG</a><br><small>Geologicharka · CC BY-SA 4.0</small></td>
+      <td><code>rs_117_eastern_serbia_discovery_weekend.webp</code></td>
+    </tr>
+<tr>
+      <td><code>7</code></td>
+      <td><strong>Nikola Tesla Museum</strong><br><small style="color:#5F5D54">Batch 2</small></td>
+      <td>66 → <strong style="color:#1E3A2A">87</strong></td>
+      <td><a href="https://commons.wikimedia.org/wiki/File:Belgrade_(48820181342).jpg" target="_blank" rel="noopener">File:Belgrade (48820181342).jpg</a><br><small>Rico van Manen · CC BY 2.0</small></td>
+      <td><code>rs_7_nikola_tesla_museum.webp</code></td>
+    </tr>
+<tr>
+      <td><code>4</code></td>
+      <td><strong>Vrnjačka Banja</strong><br><small style="color:#5F5D54">Batch 3</small></td>
+      <td>68 → <strong style="color:#1E3A2A">83</strong></td>
+      <td><a href="https://commons.wikimedia.org/wiki/File:Zamak_Belimarkovića_u_Vrnjačkoj_Banji_-_centralni_pogled.jpg" target="_blank" rel="noopener">File:Zamak Belimarkovića u Vrnjačkoj Banji - centralni pogled.jpg</a><br><small>Sunce Niš · CC BY-SA 4.0</small></td>
+      <td><code>rs_4_vrnjacka_banja.webp</code></td>
+    </tr>
+<tr>
+      <td><code>120</code></td>
+      <td><strong>A Danube Afternoon Beyond Belgrade (Smederevo Fortress + River Evening)</strong><br><small style="color:#5F5D54">Batch 3</small></td>
+      <td>71 → <strong style="color:#1E3A2A">84</strong></td>
+      <td><a href="https://commons.wikimedia.org/wiki/File:Forteresse_de_Smederevo.jpg" target="_blank" rel="noopener">File:Forteresse de Smederevo.jpg</a><br><small>Yoann.gonthier · CC BY-SA 4.0</small></td>
+      <td><code>rs_120_a_danube_afternoon_beyond_belgrade_s.webp</code></td>
+    </tr>
+<tr>
+      <td><code>118</code></td>
+      <td><strong>The Forgotten Fortress of Bač (Bač Fortress + Cultural Landscape)</strong><br><small style="color:#5F5D54">Batch 3</small></td>
+      <td>75 → <strong style="color:#1E3A2A">85</strong></td>
+      <td><a href="https://commons.wikimedia.org/wiki/File:Bac_Fortress_(25).jpg" target="_blank" rel="noopener">File:Bac Fortress (25).jpg</a><br><small>Tournasol7 · CC BY-SA 4.0</small></td>
+      <td><code>rs_118_the_forgotten_fortress_of_bac_bac_fo.webp</code></td>
+    </tr>
+<tr>
+      <td><code>153</code></td>
+      <td><strong>Bajrakli Mosque</strong><br><small style="color:#5F5D54">Batch 3</small></td>
+      <td>72 → <strong style="color:#1E3A2A">81</strong></td>
+      <td><a href="https://commons.wikimedia.org/wiki/File:Bajrakli_džamija_01.jpg" target="_blank" rel="noopener">File:Bajrakli džamija 01.jpg</a><br><small>Kec_foto · CC BY-SA 4.0</small></td>
+      <td><code>rs_153_bajrakli_mosque.webp</code></td>
+    </tr>
+<tr>
+      <td><code>85</code></td>
+      <td><strong>Splavarenje Tarom — Tara River Rafting</strong><br><small style="color:#5F5D54">Batch 4</small></td>
+      <td>64 → <strong style="color:#1E3A2A">86</strong></td>
+      <td><a href="https://commons.wikimedia.org/wiki/File:Tara_River_Rafting.JPG" target="_blank" rel="noopener">File:Tara River Rafting.JPG</a><br><small>Julian Nyča · CC BY-SA 4.0</small></td>
+      <td><code>rs_85_splavarenje_tarom_tara_river_rafting.webp</code></td>
+    </tr>
+<tr>
+      <td><code>F1-03</code></td>
+      <td><strong>Suva Planina Ridge Traverse &amp; Trem Peak</strong><br><small style="color:#5F5D54">Batch 4</small></td>
+      <td>78 → <strong style="color:#1E3A2A">83</strong></td>
+      <td><a href="https://commons.wikimedia.org/wiki/File:Trem_Peak,_Suva_Planina_05.jpg" target="_blank" rel="noopener">File:Trem Peak, Suva Planina 05.jpg</a><br><small>Viktorija Jovanonvic · CC BY-SA 4.0</small></td>
+      <td><code>rs_f1_03_suva_planina_ridge_traverse_trem_pea.webp</code></td>
+    </tr></tbody>
+    </table>
+  </div>
+
+  <h2>Track F — 21 Explicit Creator Custom Photo Shoots</h2>
+  <div class="panel">
+    <table>
+      <thead><tr><th>ID</th><th>Experience</th><th>Production Brief / Visual Context</th></tr></thead>
+      <tbody><tr>
+      <td><code>EC-002 (Gallery #1)</code></td>
+      <td><strong>Serbia and the Non-Aligned Movement — Gallery 1</strong><br><small style="color:#5F5D54">Batch 2 · Baseline 45/100</small></td>
+      <td>CRITICAL FAIL (0/30): Neon cyan/magenta riverside nightclub projection at Silosi Belgrade has ZERO historical or thematic connection to 20th-Century Diplomacy or the Non-Aligned Movement!</td>
+    </tr>
+<tr>
+      <td><code>143</code></td>
+      <td><strong>Belgrade Through an Architect’s Eyes (Focused Design and Modernism Route)</strong><br><small style="color:#5F5D54">Batch 2 · Baseline 46/100</small></td>
+      <td>CRITICAL FAIL (0/30): Crowded neon nightlife courtyard (&quot;CETINJSKA 15 / DRUGSTORE / KST / BREWERY&quot;) misrepresents &quot;Belgrade Through an Architect’s Eyes — Focused Design &amp; Modernism Route&quot;!</td>
+    </tr>
+<tr>
+      <td><code>WW-03</code></td>
+      <td><strong>Drina Huchen (Mladica) Heritage &amp; Bajina Bašta Angling</strong><br><small style="color:#5F5D54">Batch 2 · Baseline 48/100</small></td>
+      <td>Source serene dawn photograph (min 1800×1200) of emerald Drina mist near Bajina Bašta with traditional wooden river skiff or solitary angler.</td>
+    </tr>
+<tr>
+      <td><code>130</code></td>
+      <td><strong>The Architecture of Yugoslav Belgrade (Modernist Architecture Route)</strong><br><small style="color:#5F5D54">Batch 2 · Baseline 51/100</small></td>
+      <td>CRITICAL FAIL (0/30): Displays Bitef Theatre (a 1940s neo-Romanesque church) for Yugoslav Modernist Architecture (130), Global Diplomacy (EC-001), and Non-Aligned Movement (EC-002) — wrong architecture + duplicate collection heroes!</td>
+    </tr>
+<tr>
+      <td><code>EC-001 (Hero)</code></td>
+      <td><strong>Serbia’s Role in Global Diplomacy During the Twentieth Century</strong><br><small style="color:#5F5D54">Batch 2 · Baseline 51/100</small></td>
+      <td>CRITICAL FAIL (0/30): Displays Bitef Theatre (a 1940s neo-Romanesque church) for Yugoslav Modernist Architecture (130), Global Diplomacy (EC-001), and Non-Aligned Movement (EC-002) — wrong architecture + duplicate collection heroes!</td>
+    </tr>
+<tr>
+      <td><code>EC-002 (Hero)</code></td>
+      <td><strong>Serbia and the Non-Aligned Movement</strong><br><small style="color:#5F5D54">Batch 2 · Baseline 51/100</small></td>
+      <td>Request licensed press image (min 1800×1200) from Museum of Yugoslavia (Muzej Jugoslavije) showing the modernist pavilion or Non-Aligned diplomatic salon.</td>
+    </tr>
+<tr>
+      <td><code>WW-01</code></td>
+      <td><strong>Gradac Fly-Fishing Reserve &amp; River Guardians</strong><br><small style="color:#5F5D54">Batch 2 · Baseline 56/100</small></td>
+      <td>Source editorial morning-light photograph (min 1800×1200) of crystal-clear limestone Gradac river pool with forested canyon banks and discreet fly-fisher.</td>
+    </tr>
+<tr>
+      <td><code>53</code></td>
+      <td><strong>Beehive Air Therapy</strong><br><small style="color:#5F5D54">Batch 2 · Baseline 62/100</small></td>
+      <td>Request clean natural-light photograph (min 1600×1200) of an authentic timber api-chamber with beeswax/honey detail—no text signs or posed stock models.</td>
+    </tr>
+<tr>
+      <td><code>71</code></td>
+      <td><strong>Belgrade Jazz Festival Venues</strong><br><small style="color:#5F5D54">Batch 2 · Baseline 75/100</small></td>
+      <td>Request 1 licensed warm low-light concert or intimate jazz club photo from Belgrade Jazz Festival press archive.</td>
+    </tr>
+<tr>
+      <td><code>132</code></td>
+      <td><strong>Wine Among Stone Cellars (Rajačke Pimnice at Dusk)</strong><br><small style="color:#5F5D54">Batch 2 · Baseline 78/100</small></td>
+      <td>Acquire genuine warm dusk photograph of Rajačke Pimnice stone lane or candlelit barrel tasting in Negotin Krajina.</td>
+    </tr>
+<tr>
+      <td><code>68</code></td>
+      <td><strong>Bitef Theatre &amp; Festival</strong><br><small style="color:#5F5D54">Batch 2 · Baseline 78/100</small></td>
+      <td>Keep temporarily on 68 while confirming provenance or swapping for an official crisp dusk photo from Bitef Theatre.</td>
+    </tr>
+<tr>
+      <td><code>31</code></td>
+      <td><strong>Drugstore Belgrade</strong><br><small style="color:#5F5D54">Batch 2 · Baseline 81/100</small></td>
+      <td>Authentic brutalist raw-concrete slaughterhouse techno cathedral with restrained architectural beam lighting (81/100 — genuine Monocle/underground Berlin-Belgrade credibility).</td>
+    </tr>
+<tr>
+      <td><code>8</code></td>
+      <td><strong>Zlakusa Pottery Village</strong><br><small style="color:#5F5D54">Batch 2 · Baseline 83/100</small></td>
+      <td>Rich, tactile portrait of a veteran potter hand-building dark calcite-clay vessels in warm workshop daylight (83/100). Verify original documentary photo provenance.</td>
+    </tr>
+<tr>
+      <td><code>EC-008 (Hero)</code></td>
+      <td><strong>Special Journey</strong><br><small style="color:#5F5D54">Batch 2 · Baseline 83/100</small></td>
+      <td>Rich, tactile portrait of a veteran potter hand-building dark calcite-clay vessels in warm workshop daylight (83/100). Verify original documentary photo provenance.</td>
+    </tr>
+<tr>
+      <td><code>G-01</code></td>
+      <td><strong>Zlakusa Hand-Thrown Pottery Ateliers</strong><br><small style="color:#5F5D54">Batch 2 · Baseline 83/100</small></td>
+      <td>Rich, tactile portrait of a veteran potter hand-building dark calcite-clay vessels in warm workshop daylight (83/100). Verify original documentary photo provenance.</td>
+    </tr>
+<tr>
+      <td><code>67</code></td>
+      <td><strong>Pirot Kilim (Kilim) Workshop</strong><br><small style="color:#5F5D54">Batch 2 · Baseline 83/100</small></td>
+      <td>Strong tactile close-up of artisan hands weaving authentic geometric Pirot kilim patterns on a vertical timber loom (83/100). Note Made in Serbia #03 (pirot_kilim_loom.jpg, 93/100) is an even richer benchmark option if decoupling the 4-card cluster.</td>
+    </tr>
+<tr>
+      <td><code>G-02</code></td>
+      <td><strong>Pirot Kilim Weaving Looms</strong><br><small style="color:#5F5D54">Batch 2 · Baseline 83/100</small></td>
+      <td>Strong tactile close-up of artisan hands weaving authentic geometric Pirot kilim patterns on a vertical timber loom (83/100). Note Made in Serbia #03 (pirot_kilim_loom.jpg, 93/100) is an even richer benchmark option if decoupling the 4-card cluster.</td>
+    </tr>
+<tr>
+      <td><code>65</code></td>
+      <td><strong>EXPO 2027 Belgrade Complex</strong><br><small style="color:#5F5D54">Batch 2 · Baseline 80/100</small></td>
+      <td>Clean 1706×960 official-style architectural masterplan aerial render (80/100) — appropriate and transparent for a future 2027 pavilion complex under construction.</td>
+    </tr>
+<tr>
+      <td><code>59</code></td>
+      <td><strong>Gostuša (The Stone Village)</strong><br><small style="color:#5F5D54">Batch 3 · Baseline 82/100</small></td>
+      <td>Evocative Stara Planina stone-slate roofed village (&quot;Kameno selo&quot;) framed against dramatic Balkan ridges — conveys deep authenticity and timeless discovery.</td>
+    </tr>
+<tr>
+      <td><code>105</code></td>
+      <td><strong>The Hidden Canyon Road (Jerma Gorge)</strong><br><small style="color:#5F5D54">Batch 4 · Baseline 82/100</small></td>
+      <td>Crisp real 1920×1280 sunlit photograph of the warm limestone cliffs and cascading emerald-amber waters inside Jerma Gorge. Authentic wild Eastern Serbian texture.</td>
+    </tr>
+<tr>
+      <td><code>F1-02</code></td>
+      <td><strong>Midžor High-Peak Summit Ridge</strong><br><small style="color:#5F5D54">Batch 4 · Baseline 83/100</small></td>
+      <td>Real 1920×1440 sunlit sweeping alpine meadow ridge of Midžor (2,169m, Serbia’s highest peak) under clear sky. Authentic, expansive, cleanly composed.</td>
+    </tr></tbody>
+    </table>
+  </div>
+
+  <h2>Track G (Priority P0) — 38 Critical Defects (&lt;70 or 0/30 Fail) Approved for Replacement</h2>
+  <div class="panel">
+    <table>
+      <thead><tr><th>ID</th><th>Experience</th><th>Acquisition / Press-Kit Brief</th></tr></thead>
+      <tbody><tr>
+      <td><code>159</code></td>
+      <td><strong>Salaš Katai (Mali Iđoš)</strong><br><small style="color:#800020;font-weight:700">Batch 4 · 14/100</small></td>
+      <td>Request licensed high-res horizontal 3:2 photograph (≥2400px) from Salaš Katai (Mali Iđoš): traditional Pannonian whitewashed veranda, brick bread oven, or sunlit equine pasture.</td>
+    </tr>
+<tr>
+      <td><code>94</code></td>
+      <td><strong>Medical Package: Serbian Thermal Spa Grand Tour</strong><br><small style="color:#800020;font-weight:700">Batch 3 · 28/100</small></td>
+      <td>Single clean full-bleed photograph: steaming outdoor mineral pool framed by stone colonnade or historic spa bathhouse architecture in dawn mist (zero text overlays, 3:2, ≥2400px).</td>
+    </tr>
+<tr>
+      <td><code>138</code></td>
+      <td><strong>The Return of Prokupac (Toplica Wine Journey)</strong><br><small style="color:#800020;font-weight:700">Batch 3 · 32/100</small></td>
+      <td>Commission or license high-res golden-hour photograph from Toplički Vinogradi or Vinarija Doja (Blace/Prokuplje): sunlit old-vine Prokupac rows or editorial tasting glass overlooking Toplica hills (3:2, ≥2400px).</td>
+    </tr>
+<tr>
+      <td><code>156</code></td>
+      <td><strong>Perkov Salaš (Neradin, Fruška Gora)</strong><br><small style="color:#800020;font-weight:700">Batch 3 · 36/100</small></td>
+      <td>Photograph Perkov Salaš’s authentic courtyard veranda, vintage farmstead facade, and laid wooden table under orchard shade in warm late-afternoon light (3:2, ≥2400px).</td>
+    </tr>
+<tr>
+      <td><code>141</code></td>
+      <td><strong>Breakfast on the Pešter Plateau (Sjenica Highland Food Experience)</strong><br><small style="color:#800020;font-weight:700">Batch 1 · 44/100</small></td>
+      <td>Acquire/commission warm natural-light overhead/3-quarter table study (min 1600×1200) featuring authentic Sjenica white brined cheese (sjenički sir), buckwheat heljdopita, kajmak, and clay jug of sour milk with Pešter highland meadow in soft background.</td>
+    </tr>
+<tr>
+      <td><code>G-10</code></td>
+      <td><strong>Pešter Plateau Artisan Dairy Households</strong><br><small style="color:#800020;font-weight:700">Batch 1 · 44/100</small></td>
+      <td>Acquire authentic documentary-editorial photo (min 1600×1200) of wooden dairy tubs (kačice), fresh curd pressing, or grazing sheep herds on open Pešter highland pastures under soft golden light.</td>
+    </tr>
+<tr>
+      <td><code>PKG-028</code></td>
+      <td><strong>Kovačica Naïve Art Ateliers &amp; Banat Craft Heritage</strong><br><small style="color:#800020;font-weight:700">Batch 1 · 44/100</small></td>
+      <td>Request official editorial photographs (min 1800×1200) from Gallery of Naïve Art Kovačica or Gallery Babka depicting an authentic Slovak naïve painter at the easel or sunlit gallery wall of vibrant folk canvases (with artist credit).</td>
+    </tr>
+<tr>
+      <td><code>G-07</code></td>
+      <td><strong>Niš Silver Filigree Master Workshops</strong><br><small style="color:#800020;font-weight:700">Batch 1 · 45/100</small></td>
+      <td>Acquire or commission close-up natural-light workbench photograph (min 1600×1200) of master artisan hands shaping fine twisted silver wire filigree with traditional tweezers and wooden bench tools.</td>
+    </tr>
+<tr>
+      <td><code>G-06</code></td>
+      <td><strong>Gradac &amp; Mionica Active River Watermills</strong><br><small style="color:#800020;font-weight:700">Batch 1 · 46/100</small></td>
+      <td>Source an authentic atmospheric photograph (min 1800×1200) from TO Valjevo or TO Mionica showing an active mossy wooden watermill (vodenica potočara) on the crystal-clear Gradac or Toplica stream, or stone-ground flour wheel.</td>
+    </tr>
+<tr>
+      <td><code>157</code></td>
+      <td><strong>Sunčana Reka Ethno Complex (Drina River)</strong><br><small style="color:#800020;font-weight:700">Batch 2 · 48/100</small></td>
+      <td>Request 1–2 licensed horizontal editorial photos from Sunčana Reka showing riverside wooden architecture and calm Drina panorama.</td>
+    </tr>
+<tr>
+      <td><code>111</code></td>
+      <td><strong>The Forested Interior (Golija Mountain Retreat)</strong><br><small style="color:#800020;font-weight:700">Batch 1 · 51/100</small></td>
+      <td>Acquire licensed atmospheric landscape photograph (min 1800×1200) of Golija’s dense spruce-beech biosphere slopes or Dajićko Lake in soft morning mist, evoking quiet alpine sanctuary (Aman / NatGeo Traveller aesthetic).</td>
+    </tr>
+<tr>
+      <td><code>G-08</code></td>
+      <td><strong>Srem Oak &amp; Acacia Cooperage Workshops</strong><br><small style="color:#800020;font-weight:700">Batch 1 · 51/100</small></td>
+      <td>Source editorial workshop photograph (min 1600×1200) showing charred/toasted oak barrel staves, iron hoops, wood shavings, and warm directional workshop light at a Srem cooperage.</td>
+    </tr>
+<tr>
+      <td><code>FT-02</code></td>
+      <td><strong>Morović &amp; Bosut Ancient Oak Forest Heritage</strong><br><small style="color:#800020;font-weight:700">Batch 2 · 51/100</small></td>
+      <td>Acquire misty morning woodland photo (min 1800×1200) of towering ancient oak trunks along the quiet Bosut/Studva forest streams in Srem.</td>
+    </tr>
+<tr>
+      <td><code>162</code></td>
+      <td><strong>Vrdnička Kula Ethno Village (Fruška Gora)</strong><br><small style="color:#800020;font-weight:700">Batch 2 · 51/100</small></td>
+      <td>Request 1–2 licensed horizontal editorial photos directly from Vrdnička Kula management showing wooden chalets, forest terrace, or Vrdnik tower.</td>
+    </tr>
+<tr>
+      <td><code>SEASONAL-AUGUST</code></td>
+      <td><strong>AUGUST 2027 — MID-SUMMER FESTIVITIES &amp; ESCAPERIES</strong><br><small style="color:#800020;font-weight:700">Batch 1 · 52/100</small></td>
+      <td>Acquire vertical/portrait photograph (min 1200×1800, 2:3 ratio) with clean top/bottom breathing room for card typography—no date banners, no chaotic AI crowds.</td>
+    </tr>
+<tr>
+      <td><code>123</code></td>
+      <td><strong>Where Serbia Meets the Orient (Novi Pazar Cultural Journey)</strong><br><small style="color:#800020;font-weight:700">Batch 3 · 52/100</small></td>
+      <td>Horizontal 3:2 shot (≥2400px) in warm sunset light: either Altun-Alem stone mosque courtyard framed free of power cables or Stara Čaršija historic wooden shops &amp; minaret skyline.</td>
+    </tr>
+<tr>
+      <td><code>FT-01</code></td>
+      <td><strong>Karađorđevo Historic Estate &amp; Danube Alluvial Heritage</strong><br><small style="color:#800020;font-weight:700">Batch 2 · 53/100</small></td>
+      <td>Source licensed editorial photograph (min 1800×1200) of Karađorđevo’s historic equestrian stables, lakeside villa park, or Danube floodplain oaks.</td>
+    </tr>
+<tr>
+      <td><code>131</code></td>
+      <td><strong>The City that Built Modern Serbia (Kragujevac Industrial-Modernist Story)</strong><br><small style="color:#800020;font-weight:700">Batch 3 · 54/100</small></td>
+      <td>Shoot Knežev Arsenal historic brick architecture or Šumarice sculptural modernist memorial pavilion in clean warm light (3:2 landscape, ≥2400px, unobstructed facades).</td>
+    </tr>
+<tr>
+      <td><code>F1-04</code></td>
+      <td><strong>Rajac Alpine Meadow Circuit</strong><br><small style="color:#800020;font-weight:700">Batch 4 · 56/100</small></td>
+      <td>Shoot an uncrowded footpath curving across Rajac’s rolling sunlit meadows and birch/beech copses at late afternoon golden hour (3:2 landscape, ≥2400px).</td>
+    </tr>
+<tr>
+      <td><code>rec-draft-zestival-uzice</code></td>
+      <td><strong>Žestival Užice</strong><br><small style="color:#800020;font-weight:700">Batch 3 · 58/100</small></td>
+      <td>Source authorized Žestival Užice festival tasting tables, traditional copper kazan / wooden barrels, or sunlit Užice square evening ambiance (3:2, ≥2400px).</td>
+    </tr>
+<tr>
+      <td><code>104</code></td>
+      <td><strong>Through the Stone Gates (Vratna natural bridges)</strong><br><small style="color:#800020;font-weight:700">Batch 4 · 58/100</small></td>
+      <td>Shoot horizontal 3:2 (≥2400px) from the Vratna stream bed in soft dappled forest light, framing the full soaring limestone arch opening cleanly with lush moss and balanced sky exposure.</td>
+    </tr>
+<tr>
+      <td><code>SEASONAL-JULY</code></td>
+      <td><strong>JULY 2027 — PEAK SUMMER IN THE BALKANS</strong><br><small style="color:#800020;font-weight:700">Batch 1 · 62/100</small></td>
+      <td>Acquire official vertical portrait photograph (min 1200×1800) of Petrovaradin Fortress ramparts and Danube twilight lights during summer cultural season.</td>
+    </tr>
+<tr>
+      <td><code>EC-007 (Gallery #2)</code></td>
+      <td><strong>Nature &amp; Trails — Gallery 2</strong><br><small style="color:#800020;font-weight:700">Batch 2 · 62/100</small></td>
+      <td>Request clean natural-light photograph (min 1600×1200) of an authentic timber api-chamber with beeswax/honey detail—no text signs or posed stock models.</td>
+    </tr>
+<tr>
+      <td><code>163</code></td>
+      <td><strong>Zornića Kuća (Baćevac, Barajevo)</strong><br><small style="color:#800020;font-weight:700">Batch 3 · 62/100</small></td>
+      <td>Request official estate terrace or orchard-lawn dining photograph from Zornića Kuća (3:2 landscape, ≥2400px, warm afternoon light).</td>
+    </tr>
+<tr>
+      <td><code>39</code></td>
+      <td><strong>Hype Belgrade</strong><br><small style="color:#800020;font-weight:700">Batch 2 · 63/100</small></td>
+      <td>Request 1 licensed atmospheric low-light interior photo (no overlaid logos or watermarks) from Hype Belgrade.</td>
+    </tr>
+<tr>
+      <td><code>FT-03</code></td>
+      <td><strong>Deliblato Sands Red Deer Reserve &amp; Banat Forestry</strong><br><small style="color:#800020;font-weight:700">Batch 2 · 63/100</small></td>
+      <td>Source authentic golden-hour photograph (min 1800×1200) from JP Vojvodinašume depicting Deliblato Sands wooded dunes or Banat forestry reserve.</td>
+    </tr>
+<tr>
+      <td><code>WELCOME-HERO-FRI</code></td>
+      <td><strong>Friday Highlight — Belgrade River Splavovi &amp; Nightlife</strong><br><small style="color:#800020;font-weight:700">Batch 1 · 64/100</small></td>
+      <td>Source an atmospheric blue-hour architectural photograph (min 2000×1333) of Belgrade’s Sava-Danube confluence, illuminated Beton Hala waterfront terraces, and warm golden lights reflecting on dark water.</td>
+    </tr>
+<tr>
+      <td><code>164</code></td>
+      <td><strong>Gostoljublje Rural Household (Mionica / Maljen)</strong><br><small style="color:#800020;font-weight:700">Batch 3 · 64/100</small></td>
+      <td>Photograph traditional timber vajati cottages of Gostoljublje nestled against Maljen green slopes in soft morning sun (3:2 landscape, ≥2400px).</td>
+    </tr>
+<tr>
+      <td><code>151</code></td>
+      <td><strong>Nebojša Tower</strong><br><small style="color:#800020;font-weight:700">Batch 3 · 65/100</small></td>
+      <td>Golden-hour 3:2 photograph (≥2400px) of Nebojša Tower framed from the Kalemegdan Lower Town walls or riverside path with warm limestone glow and zero motor traffic.</td>
+    </tr>
+<tr>
+      <td><code>23</code></td>
+      <td><strong>Silosi Belgrade</strong><br><small style="color:#800020;font-weight:700">Batch 2 · 66/100</small></td>
+      <td>Request licensed warm sunset architectural photograph (min 1800×1200) from Silosi Belgrade showing the iconic concrete cylinders beside the Danube.</td>
+    </tr>
+<tr>
+      <td><code>69</code></td>
+      <td><strong>Serbian National Theatre (Novi Sad)</strong><br><small style="color:#800020;font-weight:700">Batch 2 · 66/100</small></td>
+      <td>Request licensed twilight exterior architectural photo (min 1800×1200) directly from SNP Novi Sad or TO Novi Sad.</td>
+    </tr>
+<tr>
+      <td><code>EC-005 (Gallery #1)</code></td>
+      <td><strong>Hidden Belgrade — Gallery 1</strong><br><small style="color:#800020;font-weight:700">Batch 2 · 66/100</small></td>
+      <td>Request licensed warm sunset architectural photograph (min 1800×1200) from Silosi Belgrade showing the iconic concrete cylinders beside the Danube.</td>
+    </tr>
+<tr>
+      <td><code>110</code></td>
+      <td><strong>Above the Meanders (Kablar Viewpoint Experience)</strong><br><small style="color:#800020;font-weight:700">Batch 3 · 66/100</small></td>
+      <td>Shoot golden-hour or sunrise mist above the sweeping S-bend West Morava meanders from the Kablar lookout platform — serene, expansive, accessible luxury feel (3:2, ≥2400px).</td>
+    </tr>
+<tr>
+      <td><code>155</code></td>
+      <td><strong>Majkin Salaš (Palić / Subotica)</strong><br><small style="color:#800020;font-weight:700">Batch 3 · 66/100</small></td>
+      <td>Obtain press-cleared high-res exterior &amp; courtyard dining photograph of Majkin Salaš (Palić, ≥2400×1600, natural late-afternoon sun, zero watermarks).</td>
+    </tr>
+<tr>
+      <td><code>161</code></td>
+      <td><strong>Babina Reka Ethno Estate (Lazarevac)</strong><br><small style="color:#800020;font-weight:700">Batch 4 · 67/100</small></td>
+      <td>Obtain or shoot lush green-season golden-hour 3:2 photo (≥2400px) looking across Babina Reka’s mirror lake and wooden bridge toward the stone-and-timber restaurant cottages.</td>
+    </tr>
+<tr>
+      <td><code>G-03</code></td>
+      <td><strong>Kovačica Naïve Art Painter Ateliers</strong><br><small style="color:#800020;font-weight:700">Batch 1 · 68/100</small></td>
+      <td>Confirm provenance of kovacica_naive_art_gallery_1778844026577.webp; if AI-generated, replace jointly with PKG-028 using distinct verified photographs from Gallery of Naïve Art Kovačica and a local painter’s atelier.</td>
+    </tr>
+<tr>
+      <td><code>SEASONAL-MARCH</code></td>
+      <td><strong>MARCH 2027 — CULTURAL HERITAGE &amp; ARCHITECTURE</strong><br><small style="color:#800020;font-weight:700">Batch 1 · 68/100</small></td>
+      <td>Acquire vertical portrait photo (min 1200×1800) of Studenica Monastery’s sculpted white marble facade or Belgrade historic architectural colonnade in crisp spring sunlight.</td>
+    </tr>
+<tr>
+      <td><code>PKG-024</code></td>
+      <td><strong>VrnjaÄŤka Banja Mineral Springs &amp; Thermal Wellness</strong><br><small style="color:#800020;font-weight:700">Batch 3 · 68/100</small></td>
+      <td>Shoot Merkur Thermal Pavilion, Bridge of Love riverfront promenade, or warm mineral spring stone basin in morning mist (3:2 landscape, ≥2400px).</td>
+    </tr></tbody>
+    </table>
+  </div>
+</main>
+</body>
+</html>

@@ -1,0 +1,1123 @@
+{
+  "phase": "Phase 1B — Batch 2",
+  "generatedAt": "2026-12-16T10:56:47.267Z",
+  "uniqueAssets": 42,
+  "totalAssignments": 82,
+  "batch1EditorialCollectionCrossRefs": [
+    {
+      "id": "EC-003 (Gallery #1)",
+      "title": "Serbia of Three Faiths — Gallery 1",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/subotica_palic_lake_villa_1778843996440.webp"
+    },
+    {
+      "id": "EC-004 (Gallery #2)",
+      "title": "The Roman Emperors’ Serbia — Gallery 2",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/mediana_roman_villa_1778845820866.webp"
+    },
+    {
+      "id": "EC-005 (Hero)",
+      "title": "Hidden Belgrade",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/zemun_danube_kafana_1778846414640.webp"
+    },
+    {
+      "id": "EC-006 (Gallery #1)",
+      "title": "Spiritual & Culture — Gallery 1",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/manasija_monastery_1778841065960.webp"
+    },
+    {
+      "id": "EC-010 (Hero)",
+      "title": "Nature & Trails",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/tara_national_park_forest_1778843961956.webp"
+    },
+    {
+      "id": "EC-010 (Gallery #2)",
+      "title": "Nature & Trails — Gallery 2",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/stara_planina_landscape_1778843454764.webp"
+    }
+  ],
+  "sheets": [
+    "docs/audits/phase1b/sheets/batch2_sheet_1.png",
+    "docs/audits/phase1b/sheets/batch2_sheet_2.png",
+    "docs/audits/phase1b/sheets/batch2_sheet_3.png"
+  ],
+  "groups": [
+    {
+      "tileIndex": 1,
+      "bucket": "MADE_IN_SERBIA",
+      "filename": "homolje_mountain_honey.jpg",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/media/made-in-serbia/homolje_mountain_honey.jpg",
+      "isVideo": false,
+      "width": 1200,
+      "height": 896,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "mis-homolje-honey",
+          "title": "Homolje mountain honey",
+          "surface": "Made in Serbia",
+          "category": "Made in Serbia",
+          "bucket": "MADE_IN_SERBIA"
+        }
+      ]
+    },
+    {
+      "tileIndex": 2,
+      "bucket": "MADE_IN_SERBIA",
+      "filename": "karlovci_bermet_cellar.jpg",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/media/made-in-serbia/karlovci_bermet_cellar.jpg",
+      "isVideo": false,
+      "width": 1200,
+      "height": 896,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "mis-karlovci-bermet",
+          "title": "Karlovci bermet",
+          "surface": "Made in Serbia",
+          "category": "Made in Serbia",
+          "bucket": "MADE_IN_SERBIA"
+        }
+      ]
+    },
+    {
+      "tileIndex": 3,
+      "bucket": "MADE_IN_SERBIA",
+      "filename": "pirot_kilim_loom.jpg",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/media/made-in-serbia/pirot_kilim_loom.jpg",
+      "isVideo": false,
+      "width": 1200,
+      "height": 896,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "mis-pirot-kilim",
+          "title": "Pirot kilim",
+          "surface": "Made in Serbia",
+          "category": "Made in Serbia",
+          "bucket": "MADE_IN_SERBIA"
+        }
+      ]
+    },
+    {
+      "tileIndex": 4,
+      "bucket": "ONBOARDING_MEDIA",
+      "filename": "01-discover-poster.webp",
+      "resolvedUrl": "/media/onboarding/01-discover-poster.webp?v=1",
+      "isVideo": false,
+      "width": 512,
+      "height": 988,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "ONBOARDING-POSTER-01",
+          "title": "Onboarding Card 1 Poster — Discover Serbia",
+          "surface": "Onboarding Media",
+          "category": "Onboarding",
+          "bucket": "ONBOARDING_MEDIA"
+        }
+      ]
+    },
+    {
+      "tileIndex": 5,
+      "bucket": "ONBOARDING_MEDIA",
+      "filename": "02-plan-poster.webp",
+      "resolvedUrl": "/media/onboarding/02-plan-poster.webp?v=1",
+      "isVideo": false,
+      "width": 512,
+      "height": 988,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "ONBOARDING-POSTER-02",
+          "title": "Onboarding Card 2 Poster — Make it your journey",
+          "surface": "Onboarding Media",
+          "category": "Onboarding",
+          "bucket": "ONBOARDING_MEDIA"
+        }
+      ]
+    },
+    {
+      "tileIndex": 6,
+      "bucket": "ONBOARDING_MEDIA",
+      "filename": "03-connect-poster.webp",
+      "resolvedUrl": "/media/onboarding/03-connect-poster.webp?v=1",
+      "isVideo": false,
+      "width": 512,
+      "height": 988,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "ONBOARDING-POSTER-03",
+          "title": "Onboarding Card 3 Poster — Meet your local expert",
+          "surface": "Onboarding Media",
+          "category": "Onboarding",
+          "bucket": "ONBOARDING_MEDIA"
+        }
+      ]
+    },
+    {
+      "tileIndex": 7,
+      "bucket": "ONBOARDING_MEDIA",
+      "filename": "01-discover.mp4",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/onboarding/01-discover.mp4",
+      "isVideo": true,
+      "width": 512,
+      "height": 988,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "ONBOARDING-VIDEO-01",
+          "title": "Onboarding Card 1 Video — Discover Serbia",
+          "surface": "Onboarding Media",
+          "category": "Onboarding",
+          "bucket": "ONBOARDING_MEDIA"
+        }
+      ]
+    },
+    {
+      "tileIndex": 8,
+      "bucket": "ONBOARDING_MEDIA",
+      "filename": "02-plan.mp4",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/onboarding/02-plan.mp4",
+      "isVideo": true,
+      "width": 512,
+      "height": 988,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "ONBOARDING-VIDEO-02",
+          "title": "Onboarding Card 2 Video — Make it your journey",
+          "surface": "Onboarding Media",
+          "category": "Onboarding",
+          "bucket": "ONBOARDING_MEDIA"
+        }
+      ]
+    },
+    {
+      "tileIndex": 9,
+      "bucket": "ONBOARDING_MEDIA",
+      "filename": "03-connect.mp4",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/onboarding/03-connect.mp4",
+      "isVideo": true,
+      "width": 512,
+      "height": 988,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "ONBOARDING-VIDEO-03",
+          "title": "Onboarding Card 3 Video — Meet your local expert",
+          "surface": "Onboarding Media",
+          "category": "Onboarding",
+          "bucket": "ONBOARDING_MEDIA"
+        }
+      ]
+    },
+    {
+      "tileIndex": 10,
+      "bucket": "EDITORIAL_COLLECTIONS",
+      "filename": "gradac_river_canyon.jpg",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/gradac_river_canyon.jpg",
+      "isVideo": false,
+      "width": 3072,
+      "height": 2304,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "108",
+          "title": "The Clear River Escape (Gradac River Gorge)",
+          "surface": "Explore / Recommendation",
+          "category": "Nature",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        },
+        {
+          "id": "WW-01",
+          "title": "Gradac Fly-Fishing Reserve & River Guardians",
+          "surface": "Explore / Heritage Draft (SQL)",
+          "category": "Nature",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        },
+        {
+          "id": "EC-009 (Hero)",
+          "title": "Nature & Trails",
+          "surface": "Editorial Collection",
+          "category": "Editorial Collection",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        }
+      ]
+    },
+    {
+      "tileIndex": 11,
+      "bucket": "EDITORIAL_COLLECTIONS",
+      "filename": "zagajicka_hills.jpg",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/zagajicka_hills.jpg",
+      "isVideo": false,
+      "width": 4032,
+      "height": 3024,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "112",
+          "title": "Serbia’s Unexpected Hills (Zagajička Hills)",
+          "surface": "Explore / Recommendation",
+          "category": "Nature",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        },
+        {
+          "id": "FT-03",
+          "title": "Deliblato Sands Red Deer Reserve & Banat Forestry",
+          "surface": "Explore / Heritage Draft (SQL)",
+          "category": "Nature",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        },
+        {
+          "id": "EC-010 (Gallery #1)",
+          "title": "Nature & Trails — Gallery 1",
+          "surface": "Editorial Collection",
+          "category": "Editorial Collection",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        }
+      ]
+    },
+    {
+      "tileIndex": 12,
+      "bucket": "EDITORIAL_COLLECTIONS",
+      "filename": "st_peters_church_old_ras.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/st_peters_church_old_ras.webp",
+      "isVideo": false,
+      "width": 1920,
+      "height": 1204,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "122",
+          "title": "The Foundations of Serbia (Old Ras + St Peter’s Church)",
+          "surface": "Explore / Recommendation",
+          "category": "History",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        },
+        {
+          "id": "EC-006 (Hero)",
+          "title": "Spiritual & Culture",
+          "surface": "Editorial Collection",
+          "category": "Editorial Collection",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        }
+      ]
+    },
+    {
+      "tileIndex": 13,
+      "bucket": "EDITORIAL_COLLECTIONS",
+      "filename": "felix_romuliana_ruins_1778841314415.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/felix_romuliana_ruins_1778841314415.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "16",
+          "title": "Felix Romuliana",
+          "surface": "Explore / Recommendation",
+          "category": "History, Travel",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        },
+        {
+          "id": "PKG-007",
+          "title": "Felix Romuliana & Negotin Stone Wine Cellars",
+          "surface": "Explore / Recommendation",
+          "category": "History, Travel",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        },
+        {
+          "id": "EC-004 (Hero)",
+          "title": "The Roman Emperors’ Serbia",
+          "surface": "Editorial Collection",
+          "category": "History & Heritage",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        }
+      ]
+    },
+    {
+      "tileIndex": 14,
+      "bucket": "EDITORIAL_COLLECTIONS",
+      "filename": "fruska_gora_monastery_vineyard_1778842911981.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/fruska_gora_monastery_vineyard_1778842911981.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "162",
+          "title": "Vrdnička Kula Ethno Village (Fruška Gora)",
+          "surface": "Explore / Recommendation",
+          "category": "Gastronomy, Travel",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        },
+        {
+          "id": "21",
+          "title": "FruĹˇka Gora",
+          "surface": "Explore / Recommendation",
+          "category": "Travel",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        },
+        {
+          "id": "128",
+          "title": "The Monasteries of Fruška Gora",
+          "surface": "Explore / Recommendation",
+          "category": "History",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        },
+        {
+          "id": "FT-02",
+          "title": "Morović & Bosut Ancient Oak Forest Heritage",
+          "surface": "Explore / Heritage Draft (SQL)",
+          "category": "Nature, Gastronomy",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        },
+        {
+          "id": "EC-006 (Gallery #2)",
+          "title": "Spiritual & Culture — Gallery 2",
+          "surface": "Editorial Collection",
+          "category": "Editorial Collection",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        }
+      ]
+    },
+    {
+      "tileIndex": 15,
+      "bucket": "EDITORIAL_COLLECTIONS",
+      "filename": "viminacium_archaeology_1778841330074.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/viminacium_archaeology_1778841330074.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "17",
+          "title": "Viminacium Archaeological Park",
+          "surface": "Explore / Recommendation",
+          "category": "History, Travel",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        },
+        {
+          "id": "127",
+          "title": "The Danube’s Ancient Frontier (Roman Heritage Journey)",
+          "surface": "Explore / Recommendation",
+          "category": "History",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        },
+        {
+          "id": "EC-004 (Gallery #1)",
+          "title": "The Roman Emperors’ Serbia — Gallery 1",
+          "surface": "Editorial Collection",
+          "category": "History & Heritage",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        }
+      ]
+    },
+    {
+      "tileIndex": 16,
+      "bucket": "EDITORIAL_COLLECTIONS",
+      "filename": "djerdap_gorge_danube_1778842863362.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/djerdap_gorge_danube_1778842863362.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "18",
+          "title": "Đerdap Gorge",
+          "surface": "Explore / Recommendation",
+          "category": "Nature, Travel",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        },
+        {
+          "id": "117",
+          "title": "Eastern Serbia Discovery Weekend",
+          "surface": "Explore / Recommendation",
+          "category": "Nature",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        },
+        {
+          "id": "EC-009 (Gallery #2)",
+          "title": "Nature & Trails — Gallery 2",
+          "surface": "Editorial Collection",
+          "category": "Editorial Collection",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        }
+      ]
+    },
+    {
+      "tileIndex": 17,
+      "bucket": "EDITORIAL_COLLECTIONS",
+      "filename": "silosi_belgrade_industrial_night_1778842947193.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/silosi_belgrade_industrial_night_1778842947193.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "23",
+          "title": "Silosi Belgrade",
+          "surface": "Explore / Recommendation",
+          "category": "Clubbing",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        },
+        {
+          "id": "EC-001 (Gallery #1)",
+          "title": "Serbia’s Role in Global Diplomacy During the Twentieth Century — Gallery 1",
+          "surface": "Editorial Collection",
+          "category": "History & Heritage",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        },
+        {
+          "id": "EC-002 (Gallery #1)",
+          "title": "Serbia and the Non-Aligned Movement — Gallery 1",
+          "surface": "Editorial Collection",
+          "category": "History & Heritage",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        },
+        {
+          "id": "EC-005 (Gallery #1)",
+          "title": "Hidden Belgrade — Gallery 1",
+          "surface": "Editorial Collection",
+          "category": "Urban & Modern",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        }
+      ]
+    },
+    {
+      "tileIndex": 18,
+      "bucket": "EDITORIAL_COLLECTIONS",
+      "filename": "rajacke_pimnice_village_1778843436699.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/rajacke_pimnice_village_1778843436699.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "25",
+          "title": "Rajačke Pimnice",
+          "surface": "Explore / Recommendation",
+          "category": "Gastronomy, Travel",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        },
+        {
+          "id": "132",
+          "title": "Wine Among Stone Cellars (Rajačke Pimnice at Dusk)",
+          "surface": "Explore / Recommendation",
+          "category": "Gastronomy",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        },
+        {
+          "id": "EC-008 (Gallery #2)",
+          "title": "Special Journey — Gallery 2",
+          "surface": "Editorial Collection",
+          "category": "Editorial Collection",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        }
+      ]
+    },
+    {
+      "tileIndex": 19,
+      "bucket": "EDITORIAL_COLLECTIONS",
+      "filename": "rtanj_mountain_sokobanja_1778843487063.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/rtanj_mountain_sokobanja_1778843487063.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "28",
+          "title": "Rtanj Mountain & Sokobanja",
+          "surface": "Explore / Recommendation",
+          "category": "Wellbeing",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        },
+        {
+          "id": "EC-007 (Gallery #1)",
+          "title": "Nature & Trails — Gallery 1",
+          "surface": "Editorial Collection",
+          "category": "Editorial Collection",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        }
+      ]
+    },
+    {
+      "tileIndex": 20,
+      "bucket": "EDITORIAL_COLLECTIONS",
+      "filename": "beehive_air_therapy_1778845890030.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/beehive_air_therapy_1778845890030.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "53",
+          "title": "Beehive Air Therapy",
+          "surface": "Explore / Recommendation",
+          "category": "Medical",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        },
+        {
+          "id": "EC-007 (Gallery #2)",
+          "title": "Nature & Trails — Gallery 2",
+          "surface": "Editorial Collection",
+          "category": "Editorial Collection",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        }
+      ]
+    },
+    {
+      "tileIndex": 21,
+      "bucket": "EDITORIAL_COLLECTIONS",
+      "filename": "saint_sava_temple_interior_1778845911761.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/saint_sava_temple_interior_1778845911761.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "54",
+          "title": "Temple of Saint Sava",
+          "surface": "Explore / Recommendation",
+          "category": "History",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        },
+        {
+          "id": "EC-003 (Hero)",
+          "title": "Serbia of Three Faiths",
+          "surface": "Editorial Collection",
+          "category": "Spiritual & Culture",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        }
+      ]
+    },
+    {
+      "tileIndex": 22,
+      "bucket": "EDITORIAL_COLLECTIONS",
+      "filename": "pirot_kilim_weaving_craft_1778847353764.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/pirot_kilim_weaving_craft_1778847353764.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "67",
+          "title": "Pirot Kilim (Kilim) Workshop",
+          "surface": "Explore / Recommendation",
+          "category": "History, Travel",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        },
+        {
+          "id": "PKG-006",
+          "title": "Pirot Kilim Weaving & Stara Planina Wilderness",
+          "surface": "Explore / Recommendation",
+          "category": "Travel, Heritage",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        },
+        {
+          "id": "G-02",
+          "title": "Pirot Kilim Weaving Looms",
+          "surface": "Explore / Recommendation",
+          "category": "History",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        },
+        {
+          "id": "EC-008 (Gallery #1)",
+          "title": "Special Journey — Gallery 1",
+          "surface": "Editorial Collection",
+          "category": "Editorial Collection",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        }
+      ]
+    },
+    {
+      "tileIndex": 23,
+      "bucket": "EDITORIAL_COLLECTIONS",
+      "filename": "bitef_theatre_belgrade_modern_1778847369770.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/bitef_theatre_belgrade_modern_1778847369770.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "68",
+          "title": "Bitef Theatre & Festival",
+          "surface": "Explore / Recommendation",
+          "category": "Travel",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        },
+        {
+          "id": "130",
+          "title": "The Architecture of Yugoslav Belgrade (Modernist Architecture Route)",
+          "surface": "Explore / Recommendation",
+          "category": "History",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        },
+        {
+          "id": "EC-001 (Hero)",
+          "title": "Serbia’s Role in Global Diplomacy During the Twentieth Century",
+          "surface": "Editorial Collection",
+          "category": "History & Heritage",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        },
+        {
+          "id": "EC-002 (Hero)",
+          "title": "Serbia and the Non-Aligned Movement",
+          "surface": "Editorial Collection",
+          "category": "History & Heritage",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        }
+      ]
+    },
+    {
+      "tileIndex": 24,
+      "bucket": "EDITORIAL_COLLECTIONS",
+      "filename": "fruska_gora_herbal_pharmacy_1778847479340.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/fruska_gora_herbal_pharmacy_1778847479340.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "73",
+          "title": "Herbal Pharmacies of Fruška Gora",
+          "surface": "Explore / Recommendation",
+          "category": "Wellbeing",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        },
+        {
+          "id": "EC-007 (Hero)",
+          "title": "Nature & Trails",
+          "surface": "Editorial Collection",
+          "category": "Editorial Collection",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        }
+      ]
+    },
+    {
+      "tileIndex": 25,
+      "bucket": "EDITORIAL_COLLECTIONS",
+      "filename": "drina_soft_rafting_river_1778848188991.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/drina_soft_rafting_river_1778848188991.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "76",
+          "title": "Drina River Soft Rafting & Riverside Lodges",
+          "surface": "Explore / Recommendation",
+          "category": "Nature",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        },
+        {
+          "id": "157",
+          "title": "Sunčana Reka Ethno Complex (Drina River)",
+          "surface": "Explore / Recommendation",
+          "category": "Gastronomy, Travel",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        },
+        {
+          "id": "WW-03",
+          "title": "Drina Huchen (Mladica) Heritage & Bajina Bašta Angling",
+          "surface": "Explore / Heritage Draft (SQL)",
+          "category": "Nature",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        },
+        {
+          "id": "EC-009 (Gallery #1)",
+          "title": "Nature & Trails — Gallery 1",
+          "surface": "Editorial Collection",
+          "category": "Editorial Collection",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        }
+      ]
+    },
+    {
+      "tileIndex": 26,
+      "bucket": "EDITORIAL_COLLECTIONS",
+      "filename": "zlakusa_pottery_craft_1778841163739.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/zlakusa_pottery_craft_1778841163739.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "8",
+          "title": "Zlakusa Pottery Village",
+          "surface": "Explore / Recommendation",
+          "category": "Travel",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        },
+        {
+          "id": "142",
+          "title": "Made of Earth and Fire (Zlakusa Pottery + Slow-Cooked Food)",
+          "surface": "Explore / Recommendation",
+          "category": "Gastronomy",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        },
+        {
+          "id": "G-01",
+          "title": "Zlakusa Hand-Thrown Pottery Ateliers",
+          "surface": "Explore / Recommendation",
+          "category": "History",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        },
+        {
+          "id": "EC-008 (Hero)",
+          "title": "Special Journey",
+          "surface": "Editorial Collection",
+          "category": "Editorial Collection",
+          "bucket": "EDITORIAL_COLLECTIONS"
+        }
+      ]
+    },
+    {
+      "tileIndex": 27,
+      "bucket": "HERITAGE_DRAFTS",
+      "filename": "zasavica_reserve_1778841114905.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/zasavica_reserve_1778841114905.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "5",
+          "title": "Zasavica Special Nature Reserve",
+          "surface": "Explore / Recommendation",
+          "category": "Nature, Travel",
+          "bucket": "HERITAGE_DRAFTS"
+        },
+        {
+          "id": "FT-01",
+          "title": "Karađorđevo Historic Estate & Danube Alluvial Heritage",
+          "surface": "Explore / Heritage Draft (SQL)",
+          "category": "History, Nature",
+          "bucket": "HERITAGE_DRAFTS"
+        }
+      ]
+    },
+    {
+      "tileIndex": 28,
+      "bucket": "BELGRADE_NOVI_SAD_EXPLORE",
+      "filename": "rakia_bar_interior_premium_1778841199447.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/rakia_bar_interior_premium_1778841199447.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "10",
+          "title": "Rakia Bar Belgrade",
+          "surface": "Explore / Recommendation",
+          "category": "Gastronomy, Travel",
+          "bucket": "BELGRADE_NOVI_SAD_EXPLORE"
+        }
+      ]
+    },
+    {
+      "tileIndex": 29,
+      "bucket": "BELGRADE_NOVI_SAD_EXPLORE",
+      "filename": "kalemegdanska_terasa_sunset_1778843501085.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/kalemegdanska_terasa_sunset_1778843501085.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "29",
+          "title": "Kalemegdanska Terasa",
+          "surface": "Explore / Recommendation",
+          "category": "Gastronomy",
+          "bucket": "BELGRADE_NOVI_SAD_EXPLORE"
+        }
+      ]
+    },
+    {
+      "tileIndex": 30,
+      "bucket": "BELGRADE_NOVI_SAD_EXPLORE",
+      "filename": "drugstore_belgrade_club_1778843533726.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/drugstore_belgrade_club_1778843533726.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "31",
+          "title": "Drugstore Belgrade",
+          "surface": "Explore / Recommendation",
+          "category": "Clubbing",
+          "bucket": "BELGRADE_NOVI_SAD_EXPLORE"
+        }
+      ]
+    },
+    {
+      "tileIndex": 31,
+      "bucket": "BELGRADE_NOVI_SAD_EXPLORE",
+      "filename": "hype_belgrade_splav_luxury_1778844082665.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/hype_belgrade_splav_luxury_1778844082665.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "39",
+          "title": "Hype Belgrade",
+          "surface": "Explore / Recommendation",
+          "category": "Clubbing",
+          "bucket": "BELGRADE_NOVI_SAD_EXPLORE"
+        }
+      ]
+    },
+    {
+      "tileIndex": 32,
+      "bucket": "BELGRADE_NOVI_SAD_EXPLORE",
+      "filename": "resava_cave_formations_1778845766990.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/resava_cave_formations_1778845766990.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "46",
+          "title": "Resava Cave",
+          "surface": "Explore / Recommendation",
+          "category": "Nature, Travel",
+          "bucket": "BELGRADE_NOVI_SAD_EXPLORE"
+        },
+        {
+          "id": "PKG-018",
+          "title": "Resava Underground Palace & Lisine Karst Cascade",
+          "surface": "Explore / Recommendation",
+          "category": "Nature, Travel",
+          "bucket": "BELGRADE_NOVI_SAD_EXPLORE"
+        }
+      ]
+    },
+    {
+      "tileIndex": 33,
+      "bucket": "BELGRADE_NOVI_SAD_EXPLORE",
+      "filename": "belgrade_design_district_1778845854594.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/belgrade_design_district_1778845854594.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "51",
+          "title": "Belgrade Design Districts",
+          "surface": "Explore / Recommendation",
+          "category": "Clubbing",
+          "bucket": "BELGRADE_NOVI_SAD_EXPLORE"
+        },
+        {
+          "id": "143",
+          "title": "Belgrade Through an Architect’s Eyes (Focused Design and Modernism Route)",
+          "surface": "Explore / Recommendation",
+          "category": "Travel",
+          "bucket": "BELGRADE_NOVI_SAD_EXPLORE"
+        }
+      ]
+    },
+    {
+      "tileIndex": 34,
+      "bucket": "BELGRADE_NOVI_SAD_EXPLORE",
+      "filename": "belgrade_waterfront_rooftop_1778846450339.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/belgrade_waterfront_rooftop_1778846450339.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "60",
+          "title": "Belgrade Waterfront Rooftops",
+          "surface": "Explore / Recommendation",
+          "category": "Clubbing, Gastronomy",
+          "bucket": "BELGRADE_NOVI_SAD_EXPLORE"
+        }
+      ]
+    },
+    {
+      "tileIndex": 35,
+      "bucket": "BELGRADE_NOVI_SAD_EXPLORE",
+      "filename": "avala_tower_panoramic_view_1778846516735.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/avala_tower_panoramic_view_1778846516735.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "64",
+          "title": "Avala Tower & Mountain",
+          "surface": "Explore / Recommendation",
+          "category": "Travel, Nature, History",
+          "bucket": "BELGRADE_NOVI_SAD_EXPLORE"
+        }
+      ]
+    },
+    {
+      "tileIndex": 36,
+      "bucket": "BELGRADE_NOVI_SAD_EXPLORE",
+      "filename": "expo_2027_belgrade_render.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/expo_2027_belgrade_render.webp",
+      "isVideo": false,
+      "width": 1706,
+      "height": 960,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "65",
+          "title": "EXPO 2027 Belgrade Complex",
+          "surface": "Explore / Recommendation",
+          "category": "Travel",
+          "bucket": "BELGRADE_NOVI_SAD_EXPLORE"
+        }
+      ]
+    },
+    {
+      "tileIndex": 37,
+      "bucket": "BELGRADE_NOVI_SAD_EXPLORE",
+      "filename": "national_theatre_novi_sad_1778847437149.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/national_theatre_novi_sad_1778847437149.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "69",
+          "title": "Serbian National Theatre (Novi Sad)",
+          "surface": "Explore / Recommendation",
+          "category": "Travel",
+          "bucket": "BELGRADE_NOVI_SAD_EXPLORE"
+        }
+      ]
+    },
+    {
+      "tileIndex": 38,
+      "bucket": "BELGRADE_NOVI_SAD_EXPLORE",
+      "filename": "tesla_museum_ext_1778841146661.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/tesla_museum_ext_1778841146661.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "7",
+          "title": "Nikola Tesla Museum",
+          "surface": "Explore / Recommendation",
+          "category": "History",
+          "bucket": "BELGRADE_NOVI_SAD_EXPLORE"
+        }
+      ]
+    },
+    {
+      "tileIndex": 39,
+      "bucket": "BELGRADE_NOVI_SAD_EXPLORE",
+      "filename": "belgrade_jazz_club_atmosphere_1778847420275.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/belgrade_jazz_club_atmosphere_1778847420275.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "71",
+          "title": "Belgrade Jazz Festival Venues",
+          "surface": "Explore / Recommendation",
+          "category": "Clubbing, Gastronomy",
+          "bucket": "BELGRADE_NOVI_SAD_EXPLORE"
+        }
+      ]
+    },
+    {
+      "tileIndex": 40,
+      "bucket": "BELGRADE_NOVI_SAD_EXPLORE",
+      "filename": "fruska_gora_ebike_route_1778848222663.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/fruska_gora_ebike_route_1778848222663.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "78",
+          "title": "Fruška Gora E-Bike Wine Routes",
+          "surface": "Explore / Recommendation",
+          "category": "Nature, Gastronomy",
+          "bucket": "BELGRADE_NOVI_SAD_EXPLORE"
+        },
+        {
+          "id": "136",
+          "title": "Native Grapes of Fruška Gora (Small-Producer Wine Journey)",
+          "surface": "Explore / Recommendation",
+          "category": "Gastronomy",
+          "bucket": "BELGRADE_NOVI_SAD_EXPLORE"
+        }
+      ]
+    },
+    {
+      "tileIndex": 41,
+      "bucket": "BELGRADE_NOVI_SAD_EXPLORE",
+      "filename": "ada_ciganlija_lifestyle_1778848256252.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/ada_ciganlija_lifestyle_1778848256252.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "80",
+          "title": "Ada Ciganlija Open-Water Lifestyle",
+          "surface": "Explore / Recommendation",
+          "category": "Nature",
+          "bucket": "BELGRADE_NOVI_SAD_EXPLORE"
+        }
+      ]
+    },
+    {
+      "tileIndex": 42,
+      "bucket": "BELGRADE_NOVI_SAD_EXPLORE",
+      "filename": "belgrade_sunset_kayaking_1778848325953.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/belgrade_sunset_kayaking_1778848325953.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "84",
+          "title": "Sunset Kayaking Beneath Belgrade Fortress",
+          "surface": "Explore / Recommendation",
+          "category": "Nature",
+          "bucket": "BELGRADE_NOVI_SAD_EXPLORE"
+        }
+      ]
+    }
+  ]
+}

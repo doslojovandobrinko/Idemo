@@ -1,0 +1,785 @@
+{
+  "phase": "Phase 1B — Batch 3",
+  "generatedAt": "2026-12-16T11:36:26.210Z",
+  "uniqueAssets": 36,
+  "totalAssignments": 48,
+  "remainingForBatch4": {
+    "uniqueAssets": 36,
+    "totalAssignments": 36
+  },
+  "sheets": [
+    "docs/audits/phase1b/sheets/batch3_sheet_1.png",
+    "docs/audits/phase1b/sheets/batch3_sheet_2.png",
+    "docs/audits/phase1b/sheets/batch3_sheet_3.png"
+  ],
+  "groups": [
+    {
+      "tileIndex": 1,
+      "bucket": "SHARED_CLUSTER_PRIORITY",
+      "filename": "salas_ethno_farm_food_1778847386244.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/salas_ethno_farm_food_1778847386244.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "72",
+          "title": "Vojvodina Salaš (Ethno-Farms)",
+          "surface": "Explore / Recommendation",
+          "category": "Gastronomy",
+          "bucket": "SHARED_CLUSTER_PRIORITY"
+        },
+        {
+          "id": "155",
+          "title": "Majkin Salaš (Palić / Subotica)",
+          "surface": "Explore / Recommendation",
+          "category": "Gastronomy, Travel",
+          "bucket": "SHARED_CLUSTER_PRIORITY"
+        },
+        {
+          "id": "163",
+          "title": "Zornića Kuća (Baćevac, Barajevo)",
+          "surface": "Explore / Recommendation",
+          "category": "Gastronomy, Travel",
+          "bucket": "SHARED_CLUSTER_PRIORITY"
+        }
+      ]
+    },
+    {
+      "tileIndex": 2,
+      "bucket": "SHARED_CLUSTER_PRIORITY",
+      "filename": "vrnjacka_banja_1778841098566.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/vrnjacka_banja_1778841098566.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "PKG-024",
+          "title": "VrnjaÄŤka Banja Mineral Springs & Thermal Wellness",
+          "surface": "Explore / Recommendation",
+          "category": "Wellbeing, Travel",
+          "bucket": "SHARED_CLUSTER_PRIORITY"
+        },
+        {
+          "id": "4",
+          "title": "Vrnjačka Banja",
+          "surface": "Explore / Recommendation",
+          "category": "Wellbeing, Travel",
+          "bucket": "SHARED_CLUSTER_PRIORITY"
+        }
+      ]
+    },
+    {
+      "tileIndex": 3,
+      "bucket": "SHARED_CLUSTER_PRIORITY",
+      "filename": "distillery_zaric_modern_1778841217471.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/distillery_zaric_modern_1778841217471.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "11",
+          "title": "Distillery Zarić",
+          "surface": "Explore / Recommendation",
+          "category": "Gastronomy, Travel",
+          "bucket": "SHARED_CLUSTER_PRIORITY"
+        },
+        {
+          "id": "rec-draft-zestival-uzice",
+          "title": "Žestival Užice",
+          "surface": "Explore / Recommendation",
+          "category": "Gastronomy",
+          "bucket": "SHARED_CLUSTER_PRIORITY"
+        }
+      ]
+    },
+    {
+      "tileIndex": 4,
+      "bucket": "SHARED_CLUSTER_PRIORITY",
+      "filename": "davolja_varos_pillars_1778841249456.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/davolja_varos_pillars_1778841249456.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "13",
+          "title": "Đavolja Varoš (Devil’s Town)",
+          "surface": "Explore / Recommendation",
+          "category": "Nature, Travel",
+          "bucket": "SHARED_CLUSTER_PRIORITY"
+        },
+        {
+          "id": "PKG-017",
+          "title": "Äavolja VaroĹˇ & Prolom Mineral Sanctuary",
+          "surface": "Explore / Recommendation",
+          "category": "Nature, Wellbeing",
+          "bucket": "SHARED_CLUSTER_PRIORITY"
+        }
+      ]
+    },
+    {
+      "tileIndex": 5,
+      "bucket": "SHARED_CLUSTER_PRIORITY",
+      "filename": "lazarev_canyon_wild_1778845803839.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/lazarev_canyon_wild_1778845803839.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "48",
+          "title": "Lazarev Canyon",
+          "surface": "Explore / Recommendation",
+          "category": "Nature",
+          "bucket": "SHARED_CLUSTER_PRIORITY"
+        },
+        {
+          "id": "103",
+          "title": "The Wild Karst of Eastern Serbia (Lazarev Canyon + Zlot Caves)",
+          "surface": "Explore / Recommendation",
+          "category": "Nature",
+          "bucket": "SHARED_CLUSTER_PRIORITY"
+        }
+      ]
+    },
+    {
+      "tileIndex": 6,
+      "bucket": "SHARED_CLUSTER_PRIORITY",
+      "filename": "divcibare_pine_forest_1778845837560.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/divcibare_pine_forest_1778845837560.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "164",
+          "title": "Gostoljublje Rural Household (Mionica / Maljen)",
+          "surface": "Explore / Recommendation",
+          "category": "Gastronomy, Travel",
+          "bucket": "SHARED_CLUSTER_PRIORITY"
+        },
+        {
+          "id": "50",
+          "title": "DivÄŤibare Air Spa",
+          "surface": "Explore / Recommendation",
+          "category": "Travel, Wellbeing",
+          "bucket": "SHARED_CLUSTER_PRIORITY"
+        }
+      ]
+    },
+    {
+      "tileIndex": 7,
+      "bucket": "SHARED_CLUSTER_PRIORITY",
+      "filename": "oplenac_mausoleum_mosaics_1778846378714.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/oplenac_mausoleum_mosaics_1778846378714.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "56",
+          "title": "Oplenac & Royal Mausoleum",
+          "surface": "Explore / Recommendation",
+          "category": "History",
+          "bucket": "SHARED_CLUSTER_PRIORITY"
+        },
+        {
+          "id": "125",
+          "title": "Royal Serbia in Half a Day (Oplenac + Royal Heritage + Historic Winery)",
+          "surface": "Explore / Recommendation",
+          "category": "History",
+          "bucket": "SHARED_CLUSTER_PRIORITY"
+        }
+      ]
+    },
+    {
+      "tileIndex": 8,
+      "bucket": "SHARED_CLUSTER_PRIORITY",
+      "filename": "gostusa_stone_village_1778846432213.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/gostusa_stone_village_1778846432213.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "59",
+          "title": "GostuĹˇa (The Stone Village)",
+          "surface": "Explore / Recommendation",
+          "category": "Travel, History",
+          "bucket": "SHARED_CLUSTER_PRIORITY"
+        },
+        {
+          "id": "129",
+          "title": "Serbia Before the Crowds",
+          "surface": "Explore / Recommendation",
+          "category": "History",
+          "bucket": "SHARED_CLUSTER_PRIORITY"
+        }
+      ]
+    },
+    {
+      "tileIndex": 9,
+      "bucket": "SHARED_CLUSTER_PRIORITY",
+      "filename": "via_ferrata_kablar_climb_1778848271890.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/via_ferrata_kablar_climb_1778848271890.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "81",
+          "title": "Via Ferrata Kablar — Soft Vertical Adventure",
+          "surface": "Explore / Recommendation",
+          "category": "Nature, Travel",
+          "bucket": "SHARED_CLUSTER_PRIORITY"
+        },
+        {
+          "id": "110",
+          "title": "Above the Meanders (Kablar Viewpoint Experience)",
+          "surface": "Explore / Recommendation",
+          "category": "Nature",
+          "bucket": "SHARED_CLUSTER_PRIORITY"
+        }
+      ]
+    },
+    {
+      "tileIndex": 10,
+      "bucket": "SHARED_CLUSTER_PRIORITY",
+      "filename": "prolom_banja_alkaline_spa_1778850911305.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/prolom_banja_alkaline_spa_1778850911305.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "92",
+          "title": "Medical Package: Prolom Banja Alkaline Water Recovery",
+          "surface": "Explore / Recommendation",
+          "category": "Medical",
+          "bucket": "SHARED_CLUSTER_PRIORITY"
+        },
+        {
+          "id": "147",
+          "title": "Southern Serbia in Slow Time (Prolom Banja + Carefully Curated Regional Experience)",
+          "surface": "Explore / Recommendation",
+          "category": "Wellbeing",
+          "bucket": "SHARED_CLUSTER_PRIORITY"
+        }
+      ]
+    },
+    {
+      "tileIndex": 11,
+      "bucket": "SHARED_CLUSTER_PRIORITY",
+      "filename": "serbian_thermal_spa_tour_1778850947138.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/serbian_thermal_spa_tour_1778850947138.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "94",
+          "title": "Medical Package: Serbian Thermal Spa Grand Tour",
+          "surface": "Explore / Recommendation",
+          "category": "Medical",
+          "bucket": "SHARED_CLUSTER_PRIORITY"
+        },
+        {
+          "id": "146",
+          "title": "A Weekend Above the Noise (Lukovska Banja Mountain Thermal Retreat)",
+          "surface": "Explore / Recommendation",
+          "category": "Wellbeing",
+          "bucket": "SHARED_CLUSTER_PRIORITY"
+        }
+      ]
+    },
+    {
+      "tileIndex": 12,
+      "bucket": "HERITAGE_CULTURE",
+      "filename": "lepenski_vir_archaeology_1778842894027.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/lepenski_vir_archaeology_1778842894027.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "20",
+          "title": "Lepenski Vir",
+          "surface": "Explore / Recommendation",
+          "category": "History, Travel",
+          "bucket": "HERITAGE_CULTURE"
+        }
+      ]
+    },
+    {
+      "tileIndex": 13,
+      "bucket": "HERITAGE_CULTURE",
+      "filename": "sirogojno_knitted_wool_premium_1778847401094.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/sirogojno_knitted_wool_premium_1778847401094.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "66",
+          "title": "Sirogojno Hand-Knitted Wool",
+          "surface": "Explore / Recommendation",
+          "category": "Travel, History",
+          "bucket": "HERITAGE_CULTURE"
+        }
+      ]
+    },
+    {
+      "tileIndex": 14,
+      "bucket": "HERITAGE_CULTURE",
+      "filename": "guca_trumpet_festival_spirit_1778847458509.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/guca_trumpet_festival_spirit_1778847458509.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "70",
+          "title": "Guča Trumpet Festival Grounds",
+          "surface": "Explore / Recommendation",
+          "category": "Gastronomy, Travel, History",
+          "bucket": "HERITAGE_CULTURE"
+        }
+      ]
+    },
+    {
+      "tileIndex": 15,
+      "bucket": "HERITAGE_CULTURE",
+      "filename": "maglic_fortress_ibar_river.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/maglic_fortress_ibar_river.webp",
+      "isVideo": false,
+      "width": 1920,
+      "height": 1443,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "115",
+          "title": "The Fortress Above the Ibar (Maglič Landscape Journey)",
+          "surface": "Explore / Recommendation",
+          "category": "Nature",
+          "bucket": "HERITAGE_CULTURE"
+        }
+      ]
+    },
+    {
+      "tileIndex": 16,
+      "bucket": "HERITAGE_CULTURE",
+      "filename": "bac_fortress_vojvodina.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/bac_fortress_vojvodina.webp",
+      "isVideo": false,
+      "width": 1920,
+      "height": 681,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "118",
+          "title": "The Forgotten Fortress of Bač (Bač Fortress + Cultural Landscape)",
+          "surface": "Explore / Recommendation",
+          "category": "History",
+          "bucket": "HERITAGE_CULTURE"
+        }
+      ]
+    },
+    {
+      "tileIndex": 17,
+      "bucket": "HERITAGE_CULTURE",
+      "filename": "smederevo_fortress_danube.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/smederevo_fortress_danube.webp",
+      "isVideo": false,
+      "width": 1920,
+      "height": 1403,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "120",
+          "title": "A Danube Afternoon Beyond Belgrade (Smederevo Fortress + River Evening)",
+          "surface": "Explore / Recommendation",
+          "category": "History",
+          "bucket": "HERITAGE_CULTURE"
+        }
+      ]
+    },
+    {
+      "tileIndex": 18,
+      "bucket": "HERITAGE_CULTURE",
+      "filename": "novi_pazar_bazaar.jpg",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/novi_pazar_bazaar.jpg",
+      "isVideo": false,
+      "width": 2736,
+      "height": 3648,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "123",
+          "title": "Where Serbia Meets the Orient (Novi Pazar Cultural Journey)",
+          "surface": "Explore / Recommendation",
+          "category": "History",
+          "bucket": "HERITAGE_CULTURE"
+        }
+      ]
+    },
+    {
+      "tileIndex": 19,
+      "bucket": "HERITAGE_CULTURE",
+      "filename": "kragujevac_milos_konak.jpg",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/kragujevac_milos_konak.jpg",
+      "isVideo": false,
+      "width": 800,
+      "height": 600,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "131",
+          "title": "The City that Built Modern Serbia (Kragujevac Industrial-Modernist Story)",
+          "surface": "Explore / Recommendation",
+          "category": "History",
+          "bucket": "HERITAGE_CULTURE"
+        }
+      ]
+    },
+    {
+      "tileIndex": 20,
+      "bucket": "HERITAGE_CULTURE",
+      "filename": "museum_contemporary_art_belgrade.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/museum_contemporary_art_belgrade.webp",
+      "isVideo": false,
+      "width": 1920,
+      "height": 1238,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "149",
+          "title": "Museum of Contemporary Art Belgrade",
+          "surface": "Explore / Recommendation",
+          "category": "History",
+          "bucket": "HERITAGE_CULTURE"
+        }
+      ]
+    },
+    {
+      "tileIndex": 21,
+      "bucket": "HERITAGE_CULTURE",
+      "filename": "princess_ljubica_residence_belgrade.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/princess_ljubica_residence_belgrade.webp",
+      "isVideo": false,
+      "width": 1920,
+      "height": 1285,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "150",
+          "title": "Princess Ljubica’s Residence",
+          "surface": "Explore / Recommendation",
+          "category": "History",
+          "bucket": "HERITAGE_CULTURE"
+        }
+      ]
+    },
+    {
+      "tileIndex": 22,
+      "bucket": "HERITAGE_CULTURE",
+      "filename": "nebojsa_tower_belgrade_fortress.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/nebojsa_tower_belgrade_fortress.webp",
+      "isVideo": false,
+      "width": 1920,
+      "height": 1440,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "151",
+          "title": "Nebojša Tower",
+          "surface": "Explore / Recommendation",
+          "category": "History",
+          "bucket": "HERITAGE_CULTURE"
+        }
+      ]
+    },
+    {
+      "tileIndex": 23,
+      "bucket": "HERITAGE_CULTURE",
+      "filename": "bajrakli_mosque_belgrade.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/bajrakli_mosque_belgrade.webp",
+      "isVideo": false,
+      "width": 1920,
+      "height": 2560,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "153",
+          "title": "Bajrakli Mosque",
+          "surface": "Explore / Recommendation",
+          "category": "History",
+          "bucket": "HERITAGE_CULTURE"
+        }
+      ]
+    },
+    {
+      "tileIndex": 24,
+      "bucket": "HERITAGE_CULTURE",
+      "filename": "sombor_tamburica_craft_teaser.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/sombor_tamburica_craft_teaser.webp",
+      "isVideo": false,
+      "width": 1920,
+      "height": 1188,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "G-04",
+          "title": "Sombor Tamburica Lutherie Workshops",
+          "surface": "Explore / Recommendation",
+          "category": "History",
+          "bucket": "HERITAGE_CULTURE"
+        }
+      ]
+    },
+    {
+      "tileIndex": 25,
+      "bucket": "GASTRONOMY_WINE",
+      "filename": "subotica_sand_wines_1778841182776.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/subotica_sand_wines_1778841182776.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "9",
+          "title": "Wines from the Sands",
+          "surface": "Explore / Recommendation",
+          "category": "Gastronomy, Travel",
+          "bucket": "GASTRONOMY_WINE"
+        }
+      ]
+    },
+    {
+      "tileIndex": 26,
+      "bucket": "GASTRONOMY_WINE",
+      "filename": "homa_restaurant_interior_1778843469455.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/homa_restaurant_interior_1778843469455.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "27",
+          "title": "Homa Restaurant",
+          "surface": "Explore / Recommendation",
+          "category": "Gastronomy",
+          "bucket": "GASTRONOMY_WINE"
+        }
+      ]
+    },
+    {
+      "tileIndex": 27,
+      "bucket": "GASTRONOMY_WINE",
+      "filename": "tri_sesira_skadarlija_1778843981314.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/tri_sesira_skadarlija_1778843981314.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "33",
+          "title": "Tri Šešira (Three Hats)",
+          "surface": "Explore / Recommendation",
+          "category": "Gastronomy",
+          "bucket": "GASTRONOMY_WINE"
+        }
+      ]
+    },
+    {
+      "tileIndex": 28,
+      "bucket": "GASTRONOMY_WINE",
+      "filename": "ambar_belgrade_riverfront_1778844046663.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/ambar_belgrade_riverfront_1778844046663.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "37",
+          "title": "Ambar Restaurant",
+          "surface": "Explore / Recommendation",
+          "category": "Gastronomy",
+          "bucket": "GASTRONOMY_WINE"
+        }
+      ]
+    },
+    {
+      "tileIndex": 29,
+      "bucket": "GASTRONOMY_WINE",
+      "filename": "salon_1905_interior_1778845083168.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/salon_1905_interior_1778845083168.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "42",
+          "title": "Salon 1905",
+          "surface": "Explore / Recommendation",
+          "category": "Gastronomy",
+          "bucket": "GASTRONOMY_WINE"
+        }
+      ]
+    },
+    {
+      "tileIndex": 30,
+      "bucket": "GASTRONOMY_WINE",
+      "filename": "comunale_beton_hala_1778845784310.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/comunale_beton_hala_1778845784310.webp",
+      "isVideo": false,
+      "width": 1408,
+      "height": 768,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "47",
+          "title": "Comunale Caffè e Cucina",
+          "surface": "Explore / Recommendation",
+          "category": "Gastronomy",
+          "bucket": "GASTRONOMY_WINE"
+        }
+      ]
+    },
+    {
+      "tileIndex": 31,
+      "bucket": "GASTRONOMY_WINE",
+      "filename": "nisville_jazz_1779796319989.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/nisville_jazz_1779796319989.webp",
+      "isVideo": false,
+      "width": 1200,
+      "height": 896,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "101",
+          "title": "Nišville Jazz Festival",
+          "surface": "Explore / Recommendation",
+          "category": "Gastronomy",
+          "bucket": "GASTRONOMY_WINE"
+        }
+      ]
+    },
+    {
+      "tileIndex": 32,
+      "bucket": "GASTRONOMY_WINE",
+      "filename": "belgrade_beer_fest_1779796340949.webp",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/belgrade_beer_fest_1779796340949.webp",
+      "isVideo": false,
+      "width": 1200,
+      "height": 896,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "102",
+          "title": "Belgrade Beer Fest",
+          "surface": "Explore / Recommendation",
+          "category": "Clubbing",
+          "bucket": "GASTRONOMY_WINE"
+        }
+      ]
+    },
+    {
+      "tileIndex": 33,
+      "bucket": "GASTRONOMY_WINE",
+      "filename": "prokuplje_toplica_hisar.jpg",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/prokuplje_toplica_hisar.jpg",
+      "isVideo": false,
+      "width": 4496,
+      "height": 3000,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "138",
+          "title": "The Return of Prokupac (Toplica Wine Journey)",
+          "surface": "Explore / Recommendation",
+          "category": "Gastronomy",
+          "bucket": "GASTRONOMY_WINE"
+        }
+      ]
+    },
+    {
+      "tileIndex": 34,
+      "bucket": "GASTRONOMY_WINE",
+      "filename": "donja_lokosnica_peppers.jpg",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/donja_lokosnica_peppers.jpg",
+      "isVideo": false,
+      "width": 1024,
+      "height": 763,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "139",
+          "title": "The Village that Turns Red (Donja Lokošnica)",
+          "surface": "Explore / Recommendation",
+          "category": "Gastronomy",
+          "bucket": "GASTRONOMY_WINE"
+        }
+      ]
+    },
+    {
+      "tileIndex": 35,
+      "bucket": "GASTRONOMY_WINE",
+      "filename": "perkov_salas_neradin.jpg",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/perkov_salas_neradin.jpg",
+      "isVideo": false,
+      "width": 4272,
+      "height": 2848,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "156",
+          "title": "Perkov Salaš (Neradin, Fruška Gora)",
+          "surface": "Explore / Recommendation",
+          "category": "Gastronomy, Travel",
+          "bucket": "GASTRONOMY_WINE"
+        }
+      ]
+    },
+    {
+      "tileIndex": 36,
+      "bucket": "GASTRONOMY_WINE",
+      "filename": "moravski_konaci.jpg",
+      "resolvedUrl": "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/moravski_konaci.jpg",
+      "isVideo": false,
+      "width": 3072,
+      "height": 2304,
+      "fetchOk": true,
+      "items": [
+        {
+          "id": "158",
+          "title": "Moravski Konaci (Velika Plana)",
+          "surface": "Explore / Recommendation",
+          "category": "Gastronomy, Travel",
+          "bucket": "GASTRONOMY_WINE"
+        }
+      ]
+    }
+  ]
+}

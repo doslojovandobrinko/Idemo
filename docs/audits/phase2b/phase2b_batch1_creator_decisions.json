@@ -1,0 +1,93 @@
+{
+  "phase": "PHASE_2B_BATCH_1_CREATOR_DECISIONS",
+  "status": "ALL_10_APPROVED_FOR_VISUAL_QUALITY",
+  "publicationAuthorised": true,
+  "publicationStatus": "PUBLISHED_TO_APP_CURATED_MEDIA_AND_SUPABASE_MIGRATION_READY",
+  "approvingHuman": "Creator (office@idemo.group)",
+  "exportedAt": "2026-12-16T14:21:50.885Z",
+  "recordedAt": "2026-12-16T14:22:30.000Z",
+  "summary": {
+    "total": 10,
+    "approved": 10,
+    "regenerate": 0,
+    "rejected": 0
+  },
+  "decisions": {
+    "104": "APPROVE",
+    "115": "APPROVE",
+    "123": "APPROVE",
+    "131": "APPROVE",
+    "132": "APPROVE",
+    "138": "APPROVE",
+    "139": "APPROVE",
+    "151": "APPROVE",
+    "WW-01": "APPROVE",
+    "EC-001 (Hero)": "APPROVE"
+  },
+  "approvedAssets": {
+    "104": {
+      "master": "docs/audits/phase2b/masters/01_104_vratna_bridges_master.jpg",
+      "preview": "docs/audits/phase2b/previews/01_104_vratna_bridges_master.webp",
+      "provenance": "ai_generated",
+      "approvedPass": 2
+    },
+    "115": {
+      "master": "docs/audits/phase2b/masters/07_115_maglic_fortress_master.jpg",
+      "preview": "docs/audits/phase2b/previews/07_115_maglic_fortress_master.webp",
+      "provenance": "ai_generated",
+      "approvedPass": 1
+    },
+    "123": {
+      "master": "docs/audits/phase2b/masters/02_123_novi_pazar_v2_master.jpg",
+      "preview": "docs/audits/phase2b/previews/02_123_novi_pazar_v2_master.webp",
+      "provenance": "ai_generated",
+      "approvedPass": 3
+    },
+    "131": {
+      "master": "docs/audits/phase2b/masters/08_131_kragujevac_konak_master.jpg",
+      "preview": "docs/audits/phase2b/previews/08_131_kragujevac_konak_master.webp",
+      "provenance": "ai_generated",
+      "approvedPass": 1
+    },
+    "132": {
+      "master": "docs/audits/phase2b/masters/05_132_rajacke_pimnice_master.jpg",
+      "preview": "docs/audits/phase2b/previews/05_132_rajacke_pimnice_master.webp",
+      "provenance": "ai_generated",
+      "approvedPass": 1
+    },
+    "138": {
+      "master": "docs/audits/phase2b/masters/03_138_toplica_prokupac_master.jpg",
+      "preview": "docs/audits/phase2b/previews/03_138_toplica_prokupac_master.webp",
+      "provenance": "ai_generated",
+      "approvedPass": 2
+    },
+    "139": {
+      "master": "docs/audits/phase2b/masters/04_139_donja_lokosnica_v2_master.jpg",
+      "preview": "docs/audits/phase2b/previews/04_139_donja_lokosnica_v2_master.webp",
+      "provenance": "ai_generated",
+      "approvedPass": 2
+    },
+    "151": {
+      "master": "docs/audits/phase2b/masters/06_151_nebojsa_tower_enhanced_master.jpg",
+      "preview": "docs/audits/phase2b/previews/06_151_nebojsa_tower_enhanced_master.webp",
+      "provenance": "enhanced",
+      "approvedPass": 1
+    },
+    "WW-01": {
+      "master": "docs/audits/phase2b/masters/09_ww01_gradac_flyfishing_master.jpg",
+      "preview": "docs/audits/phase2b/previews/09_ww01_gradac_flyfishing_master.webp",
+      "provenance": "ai_generated",
+      "approvedPass": 2
+    },
+    "EC-001 (Hero)": {
+      "master": "docs/audits/phase2b/masters/10_ec001_palata_srbija_v2_master.jpg",
+      "preview": "docs/audits/phase2b/previews/10_ec001_palata_srbija_v2_master.webp",
+      "provenance": "ai_generated",
+      "approvedPass": 3
+    }
+  },
+  "comments": {},
+  "publishedAt": "2026-12-16T14:35:48.600Z",
+  "supabaseMigration": "supabase/migrations/20261216150000_phase2b_batch1_serbia_approved_media.sql",
+  "rollbackMigration": "supabase/migrations/rollbacks/20261216150000_phase2b_batch1_serbia_approved_media_rollback.sql"
+}

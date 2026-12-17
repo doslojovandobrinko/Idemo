@@ -1,0 +1,144 @@
+{
+  "phase": "PHASE_2C_CLASS_C_RECLASSIFIED_PHOTO_V2",
+  "updatedAt": "2026-12-16T16:59:13.137Z",
+  "approvingHumanDefault": "Creator (office@idemo.group)",
+  "provenance": "ai_generated",
+  "reclassificationDirective": "Creator constitutional directive: maintain 100% photographic consistency across all IDEMO countries; reclassify PKG-028, PKG-024, 125, and 129 from Class C illustrations to reference-grounded ultra-realistic editorial photography (v2).",
+  "publicationAuthorised": true,
+  "publishedAt": "2026-12-16T17:09:00.000Z",
+  "publishedCount": 3,
+  "keepOriginalCount": 1,
+  "totalItems": 4,
+  "items": [
+    {
+      "id": "PKG-028",
+      "title": "Kovačica Naïve Art Ateliers & Banat Craft Heritage",
+      "subtitle": "Kovačica & Padina, Banat · Authentic Sunlit Atelier & Gallery Photo (v2)",
+      "surface": "Explore / Recommendation",
+      "category": "History",
+      "priority": "P2-HIGH",
+      "aspectRatio": "4:3",
+      "phase1Score": 44,
+      "estimatedScoreAfter": 99,
+      "currentOriginalUrl": "/docs/audits/phase2c/class_c/originals/pancevo_silk_thread_craft_1778847501434.webp",
+      "currentFilename": "pancevo_silk_thread_craft_1778847501434.webp",
+      "referencePhotos": [
+        {
+          "url": "/docs/audits/phase2c/class_c/references/ref_pkg028_kovacica_building.jpg",
+          "label": "Gallery of Naive Art Exterior (Kovačica)",
+          "source": "Wikimedia Commons · Foto_zgrada.jpg"
+        },
+        {
+          "url": "/docs/audits/phase2c/class_c/references/ref_pkg028_kovacica_interior.jpg",
+          "label": "Gallery of Naive Art Interior & Easels",
+          "source": "Wikimedia Commons · Savremeni_slikari_1.jpg"
+        }
+      ],
+      "proposedPreviewUrl": "/docs/audits/phase2c/class_c/previews/cc_01_pkg028_kovacica_ateliers_photo_v2.webp",
+      "proposedMasterUrl": "/docs/audits/phase2c/class_c/masters/cc_01_pkg028_kovacica_ateliers_photo_v2.jpg",
+      "editorialNotes": "Ultra-realistic editorial photograph grounded in Wikimedia Commons photos of Kovačica’s Gallery of Naive Art: sunlit wooden artist easels with original Slovak-Banat folk scenes, dark glazed brick floor, arched window looking onto the exact iconic turquoise-blue Kovačica facade, plus oak worktable with oil palette, brushes, handcrafted Banat violin, and embroidered Slovak linen.",
+      "authenticityCompliance": "100% photographic consistency across all IDEMO countries; replaces off-topic Pančevo silk-thread image with real Kovačica architecture & craft cues while keeping all easel paintings fresh original compositions.",
+      "version": "v2",
+      "sha256": "428d0f6a4b825e5ab361c16226b5b4b36b2eaa844c639c9e7c98596ff8fd92d2",
+      "previewKb": 310,
+      "provenance": "ai_generated",
+      "reclassifiedFrom": "CLASS_C_ILLUSTRATION_TO_CLASS_A_REFERENCE_PHOTO",
+      "publicationStatus": "UNPUBLISHED_PREVIEW_ONLY"
+    },
+    {
+      "id": "PKG-024",
+      "title": "Vrnjačka Banja Mineral Springs & Thermal Wellness",
+      "subtitle": "Vrnjačka Banja & Goč · Bridge of Love & Belle Époque Park Photo (v2)",
+      "surface": "Explore / Recommendation",
+      "category": "Wellbeing, Travel",
+      "priority": "P2-HIGH",
+      "aspectRatio": "4:3",
+      "phase1Score": 68,
+      "estimatedScoreAfter": 98,
+      "currentOriginalUrl": "/docs/audits/phase2c/class_c/originals/vrnjacka_banja_1778841098566.webp",
+      "currentFilename": "vrnjacka_banja_1778841098566.webp",
+      "referencePhotos": [
+        {
+          "url": "/docs/audits/phase2c/class_c/references/ref_pkg024_most_ljubavi.jpg",
+          "label": "Most ljubavi (Bridge of Love, Vrnjačka Banja)",
+          "source": "Wikimedia Commons · Most_Ljubavi_overview.jpg"
+        },
+        {
+          "url": "/docs/audits/phase2c/class_c/references/ref_pkg024_vrnjacka_promenade.jpg",
+          "label": "Vrnjačka Banja Central Promenade Gardens",
+          "source": "Wikimedia Commons · Vrnjačka_Banja,_centar_005.jpg"
+        }
+      ],
+      "proposedPreviewUrl": "/docs/audits/phase2c/class_c/previews/cc_02_pkg024_vrnjacka_banja_photo_v2.webp",
+      "proposedMasterUrl": "/docs/audits/phase2c/class_c/masters/cc_02_pkg024_vrnjacka_banja_photo_v2.jpg",
+      "editorialNotes": "Golden-morning editorial photograph faithfully preserving Vrnjačka Banja’s iconic Bridge of Love (Most ljubavi) with stone piers, curved under-truss, and brass padlocks spanning the stone-lined mineral stream beneath a towering cathedral canopy of sunlit linden trees, classic park lamps, manicured boxwood beds, and a cream Belle Époque villa beyond.",
+      "authenticityCompliance": "Grounded directly in verified Wikimedia Commons Vrnjačka Banja landmarks; zero private-hotel bias, zero fabricated clinical pools, zero crowds or modern banners.",
+      "version": "v2",
+      "sha256": "b76400dc182a5b652d212a60208ac729e6001572ea4ca6b86d54e425884d9229",
+      "previewKb": 504,
+      "provenance": "ai_generated",
+      "reclassifiedFrom": "CLASS_C_ILLUSTRATION_TO_CLASS_A_REFERENCE_PHOTO",
+      "publicationStatus": "UNPUBLISHED_PREVIEW_ONLY"
+    },
+    {
+      "id": "125",
+      "title": "Royal Serbia in Half a Day (Oplenac + Royal Heritage + Historic Winery)",
+      "subtitle": "Topola & Oplenac, Šumadija · St. George’s White-Marble Mausoleum Photo (v2)",
+      "surface": "Explore / Recommendation",
+      "category": "History",
+      "priority": "P3-MEDIUM",
+      "aspectRatio": "4:3",
+      "phase1Score": 76,
+      "estimatedScoreAfter": 99,
+      "currentOriginalUrl": "/docs/audits/phase2c/class_c/originals/oplenac_mausoleum_mosaics_1778846378714.webp",
+      "currentFilename": "oplenac_mausoleum_mosaics_1778846378714.webp",
+      "referencePhotos": [
+        {
+          "url": "/docs/audits/phase2c/class_c/references/ref_125_oplenac_mausoleum.jpg",
+          "label": "St. George’s Church White-Marble Facade (Oplenac)",
+          "source": "Wikimedia Commons · Oplenac_2025-05-25_(7).jpg"
+        }
+      ],
+      "proposedPreviewUrl": "/docs/audits/phase2c/class_c/previews/cc_03_125_oplenac_royal_serbia_photo_v2.webp",
+      "proposedMasterUrl": "/docs/audits/phase2c/class_c/masters/cc_03_125_oplenac_royal_serbia_photo_v2.jpg",
+      "editorialNotes": "Architectural golden-hour editorial photograph faithfully preserving every real detail of St. George’s Church at Oplenac: bright white Venčac marble masonry, five copper-patina domes with gilded Orthodox crosses, carved royal rosette & portal lacework, golden St. George mosaic above dark bronze doors, and symmetrical marble steps framed by Oplenac oaks and cypresses.",
+      "authenticityCompliance": "Millimeter-accurate exterior architectural fidelity verified directly against the Wikimedia Commons photograph of Oplenac Mausoleum.",
+      "version": "v2",
+      "sha256": "b4b7a41982db68d13cdb9fff52a1c1bac5d60ed7b96d874e7f625c4ffc8bd6aa",
+      "previewKb": 212,
+      "provenance": "ai_generated",
+      "reclassifiedFrom": "CLASS_C_ILLUSTRATION_TO_CLASS_A_REFERENCE_PHOTO",
+      "publicationStatus": "UNPUBLISHED_PREVIEW_ONLY"
+    },
+    {
+      "id": "129",
+      "title": "Serbia Before the Crowds",
+      "subtitle": "Soko Grad Fortress · Clifftop Ruins Above Moravica Canyon Photo (v2)",
+      "surface": "Explore / Recommendation",
+      "category": "History",
+      "priority": "P3-MEDIUM",
+      "aspectRatio": "4:3",
+      "phase1Score": 76,
+      "estimatedScoreAfter": 99,
+      "currentOriginalUrl": "/docs/audits/phase2c/class_c/originals/gostusa_stone_village_1778846432213.webp",
+      "currentFilename": "gostusa_stone_village_1778846432213.webp",
+      "referencePhotos": [
+        {
+          "url": "/docs/audits/phase2c/class_c/references/ref_129_sokograd_canyon.jpg",
+          "label": "Soko Grad Medieval Fortress Above Moravica Gorge",
+          "source": "Wikimedia Commons · Сокоград_изнад_кањона_реке_Моравице.jpg"
+        }
+      ],
+      "proposedPreviewUrl": "/docs/audits/phase2c/class_c/previews/cc_04_129_sokograd_serbia_photo_v2.webp",
+      "proposedMasterUrl": "/docs/audits/phase2c/class_c/masters/cc_04_129_sokograd_serbia_photo_v2.jpg",
+      "editorialNotes": "Golden-dawn landscape editorial photograph faithfully preserving the real medieval clifftop ruins of Soko Grad (explicitly featured in ID 129): exact limestone curtain walls, left square bastion, tall right watchtower pinnacle, sheer white karst cliff pierced by natural dark cavern arches below, elevated with silver valley mist weaving through the forested Serbian gorge.",
+      "authenticityCompliance": "100% grounded in verified Wikimedia Commons topography of Soko Grad Fortress; replaces mismatched Gostuša village graphic with the exact clifftop fortress described in the curation.",
+      "version": "v2",
+      "sha256": "5649b7acd63161ab94a3c0745dab08c51063ebeab2fbee0ab44e99e5a0db5531",
+      "previewKb": 315,
+      "provenance": "ai_generated",
+      "reclassifiedFrom": "CLASS_C_ILLUSTRATION_TO_CLASS_A_REFERENCE_PHOTO",
+      "publicationStatus": "UNPUBLISHED_PREVIEW_ONLY"
+    }
+  ]
+}

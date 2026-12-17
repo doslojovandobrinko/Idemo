@@ -1,0 +1,1487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IDEMO Phase 2B — Serbia Batch 1 Creator Visual Approval Board</title>
+  <style>
+    :root {
+      --bg: #f6f4ef;
+      --paper: #ffffff;
+      --ink: #1d1f19;
+      --muted: #5a584f;
+      --line: #e2ddd3;
+      --oxblood: #800020;
+      --forest: #1e4620;
+      --amber: #8a5600;
+      --navy: #1b3b5c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.48;
+    }
+    header {
+      background: #141311;
+      color: #f6f4ef;
+      padding: 26px 32px;
+      border-bottom: 3px solid var(--oxblood);
+    }
+    .hdr-inner { max-width: 1580px; margin: 0 auto; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 18px; align-items: flex-end; }
+    .eyebrow { font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: #d8c7b6; font-weight: 700; }
+    header h1 { margin: 6px 0 6px; font-size: 25px; font-weight: 800; letter-spacing: -0.02em; }
+    header p { margin: 0; color: #cfc9bf; font-size: 13.5px; max-width: 820px; }
+    .hdr-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+    .btn-primary {
+      background: var(--oxblood); color: #fff; border: none; padding: 10px 16px;
+      border-radius: 8px; font-weight: 700; font-size: 12.5px; cursor: pointer;
+    }
+    .btn-ghost {
+      background: rgba(255,255,255,0.08); color: #f6f4ef; border: 1px solid rgba(255,255,255,0.22);
+      padding: 9px 14px; border-radius: 8px; font-weight: 600; font-size: 12.5px; text-decoration: none; cursor: pointer;
+    }
+    .wrap { max-width: 1580px; margin: 0 auto; padding: 22px 24px 64px; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 18px; }
+    .kpi { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+    .kpi .v { font-size: 30px; font-weight: 800; color: var(--oxblood); line-height: 1.1; }
+    .kpi .k { font-size: 12.5px; font-weight: 700; margin-top: 5px; }
+    .kpi .s { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+    .filter-strip { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 20px; }
+    .flt-btn { background: #fff; border: 1px solid #d4cfc4; color: var(--ink); padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .flt-btn.active { background: var(--oxblood); color: #fff; border-color: var(--oxblood); }
+    .pass2-highlight { border: 2px solid var(--oxblood) !important; }
+    .pass1-approved { opacity: 0.94; }
+
+    .cand-card {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      margin-bottom: 26px;
+      overflow: hidden;
+      box-shadow: 0 3px 14px rgba(29,31,25,0.05);
+    }
+    .cand-head {
+      padding: 16px 20px;
+      background: #fbfaf7;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 14px;
+      align-items: center;
+    }
+    .tag-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
+    .tag-num { background: var(--oxblood); color: #fff; font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 4px; }
+    .tag-id { background: #1d1f19; color: #fff; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 4px; }
+    .tag-st { font-size: 10.5px; font-weight: 800; padding: 3px 8px; border-radius: 4px; letter-spacing: 0.04em; }
+    .st-gen { background: #e6f2ec; color: #164b2e; }
+    .st-enh { background: #e8eff8; color: #173f6b; }
+    .st-hold { background: #fbeae7; color: #8c2318; }
+    .st-queue { background: #fbf3df; color: #7a4c00; }
+    .tag-meta { background: #eeeae1; color: #3d3b34; font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 4px; }
+    .cand-head h2 { margin: 0; font-size: 19px; font-weight: 800; letter-spacing: -0.01em; }
+    .method-line { font-size: 12px; color: var(--muted); margin-top: 3px; }
+
+    .rubric-strip { display: flex; align-items: center; gap: 12px; background: #fff; border: 1px solid var(--line); padding: 8px 12px; border-radius: 10px; }
+    .rub-total { font-size: 24px; font-weight: 800; line-height: 1; padding-right: 10px; border-right: 1px solid var(--line); }
+    .rub-total span { font-size: 12px; font-weight: 600; color: var(--muted); }
+    .rub-pass { color: var(--forest); }
+    .rub-warn { color: var(--amber); }
+    .rub-na { color: var(--muted); font-size: 16px; }
+    .rub-items { display: flex; flex-wrap: wrap; gap: 8px; font-size: 11px; color: var(--muted); }
+    .rub-items strong { color: var(--ink); }
+
+    .four-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+      padding: 18px 20px;
+    }
+    @media (max-width: 1280px) { .four-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 680px) { .four-grid { grid-template-columns: 1fr; } }
+    .panel { display: flex; flex-direction: column; }
+    .panel-hdr { font-size: 10.5px; font-weight: 800; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 8px; text-transform: uppercase; }
+
+    .img-box {
+      position: relative;
+      width: 100%;
+      background: #e9e5dc;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      cursor: zoom-in;
+    }
+    .ar-4-3 { aspect-ratio: 4 / 3; }
+    .ar-16-9 { aspect-ratio: 16 / 9; }
+    .img-box img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .zoom-hint {
+      position: absolute; bottom: 8px; right: 8px; background: rgba(20,19,17,0.72);
+      color: #fff; font-size: 10.5px; font-weight: 700; padding: 3px 8px; border-radius: 5px;
+    }
+    .placeholder-box { cursor: default; background: #f3efe7; display: flex; align-items: center; justify-content: center; padding: 16px; text-align: center; }
+    .ph-badge { display: inline-block; background: var(--oxblood); color: #fff; font-size: 10px; font-weight: 800; padding: 3px 8px; border-radius: 4px; margin-bottom: 8px; letter-spacing: 0.06em; }
+    .ph-inner p { margin: 0; font-size: 12px; color: var(--muted); }
+    .panel-cap { font-size: 11.5px; color: var(--muted); margin-top: 7px; }
+    .panel-cap a { color: var(--oxblood); font-weight: 700; text-decoration: none; }
+
+    /* Authentic IDEMO Mobile Card Preview (matches HomeRecommendationCard.tsx) */
+    .mobile-shell {
+      background: #f6f4ef;
+      border: 1px solid #ded9cd;
+      border-radius: 16px;
+      padding: 10px;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.7);
+    }
+    .held-mobile { min-height: 220px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 18px; }
+    .held-icon { font-size: 10px; font-weight: 800; letter-spacing: 0.1em; color: var(--oxblood); border: 1px solid var(--oxblood); padding: 3px 8px; border-radius: 4px; margin-bottom: 8px; }
+    .held-msg { margin: 0; font-size: 12px; color: var(--muted); }
+    .idemo-photo-frame {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 12.2;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid rgba(35,37,30,0.1);
+      background: #eae6dc;
+    }
+    .idemo-photo-frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .mini-mood-grid {
+      position: absolute;
+      bottom: 8px;
+      right: 8px;
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: rgba(246,244,239,0.88);
+      border: 1px solid rgba(29,31,25,0.18);
+      backdrop-filter: blur(4px);
+    }
+    .mmg-cross-h { position: absolute; left: 4px; right: 4px; top: 50%; height: 1px; background: rgba(29,31,25,0.22); }
+    .mmg-cross-v { position: absolute; top: 4px; bottom: 4px; left: 50%; width: 1px; background: rgba(29,31,25,0.22); }
+    .mmg-dot { position: absolute; width: 7px; height: 7px; border-radius: 50%; background: var(--oxblood); transform: translate(-50%,-50%); box-shadow: 0 0 0 2px #fff; }
+    .idemo-card-copy { padding-top: 8px; }
+    .idemo-card-meta { font-size: 9.5px; font-weight: 700; letter-spacing: 0.14em; color: #5a584f; text-transform: uppercase; }
+    .idemo-card-title { font-family: Georgia, "Playfair Display", serif; font-size: 17px; font-weight: 700; color: #1d1f19; line-height: 1.12; margin-top: 2px; }
+    .idemo-card-desc { font-family: Georgia, serif; font-size: 11.5px; color: #23251e; line-height: 1.32; margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .idemo-card-cta { margin-top: 6px; font-size: 12px; font-weight: 700; color: var(--oxblood); }
+
+    .idemo-hero-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #1d1f19; }
+    .idemo-hero-frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .idemo-hero-scrim { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(20,19,17,0.05) 35%, rgba(20,19,17,0.72) 100%); }
+    .idemo-hero-copy { position: absolute; left: 10px; right: 10px; bottom: 9px; color: #fff; }
+    .idemo-hero-kicker { font-size: 8.5px; letter-spacing: 0.14em; font-weight: 700; opacity: 0.85; }
+    .idemo-hero-title { font-family: Georgia, serif; font-size: 13.5px; font-weight: 700; line-height: 1.18; margin-top: 2px; }
+
+    .sep-ref-bar {
+      margin: 0 20px 14px; padding: 10px 14px; background: #f4f6f2; border: 1px solid #d5e0d4;
+      border-radius: 10px; display: flex; gap: 14px; align-items: center;
+    }
+    .sep-ref-bar img { width: 110px; height: 76px; object-fit: cover; border-radius: 6px; cursor: zoom-in; border: 1px solid var(--line); flex-shrink: 0; }
+    .sep-ref-kicker { font-size: 10px; font-weight: 800; letter-spacing: 0.08em; color: var(--forest); }
+    .sep-ref-text { font-size: 12px; color: var(--ink); margin-top: 3px; }
+    .ref-rights-line { margin: 0 20px 14px; padding: 8px 12px; background: #faf8f4; border: 1px solid var(--line); border-radius: 8px; font-size: 12px; color: var(--muted); }
+
+    .eval-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 0 20px 16px; }
+    @media (max-width: 820px) { .eval-grid { grid-template-columns: 1fr; } }
+    .eval-box { background: #fbfaf7; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+    .warn-box { background: #fdf7f5; border-color: #ebd5cf; }
+    .eval-box h4 { margin: 0 0 4px; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+    .eval-box p { margin: 0; font-size: 12.5px; }
+
+    .creator-controls { padding: 14px 20px 18px; background: #faf8f4; border-top: 1px solid var(--line); }
+    .decision-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .dec-btn {
+      background: #fff; color: var(--ink); border: 1px solid #d4cfc4; border-radius: 7px;
+      padding: 7px 11px; font-size: 11px; font-weight: 800; cursor: pointer; min-height: 36px;
+    }
+    .dec-btn:hover { background: #f2eee5; }
+    .dec-btn.active { background: var(--oxblood); color: #fff; border-color: var(--oxblood); }
+    .dec-btn.active-approve { background: var(--forest); color: #fff; border-color: var(--forest); }
+    .dec-pill { margin-left: auto; font-size: 11px; font-weight: 800; color: var(--muted); letter-spacing: 0.05em; }
+    .comment-row { display: flex; gap: 10px; align-items: center; margin-top: 10px; }
+    .comment-row label { font-size: 11.5px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+    .comment-row input {
+      flex: 1; padding: 8px 12px; border: 1px solid #d4cfc4; border-radius: 7px; font-size: 12.5px; background: #fff;
+    }
+
+    /* Full-resolution inspection lightbox */
+    .lightbox {
+      position: fixed; inset: 0; background: rgba(15,14,12,0.92); z-index: 9999;
+      display: none; flex-direction: column; align-items: center; justify-content: center; padding: 24px;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox img { max-width: 94vw; max-height: 82vh; object-fit: contain; border-radius: 8px; box-shadow: 0 12px 48px rgba(0,0,0,0.6); }
+    .lb-bar { width: 100%; max-width: 1100px; display: flex; justify-content: space-between; align-items: center; color: #f6f4ef; margin-bottom: 12px; font-size: 13px; }
+    .lb-close { background: var(--oxblood); color: #fff; border: none; padding: 7px 14px; border-radius: 6px; font-weight: 700; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="hdr-inner">
+      <div>
+        <div class="eyebrow">IDEMO International Photographic Standard · Phase 2B · Isolated Preview Only (Zero Production Changes)</div>
+        <h1>Serbia Batch 1 — Creator Visual Approval Board</h1>
+        <p>Four-column visual review comparing IDEMO Hungary/Croatia quality benchmarks, currently assigned Serbia imagery, proposed Batch 1 preview candidates, and live IDEMO mobile card rendering with Mood Orbit overlay. Click any image to inspect at full master resolution.</p>
+      </div>
+      <div class="hdr-actions">
+        <a class="btn-ghost" href="/docs/audits/phase2a/phase2a_batch1_10_candidates_review.html">View Phase 2A 109-Item Register</a>
+        <button type="button" class="btn-primary" onclick="copyDecisionsJson()">Copy Creator Decisions JSON</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="kpi-grid">
+      <div class="kpi">
+        <div class="v">10 / 10</div>
+        <div class="k">Actual Photographs Produced</div>
+        <div class="s">9 reference-locked AI generated · 1 authentic darkroom enhanced</div>
+      </div>
+      <div class="kpi">
+        <div class="v">0</div>
+        <div class="k">Pending Review</div>
+        <div class="s">All 10 Batch 1 previews visually approved</div>
+      </div>
+      <div class="kpi">
+        <div class="v">10 / 10</div>
+        <div class="k">Creator Approved</div>
+        <div class="s">All 10 locked · awaiting publication authorisation</div>
+      </div>
+      <div class="kpi">
+        <div class="v">9 / 10</div>
+        <div class="k">Scoring 90+ Benchmark</div>
+        <div class="s">9 of 10 score 94–98/100 (+ authentic enhanced ID 151)</div>
+      </div>
+      <div class="kpi">
+        <div class="v">0</div>
+        <div class="k">Production Changes</div>
+        <div class="s">Strictly isolated until publication authorised</div>
+      </div>
+    </section>
+
+    <div class="filter-strip">
+      <button type="button" class="flt-btn active" id="flt-all" onclick="setFilter('all')">Show All 10 Approved Batch 1 Candidates</button>
+    </div>
+
+    <section id="cards">
+      
+  <article class="cand-card pass1-approved" data-cid="104" data-pass2="0" data-status="PRODUCED_AI_GENERATED">
+    <div class="cand-head">
+      <div class="cand-head-left">
+        <div class="tag-row">
+          <span class="tag-num">#01</span>
+          <span class="tag-id">ID 104</span>
+          <span class="tag-st st-gen">CREATOR APPROVED · AI GENERATED</span>
+          <span class="tag-meta">Benchmark: Croatia</span>
+          <span class="tag-meta">Aspect: 4:3</span>
+          <span class="tag-meta">Provenance: <code>ai_generated</code></span>
+        </div>
+        <h2>Through the Stone Gates (Vratna natural bridges)</h2>
+        <div class="method-line"><strong>Production Method:</strong> Reference-based hyperrealistic generation (Class A — Pass 2 with verified full-arch Commons ref) · <strong>Surface:</strong> Explore / Recommendation</div>
+      </div>
+      <div class="cand-head-right">
+        <div class="rubric-strip">
+          <div class="rub-total rub-pass">96<span>/100</span></div>
+          <div class="rub-items">
+            <span>Accuracy <strong>29/30</strong></span>
+            <span>Photography <strong>25/25</strong></span>
+            <span>Emotion <strong>19/20</strong></span>
+            <span>Brand <strong>14/15</strong></span>
+            <span>Mobile <strong>9/10</strong></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="four-grid">
+      <div class="panel">
+        <div class="panel-hdr">A. INTERNATIONAL BENCHMARK (CROATIA)</div>
+        <div class="img-box ar-4-3" onclick="openLightbox('/docs/audits/phase2b/benchmarks/hr-kvarner-03.jpg', 'Benchmark (Croatia): Croatia Coastal Karst &amp; Limestone (hr-kvarner-03.jpg)')">
+          <img src="/docs/audits/phase2b/benchmarks/hr-kvarner-03.jpg" alt="Benchmark Croatia Coastal Karst &amp; Limestone (hr-kvarner-03.jpg)" />
+          <span class="zoom-hint">Inspect ↗</span>
+        </div>
+        <div class="panel-cap"><strong>Croatia Coastal Karst &amp; Limestone (hr-kvarner-03.jpg)</strong> — Crisp sunlit karst limestone clarity, natural greenery restraint, clean horizon &amp; optical depth.</div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hdr">B. CURRENT SERBIA IMAGE</div>
+        <div class="img-box ar-4-3" onclick="openLightbox('https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/vratna_natural_bridges.jpg', 'Current Serbia Image — vratna_natural_bridges.jpg (2736×3648 portrait overhang clip)')">
+          <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/vratna_natural_bridges.jpg" alt="Current Serbia Through the Stone Gates (Vratna natural bridges)" />
+          <span class="zoom-hint">Inspect ↗</span>
+        </div>
+        <div class="panel-cap">vratna_natural_bridges.jpg (2736×3648 portrait overhang clip)</div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hdr">C. PROPOSED SERBIA IMAGE</div>
+        <div class="img-box ar-4-3" onclick="openLightbox('/docs/audits/phase2b/masters/01_104_vratna_bridges_master.jpg', '104 — Through the Stone Gates (Vratna natural bridges) (1200×896 (native tool master, exact 4:3))')">
+        <img src="/docs/audits/phase2b/previews/01_104_vratna_bridges_master.webp" alt="Proposed Through the Stone Gates (Vratna natural bridges)" />
+        <span class="zoom-hint">Inspect Master ↗</span>
+      </div>
+      <div class="panel-cap">
+        <strong>1200×896 (native tool master, exact 4:3)</strong> · Provenance: <code>ai_generated</code> ·
+        <a href="/docs/audits/phase2b/masters/01_104_vratna_bridges_master.jpg" target="_blank" rel="noopener">Open Full Master</a>
+      </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hdr">D. MOBILE PREVIEW (ACTUAL IDEMO CARD + MOOD ORBIT)</div>
+        
+    <div class="mobile-shell">
+      <div class="idemo-rec-card">
+        <div class="idemo-photo-frame">
+          <img src="/docs/audits/phase2b/previews/01_104_vratna_bridges_master.webp" alt="Mobile card preview Through the Stone Gates (Vratna natural bridges)" />
+          <div class="mini-mood-grid" title="Existing IDEMO Mood Orbit lower-right overlay">
+            <div class="mmg-cross-h"></div>
+            <div class="mmg-cross-v"></div>
+            <div class="mmg-dot" style="left:74%;top:28%;"></div>
+          </div>
+        </div>
+        <div class="idemo-card-copy">
+          <div class="idemo-card-meta">NATURE · EASTERN SERBIA</div>
+          <div class="idemo-card-title">Vratna Natural Bridges</div>
+          <div class="idemo-card-desc">Three monumental natural karst stone arches carved by the Vratna River beneath ancient beech forest.</div>
+          <div class="idemo-card-cta">Discover <span>→</span></div>
+        </div>
+      </div>
+    </div>
+      </div>
+    </div>
+
+    <div class="sep-ref-bar">
+        <img src="/docs/audits/phase2b/references/01b_104_vratna_full_arch_commons.jpg" alt="Authentic factual reference" onclick="openLightbox('/docs/audits/phase2b/references/01b_104_vratna_full_arch_commons.jpg', 'Authentic Factual Reference — File:Prerast u kanjonu Vratne 2.jpg (CC BY-SA 4.0, Anja Ignjatovic)')" />
+        <div>
+          <div class="sep-ref-kicker">SEPARATE AUTHENTIC FACTUAL SOURCE REFERENCE (DIFFERS FROM CURRENTLY ASSIGNED IMAGE)</div>
+          <div class="sep-ref-text"><strong>File:Prerast u kanjonu Vratne 2.jpg (CC BY-SA 4.0, Anja Ignjatovic)</strong> — CC BY-SA 4.0 — Wikimedia Commons verified full-arch reference (supplemented by vratna_natural_bridges.jpg limestone texture). Creator-authorised Phase 2B preview.</div>
+        </div>
+      </div>
+
+    <div class="eval-grid">
+      <div class="eval-box">
+        <h4>Editorial Assessment</h4>
+        <p>CREATOR APPROVED IN PASS 2 (2026-12-16). National Geographic Traveller karst cathedral photograph (96/100) grounded in the verified full-arch Vratna photograph.</p>
+      </div>
+      <div class="eval-box warn-box">
+        <h4>Remaining Accuracy Uncertainty &amp; Verification Notes</h4>
+        <p>Creator reviewed &amp; explicitly approved in Pass 2.</p>
+      </div>
+    </div>
+
+    <div class="creator-controls">
+      <div class="decision-row" data-cid="104">
+        <button type="button" class="dec-btn" data-val="APPROVE" onclick="setDecision('104', 'APPROVE')">APPROVE</button><button type="button" class="dec-btn" data-val="KEEP CURRENT" onclick="setDecision('104', 'KEEP CURRENT')">KEEP CURRENT</button><button type="button" class="dec-btn" data-val="REGENERATE" onclick="setDecision('104', 'REGENERATE')">REGENERATE</button><button type="button" class="dec-btn" data-val="ADJUST COMPOSITION" onclick="setDecision('104', 'ADJUST COMPOSITION')">ADJUST COMPOSITION</button><button type="button" class="dec-btn" data-val="ADJUST LIGHTING" onclick="setDecision('104', 'ADJUST LIGHTING')">ADJUST LIGHTING</button><button type="button" class="dec-btn" data-val="REQUIRE AUTHENTIC PHOTOGRAPH" onclick="setDecision('104', 'REQUIRE AUTHENTIC PHOTOGRAPH')">REQUIRE AUTHENTIC PHOTOGRAPH</button><button type="button" class="dec-btn" data-val="REJECT" onclick="setDecision('104', 'REJECT')">REJECT</button>
+        <span class="dec-pill" id="pill-104">PENDING CREATOR DECISION</span>
+      </div>
+      <div class="comment-row">
+        <label for="cmt-104">Creator Comment:</label>
+        <input type="text" id="cmt-104" data-cid="104" placeholder="Add specific direction (composition, lighting, factual correction, or reference URL)..." oninput="setComment('104', this.value)" />
+      </div>
+    </div>
+  </article>
+
+  <article class="cand-card pass1-approved" data-cid="123" data-pass2="0" data-status="PRODUCED_AI_GENERATED">
+    <div class="cand-head">
+      <div class="cand-head-left">
+        <div class="tag-row">
+          <span class="tag-num">#02</span>
+          <span class="tag-id">ID 123</span>
+          <span class="tag-st st-gen">CREATOR APPROVED · AI GENERATED</span>
+          <span class="tag-meta">Benchmark: Hungary</span>
+          <span class="tag-meta">Aspect: 4:3</span>
+          <span class="tag-meta">Provenance: <code>ai_generated</code></span>
+        </div>
+        <h2>Where Serbia Meets the Orient (Novi Pazar Cultural Journey)</h2>
+        <div class="method-line"><strong>Production Method:</strong> Reference-based hyperrealistic generation (Class A — Pass 3 v2 Factual Correction, zero foreign plaza bleed) · <strong>Surface:</strong> Explore / Recommendation</div>
+      </div>
+      <div class="cand-head-right">
+        <div class="rubric-strip">
+          <div class="rub-total rub-pass">97<span>/100</span></div>
+          <div class="rub-items">
+            <span>Accuracy <strong>29/30</strong></span>
+            <span>Photography <strong>25/25</strong></span>
+            <span>Emotion <strong>19/20</strong></span>
+            <span>Brand <strong>15/15</strong></span>
+            <span>Mobile <strong>9/10</strong></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="four-grid">
+      <div class="panel">
+        <div class="panel-hdr">A. INTERNATIONAL BENCHMARK (HUNGARY)</div>
+        <div class="img-box ar-4-3" onclick="openLightbox('/docs/audits/phase2b/benchmarks/hu-pecs-01.jpg', 'Benchmark (Hungary): Pécs Ottoman-European Heritage Plaza (hu-pecs-01.jpg)')">
+          <img src="/docs/audits/phase2b/benchmarks/hu-pecs-01.jpg" alt="Benchmark Pécs Ottoman-European Heritage Plaza (hu-pecs-01.jpg)" />
+          <span class="zoom-hint">Inspect ↗</span>
+        </div>
+        <div class="panel-cap"><strong>Pécs Ottoman-European Heritage Plaza (hu-pecs-01.jpg)</strong> — Golden-hour warmth across historic stone &amp; terracotta, serene Ottoman-Balkan architectural dignity, clean lower-right balance.</div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hdr">B. CURRENT SERBIA IMAGE</div>
+        <div class="img-box ar-4-3" onclick="openLightbox('https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/novi_pazar_bazaar.jpg', 'Current Serbia Image — novi_pazar_bazaar.jpg (2736×3648 portrait)')">
+          <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/novi_pazar_bazaar.jpg" alt="Current Serbia Where Serbia Meets the Orient (Novi Pazar Cultural Journey)" />
+          <span class="zoom-hint">Inspect ↗</span>
+        </div>
+        <div class="panel-cap">novi_pazar_bazaar.jpg (2736×3648 portrait)</div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hdr">C. PROPOSED SERBIA IMAGE</div>
+        <div class="img-box ar-4-3" onclick="openLightbox('/docs/audits/phase2b/masters/02_123_novi_pazar_v2_master.jpg', '123 — Where Serbia Meets the Orient (Novi Pazar Cultural Journey) (1200×896 (native tool master, exact 4:3))')">
+        <img src="/docs/audits/phase2b/previews/02_123_novi_pazar_v2_master.webp" alt="Proposed Where Serbia Meets the Orient (Novi Pazar Cultural Journey)" />
+        <span class="zoom-hint">Inspect Master ↗</span>
+      </div>
+      <div class="panel-cap">
+        <strong>1200×896 (native tool master, exact 4:3)</strong> · Provenance: <code>ai_generated</code> ·
+        <a href="/docs/audits/phase2b/masters/02_123_novi_pazar_v2_master.jpg" target="_blank" rel="noopener">Open Full Master</a>
+      </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hdr">D. MOBILE PREVIEW (ACTUAL IDEMO CARD + MOOD ORBIT)</div>
+        
+    <div class="mobile-shell">
+      <div class="idemo-rec-card">
+        <div class="idemo-photo-frame">
+          <img src="/docs/audits/phase2b/previews/02_123_novi_pazar_v2_master.webp" alt="Mobile card preview Where Serbia Meets the Orient (Novi Pazar Cultural Journey)" />
+          <div class="mini-mood-grid" title="Existing IDEMO Mood Orbit lower-right overlay">
+            <div class="mmg-cross-h"></div>
+            <div class="mmg-cross-v"></div>
+            <div class="mmg-dot" style="left:62%;top:42%;"></div>
+          </div>
+        </div>
+        <div class="idemo-card-copy">
+          <div class="idemo-card-meta">HISTORY · RAŠKA / NOVI PAZAR</div>
+          <div class="idemo-card-title">Altun-Alem &amp; Stara Čaršija</div>
+          <div class="idemo-card-desc">Sixteenth-century Ottoman stonework, slender stone minarets, and living Balkan bazaar craft in Novi Pazar.</div>
+          <div class="idemo-card-cta">Discover <span>→</span></div>
+        </div>
+      </div>
+    </div>
+      </div>
+    </div>
+
+    <div class="ref-rights-line"><strong>Factual Reference &amp; Rights:</strong> novi_pazar_bazaar.jpg — Altun-Alem Mosque (CC BY-SA 3.0) · CC BY-SA 3.0 — Wikimedia Commons (in idemo-public-assets). Pass 3 v2 generated strictly from Serbian factual reference without Pécs plaza image.</div>
+
+    <div class="eval-grid">
+      <div class="eval-box">
+        <h4>Editorial Assessment</h4>
+        <p>CREATOR APPROVED IN PASS 3 (2026-12-16). Cultural travel documentary photograph (97/100) preserving Altun-Alem Mosque’s exact single central dome, exact two twin porch domes, slender stone minaret, and authentic Stara Čaršija lane with zero foreign plaza bleed.</p>
+      </div>
+      <div class="eval-box warn-box">
+        <h4>Remaining Accuracy Uncertainty &amp; Verification Notes</h4>
+        <p>Creator reviewed &amp; explicitly approved in Pass 3.</p>
+      </div>
+    </div>
+
+    <div class="creator-controls">
+      <div class="decision-row" data-cid="123">
+        <button type="button" class="dec-btn" data-val="APPROVE" onclick="setDecision('123', 'APPROVE')">APPROVE</button><button type="button" class="dec-btn" data-val="KEEP CURRENT" onclick="setDecision('123', 'KEEP CURRENT')">KEEP CURRENT</button><button type="button" class="dec-btn" data-val="REGENERATE" onclick="setDecision('123', 'REGENERATE')">REGENERATE</button><button type="button" class="dec-btn" data-val="ADJUST COMPOSITION" onclick="setDecision('123', 'ADJUST COMPOSITION')">ADJUST COMPOSITION</button><button type="button" class="dec-btn" data-val="ADJUST LIGHTING" onclick="setDecision('123', 'ADJUST LIGHTING')">ADJUST LIGHTING</button><button type="button" class="dec-btn" data-val="REQUIRE AUTHENTIC PHOTOGRAPH" onclick="setDecision('123', 'REQUIRE AUTHENTIC PHOTOGRAPH')">REQUIRE AUTHENTIC PHOTOGRAPH</button><button type="button" class="dec-btn" data-val="REJECT" onclick="setDecision('123', 'REJECT')">REJECT</button>
+        <span class="dec-pill" id="pill-123">PENDING CREATOR DECISION</span>
+      </div>
+      <div class="comment-row">
+        <label for="cmt-123">Creator Comment:</label>
+        <input type="text" id="cmt-123" data-cid="123" placeholder="Add specific direction (composition, lighting, factual correction, or reference URL)..." oninput="setComment('123', this.value)" />
+      </div>
+    </div>
+  </article>
+
+  <article class="cand-card pass1-approved" data-cid="138" data-pass2="0" data-status="PRODUCED_AI_GENERATED">
+    <div class="cand-head">
+      <div class="cand-head-left">
+        <div class="tag-row">
+          <span class="tag-num">#03</span>
+          <span class="tag-id">ID 138</span>
+          <span class="tag-st st-gen">CREATOR APPROVED · AI GENERATED</span>
+          <span class="tag-meta">Benchmark: Hungary</span>
+          <span class="tag-meta">Aspect: 4:3</span>
+          <span class="tag-meta">Provenance: <code>ai_generated</code></span>
+        </div>
+        <h2>The Return of Prokupac (Toplica Wine Journey)</h2>
+        <div class="method-line"><strong>Production Method:</strong> Reference-based hyperrealistic generation (Class A — Pass 2 with verified Toplica hills + old Prokupac vine refs) · <strong>Surface:</strong> Explore / Recommendation</div>
+      </div>
+      <div class="cand-head-right">
+        <div class="rubric-strip">
+          <div class="rub-total rub-pass">94<span>/100</span></div>
+          <div class="rub-items">
+            <span>Accuracy <strong>27/30</strong></span>
+            <span>Photography <strong>25/25</strong></span>
+            <span>Emotion <strong>19/20</strong></span>
+            <span>Brand <strong>14/15</strong></span>
+            <span>Mobile <strong>9/10</strong></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="four-grid">
+      <div class="panel">
+        <div class="panel-hdr">A. INTERNATIONAL BENCHMARK (HUNGARY)</div>
+        <div class="img-box ar-4-3" onclick="openLightbox('/docs/audits/phase2b/benchmarks/hu-balaton-01.jpg', 'Benchmark (Hungary): Balaton / Tihany Vineyard &amp; Hillside Depth (hu-balaton-01.jpg)')">
+          <img src="/docs/audits/phase2b/benchmarks/hu-balaton-01.jpg" alt="Benchmark Balaton / Tihany Vineyard &amp; Hillside Depth (hu-balaton-01.jpg)" />
+          <span class="zoom-hint">Inspect ↗</span>
+        </div>
+        <div class="panel-cap"><strong>Balaton / Tihany Vineyard &amp; Hillside Depth (hu-balaton-01.jpg)</strong> — Layered natural foreground-to-horizon hillside composition, restrained warm sunlight, authentic regional botany.</div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hdr">B. CURRENT SERBIA IMAGE</div>
+        <div class="img-box ar-4-3" onclick="openLightbox('https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/prokuplje_toplica_hisar.jpg', 'Current Serbia Image — prokuplje_toplica_hisar.jpg (4496×3000 — asphalt park road)')">
+          <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/prokuplje_toplica_hisar.jpg" alt="Current Serbia The Return of Prokupac (Toplica Wine Journey)" />
+          <span class="zoom-hint">Inspect ↗</span>
+        </div>
+        <div class="panel-cap">prokuplje_toplica_hisar.jpg (4496×3000 — asphalt park road)</div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hdr">C. PROPOSED SERBIA IMAGE</div>
+        <div class="img-box ar-4-3" onclick="openLightbox('/docs/audits/phase2b/masters/03_138_toplica_prokupac_master.jpg', '138 — The Return of Prokupac (Toplica Wine Journey) (1200×896 (native tool master, exact 4:3))')">
+        <img src="/docs/audits/phase2b/previews/03_138_toplica_prokupac_master.webp" alt="Proposed The Return of Prokupac (Toplica Wine Journey)" />
+        <span class="zoom-hint">Inspect Master ↗</span>
+      </div>
+      <div class="panel-cap">
+        <strong>1200×896 (native tool master, exact 4:3)</strong> · Provenance: <code>ai_generated</code> ·
+        <a href="/docs/audits/phase2b/masters/03_138_toplica_prokupac_master.jpg" target="_blank" rel="noopener">Open Full Master</a>
+      </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hdr">D. MOBILE PREVIEW (ACTUAL IDEMO CARD + MOOD ORBIT)</div>
+        
+    <div class="mobile-shell">
+      <div class="idemo-rec-card">
+        <div class="idemo-photo-frame">
+          <img src="/docs/audits/phase2b/previews/03_138_toplica_prokupac_master.webp" alt="Mobile card preview The Return of Prokupac (Toplica Wine Journey)" />
+          <div class="mini-mood-grid" title="Existing IDEMO Mood Orbit lower-right overlay">
+            <div class="mmg-cross-h"></div>
+            <div class="mmg-cross-v"></div>
+            <div class="mmg-dot" style="left:36%;top:66%;"></div>
+          </div>
+        </div>
+        <div class="idemo-card-copy">
+          <div class="idemo-card-meta">GASTRONOMY · TOPLICA</div>
+          <div class="idemo-card-title">Toplica Prokupac Terroir</div>
+          <div class="idemo-card-desc">Indigenous dark-skinned Prokupac vineyards revived across the sun-warmed rolling hillsides of southern Serbia.</div>
+          <div class="idemo-card-cta">Discover <span>→</span></div>
+        </div>
+      </div>
+    </div>
+      </div>
+    </div>
+
+    <div class="sep-ref-bar">
+        <img src="/docs/audits/phase2b/references/03c_138_serbia_vineyard_commons.jpg" alt="Authentic factual reference" onclick="openLightbox('/docs/audits/phase2b/references/03c_138_serbia_vineyard_commons.jpg', 'Authentic Factual Reference — File:Prokupac über 100 Jahre alte Rebstöcke... (CC BY-SA 4.0) + File:Prokuplje Hisar Toplica.jpg (CC BY-SA 3.0)')" />
+        <div>
+          <div class="sep-ref-kicker">SEPARATE AUTHENTIC FACTUAL SOURCE REFERENCE (DIFFERS FROM CURRENTLY ASSIGNED IMAGE)</div>
+          <div class="sep-ref-text"><strong>File:Prokupac über 100 Jahre alte Rebstöcke... (CC BY-SA 4.0) + File:Prokuplje Hisar Toplica.jpg (CC BY-SA 3.0)</strong> — CC BY-SA 4.0 (Orjen) + CC BY-SA 3.0 (CrniBombarder!!!) — Wikimedia Commons authentic Serbian Prokupac grapevines &amp; Toplica valley hills.</div>
+        </div>
+      </div>
+
+    <div class="eval-grid">
+      <div class="eval-box">
+        <h4>Editorial Assessment</h4>
+        <p>CREATOR APPROVED IN PASS 2 (2026-12-16). Relais &amp; Châteaux autumn harvest vineyard photograph (94/100) grounded in Toplica hills &amp; old Serbian Prokupac vines.</p>
+      </div>
+      <div class="eval-box warn-box">
+        <h4>Remaining Accuracy Uncertainty &amp; Verification Notes</h4>
+        <p>Creator reviewed &amp; explicitly approved in Pass 2.</p>
+      </div>
+    </div>
+
+    <div class="creator-controls">
+      <div class="decision-row" data-cid="138">
+        <button type="button" class="dec-btn" data-val="APPROVE" onclick="setDecision('138', 'APPROVE')">APPROVE</button><button type="button" class="dec-btn" data-val="KEEP CURRENT" onclick="setDecision('138', 'KEEP CURRENT')">KEEP CURRENT</button><button type="button" class="dec-btn" data-val="REGENERATE" onclick="setDecision('138', 'REGENERATE')">REGENERATE</button><button type="button" class="dec-btn" data-val="ADJUST COMPOSITION" onclick="setDecision('138', 'ADJUST COMPOSITION')">ADJUST COMPOSITION</button><button type="button" class="dec-btn" data-val="ADJUST LIGHTING" onclick="setDecision('138', 'ADJUST LIGHTING')">ADJUST LIGHTING</button><button type="button" class="dec-btn" data-val="REQUIRE AUTHENTIC PHOTOGRAPH" onclick="setDecision('138', 'REQUIRE AUTHENTIC PHOTOGRAPH')">REQUIRE AUTHENTIC PHOTOGRAPH</button><button type="button" class="dec-btn" data-val="REJECT" onclick="setDecision('138', 'REJECT')">REJECT</button>
+        <span class="dec-pill" id="pill-138">PENDING CREATOR DECISION</span>
+      </div>
+      <div class="comment-row">
+        <label for="cmt-138">Creator Comment:</label>
+        <input type="text" id="cmt-138" data-cid="138" placeholder="Add specific direction (composition, lighting, factual correction, or reference URL)..." oninput="setComment('138', this.value)" />
+      </div>
+    </div>
+  </article>
+
+  <article class="cand-card pass1-approved" data-cid="139" data-pass2="0" data-status="PRODUCED_AI_GENERATED">
+    <div class="cand-head">
+      <div class="cand-head-left">
+        <div class="tag-row">
+          <span class="tag-num">#04</span>
+          <span class="tag-id">ID 139</span>
+          <span class="tag-st st-gen">CREATOR APPROVED · AI GENERATED</span>
+          <span class="tag-meta">Benchmark: Hungary</span>
+          <span class="tag-meta">Aspect: 4:3</span>
+          <span class="tag-meta">Provenance: <code>ai_generated</code></span>
+        </div>
+        <h2>The Village that Turns Red (Donja Lokošnica)</h2>
+        <div class="method-line"><strong>Production Method:</strong> Reference-based hyperrealistic generation (Class A — Pass 2 v2 Regeneration) · <strong>Surface:</strong> Explore / Recommendation</div>
+      </div>
+      <div class="cand-head-right">
+        <div class="rubric-strip">
+          <div class="rub-total rub-pass">97<span>/100</span></div>
+          <div class="rub-items">
+            <span>Accuracy <strong>30/30</strong></span>
+            <span>Photography <strong>24/25</strong></span>
+            <span>Emotion <strong>19/20</strong></span>
+            <span>Brand <strong>15/15</strong></span>
+            <span>Mobile <strong>9/10</strong></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="four-grid">
+      <div class="panel">
+        <div class="panel-hdr">A. INTERNATIONAL BENCHMARK (HUNGARY)</div>
+        <div class="img-box ar-4-3" onclick="openLightbox('/docs/audits/phase2b/benchmarks/hu-eger-05.jpg', 'Benchmark (Hungary): Hollókő Historic Village Lane (hu-eger-05.jpg)')">
+          <img src="/docs/audits/phase2b/benchmarks/hu-eger-05.jpg" alt="Benchmark Hollókő Historic Village Lane (hu-eger-05.jpg)" />
+          <span class="zoom-hint">Inspect ↗</span>
+        </div>
+        <div class="panel-cap"><strong>Hollókő Historic Village Lane (hu-eger-05.jpg)</strong> — Crisp unhurried autumn village daylight, tactile vernacular architecture, inviting rural lane depth.</div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hdr">B. CURRENT SERBIA IMAGE</div>
+        <div class="img-box ar-4-3" onclick="openLightbox('https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/donja_lokosnica_peppers.jpg', 'Current Serbia Image — donja_lokosnica_peppers.jpg (1024×763 tight crop)')">
+          <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/donja_lokosnica_peppers.jpg" alt="Current Serbia The Village that Turns Red (Donja Lokošnica)" />
+          <span class="zoom-hint">Inspect ↗</span>
+        </div>
+        <div class="panel-cap">donja_lokosnica_peppers.jpg (1024×763 tight crop)</div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hdr">C. PROPOSED SERBIA IMAGE</div>
+        <div class="img-box ar-4-3" onclick="openLightbox('/docs/audits/phase2b/masters/04_139_donja_lokosnica_v2_master.jpg', '139 — The Village that Turns Red (Donja Lokošnica) (1200×896 (native tool master, exact 4:3))')">
+        <img src="/docs/audits/phase2b/previews/04_139_donja_lokosnica_v2_master.webp" alt="Proposed The Village that Turns Red (Donja Lokošnica)" />
+        <span class="zoom-hint">Inspect Master ↗</span>
+      </div>
+      <div class="panel-cap">
+        <strong>1200×896 (native tool master, exact 4:3)</strong> · Provenance: <code>ai_generated</code> ·
+        <a href="/docs/audits/phase2b/masters/04_139_donja_lokosnica_v2_master.jpg" target="_blank" rel="noopener">Open Full Master</a>
+      </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hdr">D. MOBILE PREVIEW (ACTUAL IDEMO CARD + MOOD ORBIT)</div>
+        
+    <div class="mobile-shell">
+      <div class="idemo-rec-card">
+        <div class="idemo-photo-frame">
+          <img src="/docs/audits/phase2b/previews/04_139_donja_lokosnica_v2_master.webp" alt="Mobile card preview The Village that Turns Red (Donja Lokošnica)" />
+          <div class="mini-mood-grid" title="Existing IDEMO Mood Orbit lower-right overlay">
+            <div class="mmg-cross-h"></div>
+            <div class="mmg-cross-v"></div>
+            <div class="mmg-dot" style="left:54%;top:58%;"></div>
+          </div>
+        </div>
+        <div class="idemo-card-copy">
+          <div class="idemo-card-meta">GASTRONOMY · SOUTHERN SERBIA</div>
+          <div class="idemo-card-title">Donja Lokošnica Pepper Harvest</div>
+          <div class="idemo-card-desc">Each autumn, entire village facades disappear beneath curtains of sun-drying crimson Nizača peppers.</div>
+          <div class="idemo-card-cta">Discover <span>→</span></div>
+        </div>
+      </div>
+    </div>
+      </div>
+    </div>
+
+    <div class="ref-rights-line"><strong>Factual Reference &amp; Rights:</strong> donja_lokosnica_peppers.jpg (CC BY-SA 4.0) · CC BY-SA 4.0 — Wikimedia Commons (in idemo-public-assets). Creator-authorised Phase 2B v2 regeneration.</div>
+
+    <div class="eval-grid">
+      <div class="eval-box">
+        <h4>Editorial Assessment</h4>
+        <p>CREATOR APPROVED IN PASS 2 (2026-12-16). Documentary perfection (97/100) with exact brick wall, pepper curtains, diamond-panel gate, and flat southern Serbian plain lane.</p>
+      </div>
+      <div class="eval-box warn-box">
+        <h4>Remaining Accuracy Uncertainty &amp; Verification Notes</h4>
+        <p>Creator reviewed &amp; explicitly approved in Pass 2.</p>
+      </div>
+    </div>
+
+    <div class="creator-controls">
+      <div class="decision-row" data-cid="139">
+        <button type="button" class="dec-btn" data-val="APPROVE" onclick="setDecision('139', 'APPROVE')">APPROVE</button><button type="button" class="dec-btn" data-val="KEEP CURRENT" onclick="setDecision('139', 'KEEP CURRENT')">KEEP CURRENT</button><button type="button" class="dec-btn" data-val="REGENERATE" onclick="setDecision('139', 'REGENERATE')">REGENERATE</button><button type="button" class="dec-btn" data-val="ADJUST COMPOSITION" onclick="setDecision('139', 'ADJUST COMPOSITION')">ADJUST COMPOSITION</button><button type="button" class="dec-btn" data-val="ADJUST LIGHTING" onclick="setDecision('139', 'ADJUST LIGHTING')">ADJUST LIGHTING</button><button type="button" class="dec-btn" data-val="REQUIRE AUTHENTIC PHOTOGRAPH" onclick="setDecision('139', 'REQUIRE AUTHENTIC PHOTOGRAPH')">REQUIRE AUTHENTIC PHOTOGRAPH</button><button type="button" class="dec-btn" data-val="REJECT" onclick="setDecision('139', 'REJECT')">REJECT</button>
+        <span class="dec-pill" id="pill-139">PENDING CREATOR DECISION</span>
+      </div>
+      <div class="comment-row">
+        <label for="cmt-139">Creator Comment:</label>
+        <input type="text" id="cmt-139" data-cid="139" placeholder="Add specific direction (composition, lighting, factual correction, or reference URL)..." oninput="setComment('139', this.value)" />
+      </div>
+    </div>
+  </article>
+
+  <article class="cand-card pass1-approved" data-cid="132" data-pass2="0" data-status="PRODUCED_AI_GENERATED">
+    <div class="cand-head">
+      <div class="cand-head-left">
+        <div class="tag-row">
+          <span class="tag-num">#05</span>
+          <span class="tag-id">ID 132</span>
+          <span class="tag-st st-gen">CREATOR APPROVED · AI GENERATED</span>
+          <span class="tag-meta">Benchmark: Hungary</span>
+          <span class="tag-meta">Aspect: 4:3</span>
+          <span class="tag-meta">Provenance: <code>ai_generated</code></span>
+        </div>
+        <h2>Wine Among Stone Cellars (Rajačke Pimnice at Dusk)</h2>
+        <div class="method-line"><strong>Production Method:</strong> Reference-based hyperrealistic generation (Class A) · <strong>Surface:</strong> Explore / Recommendation</div>
+      </div>
+      <div class="cand-head-right">
+        <div class="rubric-strip">
+          <div class="rub-total rub-pass">96<span>/100</span></div>
+          <div class="rub-items">
+            <span>Accuracy <strong>29/30</strong></span>
+            <span>Photography <strong>25/25</strong></span>
+            <span>Emotion <strong>19/20</strong></span>
+            <span>Brand <strong>14/15</strong></span>
+            <span>Mobile <strong>9/10</strong></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="four-grid">
+      <div class="panel">
+        <div class="panel-hdr">A. INTERNATIONAL BENCHMARK (HUNGARY)</div>
+        <div class="img-box ar-4-3" onclick="openLightbox('/docs/audits/phase2b/benchmarks/hu-tokaj-01.jpg', 'Benchmark (Hungary): Tokaj Historic Stone Wine Cellar (hu-tokaj-01.jpg)')">
+          <img src="/docs/audits/phase2b/benchmarks/hu-tokaj-01.jpg" alt="Benchmark Tokaj Historic Stone Wine Cellar (hu-tokaj-01.jpg)" />
+          <span class="zoom-hint">Inspect ↗</span>
+        </div>
+        <div class="panel-cap"><strong>Tokaj Historic Stone Wine Cellar (hu-tokaj-01.jpg)</strong> — Quiet luxury wine-heritage intimacy, tactile ancient stone masonry, restrained warm tungsten/candle highlights.</div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hdr">B. CURRENT SERBIA IMAGE</div>
+        <div class="img-box ar-4-3" onclick="openLightbox('https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/rajacke_pimnice_village_1778843436699.webp', 'Current Serbia Image — rajacke_pimnice_village_1778843436699.webp (1408×768 legacy render)')">
+          <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/rajacke_pimnice_village_1778843436699.webp" alt="Current Serbia Wine Among Stone Cellars (Rajačke Pimnice at Dusk)" />
+          <span class="zoom-hint">Inspect ↗</span>
+        </div>
+        <div class="panel-cap">rajacke_pimnice_village_1778843436699.webp (1408×768 legacy render)</div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hdr">C. PROPOSED SERBIA IMAGE</div>
+        <div class="img-box ar-4-3" onclick="openLightbox('/docs/audits/phase2b/masters/05_132_rajacke_pimnice_master.jpg', '132 — Wine Among Stone Cellars (Rajačke Pimnice at Dusk) (1200×896 (native tool master, exact 4:3))')">
+        <img src="/docs/audits/phase2b/previews/05_132_rajacke_pimnice_master.webp" alt="Proposed Wine Among Stone Cellars (Rajačke Pimnice at Dusk)" />
+        <span class="zoom-hint">Inspect Master ↗</span>
+      </div>
+      <div class="panel-cap">
+        <strong>1200×896 (native tool master, exact 4:3)</strong> · Provenance: <code>ai_generated</code> ·
+        <a href="/docs/audits/phase2b/masters/05_132_rajacke_pimnice_master.jpg" target="_blank" rel="noopener">Open Full Master</a>
+      </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hdr">D. MOBILE PREVIEW (ACTUAL IDEMO CARD + MOOD ORBIT)</div>
+        
+    <div class="mobile-shell">
+      <div class="idemo-rec-card">
+        <div class="idemo-photo-frame">
+          <img src="/docs/audits/phase2b/previews/05_132_rajacke_pimnice_master.webp" alt="Mobile card preview Wine Among Stone Cellars (Rajačke Pimnice at Dusk)" />
+          <div class="mini-mood-grid" title="Existing IDEMO Mood Orbit lower-right overlay">
+            <div class="mmg-cross-h"></div>
+            <div class="mmg-cross-v"></div>
+            <div class="mmg-dot" style="left:34%;top:74%;"></div>
+          </div>
+        </div>
+        <div class="idemo-card-copy">
+          <div class="idemo-card-meta">GASTRONOMY · NEGOTIN / EASTERN SERBIA</div>
+          <div class="idemo-card-title">Rajačke Pimnice Stone Cellars</div>
+          <div class="idemo-card-desc">Eighteenth-century sandstone wine-cellar alleys where entire stone villages were built solely for ageing wine.</div>
+          <div class="idemo-card-cta">Discover <span>→</span></div>
+        </div>
+      </div>
+    </div>
+      </div>
+    </div>
+
+    <div class="sep-ref-bar">
+        <img src="/docs/audits/phase2b/references/05_132_rajacke_ref.jpg" alt="Authentic factual reference" onclick="openLightbox('/docs/audits/phase2b/references/05_132_rajacke_ref.jpg', 'Authentic Factual Reference — rajacke_pimnice.jpg (CC BY-SA 4.0 — authentic stone cellars)')" />
+        <div>
+          <div class="sep-ref-kicker">SEPARATE AUTHENTIC FACTUAL SOURCE REFERENCE (DIFFERS FROM CURRENTLY ASSIGNED IMAGE)</div>
+          <div class="sep-ref-text"><strong>rajacke_pimnice.jpg (CC BY-SA 4.0 — authentic stone cellars)</strong> — CC BY-SA 4.0 — Wikimedia Commons (in idemo-public-assets). Creator-authorised Phase 2B reference-based preview.</div>
+        </div>
+      </div>
+
+    <div class="eval-grid">
+      <div class="eval-box">
+        <h4>Editorial Assessment</h4>
+        <p>CREATOR APPROVED IN PASS 1 (2026-12-16). Benchmark-exceeding Relais &amp; Châteaux twilight editorial photograph (96/100) preserving exact Negotin sandstone blocks, arched timber cellar doors, wrought-iron barred window, and dark-wood upper balcony.</p>
+      </div>
+      <div class="eval-box warn-box">
+        <h4>Remaining Accuracy Uncertainty &amp; Verification Notes</h4>
+        <p>Creator reviewed &amp; explicitly approved in Pass 1.</p>
+      </div>
+    </div>
+
+    <div class="creator-controls">
+      <div class="decision-row" data-cid="132">
+        <button type="button" class="dec-btn" data-val="APPROVE" onclick="setDecision('132', 'APPROVE')">APPROVE</button><button type="button" class="dec-btn" data-val="KEEP CURRENT" onclick="setDecision('132', 'KEEP CURRENT')">KEEP CURRENT</button><button type="button" class="dec-btn" data-val="REGENERATE" onclick="setDecision('132', 'REGENERATE')">REGENERATE</button><button type="button" class="dec-btn" data-val="ADJUST COMPOSITION" onclick="setDecision('132', 'ADJUST COMPOSITION')">ADJUST COMPOSITION</button><button type="button" class="dec-btn" data-val="ADJUST LIGHTING" onclick="setDecision('132', 'ADJUST LIGHTING')">ADJUST LIGHTING</button><button type="button" class="dec-btn" data-val="REQUIRE AUTHENTIC PHOTOGRAPH" onclick="setDecision('132', 'REQUIRE AUTHENTIC PHOTOGRAPH')">REQUIRE AUTHENTIC PHOTOGRAPH</button><button type="button" class="dec-btn" data-val="REJECT" onclick="setDecision('132', 'REJECT')">REJECT</button>
+        <span class="dec-pill" id="pill-132">PENDING CREATOR DECISION</span>
+      </div>
+      <div class="comment-row">
+        <label for="cmt-132">Creator Comment:</label>
+        <input type="text" id="cmt-132" data-cid="132" placeholder="Add specific direction (composition, lighting, factual correction, or reference URL)..." oninput="setComment('132', this.value)" />
+      </div>
+    </div>
+  </article>
+
+  <article class="cand-card pass1-approved" data-cid="151" data-pass2="0" data-status="PRODUCED_ENHANCED">
+    <div class="cand-head">
+      <div class="cand-head-left">
+        <div class="tag-row">
+          <span class="tag-num">#06</span>
+          <span class="tag-id">ID 151</span>
+          <span class="tag-st st-enh">CREATOR APPROVED · AUTHENTIC ENHANCED</span>
+          <span class="tag-meta">Benchmark: Hungary</span>
+          <span class="tag-meta">Aspect: 4:3</span>
+          <span class="tag-meta">Provenance: <code>enhanced</code></span>
+        </div>
+        <h2>Nebojša Tower</h2>
+        <div class="method-line"><strong>Production Method:</strong> Authentic photography with darkroom enhancement (Class B — per Section 5.06 preference) · <strong>Surface:</strong> Explore / Recommendation</div>
+      </div>
+      <div class="cand-head-right">
+        <div class="rubric-strip">
+          <div class="rub-total rub-warn">82<span>/100</span></div>
+          <div class="rub-items">
+            <span>Accuracy <strong>30/30</strong></span>
+            <span>Photography <strong>19/25</strong></span>
+            <span>Emotion <strong>14/20</strong></span>
+            <span>Brand <strong>11/15</strong></span>
+            <span>Mobile <strong>8/10</strong></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="four-grid">
+      <div class="panel">
+        <div class="panel-hdr">A. INTERNATIONAL BENCHMARK (HUNGARY)</div>
+        <div class="img-box ar-4-3" onclick="openLightbox('/docs/audits/phase2b/benchmarks/hu-budapest-01.jpg', 'Benchmark (Hungary): Budapest Fisherman’s Bastion (hu-budapest-01.jpg)')">
+          <img src="/docs/audits/phase2b/benchmarks/hu-budapest-01.jpg" alt="Benchmark Budapest Fisherman’s Bastion (hu-budapest-01.jpg)" />
+          <span class="zoom-hint">Inspect ↗</span>
+        </div>
+        <div class="panel-cap"><strong>Budapest Fisherman’s Bastion (hu-budapest-01.jpg)</strong> — Clean stone masonry clarity, architectural verticals, restrained sky palette, uncrowded heritage dignity.</div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hdr">B. CURRENT SERBIA IMAGE</div>
+        <div class="img-box ar-4-3" onclick="openLightbox('https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/nebojsa_tower_belgrade_fortress.webp', 'Current Serbia Image — nebojsa_tower_belgrade_fortress.webp (1920×1440 CC0 authentic)')">
+          <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/nebojsa_tower_belgrade_fortress.webp" alt="Current Serbia Nebojša Tower" />
+          <span class="zoom-hint">Inspect ↗</span>
+        </div>
+        <div class="panel-cap">nebojsa_tower_belgrade_fortress.webp (1920×1440 CC0 authentic)</div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hdr">C. PROPOSED SERBIA IMAGE</div>
+        <div class="img-box ar-4-3" onclick="openLightbox('/docs/audits/phase2b/masters/06_151_nebojsa_tower_enhanced_master.jpg', '151 — Nebojša Tower (1200×900 (authentic crop from 1920×1440, exact 4:3, zero upscaling))')">
+        <img src="/docs/audits/phase2b/previews/06_151_nebojsa_tower_enhanced_master.webp" alt="Proposed Nebojša Tower" />
+        <span class="zoom-hint">Inspect Master ↗</span>
+      </div>
+      <div class="panel-cap">
+        <strong>1200×900 (authentic crop from 1920×1440, exact 4:3, zero upscaling)</strong> · Provenance: <code>enhanced</code> ·
+        <a href="/docs/audits/phase2b/masters/06_151_nebojsa_tower_enhanced_master.jpg" target="_blank" rel="noopener">Open Full Master</a>
+      </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hdr">D. MOBILE PREVIEW (ACTUAL IDEMO CARD + MOOD ORBIT)</div>
+        
+    <div class="mobile-shell">
+      <div class="idemo-rec-card">
+        <div class="idemo-photo-frame">
+          <img src="/docs/audits/phase2b/previews/06_151_nebojsa_tower_enhanced_master.webp" alt="Mobile card preview Nebojša Tower" />
+          <div class="mini-mood-grid" title="Existing IDEMO Mood Orbit lower-right overlay">
+            <div class="mmg-cross-h"></div>
+            <div class="mmg-cross-v"></div>
+            <div class="mmg-dot" style="left:46%;top:36%;"></div>
+          </div>
+        </div>
+        <div class="idemo-card-copy">
+          <div class="idemo-card-meta">HISTORY · BELGRADE</div>
+          <div class="idemo-card-title">Belgrade Lower Town Fortress</div>
+          <div class="idemo-card-desc">Fifteenth-century octagonal limestone cannon tower guarding the historic confluence below Kalemegdan.</div>
+          <div class="idemo-card-cta">Discover <span>→</span></div>
+        </div>
+      </div>
+    </div>
+      </div>
+    </div>
+
+    <div class="ref-rights-line"><strong>Factual Reference &amp; Rights:</strong> nebojsa_tower_belgrade_fortress.webp (CC0 Public Domain) · CC0 Public Domain — verified authentic photograph in idemo-public-assets. Non-generative darkroom enhancement only.</div>
+
+    <div class="eval-grid">
+      <div class="eval-box">
+        <h4>Editorial Assessment</h4>
+        <p>CREATOR APPROVED IN PASS 1 (2026-12-16). Authentic darkroom-enhanced 100% real CC0 photograph preserving 30/30 factual accuracy.</p>
+      </div>
+      <div class="eval-box warn-box">
+        <h4>Remaining Accuracy Uncertainty &amp; Verification Notes</h4>
+        <p>Zero factual inaccuracy — Creator explicitly approved authentic enhanced photograph in Pass 1.</p>
+      </div>
+    </div>
+
+    <div class="creator-controls">
+      <div class="decision-row" data-cid="151">
+        <button type="button" class="dec-btn" data-val="APPROVE" onclick="setDecision('151', 'APPROVE')">APPROVE</button><button type="button" class="dec-btn" data-val="KEEP CURRENT" onclick="setDecision('151', 'KEEP CURRENT')">KEEP CURRENT</button><button type="button" class="dec-btn" data-val="REGENERATE" onclick="setDecision('151', 'REGENERATE')">REGENERATE</button><button type="button" class="dec-btn" data-val="ADJUST COMPOSITION" onclick="setDecision('151', 'ADJUST COMPOSITION')">ADJUST COMPOSITION</button><button type="button" class="dec-btn" data-val="ADJUST LIGHTING" onclick="setDecision('151', 'ADJUST LIGHTING')">ADJUST LIGHTING</button><button type="button" class="dec-btn" data-val="REQUIRE AUTHENTIC PHOTOGRAPH" onclick="setDecision('151', 'REQUIRE AUTHENTIC PHOTOGRAPH')">REQUIRE AUTHENTIC PHOTOGRAPH</button><button type="button" class="dec-btn" data-val="REJECT" onclick="setDecision('151', 'REJECT')">REJECT</button>
+        <span class="dec-pill" id="pill-151">PENDING CREATOR DECISION</span>
+      </div>
+      <div class="comment-row">
+        <label for="cmt-151">Creator Comment:</label>
+        <input type="text" id="cmt-151" data-cid="151" placeholder="Add specific direction (composition, lighting, factual correction, or reference URL)..." oninput="setComment('151', this.value)" />
+      </div>
+    </div>
+  </article>
+
+  <article class="cand-card pass1-approved" data-cid="115" data-pass2="0" data-status="PRODUCED_AI_GENERATED">
+    <div class="cand-head">
+      <div class="cand-head-left">
+        <div class="tag-row">
+          <span class="tag-num">#07</span>
+          <span class="tag-id">ID 115</span>
+          <span class="tag-st st-gen">CREATOR APPROVED · AI GENERATED</span>
+          <span class="tag-meta">Benchmark: Croatia</span>
+          <span class="tag-meta">Aspect: 4:3</span>
+          <span class="tag-meta">Provenance: <code>ai_generated</code></span>
+        </div>
+        <h2>The Fortress Above the Ibar (Maglič Landscape Journey)</h2>
+        <div class="method-line"><strong>Production Method:</strong> Reference-based hyperrealistic generation (Class A) · <strong>Surface:</strong> Explore / Recommendation</div>
+      </div>
+      <div class="cand-head-right">
+        <div class="rubric-strip">
+          <div class="rub-total rub-pass">96<span>/100</span></div>
+          <div class="rub-items">
+            <span>Accuracy <strong>29/30</strong></span>
+            <span>Photography <strong>24/25</strong></span>
+            <span>Emotion <strong>20/20</strong></span>
+            <span>Brand <strong>14/15</strong></span>
+            <span>Mobile <strong>9/10</strong></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="four-grid">
+      <div class="panel">
+        <div class="panel-hdr">A. INTERNATIONAL BENCHMARK (CROATIA)</div>
+        <div class="img-box ar-4-3" onclick="openLightbox('/docs/audits/phase2b/benchmarks/hr-dubrovnik-01.jpg', 'Benchmark (Croatia): Dubrovnik Golden Walls &amp; Coastal Ridge (hr-dubrovnik-01.jpg)')">
+          <img src="/docs/audits/phase2b/benchmarks/hr-dubrovnik-01.jpg" alt="Benchmark Dubrovnik Golden Walls &amp; Coastal Ridge (hr-dubrovnik-01.jpg)" />
+          <span class="zoom-hint">Inspect ↗</span>
+        </div>
+        <div class="panel-cap"><strong>Dubrovnik Golden Walls &amp; Coastal Ridge (hr-dubrovnik-01.jpg)</strong> — Cinematic historic masonry clarity, sweeping topographic scale, layered atmospheric depth and natural color restraint.</div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hdr">B. CURRENT SERBIA IMAGE</div>
+        <div class="img-box ar-4-3" onclick="openLightbox('https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/maglic_fortress_ibar_river.webp', 'Current Serbia Image — maglic_fortress_ibar_river.webp (1920×1443 midday snapshot)')">
+          <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/maglic_fortress_ibar_river.webp" alt="Current Serbia The Fortress Above the Ibar (Maglič Landscape Journey)" />
+          <span class="zoom-hint">Inspect ↗</span>
+        </div>
+        <div class="panel-cap">maglic_fortress_ibar_river.webp (1920×1443 midday snapshot)</div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hdr">C. PROPOSED SERBIA IMAGE</div>
+        <div class="img-box ar-4-3" onclick="openLightbox('/docs/audits/phase2b/masters/07_115_maglic_fortress_master.jpg', '115 — The Fortress Above the Ibar (Maglič Landscape Journey) (1200×896 (native tool master, exact 4:3))')">
+        <img src="/docs/audits/phase2b/previews/07_115_maglic_fortress_master.webp" alt="Proposed The Fortress Above the Ibar (Maglič Landscape Journey)" />
+        <span class="zoom-hint">Inspect Master ↗</span>
+      </div>
+      <div class="panel-cap">
+        <strong>1200×896 (native tool master, exact 4:3)</strong> · Provenance: <code>ai_generated</code> ·
+        <a href="/docs/audits/phase2b/masters/07_115_maglic_fortress_master.jpg" target="_blank" rel="noopener">Open Full Master</a>
+      </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hdr">D. MOBILE PREVIEW (ACTUAL IDEMO CARD + MOOD ORBIT)</div>
+        
+    <div class="mobile-shell">
+      <div class="idemo-rec-card">
+        <div class="idemo-photo-frame">
+          <img src="/docs/audits/phase2b/previews/07_115_maglic_fortress_master.webp" alt="Mobile card preview The Fortress Above the Ibar (Maglič Landscape Journey)" />
+          <div class="mini-mood-grid" title="Existing IDEMO Mood Orbit lower-right overlay">
+            <div class="mmg-cross-h"></div>
+            <div class="mmg-cross-v"></div>
+            <div class="mmg-dot" style="left:78%;top:32%;"></div>
+          </div>
+        </div>
+        <div class="idemo-card-copy">
+          <div class="idemo-card-meta">NATURE &amp; HISTORY · IBAR VALLEY</div>
+          <div class="idemo-card-title">Maglič Medieval Fortress</div>
+          <div class="idemo-card-desc">Thirteenth-century stone battlements rising out of morning river mist above the forested Ibar Gorge.</div>
+          <div class="idemo-card-cta">Discover <span>→</span></div>
+        </div>
+      </div>
+    </div>
+      </div>
+    </div>
+
+    <div class="ref-rights-line"><strong>Factual Reference &amp; Rights:</strong> maglic_fortress_ibar_river.webp (CC BY-SA 3.0) · CC BY-SA 3.0 — Wikimedia Commons (in idemo-public-assets). Creator-authorised Phase 2B reference-based preview.</div>
+
+    <div class="eval-grid">
+      <div class="eval-box">
+        <h4>Editorial Assessment</h4>
+        <p>CREATOR APPROVED IN PASS 1 (2026-12-16). National Geographic Traveller discovery shot (96/100) preserving exact 3 visible Maglič towers &amp; misty Ibar River valley.</p>
+      </div>
+      <div class="eval-box warn-box">
+        <h4>Remaining Accuracy Uncertainty &amp; Verification Notes</h4>
+        <p>Creator reviewed &amp; explicitly approved in Pass 1.</p>
+      </div>
+    </div>
+
+    <div class="creator-controls">
+      <div class="decision-row" data-cid="115">
+        <button type="button" class="dec-btn" data-val="APPROVE" onclick="setDecision('115', 'APPROVE')">APPROVE</button><button type="button" class="dec-btn" data-val="KEEP CURRENT" onclick="setDecision('115', 'KEEP CURRENT')">KEEP CURRENT</button><button type="button" class="dec-btn" data-val="REGENERATE" onclick="setDecision('115', 'REGENERATE')">REGENERATE</button><button type="button" class="dec-btn" data-val="ADJUST COMPOSITION" onclick="setDecision('115', 'ADJUST COMPOSITION')">ADJUST COMPOSITION</button><button type="button" class="dec-btn" data-val="ADJUST LIGHTING" onclick="setDecision('115', 'ADJUST LIGHTING')">ADJUST LIGHTING</button><button type="button" class="dec-btn" data-val="REQUIRE AUTHENTIC PHOTOGRAPH" onclick="setDecision('115', 'REQUIRE AUTHENTIC PHOTOGRAPH')">REQUIRE AUTHENTIC PHOTOGRAPH</button><button type="button" class="dec-btn" data-val="REJECT" onclick="setDecision('115', 'REJECT')">REJECT</button>
+        <span class="dec-pill" id="pill-115">PENDING CREATOR DECISION</span>
+      </div>
+      <div class="comment-row">
+        <label for="cmt-115">Creator Comment:</label>
+        <input type="text" id="cmt-115" data-cid="115" placeholder="Add specific direction (composition, lighting, factual correction, or reference URL)..." oninput="setComment('115', this.value)" />
+      </div>
+    </div>
+  </article>
+
+  <article class="cand-card pass1-approved" data-cid="131" data-pass2="0" data-status="PRODUCED_AI_GENERATED">
+    <div class="cand-head">
+      <div class="cand-head-left">
+        <div class="tag-row">
+          <span class="tag-num">#08</span>
+          <span class="tag-id">ID 131</span>
+          <span class="tag-st st-gen">CREATOR APPROVED · AI GENERATED</span>
+          <span class="tag-meta">Benchmark: Hungary</span>
+          <span class="tag-meta">Aspect: 4:3</span>
+          <span class="tag-meta">Provenance: <code>ai_generated</code></span>
+        </div>
+        <h2>The City that Built Modern Serbia (Kragujevac Industrial-Modernist Story)</h2>
+        <div class="method-line"><strong>Production Method:</strong> Reference-based hyperrealistic generation (Class A) · <strong>Surface:</strong> Explore / Recommendation</div>
+      </div>
+      <div class="cand-head-right">
+        <div class="rubric-strip">
+          <div class="rub-total rub-pass">95<span>/100</span></div>
+          <div class="rub-items">
+            <span>Accuracy <strong>29/30</strong></span>
+            <span>Photography <strong>24/25</strong></span>
+            <span>Emotion <strong>18/20</strong></span>
+            <span>Brand <strong>15/15</strong></span>
+            <span>Mobile <strong>9/10</strong></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="four-grid">
+      <div class="panel">
+        <div class="panel-hdr">A. INTERNATIONAL BENCHMARK (HUNGARY)</div>
+        <div class="img-box ar-4-3" onclick="openLightbox('/docs/audits/phase2b/benchmarks/hu-eger-05.jpg', 'Benchmark (Hungary): Hollókő Vernacular Heritage Architecture (hu-eger-05.jpg)')">
+          <img src="/docs/audits/phase2b/benchmarks/hu-eger-05.jpg" alt="Benchmark Hollókő Vernacular Heritage Architecture (hu-eger-05.jpg)" />
+          <span class="zoom-hint">Inspect ↗</span>
+        </div>
+        <div class="panel-cap"><strong>Hollókő Vernacular Heritage Architecture (hu-eger-05.jpg)</strong> — Crisp heritage timber &amp; lime-plaster fidelity, perspective-controlled verticals, serene uncrowded editorial framing.</div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hdr">B. CURRENT SERBIA IMAGE</div>
+        <div class="img-box ar-4-3" onclick="openLightbox('https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/kragujevac_milos_konak.jpg', 'Current Serbia Image — kragujevac_milos_konak.jpg (800×600 soft snowy snapshot)')">
+          <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/kragujevac_milos_konak.jpg" alt="Current Serbia The City that Built Modern Serbia (Kragujevac Industrial-Modernist Story)" />
+          <span class="zoom-hint">Inspect ↗</span>
+        </div>
+        <div class="panel-cap">kragujevac_milos_konak.jpg (800×600 soft snowy snapshot)</div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hdr">C. PROPOSED SERBIA IMAGE</div>
+        <div class="img-box ar-4-3" onclick="openLightbox('/docs/audits/phase2b/masters/08_131_kragujevac_konak_master.jpg', '131 — The City that Built Modern Serbia (Kragujevac Industrial-Modernist Story) (1200×896 (native tool master, exact 4:3))')">
+        <img src="/docs/audits/phase2b/previews/08_131_kragujevac_konak_master.webp" alt="Proposed The City that Built Modern Serbia (Kragujevac Industrial-Modernist Story)" />
+        <span class="zoom-hint">Inspect Master ↗</span>
+      </div>
+      <div class="panel-cap">
+        <strong>1200×896 (native tool master, exact 4:3)</strong> · Provenance: <code>ai_generated</code> ·
+        <a href="/docs/audits/phase2b/masters/08_131_kragujevac_konak_master.jpg" target="_blank" rel="noopener">Open Full Master</a>
+      </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hdr">D. MOBILE PREVIEW (ACTUAL IDEMO CARD + MOOD ORBIT)</div>
+        
+    <div class="mobile-shell">
+      <div class="idemo-rec-card">
+        <div class="idemo-photo-frame">
+          <img src="/docs/audits/phase2b/previews/08_131_kragujevac_konak_master.webp" alt="Mobile card preview The City that Built Modern Serbia (Kragujevac Industrial-Modernist Story)" />
+          <div class="mini-mood-grid" title="Existing IDEMO Mood Orbit lower-right overlay">
+            <div class="mmg-cross-h"></div>
+            <div class="mmg-cross-v"></div>
+            <div class="mmg-dot" style="left:44%;top:48%;"></div>
+          </div>
+        </div>
+        <div class="idemo-card-copy">
+          <div class="idemo-card-meta">HISTORY · ŠUMADIJA / KRAGUJEVAC</div>
+          <div class="idemo-card-title">Amidža’s Konak · Milošev Venac</div>
+          <div class="idemo-card-desc">Prince Miloš’s nineteenth-century timber-veranda konak marking the cradle of modern Serbian statehood.</div>
+          <div class="idemo-card-cta">Discover <span>→</span></div>
+        </div>
+      </div>
+    </div>
+      </div>
+    </div>
+
+    <div class="ref-rights-line"><strong>Factual Reference &amp; Rights:</strong> kragujevac_milos_konak.jpg — Amidža’s Konak (CC BY-SA) · CC BY-SA — Wikimedia Commons (in idemo-public-assets). Creator-authorised Phase 2B reference-based preview.</div>
+
+    <div class="eval-grid">
+      <div class="eval-box">
+        <h4>Editorial Assessment</h4>
+        <p>CREATOR APPROVED IN PASS 1 (2026-12-16). Monocle winter architectural study (95/100) faithfully preserving Amidža’s Konak with perspective-controlled verticals.</p>
+      </div>
+      <div class="eval-box warn-box">
+        <h4>Remaining Accuracy Uncertainty &amp; Verification Notes</h4>
+        <p>Creator reviewed &amp; explicitly approved in Pass 1.</p>
+      </div>
+    </div>
+
+    <div class="creator-controls">
+      <div class="decision-row" data-cid="131">
+        <button type="button" class="dec-btn" data-val="APPROVE" onclick="setDecision('131', 'APPROVE')">APPROVE</button><button type="button" class="dec-btn" data-val="KEEP CURRENT" onclick="setDecision('131', 'KEEP CURRENT')">KEEP CURRENT</button><button type="button" class="dec-btn" data-val="REGENERATE" onclick="setDecision('131', 'REGENERATE')">REGENERATE</button><button type="button" class="dec-btn" data-val="ADJUST COMPOSITION" onclick="setDecision('131', 'ADJUST COMPOSITION')">ADJUST COMPOSITION</button><button type="button" class="dec-btn" data-val="ADJUST LIGHTING" onclick="setDecision('131', 'ADJUST LIGHTING')">ADJUST LIGHTING</button><button type="button" class="dec-btn" data-val="REQUIRE AUTHENTIC PHOTOGRAPH" onclick="setDecision('131', 'REQUIRE AUTHENTIC PHOTOGRAPH')">REQUIRE AUTHENTIC PHOTOGRAPH</button><button type="button" class="dec-btn" data-val="REJECT" onclick="setDecision('131', 'REJECT')">REJECT</button>
+        <span class="dec-pill" id="pill-131">PENDING CREATOR DECISION</span>
+      </div>
+      <div class="comment-row">
+        <label for="cmt-131">Creator Comment:</label>
+        <input type="text" id="cmt-131" data-cid="131" placeholder="Add specific direction (composition, lighting, factual correction, or reference URL)..." oninput="setComment('131', this.value)" />
+      </div>
+    </div>
+  </article>
+
+  <article class="cand-card pass1-approved" data-cid="WW-01" data-pass2="0" data-status="PRODUCED_AI_GENERATED">
+    <div class="cand-head">
+      <div class="cand-head-left">
+        <div class="tag-row">
+          <span class="tag-num">#09</span>
+          <span class="tag-id">ID WW-01</span>
+          <span class="tag-st st-gen">CREATOR APPROVED · AI GENERATED</span>
+          <span class="tag-meta">Benchmark: Croatia</span>
+          <span class="tag-meta">Aspect: 4:3</span>
+          <span class="tag-meta">Provenance: <code>ai_generated</code></span>
+        </div>
+        <h2>Gradac Fly-Fishing Reserve &amp; River Guardians</h2>
+        <div class="method-line"><strong>Production Method:</strong> Reference-based hyperrealistic generation (Class A — Pass 2 using verified rs_108 Gradac River ref) · <strong>Surface:</strong> Explore / Heritage Draft (SQL)</div>
+      </div>
+      <div class="cand-head-right">
+        <div class="rubric-strip">
+          <div class="rub-total rub-pass">96<span>/100</span></div>
+          <div class="rub-items">
+            <span>Accuracy <strong>29/30</strong></span>
+            <span>Photography <strong>25/25</strong></span>
+            <span>Emotion <strong>19/20</strong></span>
+            <span>Brand <strong>14/15</strong></span>
+            <span>Mobile <strong>9/10</strong></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="four-grid">
+      <div class="panel">
+        <div class="panel-hdr">A. INTERNATIONAL BENCHMARK (CROATIA)</div>
+        <div class="img-box ar-4-3" onclick="openLightbox('/docs/audits/phase2b/benchmarks/hr-zadar-02.jpg', 'Benchmark (Croatia): Adriatic Natural Waters &amp; Light Restraint (hr-zadar-02.jpg)')">
+          <img src="/docs/audits/phase2b/benchmarks/hr-zadar-02.jpg" alt="Benchmark Adriatic Natural Waters &amp; Light Restraint (hr-zadar-02.jpg)" />
+          <span class="zoom-hint">Inspect ↗</span>
+        </div>
+        <div class="panel-cap"><strong>Adriatic Natural Waters &amp; Light Restraint (hr-zadar-02.jpg)</strong> — Luminous calm water reflections, natural atmospheric depth, quiet meditative sense of place.</div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hdr">B. CURRENT SERBIA IMAGE</div>
+        <div class="img-box ar-4-3" onclick="openLightbox('https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/gradac_river_canyon.jpg', 'Current Serbia Image — gradac_river_canyon.jpg (3072×2304 — UNUSABLE: bare treetops only)')">
+          <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/gradac_river_canyon.jpg" alt="Current Serbia Gradac Fly-Fishing Reserve &amp; River Guardians" />
+          <span class="zoom-hint">Inspect ↗</span>
+        </div>
+        <div class="panel-cap">gradac_river_canyon.jpg (3072×2304 — UNUSABLE: bare treetops only)</div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hdr">C. PROPOSED SERBIA IMAGE</div>
+        <div class="img-box ar-4-3" onclick="openLightbox('/docs/audits/phase2b/masters/09_ww01_gradac_flyfishing_master.jpg', 'WW-01 — Gradac Fly-Fishing Reserve &amp; River Guardians (1200×896 (native tool master, exact 4:3))')">
+        <img src="/docs/audits/phase2b/previews/09_ww01_gradac_flyfishing_master.webp" alt="Proposed Gradac Fly-Fishing Reserve &amp; River Guardians" />
+        <span class="zoom-hint">Inspect Master ↗</span>
+      </div>
+      <div class="panel-cap">
+        <strong>1200×896 (native tool master, exact 4:3)</strong> · Provenance: <code>ai_generated</code> ·
+        <a href="/docs/audits/phase2b/masters/09_ww01_gradac_flyfishing_master.jpg" target="_blank" rel="noopener">Open Full Master</a>
+      </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hdr">D. MOBILE PREVIEW (ACTUAL IDEMO CARD + MOOD ORBIT)</div>
+        
+    <div class="mobile-shell">
+      <div class="idemo-rec-card">
+        <div class="idemo-photo-frame">
+          <img src="/docs/audits/phase2b/previews/09_ww01_gradac_flyfishing_master.webp" alt="Mobile card preview Gradac Fly-Fishing Reserve &amp; River Guardians" />
+          <div class="mini-mood-grid" title="Existing IDEMO Mood Orbit lower-right overlay">
+            <div class="mmg-cross-h"></div>
+            <div class="mmg-cross-v"></div>
+            <div class="mmg-dot" style="left:82%;top:26%;"></div>
+          </div>
+        </div>
+        <div class="idemo-card-copy">
+          <div class="idemo-card-meta">NATURE · VALJEVO / WESTERN SERBIA</div>
+          <div class="idemo-card-title">Gradac Karst River Reserve</div>
+          <div class="idemo-card-desc">One of Europe’s cleanest limestone trout rivers, guarded by conservationists through a quiet wooded gorge.</div>
+          <div class="idemo-card-cta">Discover <span>→</span></div>
+        </div>
+      </div>
+    </div>
+      </div>
+    </div>
+
+    <div class="sep-ref-bar">
+        <img src="/docs/audits/phase2b/references/09b_WW01_gradac_curated_ref.webp" alt="Authentic factual reference" onclick="openLightbox('/docs/audits/phase2b/references/09b_WW01_gradac_curated_ref.webp', 'Authentic Factual Reference — rs_108_the_clear_river_escape_gradac_river_.webp (CC BY-SA 3.0, Nenad Sakovic)')" />
+        <div>
+          <div class="sep-ref-kicker">SEPARATE AUTHENTIC FACTUAL SOURCE REFERENCE (DIFFERS FROM CURRENTLY ASSIGNED IMAGE)</div>
+          <div class="sep-ref-text"><strong>rs_108_the_clear_river_escape_gradac_river_.webp (CC BY-SA 3.0, Nenad Sakovic)</strong> — CC BY-SA 3.0 — Phase 1C Track A self-hosted Gradac River photograph. Creator-authorised Phase 2B preview.</div>
+        </div>
+      </div>
+
+    <div class="eval-grid">
+      <div class="eval-box">
+        <h4>Editorial Assessment</h4>
+        <p>CREATOR APPROVED IN PASS 2 (2026-12-16). National Geographic Traveller conservation editorial photograph (96/100) faithful to the verified Gradac River bank.</p>
+      </div>
+      <div class="eval-box warn-box">
+        <h4>Remaining Accuracy Uncertainty &amp; Verification Notes</h4>
+        <p>Creator reviewed &amp; explicitly approved in Pass 2.</p>
+      </div>
+    </div>
+
+    <div class="creator-controls">
+      <div class="decision-row" data-cid="WW-01">
+        <button type="button" class="dec-btn" data-val="APPROVE" onclick="setDecision('WW-01', 'APPROVE')">APPROVE</button><button type="button" class="dec-btn" data-val="KEEP CURRENT" onclick="setDecision('WW-01', 'KEEP CURRENT')">KEEP CURRENT</button><button type="button" class="dec-btn" data-val="REGENERATE" onclick="setDecision('WW-01', 'REGENERATE')">REGENERATE</button><button type="button" class="dec-btn" data-val="ADJUST COMPOSITION" onclick="setDecision('WW-01', 'ADJUST COMPOSITION')">ADJUST COMPOSITION</button><button type="button" class="dec-btn" data-val="ADJUST LIGHTING" onclick="setDecision('WW-01', 'ADJUST LIGHTING')">ADJUST LIGHTING</button><button type="button" class="dec-btn" data-val="REQUIRE AUTHENTIC PHOTOGRAPH" onclick="setDecision('WW-01', 'REQUIRE AUTHENTIC PHOTOGRAPH')">REQUIRE AUTHENTIC PHOTOGRAPH</button><button type="button" class="dec-btn" data-val="REJECT" onclick="setDecision('WW-01', 'REJECT')">REJECT</button>
+        <span class="dec-pill" id="pill-WW-01">PENDING CREATOR DECISION</span>
+      </div>
+      <div class="comment-row">
+        <label for="cmt-WW-01">Creator Comment:</label>
+        <input type="text" id="cmt-WW-01" data-cid="WW-01" placeholder="Add specific direction (composition, lighting, factual correction, or reference URL)..." oninput="setComment('WW-01', this.value)" />
+      </div>
+    </div>
+  </article>
+
+  <article class="cand-card pass1-approved" data-cid="EC-001 (Hero)" data-pass2="0" data-status="PRODUCED_AI_GENERATED">
+    <div class="cand-head">
+      <div class="cand-head-left">
+        <div class="tag-row">
+          <span class="tag-num">#10</span>
+          <span class="tag-id">ID EC-001 (Hero)</span>
+          <span class="tag-st st-gen">CREATOR APPROVED · AI GENERATED</span>
+          <span class="tag-meta">Benchmark: Croatia</span>
+          <span class="tag-meta">Aspect: 16:9</span>
+          <span class="tag-meta">Provenance: <code>ai_generated</code></span>
+        </div>
+        <h2>Serbia’s Role in Global Diplomacy During the Twentieth Century</h2>
+        <div class="method-line"><strong>Production Method:</strong> Reference-based hyperrealistic generation (Class A — Pass 3 v2 Monumental Esplanade Perspective) · <strong>Surface:</strong> Editorial Collection Hero</div>
+      </div>
+      <div class="cand-head-right">
+        <div class="rubric-strip">
+          <div class="rub-total rub-pass">98<span>/100</span></div>
+          <div class="rub-items">
+            <span>Accuracy <strong>29/30</strong></span>
+            <span>Photography <strong>25/25</strong></span>
+            <span>Emotion <strong>19/20</strong></span>
+            <span>Brand <strong>15/15</strong></span>
+            <span>Mobile <strong>10/10</strong></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="four-grid">
+      <div class="panel">
+        <div class="panel-hdr">A. INTERNATIONAL BENCHMARK (CROATIA)</div>
+        <div class="img-box ar-16-9" onclick="openLightbox('/docs/audits/phase2b/benchmarks/hr-split-01.jpg', 'Benchmark (Croatia): Split Diocletian Architectural Clarity (hr-split-01.jpg)')">
+          <img src="/docs/audits/phase2b/benchmarks/hr-split-01.jpg" alt="Benchmark Split Diocletian Architectural Clarity (hr-split-01.jpg)" />
+          <span class="zoom-hint">Inspect ↗</span>
+        </div>
+        <div class="panel-cap"><strong>Split Diocletian Architectural Clarity (hr-split-01.jpg)</strong> — Museum-grade architectural geometry, straight verticals, warm late-afternoon stone relief, uncrowded monumentality.</div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hdr">B. CURRENT SERBIA IMAGE</div>
+        <div class="img-box ar-16-9" onclick="openLightbox('https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/bitef_theatre_belgrade_modern_1778847369770.webp', 'Current Serbia Image — bitef_theatre_belgrade_modern_1778847369770.webp (WRONG SUBJECT — Bitef Theatre)')">
+          <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/bitef_theatre_belgrade_modern_1778847369770.webp" alt="Current Serbia Serbia’s Role in Global Diplomacy During the Twentieth Century" />
+          <span class="zoom-hint">Inspect ↗</span>
+        </div>
+        <div class="panel-cap">bitef_theatre_belgrade_modern_1778847369770.webp (WRONG SUBJECT — Bitef Theatre)</div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hdr">C. PROPOSED SERBIA IMAGE</div>
+        <div class="img-box ar-16-9" onclick="openLightbox('/docs/audits/phase2b/masters/10_ec001_palata_srbija_v2_master.jpg', 'EC-001 (Hero) — Serbia’s Role in Global Diplomacy During the Twentieth Century (1376×768 (native tool master, exact 16:9))')">
+        <img src="/docs/audits/phase2b/previews/10_ec001_palata_srbija_v2_master.webp" alt="Proposed Serbia’s Role in Global Diplomacy During the Twentieth Century" />
+        <span class="zoom-hint">Inspect Master ↗</span>
+      </div>
+      <div class="panel-cap">
+        <strong>1376×768 (native tool master, exact 16:9)</strong> · Provenance: <code>ai_generated</code> ·
+        <a href="/docs/audits/phase2b/masters/10_ec001_palata_srbija_v2_master.jpg" target="_blank" rel="noopener">Open Full Master</a>
+      </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hdr">D. MOBILE PREVIEW (ACTUAL IDEMO CARD + MOOD ORBIT)</div>
+        
+      <div class="mobile-shell">
+        <div class="idemo-hero-card">
+          <div class="idemo-hero-frame">
+            <img src="/docs/audits/phase2b/previews/10_ec001_palata_srbija_v2_master.webp" alt="Mobile hero preview Serbia’s Role in Global Diplomacy During the Twentieth Century" />
+            <div class="idemo-hero-scrim"></div>
+            <div class="idemo-hero-copy">
+              <div class="idemo-hero-kicker">IDEMO EDITORIAL COLLECTION</div>
+              <div class="idemo-hero-title">Serbia’s Role in Global Diplomacy During the Twentieth Century</div>
+            </div>
+          </div>
+          <div class="idemo-card-copy">
+            <div class="idemo-card-meta">EDITORIAL COLLECTION · HISTORY &amp; HERITAGE</div>
+            <div class="idemo-card-desc">Monumental mid-century limestone modernism on the Danube bank where the 1961 Non-Aligned Movement was shaped.</div>
+            <div class="idemo-card-cta">Explore Collection <span>→</span></div>
+          </div>
+        </div>
+      </div>
+      </div>
+    </div>
+
+    <div class="sep-ref-bar">
+        <img src="/docs/audits/phase2b/references/10b_EC001_palata_srbija_commons.jpg" alt="Authentic factual reference" onclick="openLightbox('/docs/audits/phase2b/references/10b_EC001_palata_srbija_commons.jpg', 'Authentic Factual Reference — File:Novi Beograd - The SIV building.jpg (CC BY-SA 3.0) + rs_ec_001_gallery_1 (CC BY 2.0)')" />
+        <div>
+          <div class="sep-ref-kicker">SEPARATE AUTHENTIC FACTUAL SOURCE REFERENCE (DIFFERS FROM CURRENTLY ASSIGNED IMAGE)</div>
+          <div class="sep-ref-text"><strong>File:Novi Beograd - The SIV building.jpg (CC BY-SA 3.0) + rs_ec_001_gallery_1 (CC BY 2.0)</strong> — CC BY-SA 3.0 (Michael Angelkovich) + CC BY 2.0 (Fred Romero) — Wikimedia Commons verified full H-plan Palata Srbija architectural references.</div>
+        </div>
+      </div>
+
+    <div class="eval-grid">
+      <div class="eval-box">
+        <h4>Editorial Assessment</h4>
+        <p>CREATOR APPROVED IN PASS 3 (2026-12-16). Monocle / Wallpaper* monumental architectural cover hero (98/100) revealing the unobstructed H-plan Brač limestone wings, glowing central glass pavilion, flanking colonnades, and clean ceremonial stone esplanade of Palata Srbija.</p>
+      </div>
+      <div class="eval-box warn-box">
+        <h4>Remaining Accuracy Uncertainty &amp; Verification Notes</h4>
+        <p>Creator reviewed &amp; explicitly approved in Pass 3.</p>
+      </div>
+    </div>
+
+    <div class="creator-controls">
+      <div class="decision-row" data-cid="EC-001 (Hero)">
+        <button type="button" class="dec-btn" data-val="APPROVE" onclick="setDecision('EC-001 (Hero)', 'APPROVE')">APPROVE</button><button type="button" class="dec-btn" data-val="KEEP CURRENT" onclick="setDecision('EC-001 (Hero)', 'KEEP CURRENT')">KEEP CURRENT</button><button type="button" class="dec-btn" data-val="REGENERATE" onclick="setDecision('EC-001 (Hero)', 'REGENERATE')">REGENERATE</button><button type="button" class="dec-btn" data-val="ADJUST COMPOSITION" onclick="setDecision('EC-001 (Hero)', 'ADJUST COMPOSITION')">ADJUST COMPOSITION</button><button type="button" class="dec-btn" data-val="ADJUST LIGHTING" onclick="setDecision('EC-001 (Hero)', 'ADJUST LIGHTING')">ADJUST LIGHTING</button><button type="button" class="dec-btn" data-val="REQUIRE AUTHENTIC PHOTOGRAPH" onclick="setDecision('EC-001 (Hero)', 'REQUIRE AUTHENTIC PHOTOGRAPH')">REQUIRE AUTHENTIC PHOTOGRAPH</button><button type="button" class="dec-btn" data-val="REJECT" onclick="setDecision('EC-001 (Hero)', 'REJECT')">REJECT</button>
+        <span class="dec-pill" id="pill-EC-001 (Hero)">PENDING CREATOR DECISION</span>
+      </div>
+      <div class="comment-row">
+        <label for="cmt-EC-001 (Hero)">Creator Comment:</label>
+        <input type="text" id="cmt-EC-001 (Hero)" data-cid="EC-001 (Hero)" placeholder="Add specific direction (composition, lighting, factual correction, or reference URL)..." oninput="setComment('EC-001 (Hero)', this.value)" />
+      </div>
+    </div>
+  </article>
+    </section>
+  </main>
+
+  <div class="lightbox" id="lb" onclick="if(event.target===this) closeLightbox()">
+    <div class="lb-bar">
+      <span id="lb-cap"></span>
+      <button type="button" class="lb-close" onclick="closeLightbox()">Close (Esc)</button>
+    </div>
+    <img id="lb-img" src="" alt="Full resolution preview" />
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'idemo_phase2b_batch1_creator_decisions_v4';
+    const PASS1_SEED = {
+      "104": "APPROVE",
+      "115": "APPROVE",
+      "123": "APPROVE",
+      "131": "APPROVE",
+      "132": "APPROVE",
+      "138": "APPROVE",
+      "139": "APPROVE",
+      "151": "APPROVE",
+      "WW-01": "APPROVE",
+      "EC-001 (Hero)": "APPROVE"
+    };
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{"decisions":{},"comments":{}}');
+    const state = {
+      decisions: Object.assign({}, PASS1_SEED, saved.decisions || {}),
+      comments: saved.comments || {}
+    };
+
+    function persist() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function setFilter(mode) {
+      document.querySelectorAll('.flt-btn').forEach(b => b.classList.remove('active'));
+      if (mode === 'all') document.getElementById('flt-all').classList.add('active');
+      if (mode === 'pass2') document.getElementById('flt-p2').classList.add('active');
+      if (mode === 'pass1') document.getElementById('flt-p1').classList.add('active');
+      document.querySelectorAll('.cand-card').forEach(card => {
+        const isP2 = card.dataset.pass2 === '1';
+        card.style.display = mode === 'all' || (mode === 'pass2' && isP2) || (mode === 'pass1' && !isP2) ? '' : 'none';
+      });
+    }
+
+    function applyUi(id) {
+      const dec = state.decisions[id];
+      const row = document.querySelector('.decision-row[data-cid="' + id + '"]');
+      if (row) {
+        row.querySelectorAll('.dec-btn').forEach(btn => {
+          btn.classList.remove('active', 'active-approve');
+          if (btn.dataset.val === dec) {
+            btn.classList.add(dec === 'APPROVE' ? 'active-approve' : 'active');
+          }
+        });
+      }
+      const pill = document.getElementById('pill-' + id);
+      if (pill) pill.textContent = dec || 'PENDING CREATOR DECISION';
+      const cmt = document.getElementById('cmt-' + id);
+      if (cmt && state.comments[id] && cmt.value !== state.comments[id]) {
+        cmt.value = state.comments[id];
+      }
+    }
+
+    function setDecision(id, val) {
+      state.decisions[id] = val;
+      persist();
+      applyUi(id);
+    }
+
+    function setComment(id, val) {
+      state.comments[id] = val;
+      persist();
+    }
+
+    function openLightbox(src, caption) {
+      document.getElementById('lb-img').src = src;
+      document.getElementById('lb-cap').textContent = caption;
+      document.getElementById('lb').classList.add('open');
+    }
+
+    function closeLightbox() {
+      document.getElementById('lb').classList.remove('open');
+      document.getElementById('lb-img').src = '';
+    }
+
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeLightbox(); });
+
+    function copyDecisionsJson() {
+      const payload = {
+        phase: 'PHASE_2B_BATCH_1_CREATOR_DECISIONS',
+        exportedAt: new Date().toISOString(),
+        decisions: state.decisions,
+        comments: state.comments
+      };
+      navigator.clipboard.writeText(JSON.stringify(payload, null, 2)).then(() => {
+        const btn = document.querySelector('.btn-primary');
+        const orig = btn.textContent;
+        btn.textContent = 'Copied Decisions JSON!';
+        setTimeout(() => { btn.textContent = orig; }, 2200);
+      });
+    }
+
+    document.querySelectorAll('.decision-row').forEach(r => applyUi(r.dataset.cid));
+  </script>
+</body>
+</html>

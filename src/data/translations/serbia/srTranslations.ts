@@ -1,6 +1,6 @@
 /**
  * IDEMO Canonical Serbia Baseline v2 — Serbian (SR) Translations
- * Work Package: WP-09B
+ * Work Package: WP-09B (Repaired 2026-12-17: 48-ID Translation Alignment Fix)
  */
 
 export const srCanonicalTranslations: Record<string, { title: string; shortDescription: string; longDescription: string; location: string }> = {
@@ -10,125 +10,35 @@ export const srCanonicalTranslations: Record<string, { title: string; shortDescr
     "longDescription": "Specijalni rezervat prirode Uvac je remek-delo prirode. Poznat po svojim uklještenim meandrima i beloglavom supu, nudi neverovatne vidikovce poput Molitve. Posetioci mogu uživati u vožnji čamcem kroz meandre ili istraživanju pećinskog sistema.",
     "location": "Sjenica"
   },
+  "2": {
+    "title": "Manastir Manasija",
+    "shortDescription": "Utvrđeni manastirski kompleks okružen sa 11 masivnih kula, centar Resavske škole.",
+    "longDescription": "Manastir Manasija, zadužbina despota Stefana Lazarevića, jedan je od najznačajnijih spomenika srpske srednjovekovne kulture. Ono što izdvaja Manasiju je njen odbrambeni sistem od 11 kula spojenih bedemima. Freske u crkvi Svete Trojice spadaju u najviše domete vizantijske umetnosti 15. veka.",
+    "location": "Despotovac"
+  },
+  "3": {
+    "title": "Noćni život na rekama",
+    "shortDescription": "Iskusite svetski poznatu energiju beogradskog noćnog života na ušću Save u Dunav.",
+    "longDescription": "Beograd se često naziva 'novim Berlinom' noćnog života. Scena je koncentrisana na splavovima - plutajućim klubovima na obalama reka. Tokom leta, ovi splavovi su epicentar energije grada, nudeći sve od tehna do lokalnog popa.",
+    "location": "Beograd"
+  },
+  "4": {
+    "title": "Vrnjačka Banja",
+    "shortDescription": "Kraljica srpskih banja sa tradicijom još iz rimskih vremena i sedam mineralnih izvora.",
+    "longDescription": "Vrnjačka Banja je najpoznatije banjsko mesto u Srbiji, sa tradicijom lečenja koja datira još od vremena cara Konstantina. Pored lekovitih izvora, nudi luksuzne wellness centre i prelepe parkove idealne za šetnju. Čuvena je i po 'Mostu ljubavi' gde je tradicija zaključavanja katanaca i počela.",
+    "location": "Vrnjačka Banja"
+  },
   "5": {
     "title": "Specijalni rezervat prirode Zasavica",
     "shortDescription": "Zaštićeno močvarno područje poznato po retkim pticama, mangulicama i najskupljem siru na svetu od magarećeg mleka (Pule).",
     "longDescription": "Smeštena u Mačvi, Zasavica je mozaik retkih akvatičnih ekosistema i plavnih livada. Pored toga što je stanište evropskog dabra i preko 200 vrsta ptica, svetski je poznata po farmi magaraca. Ovde se proizvodi 'Pule', najskuplji sir na svetu, napravaljen po konceptu spora hrana (Slow Food) i autohtonih gastronomskih specijaliteta.",
     "location": "Blizu Sremske Mitrovice"
   },
-  "12": {
-    "title": "Kafana Znak Pitanja (?)",
-    "shortDescription": "Najstarija sačuvana beogradska kafana iz 1823. godine, simbol tradicionalnog ugostiteljstva.",
-    "longDescription": "Smeštena preko puta Saborne crkve, kafana Znak Pitanja je živi spomenik beogradske istorije. Nudi autentična srpska jela spremana po starinskim receptima u spomeničkom ambijentu.",
-    "location": "Beograd, Stari Grad"
-  },
-  "13": {
-    "title": "Kafana Tri Šešira (Skadarlija)",
-    "shortDescription": "Boemsko srce Beograda u kaldrmisanoj Skadarliji sa starogradskom muzikom i tradicionalnom kuhinjom.",
-    "longDescription": "Tri Šešira radi još od 1864. godine i predstavlja ikonoklastičko mesto srpske boemije. Uz zvuke tamburaša i specijalitete sa roštilja, dočarava duha starog Beograda.",
-    "location": "Beograd, Skadarlija"
-  },
-  "18": {
-    "title": "Vinarija Aleksandrović (Oplenac)",
-    "shortDescription": "Vrhunsko vinarstvo šumadijskog kraja sa tradicijom kraljevskih vinograda i nagrađivanim kupažama.",
-    "longDescription": "Vinarija Aleksandrović nastavila je tradiciju vinogradarstva kraljevske porodice Karađorđević u Vinči kod Topole, proizvodeći čuvena vina poput 'Trijumfa'.",
-    "location": "Topola / Oplenac"
-  },
-  "26": {
-    "title": "Pirotski ćilim i zanatstvo",
-    "shortDescription": "Zaštićeno nematerijalno dobro – ručno tkani ćilimi sa autentičnim ornamentima i geografskim poreklom.",
-    "longDescription": "Pirotski ćilim odlikuje dvostrano tkanje bez naličja i bogatstvo geometrijskih šara sa dubokim simboličkim značenjem, tkana od najfinije vune sa Stare planine.",
-    "location": "Pirot"
-  },
-  "32": {
-    "title": "Kula Gardoš i Zemun",
-    "shortDescription": "Milenijumska kula iznad zemunske kaldrme sa pogledom na Dunav i staro gradsko jezgro.",
-    "longDescription": "Zemun čuva šarm habzburškog varoškog života. Kula Gardoš iz 1896. godine pruža pogled na krovove Zemuna i rečni tok Dunava.",
-    "location": "Beograd, Zemun"
-  },
-  "46": {
-    "title": "Nacionalni park Đerdap",
-    "shortDescription": "Najveća rečna klisura u Evropi gde Dunav spaja prirodne lepote i vekovnu istoriju.",
-    "longDescription": "Gvozdena kapija Dunava nudi spektakularne vidikovce poput Ploča, bogat biljni i životinjski svet i kulturne spomenike od praistorije do Rima.",
-    "location": "Istočna Srbija"
-  },
-  "48": {
-    "title": "Naivna umetnost Kovačice",
-    "shortDescription": "Svetski poznat pokret slovačkog naivnog slikarstva u banatskom selu Kovačica.",
-    "longDescription": "Živopisni prikazi seoskog života i običaja Kovačice nalaze se u zbirkama kolekcionara širom sveta i pod zaštitom su nematerijalnog nasleđa.",
-    "location": "Kovačica, Banat"
-  },
-  "62": {
-    "title": "Vratnjanske kapije",
-    "shortDescription": "Najviši prirodni kameni mostovi (prerasti) u Evropi u kanjonu reke Vratne.",
-    "longDescription": "Mala, Velika i Suva prerast fantastičan su geološki fenomen sakriven u šumama istočne Srbije.",
-    "location": "Blizu Negotina"
-  },
-  "75": {
-    "title": "Lokalna kuhinja Pirota",
-    "shortDescription": "Peglana kobasica, pirotski kačkavalj i jagnjetina ispod sača u tradiciji Stare planine.",
-    "longDescription": "Pirot nudi neponovljive ukuse jugoistočne Srbije. Pirotska peglana kobasica i zreli kačkavalj spadaju u gastronomske raritete.",
-    "location": "Pirot"
-  },
-  "76": {
-    "title": "Zlatiborski gastro specijaliteti",
-    "shortDescription": "Komplet lepinja sa pretopom, pršuta i domaće kiselo mleko na planinskom čistom vazduhu.",
-    "longDescription": "Zlatiborska pršuta iz Mačata i autentična komplet lepinja simboli su planinske trpeze zapadne Srbije.",
-    "location": "Zlatibor"
-  },
-  "77": {
-    "title": "Vojvođanski perkelt i paprikaš",
-    "shortDescription": "Boga gastro ponuda kotlića sa ribom ili mesom uz domaću testeninu i banatska vina.",
-    "longDescription": "Ravničarska kuhinja pod uticajem mađarske tradicije nudi pikantne fish-paprikaše i sočne perkelte spremane na otvorenoj vatri.",
-    "location": "Vojvodina"
-  },
-  "78": {
-    "title": "Valjevski duvan čvarci",
-    "shortDescription": "Jedinstveni hrskavi čvarci u obliku vlakana duvana spravljeni dugim prženjem u bakarnom kazanu.",
-    "longDescription": "Gastro brend Valjeva koji se priprema po tajnoj recepturi visesatnim mešanjem kvalitetnog svinjskog mesa i masti.",
-    "location": "Valjevo"
-  },
-  "79": {
-    "title": "Pazarske mantije",
-    "shortDescription": "Tradicijski zalogaji od lisnatog testa punjeni mlevenim mesom i preliveni kiselim mlekom.",
-    "longDescription": "Zaštićeno nematerijalno dobro Srbije. Ručno razvijene male kocke testa peku se u peći na drva i služe tople.",
-    "location": "Novi Pazar"
-  },
-  "80": {
-    "title": "Sjenički sir i jagnjetina",
-    "shortDescription": "Čuveni punomasni beli sir i jagnjetina sa prostrane Pešterske visoravni.",
-    "longDescription": "Pešterska visoravan na preko 1.000 metara nadmorske visine pruža netaknutu pašu koja daje jedinstven ukus sjeničkom siru sa geografskim poreklom.",
-    "location": "Sjenica / Pešter"
-  },
-  "81": {
-    "title": "Homoljski med i sir",
-    "shortDescription": "Ekološki čisti pčelinji proizvodi i mlaćeni sir iz netaknute prirode Homoljskih planina.",
-    "longDescription": "Homoljski med od lekovitog livadskog bilja zaštićen je brend izuzetnog kvaliteta i aromatičnog ukusa.",
-    "location": "Homolje"
-  },
-  "82": {
-    "title": "Šumadijska šljivovica i rakijski putevi",
-    "shortDescription": "Tradicionalna proizvodnja rakije od autohtonih sorti šljiva poput crvene ranke.",
-    "longDescription": "Šumadija je srce srpske šljivovice. Poseta porodičnim destilerijama pruža uvid u umetnost zrenja u hrastovim buradima.",
-    "location": "Šumadija"
-  },
-  "84": {
-    "title": "Negotinska Krajina vinski putevi",
-    "shortDescription": "Vina iz Rajca, Rogljeva i Smedovca uzgajana u specifičnoj mikroklimi istočne Srbije.",
-    "longDescription": "Autohtone sorte poput Začinka i Crne Tamjanike daju jedinstvena vina sa teroara blizu Dunava i Timočke Krajine.",
-    "location": "Negotin"
-  },
-  "85": {
-    "title": "Vršac vinski putevi i kule",
-    "shortDescription": "Gros i vinski podrumi ispod Vršačkih planina sa pogledom na banatske vinograde.",
-    "longDescription": "Vršac je grad grožđa i vetra sa vekovnom tradicijom uzgoja vinove loze i čuvenim Vršačkim vinogorjem.",
-    "location": "Vršac"
-  },
-  "2": {
-    "title": "Manastir Manasija",
-    "shortDescription": "Utvrđeni manastirski kompleks okružen sa 11 masivnih kula, centar Resavske škole.",
-    "longDescription": "Manastir Manasija, zadužbina despota Stefana Lazarevića, jedan je od najznačajnijih spomenika srpske srednjovekovne kulture. Ono što izdvaja Manasiju je njen odbrambeni sistem od 11 kula spojenih bedemima. Freske u crkvi Svete Trojice spadaju u najviše domete vizantijske umetnosti 15. veka.",
-    "location": "Despotovac"
+  "6": {
+    "title": "Sremski Karlovci",
+    "shortDescription": "Najelegantniji barokni grad Srbije i duhovni centar njene kulture. Poznat po jedinstvenom vinu Bermet i habzburškoj arhitekturi.",
+    "longDescription": "Sremski Karlovci su grad-muzej koji odiše baroknom elegancijom 18. i 19. veka. Kao duhovno sedište Srpske pravoslavne crkve u Habzburškoj monarhiji, ovde je potpisan čuveni Karlovački mir 1699. godine. Grad je čuven po Bermetu, aromatizovanom desertnom vinu sa preko 20 trava i začina.",
+    "location": "Blizu Novog Sada"
   },
   "7": {
     "title": "Muzej Nikole Tesle",
@@ -136,77 +46,11 @@ export const srCanonicalTranslations: Record<string, { title: string; shortDescr
     "longDescription": "Osnovan 1952. godine u vili na Vračaru, muzej čuva preko 160.000 originalnih dokumenata, ličnih predmeta i naučnih instrumenata Nikole Tesle. Posetioci mogu videti funkcionalne modele njegovih izuma, uključujući Teslin transformator.",
     "location": "Beograd, Vračar"
   },
-  "16": {
-    "title": "Manastir Studenica",
-    "shortDescription": "Majka srpskih pravoslavnih manastira pod zaštitom UNESCO-a sa čuvenom freskom 'C распеће' (Studeničko raspeće).",
-    "longDescription": "Zadužbina Stefana Nemanje iz 1190. godine predstavlja vrhunac raške graditeljske škole. Beli mermer i neprocenjive freske 13. veka čine je draguljem svetske kulturne baštine.",
-    "location": "Kraljevo / Raška"
-  },
-  "17": {
-    "title": "Manastir Žiča",
-    "shortDescription": "Cvarska lavra crvene fasade u kojoj je krunisano sedam srpskih kraljeva.",
-    "longDescription": "Podignuta početkom 13. veka pod ktitorstvom kralja Stefana Prvovenčanog i Svetog Save, Žiča je bila prvo sedište samostalne srpske arhiepiskopije.",
-    "location": "Kraljevo"
-  },
-  "19": {
-    "title": "Arheološko nalazište Vinča - Belo Brdo",
-    "shortDescription": "Kolevka evropske praistorijske civilizacije iz doba neolita na obali Dunava.",
-    "longDescription": "Nalazište Vinča svedoči o naprednoj neolitskoj kulturi koja je pre više od 7.000 godina razvila prvu metalurgiju bakra u Evropi i rano pismo.",
-    "location": "Beograd, Grocka"
-  },
-  "20": {
-    "title": "Rimski carski grad Sirmijum",
-    "shortDescription": "Jedna od četiri prestonice Rimskog carstva sa očuvanim mozaicima i carskom palatom.",
-    "longDescription": "Današnja Sremska Mitrovica leži na zidinama antičkog Sirmijuma u kome je rođeno čak deset rimskih imperatora. Vizitorski centar natkriva rimske mozaike i carski hipodrom.",
-    "location": "Sremska Mitrovica"
-  },
-  "36": {
-    "title": "Arheološki park Felix Romuliana",
-    "shortDescription": "Carska palata imperatora Galerija pod zaštitom UNESCO-a blizu Zaječara.",
-    "longDescription": "Gamzigrad (Felix Romuliana) pruža uvid u poznorimsku carsku arhitekturu sa raskošnim mozaicima i moćnim kulema.",
-    "location": "Zaječar"
-  },
-  "38": {
-    "title": "Ovčarsko-kablarska klisura",
-    "shortDescription": "Srpska Sveta Gora – klisura u kojoj se nalazi 10 srednjovekovnih manastira u prirodi.",
-    "longDescription": "Klisura reke Zapadne Morave između planina Ovčar i Kablar mesto je tišine, duhovnosti i izuzetnih prirodnih pejzaža.",
-    "location": "Blizu Čačka"
-  },
-  "44": {
-    "title": "Lepenski Vir",
-    "shortDescription": "Jedno od najstarijih i najznačajnijih praistorijskih arheoloških nalazišta u Evropi.",
-    "longDescription": "Lepenski Vir na obali Dunava otkriva kulturu staru više od 8.000 godina, poznatu po trapezastim kućama i monumentalnim skulpturama od rečnih oblutaka.",
-    "location": "Donji Milanovac, Đerdap"
-  },
-  "45": {
-    "title": "Đavolja Varoš",
-    "shortDescription": "Prirodni fenomen od 202 kamene figure nastale erozijom sa lekovitim kiselim izvorima.",
-    "longDescription": "Jedinstvene zemljane piramide na planini Radan okružene mističnim legendama i retkim mineralnim vodama visoke kiselosti.",
-    "location": "Blizu Kuršumlije"
-  },
-  "49": {
-    "title": "Arheološko nalazište Medijana",
-    "shortDescription": "Luksuzno rimsko poljoprivredno i rezidencijalno dobro cara Konstantina Velikog kod Niša.",
-    "longDescription": "Medijana čuva podne mozaike visoke umetničke vrednosti, ostatke vila i termi koji svedoče o raskoši antičkog Naisusa.",
-    "location": "Niš"
-  },
-  "54": {
-    "title": "Subotička secesija i Sinagoga",
-    "shortDescription": "Arhitektonski dragulj severa Srbije u stilu mađarske secesije sa drugom najvećom sinagogom u Evropi.",
-    "longDescription": "Gradska kuća i restaurirana Sinagoga u Subotici odišu raskošnim bojenim staklima i majolika keramikom Žolnai radionice.",
-    "location": "Subotica"
-  },
-  "56": {
-    "title": "Niška tvrđava",
-    "shortDescription": "Jedna od najlepših i najbolje očuvanih osmanskih tvrđava na srednjem Balkanu.",
-    "longDescription": "Smeštena na obali Nišave, tvrđava čuva vizantijske, osmanske i rimske slojeve istorije i dom je čuvenog Nišville jazz festivala.",
-    "location": "Niš"
-  },
-  "67": {
-    "title": "Manastir Ravanica",
-    "shortDescription": "Zadužbina kneza Lazara i mesto čuvanja njegovih moštiju, biser moravske arhitekture.",
-    "longDescription": "Ravanica iz 14. veka odlikuje se bogato ukrašenim fasadama sa rozetama i izuzetnim freskama koje oslikavaju kosovski boj i duhovnu snagu Srbije.",
-    "location": "Ćuprija"
+  "8": {
+    "title": "Zlakusa lončarstvo",
+    "shortDescription": "Vekovna tradicija izrade grnčarije od gline i kalcita na sporom kolu, pod zaštitom UNESCO-a.",
+    "longDescription": "Selo Zlakusa kod Užica poznato je po jedinstvenom zanatu izrade posuđa od mešavine gline i mlevenog kalcita. Posude se peku na otvorenoj vatri i pružaju neponovljiv ukus jelima spremanim po tradicionalnim receptima.",
+    "location": "Zlakusa, Užice"
   },
   "9": {
     "title": "Vina sa peska (Palić)",
@@ -226,119 +70,233 @@ export const srCanonicalTranslations: Record<string, { title: string; shortDescr
     "longDescription": "Smeštena u živopisnom Kosjeriću, Destilerija Zarić je sinonim za šljivovicu i voćne destilate najvišeg kvaliteta. Njihove rakije poput 'Nirvane' osvojile su brojne međunarodne nagrade.",
     "location": "Kosjerić"
   },
-  "25": {
-    "title": "Vinarija Zvonko Bogdan",
-    "shortDescription": "Luksuzna vinarija u stilu secesije na obali jezera Palić sa vrhunskim paleškim vinima.",
-    "longDescription": "Spoj tradicije i moderne tehnologije u vinogradima severne Bačke. Poznata po vinima nastalim na peskovitom tlu i prelepoj arhitekturi.",
-    "location": "Palić"
+  "12": {
+    "title": "Vidikovac Banjska stena",
+    "shortDescription": "Najdramatičnija panorama u Srbiji iznad smaragdnog kanjona reke Drine u Nacionalnom parku Tara.",
+    "longDescription": "Smešten na 1.065 metara nadmorske visine, vidikovac Banjska stena pruža najupečatljiviji pogled na kanjon reke Drine dubok 1.000 metara i smaragdno jezero Perućac. Staza prolazi kroz guste šume endemske Pančićeve omorike, živog fosila iz tercijara, a u svitanje igra planinske magle i krečnjačkih litica stvara prizor netaknute evropske divljine.",
+    "location": "Nacionalni park Tara"
   },
-  "27": {
-    "title": "Kafana Kovač",
-    "shortDescription": "Tradicionalni restoranski ambijent sa širokim izborom jela domaće kuhinje i sača.",
-    "longDescription": "Kovač na Voždovcu neguje tradiciju bogatog srpskog obroka uz jela ispod sača, pečenje i autentične starinske poslastice.",
-    "location": "Beograd, Voždovac"
+  "13": {
+    "title": "Đavolja Varoš",
+    "shortDescription": "Prirodni fenomen od preko 200 kamenih figura nastalih erozijom, obavijen starim lokalnim legendama.",
+    "longDescription": "Đavolja Varoš je geološka retkost sastavljena od 202 andezitske kule visine od 2 do 15 metara, nastale hiljadugodišnjom erozijom vulkanskog tufa. Lokalitet obuhvata i dva izrazito kisela mineralna izvora — Đavolju vodu i Crveno vrelo (pH 1,5), spajajući retku geološku pojavu sa dubokim balkanskim predanjima o okamenjenim svatovima.",
+    "location": "Kuršumlija"
   },
-  "29": {
-    "title": "Salasi Vojvodine",
-    "shortDescription": "Tradicionalna ravničarska imanja sa voćnjacima, tamburašima i autentičnim vojvođanskim ručkom.",
-    "longDescription": "Salaši pruža utočište od gradske vreve uz gulaš, domaće štrudle, supe i domaće rakije u okruženju ravnice.",
-    "location": "Vojvodina"
+  "14": {
+    "title": "Dermatološka klinika Dr Kozarev",
+    "shortDescription": "Vodeći centar za estetsku dermatologiju i laserske tretmane sa najsavremenijom opremom.",
+    "longDescription": "Klinika Dr Kozarev na Vračaru pruža napredne estetske i medicinske dermatološke procedure pod nadzorom vrhunskih stručnjaka, uz visoke međunarodne standarde.",
+    "location": "Beograd, Vračar"
   },
-  "33": {
-    "title": "Leskovačka roštiljijada i specijaliteti",
-    "shortDescription": "Prestonica srpskog roštilja čiji su specijaliteti od mlevenog mesa zaštićeni brend.",
-    "longDescription": "Leskovac je svetski poznat po tehnici pripreme mesa na ćumuru. Leskovačka pljeskavica i ćevapi predstavljaju vrhunac mesnog kulinarskog nasleđa.",
-    "location": "Leskovac"
+  "15": {
+    "title": "Stomatološka klinika Dr Popović",
+    "shortDescription": "Vrhunska estetska stomatologija i implantologija sa tradicijom i evropskim standardima.",
+    "longDescription": "Klinika nudi sveobuhvatne stomatološke usluge, od implantata do estetskih vinira, uz potpunu posvećenost komforu pacijenata i stomatološkom turizmu.",
+    "location": "Beograd, Vračar"
   },
-  "37": {
-    "title": "Kompleks Oplenac i Topola",
-    "shortDescription": "Mauzolej kraljevske porodice Karađorđević sa čuvenim mozaicima od 40 miliona staklenih kockica.",
-    "longDescription": "Crkva Svetog Đorđa na Oplencu očarava fasadom od venčačkog mermera i unutrašnjošću prekrivenom kopijama najlepših srpskih srednjovekovnih fresaka.",
-    "location": "Topola"
+  "16": {
+    "title": "Feliks Romulijana (Gamzigrad)",
+    "shortDescription": "Carska palata imperatora Galerija pod zaštitom UNESCO-a sa izuzetnim rimskim podnim mozaicima.",
+    "longDescription": "Feliks Romulijana u Gamzigradu bila je carska rezidencija rimskog imperatora Galerija (293–311), podignuta u čast njegove majke Romule. Ovaj UNESCO spomenik obuhvata moćne bedeme sa 20 kula, ostatke dva hrama i vrhunske kasnoantičke mozaike — među kojima se izdvajaju Dionis i Venatori.",
+    "location": "Gamzigrad, Zaječar"
   },
-  "42": {
-    "title": "Pazarski ćevap i gastro kultura",
-    "shortDescription": "Autentični specijaliteti od čistog junećeg mesa u duhu orijentalne tradicije Novog Pazara.",
-    "longDescription": "Novi Pazar neguje jedinstvenu gastronomiju sa pazarskim ćevapima, mantijama i sevdalijskim slatkišima u živopisnom ambijentu.",
-    "location": "Novi Pazar"
+  "17": {
+    "title": "Arheološki park Viminacijum",
+    "shortDescription": "Antička prestonica rimske provincije sa očuvanim rimskim brodovima i skeletom mamuta starim milionima godina.",
+    "longDescription": "Viminacijum je bio glavni grad rimske provincije Gornja Mezija i važan vojni logor Sedme Klaudijeve legije koji je na vrhuncu imao oko 40.000 stanovnika. Kompleks obuhvata amfiteatar, terme sa podnim grejanjem, mauzolej i jedinstveni Mamut park sa skeletom mamutice Vike pronađenim 27 metara pod zemljom.",
+    "location": "Kostolac, Požarevac"
   },
-  "47": {
-    "title": "Kafana Dva Jelena (Skadarlija)",
-    "shortDescription": "Legendarna beogradska kafana od 1832. godine u kojoj su uživali pisci, umetnici i državnici.",
-    "longDescription": "Tradicionalni meni, starogradski tamburaši i neponovljivi duha stare Skadarlije čine Dva Jelena obaveznom stanicom svake posete Beogradu.",
-    "location": "Beograd, Skadarlija"
+  "18": {
+    "title": "Đerdapska klisura",
+    "shortDescription": "Najduža rečna klisura u Evropi i grandiozna granica carstava gde Dunav prolazi kroz Gvozdenu kapiju.",
+    "longDescription": "Đerdapska klisura predstavlja najveći rečni proboj u Evropi, gde Dunav seče Karpate i Balkanske planine kroz četiri klisure i tri kotline. Nekadašnji rimski Limes čuva Trajanovu tablu iz 100. godine, a na najužem delu Kazana reka se sužava na svega 150 metara uz dubinu do 90 metara.",
+    "location": "Golubac – Donji Milanovac"
   },
-  "52": {
-    "title": "Vinski rejon Župa",
-    "shortDescription": "Kolevka autohtone srpske sorte Tamjanika i Prokupac sa vekovnom tradicijom vinarstva.",
-    "longDescription": "Župa aleksandrovačka pruža autentičan doživljaj porodičnih podruma (poljana) i vinskih festivala u srcu Srbije.",
-    "location": "Aleksandrovac"
+  "19": {
+    "title": "Golubačka tvrđava",
+    "shortDescription": "Jedno od najlepših srednjovekovnih utvrđenja na Dunavu, čuvar ulaza u Đerdapsku klisuru.",
+    "longDescription": "Podignuta na samom ulazu u Gvozdenu kapiju, Golubačka tvrđava iz 14. veka broji deset kula povezanih masivnim bedemima. Kroz vekove su je branili Srbi, Ugari i Osmanlije, a despot Stefan Lazarević značajno ju je proširio 1403. godine. Nakon temeljite obnove 2019. godine, danas je prvoklasan istorijski kompleks nad Dunavom.",
+    "location": "Golubac"
   },
-  "58": {
-    "title": "Bermet i podrumi Sremskih Karlovaca",
-    "shortDescription": "Degustacija jedinstvenog aromatizovanog vina u autentičnim porodičnim podrumima.",
-    "longDescription": "Porodične vinarije Karlovaca čuvaju tajne recepte pripreme Bermeta sa suvim voćem i začinskim biljem.",
-    "location": "Sremski Karlovci"
-  },
-  "63": {
-    "title": "Vinarija Spasić (Župa)",
-    "shortDescription": "Porodična vinarija posvećena oživljavanju autentičnog šumadijsko-župskog Prokupca.",
-    "longDescription": "Vinarija Spasić spaja tradiciju i modernu enologiju stavljajući u prvi plan autohtone sorte balkanskog teroara.",
-    "location": "Tržac, Župa"
-  },
-  "70": {
-    "title": "Kafana Hercegovina (Kragujevac)",
-    "shortDescription": "Autentična šumadijska kafana poznata po pečenju, domaćem lepinji i gostoprimstvu.",
-    "longDescription": "Mesto susreta ljubitelja prave domaće hrane u Kragujevcu, gde se poštuje tradicionalni način pripreme obroka.",
-    "location": "Kragujevac"
-  },
-  "72": {
-    "title": "Vinski podrumi Rogljevo",
-    "shortDescription": "Kamene pimnice iz 19. veka u Negotinskoj Krajini posvećene čuvanju i zrenju vina.",
-    "longDescription": "Rogljevačke pimnice čine jedinstven grad od kamena posvećen vinu, gde se u hladnim podrumima čuvaju crna vina vrhunskog kvaliteta.",
-    "location": "Rogljevo, Negotin"
-  },
-  "101": {
-    "title": "Guča trubački sabor",
-    "shortDescription": "Svetski poznat festival trube u dragačevskoj varošici sa neumornim duvačkim orkestrima.",
-    "longDescription": "Eksplozija balkan beata, tradicionalne muzike, pečene prasetine i energije koja traje danonoćno.",
-    "location": "Guča, Dragačevo"
-  },
-  "6": {
-    "title": "Sremski Karlovci",
-    "shortDescription": "Najelegantniji barokni grad Srbije i duhovni centar njene kulture. Poznat po jedinstvenom vinu Bermet i habzburškoj arhitekturi.",
-    "longDescription": "Sremski Karlovci su grad-muzej koji odiše baroknom elegancijom 18. i 19. veka. Kao duhovno sedište Srpske pravoslavne crkve u Habzburškoj monarhiji, ovde je potpisan čuveni Karlovački mir 1699. godine. Grad je čuven po Bermetu, aromatizovanom desertnom vinu sa preko 20 trava i začina.",
-    "location": "Blizu Novog Sada"
-  },
-  "8": {
-    "title": "Zlakusa lončarstvo",
-    "shortDescription": "Vekovna tradicija izrade grnčarije od gline i kalcita na sporom kolu, pod zaštitom UNESCO-a.",
-    "longDescription": "Selo Zlakusa kod Užica poznato je po jedinstvenom zanatu izrade posuđa od mešavine gline i mlevenog kalcita. Posude se peku na otvorenoj vatri i pružaju neponovljiv ukus jelima spremanim po tradicionalnim receptima.",
-    "location": "Zlakusa, Užice"
+  "20": {
+    "title": "Lepenski Vir",
+    "shortDescription": "Najznačajnije mezolitsko arheološko nalazište Evrope staro više od 8.000 godina sa jedinstvenim praistorijskim skulpturama.",
+    "longDescription": "Lepenski Vir, koji je 1967. otkrio Dragoslav Srejović, najstarije je planski građeno naselje na svetu (9500–6000. p. n. e.). Kultura je čuvena po trapezastim osnovama kuća i prvim monumentalnim skulpturama Evrope sa ribolikim ljudskim licima. Savremeni muzej štiti izvorno nalazište i pripoveda o rađanju prve rečne civilizacije na Dunavu.",
+    "location": "Blizu Donjeg Milanovca"
   },
   "21": {
-    "title": "Petrovaradinska tvrđava",
-    "shortDescription": "Gibraltar na Dunavu sa čuvenim pijanim satom i podzemnim vojnim galerijama.",
-    "longDescription": "Moćna barokna tvrđava iznad Novog Sada nudi spektakularan pogled na reku i grad. Poznata je po podzemnom lavirintu od 16 kilometara i kao dom EXIT festivala.",
-    "location": "Novi Sad"
+    "title": "Fruška gora",
+    "shortDescription": "Vojvođanska „Sveta gora” koja spaja šumski mir sa 16 pravoslavnih manastira i vrhunskim vinarijama.",
+    "longDescription": "Fruška gora je kulturno i prirodno utočište severne Srbije, poznato po srednjovekovnim manastirima koji su vekovima čuvali srpski identitet. Danas spaja butik vinarije, uređene šumske staze i manastirski med, pružajući idealan beg od 1 do 3 dana u znaku tišine, biljne tradicije i lagane seoske gastronomije.",
+    "location": "Nacionalni park Fruška gora"
   },
   "22": {
-    "title": "Beogradska tvrđava i Kalemegdan",
-    "shortDescription": "Istorijsko jezgro Beograda na ušću Save u Dunav sa vekovnim bedemima i zelenim parkom.",
-    "longDescription": "Kalemegdan spoj je vojne istorije, prirodne lepote i kulturne baštine Beograda. Mesto susreta carstava i omiljeno šetalište sa spomenikom Pobednik.",
-    "location": "Beograd, Stari Grad"
+    "title": "Mokra Gora",
+    "shortDescription": "Najfilmskiji planinski kraj Srbije, dom legendarne muzejske železnice Šarganska osmica i tradicionalne drvene arhitekture.",
+    "longDescription": "Mokra Gora donosi nostalgično putovanje kroz zapadnu Srbiju čije je srce Šarganska osmica — inženjersko remek-delo uskotračne pruge koja u obliku broja osam prolazi kroz tunele i planinske useke. Kraj povezan sa rediteljem Emirom Kusturicom spaja planinsku tradiciju, industrijsko nasleđe i prepoznatljivu estetiku Drvengrada.",
+    "location": "Zlatiborski okrug"
+  },
+  "23": {
+    "title": "Silosi Beograd",
+    "shortDescription": "Kulturni i kreativni centar na Dunavu smešten u bivšim industrijskim silosima za žito.",
+    "longDescription": "Silosi su primer vrhunske revitalizacije industrijskog nasleđa na Dorćolu. Mesto umetničkih izložbi, koncerata i ekoloških radionica pored reke.",
+    "location": "Beograd, Dorćol"
+  },
+  "24": {
+    "title": "Specijalna bolnica Čigota",
+    "shortDescription": "Vodeći centar za tiroidnu žlezdu, metabolizam i zdravstveni oporavak na Zlatiboru.",
+    "longDescription": "Čigota kombinije blagotvornu klimu Zlatibora sa medicinskim nadzorom za programe redukcije težine, balans metabolizma i oporavak organizma.",
+    "location": "Zlatibor"
+  },
+  "25": {
+    "title": "Rajačke pimnice",
+    "shortDescription": "Jedinstveno vinsko selo sa preko 270 kamenih podruma iz 18. veka i autentičnom vinskom tradicijom istočne Srbije.",
+    "longDescription": "Rajačke pimnice predstavljaju neponovljivu celinu kamenih vinskih podruma građenih od sredine 18. do početka 20. veka isključivo za odležavanje vina. Uz obližnje staro groblje sa kamenim spomenicima solarnih motiva, kraj je čuven po retkoj autohtonoj sorti Crna tamjanika i iskrenom teroaru Negotinske Krajine.",
+    "location": "Blizu Negotina"
+  },
+  "26": {
+    "title": "Stara planina",
+    "shortDescription": "Jedan od najmanje urbanizovanih planinskih masiva Srbije sa netaknutom divljinom, vodopadima i starim stočarskim tradicijama.",
+    "longDescription": "Stara planina čuva najviši vrh uže Srbije, Midžor (2.169 m), kameno selo Gostušu i čuvene vodopade poput Tupavice (25 m), koja se zimi pretvara u ledenu zavesu. Za istinske ljubitelje prirode pruža susret sa starim pastirskim životom pirotskog kraja, planinskim sirevima, lekovitim biljem i dubokom tišinom daleko od gradske vreve.",
+    "location": "Jugoistočna Srbija"
+  },
+  "27": {
+    "title": "Restoran Homa",
+    "shortDescription": "Pionir savremene visoke kuhinje u Beogradu — minimalistički prostor koji spaja domaće namirnice i moderne kulinarske tehnike.",
+    "longDescription": "Homa na Dorćolu, pod vođstvom šefa Filipa Ćirića, intelektualni je predvodnik beogradske fine-dining scene. Minimalistički beli ambijent usmerava pažnju na degustacione menije od 8 ili 12 sledova, gde domaći teroar — mangulica, šumski tartufi i sezonsko bilje — dobija savremenu evropsku interpretaciju prepoznatu i u Mišlenovom vodiču.",
+    "location": "Dorćol, Beograd"
+  },
+  "28": {
+    "title": "Rtanj i Sokobanja",
+    "shortDescription": "Mistična piramidalna planina Rtanj uparena sa lekovitim izvorima i vazdušnom banjom Sokobanjom.",
+    "longDescription": "Rtanj privlači planinare i istraživače svojom geometrijom i lekovitim biljem (rtanjski čaj), dok Sokobanja nudi tradiciju termalnog oporavka još od rimskih vremena.",
+    "location": "Istočna Srbija"
+  },
+  "29": {
+    "title": "Kalemegdanska terasa",
+    "shortDescription": "Večera u zalazak sunca i džez unutar zidina Beogradske tvrđave sa pogledom na ušće Save u Dunav.",
+    "longDescription": "Smeštena kod Zindan kapije iz 15. veka na Beogradskoj tvrđavi, Kalemegdanska terasa decenijama je mesto susreta beogradske elegancije. Spaja francuski nadahnutu visoku kuhinju, pogled na Veliko ratno ostrvo i ušće dve reke, dok večeri uz džez prizivaju otmenost međuratnog Beograda.",
+    "location": "Kalemegdan, Beograd"
   },
   "30": {
+    "title": "Drvengrad (Mećavnik)",
+    "shortDescription": "Umetničko drveno planinsko selo reditelja Emira Kusturice — spoj tradicionalne arhitekture, filma i planinske kulture.",
+    "longDescription": "Drvengrad na brdu Mećavnik, poznat i kao Küstendorf, umetnička je celina stvorena za film „Život je čudo” iz 2004. godine. Sve drvene građevine — uključujući crkvu Svetog Save i bioskop — prenete su sa starih seoskih imanja, a selo svake godine okuplja svetske filmske autore na festivalu Kustendorf.",
+    "location": "Mokra Gora"
+  },
+  "31": {
+    "title": "Drugstore Beograd",
+    "shortDescription": "Hram beogradske tehno scene smešten u bivšoj industrijskoj klanici u Paliluli.",
+    "longDescription": "Drugstore je spomenik underground elektronske muzike regiona. Njegova brutalistička arhitektura i vrhunski zvučni sistem privlače svetska DJ imena.",
+    "location": "Beograd, Palilula"
+  },
+  "32": {
     "title": "Nacionalni park Tara",
-    "shortDescription": "Netaknuta priroda zapadne Srbije sa kanjonom Drine, Pančićevom omorikom i čuvenim vidikovcima.",
-    "longDescription": "Tara je dom mrkog medveda i stanište Pančićeve omorike. Vidikovci poput Banjske stene pružaju fascinantan pogled na kanjon reke Drine i jezero Perućac.",
+    "shortDescription": "Najjača planinska destinacija Srbije za šumski oporavak i čist vazduh — guste četinarske šume, kanjon Drine i Banjska stena.",
+    "longDescription": "Nacionalni park Tara dom je živog fosila Pančićeve omorike (Picea omorika), koju je 1875. otkrio Josif Pančić. Obuhvata visoke šumske visoravni, 1.000 metara dubok kanjon Drine i stanište mrkog medveda. Odsustvo masovnog turizma čini Taru istinskom riznicom evropskog biodiverziteta i mestom dubokog oporavka.",
     "location": "Zapadna Srbija"
   },
+  "33": {
+    "title": "Tri šešira (Skadarlija)",
+    "shortDescription": "Jedan od najstarijih i najprepoznatljivijih tradicionalnih restorana u Beogradu koji čuva duh boemske Skadarlije od 1864.",
+    "longDescription": "Osnovana 1864. godine, kafana Tri šešira najstariji je restoran u kaldrmisanoj Skadarliji i čuvar beogradskih društvenih rituala 19. veka. Ugostila je svetske velikane i umetnike, a prepoznatljiva je po domaćim čorbama, specijalitetima sa roštilja i živoj starogradskoj muzici.",
+    "location": "Skadarlija, Beograd"
+  },
   "34": {
-    "title": "Golubačka tvrđava",
-    "shortDescription": "Impozantna srednjovekovna tvrđava na samom ulazu u Đerdapsku klisuru.",
-    "longDescription": "Sa devet kula povezanih bedemima koji izranjaju iz Dunava, Golubac je jedna od najlepših i najčuvanijih tvrđava u Evropi.",
-    "location": "Golubac, Đerdap"
+    "title": "Subotica i Palić",
+    "shortDescription": "Prefinjena srednjoevropska enklava čuvena po mađarskoj secesiji i istorijskom jezerskom odmaralištu sa olimpijskim nasleđem.",
+    "longDescription": "Subotica je evropska prestonica mađarske secesije, predvođena Rajhlovom palatom (1904) i Gradskom kućom ukrašenom Žolnai keramikom. Obližnje jezero Palić bilo je otmeno austrougarsko letovalište koje je 1880. ugostilo Palićke sportske igre, dok peskoviti vinogradi rađaju čuvena vina sa peska.",
+    "location": "Severna Vojvodina"
+  },
+  "35": {
+    "title": "Centar za regenerativnu medicinu Beograd",
+    "shortDescription": "Napredni anti-aging i regenerativni tretmani sa matmatičkim stem-cell procedurama.",
+    "longDescription": "Specijalizovane ustanove u Beogradu pružaju najsavremenije metode podmlađivanja i sistemske regeneracije pod stručnim nadzorom.",
+    "location": "Centar Beograda"
+  },
+  "36": {
+    "title": "Naivno slikarstvo Kovačice",
+    "shortDescription": "Međunarodno priznati umetnički pokret slovačke zajednice u Banatu — živopisni, sanjarski prikazi seoskog života.",
+    "longDescription": "Kovačica je svetski kulturni fenomen u kome slovačka zajednica od 1940-ih neguje autentičnu školu naivnog slikarstva. Najpoznatija umetnica Zuzana Halupova (1925–2001) dobila je priznanje UNICEF-a, a slike jarkih boja i panonskih motiva čuvaju iskrenu vezu sa ruralnim nasleđem i danas privlače svetske kolekcionare.",
+    "location": "Južni Banat"
+  },
+  "37": {
+    "title": "Restoran Ambar",
+    "shortDescription": "Savremeni balkanski koncept malih tanjira na obali Save — moderan i otmen uvod u regionalne ukuse.",
+    "longDescription": "Smešten u crvenim ciglenim magacinima Beton hale, Ambar spaja tradiciju i savremenu gastronomiju kroz koncept „balkanskih tapasa” za deljenje. Ajvar, kajmak, urnebes i specijaliteti sa roštilja prate probrana srpska vina i više od 40 vrhunskih domaćih rakija.",
+    "location": "Beton hala, Beograd"
+  },
+  "38": {
+    "title": "Ovčarsko-kablarska klisura",
+    "shortDescription": "Srpska Sveta Gora – klisura u kojoj se nalazi 10 srednjovekovnih manastira u prirodi.",
+    "longDescription": "Klisura reke Zapadne Morave između planina Ovčar i Kablar mesto je tišine, duhovnosti i izuzetnih prirodnih pejzaža.",
+    "location": "Blizu Čačka"
+  },
+  "39": {
+    "title": "Hype Club Beograd",
+    "shortDescription": "Luksuzni noćni klub na obali Save sa ekskluzivnim enterijerom i svetskim zvukom.",
+    "longDescription": "Hype pruža prefinjeno noćno iskustvo u Beogradu za ljubitelje house i R&B muzike u klupskom ambijentu najvišeg nivoa.",
+    "location": "Beograd, Savamala"
+  },
+  "40": {
+    "title": "Zepter Hotel & Wellness",
+    "shortDescription": "Holistički wellness centar u Vrnjačkoj Banji fokusiran na prevenciju i zdrav život.",
+    "longDescription": "Kombinuje luksuzni smeštaj, spa sadržaje i programe ishrane i detoksikacije u najpoznatijoj srpskoj banji.",
+    "location": "Vrnjačka Banja"
+  },
+  "41": {
+    "title": "Humska Cigar Lounge",
+    "shortDescription": "Ekskluzivni klub za ljubitelje premium cigara i vrhunskih destilata u mirnom delu grada.",
+    "longDescription": "Privatni lounge u Beogradu namenjen uživanju u selekciji svetskih cigara, starim konjacima i raritetnim viskijima.",
+    "location": "Beograd, Senjak"
+  },
+  "42": {
+    "title": "Salon 1905",
+    "shortDescription": "Raskošno fine-dining iskustvo u istorijskom zdanju Geozavoda — spoj kraljevske estetike i vrhunskih evropskih kulinarskih tehnika.",
+    "longDescription": "Salon 1905 nalazi se u čuvenoj zgradi Beogradske zadruge (Geozavod) iz 1907–1910. godine, remek-delu secesije i akademizma Nikole Nestorovića i Andre Stevanovića. Enterijer od mermera, bronze i zlatnih listića prati prefinjena kuhinja koja spaja domaće organske sastojke i klasične evropske tehnike u duhu beogradske Bel epoke.",
+    "location": "Savamala, Beograd"
+  },
+  "43": {
+    "title": "Srpski banjski oporavak",
+    "shortDescription": "Medicinski vođeni banjski tretmani sa lekovitim termalnim vodama i blatom.",
+    "longDescription": "Srbija obiluje prirodnim lekovitim izvorima čija je delotvornost potvrđena vekovnom tradicijom i savremenim balneološkim studijama.",
+    "location": "Više banjskih centara"
+  },
+  "44": {
+    "title": "Muzej na otvorenom „Staro selo” Sirogojno",
+    "shortDescription": "Autentično etno-selo koje čuva planinski život 19. veka i dom legendarne tradicije pletenja iz Sirogojna.",
+    "longDescription": "Muzej „Staro selo” u Sirogojnu živi je prikaz dinarske planinske kulture sa preko 40 autentičnih drvenih brvnara starih i do 150 godina, prenetih iz zlatiborskih sela. Mesto je i kolevka čuvenog stila džempera iz Sirogojna koji je 1970-ih osvojio pariske modne piste, spajajući zanatstvo i nasleđe.",
+    "location": "Zlatiborski kraj"
+  },
+  "45": {
+    "title": "Niška tvrđava",
+    "shortDescription": "Monumentalna osmanska tvrđava podignuta na rimskim temeljima u rodnom gradu cara Konstantina Velikog.",
+    "longDescription": "Niška tvrđava je slojevito svedočanstvo balkanske istorije — sadašnje osmansko utvrđenje iz 1723. godine stoji iznad antičkog Naisa i vizantijskih ostataka. Unutar bedema nalaze se Bali-begova džamija iz 16. veka, rimski lapidarijum i stari hamam, a leti tvrđava postaje pozornica čuvenog Nišville džez festivala.",
+    "location": "Niš, južna Srbija"
+  },
+  "46": {
+    "title": "Resavska pećina",
+    "shortDescription": "Jedan od najlepših uređenih pećinskih sistema Balkana sa dvoranama i kalcitnim nakitom starim milionima godina.",
+    "longDescription": "Otkrivena 1962. godine, Resavska pećina duga je 4,5 km, od čega je 800 metara osvetljeno i uređeno za posetioce. Njene dvorane nastajale su 80 miliona godina i krase ih beli i crveni kalcitni stubovi uz stalnu temperaturu od 7 °C. U spoju sa obližnjim manastirom Manasija čini izuzetan celodnevni izlet.",
+    "location": "Centralno-istočna Srbija"
+  },
+  "47": {
+    "title": "Comunale Caffè e Cucina",
+    "shortDescription": "Savremeni kosmopolitski duh Beograda na obali Save — mediteranska kuhinja i industrijski šik u Beton hali.",
+    "longDescription": "Comunale u Beton hali pionir je industrijskog šika na beogradskom priobalju. Dug zajednički sto podstiče opušteni mediteranski ritual obedovanja uz precizne italijanske i jadranske ukuse, sporo fermentisane pice i svežu ribu u samom srcu oživljene rečne luke.",
+    "location": "Beton hala, Beograd"
+  },
+  "48": {
+    "title": "Lazarev kanjon",
+    "shortDescription": "Jedan od najdivljijih i najdubljih kanjona Srbije — netaknute krečnjačke litice i šume za istinske ljubitelje divljine.",
+    "longDescription": "Lazarev kanjon je najdublji i najduži kanjon istočne Srbije sa 4,5 km gotovo vertikalnih krečnjačkih stena i izuzetnim biodiverzitetom. Krije preko 70 pećina, uključujući čuvenu Lazarevu pećinu, nekadašnje utočište hajduka, i predstavlja surovu, nekomercijalizovanu divljinu idealnu za potpuni digitalni detoks.",
+    "location": "Blizu Bora"
+  },
+  "49": {
+    "title": "Arheološko nalazište Medijana",
+    "shortDescription": "Luksuzno rimsko poljoprivredno i rezidencijalno dobro cara Konstantina Velikog kod Niša.",
+    "longDescription": "Medijana čuva podne mozaike visoke umetničke vrednosti, ostatke vila i termi koji svedoče o raskoši antičkog Naisusa.",
+    "location": "Niš"
   },
   "50": {
     "title": "Vazdušna banja Divčibare",
@@ -346,23 +304,83 @@ export const srCanonicalTranslations: Record<string, { title: string; shortDescr
     "longDescription": "Idealna destinacija za lagan odmor u prirodi, pešačenje i oporavak disajnih puteva na pristupačnoj udaljenosti od Beograda.",
     "location": "Planina Maljen"
   },
+  "51": {
+    "title": "Dizajn distrikt Beograd",
+    "shortDescription": "Kreativni kvartovi Čumić i Cetinjska sa konceptualnim prodavnicama i ateljeima domaćih dizajnera.",
+    "longDescription": "Fokus beogradske nezavisne modne i umetničke scene gde možete pronaći unikatne komade i sresti lokalne stvaraoce.",
+    "location": "Beograd, Centar"
+  },
+  "52": {
+    "title": "Pirotska gastronomija",
+    "shortDescription": "Duboko autentična planinska kuhinja jugoistočne Srbije — čuvena po kačkavalju, peglanoj kobasici, jagnjetini i tradiciji ćilima.",
+    "longDescription": "Pirot spaja vekovnu tradiciju pirotskog ćilima sa vrhunskim balkanskim teroarom. Pirotska peglana kobasica i zreli pirotski kačkavalj nose oznaku geografskog porekla, dok sporo pečena staroplaninska jagnjetina zaokružuje iskrenu pastirsku kuhinju najvišeg zanatskog integriteta.",
+    "location": "Jugoistočna Srbija"
+  },
+  "53": {
+    "title": "Apiterapija i pčelinji vazduh",
+    "shortDescription": "Prirodni zdravstveni tretmani u inhalacionim komorama sa aromama iz pčelinjih košnica.",
+    "longDescription": "Inhalacija vazduhom iz košnica bogatim propolisom, voskom i eteričnim uljima pomaže kod disajnih tegoba i stresa.",
+    "location": "Ruralna područja Srbije"
+  },
+  "54": {
+    "title": "Hram Svetog Save",
+    "shortDescription": "Jedan od najvećih pravoslavnih hramova na svetu i snažan simbol savremenog srpskog identiteta sa zlatnim mozaicima.",
+    "longDescription": "Hram Svetog Save na Vračaru dominira beogradskom panoramom kupolom visokom 70 metara. Unutrašnjost krasi 15.000 kvadratnih metara zlatnih mozaika po zamisli Nikolaja Muhina — jedan od najvećih mozaičkih poduhvata u hrišćanskoj istoriji — dok donji nivo čuva raskošnu Kriptu u mermeru i zlatu.",
+    "location": "Vračar, Beograd"
+  },
   "55": {
-    "title": "Specijalni rezervat prirode Carska Bara",
-    "shortDescription": "Bogato močvarno područje i raj za posmatrače ptica sa preko 250 registrovanih vrsta.",
-    "longDescription": "Vožnja brodićem kroz trsku i stare rukavce Begeja pruža nezaboravan susret sa čapljama, kormoranima i orlovima belorepanima.",
-    "location": "Blizu Zrenjanina"
+    "title": "Vinski putevi Šumadije",
+    "shortDescription": "Najambicioznija savremena vinska regija Srbije — valoviti brežuljci, butik vinarije i preporod autohtonih sorti.",
+    "longDescription": "Šumadija, često nazivana „srpskom Toskanom”, središte je savremene vinske renesanse. Vinarije poput Aleksandrovića i Radovanovića oživele su kraljevsku vinsku tradiciju Oplenca iz 1920-ih, negujući sovinjon blan, rizling i autohtoni prokupac na krečnjačkim brdima centralne Srbije.",
+    "location": "Centralna Srbija"
+  },
+  "56": {
+    "title": "Oplenac i Kraljevski mauzolej",
+    "shortDescription": "Dinastičko srce moderne Srbije — crkva na brdu sa jednim od najraskošnijih mozaičkih enterijera u Evropi.",
+    "longDescription": "Zadužbina kralja Petra I Karađorđevića na Oplencu obuhvata crkvu Svetog Đorđa i Kraljevski mauzolej. Unutrašnjost čini 725 mozaičkih kompozicija od preko 40 miliona staklenih kockica u 15.000 nijansi, koje verno prenose najlepše srpske srednjovekovne freske iz Studenice, Mileševe i Gračanice.",
+    "location": "Topola, centralna Srbija"
   },
   "57": {
-    "title": "Kanjon reke Jerme",
-    "shortDescription": "Jedan od najužih i najdramatičnijih kanjona Evrope sa manastirom Poganovo.",
-    "longDescription": "Netaknuta priroda jugoistočne Srbije sa liticama koje se izdižu iznad reke i spomenicima duhovnosti u okruženju.",
-    "location": "Dimitrovgrad / Pirot"
+    "title": "Planinski centar Kopaonik",
+    "shortDescription": "Vodeći visokoplaninski centar Srbije — celogodišnja destinacija za skijanje, planinarenje i luksuzni wellness na „Planini sunca”.",
+    "longDescription": "Kopaonik je poznat kao „Planina sunca” zahvaljujući subalpskoj mikroklimi sa preko 160 sunčanih dana godišnje. Nekada srednjovekovno rudarsko središte, danas je vodeći skijaški i wellness centar Srbije sa vrhunskim hotelima, čistim vazduhom i endemskim vrstama Nacionalnog parka Kopaonik.",
+    "location": "Južna Srbija"
+  },
+  "58": {
+    "title": "Kafane starog Zemuna",
+    "shortDescription": "Autentična rečna kultura obedovanja na Zemunskom keju — riblji restorani, srednjoevropska arhitektura i tamburaši.",
+    "longDescription": "Stari Zemun čuva prepoznatljivi habzburški šarm, a njegove kafane duž Dunavskog keja decenijama neguju starogradsku muziku i vrhunsku riblju čorbu. Pod senkom Milenijumske kule na Gardošu iz 1896. godine, Zemun nudi lagani ritam reke i nezaboravne večeri uz tamburicu.",
+    "location": "Zemun, Beograd"
   },
   "59": {
     "title": "Kameno selo Gostuša",
     "shortDescription": "Autentično selo na Starij planini sa kućama građenim isključivo od kamena, drveta i blata.",
     "longDescription": "Gostuša je arhitektonski rezervat gde je vreme stalo. Kuće pokrivene kamenim pločama svedoče o usklađenosti čoveka i planine.",
     "location": "Stara Planina"
+  },
+  "60": {
+    "title": "Krovni barovi Belgrade Waterfront",
+    "shortDescription": "Modetni rooftop barovi sa pogledom na ušće reka i panoramu Beograda.",
+    "longDescription": "Ekskluzivna mesta za koktele i večernji izlazak uz zalazak sunca iznad Save i Dunava.",
+    "location": "Beograd Waterfront"
+  },
+  "61": {
+    "title": "Prolom Banja",
+    "shortDescription": "Poznata po visokoalkalnoj Prolom vodi i lekovitom blatu na padinama Radan planine.",
+    "longDescription": "Prirodno utočište za bubrežna i kožna oboljenja sa modernim kompleksom bazena i wellness ponudom.",
+    "location": "Južna Srbija"
+  },
+  "62": {
+    "title": "Specijalni rezervat prirode Carska bara",
+    "shortDescription": "Jedan od najbogatijih močvarnih ekosistema Balkana — utočište za preko 250 vrsta ptica duž kanala Panonske nizije.",
+    "longDescription": "Carska bara je ramsarsko močvarno područje na ušću Begeja u Tisu, satkano od tršćaka, vrbaka i panonskih stepa. Dom je preko 250 vrsta ptica, uključujući retku crvenu čaplju i orla belorepana, a tiha vožnja brodićem Starim Begejom donosi potpuni mir usred praistorijske ravnice.",
+    "location": "Blizu Zrenjanina"
+  },
+  "63": {
+    "title": "Butik destilerije rakije",
+    "shortDescription": "Putovanje kroz srpski pokret zanatskih destilata — porodične destilerije posvećene teroaru šljive, dunje i kajsije.",
+    "longDescription": "Pokret butik rakija predstavlja balkanski pandan svetu vrhunskih singl-malt viskija, sa porodičnim destilerijama koje prednost daju kvalitetu i teroaru. Autohtone sorte poput crvene ranke ili viljamovke odležavaju u srpskom hrastu, stvarajući slojevite arome koje otkrivaju alhemiju voća i ritual srpskog gostoprimstva.",
+    "location": "Više regija Srbije"
   },
   "64": {
     "title": "Avalski toranj i planina Avala",
@@ -382,6 +400,12 @@ export const srCanonicalTranslations: Record<string, { title: string; shortDescr
     "longDescription": "Zanat pletilja iz Sirogojna koji je osvojio modne piste u Parizu i Njujorku čuva autentičan stil i toplinu domaće vune.",
     "location": "Sirogojno, Zlatibor"
   },
+  "67": {
+    "title": "Radionica pirotskog ćilima",
+    "shortDescription": "Upisano na UNESCO listu nematerijalnog kulturnog nasleđa čovečanstva — ručno tkanje na vertikalnom razboju sa drevnim ornamentima.",
+    "longDescription": "Pirotsko ćilimarstvo, upisano na UNESCO Reprezentativnu listu nematerijalnog kulturnog nasleđa čovečanstva, vekovna je tradicija dvostranog geometrijskog tkanja od staroplaninske vune sa 95 šara i 122 ornamenta. U radionicama poput „Damskog srca” nastaju tekstilna remek-dela koja su nekada darivana kraljevima i carevima.",
+    "location": "Pirot, jugoistočna Srbija"
+  },
   "68": {
     "title": "Bitef teatar i festival",
     "shortDescription": "Avangardni pozorišni centar u preuređenoj evangeličkoj crkvi i čuveni internacionalni festival.",
@@ -394,53 +418,23 @@ export const srCanonicalTranslations: Record<string, { title: string; shortDescr
     "longDescription": "Stožer srpske kulture na Pozorišnom trgu u Novom Sadu nudi vrhunske baletske, operske i dramske predstave.",
     "location": "Novi Sad"
   },
-  "74": {
-    "title": "Pančevački svilarski zanat",
-    "shortDescription": "Istorijska tradicija proizvodnje svile u Južnom Banatu sa očuvanim objektima svilara.",
-    "longDescription": "Pančevo je bilo značajan centar svilarstva u Habzburškoj monarhiji, a danas čuva sećanje na ovaj prefinjeni zanat.",
-    "location": "Pančevo"
+  "70": {
+    "title": "Sabor trubača u Guči",
+    "shortDescription": "Najveći svetski skup duvačkih orkestara — sirova, snažna eksplozija balkanske energije i trubačke virtuoznosti.",
+    "longDescription": "Guča je nezvanična svetska prestonica balkanske trube čiji koreni sežu u 19. vek, a izraz spaja narodnu tradiciju i emotivnu romsku virtuoznost. Sa stotinama hiljada posetilaca svakog leta, Dragačevski sabor trubača pruža neponovljivo zvučno i gastronomsko iskustvo juga i zapada Srbije.",
+    "location": "Guča, jugozapadna Srbija"
   },
-  "83": {
-    "title": "Đerdapska biciklistička ruta",
-    "shortDescription": "Vožnja bicikla duž Dunava kroz najdramatičniji deo EuroVelo 6 koridora u Srbiji.",
-    "longDescription": "Staza vodi pored tvrđava, arheoloških lokaliteta i kroz tunele usečene u stene iznad rečnog toka Dunava.",
-    "location": "Đerdapski koridor"
-  },
-  "96": {
-    "title": "Beogradski festival igre",
-    "shortDescription": "Vodeći festival savremene umetničke igre koji okuplja svetske baletske trupe u Beogradu.",
-    "longDescription": "Međunarodni festivalski spektakl pod rukovodstvom Aje Jung koji svake proleći Beograd pretvara u svetsku prestonicu plesa.",
+  "71": {
+    "title": "Beogradski dzez festival prostori",
+    "shortDescription": "Klubovi i sale poput Doma omladine u kojima se neguje bogata džeza tradicija od 1971. godine.",
+    "longDescription": "Beograd ima dugu džez istoriju. Festivalski prostori okupljaju vrhunske svetske i domaće džez muzičare u intimnoj i koncertnoj atmosferi.",
     "location": "Beograd"
   },
-  "97": {
-    "title": "Mikser festival",
-    "shortDescription": "Regionalni festival dizajna, arhitekture i održivog razvoja u industrijskim Silosima.",
-    "longDescription": "Platforma za mlade kreativce, ekološke inicijative i urbana rešenja koja spaja umetnost i zajednicu.",
-    "location": "Silosi Beograd"
-  },
-  "4": {
-    "title": "Vrnjačka Banja",
-    "shortDescription": "Kraljica srpskih banja sa tradicijom još iz rimskih vremena i sedam mineralnih izvora.",
-    "longDescription": "Vrnjačka Banja je najpoznatije banjsko mesto u Srbiji, sa tradicijom lečenja koja datira još od vremena cara Konstantina. Pored lekovitih izvora, nudi luksuzne wellness centre i prelepe parkove idealne za šetnju. Čuvena je i po 'Mostu ljubavi' gde je tradicija zaključavanja katanaca i počela.",
-    "location": "Vrnjačka Banja"
-  },
-  "28": {
-    "title": "Rtanj i Sokobanja",
-    "shortDescription": "Mistična piramidalna planina Rtanj uparena sa lekovitim izvorima i vazdušnom banjom Sokobanjom.",
-    "longDescription": "Rtanj privlači planinare i istraživače svojom geometrijom i lekovitim biljem (rtanjski čaj), dok Sokobanja nudi tradiciju termalnog oporavka još od rimskih vremena.",
-    "location": "Istočna Srbija"
-  },
-  "40": {
-    "title": "Zepter Hotel & Wellness",
-    "shortDescription": "Holistički wellness centar u Vrnjačkoj Banji fokusiran na prevenciju i zdrav život.",
-    "longDescription": "Kombinuje luksuzni smeštaj, spa sadržaje i programe ishrane i detoksikacije u najpoznatijoj srpskoj banji.",
-    "location": "Vrnjačka Banja"
-  },
-  "61": {
-    "title": "Prolom Banja",
-    "shortDescription": "Poznata po visokoalkalnoj Prolom vodi i lekovitom blatu na padinama Radan planine.",
-    "longDescription": "Prirodno utočište za bubrežna i kožna oboljenja sa modernim kompleksom bazena i wellness ponudom.",
-    "location": "Južna Srbija"
+  "72": {
+    "title": "Vojvođanski salaši (etno-imanja)",
+    "shortDescription": "Vrhunsko „Slow Food” iskustvo u Panonskoj niziji — višečasovni ručkovi na istorijskim imanjima iz 19. veka.",
+    "longDescription": "Salaši su duhovni i gastronomski oslonac Vojvodine, a čuvena imanja poput Salaša 137 čuvaju ritam panonskog sela 19. veka. Sporo pečena pačetina sa makom, domaće štrudle, lokalna vina i tiha akustika tamburaša čine salaš savršenim utočištem daleko od gradske žurbe.",
+    "location": "Okolina Novog Sada / Vojvodina"
   },
   "73": {
     "title": "Biljne apoteke Fruške Gore",
@@ -448,41 +442,77 @@ export const srCanonicalTranslations: Record<string, { title: string; shortDescr
     "longDescription": "Vekovno znanje o lekovitom bilju Fruške gore pretočeno u prirodne meleme, tinkture i čajne mešavine za jačanje imuniteta.",
     "location": "Fruška Gora"
   },
-  "14": {
-    "title": "Dermatološka klinika Dr Kozarev",
-    "shortDescription": "Vodeći centar za estetsku dermatologiju i laserske tretmane sa najsavremenijom opremom.",
-    "longDescription": "Klinika Dr Kozarev na Vračaru pruža napredne estetske i medicinske dermatološke procedure pod nadzorom vrhunskih stručnjaka, uz visoke međunarodne standarde.",
-    "location": "Beograd, Vračar"
+  "74": {
+    "title": "Pančevački svilarski zanat",
+    "shortDescription": "Istorijska tradicija proizvodnje svile u Južnom Banatu sa očuvanim objektima svilara.",
+    "longDescription": "Pančevo je bilo značajan centar svilarstva u Habzburškoj monarhiji, a danas čuva sećanje na ovaj prefinjeni zanat.",
+    "location": "Pančevo"
   },
-  "15": {
-    "title": "Stomatološka klinika Dr Popović",
-    "shortDescription": "Vrhunska estetska stomatologija i implantologija sa tradicijom i evropskim standardima.",
-    "longDescription": "Klinika nudi sveobuhvatne stomatološke usluge, od implantata do estetskih vinira, uz potpunu posvećenost komforu pacijenata i stomatološkom turizmu.",
-    "location": "Beograd, Vračar"
+  "75": {
+    "title": "Šumski oporavak na Tari i uspon na Banjsku stenu",
+    "shortDescription": "Jedna od najblagotvornijih kratkih pešačkih tura na Balkanu — guste četinarske šume koje se iznenada otvaraju nad kanjonom Drine.",
+    "longDescription": "Staza ka Banjskoj steni istinska je šumska terapija kroz šume endemske Pančićeve omorike. Završni vidikovac nad 1.000 metara dubokim kanjonom Drine pruža osećaj potpune prostranosti i mentalnog rasterećenja, dostupan i rekreativcima bez napornog alpskog uspona.",
+    "location": "Nacionalni park Tara"
   },
-  "24": {
-    "title": "Specijalna bolnica Čigota",
-    "shortDescription": "Vodeći centar za tiroidnu žlezdu, metabolizam i zdravstveni oporavak na Zlatiboru.",
-    "longDescription": "Čigota kombinije blagotvornu klimu Zlatibora sa medicinskim nadzorom za programe redukcije težine, balans metabolizma i oporavak organizma.",
-    "location": "Zlatibor"
+  "76": {
+    "title": "Lagani rafting Drinom i rečne brvnare",
+    "shortDescription": "Spust niskog intenziteta posvećen miru kanjona, smaragdnoj planinskoj vodi i odmoru na reci.",
+    "longDescription": "Lagani rafting Drinom u prvi plan stavlja smaragdni spokoj reke umesto adrenalinske trke. Plovidba prolazi pored čuvene Kućice na steni iz 1968. godine, uz ručkove na drvenim splavovima sa svežom pastrmkom i domaćom rakijom u jednom od najčistijih rečnih ekosistema Evrope.",
+    "location": "Zapadna Srbija / Drina"
   },
-  "35": {
-    "title": "Centar za regenerativnu medicinu Beograd",
-    "shortDescription": "Napredni anti-aging i regenerativni tretmani sa matmatičkim stem-cell procedurama.",
-    "longDescription": "Specijalizovane ustanove u Beogradu pružaju najsavremenije metode podmlađivanja i sistemske regeneracije pod stručnim nadzorom.",
-    "location": "Centar Beograda"
+  "77": {
+    "title": "Planina Durmitor i Crno jezero (ekskurzija)",
+    "shortDescription": "Lednička jezera, umereno planinarenje i krečnjački vrhovi u predelu pod zaštitom UNESCO-a.",
+    "longDescription": "Nacionalni park Durmitor na severu Crne Gore prirodno zaokružuje putovanje po zapadnoj Srbiji. Krasi ga 18 ledničkih jezera poznatih kao „gorske oči”, sa čuvenim Crnim jezerom, dok grandiozni most na Đurđevića Tari iz 1940. spaja dve strane najdubljeg evropskog kanjona.",
+    "location": "Severna Crna Gora"
   },
-  "43": {
-    "title": "Srpski banjski oporavak",
-    "shortDescription": "Medicinski vođeni banjski tretmani sa lekovitim termalnim vodama i blatom.",
-    "longDescription": "Srbija obiluje prirodnim lekovitim izvorima čija je delotvornost potvrđena vekovnom tradicijom i savremenim balneološkim studijama.",
-    "location": "Više banjskih centara"
+  "78": {
+    "title": "E-bajk vinske rute Fruške gore",
+    "shortDescription": "Lagana vožnja električnim biciklom kroz šumske puteve, vinograde, manastire i butik vinarije.",
+    "longDescription": "E-bajk rute kroz Frušku goru spajaju umerenu fizičku aktivnost, kulturu i enogastronomiju. Kružne trase povezuju fruškogorske manastire sa butik vinarijama oko Iriga i Sremskih Karlovaca, čuvenim po aromatičnom bermetu, po asfaltiranim šumskim i vinogradarskim putevima.",
+    "location": "Fruška gora"
   },
-  "53": {
-    "title": "Apiterapija i pčelinji vazduh",
-    "shortDescription": "Prirodni zdravstveni tretmani u inhalacionim komorama sa aromama iz pčelinjih košnica.",
-    "longDescription": "Inhalacija vazduhom iz košnica bogatim propolisom, voskom i eteričnim uljima pomaže kod disajnih tegoba i stresa.",
-    "location": "Ruralna područja Srbije"
+  "79": {
+    "title": "Privatna Drinska regata",
+    "shortDescription": "Kurirani privatni spust drvenim splavovima kroz smaragdni kanjon sa kupanjem i ručkom na vodi.",
+    "longDescription": "Privatno iskustvo Drinske regate pretvara plovidbu kroz kanjon Drine u intimni rečni ritual. Daleko od gužve masovne manifestacije, privatni drveni splavovi sa kuhinjom na vodi, osvežavajućim stajankama za plivanje i dubokim zelenilom obala nude potpuni mir i opuštanje.",
+    "location": "Bajina Bašta / Drina"
+  },
+  "80": {
+    "title": "Ada Ciganlija — aktivni život na vodi",
+    "shortDescription": "Beogradska zona kretanja na otvorenom: biciklizam, kajak, veslanje na dasci i šetnja šumom u samom gradu.",
+    "longDescription": "Ada Ciganlija, „beogradsko more”, poluostrvo je sa Plavom zastavicom na reci Savi, sedam kilometara dugim jezerom, devet kilometara plaža i gustim šumskim i biciklističkim stazama. Predstavlja najbrži gradski beg za kajak, veslanje i aktivan odmor na vodi.",
+    "location": "Beograd"
+  },
+  "81": {
+    "title": "Via Ferrata Kablar — lagana vertikalna avantura",
+    "shortDescription": "Obezbeđene penjačke rute prilagođene početnicima sa spektakularnim panoramama Ovčarsko-kablarske klisure.",
+    "longDescription": "Via Ferrata Kablar je osigurana penjačka staza na krečnjačkim liticama planine Kablar iznad meandara Zapadne Morave i deset srednjovekovnih manastira „srpske Svete gore”. Osmišljena je za aktivne putnike koji žele bezbedan vertikalni izazov i savršeno se dopunjuje opuštanjem u termalnim vodama obližnje Ovčar Banje.",
+    "location": "Ovčarsko-kablarska klisura"
+  },
+  "82": {
+    "title": "Jahanje na zlatiborskim visoravnima",
+    "shortDescription": "Kurirane ture jahanja preko talasastih planinskih pašnjaka, borovih šuma i mirnih seoskih staza.",
+    "longDescription": "Zlatiborska visoravan (900–1.100 m) čuva dugu konjičku tradiciju stvorenu za blage pašnjake i borove šume zapadne Srbije. Vođene ture prate stare seoske staze daleko od komercijalnog centra, spajajući lagano kretanje i blagotvornu mikroklimu vazdušne banje.",
+    "location": "Zlatiborski kraj"
+  },
+  "83": {
+    "title": "Đerdapska biciklistička ruta",
+    "shortDescription": "Vožnja bicikla duž Dunava kroz najdramatičniji deo EuroVelo 6 koridora u Srbiji.",
+    "longDescription": "Staza vodi pored tvrđava, arheoloških lokaliteta i kroz tunele usečene u stene iznad rečnog toka Dunava.",
+    "location": "Đerdapski koridor"
+  },
+  "84": {
+    "title": "Kajaking u zalazak sunca pod Beogradskom tvrđavom",
+    "shortDescription": "Meditativno veslanje na ušću Save u Dunav sa pogledom na zidine Kalemegdana, splavove i Pobednika sa vode.",
+    "longDescription": "Kajaking na ušću Save u Dunav otkriva dvomilenijumsku istoriju Beograda iz potpuno drugačijeg ugla. Veslajući pod austrougarskim i osmanskim bedemima Beogradske tvrđave u suton, posetioci doživljavaju smirujući kontrast između veličine reka, osvetljenog Pobednika i gradske panorame.",
+    "location": "Ušće, Beograd"
+  },
+  "85": {
+    "title": "Splavarenje Tarom — rafting kanjonom Tare",
+    "shortDescription": "Rafting i splavarenje kroz najdublji kanjon Evrope — uranjanje u tišinu, borove šume i tirkiznu reku.",
+    "longDescription": "Rafting rekom Tarom kroz kanjon dubok do 1.333 metra predstavlja susret sa UNESCO zaštićenom divljinom. Stara tradicija splavarenja prerasla je u vrhunsku ekološku avanturu gde kristalna tirkizna voda i visoke krečnjačke litice donose potpuni digitalni detoks i povratak ritmu prirode.",
+    "location": "Kanjon Tare"
   },
   "86": {
     "title": "Medicinski paket: Vrnjačka Banja balneološki krug",
@@ -544,53 +574,17 @@ export const srCanonicalTranslations: Record<string, { title: string; shortDescr
     "longDescription": "Program spaja antioksidativnu ishranu, umereno pešačenje i tretmane podmlađivanja u prirodi.",
     "location": "Fruška Gora"
   },
-  "3": {
-    "title": "Noćni život na rekama",
-    "shortDescription": "Iskusite svetski poznatu energiju beogradskog noćnog života na ušću Save u Dunav.",
-    "longDescription": "Beograd se često naziva 'novim Berlinom' noćnog života. Scena je koncentrisana na splavovima - plutajućim klubovima na obalama reka. Tokom leta, ovi splavovi su epicentar energije grada, nudeći sve od tehna do lokalnog popa.",
+  "96": {
+    "title": "Beogradski festival igre",
+    "shortDescription": "Vodeći festival savremene umetničke igre koji okuplja svetske baletske trupe u Beogradu.",
+    "longDescription": "Međunarodni festivalski spektakl pod rukovodstvom Aje Jung koji svake proleći Beograd pretvara u svetsku prestonicu plesa.",
     "location": "Beograd"
   },
-  "23": {
-    "title": "Silosi Beograd",
-    "shortDescription": "Kulturni i kreativni centar na Dunavu smešten u bivšim industrijskim silosima za žito.",
-    "longDescription": "Silosi su primer vrhunske revitalizacije industrijskog nasleđa na Dorćolu. Mesto umetničkih izložbi, koncerata i ekoloških radionica pored reke.",
-    "location": "Beograd, Dorćol"
-  },
-  "31": {
-    "title": "Drugstore Beograd",
-    "shortDescription": "Hram beogradske tehno scene smešten u bivšoj industrijskoj klanici u Paliluli.",
-    "longDescription": "Drugstore je spomenik underground elektronske muzike regiona. Njegova brutalistička arhitektura i vrhunski zvučni sistem privlače svetska DJ imena.",
-    "location": "Beograd, Palilula"
-  },
-  "39": {
-    "title": "Hype Club Beograd",
-    "shortDescription": "Luksuzni noćni klub na obali Save sa ekskluzivnim enterijerom i svetskim zvukom.",
-    "longDescription": "Hype pruža prefinjeno noćno iskustvo u Beogradu za ljubitelje house i R&B muzike u klupskom ambijentu najvišeg nivoa.",
-    "location": "Beograd, Savamala"
-  },
-  "41": {
-    "title": "Humska Cigar Lounge",
-    "shortDescription": "Ekskluzivni klub za ljubitelje premium cigara i vrhunskih destilata u mirnom delu grada.",
-    "longDescription": "Privatni lounge u Beogradu namenjen uživanju u selekciji svetskih cigara, starim konjacima i raritetnim viskijima.",
-    "location": "Beograd, Senjak"
-  },
-  "51": {
-    "title": "Dizajn distrikt Beograd",
-    "shortDescription": "Kreativni kvartovi Čumić i Cetinjska sa konceptualnim prodavnicama i ateljeima domaćih dizajnera.",
-    "longDescription": "Fokus beogradske nezavisne modne i umetničke scene gde možete pronaći unikatne komade i sresti lokalne stvaraoce.",
-    "location": "Beograd, Centar"
-  },
-  "60": {
-    "title": "Krovni barovi Belgrade Waterfront",
-    "shortDescription": "Modetni rooftop barovi sa pogledom na ušće reka i panoramu Beograda.",
-    "longDescription": "Ekskluzivna mesta za koktele i večernji izlazak uz zalazak sunca iznad Save i Dunava.",
-    "location": "Beograd Waterfront"
-  },
-  "71": {
-    "title": "Beogradski dzez festival prostori",
-    "shortDescription": "Klubovi i sale poput Doma omladine u kojima se neguje bogata džeza tradicija od 1971. godine.",
-    "longDescription": "Beograd ima dugu džez istoriju. Festivalski prostori okupljaju vrhunske svetske i domaće džez muzičare u intimnoj i koncertnoj atmosferi.",
-    "location": "Beograd"
+  "97": {
+    "title": "Mikser festival",
+    "shortDescription": "Regionalni festival dizajna, arhitekture i održivog razvoja u industrijskim Silosima.",
+    "longDescription": "Platforma za mlade kreativce, ekološke inicijative i urbana rešenja koja spaja umetnost i zajednicu.",
+    "location": "Silosi Beograd"
   },
   "98": {
     "title": "Arsenal Fest Kragujevac",
@@ -609,6 +603,12 @@ export const srCanonicalTranslations: Record<string, { title: string; shortDescr
     "shortDescription": "Letnji festival elektronske muzike u zelenom okruženju parka u Vrnjačkoj Banji.",
     "longDescription": "Okuplja vodeća DJ imena svetske house i tehno scene u magičnoj atmosferi uz banjski bazen i parkove.",
     "location": "Vrnjačka Banja"
+  },
+  "101": {
+    "title": "Nišville džez festival",
+    "shortDescription": "Vrhunski svetski džez u spoju sa najboljom južnosrpskom kuhinjom i vinima unutar osmanske tvrđave.",
+    "longDescription": "Nišville je prestižni međunarodni džez festival koji spaja svetske muzičare sa bogatom gastronomijom i vinarstvom juga Srbije. Održava se među kamenim bedemima Niške tvrđave, nudeći opuštenu, otmenu letnju atmosferu pod otvorenim nebom za ljubitelje muzike, kulture i dobre trpeze.",
+    "location": "Niška tvrđava"
   },
   "102": {
     "title": "Belgrade Beer Fest",
@@ -813,5 +813,5 @@ export const srCanonicalTranslations: Record<string, { title: string; shortDescr
     "shortDescription": "Odmor na rečnom jezeru uparen sa posetom restauriranoj osmanskoj tvrđavi na steni.",
     "longDescription": "Ram nudi najlepši zalazak sunca na Dunavu, dok Srebrno jezero pruža sadržaje za vodeni odmor.",
     "location": "Veliko Gradište"
-  },
+  }
 };

@@ -92,6 +92,8 @@ function encodeStorageSubpath(relPath: string): string {
  *   (https://<project>.supabase.co/storage/v1/object/public/idemo-public-assets/countries/<subpath>).
  * - All 18 Made-in-Serbia/Montenegro/Croatia images (/media/made-in-<country>/<file>) resolve to Supabase Storage public CDN
  *   (https://<project>.supabase.co/storage/v1/object/public/idemo-public-assets/media/made-in-<country>/<file>).
+ * - All 75 Serbia Visual Upgrade curated images (/media/serbia-curated/<file>) resolve to Supabase Storage public CDN
+ *   (https://<project>.supabase.co/storage/v1/object/public/idemo-public-assets/media/serbia-curated/<file>).
  */
 export function getDirectStaticImageUrl(src: string): string {
   if (!src) return '';
@@ -117,6 +119,8 @@ export function getDirectStaticImageUrl(src: string): string {
   }
 
   if (
+    src.startsWith('/media/serbia-curated/') ||
+    src.startsWith('media/serbia-curated/') ||
     src.startsWith('/media/made-in-serbia/') ||
     src.startsWith('media/made-in-serbia/') ||
     src.startsWith('/media/made-in-montenegro/') ||

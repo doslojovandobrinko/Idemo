@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>IDEMO Serbia — Phase 2C Class B Authentic Darkroom Visual Approval Board (9/9)</title>
+<style>
+  :root {
+    --bg: #F6F4EE; --card: #FFFFFF; --ink: #1D1F19; --muted: #5C5E56;
+    --border: #DDD8CC; --oxblood: #800020; --green: #166534; --green-solid: #16A34A; --green-bg: #DCFCE7;
+    --amber: #92400E; --amber-solid: #D97706; --amber-bg: #FEF3C7; --red: #991B1B; --red-solid: #DC2626; --red-bg: #FEE2E2;
+    --blue: #1E40AF; --blue-solid: #2563EB; --blue-bg: #DBEAFE;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'Inter', sans-serif; background: var(--bg); color: var(--ink); line-height: 1.45; }
+  header { position: sticky; top: 0; z-index: 40; background: #1D1F19; color: #FAF9F5; padding: 14px 20px; border-bottom: 3px solid var(--oxblood); }
+  .head-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+  h1 { margin: 0; font-size: 18px; letter-spacing: 0.02em; }
+  .sub-meta { font-size: 12px; color: #CFCBC0; margin-top: 2px; }
+  .counters { display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; }
+  .pill { padding: 4px 10px; border-radius: 999px; font-weight: 700; background: #2D3028; color: #FAF9F5; }
+  .pill.ok { background: #14532D; color: #BBF7D0; }
+  .pill.exc { background: #7C2D12; color: #FED7AA; }
+  .pill.pend { background: #3F3F46; color: #E4E4E7; }
+  .bulk-bar { margin-top: 10px; padding-top: 10px; border-top: 1px solid #35382F; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .bulk-bar button { border: none; border-radius: 8px; padding: 8px 13px; font-size: 12px; font-weight: 700; cursor: pointer; min-height: 36px; }
+  .b-approve { background: #16A34A; color: #fff; }
+  .b-except { background: #0284C7; color: #fff; }
+  .b-keep { background: #D97706; color: #fff; }
+  .b-reclass { background: #B91C1C; color: #fff; }
+  .b-export { background: var(--oxblood); color: #fff; margin-left: auto; }
+  .b-sel { background: #3A3D34; color: #FAF9F5; }
+  main { max-width: 1360px; margin: 20px auto; padding: 0 16px 60px; display: grid; gap: 18px; }
+  .banner { background: #FFFDF8; border: 1px solid var(--border); border-left: 4px solid var(--oxblood); border-radius: 12px; padding: 14px 16px; font-size: 13px; }
+  .g-card { background: var(--card); border: 2px solid var(--border); border-radius: 14px; padding: 16px; box-shadow: 0 2px 10px rgba(0,0,0,0.03); transition: border-color 0.15s ease, box-shadow 0.15s ease; }
+  .g-card.dec-APPROVE { border-color: var(--green-solid); box-shadow: 0 0 0 3px rgba(22,163,74,0.16); background: #FBFFFC; }
+  .g-card.dec-KEEP_ORIGINAL { border-color: var(--amber-solid); box-shadow: 0 0 0 3px rgba(217,119,6,0.14); }
+  .g-card.dec-RECLASSIFY_CLASS_D { border-color: var(--red-solid); box-shadow: 0 0 0 3px rgba(220,38,38,0.14); }
+  .g-card.dec-REWORK { border-color: var(--blue-solid); box-shadow: 0 0 0 3px rgba(37,99,235,0.14); }
+  .card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .chk-wrap { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+  .badge-id { background: #1D1F19; color: #fff; font-weight: 800; font-size: 12px; padding: 3px 9px; border-radius: 6px; }
+  .badge-meta { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .badge-score { font-size: 12px; background: #F1EFE8; padding: 3px 8px; border-radius: 6px; }
+  .status-pill { margin-left: auto; font-size: 11px; font-weight: 800; padding: 4px 10px; border-radius: 999px; background: #EFECE4; color: #555; }
+  .status-pill.APPROVE { background: var(--green-solid); color: #fff; }
+  .status-pill.KEEP_ORIGINAL { background: var(--amber-solid); color: #fff; }
+  .status-pill.RECLASSIFY_CLASS_D { background: var(--red-solid); color: #fff; }
+  .status-pill.REWORK { background: var(--blue-solid); color: #fff; }
+  .card-title-row h3 { margin: 0; font-size: 17px; }
+  .card-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .audit-flag { margin: 10px 0; padding: 10px 12px; border-radius: 10px; font-size: 12.5px; }
+  .audit-flag.critical { background: var(--red-bg); border: 1px solid #FCA5A5; color: #7F1D1D; }
+  .audit-flag.note { background: var(--amber-bg); border: 1px solid #FCD34D; color: #78350F; }
+  .flag-title { font-weight: 800; margin-bottom: 2px; }
+  .compare-grid { display: grid; grid-template-columns: 1fr 1fr 220px; gap: 12px; margin-top: 10px; align-items: start; }
+  @media (max-width: 960px) { .compare-grid { grid-template-columns: 1fr; } }
+  .img-box, .mobile-box { background: #F8F7F3; border: 1px solid var(--border); border-radius: 10px; padding: 8px; }
+  .img-box.proposed { border-color: #1D1F19; }
+  .img-label { font-size: 10px; font-weight: 800; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 6px; }
+  .img-box img { width: 100%; height: 270px; object-fit: contain; background: #111; border-radius: 6px; cursor: zoom-in; display: block; }
+  .mobile-card { position: relative; width: 100%; height: 270px; border-radius: 12px; overflow: hidden; background: #111; }
+  .mobile-card img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .mobile-grad { position: absolute; inset: 0; background: linear-gradient(to top, rgba(0,0,0,0.78) 0%, rgba(0,0,0,0.12) 48%, transparent 100%); }
+  .mobile-meta { position: absolute; left: 10px; right: 10px; bottom: 10px; color: #fff; }
+  .m-cat { font-size: 9px; font-weight: 800; letter-spacing: 0.08em; opacity: 0.85; }
+  .m-title { font-size: 13px; font-weight: 700; line-height: 1.25; margin-top: 2px; }
+  .darkroom-note { margin-top: 10px; font-size: 12.5px; color: #363830; background: #F9F8F4; padding: 8px 10px; border-radius: 8px; }
+  .card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+  .btn-act { border: 1px solid var(--border); background: #fff; color: var(--ink); border-radius: 8px; padding: 8px 13px; font-size: 12px; font-weight: 800; cursor: pointer; min-height: 36px; transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease; }
+  .btn-approve:hover { background: var(--green-bg); border-color: var(--green-solid); color: var(--green); }
+  .btn-keep:hover { background: var(--amber-bg); border-color: var(--amber-solid); color: var(--amber); }
+  .btn-reclass:hover { background: var(--red-bg); border-color: var(--red-solid); color: var(--red); }
+  .btn-rework:hover { background: var(--blue-bg); border-color: var(--blue-solid); color: var(--blue); }
+  .btn-act.act-APPROVE, .btn-act.act-APPROVE:hover { background: var(--green-solid); border-color: var(--green); color: #fff; box-shadow: 0 2px 6px rgba(22,163,74,0.3); }
+  .btn-act.act-KEEP_ORIGINAL, .btn-act.act-KEEP_ORIGINAL:hover { background: var(--amber-solid); border-color: var(--amber); color: #fff; box-shadow: 0 2px 6px rgba(217,119,6,0.3); }
+  .btn-act.act-RECLASSIFY_CLASS_D, .btn-act.act-RECLASSIFY_CLASS_D:hover { background: var(--red-solid); border-color: var(--red); color: #fff; box-shadow: 0 2px 6px rgba(220,38,38,0.3); }
+  .btn-act.act-REWORK, .btn-act.act-REWORK:hover { background: var(--blue-solid); border-color: var(--blue); color: #fff; box-shadow: 0 2px 6px rgba(37,99,235,0.3); }
+  .action-status { margin-left: auto; font-size: 11.5px; font-weight: 800; color: var(--muted); }
+  .action-status.APPROVE { color: var(--green); }
+  .action-status.KEEP_ORIGINAL { color: var(--amber); }
+  .action-status.RECLASSIFY_CLASS_D { color: var(--red); }
+  .action-status.REWORK { color: var(--blue); }
+  .comment-row { margin-top: 8px; }
+  .comment-input { width: 100%; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; }
+  .lightbox { display: none; position: fixed; inset: 0; z-index: 999; background: rgba(0,0,0,0.92); align-items: center; justify-content: center; flex-direction: column; padding: 20px; }
+  .lightbox.open { display: flex; }
+  .lightbox img { max-width: 94vw; max-height: 84vh; object-fit: contain; border-radius: 8px; }
+  .lb-cap { color: #FAF9F5; margin-top: 10px; font-size: 13px; font-weight: 600; }
+  .toast { position: fixed; bottom: 20px; right: 20px; background: #1D1F19; color: #fff; padding: 12px 16px; border-radius: 10px; font-size: 13px; font-weight: 700; display: none; z-index: 1000; box-shadow: 0 8px 24px rgba(0,0,0,0.28); }
+  #exportBox { display: none; margin-top: 16px; background: #1D1F19; color: #E5E7EB; padding: 14px; border-radius: 12px; }
+  #exportBox textarea { width: 100%; height: 220px; background: #111; color: #86EFAC; border: 1px solid #374151; border-radius: 8px; padding: 10px; font-family: monospace; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="head-top">
+    <div>
+      <h1>IDEMO SERBIA — PHASE 2C CLASS B: AUTHENTIC DARKROOM ENHANCEMENT BOARD (9/9)</h1>
+      <div class="sub-meta">Provenance: <strong>enhanced</strong> (100% authentic original pixels · Zero AI generation) · Approving Human: <strong>Creator (office@idemo.group)</strong> · Status: <strong>UNPUBLISHED PREVIEW ONLY</strong></div>
+    </div>
+    <div class="counters">
+      <span class="pill ok" id="cntApprove">Approved: 0</span>
+      <span class="pill exc" id="cntExc">Exceptions / Reclassify / Rework: 0</span>
+      <span class="pill pend" id="cntPend">Pending: 9</span>
+      <span class="pill" id="cntSel">Selected: 0</span>
+    </div>
+  </div>
+  <div class="bulk-bar">
+    <button type="button" class="b-sel" onclick="toggleSelectAll(true)">Select All</button>
+    <button type="button" class="b-sel" onclick="toggleSelectAll(false)">Clear Selection</button>
+    <button type="button" class="b-approve" onclick="bulkApproveAll()">✓ Approve All (9)</button>
+    <button type="button" class="b-except" onclick="bulkApproveExceptSelected()">✓ Approve All Except Selected</button>
+    <button type="button" class="b-keep" onclick="bulkSetSelected('KEEP_ORIGINAL')">↩ Keep Original (Selected)</button>
+    <button type="button" class="b-reclass" onclick="bulkSetSelected('RECLASSIFY_CLASS_D')">⚑ Reclassify Class D (Selected)</button>
+    <button type="button" class="b-export" onclick="exportDecisions()">📋 Copy Decisions JSON</button>
+  </div>
+</header>
+
+<main>
+  <div class="banner">
+    <strong>Zero-AI Authentic Darkroom Pass (Class B — 9 Assignments):</strong> Every preview uses 100% authentic pixels from the existing original photography — enhanced exclusively via EXIF orientation repair, editorial cropping, filmic tonal curves, balanced white balance, and subtle sharpening.
+    <strong>Note on ID 156 (Perkov Salaš):</strong> Visual inspection confirmed the original file depicts a Neradin village school + utility pole rather than Perkov Salaš; check the box on <code>156</code> and use <em>Approve All Except Selected</em> (or click <em>Reclassify Class D</em> on 156) to keep it unpublished and route it to official host photography.
+  </div>
+
+  
+      <article class="g-card" data-id="105" data-cat="Nature" data-version="v1" data-sha="bcfd844bb2ba46889b0849a02c60e3e34dee98b62c23a86c033aaa1b9af4c642">
+        <div class="card-head">
+          <label class="chk-wrap">
+            <input type="checkbox" class="item-chk" data-id="105" />
+            <span class="badge-id">105</span>
+          </label>
+          <span class="badge-meta">4:3 · Explore / Recommendation</span>
+          <span class="badge-score">P1 82 → <strong>95/100</strong></span>
+          <span class="status-pill" data-status-for="105">AWAITING REVIEW</span>
+        </div>
+        <div class="card-title-row">
+          <h3>1. The Hidden Canyon Road (Jerma Gorge)</h3>
+          <div class="card-sub">Jerma Gorge · Limestone Cliffs &amp; Rapids · <code>jerma_gorge_canyon_road.webp</code> · Non-Generative Darkroom (731 KB WebP)</div>
+        </div>
+        
+        <div class="compare-grid">
+          <div class="img-box">
+            <div class="img-label">CURRENT ORIGINAL</div>
+            <img src="/docs/audits/phase2c/class_b/originals/jerma_gorge_canyon_road.webp" alt="Original The Hidden Canyon Road (Jerma Gorge)" loading="lazy" onclick="openLightbox(this.src, 'CURRENT ORIGINAL — 105 · The Hidden Canyon Road (Jerma Gorge)')" />
+          </div>
+          <div class="img-box proposed">
+            <div class="img-label">DARKROOM-ENHANCED PREVIEW (AUTHENTIC · ZERO AI)</div>
+            <img src="/docs/audits/phase2c/class_b/previews/cb_08_105_jerma_gorge_canyon_master.webp" alt="Enhanced The Hidden Canyon Road (Jerma Gorge)" loading="lazy" onclick="openLightbox(this.src, 'DARKROOM ENHANCED — 105 · The Hidden Canyon Road (Jerma Gorge)')" />
+          </div>
+          <div class="mobile-box">
+            <div class="img-label">MOBILE CARD PREVIEW</div>
+            <div class="mobile-card">
+              <img src="/docs/audits/phase2c/class_b/previews/cb_08_105_jerma_gorge_canyon_master.webp" alt="Mobile The Hidden Canyon Road (Jerma Gorge)" loading="lazy" />
+              <div class="mobile-grad"></div>
+              <div class="mobile-meta">
+                <div class="m-cat">NATURE</div>
+                <div class="m-title">The Hidden Canyon Road (Jerma Gorge)</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="darkroom-note"><strong>Darkroom Adjustments:</strong> Clean 4:3 crop centering the sunlit limestone cliff &amp; rushing canyon rapids, subtle mossy shadow lift, filmic highlight control, and crisp micro-contrast.</div>
+        <div class="card-actions">
+          <button type="button" class="btn-act btn-approve" data-act="APPROVE" data-id="105">✓ Approve</button>
+          <button type="button" class="btn-act btn-keep" data-act="KEEP_ORIGINAL" data-id="105">↩ Keep Original</button>
+          <button type="button" class="btn-act btn-reclass" data-act="RECLASSIFY_CLASS_D" data-id="105">⚑ Reclassify Class D (Host Photo)</button>
+          <button type="button" class="btn-act btn-rework" data-act="REWORK" data-id="105">↻ Rework Grade / Crop</button>
+          <button type="button" class="btn-act btn-clear" data-act="" data-id="105">Clear</button>
+          <span class="action-status" data-action-status="1">Not yet decided</span>
+        </div>
+        <div class="comment-row">
+          <input type="text" class="comment-input" data-comment-for="105" placeholder="Optional Creator instructions for 105 (e.g. brighter highlights, wider crop, request host kit)..." />
+        </div>
+      </article>
+
+      <article class="g-card" data-id="F1-02" data-cat="Nature" data-version="v1" data-sha="81b2e0353885df3c53cb36318194c71ee541d2d5f8fe774bc39330741b256cfd">
+        <div class="card-head">
+          <label class="chk-wrap">
+            <input type="checkbox" class="item-chk" data-id="F1-02" />
+            <span class="badge-id">F1-02</span>
+          </label>
+          <span class="badge-meta">4:3 · Explore / Recommendation</span>
+          <span class="badge-score">P1 83 → <strong>94/100</strong></span>
+          <span class="status-pill" data-status-for="F1-02">AWAITING REVIEW</span>
+        </div>
+        <div class="card-title-row">
+          <h3>2. Midžor High-Peak Summit Ridge</h3>
+          <div class="card-sub">Stara Planina · 2,169 m Summit Dome · <code>midzor_stara_planina.webp</code> · Non-Generative Darkroom (381 KB WebP)</div>
+        </div>
+        
+        <div class="compare-grid">
+          <div class="img-box">
+            <div class="img-label">CURRENT ORIGINAL</div>
+            <img src="/docs/audits/phase2c/class_b/originals/midzor_stara_planina.webp" alt="Original Midžor High-Peak Summit Ridge" loading="lazy" onclick="openLightbox(this.src, 'CURRENT ORIGINAL — F1-02 · Midžor High-Peak Summit Ridge')" />
+          </div>
+          <div class="img-box proposed">
+            <div class="img-label">DARKROOM-ENHANCED PREVIEW (AUTHENTIC · ZERO AI)</div>
+            <img src="/docs/audits/phase2c/class_b/previews/cb_09_f102_midzor_stara_planina_master.webp" alt="Enhanced Midžor High-Peak Summit Ridge" loading="lazy" onclick="openLightbox(this.src, 'DARKROOM ENHANCED — F1-02 · Midžor High-Peak Summit Ridge')" />
+          </div>
+          <div class="mobile-box">
+            <div class="img-label">MOBILE CARD PREVIEW</div>
+            <div class="mobile-card">
+              <img src="/docs/audits/phase2c/class_b/previews/cb_09_f102_midzor_stara_planina_master.webp" alt="Mobile Midžor High-Peak Summit Ridge" loading="lazy" />
+              <div class="mobile-grad"></div>
+              <div class="mobile-meta">
+                <div class="m-cat">NATURE</div>
+                <div class="m-title">Midžor High-Peak Summit Ridge</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="darkroom-note"><strong>Darkroom Adjustments:</strong> Refined 4:3 framing, deep alpine sky tonal balance, warm sunlit highland meadow grass &amp; dwarf juniper, and crisp atmospheric clarity.</div>
+        <div class="card-actions">
+          <button type="button" class="btn-act btn-approve" data-act="APPROVE" data-id="F1-02">✓ Approve</button>
+          <button type="button" class="btn-act btn-keep" data-act="KEEP_ORIGINAL" data-id="F1-02">↩ Keep Original</button>
+          <button type="button" class="btn-act btn-reclass" data-act="RECLASSIFY_CLASS_D" data-id="F1-02">⚑ Reclassify Class D (Host Photo)</button>
+          <button type="button" class="btn-act btn-rework" data-act="REWORK" data-id="F1-02">↻ Rework Grade / Crop</button>
+          <button type="button" class="btn-act btn-clear" data-act="" data-id="F1-02">Clear</button>
+          <span class="action-status" data-action-status="1">Not yet decided</span>
+        </div>
+        <div class="comment-row">
+          <input type="text" class="comment-input" data-comment-for="F1-02" placeholder="Optional Creator instructions for F1-02 (e.g. brighter highlights, wider crop, request host kit)..." />
+        </div>
+      </article>
+
+      <article class="g-card" data-id="107" data-cat="Nature" data-version="v1" data-sha="4e0b03d5f34a55353729946dc8238ed29df16866c565a31cf0213dc99963fc55">
+        <div class="card-head">
+          <label class="chk-wrap">
+            <input type="checkbox" class="item-chk" data-id="107" />
+            <span class="badge-id">107</span>
+          </label>
+          <span class="badge-meta">4:3 · Explore / Recommendation</span>
+          <span class="badge-score">P1 76 → <strong>92/100</strong></span>
+          <span class="status-pill" data-status-for="107">AWAITING REVIEW</span>
+        </div>
+        <div class="card-title-row">
+          <h3>3. The Turquoise Spring Journey (Krupaj Spring + Eastern Serbia)</h3>
+          <div class="card-sub">Homolje · Mossy Travertine Weir &amp; Karst Pool · <code>krupaj_spring_homolje.webp</code> · Non-Generative Darkroom (444 KB WebP)</div>
+        </div>
+        
+        <div class="compare-grid">
+          <div class="img-box">
+            <div class="img-label">CURRENT ORIGINAL</div>
+            <img src="/docs/audits/phase2c/class_b/originals/krupaj_spring_homolje.webp" alt="Original The Turquoise Spring Journey (Krupaj Spring + Eastern Serbia)" loading="lazy" onclick="openLightbox(this.src, 'CURRENT ORIGINAL — 107 · The Turquoise Spring Journey (Krupaj Spring + Eastern Serbia)')" />
+          </div>
+          <div class="img-box proposed">
+            <div class="img-label">DARKROOM-ENHANCED PREVIEW (AUTHENTIC · ZERO AI)</div>
+            <img src="/docs/audits/phase2c/class_b/previews/cb_06_107_krupaj_spring_homolje_master.webp" alt="Enhanced The Turquoise Spring Journey (Krupaj Spring + Eastern Serbia)" loading="lazy" onclick="openLightbox(this.src, 'DARKROOM ENHANCED — 107 · The Turquoise Spring Journey (Krupaj Spring + Eastern Serbia)')" />
+          </div>
+          <div class="mobile-box">
+            <div class="img-label">MOBILE CARD PREVIEW</div>
+            <div class="mobile-card">
+              <img src="/docs/audits/phase2c/class_b/previews/cb_06_107_krupaj_spring_homolje_master.webp" alt="Mobile The Turquoise Spring Journey (Krupaj Spring + Eastern Serbia)" loading="lazy" />
+              <div class="mobile-grad"></div>
+              <div class="mobile-meta">
+                <div class="m-cat">NATURE</div>
+                <div class="m-title">The Turquoise Spring Journey (Krupaj Spring + Eastern Serbia)</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="darkroom-note"><strong>Darkroom Adjustments:</strong> Tightened 4:3 crop removing the distracting lower-left wooden planks &amp; tied rope; filmic waterfall highlight rolloff, natural mineral turquoise water (zero neon), and lifted canopy shadows.</div>
+        <div class="card-actions">
+          <button type="button" class="btn-act btn-approve" data-act="APPROVE" data-id="107">✓ Approve</button>
+          <button type="button" class="btn-act btn-keep" data-act="KEEP_ORIGINAL" data-id="107">↩ Keep Original</button>
+          <button type="button" class="btn-act btn-reclass" data-act="RECLASSIFY_CLASS_D" data-id="107">⚑ Reclassify Class D (Host Photo)</button>
+          <button type="button" class="btn-act btn-rework" data-act="REWORK" data-id="107">↻ Rework Grade / Crop</button>
+          <button type="button" class="btn-act btn-clear" data-act="" data-id="107">Clear</button>
+          <span class="action-status" data-action-status="1">Not yet decided</span>
+        </div>
+        <div class="comment-row">
+          <input type="text" class="comment-input" data-comment-for="107" placeholder="Optional Creator instructions for 107 (e.g. brighter highlights, wider crop, request host kit)..." />
+        </div>
+      </article>
+
+      <article class="g-card" data-id="112" data-cat="Nature" data-version="v1" data-sha="6e5e1f8923da7a091911f818308bda56e750f491ac2b0562c1eca03572acb74f">
+        <div class="card-head">
+          <label class="chk-wrap">
+            <input type="checkbox" class="item-chk" data-id="112" />
+            <span class="badge-id">112</span>
+          </label>
+          <span class="badge-meta">4:3 · Explore / Recommendation</span>
+          <span class="badge-score">P1 74 → <strong>91/100</strong></span>
+          <span class="status-pill" data-status-for="112">AWAITING REVIEW</span>
+        </div>
+        <div class="card-title-row">
+          <h3>4. Serbia’s Unexpected Hills (Zagajička Hills)</h3>
+          <div class="card-sub">Banat · Undulating Sand-Loess Hills (4:3 Card) · <code>zagajicka_hills.jpg</code> · Non-Generative Darkroom (663 KB WebP)</div>
+        </div>
+        
+        <div class="compare-grid">
+          <div class="img-box">
+            <div class="img-label">CURRENT ORIGINAL</div>
+            <img src="/docs/audits/phase2c/class_b/originals/zagajicka_hills.jpg" alt="Original Serbia’s Unexpected Hills (Zagajička Hills)" loading="lazy" onclick="openLightbox(this.src, 'CURRENT ORIGINAL — 112 · Serbia’s Unexpected Hills (Zagajička Hills)')" />
+          </div>
+          <div class="img-box proposed">
+            <div class="img-label">DARKROOM-ENHANCED PREVIEW (AUTHENTIC · ZERO AI)</div>
+            <img src="/docs/audits/phase2c/class_b/previews/cb_01_112_zagajicka_hills_4x3_master.webp" alt="Enhanced Serbia’s Unexpected Hills (Zagajička Hills)" loading="lazy" onclick="openLightbox(this.src, 'DARKROOM ENHANCED — 112 · Serbia’s Unexpected Hills (Zagajička Hills)')" />
+          </div>
+          <div class="mobile-box">
+            <div class="img-label">MOBILE CARD PREVIEW</div>
+            <div class="mobile-card">
+              <img src="/docs/audits/phase2c/class_b/previews/cb_01_112_zagajicka_hills_4x3_master.webp" alt="Mobile Serbia’s Unexpected Hills (Zagajička Hills)" loading="lazy" />
+              <div class="mobile-grad"></div>
+              <div class="mobile-meta">
+                <div class="m-cat">NATURE</div>
+                <div class="m-title">Serbia’s Unexpected Hills (Zagajička Hills)</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="darkroom-note"><strong>Darkroom Adjustments:</strong> Fixed EXIF 90° sideways orientation, cropped out busy upper-sky contrails into a balanced 4:3 leading-line composition, and applied warm golden-afternoon Banat tonal grading.</div>
+        <div class="card-actions">
+          <button type="button" class="btn-act btn-approve" data-act="APPROVE" data-id="112">✓ Approve</button>
+          <button type="button" class="btn-act btn-keep" data-act="KEEP_ORIGINAL" data-id="112">↩ Keep Original</button>
+          <button type="button" class="btn-act btn-reclass" data-act="RECLASSIFY_CLASS_D" data-id="112">⚑ Reclassify Class D (Host Photo)</button>
+          <button type="button" class="btn-act btn-rework" data-act="REWORK" data-id="112">↻ Rework Grade / Crop</button>
+          <button type="button" class="btn-act btn-clear" data-act="" data-id="112">Clear</button>
+          <span class="action-status" data-action-status="1">Not yet decided</span>
+        </div>
+        <div class="comment-row">
+          <input type="text" class="comment-input" data-comment-for="112" placeholder="Optional Creator instructions for 112 (e.g. brighter highlights, wider crop, request host kit)..." />
+        </div>
+      </article>
+
+      <article class="g-card" data-id="EC-010 (Gallery #1)" data-cat="Editorial Collection" data-version="v1" data-sha="6076d37d2be2217e0af32db4176066d7899bff3fb88a7ab6489359a0c7d2c9db">
+        <div class="card-head">
+          <label class="chk-wrap">
+            <input type="checkbox" class="item-chk" data-id="EC-010 (Gallery #1)" />
+            <span class="badge-id">EC-010 (Gallery #1)</span>
+          </label>
+          <span class="badge-meta">16:10 · Editorial Collection</span>
+          <span class="badge-score">P1 74 → <strong>91/100</strong></span>
+          <span class="status-pill" data-status-for="EC-010 (Gallery #1)">AWAITING REVIEW</span>
+        </div>
+        <div class="card-title-row">
+          <h3>5. Forest Traditions — Gallery #1 (Zagajička Hills)</h3>
+          <div class="card-sub">Banat · Panoramic 16:10 Dune Horizon · <code>zagajicka_hills.jpg</code> · Non-Generative Darkroom (573 KB WebP)</div>
+        </div>
+        
+        <div class="compare-grid">
+          <div class="img-box">
+            <div class="img-label">CURRENT ORIGINAL</div>
+            <img src="/docs/audits/phase2c/class_b/originals/zagajicka_hills.jpg" alt="Original Forest Traditions — Gallery #1 (Zagajička Hills)" loading="lazy" onclick="openLightbox(this.src, 'CURRENT ORIGINAL — EC-010 (Gallery #1) · Forest Traditions — Gallery #1 (Zagajička Hills)')" />
+          </div>
+          <div class="img-box proposed">
+            <div class="img-label">DARKROOM-ENHANCED PREVIEW (AUTHENTIC · ZERO AI)</div>
+            <img src="/docs/audits/phase2c/class_b/previews/cb_02_ec010_zagajicka_hills_16x10_master.webp" alt="Enhanced Forest Traditions — Gallery #1 (Zagajička Hills)" loading="lazy" onclick="openLightbox(this.src, 'DARKROOM ENHANCED — EC-010 (Gallery #1) · Forest Traditions — Gallery #1 (Zagajička Hills)')" />
+          </div>
+          <div class="mobile-box">
+            <div class="img-label">MOBILE CARD PREVIEW</div>
+            <div class="mobile-card">
+              <img src="/docs/audits/phase2c/class_b/previews/cb_02_ec010_zagajicka_hills_16x10_master.webp" alt="Mobile Forest Traditions — Gallery #1 (Zagajička Hills)" loading="lazy" />
+              <div class="mobile-grad"></div>
+              <div class="mobile-meta">
+                <div class="m-cat">EDITORIAL COLLECTION</div>
+                <div class="m-title">Forest Traditions — Gallery #1 (Zagajička Hills)</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="darkroom-note"><strong>Darkroom Adjustments:</strong> Upright EXIF correction + wide 16:10 panoramic dune horizon crop emphasizing rhythmic Banat hill contours and warm late-day light.</div>
+        <div class="card-actions">
+          <button type="button" class="btn-act btn-approve" data-act="APPROVE" data-id="EC-010 (Gallery #1)">✓ Approve</button>
+          <button type="button" class="btn-act btn-keep" data-act="KEEP_ORIGINAL" data-id="EC-010 (Gallery #1)">↩ Keep Original</button>
+          <button type="button" class="btn-act btn-reclass" data-act="RECLASSIFY_CLASS_D" data-id="EC-010 (Gallery #1)">⚑ Reclassify Class D (Host Photo)</button>
+          <button type="button" class="btn-act btn-rework" data-act="REWORK" data-id="EC-010 (Gallery #1)">↻ Rework Grade / Crop</button>
+          <button type="button" class="btn-act btn-clear" data-act="" data-id="EC-010 (Gallery #1)">Clear</button>
+          <span class="action-status" data-action-status="1">Not yet decided</span>
+        </div>
+        <div class="comment-row">
+          <input type="text" class="comment-input" data-comment-for="EC-010 (Gallery #1)" placeholder="Optional Creator instructions for EC-010 (Gallery #1) (e.g. brighter highlights, wider crop, request host kit)..." />
+        </div>
+      </article>
+
+      <article class="g-card" data-id="F1-07" data-cat="Nature" data-version="v1" data-sha="c5af29284d990856abf71bbb9e61c76b2c767e9d9eecd3aaf960d8cafda56874">
+        <div class="card-head">
+          <label class="chk-wrap">
+            <input type="checkbox" class="item-chk" data-id="F1-07" />
+            <span class="badge-id">F1-07</span>
+          </label>
+          <span class="badge-meta">4:3 · Explore / Recommendation</span>
+          <span class="badge-score">P1 78 → <strong>89/100</strong></span>
+          <span class="status-pill" data-status-for="F1-07">AWAITING REVIEW</span>
+        </div>
+        <div class="card-title-row">
+          <h3>6. Divčibare Twin Peaks Trail</h3>
+          <div class="card-sub">Maljen Mountain · Highland Conifer Overlook · <code>divcibare_maljen_trail.webp</code> · Non-Generative Darkroom (286 KB WebP)</div>
+        </div>
+        
+        <div class="compare-grid">
+          <div class="img-box">
+            <div class="img-label">CURRENT ORIGINAL</div>
+            <img src="/docs/audits/phase2c/class_b/originals/divcibare_maljen_trail.webp" alt="Original Divčibare Twin Peaks Trail" loading="lazy" onclick="openLightbox(this.src, 'CURRENT ORIGINAL — F1-07 · Divčibare Twin Peaks Trail')" />
+          </div>
+          <div class="img-box proposed">
+            <div class="img-label">DARKROOM-ENHANCED PREVIEW (AUTHENTIC · ZERO AI)</div>
+            <img src="/docs/audits/phase2c/class_b/previews/cb_07_f107_divcibare_maljen_master.webp" alt="Enhanced Divčibare Twin Peaks Trail" loading="lazy" onclick="openLightbox(this.src, 'DARKROOM ENHANCED — F1-07 · Divčibare Twin Peaks Trail')" />
+          </div>
+          <div class="mobile-box">
+            <div class="img-label">MOBILE CARD PREVIEW</div>
+            <div class="mobile-card">
+              <img src="/docs/audits/phase2c/class_b/previews/cb_07_f107_divcibare_maljen_master.webp" alt="Mobile Divčibare Twin Peaks Trail" loading="lazy" />
+              <div class="mobile-grad"></div>
+              <div class="mobile-meta">
+                <div class="m-cat">NATURE</div>
+                <div class="m-title">Divčibare Twin Peaks Trail</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="darkroom-note"><strong>Darkroom Adjustments:</strong> Non-generative atmospheric dehaze via tonal S-curve, clean silvery-slate overcast sky with warm horizon break preserved, richer conifer greens, and crisp 4:3 framing.</div>
+        <div class="card-actions">
+          <button type="button" class="btn-act btn-approve" data-act="APPROVE" data-id="F1-07">✓ Approve</button>
+          <button type="button" class="btn-act btn-keep" data-act="KEEP_ORIGINAL" data-id="F1-07">↩ Keep Original</button>
+          <button type="button" class="btn-act btn-reclass" data-act="RECLASSIFY_CLASS_D" data-id="F1-07">⚑ Reclassify Class D (Host Photo)</button>
+          <button type="button" class="btn-act btn-rework" data-act="REWORK" data-id="F1-07">↻ Rework Grade / Crop</button>
+          <button type="button" class="btn-act btn-clear" data-act="" data-id="F1-07">Clear</button>
+          <span class="action-status" data-action-status="1">Not yet decided</span>
+        </div>
+        <div class="comment-row">
+          <input type="text" class="comment-input" data-comment-for="F1-07" placeholder="Optional Creator instructions for F1-07 (e.g. brighter highlights, wider crop, request host kit)..." />
+        </div>
+      </article>
+
+      <article class="g-card" data-id="F1-04" data-cat="Nature" data-version="v1" data-sha="3478c45513178e19bc98031a8fc3834c35326fcde6f36b1026258678b9ffcdd3">
+        <div class="card-head">
+          <label class="chk-wrap">
+            <input type="checkbox" class="item-chk" data-id="F1-04" />
+            <span class="badge-id">F1-04</span>
+          </label>
+          <span class="badge-meta">4:3 · Explore / Recommendation</span>
+          <span class="badge-score">P1 56 → <strong>83/100</strong></span>
+          <span class="status-pill" data-status-for="F1-04">AWAITING REVIEW</span>
+        </div>
+        <div class="card-title-row">
+          <h3>7. Rajac Alpine Meadow Circuit</h3>
+          <div class="card-sub">Suvobor / Rajac · Traditional Kosidba Meadow · <code>rajac_meadow_trail.webp</code> · Non-Generative Darkroom (615 KB WebP)</div>
+        </div>
+        <div class="audit-flag note">
+          <div class="flag-title">EDITORIAL NOTE — FESTIVAL VS SCENIC HIKING TRAIL</div>
+          <div class="flag-body">The authentic original shows the iconic Kosidba na Rajcu hay-mowing festival rather than an empty alpine hiking trail. Approve if you want this authentic Rajac cultural scene, or select RECLASSIFY / COMMENT if you prefer a serene hiking meadow vista.</div>
+        </div>
+        <div class="compare-grid">
+          <div class="img-box">
+            <div class="img-label">CURRENT ORIGINAL</div>
+            <img src="/docs/audits/phase2c/class_b/originals/rajac_meadow_trail.webp" alt="Original Rajac Alpine Meadow Circuit" loading="lazy" onclick="openLightbox(this.src, 'CURRENT ORIGINAL — F1-04 · Rajac Alpine Meadow Circuit')" />
+          </div>
+          <div class="img-box proposed">
+            <div class="img-label">DARKROOM-ENHANCED PREVIEW (AUTHENTIC · ZERO AI)</div>
+            <img src="/docs/audits/phase2c/class_b/previews/cb_04_f104_rajac_meadow_kosidba_master.webp" alt="Enhanced Rajac Alpine Meadow Circuit" loading="lazy" onclick="openLightbox(this.src, 'DARKROOM ENHANCED — F1-04 · Rajac Alpine Meadow Circuit')" />
+          </div>
+          <div class="mobile-box">
+            <div class="img-label">MOBILE CARD PREVIEW</div>
+            <div class="mobile-card">
+              <img src="/docs/audits/phase2c/class_b/previews/cb_04_f104_rajac_meadow_kosidba_master.webp" alt="Mobile Rajac Alpine Meadow Circuit" loading="lazy" />
+              <div class="mobile-grad"></div>
+              <div class="mobile-meta">
+                <div class="m-cat">NATURE</div>
+                <div class="m-title">Rajac Alpine Meadow Circuit</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="darkroom-note"><strong>Darkroom Adjustments:</strong> Cropped out the cluttered row of parked cars &amp; spectator banners along the upper ridge to focus cleanly on the traditional Rajac scythe-mowers in folk attire, with warm daylight color &amp; clarity polish.</div>
+        <div class="card-actions">
+          <button type="button" class="btn-act btn-approve" data-act="APPROVE" data-id="F1-04">✓ Approve</button>
+          <button type="button" class="btn-act btn-keep" data-act="KEEP_ORIGINAL" data-id="F1-04">↩ Keep Original</button>
+          <button type="button" class="btn-act btn-reclass" data-act="RECLASSIFY_CLASS_D" data-id="F1-04">⚑ Reclassify Class D (Host Photo)</button>
+          <button type="button" class="btn-act btn-rework" data-act="REWORK" data-id="F1-04">↻ Rework Grade / Crop</button>
+          <button type="button" class="btn-act btn-clear" data-act="" data-id="F1-04">Clear</button>
+          <span class="action-status" data-action-status="1">Not yet decided</span>
+        </div>
+        <div class="comment-row">
+          <input type="text" class="comment-input" data-comment-for="F1-04" placeholder="Optional Creator instructions for F1-04 (e.g. brighter highlights, wider crop, request host kit)..." />
+        </div>
+      </article>
+
+      <article class="g-card" data-id="161" data-cat="Gastronomy, Travel" data-version="v1" data-sha="9c4a3aa9be24cdf5a29ec72f01ad9c3ad0e5b51231233a4cc1ca43fc29bb6882">
+        <div class="card-head">
+          <label class="chk-wrap">
+            <input type="checkbox" class="item-chk" data-id="161" />
+            <span class="badge-id">161</span>
+          </label>
+          <span class="badge-meta">4:3 · Explore / Recommendation</span>
+          <span class="badge-score">P1 67 → <strong>80/100</strong></span>
+          <span class="status-pill" data-status-for="161">AWAITING REVIEW</span>
+        </div>
+        <div class="card-title-row">
+          <h3>8. Babina Reka Ethno Estate (Lazarevac)</h3>
+          <div class="card-sub">Trbušnica / Lazarevac · Footbridge &amp; Lake · <code>babina_reka.jpg</code> · Non-Generative Darkroom (300 KB WebP)</div>
+        </div>
+        <div class="audit-flag note">
+          <div class="flag-title">SEASONAL NOTE — WINTER PHOTO (HOST KIT OPTIONAL)</div>
+          <div class="flag-body">Significant improvement over the original crop, though still an off-season winter overcast shot. Approve as an immediate authentic upgrade, or mark RECLASSIFY CLASS D to request official lush summer photos from Babina Reka.</div>
+        </div>
+        <div class="compare-grid">
+          <div class="img-box">
+            <div class="img-label">CURRENT ORIGINAL</div>
+            <img src="/docs/audits/phase2c/class_b/originals/babina_reka.jpg" alt="Original Babina Reka Ethno Estate (Lazarevac)" loading="lazy" onclick="openLightbox(this.src, 'CURRENT ORIGINAL — 161 · Babina Reka Ethno Estate (Lazarevac)')" />
+          </div>
+          <div class="img-box proposed">
+            <div class="img-label">DARKROOM-ENHANCED PREVIEW (AUTHENTIC · ZERO AI)</div>
+            <img src="/docs/audits/phase2c/class_b/previews/cb_05_161_babina_reka_ethno_master.webp" alt="Enhanced Babina Reka Ethno Estate (Lazarevac)" loading="lazy" onclick="openLightbox(this.src, 'DARKROOM ENHANCED — 161 · Babina Reka Ethno Estate (Lazarevac)')" />
+          </div>
+          <div class="mobile-box">
+            <div class="img-label">MOBILE CARD PREVIEW</div>
+            <div class="mobile-card">
+              <img src="/docs/audits/phase2c/class_b/previews/cb_05_161_babina_reka_ethno_master.webp" alt="Mobile Babina Reka Ethno Estate (Lazarevac)" loading="lazy" />
+              <div class="mobile-grad"></div>
+              <div class="mobile-meta">
+                <div class="m-cat">GASTRONOMY, TRAVEL</div>
+                <div class="m-title">Babina Reka Ethno Estate (Lazarevac)</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="darkroom-note"><strong>Darkroom Adjustments:</strong> Tight editorial 4:3 crop eliminating the jagged foreground fence posts and lower-left clutter while framing the wooden footbridge, lake, twin oak barrels, and ethno cottages with warm tonal grading.</div>
+        <div class="card-actions">
+          <button type="button" class="btn-act btn-approve" data-act="APPROVE" data-id="161">✓ Approve</button>
+          <button type="button" class="btn-act btn-keep" data-act="KEEP_ORIGINAL" data-id="161">↩ Keep Original</button>
+          <button type="button" class="btn-act btn-reclass" data-act="RECLASSIFY_CLASS_D" data-id="161">⚑ Reclassify Class D (Host Photo)</button>
+          <button type="button" class="btn-act btn-rework" data-act="REWORK" data-id="161">↻ Rework Grade / Crop</button>
+          <button type="button" class="btn-act btn-clear" data-act="" data-id="161">Clear</button>
+          <span class="action-status" data-action-status="1">Not yet decided</span>
+        </div>
+        <div class="comment-row">
+          <input type="text" class="comment-input" data-comment-for="161" placeholder="Optional Creator instructions for 161 (e.g. brighter highlights, wider crop, request host kit)..." />
+        </div>
+      </article>
+
+      <article class="g-card" data-id="156" data-cat="Gastronomy, Travel" data-version="v1" data-sha="3cd3556751b9c05388d45610fb05da195a1d7eaf9f525dbbec8ed28a4b0ca13f">
+        <div class="card-head">
+          <label class="chk-wrap">
+            <input type="checkbox" class="item-chk" data-id="156" />
+            <span class="badge-id">156</span>
+          </label>
+          <span class="badge-meta">4:3 · Explore / Recommendation</span>
+          <span class="badge-score">P1 36 → <strong>44/100</strong></span>
+          <span class="status-pill" data-status-for="156">AWAITING REVIEW</span>
+        </div>
+        <div class="card-title-row">
+          <h3>9. Perkov Salaš (Neradin, Fruška Gora)</h3>
+          <div class="card-sub">Neradin Village · AUDIT EXCEPTION FLAGGED · <code>perkov_salas_neradin.jpg</code> · Non-Generative Darkroom (355 KB WebP)</div>
+        </div>
+        <div class="audit-flag critical">
+          <div class="flag-title">RECOMMENDED ACTION: RECLASSIFY TO CLASS D (OFFICIAL HOST PHOTO)</div>
+          <div class="flag-body">Visual inspection confirmed that perkov_salas_neradin.jpg depicts a two-story Neradin village school building behind a concrete utility pole and power lines — NOT Perkov Salaš. Do NOT approve this enhanced crop; select RECLASSIFY TO CLASS D so we request official photography directly from Perkov Salaš.</div>
+        </div>
+        <div class="compare-grid">
+          <div class="img-box">
+            <div class="img-label">CURRENT ORIGINAL</div>
+            <img src="/docs/audits/phase2c/class_b/originals/perkov_salas_neradin.jpg" alt="Original Perkov Salaš (Neradin, Fruška Gora)" loading="lazy" onclick="openLightbox(this.src, 'CURRENT ORIGINAL — 156 · Perkov Salaš (Neradin, Fruška Gora)')" />
+          </div>
+          <div class="img-box proposed">
+            <div class="img-label">DARKROOM-ENHANCED PREVIEW (AUTHENTIC · ZERO AI)</div>
+            <img src="/docs/audits/phase2c/class_b/previews/cb_03_156_perkov_salas_flagged_master.webp" alt="Enhanced Perkov Salaš (Neradin, Fruška Gora)" loading="lazy" onclick="openLightbox(this.src, 'DARKROOM ENHANCED — 156 · Perkov Salaš (Neradin, Fruška Gora)')" />
+          </div>
+          <div class="mobile-box">
+            <div class="img-label">MOBILE CARD PREVIEW</div>
+            <div class="mobile-card">
+              <img src="/docs/audits/phase2c/class_b/previews/cb_03_156_perkov_salas_flagged_master.webp" alt="Mobile Perkov Salaš (Neradin, Fruška Gora)" loading="lazy" />
+              <div class="mobile-grad"></div>
+              <div class="mobile-meta">
+                <div class="m-cat">GASTRONOMY, TRAVEL</div>
+                <div class="m-title">Perkov Salaš (Neradin, Fruška Gora)</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="darkroom-note"><strong>Darkroom Adjustments:</strong> Light tonal/highlight balance and 4:3 crop applied for audit transparency only — cannot fix wrong subject matter non-generatively.</div>
+        <div class="card-actions">
+          <button type="button" class="btn-act btn-approve" data-act="APPROVE" data-id="156">✓ Approve</button>
+          <button type="button" class="btn-act btn-keep" data-act="KEEP_ORIGINAL" data-id="156">↩ Keep Original</button>
+          <button type="button" class="btn-act btn-reclass" data-act="RECLASSIFY_CLASS_D" data-id="156">⚑ Reclassify Class D (Host Photo)</button>
+          <button type="button" class="btn-act btn-rework" data-act="REWORK" data-id="156">↻ Rework Grade / Crop</button>
+          <button type="button" class="btn-act btn-clear" data-act="" data-id="156">Clear</button>
+          <span class="action-status" data-action-status="1">Not yet decided</span>
+        </div>
+        <div class="comment-row">
+          <input type="text" class="comment-input" data-comment-for="156" placeholder="Optional Creator instructions for 156 (e.g. brighter highlights, wider crop, request host kit)..." />
+        </div>
+      </article>
+
+  <div id="exportBox">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+      <strong>Exported Class B Creator Decisions JSON (Paste back in chat):</strong>
+      <button type="button" style="background:#16A34A;color:#fff;border:none;padding:6px 12px;border-radius:6px;cursor:pointer;font-weight:700;" onclick="copyTextarea()">Copy Again</button>
+    </div>
+    <textarea id="exportTa" readonly></textarea>
+  </div>
+</main>
+
+<div class="lightbox" id="lb" onclick="this.classList.remove('open')">
+  <img id="lbImg" src="" alt="" />
+  <div class="lb-cap" id="lbCap"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+  const KEY = 'idemo_phase2c_class_b_decisions_v2';
+  let state = { items: {}, lastBulkAction: null };
+  try {
+    const raw = localStorage.getItem(KEY) || localStorage.getItem('idemo_phase2c_class_b_decisions_v1');
+    if (raw) state = JSON.parse(raw);
+  } catch (e) {}
+  if (!state || typeof state !== 'object') state = { items: {}, lastBulkAction: null };
+  if (!state.items) state.items = {};
+
+  let toastTimer = null;
+  function toast(msg) {
+    const t = document.getElementById('toast');
+    if (!t) return;
+    t.textContent = msg;
+    t.style.display = 'block';
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.style.display = 'none'; }, 2400);
+  }
+  function persistState() {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+  }
+  function openLightbox(src, cap) {
+    document.getElementById('lbImg').src = src;
+    document.getElementById('lbCap').textContent = cap;
+    document.getElementById('lb').classList.add('open');
+  }
+  function getCards() { return Array.from(document.querySelectorAll('.g-card')); }
+  function findCardById(id) { return getCards().find(c => c.dataset.id === id) || null; }
+  function getSelectedIds() { return Array.from(document.querySelectorAll('.item-chk:checked')).map(c => c.dataset.id); }
+
+  function recordDecision(id, decision, via) {
+    const card = findCardById(id);
+    const prev = state.items[id] || {};
+    if (!decision) { delete state.items[id]; return; }
+    state.items[id] = {
+      id,
+      decision,
+      provenance: 'enhanced',
+      version: card ? card.dataset.version : 'v1',
+      sha256: card ? card.dataset.sha : '',
+      comment: prev.comment || '',
+      decidedAt: new Date().toISOString(),
+      decidedVia: via,
+      approvingHuman: 'Creator (office@idemo.group)',
+      unpublishedException: decision !== 'APPROVE'
+    };
+  }
+
+  function formatLabel(dec) {
+    if (!dec) return 'AWAITING REVIEW';
+    return dec.replace(/_/g, ' ');
+  }
+
+  function setSingle(id, decision) {
+    recordDecision(id, decision, 'INDIVIDUAL_CONTROL');
+    save();
+    toast(decision ? (formatLabel(decision) + ': ' + id) : ('Cleared decision: ' + id));
+  }
+  function setComment(id, val) {
+    if (!state.items[id]) state.items[id] = { id, decision: '', comment: val };
+    else state.items[id].comment = val;
+    persistState();
+  }
+  function bulkApproveAll() {
+    const ts = new Date().toISOString();
+    getCards().forEach(c => recordDecision(c.dataset.id, 'APPROVE', 'BULK_APPROVE_ALL'));
+    state.lastBulkAction = { action: 'APPROVE_ALL', at: ts, count: getCards().length };
+    save();
+    toast('Approved all 9 Class B items');
+  }
+  function bulkApproveExceptSelected() {
+    const sel = new Set(getSelectedIds());
+    const ts = new Date().toISOString();
+    let app = 0;
+    getCards().forEach(c => {
+      const id = c.dataset.id;
+      if (!sel.has(id)) {
+        recordDecision(id, 'APPROVE', 'BULK_APPROVE_ALL_EXCEPT_SELECTED');
+        app++;
+      } else if (!state.items[id] || !state.items[id].decision || state.items[id].decision === 'APPROVE') {
+        recordDecision(id, id === '156' ? 'RECLASSIFY_CLASS_D' : 'KEEP_ORIGINAL', 'SELECTED_EXCEPTION');
+      }
+    });
+    state.lastBulkAction = { action: 'APPROVE_ALL_EXCEPT_SELECTED', at: ts, approved: app, excluded: sel.size };
+    save();
+    toast('Approved ' + app + ', kept ' + sel.size + ' selected as exception(s)');
+  }
+  function bulkSetSelected(decision) {
+    const ids = getSelectedIds();
+    if (!ids.length) { toast('Select at least one checkbox first'); return; }
+    ids.forEach(id => recordDecision(id, decision, 'BULK_SELECTED_' + decision));
+    save();
+    toast('Marked ' + ids.length + ' selected item(s) as ' + formatLabel(decision));
+  }
+  function toggleSelectAll(val) {
+    document.querySelectorAll('.item-chk').forEach(c => { c.checked = val; });
+    render();
+  }
+
+  function save() {
+    persistState();
+    render();
+  }
+  function render() {
+    let app = 0, exc = 0, pend = 0;
+    getCards().forEach(c => {
+      const id = c.dataset.id;
+      const rec = state.items[id];
+      const dec = rec && rec.decision ? rec.decision : '';
+      c.classList.remove('dec-APPROVE','dec-KEEP_ORIGINAL','dec-RECLASSIFY_CLASS_D','dec-REWORK');
+      if (dec) c.classList.add('dec-' + dec);
+
+      const pill = c.querySelector('.status-pill');
+      if (pill) {
+        pill.className = 'status-pill' + (dec ? ' ' + dec : '');
+        pill.textContent = formatLabel(dec);
+      }
+
+      const actStatus = c.querySelector('.action-status');
+      if (actStatus) {
+        actStatus.className = 'action-status' + (dec ? ' ' + dec : '');
+        actStatus.textContent = dec ? ('Selected: ' + formatLabel(dec)) : 'Not yet decided';
+      }
+
+      c.querySelectorAll('.btn-act[data-act]').forEach(btn => {
+        btn.classList.remove('act-APPROVE','act-KEEP_ORIGINAL','act-RECLASSIFY_CLASS_D','act-REWORK');
+        if (dec && btn.dataset.act === dec) {
+          btn.classList.add('act-' + dec);
+        }
+      });
+
+      const inp = c.querySelector('.comment-input');
+      if (inp && rec && rec.comment && inp.value !== rec.comment) inp.value = rec.comment;
+
+      if (dec === 'APPROVE') app++;
+      else if (dec) exc++;
+      else pend++;
+    });
+    document.getElementById('cntApprove').textContent = 'Approved: ' + app;
+    document.getElementById('cntExc').textContent = 'Exceptions / Reclassify / Rework: ' + exc;
+    document.getElementById('cntPend').textContent = 'Pending: ' + pend;
+    document.getElementById('cntSel').textContent = 'Selected: ' + getSelectedIds().length;
+  }
+
+  document.addEventListener('click', (e) => {
+    const btn = e.target && e.target.closest ? e.target.closest('.btn-act[data-id]') : null;
+    if (!btn) return;
+    setSingle(btn.dataset.id, btn.dataset.act || '');
+  });
+
+  document.addEventListener('input', (e) => {
+    const inp = e.target && e.target.classList && e.target.classList.contains('comment-input') ? e.target : null;
+    if (!inp) return;
+    const card = inp.closest('.g-card');
+    if (card) setComment(card.dataset.id, inp.value);
+  });
+
+  document.addEventListener('change', (e) => {
+    if (e.target && e.target.classList && e.target.classList.contains('item-chk')) render();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      const lb = document.getElementById('lb');
+      if (lb) lb.classList.remove('open');
+    }
+  });
+
+  function exportDecisions() {
+    const payload = {
+      phase: 'PHASE_2C_CLASS_B_CREATOR_DECISIONS',
+      exportedAt: new Date().toISOString(),
+      explicitApprovalRequired: true,
+      approvingHuman: 'Creator (office@idemo.group)',
+      lastBulkAction: state.lastBulkAction,
+      individualRecords: state.items
+    };
+    const txt = JSON.stringify(payload, null, 2);
+    document.getElementById('exportTa').value = txt;
+    document.getElementById('exportBox').style.display = 'block';
+    document.getElementById('exportBox').scrollIntoView({ behavior: 'smooth' });
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(() => toast('Decisions JSON copied to clipboard!')).catch(() => toast('Decisions JSON ready below'));
+    } else {
+      toast('Decisions JSON ready below');
+    }
+  }
+  function copyTextarea() {
+    const ta = document.getElementById('exportTa');
+    ta.select();
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(ta.value).catch(() => {});
+    }
+    toast('Copied!');
+  }
+
+  window.setSingle = setSingle;
+  window.setComment = setComment;
+  window.bulkApproveAll = bulkApproveAll;
+  window.bulkApproveExceptSelected = bulkApproveExceptSelected;
+  window.bulkSetSelected = bulkSetSelected;
+  window.toggleSelectAll = toggleSelectAll;
+  window.exportDecisions = exportDecisions;
+  window.copyTextarea = copyTextarea;
+  window.openLightbox = openLightbox;
+
+  render();
+</script>
+</body>
+</html>

@@ -7,7 +7,7 @@ import { Recommendation } from '../types';
 import { getSupabaseClient, isSupabaseConfigured } from './supabaseClient';
 import { CANONICAL_PRIMARY_MEDIA_MAP } from '../data/canonicalPrimaryMediaMap';
 import { getActiveDestinationPackage } from './destinationPackageManager';
-import { getApprovedPrimaryMedia } from './recommendationMediaService';
+import { getApprovedPrimaryMedia, extractPersistedMediaApproval } from './recommendationMediaService';
 import { isRecordForCountry, isSerbiaDestinationRecord } from './destinationIsolation';
 import { safeStorage } from './safeStorage';
 import { CountryIsoCode } from '../config/countries';
@@ -53,7 +53,7 @@ async function getStaticFallbackRecommendationsMap(): Promise<Map<string, Recomm
   return lazyStaticRecsMapPromise;
 }
 
-export const LAST_KNOWN_RECOMMENDATIONS_STORAGE_KEY = 'idemo_last_known_live_recs_v1';
+export const LAST_KNOWN_RECOMMENDATIONS_STORAGE_KEY = 'idemo_last_known_live_recs_v2';
 
 export interface LoadRecommendationsResult {
   data: Recommendation[] | null;
@@ -93,7 +93,7 @@ export function readCachedRecommendationsSnapshot(): Recommendation[] | null {
       }
       validItems.push({
         ...item,
-        image: getApprovedPrimaryMedia(item.id, item.image),
+        image: getApprovedPrimaryMedia(item.id, item.image, item.mediaApproval ?? null),
       });
     }
 
@@ -474,7 +474,8 @@ export const loadRecommendations = async (): Promise<LoadRecommendationsResult> 
         CANONICAL_PRIMARY_MEDIA_MAP[recId] ||
         staticMatch?.image ||
         fallbackCountryImage;
-      const approvedImage = getApprovedPrimaryMedia(recId, candidateImage);
+      const persistedMediaApproval = extractPersistedMediaApproval(meta);
+      const approvedImage = getApprovedPrimaryMedia(recId, candidateImage, persistedMediaApproval);
 
       mappedRecommendations.push({
         id: recId,
@@ -486,6 +487,7 @@ export const loadRecommendations = async (): Promise<LoadRecommendationsResult> 
         shortDescription: row.short_description_en,
         longDescription: row.long_description_en || row.short_description_en || staticMatch?.longDescription || '',
         image: approvedImage,
+        mediaApproval: persistedMediaApproval,
         duration: row.duration || staticMatch?.duration || '2-4 hours',
         travelTime: row.travel_time || staticMatch?.travelTime || '1-2 hours',
         travelTimeMinutes: row.travel_time_minutes ?? staticMatch?.travelTimeMinutes ?? 60,

@@ -44,15 +44,29 @@ function runTests() {
     assert.ok(!fs.existsSync(filePath), `Onboarding MP4 should be offloaded to Supabase Storage (not bundled locally): ${filename}`);
   }
 
-  // 2. Verify ONBOARDING_MEDIA_ASSETS contract (MP4 on Supabase CDN, WebP poster local)
+  // 2. Verify ONBOARDING_MEDIA_ASSETS contract (MP4 on Supabase CDN or Principle 41 remediated local MP4; WebP poster local)
   assert.equal(ONBOARDING_MEDIA_ASSETS.length, 3);
   for (const asset of ONBOARDING_MEDIA_ASSETS) {
     assert.equal(asset.width, 512);
     assert.equal(asset.height, 988);
-    assert.ok(
-      asset.videoSrc.includes('/storage/v1/object/public/onboarding/') && asset.videoSrc.endsWith('.mp4'),
-      `Expected Supabase Storage onboarding CDN URL, got: ${asset.videoSrc}`
-    );
+    if (asset.id === 'connect') {
+      assert.ok(
+        (asset.videoSrc === '/media/onboarding/03-connect-v2.mp4' ||
+          asset.videoSrc.includes('/storage/v1/object/public/onboarding/')) &&
+          asset.videoSrc.endsWith('.mp4'),
+        `Expected verified Principle 41 onboarding video URL, got: ${asset.videoSrc}`
+      );
+      if (asset.videoSrc === '/media/onboarding/03-connect-v2.mp4') {
+        const v2Path = path.join(mediaDir, '03-connect-v2.mp4');
+        assert.ok(fs.existsSync(v2Path), 'Missing Principle 41 remediated 03-connect-v2.mp4 asset');
+        assert.ok(fs.statSync(v2Path).size > 50_000, '03-connect-v2.mp4 appears empty or corrupt');
+      }
+    } else {
+      assert.ok(
+        asset.videoSrc.includes('/storage/v1/object/public/onboarding/') && asset.videoSrc.endsWith('.mp4'),
+        `Expected Supabase Storage onboarding CDN URL, got: ${asset.videoSrc}`
+      );
+    }
     assert.ok(asset.posterSrc.startsWith('/media/onboarding/'));
   }
 

@@ -131,25 +131,188 @@ export function clearHumanMediaApprovalsForTesting(): void {
   humanMediaApprovals.clear();
 }
 
+export interface PersistedMediaApprovalMeta {
+  status: 'approved' | 'rolled_back' | 'pending';
+  approvedImageUrl: string;
+  previousImageUrl?: string;
+  approvingHuman: string;
+  approvalTimestamp: string;
+  reasonForChange?: string;
+  licenseType?: string;
+  attributionText?: string;
+}
+
+export interface ControlledMediaResolutionResult {
+  resolvedUrl: string;
+  authoritySource:
+    | 'session_human_approval'
+    | 'supabase_governed_storage'
+    | 'supabase_human_approved_ssot'
+    | 'canonical_static_safeguard'
+    | 'supabase_new_record'
+    | 'empty';
+  driftWarning?: {
+    code: 'UNAPPROVED_SUPABASE_DRIFT_BLOCKED';
+    recommendationId: string;
+    blockedSupabaseUrl: string;
+    preservedCanonicalUrl: string;
+  };
+}
+
+function isMalformedEmptyWebpRef(url?: string | null): boolean {
+  if (!url) return true;
+  const trimmed = url.trim();
+  if (!trimmed) return true;
+  return (
+    trimmed.endsWith('/.webp') ||
+    trimmed === '/src/assets/images/.webp' ||
+    trimmed === '/assets/images/.webp'
+  );
+}
+
+/**
+ * Safely extracts a persisted human media approval record from a Supabase
+ * `recommendations.metadata` JSONB payload (`metadata.mediaApproval`).
+ */
+export function extractPersistedMediaApproval(metadata: unknown): PersistedMediaApprovalMeta | null {
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) {
+    return null;
+  }
+  const raw = (metadata as Record<string, unknown>).mediaApproval;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return null;
+  }
+  const obj = raw as Record<string, unknown>;
+  const status = obj.status;
+  const approvedImageUrl = typeof obj.approvedImageUrl === 'string' ? obj.approvedImageUrl.trim() : '';
+  const approvingHuman = typeof obj.approvingHuman === 'string' ? obj.approvingHuman.trim() : '';
+  const approvalTimestamp = typeof obj.approvalTimestamp === 'string' ? obj.approvalTimestamp.trim() : '';
+
+  if (
+    (status !== 'approved' && status !== 'rolled_back' && status !== 'pending') ||
+    !approvedImageUrl ||
+    !approvingHuman ||
+    !approvalTimestamp
+  ) {
+    return null;
+  }
+
+  return {
+    status,
+    approvedImageUrl,
+    previousImageUrl: typeof obj.previousImageUrl === 'string' ? obj.previousImageUrl.trim() : undefined,
+    approvingHuman,
+    approvalTimestamp,
+    reasonForChange: typeof obj.reasonForChange === 'string' ? obj.reasonForChange : undefined,
+    licenseType: typeof obj.licenseType === 'string' ? obj.licenseType : undefined,
+    attributionText: typeof obj.attributionText === 'string' ? obj.attributionText : undefined,
+  };
+}
+
+/**
+ * Reconciles Principle 36 (Supabase SSOT) with Principle 40 (Human-Only Media Change Authority).
+ *
+ * Precedence chain:
+ *  1. Active session explicit human approval (`humanMediaApprovals`)
+ *  2a. RPC-governed Supabase private storage path (`recommendation-media/...`)
+ *  2b. Explicitly human-approved persistent Supabase record (`metadata.mediaApproval`)
+ *  3. Immutable static canonical safeguard (`CANONICAL_PRIMARY_MEDIA_MAP`) — blocks unapproved DB drift
+ *  4. Unapproved Supabase `image_url` ONLY for newly created recommendations absent from canonical map
+ */
+export function resolveControlledPrimaryMedia(params: {
+  recommendationId: string;
+  supabaseImageUrl?: string | null;
+  supabaseApproval?: PersistedMediaApprovalMeta | null;
+  sessionApproval?: HumanMediaApprovalRecord | null;
+  canonicalStaticMap?: Record<string, string>;
+}): ControlledMediaResolutionResult {
+  const {
+    recommendationId,
+    supabaseImageUrl,
+    supabaseApproval,
+    sessionApproval,
+    canonicalStaticMap = CANONICAL_PRIMARY_MEDIA_MAP,
+  } = params;
+
+  const cleanDbUrl = !isMalformedEmptyWebpRef(supabaseImageUrl) ? (supabaseImageUrl || '').trim() : '';
+  const rawCanonical = canonicalStaticMap[recommendationId];
+  const cleanCanonical = !isMalformedEmptyWebpRef(rawCanonical) ? (rawCanonical || '').trim() : '';
+
+  // 1. Active session explicit human approval (IDEMO Studio live preview)
+  if (sessionApproval?.approvingHuman && sessionApproval?.approvalTimestamp) {
+    const ref = (
+      sessionApproval.canonicalMediaRef ||
+      sessionApproval.proposedImage ||
+      sessionApproval.proposedMediaRef ||
+      ''
+    ).trim();
+    if (!isMalformedEmptyWebpRef(ref)) {
+      return { resolvedUrl: ref, authoritySource: 'session_human_approval' };
+    }
+  }
+
+  // 2a. RPC-governed Supabase private media storage path
+  if (cleanDbUrl && (cleanDbUrl.startsWith('recommendation-media/') || cleanDbUrl.startsWith('/recommendation-media/'))) {
+    return { resolvedUrl: cleanDbUrl, authoritySource: 'supabase_governed_storage' };
+  }
+
+  // 2b. Explicitly human-approved persistent Supabase record (SSOT across reloads & devices)
+  const hasValidPersistedApproval = Boolean(
+    cleanDbUrl &&
+    supabaseApproval &&
+    supabaseApproval.status === 'approved' &&
+    supabaseApproval.approvingHuman.trim().length > 0 &&
+    !Number.isNaN(Date.parse(supabaseApproval.approvalTimestamp)) &&
+    supabaseApproval.approvedImageUrl.trim() === cleanDbUrl
+  );
+  if (hasValidPersistedApproval) {
+    return { resolvedUrl: cleanDbUrl, authoritySource: 'supabase_human_approved_ssot' };
+  }
+
+  // 3. Static canonical safeguard blocks unapproved Supabase drift
+  if (cleanCanonical) {
+    const hasDrift = Boolean(cleanDbUrl && cleanDbUrl !== cleanCanonical);
+    return {
+      resolvedUrl: cleanCanonical,
+      authoritySource: 'canonical_static_safeguard',
+      ...(hasDrift
+        ? {
+            driftWarning: {
+              code: 'UNAPPROVED_SUPABASE_DRIFT_BLOCKED',
+              recommendationId,
+              blockedSupabaseUrl: cleanDbUrl,
+              preservedCanonicalUrl: cleanCanonical,
+            },
+          }
+        : {}),
+    };
+  }
+
+  // 4. New recommendation without prior canonical entry
+  if (cleanDbUrl) {
+    return { resolvedUrl: cleanDbUrl, authoritySource: 'supabase_new_record' };
+  }
+
+  return { resolvedUrl: '', authoritySource: 'empty' };
+}
+
 /**
  * Returns the currently human-approved primary media for a recommendation.
+ * Accepts optional persisted Supabase `metadata.mediaApproval` for Principle 36 + 40 SSOT resolution.
  */
-export function getApprovedPrimaryMedia(recommendationId: string, defaultImage?: string): string {
-  const approvalRecord = humanMediaApprovals.get(recommendationId);
-  if (approvalRecord) {
-    return approvalRecord.canonicalMediaRef || approvalRecord.proposedImage || approvalRecord.proposedMediaRef || '';
-  }
-  if (defaultImage && (defaultImage.startsWith('recommendation-media/') || defaultImage.startsWith('/recommendation-media/'))) {
-    return defaultImage;
-  }
-  const canonicalImg = CANONICAL_PRIMARY_MEDIA_MAP[recommendationId];
-  if (canonicalImg && !canonicalImg.endsWith('/.webp') && canonicalImg !== '/src/assets/images/.webp' && canonicalImg !== '/assets/images/.webp') {
-    return canonicalImg;
-  }
-  if (defaultImage && !defaultImage.endsWith('/.webp') && defaultImage !== '/src/assets/images/.webp' && defaultImage !== '/assets/images/.webp') {
-    return defaultImage;
-  }
-  return '';
+export function getApprovedPrimaryMedia(
+  recommendationId: string,
+  defaultImage?: string,
+  supabaseApproval?: PersistedMediaApprovalMeta | null
+): string {
+  const result = resolveControlledPrimaryMedia({
+    recommendationId,
+    supabaseImageUrl: defaultImage,
+    supabaseApproval,
+    sessionApproval: humanMediaApprovals.get(recommendationId) || null,
+    canonicalStaticMap: CANONICAL_PRIMARY_MEDIA_MAP,
+  });
+  return result.resolvedUrl;
 }
 
 /**
@@ -253,14 +416,19 @@ export function validateMediaChangeAuthority(
  * If canonical primary media differs from last human-approved media mapping, publication is BLOCKED.
  */
 export function validatePublicationMediaGate(
-  recommendations: Array<{ id: string; image?: string; dbId?: string }>
+  recommendations: Array<{
+    id: string;
+    image?: string;
+    dbId?: string;
+    mediaApproval?: PersistedMediaApprovalMeta | null;
+  }>
 ): PublicationMediaGateResult {
   const blockedRecommendations: string[] = [];
   const errors: string[] = [];
 
   for (const rec of recommendations) {
     if (!rec || !rec.id) continue;
-    const currentApproved = getApprovedPrimaryMedia(rec.id, rec.image);
+    const currentApproved = getApprovedPrimaryMedia(rec.id, rec.image, rec.mediaApproval ?? null);
     const candidateImage = rec.image || '';
 
     if (candidateImage && currentApproved && candidateImage !== currentApproved) {

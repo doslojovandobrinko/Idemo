@@ -147,7 +147,7 @@ function resolveCollectionCardImage(
   if (firstId) {
     const rec = allRecommendations.find((r) => String(r.id) === String(firstId));
     if (rec) {
-      return getApprovedPrimaryMedia(String(rec.id), rec.image);
+      return getApprovedPrimaryMedia(String(rec.id), rec.image, rec.mediaApproval ?? null);
     }
   }
   return '';

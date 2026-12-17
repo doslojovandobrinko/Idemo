@@ -114,7 +114,7 @@ export const ONBOARDING_MEDIA_ASSETS: readonly OnboardingCardMedia[] = [
   },
   {
     id: 'connect',
-    videoSrc: getOnboardingVideoCdnUrl('03-connect.mp4'),
+    videoSrc: resolveOnboardingAssetUrl('media/onboarding/03-connect-v2.mp4'),
     posterSrc: resolveOnboardingAssetUrl('media/onboarding/03-connect-poster.webp?v=1'),
     width: 512,
     height: 988,

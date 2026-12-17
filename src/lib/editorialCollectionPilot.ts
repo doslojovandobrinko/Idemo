@@ -111,7 +111,7 @@ export const UNPUBLISHED_PILOT_COLLECTIONS: EditorialCollection[] = [
     heroImage: '/src/assets/images/st_peters_church_old_ras.webp',
     gallery: [
       '/src/assets/images/manasija_monastery_1778841065960.webp',
-      '/src/assets/images/fruska_gora_monastery_vineyard_1778842911981.webp',
+      '/media/serbia-curated/rs_ec_006_gal2_novo_hopovo_p2b.webp',
     ],
     category: EditorialCollectionCategory.SPIRITUAL_CULTURE,
     estimatedDuration: 'Half day – Weekend',
@@ -286,10 +286,10 @@ export const UNPUBLISHED_PILOT_COLLECTIONS: EditorialCollection[] = [
       'From monastic herbal apothecaries on the wooded slopes of Fruška Gora to the aromatic mountain savory of Rtanj, quiet rural apiaries, and the deep spruce forests of Golija, Serbia’s botanical and honey traditions still follow the rhythm of the seasons. Each place belongs to its own landscape and can be enjoyed on its own or woven into a slower journey through the countryside.',
     introductionSr:
       'Od manastirskih biljnih apoteka na padinama Fruške gore do mirisnog rtanjskog čaja, mirnih seoskih pčelinjaka i gustih četinarskih šuma Golije, biljarske i pčelarske tradicije Srbije i dalje prate ritam godišnjih doba. Svako od ovih mesta živi u sopstvenom predelu i lako se uklapa u sporiji boravak u prirodi.',
-    heroImage: '/src/assets/images/fruska_gora_herbal_pharmacy_1778847479340.webp',
+    heroImage: '/media/serbia-curated/rs_ec_007_hero_stara_planina_p2b.webp',
     gallery: [
       '/src/assets/images/rtanj_mountain_sokobanja_1778843487063.webp',
-      '/src/assets/images/beehive_air_therapy_1778845890030.webp',
+      '/media/serbia-curated/rs_ec_007_gal2_divcibare_trail_p2b.webp',
     ],
     category: EditorialCollectionCategory.NATURE_TRAILS,
     estimatedDuration: '1–2 hours – Multi-day',
@@ -467,7 +467,7 @@ export const UNPUBLISHED_PILOT_COLLECTIONS: EditorialCollection[] = [
     heroImage: '/src/assets/images/zlakusa_pottery_craft_1778841163739.webp',
     gallery: [
       '/src/assets/images/pirot_kilim_weaving_craft_1778847353764.webp',
-      '/src/assets/images/rajacke_pimnice_village_1778843436699.webp',
+      '/media/serbia-curated/rs_ec_008_gal2_rajacke_doorway_p2b.webp',
     ],
     category: EditorialCollectionCategory.SPECIAL_JOURNEY,
     estimatedDuration: '1.5 – 4 hours',
@@ -652,9 +652,9 @@ export const UNPUBLISHED_PILOT_COLLECTIONS: EditorialCollection[] = [
       'Od hladnog, kristalno bistrog kraškog kanjona reke Gradac — uzora strogog „uhvati i pusti“ očuvanja divlje pastrmke u Srbiji — preko smaragdne Drine i dunavskog toka kroz Nacionalni park Đerdap do mirnih panonskih mrtvaja Carske bare, vode Srbije nose bogato nasleđe rečne kulture i sportskog ribolova. Javni upravljači ribarskih područja i ribolovački savezi brinu o zakonskim dozvolama, poribljavanju i ribočuvarskoj službi, dok rečni konaci i čarde dočekuju goste uz domaću riblju čorbu i mirno gostoprimstvo.',
     introductionZh:
       '从塞尔维亚野生鳟鱼严格钓获放流典范——清冽澄澈的格拉达茨喀斯特峡谷河，到翡翠般蜿蜒的德里纳河、多瑙河铁门国家公园的恢弘河谷，再到静谧的查尔斯卡巴拉潘诺尼亚湿地，塞尔维亚的江河承载着深厚的垂钓传统与水系守护文化。公共渔业管理机构与垂钓协会负责法定许可、鱼类增殖与巡河保护，而河畔木屋旅宿与传统酒馆则以慢炖河鲜鱼汤和从容乡野款待迎接远道而来的旅人。',
-    heroImage: '/src/assets/images/gradac_river_canyon.jpg',
+    heroImage: '/media/serbia-curated/rs_ec_009_hero_nature_trails.webp',
     gallery: [
-      '/src/assets/images/drina_soft_rafting_river_1778848188991.webp',
+      '/media/serbia-curated/rs_ec_009_gal1_banjska_stena_p2b.webp',
       '/src/assets/images/djerdap_gorge_danube_1778842863362.webp',
     ],
     category: EditorialCollectionCategory.NATURE_TRAILS,
@@ -839,7 +839,7 @@ export const UNPUBLISHED_PILOT_COLLECTIONS: EditorialCollection[] = [
       '早在现代生态旅行兴起之前，塞尔维亚悠久的林业管理与野生动物护育传统便奠定了诸多珍贵自然保护区的基石——从 1874 年起受保护的萨瓦河湿地奥贝德斯卡巴拉、由伏伊伏丁那林业局悉心修复的代利布拉托沙丘草原林地，到由塞尔维亚国家林业局守护的塔拉山与老山深林。本合集聚焦生态保育地貌、传统林间木屋与民俗山庄、时令慢炖乡野风味、弗鲁什卡戈拉葡萄酒与从容乡村旅居，带您读懂这片森林绵延至今的在地文化。',
     heroImage: '/src/assets/images/tara_national_park_forest_1778843961956.webp',
     gallery: [
-      '/src/assets/images/zagajicka_hills.jpg',
+      '/media/serbia-curated/rs_ec_010_gal1_zagajicka_hills_p2c_cb.webp',
       '/src/assets/images/stara_planina_landscape_1778843454764.webp',
     ],
     category: EditorialCollectionCategory.NATURE_TRAILS,

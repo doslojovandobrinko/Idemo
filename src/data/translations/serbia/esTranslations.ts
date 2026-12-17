@@ -1,6 +1,6 @@
 /**
  * IDEMO Canonical Serbia Baseline v2 — Spanish (ES) Translations
- * Work Package: WP-09B
+ * Work Package: WP-09B (Repaired 2026-12-17: 48-ID Translation Alignment Fix)
  */
 
 export const esCanonicalTranslations: Record<string, { title: string; shortDescription: string; longDescription: string; location: string }> = {
@@ -10,125 +10,35 @@ export const esCanonicalTranslations: Record<string, { title: string; shortDescr
     "longDescription": "El río Uvac ha esculpido impresionantes meandros a través de los cañones de caliza. El mirador Molitva ofrece una vista panorámica sublime con los buitres leonados sobrevolando el paisaje protegido.",
     "location": "Sjenica"
   },
+  "2": {
+    "title": "Monasterio de Manasija",
+    "shortDescription": "Conjunto monástico fortificado de principios del siglo XV rodeado por 11 imponentes torres, célebre por sus frescos y su escuela literaria.",
+    "longDescription": "Fundado por el déspota Stefan Lazarević entre 1407 y 1418, Manasija (Resava) es la cumbre de la escuela arquitectónica de Morava. Sus once torres defensivas protegen la iglesia de la Santísima Trinidad y sus extraordinarios frescos de los Santos Guerreros, además del célebre scriptorium de Resava.",
+    "location": "Despotovac"
+  },
+  "3": {
+    "title": "Vida nocturna fluvial de Belgrado",
+    "shortDescription": "Viva la famosa energía de la vida nocturna de Belgrado en los barcos-clubes flotantes (Splavovi).",
+    "longDescription": "Los Splavovi en las orillas del Sava y del Danubio han convertido a Belgrado en una capital europea de la fiesta nocturna, desde techno underground hasta música en directo.",
+    "location": "Belgrado"
+  },
+  "4": {
+    "title": "Vrnjačka Banja",
+    "shortDescription": "La reina del turismo termal en Serbia, famosa por sus fuentes de agua mineral de origen romano.",
+    "longDescription": "Vrnjačka Banja es el balneario más famoso de Serbia, con siete fuentes minerales, villas históricas, frondosos parques y el célebre Puente del Amor.",
+    "location": "Vrnjačka Banja"
+  },
   "5": {
     "title": "Reserva Natural Especial Zasavica",
     "shortDescription": "Humedal protegido famoso por sus aves raras, cerdos mangalica y el queso de leche de burra más caro del mundo (Pule).",
     "longDescription": "Zasavica es un mosaico de carrizales y prados inundables. Además de proteger al castor europeo, es conocida mundialmente por su granja de burras donde se elabora el exclusivo queso Pule siguiendo la filosofía Slow Food.",
     "location": "Cerca de Sremska Mitrovica"
   },
-  "12": {
-    "title": "Kafana El Signo de Interrogación (?)",
-    "shortDescription": "La taberna más antigua conservada de Belgrado (1823), monumento vivo de la hospitalidad serbia.",
-    "longDescription": "Situada frente a la Catedral, la Kafana (?) sirve platos tradicionales serbios en un ambiente centenario con un encanto histórico inigualable.",
-    "location": "Belgrado, Stari Grad"
-  },
-  "13": {
-    "title": "Kafana Tri Šešira (Tres Sombreros)",
-    "shortDescription": "El corazón bohemio de Belgrado en el callejón empedrado de Skadarlija, con música romántica en directo.",
-    "longDescription": "Desde 1864, Tri Šešira es un punto de encuentro de artistas e intelectuales. Su ambiente con orquestas de guitarras y carnes a la brasa transmite el espíritu bohemio del viejo Belgrado.",
-    "location": "Belgrado, Skadarlija"
-  },
-  "18": {
-    "title": "Bodega Aleksandrović",
-    "shortDescription": "Bodega referente de la región de Šumadija inspirada en los viñedos de la familia real.",
-    "longDescription": "La bodega Aleksandrović mantiene viva la tradición vinícola de los Karadjordjević en Topola, produciendo vinos tan prestigiosos como la gama 'Trijumf'.",
-    "location": "Topola / Oplenac"
-  },
-  "26": {
-    "title": "Alfombras artesanales de Pirot",
-    "shortDescription": "Patrimonio de la UNESCO: alfombras de lana tejidas a mano con motivos geométricos y sin revés.",
-    "longDescription": "Las alfombras de Pirot se confeccionan con lana fina de Stara Planina y destacan por sus vivos colores y su profunda simbología espiritual.",
-    "location": "Pirot"
-  },
-  "32": {
-    "title": "Torre Gardoš y barrio de Zemun",
-    "shortDescription": "Torre del Milenio sobre las callejuelas empedradas de Zemun con vistas al río Danubio.",
-    "longDescription": "Zemun conserva el encanto señorial del Imperio Austrohúngaro. La torre Gardoš de 1896 regala la mejor panorámica sobre los tejados rojos.",
-    "location": "Belgrado, Zemun"
-  },
-  "46": {
-    "title": "Parque Nacional del Desfiladero de Đerdap",
-    "shortDescription": "El desfiladero fluvial más grande de Europa donde el Danubio une naturaleza e historia.",
-    "longDescription": "Las Puertas de Hierro del Danubio ofrecen espectaculares miradores como Ploče y un rico patrimonio que abarca desde la prehistoria hasta Roma.",
-    "location": "Serbia Oriental"
-  },
-  "48": {
-    "title": "Arte Naíf de Kovačica",
-    "shortDescription": "Famosa escuela de pintura naíf eslovaca afincada en el pueblo de Kovačica.",
-    "longDescription": "Escenas bucólicas y coloridas de la vida rural reconocidas a nivel internacional por coleccionistas de todo el mundo.",
-    "location": "Kovačica, Banat"
-  },
-  "62": {
-    "title": "Puentes de piedra de Vratna",
-    "shortDescription": "Los arcos de piedra naturales más altos de Europa en el cañón del río Vratna.",
-    "longDescription": "Tres impresionantes formaciones rocosas escondidas entre los frondosos bosques del este serbio.",
-    "location": "Cerca de Negotin"
-  },
-  "75": {
-    "title": "Gastronomía local de Pirot",
-    "shortDescription": "Embutido prensado (Peglana kobasica), queso curado de Pirot y cordero asado al Sač.",
-    "longDescription": "Pirot ofrece sabores únicos del sureste serbio con productos artesanales con denominación de origen.",
-    "location": "Pirot"
-  },
-  "76": {
-    "title": "Especialidades de Zlatibor",
-    "shortDescription": "Komplet lepinja con salsa de carne, jamón curado de montaña y leche cuajada casera.",
-    "longDescription": "El jamón curado al humo de Mačat y el pan relleno horneado son símbolos gastronómicos de la montaña.",
-    "location": "Zlatibor"
-  },
-  "77": {
-    "title": "Sopa de pescado y Perkelt de Vojvodina",
-    "shortDescription": "Guisos tradicionales en caldero con pescados del Danubio o ternera y pasta casera.",
-    "longDescription": "Cocina de llanura con influencias húngaras cocinada a fuego lento sobre leña.",
-    "location": "Vojvodina"
-  },
-  "78": {
-    "title": "Chicharrones de hebilla de Valjevo (Duvan Čvarci)",
-    "shortDescription": "Chicharrones crujientes deshilachados en finas hebras elaborados en caldera de cobre.",
-    "longDescription": "Especialidad gastronómica de Valjevo elaborada tras horas de pausada fritura de carne de cerdo.",
-    "location": "Valjevo"
-  },
-  "79": {
-    "title": "Mantije de Novi Pazar",
-    "shortDescription": "Bocados de hojaldre rellenos de carne picada y servidos con yogur fresco.",
-    "longDescription": "Patrimonio inmaterial de Serbia. Masa estirada a mano y horneada en horno de leña.",
-    "location": "Novi Pazar"
-  },
-  "80": {
-    "title": "Queso y cordero de Sjenica",
-    "shortDescription": "Queso blanco curado en salmuera y cordero de los pastos de la meseta de Pešter.",
-    "longDescription": "La alta meseta de Pešter, a más de 1.000 metros de altitud, otorga un sabor excepcional a sus quesos.",
-    "location": "Sjenica / Pešter"
-  },
-  "81": {
-    "title": "Miel de los montes Homolje",
-    "shortDescription": "Miel ecológica pura recolectada en los frondosos bosques de las montañas de Homolje.",
-    "longDescription": "Producto protegido de calidad suprema obtenido de la flora silvestre de la región.",
-    "location": "Homolje"
-  },
-  "82": {
-    "title": "Ruta del Slivovitz en Šumadija",
-    "shortDescription": "Elaboración tradicional del aguardiente de ciruela a partir de variedades autóctonas.",
-    "longDescription": "Šumadija es el corazón del Slivovitz. Visita a destilerías artesanales con crianza en barrica de roble.",
-    "location": "Šumadija"
-  },
-  "84": {
-    "title": "Ruta del vino de Negotinska Krajina",
-    "shortDescription": "Vinos de las bodegas de Rajačke y Rogljevačke con un microclima único cerca del Danubio.",
-    "longDescription": "Variedades autóctonas como Začinak y Crna Tamjanika dan lugar a vinos con marcada identidad.",
-    "location": "Negotin"
-  },
-  "85": {
-    "title": "Ruta del vino y colinas de Vršac",
-    "shortDescription": "Viñedos centenarios al pie de los montes de Vršac con vistas al horizonte del Banato.",
-    "longDescription": "Vršac es la ciudad de las uvas y del viento, con una dilatada tradición vitivinícola.",
-    "location": "Vršac"
-  },
-  "2": {
-    "title": "Fortaleza de Belgrado y Parque Kalemegdan",
-    "shortDescription": "El corazón histórico de Belgrado en la confluencia de los ríos Sava y Danubio, rodeado de fortificaciones centenarias.",
-    "longDescription": "La fortaleza combina vestigios romanos, bizantinos, otomanos y austríacos. El parque Kalemegdan ofrece vistas panorámicas al atardecer y alberga el icónico monumento del Victor.",
-    "location": "Belgrado, Stari Grad"
+  "6": {
+    "title": "Sremski Karlovci",
+    "shortDescription": "La ciudad barroca más elegante de Serbia y centro cultural, famosa por el vino Bermet y su arquitectura habsbúrgica.",
+    "longDescription": "Sremski Karlovci es un museo al aire libre que evoca la elegancia del siglo XVIII. Sede espiritual ortodoxa bajo los Habsburgo donde se firmó la Paz de Karlowitz en 1699, destaca por su vino de postre aromatizado con hierbas.",
+    "location": "Cerca de Novi Sad"
   },
   "7": {
     "title": "Museo Nikola Tesla",
@@ -136,77 +46,11 @@ export const esCanonicalTranslations: Record<string, { title: string; shortDescr
     "longDescription": "Ubicado en una elegante villa en el barrio de Vračar, el museo custodia más de 160.000 documentos originales, objetos personales y modelos funcionales de sus inventos como el transformador de Tesla.",
     "location": "Belgrado, Vračar"
   },
-  "16": {
-    "title": "Monasterio de Studenica",
-    "shortDescription": "Madre de los monasterios serbios y Patrimonio de la Humanidad por la UNESCO con su fresco de la Crucifixión.",
-    "longDescription": "Fundado en 1190 por Stefan Nemanja, Studenica destaca por sus templos de mármol blanco y sus frescos bizantinos del siglo XIII de incalculable valor artístico.",
-    "location": "Kraljevo / Raška"
-  },
-  "17": {
-    "title": "Monasterio de Žiča",
-    "shortDescription": "El monasterio real de fachada roja donde fueron coronados siete reyes serbios.",
-    "longDescription": "Construido a principios del siglo XIII, fue la primera sede de la iglesia serbia autocéfala y impresiona por su característico color rojo real.",
-    "location": "Kraljevo"
-  },
-  "19": {
-    "title": "Yacimiento Arqueológico Vinča",
-    "shortDescription": "Cuna de la civilización neolítica europea a orillas del río Danubio.",
-    "longDescription": "El yacimiento de Vinča atestigua una desarrollada cultura neolítica de más de 7.000 años de antigüedad que fue pionera en la metalurgia del cobre.",
-    "location": "Belgrado, Grocka"
-  },
-  "20": {
-    "title": "Ciudad Imperial Romana de Sirmium",
-    "shortDescription": "Una de las cuatro capitales del Imperio Romano y cuna de diez emperadores con mosaicos del palacio imperial.",
-    "longDescription": "La actual Sremska Mitrovica descansa sobre los cimientos de la antigua Sirmium. Su centro de visitantes custodia mosaicos y restos del hipódromo imperial.",
-    "location": "Sremska Mitrovica"
-  },
-  "36": {
-    "title": "Felix Romuliana (Gamzigrad)",
-    "shortDescription": "Palacio imperial del emperador Galerio cerca de Zaječar, Patrimonio de la Humanidad por la UNESCO.",
-    "longDescription": "Un deslumbrante complejo palaciego romano tardío con poderosas torres defensivas y detallados mosaicos que representan escenas mitológicas.",
-    "location": "Zaječar"
-  },
-  "38": {
-    "title": "Desfiladero de Ovčar-Kablar",
-    "shortDescription": "El Athos serbio: un cañón fluvial que alberga 10 monasterios medievales entre montañas.",
-    "longDescription": "El cañón del río Morava Occidental entre los montes Ovčar y Kablar es un remanso de paz, espiritualidad y paisajes naturales idílicos.",
-    "location": "Cerca de Čačak"
-  },
-  "44": {
-    "title": "Yacimiento de Lepenski Vir",
-    "shortDescription": "Uno de los yacimientos mesolíticos más antiguos e importantes de Europa a orillas del Danubio.",
-    "longDescription": "Una cultura de más de 8.000 años de antigüedad famosa por sus viviendas trapezoidales y sus monumentales esculturas de piedra con rostro de pez.",
-    "location": "Donji Milanovac"
-  },
-  "45": {
-    "title": "Ciudad del Diablo (Đavolja Varoš)",
-    "shortDescription": "Fenómeno natural compuesto por 202 pirámides de tierra esculpidas por la erosión y manantiales ácidos.",
-    "longDescription": "Singulares agujas de tierra en la montaña Radan rodeadas de mitos y manantiales de agua mineral altamente ácida.",
-    "location": "Cerca de Kuršumlija"
-  },
-  "49": {
-    "title": "Villa Romana de Mediana",
-    "shortDescription": "Lujosa villa residencial romana del emperador Constantino el Grande en las afueras de Niš.",
-    "longDescription": "Mediana alberga mosaicos de gran valor artístico, termas y ruinas palaciegas que testimonian la opulencia del antiguo Naissus.",
-    "location": "Niš"
-  },
-  "54": {
-    "title": "Art Nouveau de Subotica y Sinagoga",
-    "shortDescription": "Joya arquitectónica del Modernismo húngaro con la segunda sinagoga más grande de Europa.",
-    "longDescription": "El Ayuntamiento y la Sinagoga de Subotica deslumbran por sus vidrieras de colores y sus cerámicas de majólica Zsolnay.",
-    "location": "Subotica"
-  },
-  "56": {
-    "title": "Fortaleza de Niš",
-    "shortDescription": "Una de las fortalezas otomanas mejor conservadas del centro de los Balcanes.",
-    "longDescription": "A orillas del río Nišava, la fortaleza alberga vestigios bizantinos, romanos y otomanos, y acoge el festival Nišville Jazz.",
-    "location": "Niš"
-  },
-  "67": {
-    "title": "Monasterio de Ravanica",
-    "shortDescription": "Fundación del príncipe Lazar y lugar de reposo de sus reliquias, joya de la escuela del Morava.",
-    "longDescription": "Monasterio del siglo XIV con ricas rosetas labradas en piedra y frescos que plasman pasajes históricos.",
-    "location": "Ćuprija"
+  "8": {
+    "title": "Alfarería tradicional de Zlakusa",
+    "shortDescription": "Tradicíón alfarera milenaria de vasijas de arcilla y calcita cocidas en fuego abierto, patrimonio de la UNESCO.",
+    "longDescription": "El pueblo de Zlakusa destaca por su técnica de modelado en torno lento con una mezcla de arcilla y calcita molida. Las cazuelas cocidas a fuego abierto otorgan un sabor incomparable a los guisos estofados.",
+    "location": "Zlakusa, Užice"
   },
   "9": {
     "title": "Vinos de suelos arenosos (Palić)",
@@ -226,119 +70,233 @@ export const esCanonicalTranslations: Record<string, { title: string; shortDescr
     "longDescription": "Ubicada en Kosjerić, la Destilería Zarić es sinónimo de aguardientes de ciruela y membrillo de la máxima calidad, galardonada en concursos internacionales por marcas como 'Nirvana'.",
     "location": "Kosjerić"
   },
-  "25": {
-    "title": "Bodega Zvonko Bogdan",
-    "shortDescription": "Bodega de lujo de estilo Art Nouveau junto al lago Palić con vinos de suelo arenoso.",
-    "longDescription": "Unión de tradición y tecnología en el norte de Bačka, conocida por la belleza de sus instalaciones y la elegancia mineral de sus caldos.",
-    "location": "Palić"
+  "12": {
+    "title": "Mirador Banjska Stena",
+    "shortDescription": "La panorámica más impresionante de Serbia sobre el cañón esmeralda del río Drina en el Parque Nacional Tara.",
+    "longDescription": "A 1.065 metros de altitud, Banjska Stena ofrece una perspectiva vertiginosa sobre el cañón del Drina, de 1.000 metros de profundidad, y el lago Perućac. El sendero atraviesa bosques de pícea de Serbia (Picea omorika), un fósil viviente del Terciario.",
+    "location": "Parque Nacional Tara"
   },
-  "27": {
-    "title": "Kafana Kovač",
-    "shortDescription": "Restaurante tradicional con una amplia variedad de guisos al horno de campana de barro (Sač).",
-    "longDescription": "Kovač mantiene la cultura del banquete serbio con carnes asadas lentamente a la brasa y repostería casera tradicional.",
-    "location": "Belgrado, Voždovac"
+  "13": {
+    "title": "Đavolja Varoš (Ciudad del Diablo)",
+    "shortDescription": "Maravilla natural de más de 200 pilares de piedra esculpidos por la erosión y envueltos en antiguas leyendas locales.",
+    "longDescription": "Đavolja Varoš reúne 202 columnas de andesita de entre 2 y 15 metros modeladas por milenios de erosión volcánica. Dos manantiales minerales extremadamente ácidos (pH 1,5) y la leyenda de los invitados petrificados fusionan ciencia geológica y folclore balcánico.",
+    "location": "Kuršumlija"
   },
-  "29": {
-    "title": "Fincas tradicionales Salaš en Vojvodina",
-    "shortDescription": "Fincas rústicas de la llanura con huertos, música de tamborileros y comida sabrosa.",
-    "longDescription": "Un Salaš es un refugio acogedor en el campo donde degustar estofados en caldero, hojaldres caseros y licor de frutas.",
-    "location": "Vojvodina"
+  "14": {
+    "title": "Clínica Dermatológica Dr. Kozarev",
+    "shortDescription": "Centro de referencia en dermatología estética y tratamientos láser con tecnología de vanguardia.",
+    "longDescription": "La clínica del Dr. Kozarev en Vračar ofrece procedimientos médico-estéticos personalizados supervisados por reconocidos especialistas.",
+    "location": "Belgrado, Vračar"
   },
-  "33": {
-    "title": "Especialidades de parrilla de Leskovac",
-    "shortDescription": "La capital de la barbacoa serbia cuya receta de carne picada sazonada tiene sello de origen.",
-    "longDescription": "Leskovac es mundialmente conocida por la cocina a la brasa de carbón. La pljeskavica y los ćevapi son la cima de la gastronomía carnívora.",
-    "location": "Leskovac"
+  "15": {
+    "title": "Clínica Dental Dr. Popović",
+    "shortDescription": "Odontología estética e implantología de alto nivel bajo estrictos estándares europeos.",
+    "longDescription": "Proporciona servicios odontológicos integrales, desde implantes hasta carillas estéticas, para pacientes internacionales en el marco del turismo médico.",
+    "location": "Belgrado, Vračar"
   },
-  "37": {
-    "title": "Complejo Real de Oplenac y Topola",
-    "shortDescription": "Mausoleo de la dinastía Karađorđević decorado con 40 millones de teselas de cristal de color.",
-    "longDescription": "La iglesia de San Jorge en Oplenac impresiona por su fachada de mármol blanco y su interior revestido de réplicas de los mejores frescos medievales.",
-    "location": "Topola"
+  "16": {
+    "title": "Felix Romuliana (Gamzigrad)",
+    "shortDescription": "Palacio imperial romano declarado Patrimonio de la Humanidad por la UNESCO, célebre por sus exquisitos mosaicos.",
+    "longDescription": "Construido por el emperador Galerio (293–311 d. C.) como residencia de retiro en honor a su madre Rómula, Felix Romuliana conserva murallas con 20 torres, dos templos y excepcionales mosaicos tardorromanos como los de Dioniso y los Cazadores.",
+    "location": "Gamzigrad, Zaječar"
   },
-  "42": {
-    "title": "Gastronomía de Novi Pazar y Ćevap",
-    "shortDescription": "Especialidades elaboradas con carne pura de vacuno siguiendo la tradición oriental.",
-    "longDescription": "Novi Pazar destaca por su impronta otomana, con sus famosos ćevapi de vacuno, sus hojaldres mantije y sus dulces tradicionales.",
-    "location": "Novi Pazar"
+  "17": {
+    "title": "Parque Arqueológico de Viminacium",
+    "shortDescription": "Antigua capital provincial romana con barcos preservados y el esqueleto de un mamut de millones de años.",
+    "longDescription": "Viminacium fue la capital de Moesia Superior y campamento de la Legio VII Claudia, llegando a albergar 40.000 habitantes. El recinto exhibe un anfiteatro, termas con calefacción subterránea, mausoleo y el Parque del Mamut con el esqueleto «Vika», hallado a 27 metros de profundidad.",
+    "location": "Kostolac, Požarevac"
   },
-  "47": {
-    "title": "Kafana Dva Jelena (Dos Ciervos)",
-    "shortDescription": "Mítica taberna de Belgrado de 1832 frecuentada por poetas, artistas y jefes de Estado.",
-    "longDescription": "Su menú tradicional, sus músicos de tamburica y la atmósfera de Skadarlija hacen de esta kafana un paso obligado en Belgrado.",
-    "location": "Belgrado, Skadarlija"
+  "18": {
+    "title": "Garganta de Đerdap (Puertas de Hierro)",
+    "shortDescription": "El cañón fluvial más largo de Europa — frontera milenaria entre imperios donde el Danubio esculpe las Puertas de Hierro.",
+    "longDescription": "La garganta de Đerdap es el mayor desfiladero fluvial de Europa, donde el Danubio abre paso entre los Cárpatos y los Balcanes. Antiguo Limes romano señalado por la Tabula Traiana (año 100 d. C.), el río llega a estrecharse a 150 metros con 90 metros de profundidad.",
+    "location": "Golubac – Donji Milanovac"
   },
-  "52": {
-    "title": "Región Vinícola de Župa",
-    "shortDescription": "Cuna de las variedades autóctonas serbias Tamjanika y Prokupac.",
-    "longDescription": "El valle de Župa ofrece una inmersión genuina en sus bodegas centenarias (poljane) y festivales de la vendimia.",
-    "location": "Aleksandrovac"
+  "19": {
+    "title": "Fortaleza de Golubac",
+    "shortDescription": "Una de las fortificaciones fluviales medievales más majestuosas de los Balcanes, guardiana de las Puertas de Hierro.",
+    "longDescription": "Alzada en el siglo XIV a la entrada del desfiladero de Đerdap, la fortaleza de Golubac enlaza diez torres mediante recias murallas sobre el Danubio. Disputada por serbios, húngaros y otomanos y restaurada por completo en 2019, es hoy un parque histórico de primer nivel.",
+    "location": "Golubac"
   },
-  "58": {
-    "title": "Vino Bermet y bodegas de Sremski Karlovci",
-    "shortDescription": "Cata del célebre vino dulce aromatizado con especias en bodegas familiares históricas.",
-    "longDescription": "Las bodegas familiares de Karlovci guardan la receta secreta del Bermet macerado con hierbas medicinales y frutos secos.",
-    "location": "Sremski Karlovci"
-  },
-  "63": {
-    "title": "Bodega Spasić (Župa)",
-    "shortDescription": "Bodega familiar dedicada a la recuperación de la variedad autóctona Prokupac.",
-    "longDescription": "Combina la tradición con la enología moderna para realzar la autenticidad del terruño balcánico.",
-    "location": "Tržac, Župa"
-  },
-  "70": {
-    "title": "Kafana Hercegovina (Kragujevac)",
-    "shortDescription": "Taberna tradicional de Šumadija famosa por sus asados, pan recién horneado y trato familiar.",
-    "longDescription": "Punto de encuentro para los amantes de la cocina casera tradicional en la histórica Kragujevac.",
-    "location": "Kragujevac"
-  },
-  "72": {
-    "title": "Bodegas de piedra de Rogljevo (Pimnice)",
-    "shortDescription": "Bodegas subterráneas de piedra del siglo XIX en la región vinícola de Negotinska Krajina.",
-    "longDescription": "Una auténtica aldea de piedra dedicada exclusivamente a la maduración de vinos tintos de gran calidad.",
-    "location": "Rogljevo, Negotin"
-  },
-  "101": {
-    "title": "Festival de Trompetas de Guča",
-    "shortDescription": "Mundialmente famoso festival de orquestas de metales y ritmo balcánico en directo.",
-    "longDescription": "Una fiesta de música folclórica, gastronomía a la brasa y alegría ininterrumpida.",
-    "location": "Guča, Dragačevo"
-  },
-  "6": {
-    "title": "Sremski Karlovci",
-    "shortDescription": "La ciudad barroca más elegante de Serbia y centro cultural, famosa por el vino Bermet y su arquitectura habsbúrgica.",
-    "longDescription": "Sremski Karlovci es un museo al aire libre que evoca la elegancia del siglo XVIII. Sede espiritual ortodoxa bajo los Habsburgo donde se firmó la Paz de Karlowitz en 1699, destaca por su vino de postre aromatizado con hierbas.",
-    "location": "Cerca de Novi Sad"
-  },
-  "8": {
-    "title": "Alfarería tradicional de Zlakusa",
-    "shortDescription": "Tradicíón alfarera milenaria de vasijas de arcilla y calcita cocidas en fuego abierto, patrimonio de la UNESCO.",
-    "longDescription": "El pueblo de Zlakusa destaca por su técnica de modelado en torno lento con una mezcla de arcilla y calcita molida. Las cazuelas cocidas a fuego abierto otorgan un sabor incomparable a los guisos estofados.",
-    "location": "Zlakusa, Užice"
+  "20": {
+    "title": "Lepenski Vir",
+    "shortDescription": "El yacimiento mesolítico más importante de Europa, con más de 8.000 años de historia y enigmáticas esculturas prehistóricas.",
+    "longDescription": "Descubierto en 1967 por Dragoslav Srejović, Lepenski Vir (9500–6000 a. C.) es el asentamiento planificado más antiguo del mundo. Sus viviendas trapezoidales y las primeras esculturas monumentales de arenisca de Europa se exhiben en un luminoso museo moderno sobre el propio sitio.",
+    "location": "Cerca de Donji Milanovac"
   },
   "21": {
-    "title": "Fortaleza de Petrovaradin",
-    "shortDescription": "El Gibraltar del Danubio con su famoso reloj 'ebrio' y 16 km de galerías subterráneas.",
-    "longDescription": "Esta imponente fortaleza barroca sobre Novi Sad ofrece vistas espectaculares del río y acoge anualmente el célebre festival internacional EXIT.",
-    "location": "Novi Sad"
+    "title": "Fruška Gora",
+    "shortDescription": "La «Montaña Sagrada» de Voivodina combina bienestar forestal con 16 monasterios ortodoxos y bodegas de autor.",
+    "longDescription": "Fruška Gora es un refugio natural y espiritual en el norte de Serbia, célebre por sus monasterios medievales. Hoy ofrece bodegas boutique, senderos tranquilos entre bosques y miel monástica para escapadas serenas de uno a tres días.",
+    "location": "Parque Nacional Fruška Gora"
   },
   "22": {
-    "title": "Fortaleza de Belgrado y Kalemegdan",
-    "shortDescription": "El bastión histórico de la capital con espectaculares panorámicas sobre el río Sava y Danubio.",
-    "longDescription": "Lugar de encuentro de varios imperios que alberga museos, murallas centenarias y el monumento del Victor sobre el acantilado.",
-    "location": "Belgrado, Stari Grad"
+    "title": "Mokra Gora",
+    "shortDescription": "El paisaje montañoso más cinematográfico de Serbia, hogar del legendario tren histórico Šargan Ocho y la arquitectura en madera.",
+    "longDescription": "Mokra Gora ofrece un viaje nostálgico por las montañas balcánicas con el ferrocarril de vía estrecha Šargan Ocho como emblema, trazando un bucle en forma de ocho entre túneles y bosques junto a la singular aldea de madera impulsada por Emir Kusturica.",
+    "location": "Distrito de Zlatibor"
+  },
+  "23": {
+    "title": "Espacio Cultural Silosi Belgrado",
+    "shortDescription": "Centro cultural y creativo a orillas del Danubio ubicado en antiguos silos industriales.",
+    "longDescription": "Silosi es un brillante ejemplo de reconversión del patrimonio industrial en Dorćol para acoger exposiciones de arte, conciertos y talleres.",
+    "location": "Belgrado, Dorćol"
+  },
+  "24": {
+    "title": "Hospital Especializado Čigota",
+    "shortDescription": "Centro de tiroides, salud metabólica y recuperación médica en la montaña de Zlatibor.",
+    "longDescription": "Čigota combina el clima tonificante de Zlatibor con supervisión médica para programas de pérdida de peso y equilibrio metabólico.",
+    "location": "Zlatibor"
+  },
+  "25": {
+    "title": "Rajačke Pimnice",
+    "shortDescription": "Singular aldea vinícola del siglo XVIII con más de 270 bodegas de piedra y una profunda tradición enológica en el este de Serbia.",
+    "longDescription": "Construidas entre mediados del siglo XVIII y principios del XX en piedra arenisca y roble exclusivamente para criar vino, las Rajačke Pimnice conforman un conjunto irrepetible junto al antiguo cementerio de motivos solares y la rara variedad autóctona Crna Tamjanika.",
+    "location": "Cerca de Negotin"
+  },
+  "26": {
+    "title": "Stara Planina",
+    "shortDescription": "Uno de los macizos menos urbanizados de Serbia: naturaleza intacta, cascadas espectaculares y tradiciones pastoriles auténticas.",
+    "longDescription": "Stara Planina alberga el pico Midžor (2.169 m), la aldea de piedra de Gostuša y cascadas como Tupavica (25 m). Lejos del bullicio urbano, invita a descubrir quesos de altura, hierbas medicinales y la profunda quietud de la alta montaña del sudeste serbio.",
+    "location": "Sudeste de Serbia"
+  },
+  "27": {
+    "title": "Restaurante Homa",
+    "shortDescription": "Pionero de la alta cocina contemporánea en Belgrado — espacio minimalista que une producto local y técnica de vanguardia.",
+    "longDescription": "Dirigido por el chef Filip Ćirić en Dorćol, Homa es uno de los primeros restaurantes serbios recomendados por la Guía Michelin. Su estética blanca minimalista cede todo el protagonismo a menús degustación de 8 o 12 pases con cerdo mangalica y trufa de bosque.",
+    "location": "Dorćol, Belgrado"
+  },
+  "28": {
+    "title": "Monte Rtanj y Sokobanja",
+    "shortDescription": "La mística montaña piramidal de Rtanj combinada con las aguas termales de Sokobanja.",
+    "longDescription": "Rtanj atrae a senderistas por su silueta geométrica y sus infusiones medicinales, mientras Sokobanja ofrece aguas termales desde la época romana.",
+    "location": "Serbia Oriental"
+  },
+  "29": {
+    "title": "Kalemegdanska Terasa",
+    "shortDescription": "Cenas al atardecer y jazz en vivo entre las murallas de la Fortaleza de Belgrado con vistas a la confluencia del Sava y el Danubio.",
+    "longDescription": "Ubicada junto a la Puerta Zindan del siglo XV, Kalemegdanska Terasa combina cocina de inspiración francesa con vistas panorámicas a la Gran Isla de la Guerra y el encuentro de los dos ríos, evocando al caer la noche la elegancia del Belgrado de entreguerras.",
+    "location": "Kalemegdan, Belgrado"
   },
   "30": {
+    "title": "Drvengrad (Küstendorf)",
+    "shortDescription": "Aldea artística de madera creada por el cineasta Emir Kusturica — fusión de arquitectura tradicional, nostalgia y cultura de montaña.",
+    "longDescription": "Situada en la colina de Mećavnik, Drvengrad nació para la película «La vida es un milagro» (2004). Todas sus construcciones de madera —incluidos la iglesia de San Sava y el cine— proceden de casas rurales rescatadas, y cada año acoge el festival internacional Küstendorf.",
+    "location": "Mokra Gora"
+  },
+  "31": {
+    "title": "Club Drugstore Belgrado",
+    "shortDescription": "Catedral de la escena techno underground de Belgrado ubicada en un antiguo matadero industrial.",
+    "longDescription": "Drugstore es el santuario de la música electrónica en la región. Su arquitectura brutalista de hormigón reúne a los mejores DJ del mundo.",
+    "location": "Belgrado, Palilula"
+  },
+  "32": {
     "title": "Parque Nacional Tara",
-    "shortDescription": "Naturaleza virgen en Serbia Occidental con el cañón del Drina, abetos Pančić y miradores de vértigo.",
-    "longDescription": "Tara es el hábitat del oso pardo europeo. Miradores como Banjska Stena ofrecen panorámicas al cañón del río Drina y al lago Perućac.",
-    "location": "Serbia Occidental"
+    "shortDescription": "El gran santuario montañoso de Serbia para sumergirse en bosques puros, aire limpio, el cañón del Drina y Banjska Stena.",
+    "longDescription": "El Parque Nacional Tara protege la endémica pícea de Pančić, descubierta en 1875, el cañón del Drina de 1.000 metros de profundidad y el hábitat del oso pardo. Su calma lejos del turismo masivo lo convierte en un refugio privilegiado de biodiversidad europea.",
+    "location": "Oeste de Serbia"
+  },
+  "33": {
+    "title": "Tri Šešira (Tres Sombreros)",
+    "shortDescription": "Uno de los restaurantes tradicionales más antiguos y emblemáticos de Belgrado, corazón del barrio bohemio de Skadarlija desde 1864.",
+    "longDescription": "Fundado en 1864 en la calle adoquinada de Skadarlija, Tri Šešira conserva intactos los rituales gastronómicos del Belgrado del siglo XIX. Guisos tradicionales, carnes a la brasa y música acústica «starogradska» acompañan una velada llena de historia.",
+    "location": "Skadarlija, Belgrado"
   },
   "34": {
-    "title": "Fortaleza de Golubac",
-    "shortDescription": "Imponente fortaleza medieval a la entrada del desfiladero de las Puertas de Hierro en el Danubio.",
-    "longDescription": "Con nueve torres conectadas por murallas que emergen de las aguas del Danubio, Golubac es una de las fortalezas fluviales mejor conservadas de Europa.",
-    "location": "Golubac, Puertas de Hierro"
+    "title": "Subotica y Palić",
+    "shortDescription": "Refinado enclave centroeuropeo célebre por su arquitectura modernista húngara y un histórico balneario lacustre.",
+    "longDescription": "Subotica es capital europea de la Secesión húngara, encabezada por el Palacio Raichle (1904) y el Ayuntamiento adornado con cerámica Zsolnay. El cercano lago Palić acogió los Juegos Deportivos de Palić en 1880 y completa el conjunto junto a los minerales «Vinos de las Arenas».",
+    "location": "Norte de Voivodina"
+  },
+  "35": {
+    "title": "Centro de Medicina Regenerativa Belgrado",
+    "shortDescription": "Tratamientos avanzados de antienvejecimiento y terapia con células madre con supervisión médica.",
+    "longDescription": "Centros especializados en Belgrado ofrecen terapias de rejuvenecimiento celular según los más altos estándares internacionales.",
+    "location": "Centro de Belgrado"
+  },
+  "36": {
+    "title": "Arte Naíf de Kovačica",
+    "shortDescription": "Movimiento artístico popular de fama internacional creado por la comunidad eslovaca del Banato con vibrantes escenas rurales.",
+    "longDescription": "Desde los años 40, la minoría eslovaca de Kovačica ha cultivado una escuela singular de arte naíf. Su figura más célebre, Zuzana Halupova, fue distinguida por UNICEF, y sus lienzos llenos de color y vida campesina siguen cautivando a coleccionistas de todo el mundo.",
+    "location": "Sur del Banato"
+  },
+  "37": {
+    "title": "Restaurante Ambar",
+    "shortDescription": "Cocina balcánica contemporánea en formato de platos pequeños junto al río Sava — introducción cosmopolita a los sabores regionales.",
+    "longDescription": "Situado en los históricos almacenes de ladrillo de Beton Hala, el premiado Ambar reinterpreta ajvar, kajmak y especialidades a la parrilla como sofisticadas «tapas balcánicas» para compartir, acompañadas de vinos boutique y más de 40 rakijas selectas.",
+    "location": "Beton Hala, Belgrado"
+  },
+  "38": {
+    "title": "Desfiladero de Ovčar-Kablar",
+    "shortDescription": "El Athos serbio: un cañón fluvial que alberga 10 monasterios medievales entre montañas.",
+    "longDescription": "El cañón del río Morava Occidental entre los montes Ovčar y Kablar es un remanso de paz, espiritualidad y paisajes naturales idílicos.",
+    "location": "Cerca de Čačak"
+  },
+  "39": {
+    "title": "Hype Club Belgrado",
+    "shortDescription": "Club nocturno de lujo a orillas del Sava con un elegante interiorismo y sonido de vanguardia.",
+    "longDescription": "Hype ofrece una experiencia nocturna sofisticada en Belgrado para los amantes de la música House y R&B en un ambiente exclusivo.",
+    "location": "Belgrado, Savamala"
+  },
+  "40": {
+    "title": "Zepter Hotel & Wellness",
+    "shortDescription": "Hotel holístico de bienestar en Vrnjačka Banja centrado en la medicina preventiva y el descanso.",
+    "longDescription": "Combina alojamiento de lujo, spa con aguas termales y nutrición personalizada en el balneario más famoso de Serbia.",
+    "location": "Vrnjačka Banja"
+  },
+  "41": {
+    "title": "Humska Cigar Lounge",
+    "shortDescription": "Club privado exclusivo para amantes de los puros prémium y licores seleccionados.",
+    "longDescription": "Un lounge privado en Belgrado concebido para el disfrute de puros de renombre mundial, viejos coñacs y whiskies de colección.",
+    "location": "Belgrado, Senjak"
+  },
+  "42": {
+    "title": "Salon 1905",
+    "shortDescription": "Gran experiencia de alta gastronomía en el histórico edificio Geozavod — estética regia y técnica culinaria europea clásica.",
+    "longDescription": "Ubicado en la obra maestra de 1907–1910 de la Cooperativa de Belgrado, el Salon 1905 despliega un interior de mármol, bronce y pan de oro. Su cocina combina ingredientes orgánicos locales con técnicas europeas formales al estilo de la Belle Époque belgradense.",
+    "location": "Savamala, Belgrado"
+  },
+  "43": {
+    "title": "Balnearios y termas de Serbia",
+    "shortDescription": "Tratamientos médicos de hidroterapia con aguas minerales térmicas y fangos medicinales.",
+    "longDescription": "Serbia cuenta con docenas de manantiales medicinales cuya eficacia está avalada por siglos de tradición y balneología moderna.",
+    "location": "Varias villas termales"
+  },
+  "44": {
+    "title": "Museo al Aire Libre de Sirogojno («Staro Selo»)",
+    "shortDescription": "Aldea etnográfica auténtica que preserva la vida serrana del siglo XIX y cuna de los célebres tejidos de lana de Sirogojno.",
+    "longDescription": "El museo «Staro Selo» reúne más de 40 cabañas originales de madera de hasta 150 años para preservar la arquitectura dinárica de Zlatibor. También es hogar del movimiento textil «Estilo Sirogojno», que alcanzó fama internacional en París en los años setenta.",
+    "location": "Región de Zlatibor"
+  },
+  "45": {
+    "title": "Fortaleza de Niš",
+    "shortDescription": "Imponente fortaleza otomana levantada sobre cimientos romanos en la ciudad natal de Constantino el Grande.",
+    "longDescription": "La fortaleza actual de 1723 descansa sobre los restos de la antigua Naissus romana y bizantina. En su interior conserva la mezquita Bali-beg (siglo XVI), un lapidario romano y un antiguo hammam, además de ser escenario estival del Festival Internacional de Jazz Nišville.",
+    "location": "Niš, Sur de Serbia"
+  },
+  "46": {
+    "title": "Cueva de Resava",
+    "shortDescription": "Uno de los sistemas subterráneos mejor acondicionados de los Balcanes, con salas y formaciones de calcita de millones de años.",
+    "longDescription": "Descubierta en 1962, la cueva de Resava abarca 4,5 km, con 800 metros de pasarelas iluminadas a una temperatura constante de 7 °C. Sus galerías de calcita blanca y roja, moldeadas durante 80 millones de años, combinan a la perfección con el cercano monasterio de Manasija.",
+    "location": "Centro-Este de Serbia"
+  },
+  "47": {
+    "title": "Comunale Caffè e Cucina",
+    "shortDescription": "Espíritu cosmopolita a orillas del Sava: cocina mediterránea y diseño industrial chic en Beton Hala.",
+    "longDescription": "Comunale, en los almacenes portuarios de ladrillo de Beton Hala, fue pionero del estilo industrial en la ribera de Belgrado. Sus mesas compartidas celebran sabores italianos y adriáticos precisos, desde pizzas de fermentación lenta hasta pescado fresco al atardecer.",
+    "location": "Beton Hala, Belgrado"
+  },
+  "48": {
+    "title": "Cañón de Lazar (Lazarev Canyon)",
+    "shortDescription": "Uno de los cañones más salvajes y profundos de Serbia — bosques densos y acantilados calizos para amantes de la naturaleza virgen.",
+    "longDescription": "Con 4,5 km de paredes casi verticales de piedra caliza, el cañón de Lazar es el más profundo del este de Serbia. Alberga más de 70 cuevas —entre ellas la célebre cueva Lazareva— y una biodiversidad intacta que ofrece una desconexión total lejos de rutas masificadas.",
+    "location": "Cerca de Bor"
+  },
+  "49": {
+    "title": "Villa Romana de Mediana",
+    "shortDescription": "Lujosa villa residencial romana del emperador Constantino el Grande en las afueras de Niš.",
+    "longDescription": "Mediana alberga mosaicos de gran valor artístico, termas y ruinas palaciegas que testimonian la opulencia del antiguo Naissus.",
+    "location": "Niš"
   },
   "50": {
     "title": "Estación de montaña Divčibare",
@@ -346,23 +304,83 @@ export const esCanonicalTranslations: Record<string, { title: string; shortDescr
     "longDescription": "Un entorno apacible para caminatas ligeras, aire puro y descanso a corta distancia de Belgrado.",
     "location": "Monte Maljen"
   },
+  "51": {
+    "title": "Distrito de Diseño de Belgrado",
+    "shortDescription": "Barrios creativos como Čumić con boutiques conceptuales y talleres de diseñadores locales.",
+    "longDescription": "El escaparate de la moda independiente y el arte serbio contemporáneo donde adquirir prendas exclusivas.",
+    "location": "Belgrado Centro"
+  },
+  "52": {
+    "title": "Gastronomía de Pirot",
+    "shortDescription": "Auténtica cocina serrana del sudeste serbio, célebre por sus quesos curados, cordero asado lento y cultura del kilim.",
+    "longDescription": "Pirot une su tradición milenaria del kilim con un terruño pastoral excepcional. La «Peglana kobasica» (salchicha prensada) y el queso curado Kačkavalj cuentan con indicación geográfica protegida, reflejando un saber artesanal profundamente arraigado.",
+    "location": "Sudeste de Serbia"
+  },
+  "53": {
+    "title": "Apiterapia y aire de colmena",
+    "shortDescription": "Tratamientos de bienestar inhalando aire enriquecido con propóleo directamente de las colmenas.",
+    "longDescription": "Terapia natural en cabinas de madera donde se inhala aire de colmena para aliviar el estrés y afecciones respiratorias.",
+    "location": "Zonas rurales de Serbia"
+  },
+  "54": {
+    "title": "Templo de San Sava",
+    "shortDescription": "Uno de los templos ortodoxos más grandes del mundo y símbolo de la identidad serbia, coronado por deslumbrantes mosaicos dorados.",
+    "longDescription": "Erigido en la colina de Vračar con una cúpula de 70 metros, el Templo de San Sava deslumbra con 15.000 metros cuadrados de mosaicos dorados dirigidos por Nikolái Mujin, junto a una majestuosa cripta revestida de mármol y oro.",
+    "location": "Vračar, Belgrado"
+  },
   "55": {
-    "title": "Reserva Natural Especial Carska Bara",
-    "shortDescription": "Humedal protegido y paraíso ornitológico con más de 250 especies de aves registradas.",
-    "longDescription": "Paseos en barca por canales de carrizos que permiten observar garzas, cormoranes y águilas pigmentadas.",
-    "location": "Cerca de Zrenjanin"
+    "title": "Rutas del Vino de Šumadija",
+    "shortDescription": "La región vitivinícola moderna más ambiciosa de Serbia — colinas onduladas, bodegas boutique y renacimiento de uvas autóctonas.",
+    "longDescription": "Conocida como la «Toscana serbia», Šumadija lidera un brillante renacimiento enológico. Bodegas como Aleksandrović y Radovanović han recuperado la herencia real de Oplenac con Sauvignon Blanc, Riesling y la variedad autóctona Prokupac.",
+    "location": "Serbia Central"
+  },
+  "56": {
+    "title": "Oplenac y Mausoleo Real",
+    "shortDescription": "El corazón dinástico de la Serbia moderna: iglesia en lo alto de la colina con uno de los interiores de mosaico más ricos de Europa.",
+    "longDescription": "Fundada por el rey Pedro I Karađorđević, la iglesia de San Jorge en Oplenac alberga el Mausoleo Real. Más de 40 millones de teselas en 15.000 tonalidades componen 725 escenas que reproducen con fidelidad los frescos medievales más valiosos de Serbia.",
+    "location": "Topola, Serbia Central"
   },
   "57": {
-    "title": "Cañón del río Jerma",
-    "shortDescription": "Uno de los cañones más estrechos e impresionantes de Europa, con el monasterio de Poganovo.",
-    "longDescription": "Naturaleza virgen en el sureste de Serbia con acantilados verticales que se elevan sobre el curso del agua.",
-    "location": "Dimitrovgrad"
+    "title": "Estación de Montaña Kopaonik",
+    "shortDescription": "El principal destino alpino de Serbia — esquí, senderismo y bienestar de alto nivel todo el año en la «Montaña del Sol».",
+    "longDescription": "Kopaonik disfruta de un microclima subalpino con 160 días de sol anuales. Antiguo centro minero medieval, hoy ofrece hoteles de referencia, pistas de esquí, aire puro de montaña y excelente gastronomía balcánica.",
+    "location": "Sur de Serbia"
+  },
+  "58": {
+    "title": "Kafanas del Viejo Zemun",
+    "shortDescription": "Auténtica cultura gastronómica junto al Danubio en el encantador Zemun — tabernas de pescado, arquitectura austrohúngara y tamburica.",
+    "longDescription": "El Viejo Zemun conserva un distintivo espíritu centroeuropeo a orillas del Danubio. Sus kafanas ribereñas al pie de la Torre Gardoš (1896) mantienen viva la sopa tradicional de pescado y la música acústica «starogradska» al caer la tarde.",
+    "location": "Zemun, Belgrado"
   },
   "59": {
     "title": "Pueblo de piedra de Gostuša",
     "shortDescription": "Pueblo rústico en Stara Planina construido exclusivamente con piedra, madera y barro.",
     "longDescription": "Un reducto arquitectónico donde se ha detenido el tiempo y las casas con tejados de losas de piedra se mimetizan con la montaña.",
     "location": "Stara Planina"
+  },
+  "60": {
+    "title": "Terrazas de Belgrado Waterfront",
+    "shortDescription": "Bares en azoteas modernas con vistas panorámicas a la confluencia de los ríos y al perfil urbano.",
+    "longDescription": "Espacios exclusivos para disfrutar de cócteles al atardecer sobre el horizonte del Sava y del Danubio.",
+    "location": "Belgrado Waterfront"
+  },
+  "61": {
+    "title": "Balneario de Prolom Banja",
+    "shortDescription": "Conocido por su agua altamente alcalina y sus barros curativos en las laderas de la montaña Radan.",
+    "longDescription": "Un santuario natural indicado para afecciones renales y dermatológicas con modernas piscinas termales.",
+    "location": "Serbia del Sur"
+  },
+  "62": {
+    "title": "Humedales de Carska Bara",
+    "shortDescription": "Uno de los ecosistemas palustres más ricos de los Balcanes — santuario de más de 250 especies de aves en la llanura panónica.",
+    "longDescription": "Protegida por el convenio Ramsar en la confluencia del Begej y el Tisza, Carska Bara entrelaza carrizales, sauces y estepas. Navegar en silencio por el canal Viejo Begej permite observar garzas imperiales y águilas pigargo en absoluta calma.",
+    "location": "Cerca de Zrenjanin"
+  },
+  "63": {
+    "title": "Destilerías Boutique de Rakija",
+    "shortDescription": "Recorrido por el movimiento artesanal del aguardiente serbio — destilerías familiares dedicadas a ciruela, membrillo y albaricoque.",
+    "longDescription": "Las destilerías boutique serbias aplican al aguardiente de fruta la misma devoción por el terruño que los mejores whiskies de malta. Variedades autóctonas como la ciruela Crvena Ranka envejecen en roble serbio logrando una complejidad elegante y aromática.",
+    "location": "Varias regiones de Serbia"
   },
   "64": {
     "title": "Torre de Avala y monte Avala",
@@ -382,6 +400,12 @@ export const esCanonicalTranslations: Record<string, { title: string; shortDescr
     "longDescription": "Una artesanía tradicional de las tegedoras de Sirogojno que desfiló en pasarelas de moda de París y Nueva York.",
     "location": "Sirogojno, Zlatibor"
   },
+  "67": {
+    "title": "Taller del Kilim de Pirot",
+    "shortDescription": "Patrimonio Cultural Inmaterial de la Humanidad por la UNESCO — tejido a mano en telar vertical con icónica simbología geométrica.",
+    "longDescription": "El kilim de Pirot conserva siglos de maestría en tejido plano reversible de lana serrana, con 95 motivos codificados y 122 ornamentos. Talleres como «Damsko srce» perpetúan un tesoro textil que antaño se ofrecía como regalo diplomático a reyes y zares.",
+    "location": "Pirot, Sudeste de Serbia"
+  },
   "68": {
     "title": "Teatro y Festival Bitef",
     "shortDescription": "Centro teatral de vanguardia en una iglesia evangélica reconvertida y renombrado festival internacional.",
@@ -394,53 +418,23 @@ export const esCanonicalTranslations: Record<string, { title: string; shortDescr
     "longDescription": "Pilar de la cultura en Novi Sad que ofrece producciones de gran nivel en su edificio de la Plaza del Teatro.",
     "location": "Novi Sad"
   },
-  "74": {
-    "title": "Tradición sedera de Pančevo",
-    "shortDescription": "Patrimonio industrial de la producción de seda en el sur del Banato.",
-    "longDescription": "Pančevo fue un centro neurálgico del cultivo de la seda en la monarquía de los Habsburgo.",
-    "location": "Pančevo"
+  "70": {
+    "title": "Festival de Trompetas de Guča",
+    "shortDescription": "El mayor encuentro mundial de bandas de metales — una explosión vibrante de alma balcánica y virtuosismo musical.",
+    "longDescription": "Guča es la capital mundial oficiosa de la trompeta balcánica, surgida de bandas militares del siglo XIX y transformada por el virtuosismo gitano. Cada verano congrega a cientos de miles de visitantes en una celebración irrepetible de música, hospitalidad y gastronomía.",
+    "location": "Guča, Sudoeste de Serbia"
   },
-  "83": {
-    "title": "Ruta ciclista de Đerdap (EuroVelo 6)",
-    "shortDescription": "Recorrido en bicicleta a lo largo del Danubio por el tramo más espectacular de la ruta EuroVelo 6.",
-    "longDescription": "Un itinerario que discurre entre fortalezas, yacimientos arqueológicos y túneles en la roca.",
-    "location": "Corredor del Danubio"
-  },
-  "96": {
-    "title": "Festival de Danza de Belgrado",
-    "shortDescription": "Festival internacional de danza contemporánea que reúne a las mejores compañías del mundo.",
-    "longDescription": "Transforma Belgrado cada primavera en una capital mundial de la danza moderna.",
+  "71": {
+    "title": "Escenarios del Festival de Jazz de Belgrado",
+    "shortDescription": "Salas y clubes que mantienen viva una fructífera tradición jazzística desde 1971.",
+    "longDescription": "Belgrado posee una dilatada historia de jazz que reúne a leyendas internacionales y talentos locales.",
     "location": "Belgrado"
   },
-  "97": {
-    "title": "Festival Mikser",
-    "shortDescription": "Festival regional de diseño, arquitectura y desarrollo sostenible en los Silos culturales.",
-    "longDescription": "Plataforma para jóvenes creadores e iniciativas ecológicas urbanas.",
-    "location": "Silosi Belgrado"
-  },
-  "4": {
-    "title": "Vrnjačka Banja",
-    "shortDescription": "La reina del turismo termal en Serbia, famosa por sus fuentes de agua mineral de origen romano.",
-    "longDescription": "Vrnjačka Banja es el balneario más famoso de Serbia, con siete fuentes minerales, villas históricas, frondosos parques y el célebre Puente del Amor.",
-    "location": "Vrnjačka Banja"
-  },
-  "28": {
-    "title": "Monte Rtanj y Sokobanja",
-    "shortDescription": "La mística montaña piramidal de Rtanj combinada con las aguas termales de Sokobanja.",
-    "longDescription": "Rtanj atrae a senderistas por su silueta geométrica y sus infusiones medicinales, mientras Sokobanja ofrece aguas termales desde la época romana.",
-    "location": "Serbia Oriental"
-  },
-  "40": {
-    "title": "Zepter Hotel & Wellness",
-    "shortDescription": "Hotel holístico de bienestar en Vrnjačka Banja centrado en la medicina preventiva y el descanso.",
-    "longDescription": "Combina alojamiento de lujo, spa con aguas termales y nutrición personalizada en el balneario más famoso de Serbia.",
-    "location": "Vrnjačka Banja"
-  },
-  "61": {
-    "title": "Balneario de Prolom Banja",
-    "shortDescription": "Conocido por su agua altamente alcalina y sus barros curativos en las laderas de la montaña Radan.",
-    "longDescription": "Un santuario natural indicado para afecciones renales y dermatológicas con modernas piscinas termales.",
-    "location": "Serbia del Sur"
+  "72": {
+    "title": "Salaš de Voivodina (Granjas Tradicionales)",
+    "shortDescription": "La máxima expresión del movimiento Slow Food en la llanura panónica — largas sobremesas en fincas históricas del siglo XIX.",
+    "longDescription": "Las fincas «salaš», con referentes como Salaš 137, encarnan el alma rural y gastronómica de Voivodina. Pato asado lentamente con semillas de amapola, strudel casero, vinos locales y música de tamburica invitan a saborear el tiempo sin prisas.",
+    "location": "Alrededores de Novi Sad / Voivodina"
   },
   "73": {
     "title": "Remedios herbales de Fruška Gora",
@@ -448,41 +442,77 @@ export const esCanonicalTranslations: Record<string, { title: string; shortDescr
     "longDescription": "Sabiduría botánica centenaria aplicada a la elaboración de ungüentos y mezclas herbales medicinales.",
     "location": "Fruška Gora"
   },
-  "14": {
-    "title": "Clínica Dermatológica Dr. Kozarev",
-    "shortDescription": "Centro de referencia en dermatología estética y tratamientos láser con tecnología de vanguardia.",
-    "longDescription": "La clínica del Dr. Kozarev en Vračar ofrece procedimientos médico-estéticos personalizados supervisados por reconocidos especialistas.",
-    "location": "Belgrado, Vračar"
+  "74": {
+    "title": "Tradición sedera de Pančevo",
+    "shortDescription": "Patrimonio industrial de la producción de seda en el sur del Banato.",
+    "longDescription": "Pančevo fue un centro neurálgico del cultivo de la seda en la monarquía de los Habsburgo.",
+    "location": "Pančevo"
   },
-  "15": {
-    "title": "Clínica Dental Dr. Popović",
-    "shortDescription": "Odontología estética e implantología de alto nivel bajo estrictos estándares europeos.",
-    "longDescription": "Proporciona servicios odontológicos integrales, desde implantes hasta carillas estéticas, para pacientes internacionales en el marco del turismo médico.",
-    "location": "Belgrado, Vračar"
+  "75": {
+    "title": "Bosques de Tara y Caminata a Banjska Stena",
+    "shortDescription": "Una de las rutas cortas más revitalizantes de los Balcanes — densos pinares que se abren de pronto sobre el cañón del Drina.",
+    "longDescription": "El sendero hacia Banjska Stena ofrece un auténtico baño de bosque entre píceas endémicas de Pančić hasta asomarse al abismo de 1.000 metros del Drina. Accesible y sereno, regala la grandiosidad visual de la alta montaña sin esfuerzo extremo.",
+    "location": "Parque Nacional Tara"
   },
-  "24": {
-    "title": "Hospital Especializado Čigota",
-    "shortDescription": "Centro de tiroides, salud metabólica y recuperación médica en la montaña de Zlatibor.",
-    "longDescription": "Čigota combina el clima tonificante de Zlatibor con supervisión médica para programas de pérdida de peso y equilibrio metabólico.",
-    "location": "Zlatibor"
+  "76": {
+    "title": "Rafting Suave en el Río Drina y Cabañas Ribereñas",
+    "shortDescription": "Descenso fluvial de baja intensidad centrado en la calma del cañón, el agua esmeralda y el disfrute pausado.",
+    "longDescription": "El rafting suave por el Drina prioriza la serenidad sobre la adrenalina. La travesía pasa junto a la célebre «Casa sobre la Roca» (1968) e incluye almuerzos flotantes de trucha fresca y rakija en balsas privadas de madera por uno de los ríos más limpios de Europa.",
+    "location": "Oeste de Serbia / Drina"
   },
-  "35": {
-    "title": "Centro de Medicina Regenerativa Belgrado",
-    "shortDescription": "Tratamientos avanzados de antienvejecimiento y terapia con células madre con supervisión médica.",
-    "longDescription": "Centros especializados en Belgrado ofrecen terapias de rejuvenecimiento celular según los más altos estándares internacionales.",
-    "location": "Centro de Belgrado"
+  "77": {
+    "title": "Monte Durmitor y Lago Negro (Extensión)",
+    "shortDescription": "Lagos glaciares, senderismo moderado y cumbres calizas en un paisaje protegido por la UNESCO.",
+    "longDescription": "El Parque Nacional Durmitor, en el norte de Montenegro, complementa a la perfección una ruta por el oeste de Serbia. Reúne 18 lagos glaciares conocidos como «Ojos de la Montaña», liderados por el Lago Negro, y el emblemático puente sobre el río Tara de 1940.",
+    "location": "Norte de Montenegro"
   },
-  "43": {
-    "title": "Balnearios y termas de Serbia",
-    "shortDescription": "Tratamientos médicos de hidroterapia con aguas minerales térmicas y fangos medicinales.",
-    "longDescription": "Serbia cuenta con docenas de manantiales medicinales cuya eficacia está avalada por siglos de tradición y balneología moderna.",
-    "location": "Varias villas termales"
+  "78": {
+    "title": "Rutas del Vino en Bicicleta Eléctrica por Fruška Gora",
+    "shortDescription": "Actividad suave combinada con gastronomía y cultura vinícola entre caminos forestales y viñedos.",
+    "longDescription": "Los recorridos en bicicleta eléctrica por la «Montaña Sagrada» de Fruška Gora enlazan 16 monasterios históricos con bodegas boutique en torno a Irig, famosa por su vino especiado Bermet, sobre carreteras forestales y senderos entre viñedos.",
+    "location": "Región de Fruška Gora"
   },
-  "53": {
-    "title": "Apiterapia y aire de colmena",
-    "shortDescription": "Tratamientos de bienestar inhalando aire enriquecido con propóleo directamente de las colmenas.",
-    "longDescription": "Terapia natural en cabinas de madera donde se inhala aire de colmena para aliviar el estrés y afecciones respiratorias.",
-    "location": "Zonas rurales de Serbia"
+  "79": {
+    "title": "Regata del Drina — Experiencia Fluvial Privada",
+    "shortDescription": "Navegación curada en balsas privadas por cañones esmeralda con baños en aguas cristalinas y almuerzo a bordo.",
+    "longDescription": "Lejos de la multitud del evento público, estas balsas privadas de madera recorren el cañón del Drina de 1.000 metros de profundidad con cocina flotante y paradas de baño en total privacidad, rodeadas de bosque virgen.",
+    "location": "Bajina Bašta / Drina"
+  },
+  "80": {
+    "title": "Ada Ciganlija — Vida Activa en el Agua",
+    "shortDescription": "La gran zona deportiva al aire libre de Belgrado: ciclismo, kayak, paddleboard y paseos por el bosque sin salir de la ciudad.",
+    "longDescription": "Conocida como el «Mar de Belgrado», la península de Ada Ciganlija sobre el río Sava cuenta con Bandera Azul, un lago de 7 km, 9 km de playas y extensas sendas arboladas para disfrutar de kayak, ciclismo y aire puro en minutos.",
+    "location": "Belgrado"
+  },
+  "81": {
+    "title": "Vía Ferrata Kablar — Aventura Vertical Suave",
+    "shortDescription": "Rutas equipadas aptas para principiantes con vistas panorámicas espectaculares de la garganta de Ovčar-Kablar.",
+    "longDescription": "La Vía Ferrata Kablar ofrece un desafío vertical seguro en los riscos calizos del monte Kablar, sobre los meandros del Morava Occidental y los diez monasterios de la «Montaña Sagrada Serbia», combinable con las aguas termales de Ovčar Banja.",
+    "location": "Garganta de Ovčar-Kablar"
+  },
+  "82": {
+    "title": "Equitación en las Tierras Altas de Zlatibor",
+    "shortDescription": "Paseos a caballo curados por praderas onduladas, bosques de pinos y tranquilos senderos rurales.",
+    "longDescription": "Entre 900 y 1.100 metros de altitud, la meseta de Zlatibor conserva una arraigada tradición ecuestre. Las rutas guiadas recorren antiguos caminos aldeanos lejos del bullicio, uniendo serenidad, aire puro de montaña y paisajes del oeste serbio.",
+    "location": "Región de Zlatibor"
+  },
+  "83": {
+    "title": "Ruta ciclista de Đerdap (EuroVelo 6)",
+    "shortDescription": "Recorrido en bicicleta a lo largo del Danubio por el tramo más espectacular de la ruta EuroVelo 6.",
+    "longDescription": "Un itinerario que discurre entre fortalezas, yacimientos arqueológicos y túneles en la roca.",
+    "location": "Corredor del Danubio"
+  },
+  "84": {
+    "title": "Kayak al Atardecer Bajo la Fortaleza de Belgrado",
+    "shortDescription": "Travesía urbana meditativa contemplando desde el agua la confluencia fluvial, los clubes flotantes y las murallas de Kalemegdan.",
+    "longDescription": "Remar en kayak en la confluencia del Sava y el Danubio ofrece una perspectiva única de los 2.000 años de historia de Belgrado. Al atardecer, bajo las murallas del siglo XVIII y el monumento iluminado del Vencedor, la ciudad se transforma en un remanso sereno.",
+    "location": "Confluencia fluvial, Belgrado"
+  },
+  "85": {
+    "title": "Splavarenje Tarom — Rafting en el Río Tara",
+    "shortDescription": "Rafting y descenso por el cañón más profundo de Europa — silencio, pinares centenarios y aguas turquesa.",
+    "longDescription": "Descender el río Tara en un cañón de hasta 1.333 metros de profundidad es adentrarse en una naturaleza virgen protegida por la UNESCO. La antigua tradición maderera del «Splavarenje» es hoy una expedición ecológica de aguas turquesa y paredes calizas monumentales.",
+    "location": "Región del Cañón del Tara"
   },
   "86": {
     "title": "Paquete Médico: Balneología en Vrnjačka Banja",
@@ -544,53 +574,17 @@ export const esCanonicalTranslations: Record<string, { title: string; shortDescr
     "longDescription": "Nutrición antioxidante, caminatas suaves y tratamientos de rejuvenecimiento natural.",
     "location": "Fruška Gora"
   },
-  "3": {
-    "title": "Vida nocturna fluvial de Belgrado",
-    "shortDescription": "Viva la famosa energía de la vida nocturna de Belgrado en los barcos-clubes flotantes (Splavovi).",
-    "longDescription": "Los Splavovi en las orillas del Sava y del Danubio han convertido a Belgrado en una capital europea de la fiesta nocturna, desde techno underground hasta música en directo.",
+  "96": {
+    "title": "Festival de Danza de Belgrado",
+    "shortDescription": "Festival internacional de danza contemporánea que reúne a las mejores compañías del mundo.",
+    "longDescription": "Transforma Belgrado cada primavera en una capital mundial de la danza moderna.",
     "location": "Belgrado"
   },
-  "23": {
-    "title": "Espacio Cultural Silosi Belgrado",
-    "shortDescription": "Centro cultural y creativo a orillas del Danubio ubicado en antiguos silos industriales.",
-    "longDescription": "Silosi es un brillante ejemplo de reconversión del patrimonio industrial en Dorćol para acoger exposiciones de arte, conciertos y talleres.",
-    "location": "Belgrado, Dorćol"
-  },
-  "31": {
-    "title": "Club Drugstore Belgrado",
-    "shortDescription": "Catedral de la escena techno underground de Belgrado ubicada en un antiguo matadero industrial.",
-    "longDescription": "Drugstore es el santuario de la música electrónica en la región. Su arquitectura brutalista de hormigón reúne a los mejores DJ del mundo.",
-    "location": "Belgrado, Palilula"
-  },
-  "39": {
-    "title": "Hype Club Belgrado",
-    "shortDescription": "Club nocturno de lujo a orillas del Sava con un elegante interiorismo y sonido de vanguardia.",
-    "longDescription": "Hype ofrece una experiencia nocturna sofisticada en Belgrado para los amantes de la música House y R&B en un ambiente exclusivo.",
-    "location": "Belgrado, Savamala"
-  },
-  "41": {
-    "title": "Humska Cigar Lounge",
-    "shortDescription": "Club privado exclusivo para amantes de los puros prémium y licores seleccionados.",
-    "longDescription": "Un lounge privado en Belgrado concebido para el disfrute de puros de renombre mundial, viejos coñacs y whiskies de colección.",
-    "location": "Belgrado, Senjak"
-  },
-  "51": {
-    "title": "Distrito de Diseño de Belgrado",
-    "shortDescription": "Barrios creativos como Čumić con boutiques conceptuales y talleres de diseñadores locales.",
-    "longDescription": "El escaparate de la moda independiente y el arte serbio contemporáneo donde adquirir prendas exclusivas.",
-    "location": "Belgrado Centro"
-  },
-  "60": {
-    "title": "Terrazas de Belgrado Waterfront",
-    "shortDescription": "Bares en azoteas modernas con vistas panorámicas a la confluencia de los ríos y al perfil urbano.",
-    "longDescription": "Espacios exclusivos para disfrutar de cócteles al atardecer sobre el horizonte del Sava y del Danubio.",
-    "location": "Belgrado Waterfront"
-  },
-  "71": {
-    "title": "Escenarios del Festival de Jazz de Belgrado",
-    "shortDescription": "Salas y clubes que mantienen viva una fructífera tradición jazzística desde 1971.",
-    "longDescription": "Belgrado posee una dilatada historia de jazz que reúne a leyendas internacionales y talentos locales.",
-    "location": "Belgrado"
+  "97": {
+    "title": "Festival Mikser",
+    "shortDescription": "Festival regional de diseño, arquitectura y desarrollo sostenible en los Silos culturales.",
+    "longDescription": "Plataforma para jóvenes creadores e iniciativas ecológicas urbanas.",
+    "location": "Silosi Belgrado"
   },
   "98": {
     "title": "Arsenal Fest Kragujevac",
@@ -609,6 +603,12 @@ export const esCanonicalTranslations: Record<string, { title: string; shortDescr
     "shortDescription": "Festival veraniego de música electrónica en los jardines de Vrnjačka Banja.",
     "longDescription": "Reúne a reconocidos DJ de la escena House y Techno junto a las piscinas del balneario.",
     "location": "Vrnjačka Banja"
+  },
+  "101": {
+    "title": "Festival de Jazz Nišville",
+    "shortDescription": "Sofisticado jazz en directo junto a lo mejor de la gastronomía y los vinos del sur de Serbia dentro de una fortaleza otomana.",
+    "longDescription": "El Festival Nišville reúne a figuras internacionales del jazz con la cocina especiada y la tradición vinícola del sur serbio. Bajo cálidos faroles entre los muros históricos de la Fortaleza de Niš, brinda veladas culturales elegantes y memorables.",
+    "location": "Fortaleza de Niš"
   },
   "102": {
     "title": "Belgrade Beer Fest",
@@ -813,5 +813,5 @@ export const esCanonicalTranslations: Record<string, { title: string; shortDescr
     "shortDescription": "Descanso junto al lago fluvial y visita a la restaurada fortaleza otomana de Ram.",
     "longDescription": "Ram regala los atardeceres más hermosos sobre el Danubio, mientras el Lago de Plata ofrece ocio náutico.",
     "location": "Veliko Gradište"
-  },
+  }
 };

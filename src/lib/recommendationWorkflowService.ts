@@ -5,7 +5,7 @@
 
 import { Recommendation, Category } from '../types';
 import { getSupabaseClient, isSupabaseConfigured } from './supabaseClient';
-import { getCanonicalMediaReference, getApprovedPrimaryMedia } from './recommendationMediaService';
+import { getCanonicalMediaReference, getApprovedPrimaryMedia, extractPersistedMediaApproval } from './recommendationMediaService';
 import { safeStorage } from './safeStorage';
 
 export const STORAGE_KEY_STUDIO_DRAFTS = 'idemo_v9_studio_recommendation_drafts';
@@ -1306,7 +1306,12 @@ export function mapDraftPayloadToRecommendation(pv: any): Partial<Recommendation
     estimatedCost: sanitizedPv.estimated_cost || '',
     preferredTransport: sanitizedPv.preferred_transport || '',
     badge: (sanitizedPv.badge === 'silver' || sanitizedPv.badge === 'gold' || sanitizedPv.badge === 'platinum') ? sanitizedPv.badge : undefined,
-    image: getApprovedPrimaryMedia(sanitizedPv.id || sanitizedPv.source_id || pv.source_id || pv.id || '', sanitizedPv.image_url || sanitizedPv.image || ''),
+    image: getApprovedPrimaryMedia(
+      sanitizedPv.id || sanitizedPv.source_id || pv.source_id || pv.id || '',
+      sanitizedPv.image_url || sanitizedPv.image || '',
+      extractPersistedMediaApproval(sanitizedPv.metadata ?? pv.metadata)
+    ),
+    mediaApproval: extractPersistedMediaApproval(sanitizedPv.metadata ?? pv.metadata),
     coordinates: (sanitizedPv.coordinates && typeof sanitizedPv.coordinates.lat === 'number' && typeof sanitizedPv.coordinates.lng === 'number')
       ? { lat: sanitizedPv.coordinates.lat, lng: sanitizedPv.coordinates.lng }
       : (typeof sanitizedPv.latitude === 'number' && typeof sanitizedPv.longitude === 'number'
@@ -1414,7 +1419,12 @@ export function mapCanonicalDbRowToRecommendation(row: any): Partial<Recommendat
     estimatedCost: row.estimated_cost || '',
     preferredTransport: row.preferred_transport || '',
     badge: (row.badge === 'silver' || row.badge === 'gold' || row.badge === 'platinum') ? row.badge : undefined,
-    image: getApprovedPrimaryMedia(row.source_id || row.id, row.image_url || ''),
+    image: getApprovedPrimaryMedia(
+      row.source_id || row.id,
+      row.image_url || '',
+      extractPersistedMediaApproval(row.metadata)
+    ),
+    mediaApproval: extractPersistedMediaApproval(row.metadata),
     coordinates: (row.coordinates && typeof row.coordinates.lat === 'number' && typeof row.coordinates.lng === 'number')
       ? { lat: row.coordinates.lat, lng: row.coordinates.lng }
       : (typeof row.latitude === 'number' && typeof row.longitude === 'number'

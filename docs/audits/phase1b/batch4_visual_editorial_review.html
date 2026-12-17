@@ -1,0 +1,2168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>IDEMO Serbia — Phase 1B (Batch 4 — Final Batch) Visual Editorial Review</title>
+<style>
+  :root { --ivory:#FAF9F5; --sand:#F1EDE4; --border:#DED9CD; --ink:#1D1F19; --muted:#5F5D54; --oxblood:#800020; --forest:#1E3A2A; --white:#FFFFFF; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--ivory); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",sans-serif; line-height:1.48; }
+  header { background:var(--white); border-bottom:1px solid var(--border); padding:26px 24px 20px; }
+  .wrap { max-width:1260px; margin:0 auto; }
+  .kicker { font-size:11px; letter-spacing:0.22em; text-transform:uppercase; font-weight:800; color:var(--oxblood); }
+  h1 { margin:6px 0 6px; font-family:Georgia,"Playfair Display",serif; font-size:clamp(24px,3vw,34px); letter-spacing:-0.02em; }
+  .lead { margin:0; color:var(--muted); max-width:860px; font-size:14.5px; }
+  .kpi-strip { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin-top:16px; }
+  .kpi { background:var(--ivory); border:1px solid var(--border); border-radius:10px; padding:12px 14px; }
+  .kpi .v { font-family:Georgia,serif; font-size:24px; font-weight:700; }
+  .kpi .l { font-size:11px; text-transform:uppercase; letter-spacing:0.1em; color:var(--muted); font-weight:700; }
+  .kpi.danger .v { color:var(--oxblood); }
+  .kpi.good .v { color:var(--forest); }
+  .toolbar { position:sticky; top:0; z-index:40; background:rgba(250,249,245,0.96); backdrop-filter:blur(8px); border-bottom:1px solid var(--border); padding:12px 24px; }
+  .toolbar-inner { max-width:1260px; margin:0 auto; display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; }
+  .filters { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  select, input[type="search"] { padding:8px 12px; border-radius:8px; border:1px solid var(--border); background:var(--white); color:var(--ink); font-size:13px; }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .btn-primary, .btn-outline { padding:8px 14px; border-radius:8px; font-size:12.5px; font-weight:700; cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; gap:6px; }
+  .btn-primary { background:var(--oxblood); color:#fff; border:1px solid var(--oxblood); }
+  .btn-outline { background:var(--white); color:var(--ink); border:1px solid var(--border); }
+  main { padding:22px 24px 64px; }
+  .review-card { background:var(--white); border:1px solid var(--border); border-radius:16px; padding:18px; margin-bottom:18px; box-shadow:0 2px 10px rgba(29,31,25,0.04); }
+  .card-head { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; margin-bottom:14px; padding-bottom:12px; border-bottom:1px solid var(--sand); }
+  .rec-id { display:inline-block; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px; font-weight:700; background:var(--sand); padding:2px 8px; border-radius:6px; margin-right:8px; }
+  .cat-label { font-size:11.5px; text-transform:uppercase; letter-spacing:0.1em; color:var(--muted); font-weight:700; }
+  .rec-title { margin:4px 0 0; font-family:Georgia,serif; font-size:20px; line-height:1.2; }
+  .score-summary { display:flex; align-items:center; gap:10px; }
+  .tier-badge { font-size:11px; font-weight:800; letter-spacing:0.1em; padding:4px 10px; border-radius:6px; border:1px solid transparent; white-space:nowrap; }
+  .score-num { font-family:Georgia,serif; font-size:24px; font-weight:700; white-space:nowrap; }
+  .score-num small { font-size:12px; color:var(--muted); font-weight:500; }
+  .compare-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+  @media (max-width:820px) { .compare-grid { grid-template-columns:1fr; } }
+  .pane { display:flex; flex-direction:column; gap:10px; }
+  .photo-box { position:relative; aspect-ratio:16/10; border-radius:12px; overflow:hidden; background:var(--sand); border:1px solid var(--border); }
+  .photo-box img { width:100%; height:100%; object-fit:cover; display:block; }
+  .img-tag { position:absolute; left:10px; bottom:10px; padding:4px 9px; border-radius:6px; font-size:11px; font-weight:700; backdrop-filter:blur(6px); }
+  .tag-curr { background:rgba(29,31,25,0.82); color:#FAF9F5; }
+  .tag-good { background:rgba(30,58,42,0.9); color:#FAF9F5; }
+  .meta-box { font-size:13px; }
+  .pillars { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px; }
+  .pillars span { background:var(--ivory); border:1px solid var(--border); border-radius:6px; padding:2px 7px; font-size:11.5px; color:var(--muted); }
+  .pillars strong { color:var(--ink); }
+  .filename-line { font-size:11.5px; color:var(--muted); margin-bottom:6px; word-break:break-all; }
+  .meta-title { font-weight:700; font-size:14px; margin-bottom:2px; }
+  .meta-sub { font-size:11.5px; color:var(--muted); margin-bottom:6px; font-weight:600; }
+  .meta-text { margin:0; color:#2D3025; font-size:13px; }
+  .license-bar { margin-top:8px; padding-top:8px; border-top:1px dashed var(--border); display:flex; flex-wrap:wrap; gap:10px; font-size:11.5px; color:var(--muted); }
+  .license-bar a { color:var(--oxblood); font-weight:700; text-decoration:none; }
+  .brief-panel { height:100%; border-radius:12px; padding:16px; border:1px solid var(--border); display:flex; flex-direction:column; justify-content:center; gap:6px; }
+  .brief-acquire { background:#FBF9F2; border-color:#E3D6B5; }
+  .brief-retain { background:#F2F7F4; border-color:#BDD8C8; }
+  .brief-kicker { font-size:11px; font-weight:800; letter-spacing:0.12em; color:var(--oxblood); }
+  .brief-retain .brief-kicker { color:var(--forest); }
+  .brief-title { font-family:Georgia,serif; font-size:17px; font-weight:700; }
+  .brief-spec { margin:4px 0 0; font-size:12.5px; color:var(--ink); background:rgba(255,255,255,0.75); padding:10px; border-radius:8px; border:1px solid var(--border); }
+  .decision-row { margin-top:14px; padding-top:12px; border-top:1px solid var(--sand); display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; }
+  .rec-suggestion { font-size:12px; color:var(--muted); }
+  .decision-btns { display:flex; flex-wrap:wrap; gap:6px; }
+  .dec-btn { padding:6px 11px; font-size:12px; font-weight:700; border-radius:7px; border:1px solid var(--border); background:var(--ivory); color:var(--ink); cursor:pointer; }
+  .dec-btn.active { background:var(--oxblood); color:#fff; border-color:var(--oxblood); }
+  .count-pill { font-size:12px; color:var(--muted); font-weight:600; }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="kicker">IDEMO SERBIA • PHASE 1B — BATCH 4 (FINAL BATCH — 100% CATALOGUE COVERAGE)</div>
+    <h1>Nature Trails, Wellness Retreats, Festivals &amp; Regional Estates</h1>
+    <p class="lead">
+      Final 36 Serbia assignments (36 deduplicated unique assets), completing 100% visual evaluation of all 160 unique Serbia media assets across Batches 1–4. Verified Wikimedia Commons replacement previews are cached locally for instant inspection and will be self-hosted into IDEMO Supabase Storage in Phase 1C.
+    </p>
+    <div class="kpi-strip">
+      <div class="kpi"><div class="v">36</div><div class="l">Batch 4 Final Assets (160/160 Total)</div></div>
+      <div class="kpi danger"><div class="v">6</div><div class="l">Replace (&lt;70 / 0/30 Fail)</div></div>
+      <div class="kpi"><div class="v">8</div><div class="l">Improve (70–79)</div></div>
+      <div class="kpi good"><div class="v">22</div><div class="l">Exceptional (1) / Premium (21)</div></div>
+      <div class="kpi good"><div class="v">2</div><div class="l">Verified Commons Ready</div></div>
+      <div class="kpi"><div class="v">12</div><div class="l">Acquisition Briefs</div></div>
+    </div>
+  </div>
+</header>
+
+<div class="toolbar">
+  <div class="toolbar-inner">
+    <div class="filters">
+      <select id="fBucket" onchange="applyFilters()">
+        <option value="ALL">All Batch 4 Buckets (36)</option>
+        <option value="NATURE_ADVENTURE">Nature &amp; Mountain Trails (20)</option>
+        <option value="WELLNESS_MEDICAL">Wellness &amp; Medical (6)</option>
+        <option value="NIGHTLIFE_FESTIVALS">Festivals &amp; Nightlife (6)</option>
+        <option value="REGIONAL_EXPERIENCES">Regional Estates &amp; Railways (4)</option>
+      </select>
+      <select id="fTier" onchange="applyFilters()">
+        <option value="ALL">All Editorial Tiers</option>
+        <option value="REPLACE">REPLACE (&lt;70 / Auto-Fail)</option>
+        <option value="IMPROVE">IMPROVE (70–79)</option>
+        <option value="PREMIUM">PREMIUM (80–89)</option>
+        <option value="EXCEPTIONAL">EXCEPTIONAL (90–100)</option>
+      </select>
+      <select id="fRType" onchange="applyFilters()">
+        <option value="ALL">All Action Types</option>
+        <option value="COMMONS_CANDIDATE">Verified Commons (Self-Host)</option>
+        <option value="ACQUISITION_BRIEF">Editorial Acquisition Brief</option>
+        <option value="RETAIN_CURRENT">Retain Current</option>
+      </select>
+      <input type="search" id="fSearch" placeholder="Filter by ID, title, filename..." oninput="applyFilters()" />
+      <span class="count-pill" id="visCount">Showing 36 of 36</span>
+    </div>
+    <div class="actions">
+      <a class="btn-outline" href="./batch3_visual_editorial_review.html">← Batch 3 Board</a>
+      <a class="btn-outline" href="./batch4_scoring_register.csv" download="serbia_phase1b_batch4_scoring_register.csv">Download Batch 4 CSV</a>
+      <button type="button" class="btn-primary" onclick="exportDecisions()">Export Decisions (<span id="decCount">0</span>)</button>
+    </div>
+  </div>
+</div>
+
+<main class="wrap">
+  <section id="cardsContainer">
+    
+      <article class="review-card" data-id="159" data-bucket="REGIONAL_EXPERIENCES" data-tier="REPLACE" data-rtype="ACQUISITION_BRIEF" data-search="159 salaš katai (mali iđoš) salas_katai_mali_idjos.jpg explore / recommendation gastronomy, travel">
+        <div class="card-head">
+          <div>
+            <span class="rec-id">159</span>
+            <span class="cat-label">Regional Estates &amp; Railways · Explore / Recommendation</span>
+            <h3 class="rec-title">Salaš Katai (Mali Iđoš)</h3>
+          </div>
+          <div class="score-summary">
+            <span class="tier-badge" style="background:#FDECEC;color:#800020;border-color:#E8B4BE;">REPLACE</span>
+            <span class="score-num">14<small>/100</small></span>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <div class="pane">
+            <div class="photo-box">
+              <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/salas_katai_mali_idjos.jpg" alt="Salaš Katai (Mali Iđoš)" loading="lazy" />
+              <span class="img-tag tag-curr">CURRENT • 719×960 (0.75:1)</span>
+            </div>
+            <div class="meta-box">
+              <div class="pillars">
+                <span>Acc <strong>0</strong>/30</span>
+                <span>Comp <strong>4</strong>/25</span>
+                <span>Emo <strong>3</strong>/20</span>
+                <span>Brand <strong>4</strong>/15</span>
+                <span>Mob <strong>3</strong>/10</span>
+              </div>
+              <div class="filename-line"><code>salas_katai_mali_idjos.jpg</code> · Batch 4 Tile #35</div>
+              <p class="meta-text">SHOCKING CRITICAL AUTO-FAIL (0/30 Accuracy — 14/100): For &quot;Salaš Katai (Mali Iđoš)&quot; (a beloved traditional Vojvodina family salaš &amp; heritage bakery/equestrian farmstead), this image is a low-res 719×960 vertical street snapshot of a random red clothing-store banner reading &quot;STATE OF ART&quot;!!</p>
+            </div>
+          </div>
+
+          <div class="pane">
+            
+            <div class="brief-panel brief-acquire">
+              <div class="brief-kicker">◎ PROFESSIONAL PHOTOGRAPHY ACQUISITION BRIEF</div>
+              <div class="brief-title">Authentic Salaš Katai (Mali Iđoš) whitewashed Vojvodina courtyard, horse paddock &amp; bakery</div>
+              <div class="meta-sub">Tier 1 — Official Salaš Katai Press Archive / Editorial Shoot · Target Score: 90/100</div>
+              <p class="meta-text"><strong>Editorial Rationale:</strong> Immediately eliminates a completely unrelated &quot;STATE OF ART&quot; retail store banner and restores authentic Vojvodina family hospitality.</p>
+              <p class="brief-spec"><strong>Production / Acquisition Spec:</strong> Request licensed high-res horizontal 3:2 photograph (≥2400px) from Salaš Katai (Mali Iđoš): traditional Pannonian whitewashed veranda, brick bread oven, or sunlit equine pasture.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="decision-row">
+          <span class="rec-suggestion">Recommended: <strong>REPLACE</strong></span>
+          <div class="decision-btns">
+            <button type="button" class="dec-btn" data-decision="APPROVE_PROPOSED" onclick="setDecision('159', 'APPROVE_PROPOSED')">Approve Proposal</button>
+            <button type="button" class="dec-btn" data-decision="COMMISSION_SHOOT" onclick="setDecision('159', 'COMMISSION_SHOOT')">Request Custom Photo</button>
+            <button type="button" class="dec-btn" data-decision="KEEP_CURRENT" onclick="setDecision('159', 'KEEP_CURRENT')">Keep Current</button>
+            <button type="button" class="dec-btn" data-decision="HOLD" onclick="setDecision('159', 'HOLD')">Hold</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="review-card" data-id="F1-04" data-bucket="NATURE_ADVENTURE" data-tier="REPLACE" data-rtype="ACQUISITION_BRIEF" data-search="f1-04 rajac alpine meadow circuit rajac_meadow_trail.webp explore / recommendation nature">
+        <div class="card-head">
+          <div>
+            <span class="rec-id">F1-04</span>
+            <span class="cat-label">Nature &amp; Trails · Explore / Recommendation</span>
+            <h3 class="rec-title">Rajac Alpine Meadow Circuit</h3>
+          </div>
+          <div class="score-summary">
+            <span class="tier-badge" style="background:#FDECEC;color:#800020;border-color:#E8B4BE;">REPLACE</span>
+            <span class="score-num">56<small>/100</small></span>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <div class="pane">
+            <div class="photo-box">
+              <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/rajac_meadow_trail.webp" alt="Rajac Alpine Meadow Circuit" loading="lazy" />
+              <span class="img-tag tag-curr">CURRENT • 1920×1285 (1.49:1)</span>
+            </div>
+            <div class="meta-box">
+              <div class="pillars">
+                <span>Acc <strong>12</strong>/30</span>
+                <span>Comp <strong>16</strong>/25</span>
+                <span>Emo <strong>12</strong>/20</span>
+                <span>Brand <strong>9</strong>/15</span>
+                <span>Mob <strong>7</strong>/10</span>
+              </div>
+              <div class="filename-line"><code>rajac_meadow_trail.webp</code> · Batch 4 Tile #20</div>
+              <p class="meta-text">SUBJECT MISMATCH: For &quot;Rajac Alpine Meadow Circuit&quot; (a serene hiking trail in the F1 nature series), this photo shows costumed men mowing grass in the crowded &quot;Kosidba na Rajcu&quot; folklore competition with hundreds of spectators behind them.</p>
+            </div>
+          </div>
+
+          <div class="pane">
+            
+            <div class="brief-panel brief-acquire">
+              <div class="brief-kicker">◎ PROFESSIONAL PHOTOGRAPHY ACQUISITION BRIEF</div>
+              <div class="brief-title">Uncrowded sunlit Rajac / Suvobor alpine wildflower meadow hiking ridge</div>
+              <div class="meta-sub">Tier 1 — Western Serbia Hiking Trail Photography · Target Score: 89/100</div>
+              <p class="meta-text"><strong>Editorial Rationale:</strong> Aligns the card visually with the other F1 mountain trail cards by depicting serene rolling Rajac beech forests and golden summer meadows rather than a crowded scythe competition.</p>
+              <p class="brief-spec"><strong>Production / Acquisition Spec:</strong> Shoot an uncrowded footpath curving across Rajac’s rolling sunlit meadows and birch/beech copses at late afternoon golden hour (3:2 landscape, ≥2400px).</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="decision-row">
+          <span class="rec-suggestion">Recommended: <strong>REPLACE</strong></span>
+          <div class="decision-btns">
+            <button type="button" class="dec-btn" data-decision="APPROVE_PROPOSED" onclick="setDecision('F1-04', 'APPROVE_PROPOSED')">Approve Proposal</button>
+            <button type="button" class="dec-btn" data-decision="COMMISSION_SHOOT" onclick="setDecision('F1-04', 'COMMISSION_SHOOT')">Request Custom Photo</button>
+            <button type="button" class="dec-btn" data-decision="KEEP_CURRENT" onclick="setDecision('F1-04', 'KEEP_CURRENT')">Keep Current</button>
+            <button type="button" class="dec-btn" data-decision="HOLD" onclick="setDecision('F1-04', 'HOLD')">Hold</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="review-card" data-id="104" data-bucket="NATURE_ADVENTURE" data-tier="REPLACE" data-rtype="ACQUISITION_BRIEF" data-search="104 through the stone gates (vratna natural bridges) vratna_natural_bridges.jpg explore / recommendation nature">
+        <div class="card-head">
+          <div>
+            <span class="rec-id">104</span>
+            <span class="cat-label">Nature &amp; Trails · Explore / Recommendation</span>
+            <h3 class="rec-title">Through the Stone Gates (Vratna natural bridges)</h3>
+          </div>
+          <div class="score-summary">
+            <span class="tier-badge" style="background:#FDECEC;color:#800020;border-color:#E8B4BE;">REPLACE</span>
+            <span class="score-num">58<small>/100</small></span>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <div class="pane">
+            <div class="photo-box">
+              <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/vratna_natural_bridges.jpg" alt="Through the Stone Gates (Vratna natural bridges)" loading="lazy" />
+              <span class="img-tag tag-curr">CURRENT • 2736×3648 (0.75:1)</span>
+            </div>
+            <div class="meta-box">
+              <div class="pillars">
+                <span>Acc <strong>21</strong>/30</span>
+                <span>Comp <strong>11</strong>/25</span>
+                <span>Emo <strong>11</strong>/20</span>
+                <span>Brand <strong>10</strong>/15</span>
+                <span>Mob <strong>5</strong>/10</span>
+              </div>
+              <div class="filename-line"><code>vratna_natural_bridges.jpg</code> · Batch 4 Tile #14</div>
+              <p class="meta-text">ORIENTATION &amp; EXPOSURE DEFECT: Vertical portrait (2736×3648, 3:4) shot sharply upward into blown-out white sky so the monumental Vratna stone arch is almost unrecognizable when cropped horizontally.</p>
+            </div>
+          </div>
+
+          <div class="pane">
+            
+            <div class="brief-panel brief-acquire">
+              <div class="brief-kicker">◎ PROFESSIONAL PHOTOGRAPHY ACQUISITION BRIEF</div>
+              <div class="brief-title">Horizontal 3:2 architectural landscape framing the soaring Vratna Stone Arch (Mala or Velika Prerast)</div>
+              <div class="meta-sub">Tier 1 — Eastern Serbia Nature Photography Commission · Target Score: 91/100</div>
+              <p class="meta-text"><strong>Editorial Rationale:</strong> Vratna’s natural limestone arches are among Europe’s tallest; a clean landscape shot from riverbed level looking cleanly THROUGH the stone arch transforms this into a showstopping hero.</p>
+              <p class="brief-spec"><strong>Production / Acquisition Spec:</strong> Shoot horizontal 3:2 (≥2400px) from the Vratna stream bed in soft dappled forest light, framing the full soaring limestone arch opening cleanly with lush moss and balanced sky exposure.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="decision-row">
+          <span class="rec-suggestion">Recommended: <strong>REPLACE</strong></span>
+          <div class="decision-btns">
+            <button type="button" class="dec-btn" data-decision="APPROVE_PROPOSED" onclick="setDecision('104', 'APPROVE_PROPOSED')">Approve Proposal</button>
+            <button type="button" class="dec-btn" data-decision="COMMISSION_SHOOT" onclick="setDecision('104', 'COMMISSION_SHOOT')">Request Custom Photo</button>
+            <button type="button" class="dec-btn" data-decision="KEEP_CURRENT" onclick="setDecision('104', 'KEEP_CURRENT')">Keep Current</button>
+            <button type="button" class="dec-btn" data-decision="HOLD" onclick="setDecision('104', 'HOLD')">Hold</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="review-card" data-id="161" data-bucket="REGIONAL_EXPERIENCES" data-tier="REPLACE" data-rtype="ACQUISITION_BRIEF" data-search="161 babina reka ethno estate (lazarevac) babina_reka.jpg explore / recommendation gastronomy, travel">
+        <div class="card-head">
+          <div>
+            <span class="rec-id">161</span>
+            <span class="cat-label">Regional Estates &amp; Railways · Explore / Recommendation</span>
+            <h3 class="rec-title">Babina Reka Ethno Estate (Lazarevac)</h3>
+          </div>
+          <div class="score-summary">
+            <span class="tier-badge" style="background:#FDECEC;color:#800020;border-color:#E8B4BE;">REPLACE</span>
+            <span class="score-num">67<small>/100</small></span>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <div class="pane">
+            <div class="photo-box">
+              <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/babina_reka.jpg" alt="Babina Reka Ethno Estate (Lazarevac)" loading="lazy" />
+              <span class="img-tag tag-curr">CURRENT • 4272×2848 (1.50:1)</span>
+            </div>
+            <div class="meta-box">
+              <div class="pillars">
+                <span>Acc <strong>25</strong>/30</span>
+                <span>Comp <strong>14</strong>/25</span>
+                <span>Emo <strong>10</strong>/20</span>
+                <span>Brand <strong>10</strong>/15</span>
+                <span>Mob <strong>8</strong>/10</span>
+              </div>
+              <div class="filename-line"><code>babina_reka.jpg</code> · Batch 4 Tile #36</div>
+              <p class="meta-text">Geographically real 4272×2848 photograph of Babina Reka’s pond &amp; wooden footbridge, BUT shot in bleak, muddy, leafless late winter under flat grey overcast sky — stripping away all hospitality appeal.</p>
+            </div>
+          </div>
+
+          <div class="pane">
+            
+            <div class="brief-panel brief-acquire">
+              <div class="brief-kicker">◎ PROFESSIONAL PHOTOGRAPHY ACQUISITION BRIEF</div>
+              <div class="brief-title">Lush spring/summer sunlit photograph of Babina Reka Ethno Estate lake, bridge &amp; stone cottages</div>
+              <div class="meta-sub">Tier 1 — Official Babina Reka Estate Press Kit / Warm-Season Shoot · Target Score: 90/100</div>
+              <p class="meta-text"><strong>Editorial Rationale:</strong> Babina Reka is renowned for its lush emerald forest basin, lily pond, wooden footbridge, and warm Šumadija stone-and-timber architecture — a warm-season golden-hour photo will transform desirability.</p>
+              <p class="brief-spec"><strong>Production / Acquisition Spec:</strong> Obtain or shoot lush green-season golden-hour 3:2 photo (≥2400px) looking across Babina Reka’s mirror lake and wooden bridge toward the stone-and-timber restaurant cottages.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="decision-row">
+          <span class="rec-suggestion">Recommended: <strong>REPLACE</strong></span>
+          <div class="decision-btns">
+            <button type="button" class="dec-btn" data-decision="APPROVE_PROPOSED" onclick="setDecision('161', 'APPROVE_PROPOSED')">Approve Proposal</button>
+            <button type="button" class="dec-btn" data-decision="COMMISSION_SHOOT" onclick="setDecision('161', 'COMMISSION_SHOOT')">Request Custom Photo</button>
+            <button type="button" class="dec-btn" data-decision="KEEP_CURRENT" onclick="setDecision('161', 'KEEP_CURRENT')">Keep Current</button>
+            <button type="button" class="dec-btn" data-decision="HOLD" onclick="setDecision('161', 'HOLD')">Hold</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="review-card" data-id="85" data-bucket="NATURE_ADVENTURE" data-tier="REPLACE" data-rtype="COMMONS_CANDIDATE" data-search="85 splavarenje tarom — tara river rafting tara_river_canyon_rafting_1778848341451.webp explore / recommendation nature">
+        <div class="card-head">
+          <div>
+            <span class="rec-id">85</span>
+            <span class="cat-label">Nature &amp; Trails · Explore / Recommendation</span>
+            <h3 class="rec-title">Splavarenje Tarom — Tara River Rafting</h3>
+          </div>
+          <div class="score-summary">
+            <span class="tier-badge" style="background:#FDECEC;color:#800020;border-color:#E8B4BE;">REPLACE</span>
+            <span class="score-num">64<small>/100</small></span>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <div class="pane">
+            <div class="photo-box">
+              <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/tara_river_canyon_rafting_1778848341451.webp" alt="Splavarenje Tarom — Tara River Rafting" loading="lazy" />
+              <span class="img-tag tag-curr">CURRENT • 768×1376 (0.56:1)</span>
+            </div>
+            <div class="meta-box">
+              <div class="pillars">
+                <span>Acc <strong>24</strong>/30</span>
+                <span>Comp <strong>14</strong>/25</span>
+                <span>Emo <strong>14</strong>/20</span>
+                <span>Brand <strong>9</strong>/15</span>
+                <span>Mob <strong>3</strong>/10</span>
+              </div>
+              <div class="filename-line"><code>tara_river_canyon_rafting_1778848341451.webp</code> · Batch 4 Tile #13</div>
+              <p class="meta-text">SEVERE ORIENTATION DEFECT (768×1376, 9:16 vertical portrait): Cropping this tall vertical image into horizontal mobile cards slices right across the raft and paddlers’ bodies.</p>
+            </div>
+          </div>
+
+          <div class="pane">
+            
+            <div class="photo-box">
+              <img src="./sheets/preview_b4_tara_rafting.jpg" alt="Elevated 3:2 Landscape Tara River Emerald Canyon Rafting (CC BY-SA 4.0, Self-Host)" loading="lazy" />
+              <span class="img-tag tag-good">PROPOSED • 2800×1867 (3:2) • Est. 86/100</span>
+            </div>
+            <div class="meta-box">
+              <div class="meta-title">Elevated 3:2 Landscape Tara River Emerald Canyon Rafting (CC BY-SA 4.0, Self-Host)</div>
+              <div class="meta-sub">Tier 2 — Verified Wikimedia Commons (Self-Host) · Self-host into IDEMO Storage in Phase 1C</div>
+              <p class="meta-text">Replaces the broken 9:16 portrait crop with an authentic 2800×1867 (3:2) National Geographic-style elevated shot of two rafts navigating the crystal-clear turquoise Tara canyon.</p>
+              <div class="license-bar">
+                <span><strong>Author:</strong> Julian Nyča</span>
+                <span><strong>License:</strong> CC BY-SA 4.0</span>
+                <a href="https://commons.wikimedia.org/wiki/File:Tara_River_Rafting.JPG" target="_blank" rel="noopener">Wikimedia Source ↗</a>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="decision-row">
+          <span class="rec-suggestion">Recommended: <strong>REPLACE</strong></span>
+          <div class="decision-btns">
+            <button type="button" class="dec-btn" data-decision="APPROVE_PROPOSED" onclick="setDecision('85', 'APPROVE_PROPOSED')">Approve Proposal</button>
+            <button type="button" class="dec-btn" data-decision="COMMISSION_SHOOT" onclick="setDecision('85', 'COMMISSION_SHOOT')">Request Custom Photo</button>
+            <button type="button" class="dec-btn" data-decision="KEEP_CURRENT" onclick="setDecision('85', 'KEEP_CURRENT')">Keep Current</button>
+            <button type="button" class="dec-btn" data-decision="HOLD" onclick="setDecision('85', 'HOLD')">Hold</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="review-card" data-id="83" data-bucket="NATURE_ADVENTURE" data-tier="REPLACE" data-rtype="ACQUISITION_BRIEF" data-search="83 đerdap danube cycling segments djerdap_danube_cycling_1778848308378.webp explore / recommendation travel, nature">
+        <div class="card-head">
+          <div>
+            <span class="rec-id">83</span>
+            <span class="cat-label">Nature &amp; Trails · Explore / Recommendation</span>
+            <h3 class="rec-title">Đerdap Danube Cycling Segments</h3>
+          </div>
+          <div class="score-summary">
+            <span class="tier-badge" style="background:#FDECEC;color:#800020;border-color:#E8B4BE;">REPLACE</span>
+            <span class="score-num">67<small>/100</small></span>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <div class="pane">
+            <div class="photo-box">
+              <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/djerdap_danube_cycling_1778848308378.webp" alt="Đerdap Danube Cycling Segments" loading="lazy" />
+              <span class="img-tag tag-curr">CURRENT • 1408×768 (1.83:1)</span>
+            </div>
+            <div class="meta-box">
+              <div class="pillars">
+                <span>Acc <strong>15</strong>/30</span>
+                <span>Comp <strong>20</strong>/25</span>
+                <span>Emo <strong>15</strong>/20</span>
+                <span>Brand <strong>10</strong>/15</span>
+                <span>Mob <strong>7</strong>/10</span>
+              </div>
+              <div class="filename-line"><code>djerdap_danube_cycling_1778848308378.webp</code> · Batch 4 Tile #12</div>
+              <p class="meta-text">AI geographic composite defect: places Golubac Fortress impossibly inside the steep Kazan narrows and invents a painted dedicated bike lane along the narrow cliff highway.</p>
+            </div>
+          </div>
+
+          <div class="pane">
+            
+            <div class="brief-panel brief-acquire">
+              <div class="brief-kicker">◎ PROFESSIONAL PHOTOGRAPHY ACQUISITION BRIEF</div>
+              <div class="brief-title">Authentic EuroVelo 6 cycling along the real Đerdap Danube Gorge shoreline</div>
+              <div class="meta-sub">Tier 1 — Active Travel Editorial Commission · Target Score: 89/100</div>
+              <p class="meta-text"><strong>Editorial Rationale:</strong> Replaces impossible AI fortress-in-Kazan geography with real documentary cycling photography along Eastern Serbia’s iconic EuroVelo 6 Danube route.</p>
+              <p class="brief-spec"><strong>Production / Acquisition Spec:</strong> Shoot 1–2 cyclists riding the sunlit lakeside EuroVelo 6 road beside the Danube near Donji Milanovac or Golubac — authentic Serbian river cliffs, no composite landmarks (3:2, ≥2400px).</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="decision-row">
+          <span class="rec-suggestion">Recommended: <strong>REPLACE</strong></span>
+          <div class="decision-btns">
+            <button type="button" class="dec-btn" data-decision="APPROVE_PROPOSED" onclick="setDecision('83', 'APPROVE_PROPOSED')">Approve Proposal</button>
+            <button type="button" class="dec-btn" data-decision="COMMISSION_SHOOT" onclick="setDecision('83', 'COMMISSION_SHOOT')">Request Custom Photo</button>
+            <button type="button" class="dec-btn" data-decision="KEEP_CURRENT" onclick="setDecision('83', 'KEEP_CURRENT')">Keep Current</button>
+            <button type="button" class="dec-btn" data-decision="HOLD" onclick="setDecision('83', 'HOLD')">Hold</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="review-card" data-id="88" data-bucket="WELLNESS_MEDICAL" data-tier="IMPROVE" data-rtype="ACQUISITION_BRIEF" data-search="88 medical package: čigota zlatibor metabolic reset program cigota_zlatibor_metabolic_1778850846208.webp explore / recommendation medical">
+        <div class="card-head">
+          <div>
+            <span class="rec-id">88</span>
+            <span class="cat-label">Wellness &amp; Medical · Explore / Recommendation</span>
+            <h3 class="rec-title">Medical Package: Čigota Zlatibor Metabolic Reset Program</h3>
+          </div>
+          <div class="score-summary">
+            <span class="tier-badge" style="background:#FDF6E4;color:#854D0E;border-color:#E8D19A;">IMPROVE</span>
+            <span class="score-num">72<small>/100</small></span>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <div class="pane">
+            <div class="photo-box">
+              <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/cigota_zlatibor_metabolic_1778850846208.webp" alt="Medical Package: Čigota Zlatibor Metabolic Reset Program" loading="lazy" />
+              <span class="img-tag tag-curr">CURRENT • 1408×768 (1.83:1)</span>
+            </div>
+            <div class="meta-box">
+              <div class="pillars">
+                <span>Acc <strong>17</strong>/30</span>
+                <span>Comp <strong>21</strong>/25</span>
+                <span>Emo <strong>16</strong>/20</span>
+                <span>Brand <strong>10</strong>/15</span>
+                <span>Mob <strong>8</strong>/10</span>
+              </div>
+              <div class="filename-line"><code>cigota_zlatibor_metabolic_1778850846208.webp</code> · Batch 4 Tile #03</div>
+              <p class="meta-text">Attractive snowy timber chalet wellness scene, BUT displays a fabricated commercial hotel logo reading &quot;PINEA&quot; on the façade — unrelated to Čigota Zlatibor.</p>
+            </div>
+          </div>
+
+          <div class="pane">
+            
+            <div class="brief-panel brief-acquire">
+              <div class="brief-kicker">◎ PROFESSIONAL PHOTOGRAPHY ACQUISITION BRIEF</div>
+              <div class="brief-title">Authentic Zlatibor pine-plateau wellness / Čigota metabolic program photography</div>
+              <div class="meta-sub">Tier 1 — Official Čigota Program / Editorial Wellness Shoot · Target Score: 88/100</div>
+              <p class="meta-text"><strong>Editorial Rationale:</strong> Removes fabricated &quot;PINEA&quot; brand confusion while showcasing Zlatibor’s crisp mountain air, Nordic walking trails, and real restorative care.</p>
+              <p class="brief-spec"><strong>Production / Acquisition Spec:</strong> Shoot guided morning walk on Zlatibor golden pine trails or clean wellness lounge with mountain vista — zero fictional brand logos (3:2, ≥2400px).</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="decision-row">
+          <span class="rec-suggestion">Recommended: <strong>UPGRADE</strong></span>
+          <div class="decision-btns">
+            <button type="button" class="dec-btn" data-decision="APPROVE_PROPOSED" onclick="setDecision('88', 'APPROVE_PROPOSED')">Approve Proposal</button>
+            <button type="button" class="dec-btn" data-decision="COMMISSION_SHOOT" onclick="setDecision('88', 'COMMISSION_SHOOT')">Request Custom Photo</button>
+            <button type="button" class="dec-btn" data-decision="KEEP_CURRENT" onclick="setDecision('88', 'KEEP_CURRENT')">Keep Current</button>
+            <button type="button" class="dec-btn" data-decision="HOLD" onclick="setDecision('88', 'HOLD')">Hold</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="review-card" data-id="F1-03" data-bucket="NATURE_ADVENTURE" data-tier="IMPROVE" data-rtype="COMMONS_CANDIDATE" data-search="f1-03 suva planina ridge traverse &amp; trem peak suva_planina_trem.webp explore / recommendation nature">
+        <div class="card-head">
+          <div>
+            <span class="rec-id">F1-03</span>
+            <span class="cat-label">Nature &amp; Trails · Explore / Recommendation</span>
+            <h3 class="rec-title">Suva Planina Ridge Traverse &amp; Trem Peak</h3>
+          </div>
+          <div class="score-summary">
+            <span class="tier-badge" style="background:#FDF6E4;color:#854D0E;border-color:#E8D19A;">IMPROVE</span>
+            <span class="score-num">78<small>/100</small></span>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <div class="pane">
+            <div class="photo-box">
+              <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/suva_planina_trem.webp" alt="Suva Planina Ridge Traverse &amp; Trem Peak" loading="lazy" />
+              <span class="img-tag tag-curr">CURRENT • 1280×1920 (0.67:1)</span>
+            </div>
+            <div class="meta-box">
+              <div class="pillars">
+                <span>Acc <strong>27</strong>/30</span>
+                <span>Comp <strong>20</strong>/25</span>
+                <span>Emo <strong>16</strong>/20</span>
+                <span>Brand <strong>10</strong>/15</span>
+                <span>Mob <strong>5</strong>/10</span>
+              </div>
+              <div class="filename-line"><code>suva_planina_trem.webp</code> · Batch 4 Tile #19</div>
+              <p class="meta-text">Dramatic golden-hour photograph of Suva Planina’s jagged limestone ridge toward Trem Peak, BUT native vertical portrait (1280×1920, 2:3) loses upper peak and lower cliff context when cropped into landscape cards.</p>
+            </div>
+          </div>
+
+          <div class="pane">
+            
+            <div class="photo-box">
+              <img src="./sheets/preview_b4_suva_planina.jpg" alt="Full-width 3:2 Landscape Suva Planina &amp; Trem Peak Karst Ridge (CC BY-SA 4.0, Self-Host)" loading="lazy" />
+              <span class="img-tag tag-good">PROPOSED • 3001×2001 (3:2) • Est. 83/100</span>
+            </div>
+            <div class="meta-box">
+              <div class="meta-title">Full-width 3:2 Landscape Suva Planina &amp; Trem Peak Karst Ridge (CC BY-SA 4.0, Self-Host)</div>
+              <div class="meta-sub">Tier 2 — Verified Wikimedia Commons (Self-Host) · Self-host into IDEMO Storage in Phase 1C</div>
+              <p class="meta-text">Provides native 3001×2001 (3:2) horizontal landscape orientation capturing Suva Planina’s sweeping golden karst highland cleanly without vertical portrait cropping.</p>
+              <div class="license-bar">
+                <span><strong>Author:</strong> Viktorija Jovanonvic</span>
+                <span><strong>License:</strong> CC BY-SA 4.0</span>
+                <a href="https://commons.wikimedia.org/wiki/File:Trem_Peak,_Suva_Planina_05.jpg" target="_blank" rel="noopener">Wikimedia Source ↗</a>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="decision-row">
+          <span class="rec-suggestion">Recommended: <strong>UPGRADE</strong></span>
+          <div class="decision-btns">
+            <button type="button" class="dec-btn" data-decision="APPROVE_PROPOSED" onclick="setDecision('F1-03', 'APPROVE_PROPOSED')">Approve Proposal</button>
+            <button type="button" class="dec-btn" data-decision="COMMISSION_SHOOT" onclick="setDecision('F1-03', 'COMMISSION_SHOOT')">Request Custom Photo</button>
+            <button type="button" class="dec-btn" data-decision="KEEP_CURRENT" onclick="setDecision('F1-03', 'KEEP_CURRENT')">Keep Current</button>
+            <button type="button" class="dec-btn" data-decision="HOLD" onclick="setDecision('F1-03', 'HOLD')">Hold</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="review-card" data-id="90" data-bucket="WELLNESS_MEDICAL" data-tier="IMPROVE" data-rtype="ACQUISITION_BRIEF" data-search="90 medical package: sokobanja respiratory &amp; herbal recovery retreat sokobanja_respiratory_recovery_1778850880010.webp explore / recommendation medical">
+        <div class="card-head">
+          <div>
+            <span class="rec-id">90</span>
+            <span class="cat-label">Wellness &amp; Medical · Explore / Recommendation</span>
+            <h3 class="rec-title">Medical Package: Sokobanja Respiratory &amp; Herbal Recovery Retreat</h3>
+          </div>
+          <div class="score-summary">
+            <span class="tier-badge" style="background:#FDF6E4;color:#854D0E;border-color:#E8D19A;">IMPROVE</span>
+            <span class="score-num">77<small>/100</small></span>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <div class="pane">
+            <div class="photo-box">
+              <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/sokobanja_respiratory_recovery_1778850880010.webp" alt="Medical Package: Sokobanja Respiratory &amp; Herbal Recovery Retreat" loading="lazy" />
+              <span class="img-tag tag-curr">CURRENT • 1408×768 (1.83:1)</span>
+            </div>
+            <div class="meta-box">
+              <div class="pillars">
+                <span>Acc <strong>21</strong>/30</span>
+                <span>Comp <strong>21</strong>/25</span>
+                <span>Emo <strong>16</strong>/20</span>
+                <span>Brand <strong>11</strong>/15</span>
+                <span>Mob <strong>8</strong>/10</span>
+              </div>
+              <div class="filename-line"><code>sokobanja_respiratory_recovery_1778850880010.webp</code> · Batch 4 Tile #04</div>
+              <p class="meta-text">Serene stone-and-timber mountain wellness garden evoking Aman restraint, slightly diminished by a synthetic garden sign literally reading &quot;RESPIRATORY RECOVERY &amp; HERBAL WELLNESS&quot;.</p>
+            </div>
+          </div>
+
+          <div class="pane">
+            
+            <div class="brief-panel brief-acquire">
+              <div class="brief-kicker">◎ PROFESSIONAL PHOTOGRAPHY ACQUISITION BRIEF</div>
+              <div class="brief-title">Authentic Sokobanja Ozren pine sanctuary &amp; natural Turkish bath (Amam) photography</div>
+              <div class="meta-sub">Tier 1 — Sokobanja Heritage &amp; Wellness Shoot · Target Score: 89/100</div>
+              <p class="meta-text"><strong>Editorial Rationale:</strong> Eliminates literal AI signage while showcasing Sokobanja’s real Ottoman thermal bathhouse (Amam) and forested Ozren mountain air.</p>
+              <p class="brief-spec"><strong>Production / Acquisition Spec:</strong> Photograph tranquil Sokobanja stone wellness courtyard, Ozren forest thermal mist, or restored Amam stone vault without artificial signboards (3:2, ≥2400px).</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="decision-row">
+          <span class="rec-suggestion">Recommended: <strong>UPGRADE</strong></span>
+          <div class="decision-btns">
+            <button type="button" class="dec-btn" data-decision="APPROVE_PROPOSED" onclick="setDecision('90', 'APPROVE_PROPOSED')">Approve Proposal</button>
+            <button type="button" class="dec-btn" data-decision="COMMISSION_SHOOT" onclick="setDecision('90', 'COMMISSION_SHOOT')">Request Custom Photo</button>
+            <button type="button" class="dec-btn" data-decision="KEEP_CURRENT" onclick="setDecision('90', 'KEEP_CURRENT')">Keep Current</button>
+            <button type="button" class="dec-btn" data-decision="HOLD" onclick="setDecision('90', 'HOLD')">Hold</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="review-card" data-id="107" data-bucket="NATURE_ADVENTURE" data-tier="IMPROVE" data-rtype="ACQUISITION_BRIEF" data-search="107 the turquoise spring journey (krupaj spring + eastern serbia) krupaj_spring_homolje.webp explore / recommendation nature">
+        <div class="card-head">
+          <div>
+            <span class="rec-id">107</span>
+            <span class="cat-label">Nature &amp; Trails · Explore / Recommendation</span>
+            <h3 class="rec-title">The Turquoise Spring Journey (Krupaj Spring + Eastern Serbia)</h3>
+          </div>
+          <div class="score-summary">
+            <span class="tier-badge" style="background:#FDF6E4;color:#854D0E;border-color:#E8D19A;">IMPROVE</span>
+            <span class="score-num">76<small>/100</small></span>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <div class="pane">
+            <div class="photo-box">
+              <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/krupaj_spring_homolje.webp" alt="The Turquoise Spring Journey (Krupaj Spring + Eastern Serbia)" loading="lazy" />
+              <span class="img-tag tag-curr">CURRENT • 1920×1440 (1.33:1)</span>
+            </div>
+            <div class="meta-box">
+              <div class="pillars">
+                <span>Acc <strong>27</strong>/30</span>
+                <span>Comp <strong>16</strong>/25</span>
+                <span>Emo <strong>15</strong>/20</span>
+                <span>Brand <strong>10</strong>/15</span>
+                <span>Mob <strong>8</strong>/10</span>
+              </div>
+              <div class="filename-line"><code>krupaj_spring_homolje.webp</code> · Batch 4 Tile #16</div>
+              <p class="meta-text">Real 1920×1440 photograph capturing Krupajsko Vrelo’s unmistakable surreal turquoise water, but rusty iron railing and rough timber weir planks clutter the lower-left foreground.</p>
+            </div>
+          </div>
+
+          <div class="pane">
+            
+            <div class="brief-panel brief-acquire">
+              <div class="brief-kicker">◎ PROFESSIONAL PHOTOGRAPHY ACQUISITION BRIEF</div>
+              <div class="brief-title">Uncluttered framing of Krupajsko Vrelo turquoise karst pool &amp; cave mouth (Retain Interim)</div>
+              <div class="meta-sub">Tier 1 — Homolje Nature Commission · Target Score: 90/100</div>
+              <p class="meta-text"><strong>Editorial Rationale:</strong> Current photo proves the real vivid turquoise hue (safe interim), while a slightly shifted vantage framing the emerald moss, waterfall, and deep blue karst pool without rusty pipes will achieve NatGeo polish.</p>
+              <p class="brief-spec"><strong>Production / Acquisition Spec:</strong> Shoot Krupajsko Vrelo in soft morning shade (to avoid water glare) framed clean of modern iron pipes/walkways, emphasizing the glowing turquoise basin and mossy limestone cave (3:2, ≥2400px).</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="decision-row">
+          <span class="rec-suggestion">Recommended: <strong>UPGRADE</strong></span>
+          <div class="decision-btns">
+            <button type="button" class="dec-btn" data-decision="APPROVE_PROPOSED" onclick="setDecision('107', 'APPROVE_PROPOSED')">Approve Proposal</button>
+            <button type="button" class="dec-btn" data-decision="COMMISSION_SHOOT" onclick="setDecision('107', 'COMMISSION_SHOOT')">Request Custom Photo</button>
+            <button type="button" class="dec-btn" data-decision="KEEP_CURRENT" onclick="setDecision('107', 'KEEP_CURRENT')">Keep Current</button>
+            <button type="button" class="dec-btn" data-decision="HOLD" onclick="setDecision('107', 'HOLD')">Hold</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="review-card" data-id="24" data-bucket="WELLNESS_MEDICAL" data-tier="IMPROVE" data-rtype="ACQUISITION_BRIEF" data-search="24 special hospital čigota cigota_zlatibor_hospital_1778842964692.webp explore / recommendation medical">
+        <div class="card-head">
+          <div>
+            <span class="rec-id">24</span>
+            <span class="cat-label">Wellness &amp; Medical · Explore / Recommendation</span>
+            <h3 class="rec-title">Special Hospital Čigota</h3>
+          </div>
+          <div class="score-summary">
+            <span class="tier-badge" style="background:#FDF6E4;color:#854D0E;border-color:#E8D19A;">IMPROVE</span>
+            <span class="score-num">78<small>/100</small></span>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <div class="pane">
+            <div class="photo-box">
+              <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/cigota_zlatibor_hospital_1778842964692.webp" alt="Special Hospital Čigota" loading="lazy" />
+              <span class="img-tag tag-curr">CURRENT • 1408×768 (1.83:1)</span>
+            </div>
+            <div class="meta-box">
+              <div class="pillars">
+                <span>Acc <strong>21</strong>/30</span>
+                <span>Comp <strong>21</strong>/25</span>
+                <span>Emo <strong>15</strong>/20</span>
+                <span>Brand <strong>13</strong>/15</span>
+                <span>Mob <strong>8</strong>/10</span>
+              </div>
+              <div class="filename-line"><code>cigota_zlatibor_hospital_1778842964692.webp</code> · Batch 4 Tile #01</div>
+              <p class="meta-text">Clean Alpine timber-and-glass clinic visualization with legible &quot;SPECIJALNA BOLNICA ČIGOTA / ZLATIBOR SERBIA&quot; signage; communicates medical-wellness authority well, though AI-generated rather than the actual Čigota Zlatibor building.</p>
+            </div>
+          </div>
+
+          <div class="pane">
+            
+            <div class="brief-panel brief-acquire">
+              <div class="brief-kicker">◎ PROFESSIONAL PHOTOGRAPHY ACQUISITION BRIEF</div>
+              <div class="brief-title">Official Special Hospital Čigota (Zlatibor) architectural &amp; wellness press photo</div>
+              <div class="meta-sub">Tier 1 — Official Partner Media Kit (Specijalna bolnica Čigota) · Target Score: 89/100</div>
+              <p class="meta-text"><strong>Editorial Rationale:</strong> Because Čigota is a real named Serbian medical institution, replacing the AI facade with verified official hospital/wellness photography guarantees full visitor trust.</p>
+              <p class="brief-spec"><strong>Production / Acquisition Spec:</strong> Request press-cleared sunlit exterior or renovated wellness-pool photograph directly from Specijalna bolnica Čigota Zlatibor (3:2 landscape, ≥2400px).</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="decision-row">
+          <span class="rec-suggestion">Recommended: <strong>UPGRADE</strong></span>
+          <div class="decision-btns">
+            <button type="button" class="dec-btn" data-decision="APPROVE_PROPOSED" onclick="setDecision('24', 'APPROVE_PROPOSED')">Approve Proposal</button>
+            <button type="button" class="dec-btn" data-decision="COMMISSION_SHOOT" onclick="setDecision('24', 'COMMISSION_SHOOT')">Request Custom Photo</button>
+            <button type="button" class="dec-btn" data-decision="KEEP_CURRENT" onclick="setDecision('24', 'KEEP_CURRENT')">Keep Current</button>
+            <button type="button" class="dec-btn" data-decision="HOLD" onclick="setDecision('24', 'HOLD')">Hold</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="review-card" data-id="41" data-bucket="NIGHTLIFE_FESTIVALS" data-tier="IMPROVE" data-rtype="ACQUISITION_BRIEF" data-search="41 humska cigar lounge humska_whisky_lounge_1778845065740.webp explore / recommendation clubbing">
+        <div class="card-head">
+          <div>
+            <span class="rec-id">41</span>
+            <span class="cat-label">Festivals &amp; Nightlife · Explore / Recommendation</span>
+            <h3 class="rec-title">Humska Cigar Lounge</h3>
+          </div>
+          <div class="score-summary">
+            <span class="tier-badge" style="background:#FDF6E4;color:#854D0E;border-color:#E8D19A;">IMPROVE</span>
+            <span class="score-num">78<small>/100</small></span>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <div class="pane">
+            <div class="photo-box">
+              <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/humska_whisky_lounge_1778845065740.webp" alt="Humska Cigar Lounge" loading="lazy" />
+              <span class="img-tag tag-curr">CURRENT • 1408×768 (1.83:1)</span>
+            </div>
+            <div class="meta-box">
+              <div class="pillars">
+                <span>Acc <strong>21</strong>/30</span>
+                <span>Comp <strong>21</strong>/25</span>
+                <span>Emo <strong>16</strong>/20</span>
+                <span>Brand <strong>12</strong>/15</span>
+                <span>Mob <strong>8</strong>/10</span>
+              </div>
+              <div class="filename-line"><code>humska_whisky_lounge_1778845065740.webp</code> · Batch 4 Tile #27</div>
+              <p class="meta-text">Moody wood-paneled tufted-leather whisky &amp; cigar lounge fitting Belgrade’s private club aesthetic, with minor synthetic wall sign reading &quot;BELGRADE DRAM&quot; rather than Humska.</p>
+            </div>
+          </div>
+
+          <div class="pane">
+            
+            <div class="brief-panel brief-acquire">
+              <div class="brief-kicker">◎ PROFESSIONAL PHOTOGRAPHY ACQUISITION BRIEF</div>
+              <div class="brief-title">Official Humska Cigar Lounge Belgrade interior photograph (Retain Interim)</div>
+              <div class="meta-sub">Tier 1 — Official Venue Press Kit · Target Score: 89/100</div>
+              <p class="meta-text"><strong>Editorial Rationale:</strong> Current visual mood is strong and tasteful, while an authentic photograph of Humska’s real salon removes the fictional &quot;BELGRADE DRAM&quot; wall plaque.</p>
+              <p class="brief-spec"><strong>Production / Acquisition Spec:</strong> Request licensed low-light interior photo of leather armchairs, humidor, and amber whisky bar directly from Humska Cigar Lounge (3:2, ≥2400px).</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="decision-row">
+          <span class="rec-suggestion">Recommended: <strong>UPGRADE</strong></span>
+          <div class="decision-btns">
+            <button type="button" class="dec-btn" data-decision="APPROVE_PROPOSED" onclick="setDecision('41', 'APPROVE_PROPOSED')">Approve Proposal</button>
+            <button type="button" class="dec-btn" data-decision="COMMISSION_SHOOT" onclick="setDecision('41', 'COMMISSION_SHOOT')">Request Custom Photo</button>
+            <button type="button" class="dec-btn" data-decision="KEEP_CURRENT" onclick="setDecision('41', 'KEEP_CURRENT')">Keep Current</button>
+            <button type="button" class="dec-btn" data-decision="HOLD" onclick="setDecision('41', 'HOLD')">Hold</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="review-card" data-id="F1-10" data-bucket="NATURE_ADVENTURE" data-tier="IMPROVE" data-rtype="ACQUISITION_BRIEF" data-search="f1-10 povlen three peaks mountain traverse povlen_three_peaks.webp explore / recommendation nature">
+        <div class="card-head">
+          <div>
+            <span class="rec-id">F1-10</span>
+            <span class="cat-label">Nature &amp; Trails · Explore / Recommendation</span>
+            <h3 class="rec-title">Povlen Three Peaks Mountain Traverse</h3>
+          </div>
+          <div class="score-summary">
+            <span class="tier-badge" style="background:#FDF6E4;color:#854D0E;border-color:#E8D19A;">IMPROVE</span>
+            <span class="score-num">78<small>/100</small></span>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <div class="pane">
+            <div class="photo-box">
+              <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/povlen_three_peaks.webp" alt="Povlen Three Peaks Mountain Traverse" loading="lazy" />
+              <span class="img-tag tag-curr">CURRENT • 1000×667 (1.50:1)</span>
+            </div>
+            <div class="meta-box">
+              <div class="pillars">
+                <span>Acc <strong>26</strong>/30</span>
+                <span>Comp <strong>20</strong>/25</span>
+                <span>Emo <strong>16</strong>/20</span>
+                <span>Brand <strong>10</strong>/15</span>
+                <span>Mob <strong>6</strong>/10</span>
+              </div>
+              <div class="filename-line"><code>povlen_three_peaks.webp</code> · Batch 4 Tile #26</div>
+              <p class="meta-text">Warm, inviting real autumn hiking photograph on Povlen’s sunlit ridge bordered by crimson beech woods; only limitation is modest 1000×667 resolution below 1400px hero target.</p>
+            </div>
+          </div>
+
+          <div class="pane">
+            
+            <div class="brief-panel brief-acquire">
+              <div class="brief-kicker">◎ PROFESSIONAL PHOTOGRAPHY ACQUISITION BRIEF</div>
+              <div class="brief-title">High-res ≥2400px version / autumn ridge re-shoot of Povlen Three Peaks (Retain Interim)</div>
+              <div class="meta-sub">Tier 1 — High-Resolution Source Upgrade · Target Score: 88/100</div>
+              <p class="meta-text"><strong>Editorial Rationale:</strong> Composition and mood are already strong; simply sourcing a full ≥2400px master frame prevents upscaling softness on high-DPI displays.</p>
+              <p class="brief-spec"><strong>Production / Acquisition Spec:</strong> Obtain original high-res camera master or shoot matching golden autumn footpath along Mali/Srednji/Veliki Povlen ridge (3:2, ≥2400px).</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="decision-row">
+          <span class="rec-suggestion">Recommended: <strong>UPGRADE</strong></span>
+          <div class="decision-btns">
+            <button type="button" class="dec-btn" data-decision="APPROVE_PROPOSED" onclick="setDecision('F1-10', 'APPROVE_PROPOSED')">Approve Proposal</button>
+            <button type="button" class="dec-btn" data-decision="COMMISSION_SHOOT" onclick="setDecision('F1-10', 'COMMISSION_SHOOT')">Request Custom Photo</button>
+            <button type="button" class="dec-btn" data-decision="KEEP_CURRENT" onclick="setDecision('F1-10', 'KEEP_CURRENT')">Keep Current</button>
+            <button type="button" class="dec-btn" data-decision="HOLD" onclick="setDecision('F1-10', 'HOLD')">Hold</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="review-card" data-id="F1-07" data-bucket="NATURE_ADVENTURE" data-tier="IMPROVE" data-rtype="ACQUISITION_BRIEF" data-search="f1-07 divčibare twin peaks trail divcibare_maljen_trail.webp explore / recommendation nature">
+        <div class="card-head">
+          <div>
+            <span class="rec-id">F1-07</span>
+            <span class="cat-label">Nature &amp; Trails · Explore / Recommendation</span>
+            <h3 class="rec-title">Divčibare Twin Peaks Trail</h3>
+          </div>
+          <div class="score-summary">
+            <span class="tier-badge" style="background:#FDF6E4;color:#854D0E;border-color:#E8D19A;">IMPROVE</span>
+            <span class="score-num">78<small>/100</small></span>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <div class="pane">
+            <div class="photo-box">
+              <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/divcibare_maljen_trail.webp" alt="Divčibare Twin Peaks Trail" loading="lazy" />
+              <span class="img-tag tag-curr">CURRENT • 1920×1285 (1.49:1)</span>
+            </div>
+            <div class="meta-box">
+              <div class="pillars">
+                <span>Acc <strong>26</strong>/30</span>
+                <span>Comp <strong>19</strong>/25</span>
+                <span>Emo <strong>14</strong>/20</span>
+                <span>Brand <strong>11</strong>/15</span>
+                <span>Mob <strong>8</strong>/10</span>
+              </div>
+              <div class="filename-line"><code>divcibare_maljen_trail.webp</code> · Batch 4 Tile #23</div>
+              <p class="meta-text">Authentic 1920×1285 panoramic lookout from Maljen / Divčibare across rolling western Serbian hills; genuine and peaceful, slightly muted by hazy overcast daylight.</p>
+            </div>
+          </div>
+
+          <div class="pane">
+            
+            <div class="brief-panel brief-acquire">
+              <div class="brief-kicker">◎ PROFESSIONAL PHOTOGRAPHY ACQUISITION BRIEF</div>
+              <div class="brief-title">Clear golden-hour sunrise ridge shot from Crni Vrh / Kraljev Sto (Retain Interim)</div>
+              <div class="meta-sub">Tier 1 — Regional Trail Upgrade (Low Priority) · Target Score: 88/100</div>
+              <p class="meta-text"><strong>Editorial Rationale:</strong> Genuine photograph safe to retain interim; clearer warm-light visibility across the twin peaks would elevate contrast and allure.</p>
+              <p class="brief-spec"><strong>Production / Acquisition Spec:</strong> Capture Divčibare’s Crni Vrh or Kraljev Sto meadow trail in crisp golden morning light with clear distant Valjevo mountain layers (3:2, ≥2400px).</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="decision-row">
+          <span class="rec-suggestion">Recommended: <strong>UPGRADE</strong></span>
+          <div class="decision-btns">
+            <button type="button" class="dec-btn" data-decision="APPROVE_PROPOSED" onclick="setDecision('F1-07', 'APPROVE_PROPOSED')">Approve Proposal</button>
+            <button type="button" class="dec-btn" data-decision="COMMISSION_SHOOT" onclick="setDecision('F1-07', 'COMMISSION_SHOOT')">Request Custom Photo</button>
+            <button type="button" class="dec-btn" data-decision="KEEP_CURRENT" onclick="setDecision('F1-07', 'KEEP_CURRENT')">Keep Current</button>
+            <button type="button" class="dec-btn" data-decision="HOLD" onclick="setDecision('F1-07', 'HOLD')">Hold</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="review-card" data-id="100" data-bucket="NIGHTLIFE_FESTIVALS" data-tier="PREMIUM" data-rtype="RETAIN_CURRENT" data-search="100 lovefest lovefest_1779796296636.webp explore / recommendation clubbing">
+        <div class="card-head">
+          <div>
+            <span class="rec-id">100</span>
+            <span class="cat-label">Festivals &amp; Nightlife · Explore / Recommendation</span>
+            <h3 class="rec-title">Lovefest</h3>
+          </div>
+          <div class="score-summary">
+            <span class="tier-badge" style="background:#ECF5F0;color:#1E4D36;border-color:#B7D9C6;">PREMIUM</span>
+            <span class="score-num">80<small>/100</small></span>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <div class="pane">
+            <div class="photo-box">
+              <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/lovefest_1779796296636.webp" alt="Lovefest" loading="lazy" />
+              <span class="img-tag tag-curr">CURRENT • 1200×896 (1.34:1)</span>
+            </div>
+            <div class="meta-box">
+              <div class="pillars">
+                <span>Acc <strong>23</strong>/30</span>
+                <span>Comp <strong>20</strong>/25</span>
+                <span>Emo <strong>17</strong>/20</span>
+                <span>Brand <strong>12</strong>/15</span>
+                <span>Mob <strong>8</strong>/10</span>
+              </div>
+              <div class="filename-line"><code>lovefest_1779796296636.webp</code> · Batch 4 Tile #32</div>
+              <p class="meta-text">Glowing music stage reflected across Vrnjačka Banja’s lush tree-lined park lake at night — visually distinctive summer electronic-music atmosphere.</p>
+            </div>
+          </div>
+
+          <div class="pane">
+            
+            <div class="brief-panel brief-retain">
+              <div class="brief-kicker">✓ EDITORIAL QUALITY VERIFIED — RETAIN</div>
+              <div class="brief-title">Retain current Lovefest hero (80/100 Premium)</div>
+              <div class="meta-sub">Current Validated Asset · Target Score: 80/100</div>
+              <p class="meta-text"><strong>Editorial Rationale:</strong> Clean reflection composition that captures Lovefest’s distinct park-and-lake character.</p>
+              
+            </div>
+          </div>
+        </div>
+
+        <div class="decision-row">
+          <span class="rec-suggestion">Recommended: <strong>RETAIN</strong></span>
+          <div class="decision-btns">
+            <button type="button" class="dec-btn" data-decision="APPROVE_PROPOSED" onclick="setDecision('100', 'APPROVE_PROPOSED')">Approve Proposal</button>
+            <button type="button" class="dec-btn" data-decision="COMMISSION_SHOOT" onclick="setDecision('100', 'COMMISSION_SHOOT')">Request Custom Photo</button>
+            <button type="button" class="dec-btn" data-decision="KEEP_CURRENT" onclick="setDecision('100', 'KEEP_CURRENT')">Keep Current</button>
+            <button type="button" class="dec-btn" data-decision="HOLD" onclick="setDecision('100', 'HOLD')">Hold</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="review-card" data-id="61" data-bucket="WELLNESS_MEDICAL" data-tier="PREMIUM" data-rtype="RETAIN_CURRENT" data-search="61 prolom banja prolom_banja_wellness_1778846468292.webp explore / recommendation wellbeing">
+        <div class="card-head">
+          <div>
+            <span class="rec-id">61</span>
+            <span class="cat-label">Wellness &amp; Medical · Explore / Recommendation</span>
+            <h3 class="rec-title">Prolom Banja</h3>
+          </div>
+          <div class="score-summary">
+            <span class="tier-badge" style="background:#ECF5F0;color:#1E4D36;border-color:#B7D9C6;">PREMIUM</span>
+            <span class="score-num">80<small>/100</small></span>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <div class="pane">
+            <div class="photo-box">
+              <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/prolom_banja_wellness_1778846468292.webp" alt="Prolom Banja" loading="lazy" />
+              <span class="img-tag tag-curr">CURRENT • 1408×768 (1.83:1)</span>
+            </div>
+            <div class="meta-box">
+              <div class="pillars">
+                <span>Acc <strong>22</strong>/30</span>
+                <span>Comp <strong>21</strong>/25</span>
+                <span>Emo <strong>17</strong>/20</span>
+                <span>Brand <strong>12</strong>/15</span>
+                <span>Mob <strong>8</strong>/10</span>
+              </div>
+              <div class="filename-line"><code>prolom_banja_wellness_1778846468292.webp</code> · Batch 4 Tile #02</div>
+              <p class="meta-text">Sunlit outdoor infinity thermal pool overlooking wooded Radan ridges with warm cedar deck and clean &quot;PROLOM BANJA&quot; signage. Attractive luxury spa presentation.</p>
+            </div>
+          </div>
+
+          <div class="pane">
+            
+            <div class="brief-panel brief-retain">
+              <div class="brief-kicker">✓ EDITORIAL QUALITY VERIFIED — RETAIN</div>
+              <div class="brief-title">Retain current Prolom Banja hero (80/100 Premium; optional Planinka press kit)</div>
+              <div class="meta-sub">Current Validated Asset · Target Score: 80/100</div>
+              <p class="meta-text"><strong>Editorial Rationale:</strong> Warm editorial spa atmosphere and clear daylight framing suitable for mobile discovery.</p>
+              
+            </div>
+          </div>
+        </div>
+
+        <div class="decision-row">
+          <span class="rec-suggestion">Recommended: <strong>RETAIN</strong></span>
+          <div class="decision-btns">
+            <button type="button" class="dec-btn" data-decision="APPROVE_PROPOSED" onclick="setDecision('61', 'APPROVE_PROPOSED')">Approve Proposal</button>
+            <button type="button" class="dec-btn" data-decision="COMMISSION_SHOOT" onclick="setDecision('61', 'COMMISSION_SHOOT')">Request Custom Photo</button>
+            <button type="button" class="dec-btn" data-decision="KEEP_CURRENT" onclick="setDecision('61', 'KEEP_CURRENT')">Keep Current</button>
+            <button type="button" class="dec-btn" data-decision="HOLD" onclick="setDecision('61', 'HOLD')">Hold</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="review-card" data-id="F1-05" data-bucket="NATURE_ADVENTURE" data-tier="PREMIUM" data-rtype="RETAIN_CURRENT" data-search="f1-05 veliki štrbac danube gorge trail veliki_strbac_djerdap.webp explore / recommendation nature">
+        <div class="card-head">
+          <div>
+            <span class="rec-id">F1-05</span>
+            <span class="cat-label">Nature &amp; Trails · Explore / Recommendation</span>
+            <h3 class="rec-title">Veliki Štrbac Danube Gorge Trail</h3>
+          </div>
+          <div class="score-summary">
+            <span class="tier-badge" style="background:#ECF5F0;color:#1E4D36;border-color:#B7D9C6;">PREMIUM</span>
+            <span class="score-num">80<small>/100</small></span>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <div class="pane">
+            <div class="photo-box">
+              <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/veliki_strbac_djerdap.webp" alt="Veliki Štrbac Danube Gorge Trail" loading="lazy" />
+              <span class="img-tag tag-curr">CURRENT • 1920×893 (2.15:1)</span>
+            </div>
+            <div class="meta-box">
+              <div class="pillars">
+                <span>Acc <strong>28</strong>/30</span>
+                <span>Comp <strong>20</strong>/25</span>
+                <span>Emo <strong>16</strong>/20</span>
+                <span>Brand <strong>10</strong>/15</span>
+                <span>Mob <strong>6</strong>/10</span>
+              </div>
+              <div class="filename-line"><code>veliki_strbac_djerdap.webp</code> · Batch 4 Tile #21</div>
+              <p class="meta-text">Real breathtaking summit overlook from Veliki Štrbac gazing directly down onto the Danube Kazan horseshoe! Only slight constraint is wide 1920×893 (2.15:1) panoramic ratio, which still centers the river bend cleanly.</p>
+            </div>
+          </div>
+
+          <div class="pane">
+            
+            <div class="brief-panel brief-retain">
+              <div class="brief-kicker">✓ EDITORIAL QUALITY VERIFIED — RETAIN</div>
+              <div class="brief-title">Retain current Veliki Štrbac Trail hero (80/100 Premium)</div>
+              <div class="meta-sub">Current Validated Asset (Real Photograph) · Target Score: 80/100</div>
+              <p class="meta-text"><strong>Editorial Rationale:</strong> Unmistakable authentic viewpoint of Serbia’s premier Danube hiking summit.</p>
+              
+            </div>
+          </div>
+        </div>
+
+        <div class="decision-row">
+          <span class="rec-suggestion">Recommended: <strong>RETAIN</strong></span>
+          <div class="decision-btns">
+            <button type="button" class="dec-btn" data-decision="APPROVE_PROPOSED" onclick="setDecision('F1-05', 'APPROVE_PROPOSED')">Approve Proposal</button>
+            <button type="button" class="dec-btn" data-decision="COMMISSION_SHOOT" onclick="setDecision('F1-05', 'COMMISSION_SHOOT')">Request Custom Photo</button>
+            <button type="button" class="dec-btn" data-decision="KEEP_CURRENT" onclick="setDecision('F1-05', 'KEEP_CURRENT')">Keep Current</button>
+            <button type="button" class="dec-btn" data-decision="HOLD" onclick="setDecision('F1-05', 'HOLD')">Hold</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="review-card" data-id="F1-01" data-bucket="NATURE_ADVENTURE" data-tier="PREMIUM" data-rtype="RETAIN_CURRENT" data-search="f1-01 rtanj pyramid summit ascent rtanj_summit_trail.webp explore / recommendation nature">
+        <div class="card-head">
+          <div>
+            <span class="rec-id">F1-01</span>
+            <span class="cat-label">Nature &amp; Trails · Explore / Recommendation</span>
+            <h3 class="rec-title">Rtanj Pyramid Summit Ascent</h3>
+          </div>
+          <div class="score-summary">
+            <span class="tier-badge" style="background:#ECF5F0;color:#1E4D36;border-color:#B7D9C6;">PREMIUM</span>
+            <span class="score-num">81<small>/100</small></span>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <div class="pane">
+            <div class="photo-box">
+              <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/rtanj_summit_trail.webp" alt="Rtanj Pyramid Summit Ascent" loading="lazy" />
+              <span class="img-tag tag-curr">CURRENT • 1920×1280 (1.50:1)</span>
+            </div>
+            <div class="meta-box">
+              <div class="pillars">
+                <span>Acc <strong>25</strong>/30</span>
+                <span>Comp <strong>21</strong>/25</span>
+                <span>Emo <strong>16</strong>/20</span>
+                <span>Brand <strong>11</strong>/15</span>
+                <span>Mob <strong>8</strong>/10</span>
+              </div>
+              <div class="filename-line"><code>rtanj_summit_trail.webp</code> · Batch 4 Tile #17</div>
+              <p class="meta-text">Real 1920×1280 serene blue-hour panorama looking across layered eastern Serbian mountain ridges from Rtanj. Calm, crisp 3:2 trail photography.</p>
+            </div>
+          </div>
+
+          <div class="pane">
+            
+            <div class="brief-panel brief-retain">
+              <div class="brief-kicker">✓ EDITORIAL QUALITY VERIFIED — RETAIN</div>
+              <div class="brief-title">Retain current Rtanj Summit Trail hero (81/100 Premium)</div>
+              <div class="meta-sub">Current Validated Asset (Real Photograph) · Target Score: 81/100</div>
+              <p class="meta-text"><strong>Editorial Rationale:</strong> Authentic 3:2 photography with clean dawn atmosphere and strong mobile crop.</p>
+              
+            </div>
+          </div>
+        </div>
+
+        <div class="decision-row">
+          <span class="rec-suggestion">Recommended: <strong>RETAIN</strong></span>
+          <div class="decision-btns">
+            <button type="button" class="dec-btn" data-decision="APPROVE_PROPOSED" onclick="setDecision('F1-01', 'APPROVE_PROPOSED')">Approve Proposal</button>
+            <button type="button" class="dec-btn" data-decision="COMMISSION_SHOOT" onclick="setDecision('F1-01', 'COMMISSION_SHOOT')">Request Custom Photo</button>
+            <button type="button" class="dec-btn" data-decision="KEEP_CURRENT" onclick="setDecision('F1-01', 'KEEP_CURRENT')">Keep Current</button>
+            <button type="button" class="dec-btn" data-decision="HOLD" onclick="setDecision('F1-01', 'HOLD')">Hold</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="review-card" data-id="105" data-bucket="NATURE_ADVENTURE" data-tier="PREMIUM" data-rtype="RETAIN_CURRENT" data-search="105 the hidden canyon road (jerma gorge) jerma_gorge_canyon_road.webp explore / recommendation nature">
+        <div class="card-head">
+          <div>
+            <span class="rec-id">105</span>
+            <span class="cat-label">Nature &amp; Trails · Explore / Recommendation</span>
+            <h3 class="rec-title">The Hidden Canyon Road (Jerma Gorge)</h3>
+          </div>
+          <div class="score-summary">
+            <span class="tier-badge" style="background:#ECF5F0;color:#1E4D36;border-color:#B7D9C6;">PREMIUM</span>
+            <span class="score-num">82<small>/100</small></span>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <div class="pane">
+            <div class="photo-box">
+              <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/jerma_gorge_canyon_road.webp" alt="The Hidden Canyon Road (Jerma Gorge)" loading="lazy" />
+              <span class="img-tag tag-curr">CURRENT • 1920×1280 (1.50:1)</span>
+            </div>
+            <div class="meta-box">
+              <div class="pillars">
+                <span>Acc <strong>25</strong>/30</span>
+                <span>Comp <strong>21</strong>/25</span>
+                <span>Emo <strong>16</strong>/20</span>
+                <span>Brand <strong>12</strong>/15</span>
+                <span>Mob <strong>8</strong>/10</span>
+              </div>
+              <div class="filename-line"><code>jerma_gorge_canyon_road.webp</code> · Batch 4 Tile #15</div>
+              <p class="meta-text">Crisp real 1920×1280 sunlit photograph of the warm limestone cliffs and cascading emerald-amber waters inside Jerma Gorge. Authentic wild Eastern Serbian texture.</p>
+            </div>
+          </div>
+
+          <div class="pane">
+            
+            <div class="brief-panel brief-retain">
+              <div class="brief-kicker">✓ EDITORIAL QUALITY VERIFIED — RETAIN</div>
+              <div class="brief-title">Retain current Jerma Gorge hero (82/100 Premium)</div>
+              <div class="meta-sub">Current Validated Asset (Real Photograph) · Target Score: 82/100</div>
+              <p class="meta-text"><strong>Editorial Rationale:</strong> Authentic high-res 3:2 nature photography with strong depth and warm canyon rock light.</p>
+              
+            </div>
+          </div>
+        </div>
+
+        <div class="decision-row">
+          <span class="rec-suggestion">Recommended: <strong>RETAIN</strong></span>
+          <div class="decision-btns">
+            <button type="button" class="dec-btn" data-decision="APPROVE_PROPOSED" onclick="setDecision('105', 'APPROVE_PROPOSED')">Approve Proposal</button>
+            <button type="button" class="dec-btn" data-decision="COMMISSION_SHOOT" onclick="setDecision('105', 'COMMISSION_SHOOT')">Request Custom Photo</button>
+            <button type="button" class="dec-btn" data-decision="KEEP_CURRENT" onclick="setDecision('105', 'KEEP_CURRENT')">Keep Current</button>
+            <button type="button" class="dec-btn" data-decision="HOLD" onclick="setDecision('105', 'HOLD')">Hold</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="review-card" data-id="F1-08" data-bucket="NATURE_ADVENTURE" data-tier="PREMIUM" data-rtype="RETAIN_CURRENT" data-search="f1-08 beljanica plateau &amp; waterfall crest trail beljanica_lisine.webp explore / recommendation nature">
+        <div class="card-head">
+          <div>
+            <span class="rec-id">F1-08</span>
+            <span class="cat-label">Nature &amp; Trails · Explore / Recommendation</span>
+            <h3 class="rec-title">Beljanica Plateau &amp; Waterfall Crest Trail</h3>
+          </div>
+          <div class="score-summary">
+            <span class="tier-badge" style="background:#ECF5F0;color:#1E4D36;border-color:#B7D9C6;">PREMIUM</span>
+            <span class="score-num">83<small>/100</small></span>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <div class="pane">
+            <div class="photo-box">
+              <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/beljanica_lisine.webp" alt="Beljanica Plateau &amp; Waterfall Crest Trail" loading="lazy" />
+              <span class="img-tag tag-curr">CURRENT • 1920×1080 (1.78:1)</span>
+            </div>
+            <div class="meta-box">
+              <div class="pillars">
+                <span>Acc <strong>27</strong>/30</span>
+                <span>Comp <strong>21</strong>/25</span>
+                <span>Emo <strong>16</strong>/20</span>
+                <span>Brand <strong>11</strong>/15</span>
+                <span>Mob <strong>8</strong>/10</span>
+              </div>
+              <div class="filename-line"><code>beljanica_lisine.webp</code> · Batch 4 Tile #24</div>
+              <p class="meta-text">Crisp real 1920×1080 photograph of emerald mossy limestone cascades at Lisine below Beljanica — fresh, tactile, deeply authentic Eastern Serbian karst water.</p>
+            </div>
+          </div>
+
+          <div class="pane">
+            
+            <div class="brief-panel brief-retain">
+              <div class="brief-kicker">✓ EDITORIAL QUALITY VERIFIED — RETAIN</div>
+              <div class="brief-title">Retain current Beljanica / Lisine Waterfall hero (83/100 Premium)</div>
+              <div class="meta-sub">Current Validated Asset (Real Photograph) · Target Score: 83/100</div>
+              <p class="meta-text"><strong>Editorial Rationale:</strong> Vibrant natural greens, genuine sense of place, and clean widescreen framing.</p>
+              
+            </div>
+          </div>
+        </div>
+
+        <div class="decision-row">
+          <span class="rec-suggestion">Recommended: <strong>RETAIN</strong></span>
+          <div class="decision-btns">
+            <button type="button" class="dec-btn" data-decision="APPROVE_PROPOSED" onclick="setDecision('F1-08', 'APPROVE_PROPOSED')">Approve Proposal</button>
+            <button type="button" class="dec-btn" data-decision="COMMISSION_SHOOT" onclick="setDecision('F1-08', 'COMMISSION_SHOOT')">Request Custom Photo</button>
+            <button type="button" class="dec-btn" data-decision="KEEP_CURRENT" onclick="setDecision('F1-08', 'KEEP_CURRENT')">Keep Current</button>
+            <button type="button" class="dec-btn" data-decision="HOLD" onclick="setDecision('F1-08', 'HOLD')">Hold</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="review-card" data-id="F1-02" data-bucket="NATURE_ADVENTURE" data-tier="PREMIUM" data-rtype="RETAIN_CURRENT" data-search="f1-02 midžor high-peak summit ridge midzor_stara_planina.webp explore / recommendation nature">
+        <div class="card-head">
+          <div>
+            <span class="rec-id">F1-02</span>
+            <span class="cat-label">Nature &amp; Trails · Explore / Recommendation</span>
+            <h3 class="rec-title">Midžor High-Peak Summit Ridge</h3>
+          </div>
+          <div class="score-summary">
+            <span class="tier-badge" style="background:#ECF5F0;color:#1E4D36;border-color:#B7D9C6;">PREMIUM</span>
+            <span class="score-num">83<small>/100</small></span>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <div class="pane">
+            <div class="photo-box">
+              <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/midzor_stara_planina.webp" alt="Midžor High-Peak Summit Ridge" loading="lazy" />
+              <span class="img-tag tag-curr">CURRENT • 1920×1440 (1.33:1)</span>
+            </div>
+            <div class="meta-box">
+              <div class="pillars">
+                <span>Acc <strong>27</strong>/30</span>
+                <span>Comp <strong>21</strong>/25</span>
+                <span>Emo <strong>16</strong>/20</span>
+                <span>Brand <strong>11</strong>/15</span>
+                <span>Mob <strong>8</strong>/10</span>
+              </div>
+              <div class="filename-line"><code>midzor_stara_planina.webp</code> · Batch 4 Tile #18</div>
+              <p class="meta-text">Real 1920×1440 sunlit sweeping alpine meadow ridge of Midžor (2,169m, Serbia’s highest peak) under clear sky. Authentic, expansive, cleanly composed.</p>
+            </div>
+          </div>
+
+          <div class="pane">
+            
+            <div class="brief-panel brief-retain">
+              <div class="brief-kicker">✓ EDITORIAL QUALITY VERIFIED — RETAIN</div>
+              <div class="brief-title">Retain current Midžor Summit Ridge hero (83/100 Premium)</div>
+              <div class="meta-sub">Current Validated Asset (Real Photograph) · Target Score: 83/100</div>
+              <p class="meta-text"><strong>Editorial Rationale:</strong> Genuinely showcases Stara Planina’s open highland ridgeline in crisp high resolution.</p>
+              
+            </div>
+          </div>
+        </div>
+
+        <div class="decision-row">
+          <span class="rec-suggestion">Recommended: <strong>RETAIN</strong></span>
+          <div class="decision-btns">
+            <button type="button" class="dec-btn" data-decision="APPROVE_PROPOSED" onclick="setDecision('F1-02', 'APPROVE_PROPOSED')">Approve Proposal</button>
+            <button type="button" class="dec-btn" data-decision="COMMISSION_SHOOT" onclick="setDecision('F1-02', 'COMMISSION_SHOOT')">Request Custom Photo</button>
+            <button type="button" class="dec-btn" data-decision="KEEP_CURRENT" onclick="setDecision('F1-02', 'KEEP_CURRENT')">Keep Current</button>
+            <button type="button" class="dec-btn" data-decision="HOLD" onclick="setDecision('F1-02', 'HOLD')">Hold</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="review-card" data-id="93" data-bucket="WELLNESS_MEDICAL" data-tier="PREMIUM" data-rtype="RETAIN_CURRENT" data-search="93 medical package: apitherapy &amp; beehive-air recovery retreats apitherapy_beehive_serbia_1778850928424.webp explore / recommendation medical">
+        <div class="card-head">
+          <div>
+            <span class="rec-id">93</span>
+            <span class="cat-label">Wellness &amp; Medical · Explore / Recommendation</span>
+            <h3 class="rec-title">Medical Package: Apitherapy &amp; Beehive-Air Recovery Retreats</h3>
+          </div>
+          <div class="score-summary">
+            <span class="tier-badge" style="background:#ECF5F0;color:#1E4D36;border-color:#B7D9C6;">PREMIUM</span>
+            <span class="score-num">83<small>/100</small></span>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <div class="pane">
+            <div class="photo-box">
+              <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/apitherapy_beehive_serbia_1778850928424.webp" alt="Medical Package: Apitherapy &amp; Beehive-Air Recovery Retreats" loading="lazy" />
+              <span class="img-tag tag-curr">CURRENT • 1408×768 (1.83:1)</span>
+            </div>
+            <div class="meta-box">
+              <div class="pillars">
+                <span>Acc <strong>24</strong>/30</span>
+                <span>Comp <strong>22</strong>/25</span>
+                <span>Emo <strong>17</strong>/20</span>
+                <span>Brand <strong>12</strong>/15</span>
+                <span>Mob <strong>8</strong>/10</span>
+              </div>
+              <div class="filename-line"><code>apitherapy_beehive_serbia_1778850928424.webp</code> · Batch 4 Tile #05</div>
+              <p class="meta-text">Sunlit Scandinavian-oak wooden apiary pavilion overlooking forested Serbian hills with calm beehive-air inhalation — completely free of the garbled Cyrillic and cartoon hoses seen on card 53!</p>
+            </div>
+          </div>
+
+          <div class="pane">
+            
+            <div class="brief-panel brief-retain">
+              <div class="brief-kicker">✓ EDITORIAL QUALITY VERIFIED — RETAIN</div>
+              <div class="brief-title">Retain current Apitherapy Retreat hero (83/100 Premium)</div>
+              <div class="meta-sub">Current Validated Asset · Target Score: 83/100</div>
+              <p class="meta-text"><strong>Editorial Rationale:</strong> Refined, serene Kinfolk/Aman wellness styling that communicates authentic apiary tranquility clearly on mobile.</p>
+              
+            </div>
+          </div>
+        </div>
+
+        <div class="decision-row">
+          <span class="rec-suggestion">Recommended: <strong>RETAIN</strong></span>
+          <div class="decision-btns">
+            <button type="button" class="dec-btn" data-decision="APPROVE_PROPOSED" onclick="setDecision('93', 'APPROVE_PROPOSED')">Approve Proposal</button>
+            <button type="button" class="dec-btn" data-decision="COMMISSION_SHOOT" onclick="setDecision('93', 'COMMISSION_SHOOT')">Request Custom Photo</button>
+            <button type="button" class="dec-btn" data-decision="KEEP_CURRENT" onclick="setDecision('93', 'KEEP_CURRENT')">Keep Current</button>
+            <button type="button" class="dec-btn" data-decision="HOLD" onclick="setDecision('93', 'HOLD')">Hold</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="review-card" data-id="98" data-bucket="NIGHTLIFE_FESTIVALS" data-tier="PREMIUM" data-rtype="RETAIN_CURRENT" data-search="98 arsenal fest arsenal_fest_1779796252730.webp explore / recommendation clubbing">
+        <div class="card-head">
+          <div>
+            <span class="rec-id">98</span>
+            <span class="cat-label">Festivals &amp; Nightlife · Explore / Recommendation</span>
+            <h3 class="rec-title">Arsenal Fest</h3>
+          </div>
+          <div class="score-summary">
+            <span class="tier-badge" style="background:#ECF5F0;color:#1E4D36;border-color:#B7D9C6;">PREMIUM</span>
+            <span class="score-num">83<small>/100</small></span>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <div class="pane">
+            <div class="photo-box">
+              <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/arsenal_fest_1779796252730.webp" alt="Arsenal Fest" loading="lazy" />
+              <span class="img-tag tag-curr">CURRENT • 1200×896 (1.34:1)</span>
+            </div>
+            <div class="meta-box">
+              <div class="pillars">
+                <span>Acc <strong>25</strong>/30</span>
+                <span>Comp <strong>21</strong>/25</span>
+                <span>Emo <strong>17</strong>/20</span>
+                <span>Brand <strong>12</strong>/15</span>
+                <span>Mob <strong>8</strong>/10</span>
+              </div>
+              <div class="filename-line"><code>arsenal_fest_1779796252730.webp</code> · Batch 4 Tile #30</div>
+              <p class="meta-text">Electric night concert framed directly inside Kragujevac’s iconic 19th-century red-brick Knežev Arsenal industrial walls — captures Arsenal Fest’s unmistakable architectural identity.</p>
+            </div>
+          </div>
+
+          <div class="pane">
+            
+            <div class="brief-panel brief-retain">
+              <div class="brief-kicker">✓ EDITORIAL QUALITY VERIFIED — RETAIN</div>
+              <div class="brief-title">Retain current Arsenal Fest hero (83/100 Premium)</div>
+              <div class="meta-sub">Current Validated Asset · Target Score: 83/100</div>
+              <p class="meta-text"><strong>Editorial Rationale:</strong> Unmistakable historic foundry venue atmosphere with vivid nocturnal energy.</p>
+              
+            </div>
+          </div>
+        </div>
+
+        <div class="decision-row">
+          <span class="rec-suggestion">Recommended: <strong>RETAIN</strong></span>
+          <div class="decision-btns">
+            <button type="button" class="dec-btn" data-decision="APPROVE_PROPOSED" onclick="setDecision('98', 'APPROVE_PROPOSED')">Approve Proposal</button>
+            <button type="button" class="dec-btn" data-decision="COMMISSION_SHOOT" onclick="setDecision('98', 'COMMISSION_SHOOT')">Request Custom Photo</button>
+            <button type="button" class="dec-btn" data-decision="KEEP_CURRENT" onclick="setDecision('98', 'KEEP_CURRENT')">Keep Current</button>
+            <button type="button" class="dec-btn" data-decision="HOLD" onclick="setDecision('98', 'HOLD')">Hold</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="review-card" data-id="79" data-bucket="NATURE_ADVENTURE" data-tier="PREMIUM" data-rtype="RETAIN_CURRENT" data-search="79 drina regatta private river experience drina_regatta_private_float_1778848239635.webp explore / recommendation nature">
+        <div class="card-head">
+          <div>
+            <span class="rec-id">79</span>
+            <span class="cat-label">Nature &amp; Trails · Explore / Recommendation</span>
+            <h3 class="rec-title">Drina Regatta Private River Experience</h3>
+          </div>
+          <div class="score-summary">
+            <span class="tier-badge" style="background:#ECF5F0;color:#1E4D36;border-color:#B7D9C6;">PREMIUM</span>
+            <span class="score-num">83<small>/100</small></span>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <div class="pane">
+            <div class="photo-box">
+              <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/drina_regatta_private_float_1778848239635.webp" alt="Drina Regatta Private River Experience" loading="lazy" />
+              <span class="img-tag tag-curr">CURRENT • 1408×768 (1.83:1)</span>
+            </div>
+            <div class="meta-box">
+              <div class="pillars">
+                <span>Acc <strong>24</strong>/30</span>
+                <span>Comp <strong>21</strong>/25</span>
+                <span>Emo <strong>18</strong>/20</span>
+                <span>Brand <strong>12</strong>/15</span>
+                <span>Mob <strong>8</strong>/10</span>
+              </div>
+              <div class="filename-line"><code>drina_regatta_private_float_1778848239635.webp</code> · Batch 4 Tile #10</div>
+              <p class="meta-text">Intimate wooden riverfront dining raft gliding across the emerald Drina canyon walls — clearly signals &quot;Private River Experience&quot; rather than a crowded party float.</p>
+            </div>
+          </div>
+
+          <div class="pane">
+            
+            <div class="brief-panel brief-retain">
+              <div class="brief-kicker">✓ EDITORIAL QUALITY VERIFIED — RETAIN</div>
+              <div class="brief-title">Retain current Private Drina Float hero (83/100 Premium)</div>
+              <div class="meta-sub">Current Validated Asset · Target Score: 83/100</div>
+              <p class="meta-text"><strong>Editorial Rationale:</strong> Captures private concierge luxury on the Drina River cleanly and memorably.</p>
+              
+            </div>
+          </div>
+        </div>
+
+        <div class="decision-row">
+          <span class="rec-suggestion">Recommended: <strong>RETAIN</strong></span>
+          <div class="decision-btns">
+            <button type="button" class="dec-btn" data-decision="APPROVE_PROPOSED" onclick="setDecision('79', 'APPROVE_PROPOSED')">Approve Proposal</button>
+            <button type="button" class="dec-btn" data-decision="COMMISSION_SHOOT" onclick="setDecision('79', 'COMMISSION_SHOOT')">Request Custom Photo</button>
+            <button type="button" class="dec-btn" data-decision="KEEP_CURRENT" onclick="setDecision('79', 'KEEP_CURRENT')">Keep Current</button>
+            <button type="button" class="dec-btn" data-decision="HOLD" onclick="setDecision('79', 'HOLD')">Hold</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="review-card" data-id="97" data-bucket="NIGHTLIFE_FESTIVALS" data-tier="PREMIUM" data-rtype="RETAIN_CURRENT" data-search="97 mikser festival mikser_festival_1779796233074.webp explore / recommendation travel">
+        <div class="card-head">
+          <div>
+            <span class="rec-id">97</span>
+            <span class="cat-label">Festivals &amp; Nightlife · Explore / Recommendation</span>
+            <h3 class="rec-title">Mikser Festival</h3>
+          </div>
+          <div class="score-summary">
+            <span class="tier-badge" style="background:#ECF5F0;color:#1E4D36;border-color:#B7D9C6;">PREMIUM</span>
+            <span class="score-num">83<small>/100</small></span>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <div class="pane">
+            <div class="photo-box">
+              <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/mikser_festival_1779796233074.webp" alt="Mikser Festival" loading="lazy" />
+              <span class="img-tag tag-curr">CURRENT • 1200×896 (1.34:1)</span>
+            </div>
+            <div class="meta-box">
+              <div class="pillars">
+                <span>Acc <strong>24</strong>/30</span>
+                <span>Comp <strong>22</strong>/25</span>
+                <span>Emo <strong>16</strong>/20</span>
+                <span>Brand <strong>13</strong>/15</span>
+                <span>Mob <strong>8</strong>/10</span>
+              </div>
+              <div class="filename-line"><code>mikser_festival_1779796233074.webp</code> · Batch 4 Tile #29</div>
+              <p class="meta-text">Sunlit industrial brick-warehouse design exhibition hall in Savamala/Dorćol with clean architectural models and &quot;URBAN INNOVATION HUB BELGRADE&quot; display — very Monocle editorial.</p>
+            </div>
+          </div>
+
+          <div class="pane">
+            
+            <div class="brief-panel brief-retain">
+              <div class="brief-kicker">✓ EDITORIAL QUALITY VERIFIED — RETAIN</div>
+              <div class="brief-title">Retain current Mikser Festival hero (83/100 Premium)</div>
+              <div class="meta-sub">Current Validated Asset · Target Score: 83/100</div>
+              <p class="meta-text"><strong>Editorial Rationale:</strong> Conveys Belgrade’s contemporary design &amp; architecture energy effortlessly.</p>
+              
+            </div>
+          </div>
+        </div>
+
+        <div class="decision-row">
+          <span class="rec-suggestion">Recommended: <strong>RETAIN</strong></span>
+          <div class="decision-btns">
+            <button type="button" class="dec-btn" data-decision="APPROVE_PROPOSED" onclick="setDecision('97', 'APPROVE_PROPOSED')">Approve Proposal</button>
+            <button type="button" class="dec-btn" data-decision="COMMISSION_SHOOT" onclick="setDecision('97', 'COMMISSION_SHOOT')">Request Custom Photo</button>
+            <button type="button" class="dec-btn" data-decision="KEEP_CURRENT" onclick="setDecision('97', 'KEEP_CURRENT')">Keep Current</button>
+            <button type="button" class="dec-btn" data-decision="HOLD" onclick="setDecision('97', 'HOLD')">Hold</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="review-card" data-id="96" data-bucket="NIGHTLIFE_FESTIVALS" data-tier="PREMIUM" data-rtype="RETAIN_CURRENT" data-search="96 belgrade dance festival belgrade_dance_festival_1779796215276.webp explore / recommendation travel">
+        <div class="card-head">
+          <div>
+            <span class="rec-id">96</span>
+            <span class="cat-label">Festivals &amp; Nightlife · Explore / Recommendation</span>
+            <h3 class="rec-title">Belgrade Dance Festival</h3>
+          </div>
+          <div class="score-summary">
+            <span class="tier-badge" style="background:#ECF5F0;color:#1E4D36;border-color:#B7D9C6;">PREMIUM</span>
+            <span class="score-num">84<small>/100</small></span>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <div class="pane">
+            <div class="photo-box">
+              <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/belgrade_dance_festival_1779796215276.webp" alt="Belgrade Dance Festival" loading="lazy" />
+              <span class="img-tag tag-curr">CURRENT • 1200×896 (1.34:1)</span>
+            </div>
+            <div class="meta-box">
+              <div class="pillars">
+                <span>Acc <strong>25</strong>/30</span>
+                <span>Comp <strong>22</strong>/25</span>
+                <span>Emo <strong>17</strong>/20</span>
+                <span>Brand <strong>12</strong>/15</span>
+                <span>Mob <strong>8</strong>/10</span>
+              </div>
+              <div class="filename-line"><code>belgrade_dance_festival_1779796215276.webp</code> · Batch 4 Tile #28</div>
+              <p class="meta-text">Sculptural contemporary ballet trio lit dramatically on a dark stage with legible &quot;BEOGRADSKO DRAMSKO POZORIŠTE&quot; inscription — refined, cultured international arts luxury.</p>
+            </div>
+          </div>
+
+          <div class="pane">
+            
+            <div class="brief-panel brief-retain">
+              <div class="brief-kicker">✓ EDITORIAL QUALITY VERIFIED — RETAIN</div>
+              <div class="brief-title">Retain current Belgrade Dance Festival hero (84/100 Premium)</div>
+              <div class="meta-sub">Current Validated Asset · Target Score: 84/100</div>
+              <p class="meta-text"><strong>Editorial Rationale:</strong> High artistic sophistication matching Monocle / Financial Times Weekend cultural standards.</p>
+              
+            </div>
+          </div>
+        </div>
+
+        <div class="decision-row">
+          <span class="rec-suggestion">Recommended: <strong>RETAIN</strong></span>
+          <div class="decision-btns">
+            <button type="button" class="dec-btn" data-decision="APPROVE_PROPOSED" onclick="setDecision('96', 'APPROVE_PROPOSED')">Approve Proposal</button>
+            <button type="button" class="dec-btn" data-decision="COMMISSION_SHOOT" onclick="setDecision('96', 'COMMISSION_SHOOT')">Request Custom Photo</button>
+            <button type="button" class="dec-btn" data-decision="KEEP_CURRENT" onclick="setDecision('96', 'KEEP_CURRENT')">Keep Current</button>
+            <button type="button" class="dec-btn" data-decision="HOLD" onclick="setDecision('96', 'HOLD')">Hold</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="review-card" data-id="95" data-bucket="WELLNESS_MEDICAL" data-tier="PREMIUM" data-rtype="RETAIN_CURRENT" data-search="95 medical package: longevity &amp; slow aging retreat — fruška gora fruska_gora_longevity_retreat_1778850964231.webp explore / recommendation medical">
+        <div class="card-head">
+          <div>
+            <span class="rec-id">95</span>
+            <span class="cat-label">Wellness &amp; Medical · Explore / Recommendation</span>
+            <h3 class="rec-title">Medical Package: Longevity &amp; Slow Aging Retreat — Fruška Gora</h3>
+          </div>
+          <div class="score-summary">
+            <span class="tier-badge" style="background:#ECF5F0;color:#1E4D36;border-color:#B7D9C6;">PREMIUM</span>
+            <span class="score-num">84<small>/100</small></span>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <div class="pane">
+            <div class="photo-box">
+              <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/fruska_gora_longevity_retreat_1778850964231.webp" alt="Medical Package: Longevity &amp; Slow Aging Retreat — Fruška Gora" loading="lazy" />
+              <span class="img-tag tag-curr">CURRENT • 1408×768 (1.83:1)</span>
+            </div>
+            <div class="meta-box">
+              <div class="pillars">
+                <span>Acc <strong>24</strong>/30</span>
+                <span>Comp <strong>22</strong>/25</span>
+                <span>Emo <strong>18</strong>/20</span>
+                <span>Brand <strong>12</strong>/15</span>
+                <span>Mob <strong>8</strong>/10</span>
+              </div>
+              <div class="filename-line"><code>fruska_gora_longevity_retreat_1778850964231.webp</code> · Batch 4 Tile #06</div>
+              <p class="meta-text">Tranquil twilight stone-and-timber retreat nestled on Fruška Gora’s forested hillside with a distant monastery dome on the ridge — exemplary understated quiet-luxury tone.</p>
+            </div>
+          </div>
+
+          <div class="pane">
+            
+            <div class="brief-panel brief-retain">
+              <div class="brief-kicker">✓ EDITORIAL QUALITY VERIFIED — RETAIN</div>
+              <div class="brief-title">Retain current Fruška Gora Longevity Retreat hero (84/100 Premium)</div>
+              <div class="meta-sub">Current Validated Asset · Target Score: 84/100</div>
+              <p class="meta-text"><strong>Editorial Rationale:</strong> Captures Fruška Gora’s serene monastery-hill atmosphere and refined wellness aesthetic seamlessly.</p>
+              
+            </div>
+          </div>
+        </div>
+
+        <div class="decision-row">
+          <span class="rec-suggestion">Recommended: <strong>RETAIN</strong></span>
+          <div class="decision-btns">
+            <button type="button" class="dec-btn" data-decision="APPROVE_PROPOSED" onclick="setDecision('95', 'APPROVE_PROPOSED')">Approve Proposal</button>
+            <button type="button" class="dec-btn" data-decision="COMMISSION_SHOOT" onclick="setDecision('95', 'COMMISSION_SHOOT')">Request Custom Photo</button>
+            <button type="button" class="dec-btn" data-decision="KEEP_CURRENT" onclick="setDecision('95', 'KEEP_CURRENT')">Keep Current</button>
+            <button type="button" class="dec-btn" data-decision="HOLD" onclick="setDecision('95', 'HOLD')">Hold</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="review-card" data-id="F1-09" data-bucket="NATURE_ADVENTURE" data-tier="PREMIUM" data-rtype="RETAIN_CURRENT" data-search="f1-09 kopaonik celestial ridge &amp; metođe walk kopaonik_metodje.webp explore / recommendation nature">
+        <div class="card-head">
+          <div>
+            <span class="rec-id">F1-09</span>
+            <span class="cat-label">Nature &amp; Trails · Explore / Recommendation</span>
+            <h3 class="rec-title">Kopaonik Celestial Ridge &amp; Metođe Walk</h3>
+          </div>
+          <div class="score-summary">
+            <span class="tier-badge" style="background:#ECF5F0;color:#1E4D36;border-color:#B7D9C6;">PREMIUM</span>
+            <span class="score-num">84<small>/100</small></span>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <div class="pane">
+            <div class="photo-box">
+              <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/kopaonik_metodje.webp" alt="Kopaonik Celestial Ridge &amp; Metođe Walk" loading="lazy" />
+              <span class="img-tag tag-curr">CURRENT • 1920×889 (2.16:1)</span>
+            </div>
+            <div class="meta-box">
+              <div class="pillars">
+                <span>Acc <strong>28</strong>/30</span>
+                <span>Comp <strong>22</strong>/25</span>
+                <span>Emo <strong>17</strong>/20</span>
+                <span>Brand <strong>11</strong>/15</span>
+                <span>Mob <strong>6</strong>/10</span>
+              </div>
+              <div class="filename-line"><code>kopaonik_metodje.webp</code> · Batch 4 Tile #25</div>
+              <p class="meta-text">Stunning real summer Kopaonik photograph with dramatic cloud shadows and golden sunbeams illuminating rolling emerald spruce ridges. Wide 1920×889 (2.16:1) ratio crops cleanly onto the glowing summit.</p>
+            </div>
+          </div>
+
+          <div class="pane">
+            
+            <div class="brief-panel brief-retain">
+              <div class="brief-kicker">✓ EDITORIAL QUALITY VERIFIED — RETAIN</div>
+              <div class="brief-title">Retain current Kopaonik Summer Ridge hero (84/100 Premium)</div>
+              <div class="meta-sub">Current Validated Asset (Real Photograph) · Target Score: 84/100</div>
+              <p class="meta-text"><strong>Editorial Rationale:</strong> Spectacular natural light contrasting beautifully with winter Kopaonik card 57.</p>
+              
+            </div>
+          </div>
+        </div>
+
+        <div class="decision-row">
+          <span class="rec-suggestion">Recommended: <strong>RETAIN</strong></span>
+          <div class="decision-btns">
+            <button type="button" class="dec-btn" data-decision="APPROVE_PROPOSED" onclick="setDecision('F1-09', 'APPROVE_PROPOSED')">Approve Proposal</button>
+            <button type="button" class="dec-btn" data-decision="COMMISSION_SHOOT" onclick="setDecision('F1-09', 'COMMISSION_SHOOT')">Request Custom Photo</button>
+            <button type="button" class="dec-btn" data-decision="KEEP_CURRENT" onclick="setDecision('F1-09', 'KEEP_CURRENT')">Keep Current</button>
+            <button type="button" class="dec-btn" data-decision="HOLD" onclick="setDecision('F1-09', 'HOLD')">Hold</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="review-card" data-id="30" data-bucket="REGIONAL_EXPERIENCES" data-tier="PREMIUM" data-rtype="RETAIN_CURRENT" data-search="30 drvengrad (küstendorf) drvengrad_wooden_village_1778843518053.webp explore / recommendation travel">
+        <div class="card-head">
+          <div>
+            <span class="rec-id">30</span>
+            <span class="cat-label">Regional Estates &amp; Railways · Explore / Recommendation</span>
+            <h3 class="rec-title">Drvengrad (Küstendorf)</h3>
+          </div>
+          <div class="score-summary">
+            <span class="tier-badge" style="background:#ECF5F0;color:#1E4D36;border-color:#B7D9C6;">PREMIUM</span>
+            <span class="score-num">84<small>/100</small></span>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <div class="pane">
+            <div class="photo-box">
+              <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/drvengrad_wooden_village_1778843518053.webp" alt="Drvengrad (Küstendorf)" loading="lazy" />
+              <span class="img-tag tag-curr">CURRENT • 1408×768 (1.83:1)</span>
+            </div>
+            <div class="meta-box">
+              <div class="pillars">
+                <span>Acc <strong>25</strong>/30</span>
+                <span>Comp <strong>22</strong>/25</span>
+                <span>Emo <strong>17</strong>/20</span>
+                <span>Brand <strong>12</strong>/15</span>
+                <span>Mob <strong>8</strong>/10</span>
+              </div>
+              <div class="filename-line"><code>drvengrad_wooden_village_1778843518053.webp</code> · Batch 4 Tile #34</div>
+              <p class="meta-text">Charming wooden-shingled hillside streets, timber Orthodox church, and misty Tara mountain backdrop faithfully conveying Mećavnik / Drvengrad’s ethno-cinema village atmosphere.</p>
+            </div>
+          </div>
+
+          <div class="pane">
+            
+            <div class="brief-panel brief-retain">
+              <div class="brief-kicker">✓ EDITORIAL QUALITY VERIFIED — RETAIN</div>
+              <div class="brief-title">Retain current Drvengrad hero (84/100 Premium)</div>
+              <div class="meta-sub">Current Validated Asset · Target Score: 84/100</div>
+              <p class="meta-text"><strong>Editorial Rationale:</strong> Warm storybook architecture and clean daylight framing.</p>
+              
+            </div>
+          </div>
+        </div>
+
+        <div class="decision-row">
+          <span class="rec-suggestion">Recommended: <strong>RETAIN</strong></span>
+          <div class="decision-btns">
+            <button type="button" class="dec-btn" data-decision="APPROVE_PROPOSED" onclick="setDecision('30', 'APPROVE_PROPOSED')">Approve Proposal</button>
+            <button type="button" class="dec-btn" data-decision="COMMISSION_SHOOT" onclick="setDecision('30', 'COMMISSION_SHOOT')">Request Custom Photo</button>
+            <button type="button" class="dec-btn" data-decision="KEEP_CURRENT" onclick="setDecision('30', 'KEEP_CURRENT')">Keep Current</button>
+            <button type="button" class="dec-btn" data-decision="HOLD" onclick="setDecision('30', 'HOLD')">Hold</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="review-card" data-id="82" data-bucket="NATURE_ADVENTURE" data-tier="PREMIUM" data-rtype="RETAIN_CURRENT" data-search="82 horseback riding on zlatibor highlands zlatibor_horseback_riding_1778848289413.webp explore / recommendation nature, travel">
+        <div class="card-head">
+          <div>
+            <span class="rec-id">82</span>
+            <span class="cat-label">Nature &amp; Trails · Explore / Recommendation</span>
+            <h3 class="rec-title">Horseback Riding on Zlatibor Highlands</h3>
+          </div>
+          <div class="score-summary">
+            <span class="tier-badge" style="background:#ECF5F0;color:#1E4D36;border-color:#B7D9C6;">PREMIUM</span>
+            <span class="score-num">85<small>/100</small></span>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <div class="pane">
+            <div class="photo-box">
+              <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/zlatibor_horseback_riding_1778848289413.webp" alt="Horseback Riding on Zlatibor Highlands" loading="lazy" />
+              <span class="img-tag tag-curr">CURRENT • 1408×768 (1.83:1)</span>
+            </div>
+            <div class="meta-box">
+              <div class="pillars">
+                <span>Acc <strong>25</strong>/30</span>
+                <span>Comp <strong>22</strong>/25</span>
+                <span>Emo <strong>18</strong>/20</span>
+                <span>Brand <strong>12</strong>/15</span>
+                <span>Mob <strong>8</strong>/10</span>
+              </div>
+              <div class="filename-line"><code>zlatibor_horseback_riding_1778848289413.webp</code> · Batch 4 Tile #11</div>
+              <p class="meta-text">Warm golden-hour equestrian trail winding across open rolling Zlatibor meadows and layered Balkan ridges — genuinely aspirational outdoor editorial framing.</p>
+            </div>
+          </div>
+
+          <div class="pane">
+            
+            <div class="brief-panel brief-retain">
+              <div class="brief-kicker">✓ EDITORIAL QUALITY VERIFIED — RETAIN</div>
+              <div class="brief-title">Retain current Zlatibor Horseback hero (85/100 Premium)</div>
+              <div class="meta-sub">Current Validated Asset · Target Score: 85/100</div>
+              <p class="meta-text"><strong>Editorial Rationale:</strong> Accurate highland topography, golden light, and high emotional appeal.</p>
+              
+            </div>
+          </div>
+        </div>
+
+        <div class="decision-row">
+          <span class="rec-suggestion">Recommended: <strong>RETAIN</strong></span>
+          <div class="decision-btns">
+            <button type="button" class="dec-btn" data-decision="APPROVE_PROPOSED" onclick="setDecision('82', 'APPROVE_PROPOSED')">Approve Proposal</button>
+            <button type="button" class="dec-btn" data-decision="COMMISSION_SHOOT" onclick="setDecision('82', 'COMMISSION_SHOOT')">Request Custom Photo</button>
+            <button type="button" class="dec-btn" data-decision="KEEP_CURRENT" onclick="setDecision('82', 'KEEP_CURRENT')">Keep Current</button>
+            <button type="button" class="dec-btn" data-decision="HOLD" onclick="setDecision('82', 'HOLD')">Hold</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="review-card" data-id="57" data-bucket="NATURE_ADVENTURE" data-tier="PREMIUM" data-rtype="RETAIN_CURRENT" data-search="57 kopaonik mountain resort kopaonik_mountain_winter_1778846397521.webp explore / recommendation travel">
+        <div class="card-head">
+          <div>
+            <span class="rec-id">57</span>
+            <span class="cat-label">Nature &amp; Trails · Explore / Recommendation</span>
+            <h3 class="rec-title">Kopaonik Mountain Resort</h3>
+          </div>
+          <div class="score-summary">
+            <span class="tier-badge" style="background:#ECF5F0;color:#1E4D36;border-color:#B7D9C6;">PREMIUM</span>
+            <span class="score-num">85<small>/100</small></span>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <div class="pane">
+            <div class="photo-box">
+              <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/kopaonik_mountain_winter_1778846397521.webp" alt="Kopaonik Mountain Resort" loading="lazy" />
+              <span class="img-tag tag-curr">CURRENT • 1408×768 (1.83:1)</span>
+            </div>
+            <div class="meta-box">
+              <div class="pillars">
+                <span>Acc <strong>25</strong>/30</span>
+                <span>Comp <strong>22</strong>/25</span>
+                <span>Emo <strong>18</strong>/20</span>
+                <span>Brand <strong>12</strong>/15</span>
+                <span>Mob <strong>8</strong>/10</span>
+              </div>
+              <div class="filename-line"><code>kopaonik_mountain_winter_1778846397521.webp</code> · Batch 4 Tile #07</div>
+              <p class="meta-text">Magical blue-hour alpine village of snow-laden spruces, warm illuminated Kopaonik timber chalets, and glowing groomed slopes — strong winter-luxury desirability.</p>
+            </div>
+          </div>
+
+          <div class="pane">
+            
+            <div class="brief-panel brief-retain">
+              <div class="brief-kicker">✓ EDITORIAL QUALITY VERIFIED — RETAIN</div>
+              <div class="brief-title">Retain current Kopaonik Winter Resort hero (85/100 Premium)</div>
+              <div class="meta-sub">Current Validated Asset · Target Score: 85/100</div>
+              <p class="meta-text"><strong>Editorial Rationale:</strong> High emotional pull, balanced twilight contrast, and authentic Kopaonik architectural character.</p>
+              
+            </div>
+          </div>
+        </div>
+
+        <div class="decision-row">
+          <span class="rec-suggestion">Recommended: <strong>RETAIN</strong></span>
+          <div class="decision-btns">
+            <button type="button" class="dec-btn" data-decision="APPROVE_PROPOSED" onclick="setDecision('57', 'APPROVE_PROPOSED')">Approve Proposal</button>
+            <button type="button" class="dec-btn" data-decision="COMMISSION_SHOOT" onclick="setDecision('57', 'COMMISSION_SHOOT')">Request Custom Photo</button>
+            <button type="button" class="dec-btn" data-decision="KEEP_CURRENT" onclick="setDecision('57', 'KEEP_CURRENT')">Keep Current</button>
+            <button type="button" class="dec-btn" data-decision="HOLD" onclick="setDecision('57', 'HOLD')">Hold</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="review-card" data-id="75" data-bucket="NATURE_ADVENTURE" data-tier="PREMIUM" data-rtype="RETAIN_CURRENT" data-search="75 tara forest reset &amp; banjska stena hike tara_forest_reset_hike_1778848171218.webp explore / recommendation nature">
+        <div class="card-head">
+          <div>
+            <span class="rec-id">75</span>
+            <span class="cat-label">Nature &amp; Trails · Explore / Recommendation</span>
+            <h3 class="rec-title">Tara Forest Reset &amp; Banjska Stena Hike</h3>
+          </div>
+          <div class="score-summary">
+            <span class="tier-badge" style="background:#ECF5F0;color:#1E4D36;border-color:#B7D9C6;">PREMIUM</span>
+            <span class="score-num">86<small>/100</small></span>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <div class="pane">
+            <div class="photo-box">
+              <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/tara_forest_reset_hike_1778848171218.webp" alt="Tara Forest Reset &amp; Banjska Stena Hike" loading="lazy" />
+              <span class="img-tag tag-curr">CURRENT • 1408×768 (1.83:1)</span>
+            </div>
+            <div class="meta-box">
+              <div class="pillars">
+                <span>Acc <strong>26</strong>/30</span>
+                <span>Comp <strong>22</strong>/25</span>
+                <span>Emo <strong>18</strong>/20</span>
+                <span>Brand <strong>12</strong>/15</span>
+                <span>Mob <strong>8</strong>/10</span>
+              </div>
+              <div class="filename-line"><code>tara_forest_reset_hike_1778848171218.webp</code> · Batch 4 Tile #08</div>
+              <p class="meta-text">Sunbeams streaming through misty towering Tara spruce and beech forest along a mossy trail — meditative National Geographic Traveller atmosphere.</p>
+            </div>
+          </div>
+
+          <div class="pane">
+            
+            <div class="brief-panel brief-retain">
+              <div class="brief-kicker">✓ EDITORIAL QUALITY VERIFIED — RETAIN</div>
+              <div class="brief-title">Retain current Tara Forest Reset hero (86/100 Premium)</div>
+              <div class="meta-sub">Current Validated Asset · Target Score: 86/100</div>
+              <p class="meta-text"><strong>Editorial Rationale:</strong> Pure forest immersion with restrained natural palette and crisp mobile readability.</p>
+              
+            </div>
+          </div>
+        </div>
+
+        <div class="decision-row">
+          <span class="rec-suggestion">Recommended: <strong>RETAIN</strong></span>
+          <div class="decision-btns">
+            <button type="button" class="dec-btn" data-decision="APPROVE_PROPOSED" onclick="setDecision('75', 'APPROVE_PROPOSED')">Approve Proposal</button>
+            <button type="button" class="dec-btn" data-decision="COMMISSION_SHOOT" onclick="setDecision('75', 'COMMISSION_SHOOT')">Request Custom Photo</button>
+            <button type="button" class="dec-btn" data-decision="KEEP_CURRENT" onclick="setDecision('75', 'KEEP_CURRENT')">Keep Current</button>
+            <button type="button" class="dec-btn" data-decision="HOLD" onclick="setDecision('75', 'HOLD')">Hold</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="review-card" data-id="99" data-bucket="NIGHTLIFE_FESTIVALS" data-tier="PREMIUM" data-rtype="RETAIN_CURRENT" data-search="99 exit festival exit_festival_1779796272417.webp explore / recommendation clubbing">
+        <div class="card-head">
+          <div>
+            <span class="rec-id">99</span>
+            <span class="cat-label">Festivals &amp; Nightlife · Explore / Recommendation</span>
+            <h3 class="rec-title">EXIT Festival</h3>
+          </div>
+          <div class="score-summary">
+            <span class="tier-badge" style="background:#ECF5F0;color:#1E4D36;border-color:#B7D9C6;">PREMIUM</span>
+            <span class="score-num">86<small>/100</small></span>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <div class="pane">
+            <div class="photo-box">
+              <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/exit_festival_1779796272417.webp" alt="EXIT Festival" loading="lazy" />
+              <span class="img-tag tag-curr">CURRENT • 1200×896 (1.34:1)</span>
+            </div>
+            <div class="meta-box">
+              <div class="pillars">
+                <span>Acc <strong>26</strong>/30</span>
+                <span>Comp <strong>22</strong>/25</span>
+                <span>Emo <strong>18</strong>/20</span>
+                <span>Brand <strong>12</strong>/15</span>
+                <span>Mob <strong>8</strong>/10</span>
+              </div>
+              <div class="filename-line"><code>exit_festival_1779796272417.webp</code> · Batch 4 Tile #31</div>
+              <p class="meta-text">Iconic Petrovaradin Fortress clock tower illuminated directly behind the glowing EXIT Festival stage &amp; sea of festivalgoers — accurate landmark identity and crisp &quot;EXIT FESTIVAL&quot; banner.</p>
+            </div>
+          </div>
+
+          <div class="pane">
+            
+            <div class="brief-panel brief-retain">
+              <div class="brief-kicker">✓ EDITORIAL QUALITY VERIFIED — RETAIN</div>
+              <div class="brief-title">Retain current EXIT Festival hero (86/100 Premium)</div>
+              <div class="meta-sub">Current Validated Asset · Target Score: 86/100</div>
+              <p class="meta-text"><strong>Editorial Rationale:</strong> Instantly recognizable Novi Sad fortress festival scale and atmosphere.</p>
+              
+            </div>
+          </div>
+        </div>
+
+        <div class="decision-row">
+          <span class="rec-suggestion">Recommended: <strong>RETAIN</strong></span>
+          <div class="decision-btns">
+            <button type="button" class="dec-btn" data-decision="APPROVE_PROPOSED" onclick="setDecision('99', 'APPROVE_PROPOSED')">Approve Proposal</button>
+            <button type="button" class="dec-btn" data-decision="COMMISSION_SHOOT" onclick="setDecision('99', 'COMMISSION_SHOOT')">Request Custom Photo</button>
+            <button type="button" class="dec-btn" data-decision="KEEP_CURRENT" onclick="setDecision('99', 'KEEP_CURRENT')">Keep Current</button>
+            <button type="button" class="dec-btn" data-decision="HOLD" onclick="setDecision('99', 'HOLD')">Hold</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="review-card" data-id="22" data-bucket="REGIONAL_EXPERIENCES" data-tier="PREMIUM" data-rtype="RETAIN_CURRENT" data-search="22 mokra gora mokra_gora_sargan_eight_1778842930420.webp explore / recommendation travel">
+        <div class="card-head">
+          <div>
+            <span class="rec-id">22</span>
+            <span class="cat-label">Regional Estates &amp; Railways · Explore / Recommendation</span>
+            <h3 class="rec-title">Mokra Gora</h3>
+          </div>
+          <div class="score-summary">
+            <span class="tier-badge" style="background:#ECF5F0;color:#1E4D36;border-color:#B7D9C6;">PREMIUM</span>
+            <span class="score-num">86<small>/100</small></span>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <div class="pane">
+            <div class="photo-box">
+              <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/mokra_gora_sargan_eight_1778842930420.webp" alt="Mokra Gora" loading="lazy" />
+              <span class="img-tag tag-curr">CURRENT • 1408×768 (1.83:1)</span>
+            </div>
+            <div class="meta-box">
+              <div class="pillars">
+                <span>Acc <strong>26</strong>/30</span>
+                <span>Comp <strong>22</strong>/25</span>
+                <span>Emo <strong>18</strong>/20</span>
+                <span>Brand <strong>12</strong>/15</span>
+                <span>Mob <strong>8</strong>/10</span>
+              </div>
+              <div class="filename-line"><code>mokra_gora_sargan_eight_1778842930420.webp</code> · Batch 4 Tile #33</div>
+              <p class="meta-text">Storybook heritage steam locomotive trailing crisp white vapor across a curved timber trestle over forested Mokra Gora gorges — iconic railway-romance photography.</p>
+            </div>
+          </div>
+
+          <div class="pane">
+            
+            <div class="brief-panel brief-retain">
+              <div class="brief-kicker">✓ EDITORIAL QUALITY VERIFIED — RETAIN</div>
+              <div class="brief-title">Retain current Mokra Gora / Šargan Eight hero (86/100 Premium)</div>
+              <div class="meta-sub">Current Validated Asset · Target Score: 86/100</div>
+              <p class="meta-text"><strong>Editorial Rationale:</strong> High emotional wonder and unmistakable heritage railway storytelling.</p>
+              
+            </div>
+          </div>
+        </div>
+
+        <div class="decision-row">
+          <span class="rec-suggestion">Recommended: <strong>RETAIN</strong></span>
+          <div class="decision-btns">
+            <button type="button" class="dec-btn" data-decision="APPROVE_PROPOSED" onclick="setDecision('22', 'APPROVE_PROPOSED')">Approve Proposal</button>
+            <button type="button" class="dec-btn" data-decision="COMMISSION_SHOOT" onclick="setDecision('22', 'COMMISSION_SHOOT')">Request Custom Photo</button>
+            <button type="button" class="dec-btn" data-decision="KEEP_CURRENT" onclick="setDecision('22', 'KEEP_CURRENT')">Keep Current</button>
+            <button type="button" class="dec-btn" data-decision="HOLD" onclick="setDecision('22', 'HOLD')">Hold</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="review-card" data-id="77" data-bucket="NATURE_ADVENTURE" data-tier="PREMIUM" data-rtype="RETAIN_CURRENT" data-search="77 durmitor mountain &amp; black lake extension durmitor_mountain_black_lake_1778848206164.webp explore / recommendation nature, travel">
+        <div class="card-head">
+          <div>
+            <span class="rec-id">77</span>
+            <span class="cat-label">Nature &amp; Trails · Explore / Recommendation</span>
+            <h3 class="rec-title">Durmitor Mountain &amp; Black Lake Extension</h3>
+          </div>
+          <div class="score-summary">
+            <span class="tier-badge" style="background:#ECF5F0;color:#1E4D36;border-color:#B7D9C6;">PREMIUM</span>
+            <span class="score-num">88<small>/100</small></span>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <div class="pane">
+            <div class="photo-box">
+              <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/durmitor_mountain_black_lake_1778848206164.webp" alt="Durmitor Mountain &amp; Black Lake Extension" loading="lazy" />
+              <span class="img-tag tag-curr">CURRENT • 1408×768 (1.83:1)</span>
+            </div>
+            <div class="meta-box">
+              <div class="pillars">
+                <span>Acc <strong>27</strong>/30</span>
+                <span>Comp <strong>23</strong>/25</span>
+                <span>Emo <strong>18</strong>/20</span>
+                <span>Brand <strong>12</strong>/15</span>
+                <span>Mob <strong>8</strong>/10</span>
+              </div>
+              <div class="filename-line"><code>durmitor_mountain_black_lake_1778848206164.webp</code> · Batch 4 Tile #09</div>
+              <p class="meta-text">Breathtaking mirror reflection of serrated Durmitor limestone peaks and dark spruce forest in glacial Black Lake (Crno Jezero). Accurate cross-border extension photography.</p>
+            </div>
+          </div>
+
+          <div class="pane">
+            
+            <div class="brief-panel brief-retain">
+              <div class="brief-kicker">✓ EDITORIAL QUALITY VERIFIED — RETAIN</div>
+              <div class="brief-title">Retain current Durmitor &amp; Black Lake hero (88/100 Premium)</div>
+              <div class="meta-sub">Current Validated Asset · Target Score: 88/100</div>
+              <p class="meta-text"><strong>Editorial Rationale:</strong> Iconic, serene, geographically unmistakable composition meeting Condé Nast Traveller standards.</p>
+              
+            </div>
+          </div>
+        </div>
+
+        <div class="decision-row">
+          <span class="rec-suggestion">Recommended: <strong>RETAIN</strong></span>
+          <div class="decision-btns">
+            <button type="button" class="dec-btn" data-decision="APPROVE_PROPOSED" onclick="setDecision('77', 'APPROVE_PROPOSED')">Approve Proposal</button>
+            <button type="button" class="dec-btn" data-decision="COMMISSION_SHOOT" onclick="setDecision('77', 'COMMISSION_SHOOT')">Request Custom Photo</button>
+            <button type="button" class="dec-btn" data-decision="KEEP_CURRENT" onclick="setDecision('77', 'KEEP_CURRENT')">Keep Current</button>
+            <button type="button" class="dec-btn" data-decision="HOLD" onclick="setDecision('77', 'HOLD')">Hold</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="review-card" data-id="F1-06" data-bucket="NATURE_ADVENTURE" data-tier="EXCEPTIONAL" data-rtype="RETAIN_CURRENT" data-search="f1-06 stolovi wild horse ridge trail stolovi_wild_horse_ridge.webp explore / recommendation nature">
+        <div class="card-head">
+          <div>
+            <span class="rec-id">F1-06</span>
+            <span class="cat-label">Nature &amp; Trails · Explore / Recommendation</span>
+            <h3 class="rec-title">Stolovi Wild Horse Ridge Trail</h3>
+          </div>
+          <div class="score-summary">
+            <span class="tier-badge" style="background:#E6F4EC;color:#14532D;border-color:#9DD4B4;">EXCEPTIONAL</span>
+            <span class="score-num">91<small>/100</small></span>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <div class="pane">
+            <div class="photo-box">
+              <img src="https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets/stolovi_wild_horse_ridge.webp" alt="Stolovi Wild Horse Ridge Trail" loading="lazy" />
+              <span class="img-tag tag-curr">CURRENT • 1920×1280 (1.50:1)</span>
+            </div>
+            <div class="meta-box">
+              <div class="pillars">
+                <span>Acc <strong>30</strong>/30</span>
+                <span>Comp <strong>24</strong>/25</span>
+                <span>Emo <strong>19</strong>/20</span>
+                <span>Brand <strong>11</strong>/15</span>
+                <span>Mob <strong>7</strong>/10</span>
+              </div>
+              <div class="filename-line"><code>stolovi_wild_horse_ridge.webp</code> · Batch 4 Tile #22</div>
+              <p class="meta-text">EXCEPTIONAL BENCHMARK (91/100): Real 1920×1280 National Geographic-grade golden sunset photograph of semi-wild horses silhouetted along Mount Stolovi’s grassy ridge with layered twilight Balkan peaks behind. Pure magic.</p>
+            </div>
+          </div>
+
+          <div class="pane">
+            
+            <div class="brief-panel brief-retain">
+              <div class="brief-kicker">✓ EDITORIAL QUALITY VERIFIED — RETAIN</div>
+              <div class="brief-title">Retain EXCEPTIONAL Stolovi Wild Horse Ridge masterpiece (91/100)</div>
+              <div class="meta-sub">Current Validated Benchmark (Real Photograph) · Target Score: 91/100</div>
+              <p class="meta-text"><strong>Editorial Rationale:</strong> Gold-standard authentic Serbian nature photography — preserve permanently as an IDEMO benchmark.</p>
+              
+            </div>
+          </div>
+        </div>
+
+        <div class="decision-row">
+          <span class="rec-suggestion">Recommended: <strong>RETAIN</strong></span>
+          <div class="decision-btns">
+            <button type="button" class="dec-btn" data-decision="APPROVE_PROPOSED" onclick="setDecision('F1-06', 'APPROVE_PROPOSED')">Approve Proposal</button>
+            <button type="button" class="dec-btn" data-decision="COMMISSION_SHOOT" onclick="setDecision('F1-06', 'COMMISSION_SHOOT')">Request Custom Photo</button>
+            <button type="button" class="dec-btn" data-decision="KEEP_CURRENT" onclick="setDecision('F1-06', 'KEEP_CURRENT')">Keep Current</button>
+            <button type="button" class="dec-btn" data-decision="HOLD" onclick="setDecision('F1-06', 'HOLD')">Hold</button>
+          </div>
+        </div>
+      </article>
+  </section>
+</main>
+
+<script>
+  const decisions = JSON.parse(localStorage.getItem('idemo_phase1b_batch4_decisions') || '{}');
+  function syncButtons() {
+    document.querySelectorAll('.review-card').forEach(card => {
+      const id = card.dataset.id;
+      const val = decisions[id];
+      card.querySelectorAll('.dec-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.decision === val);
+      });
+    });
+    document.getElementById('decCount').textContent = Object.keys(decisions).length;
+  }
+  function setDecision(id, val) {
+    if (decisions[id] === val) delete decisions[id];
+    else decisions[id] = val;
+    localStorage.setItem('idemo_phase1b_batch4_decisions', JSON.stringify(decisions));
+    syncButtons();
+  }
+  function applyFilters() {
+    const b = document.getElementById('fBucket').value;
+    const t = document.getElementById('fTier').value;
+    const r = document.getElementById('fRType').value;
+    const q = document.getElementById('fSearch').value.trim().toLowerCase();
+    let shown = 0;
+    const cards = document.querySelectorAll('.review-card');
+    cards.forEach(c => {
+      const ok = (b === 'ALL' || c.dataset.bucket === b) && (t === 'ALL' || c.dataset.tier === t) && (r === 'ALL' || c.dataset.rtype === r) && (!q || c.dataset.search.includes(q));
+      c.style.display = ok ? '' : 'none';
+      if (ok) shown++;
+    });
+    document.getElementById('visCount').textContent = 'Showing ' + shown + ' of ' + cards.length;
+  }
+  function exportDecisions() {
+    const payload = { phase: 'IDEMO Serbia Phase 1B — Batch 4 (Final)', exportedAt: new Date().toISOString(), decisions };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'idemo_serbia_phase1b_batch4_creator_decisions.json';
+    a.click();
+  }
+  syncButtons();
+</script>
+</body>
+</html>

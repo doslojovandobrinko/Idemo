@@ -80,9 +80,9 @@ Key architectural landmarks such as the Palace of Serbia (SIV) and the Sava Cent
     introductionSr: `Tokom dvadesetog veka, Beograd je zauzimao izuzetan položaj u međunarodnoj diplomatiji. Delujući na geopolitičkom raskršću zapadnih demokratija, Istočnog bloka i zemalja u razvoju Globalnog juga, prestonica je služila kao primarni neutralni forum za transkontinentalne pregovore i multilateralni dijalog.
 
 Diplomatska arhitektura Beograda namenski je građena da izrazi suverenitet i međunarodno angažovanje. Od Dedinja do monumentalnog urbanizma Novog Beograda, izgrađeno okruženje fizički je odražavalo ulogu posrednika između suprotstavljenih sila.`,
-    heroImage: "/src/assets/images/bitef_theatre_belgrade_modern_1778847369770.webp",
+    heroImage: "/media/serbia-curated/rs_ec_001_hero_palata_srbija_p2b.webp",
     gallery: [
-      "/src/assets/images/silosi_belgrade_industrial_night_1778842947193.webp"
+      "/media/serbia-curated/rs_ec_001_gallery_1_serbia_s_role_in_global_diplomacy_du.webp"
     ],
     category: EditorialCollectionCategory.HISTORY_HERITAGE,
     estimatedDuration: "1 Day",
@@ -163,9 +163,9 @@ Belgrade was transformed to host this historic gathering. Urban infrastructure, 
 
 This collection guides visitors through the key sites associated with the founding of NAM. Through state gift collections, commemorative public spaces, and modernist administrative monuments, the journey presents the history of the movement through verifiable cultural heritage and architectural legacy, offering an objective look at one of the twentieth century's most significant international initiatives.`,
     introductionSr: `U septembru 1961. godine, lideri iz dvadeset pet zemalja Azije, Afrike, Latinske Amerike i Evrope okupili su se u Beogradu na Prvoj konferenciji šefova država ili vlada nesvrstanih zemalja. Beograd je postao svetski centar antikolonijalne diplomatije i međukulturne saradnje.`,
-    heroImage: "/src/assets/images/bitef_theatre_belgrade_modern_1778847369770.webp",
+    heroImage: "/media/serbia-curated/rs_ec_002_hero_sava_centar_p2b.webp",
     gallery: [
-      "/src/assets/images/silosi_belgrade_industrial_night_1778842947193.webp"
+      "/media/serbia-curated/rs_ec_002_gal1_palata_colonnade_p2b.webp"
     ],
     category: EditorialCollectionCategory.HISTORY_HERITAGE,
     estimatedDuration: "1 Day",
@@ -411,7 +411,7 @@ Below the pavement lies Underground Belgrade—a subterranean labyrinth of Roman
     introductionSr: `Izvan glavnih bulevara i čuvene tvrđave, Beograd krije intiman svet tihih prolaza, istorijskih četvrti i umetničkih oaza nastalih na slojevima prošlosti.`,
     heroImage: "/src/assets/images/zemun_danube_kafana_1778846414640.webp",
     gallery: [
-      "/src/assets/images/silosi_belgrade_industrial_night_1778842947193.webp"
+      "/media/serbia-curated/rs_ec_005_gal1_hidden_belgrade_p2b.webp"
     ],
     category: EditorialCollectionCategory.URBAN_MODERN,
     estimatedDuration: "1 - 2 Days",

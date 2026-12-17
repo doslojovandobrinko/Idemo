@@ -1,0 +1,63 @@
+{
+  "phase": "IDEMO Serbia Phase 1B — Batch 4 (Final)",
+  "status": "DECISIONS_RECORDED_BY_CREATOR",
+  "exportedAt": "2026-12-16T12:21:11.054Z",
+  "recordedAt": "2026-12-16T12:22:00.000Z",
+  "approvingHuman": "Creator (office@idemo.group)",
+  "summary": {
+    "totalDecisionsRecorded": 36,
+    "APPROVE_PROPOSED": 33,
+    "COMMISSION_SHOOT": 2,
+    "KEEP_CURRENT": 1,
+    "verifiedCommonsApprovedForSelfHostingInPhase1C": [
+      "85",
+      "F1-03"
+    ],
+    "creatorCommissionShoots": [
+      "105",
+      "F1-02"
+    ],
+    "creatorOverridesToKeepCurrent": [
+      "83"
+    ]
+  },
+  "decisions": {
+    "22": "APPROVE_PROPOSED",
+    "24": "APPROVE_PROPOSED",
+    "30": "APPROVE_PROPOSED",
+    "41": "APPROVE_PROPOSED",
+    "57": "APPROVE_PROPOSED",
+    "61": "APPROVE_PROPOSED",
+    "75": "APPROVE_PROPOSED",
+    "77": "APPROVE_PROPOSED",
+    "79": "APPROVE_PROPOSED",
+    "82": "APPROVE_PROPOSED",
+    "83": "KEEP_CURRENT",
+    "85": "APPROVE_PROPOSED",
+    "88": "APPROVE_PROPOSED",
+    "90": "APPROVE_PROPOSED",
+    "93": "APPROVE_PROPOSED",
+    "95": "APPROVE_PROPOSED",
+    "96": "APPROVE_PROPOSED",
+    "97": "APPROVE_PROPOSED",
+    "98": "APPROVE_PROPOSED",
+    "99": "APPROVE_PROPOSED",
+    "100": "APPROVE_PROPOSED",
+    "104": "APPROVE_PROPOSED",
+    "105": "COMMISSION_SHOOT",
+    "107": "APPROVE_PROPOSED",
+    "159": "APPROVE_PROPOSED",
+    "161": "APPROVE_PROPOSED",
+    "F1-04": "APPROVE_PROPOSED",
+    "F1-03": "APPROVE_PROPOSED",
+    "F1-10": "APPROVE_PROPOSED",
+    "F1-07": "APPROVE_PROPOSED",
+    "F1-05": "APPROVE_PROPOSED",
+    "F1-01": "APPROVE_PROPOSED",
+    "F1-08": "APPROVE_PROPOSED",
+    "F1-02": "COMMISSION_SHOOT",
+    "F1-09": "APPROVE_PROPOSED",
+    "F1-06": "APPROVE_PROPOSED"
+  },
+  "nextStep": "Consolidated Phase 1B Master Register & Phase 1C Execution Blueprint (Awaiting Phase 1C Authorization)"
+}

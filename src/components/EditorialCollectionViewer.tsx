@@ -522,7 +522,9 @@ export const EditorialCollectionViewer: React.FC<EditorialCollectionViewerProps>
       return getOptimizedImageUrl(collection.heroImage);
     }
     const firstStop = orderedStops[0];
-    return firstStop ? getApprovedPrimaryMedia(String(firstStop.id), firstStop.image) : '';
+    return firstStop
+      ? getApprovedPrimaryMedia(String(firstStop.id), firstStop.image, firstStop.mediaApproval ?? null)
+      : '';
   }, [collection, orderedStops]);
 
   const handleShareCollection = async () => {
@@ -825,7 +827,7 @@ export const EditorialCollectionViewer: React.FC<EditorialCollectionViewerProps>
               const rationale = getLocalizedCollectionStopRationale(collection, rec, safeLang, {
                 allowEnglishFallback: safeLang === 'en' || !hasLocalizedShortDesc,
               });
-              const imgUrl = getApprovedPrimaryMedia(String(rec.id), rec.image);
+              const imgUrl = getApprovedPrimaryMedia(String(rec.id), rec.image, rec.mediaApproval ?? null);
               const isInPlan = scheduledRecIds.has(String(rec.id));
               const badgeLabel = isOrderedJourney
                 ? safeLang === 'zh'

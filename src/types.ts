@@ -139,6 +139,7 @@ export interface Recommendation {
   isPartnerProprietary?: boolean;
   sourceProposalId?: string | null;
   medicalClinic?: import('./lib/medicalTourismConfig').MedicalClinicMetadata;
+  mediaApproval?: import('./lib/recommendationMediaService').PersistedMediaApprovalMeta | null;
 }
 
 export interface Partner {
