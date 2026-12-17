@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IDEMO Montenegro — Phase 2B Meandri Ćehotine Sign-Off &amp; Phase 3 Gate</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #F7F4EE;
+      --surface: #FFFFFF;
+      --surface-soft: #FBF9F5;
+      --ink: #171615;
+      --ink-muted: #57524B;
+      --border: #E5DED2;
+      --border-strong: #C9BFAE;
+      --oxblood: #800020;
+      --oxblood-soft: #F9EFF1;
+      --forest: #1B5E3A;
+      --forest-soft: #ECF6F0;
+      --amber: #9A5B00;
+      --amber-soft: #FDF5E6;
+      --shadow: 0 2px 12px rgba(23, 22, 21, 0.05);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(247, 244, 238, 0.95);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .topbar-inner {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand-mark {
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      font-size: 13px;
+      color: var(--oxblood);
+      text-transform: uppercase;
+    }
+
+    .brand-sub {
+      font-size: 13px;
+      color: var(--ink-muted);
+      margin-left: 10px;
+    }
+
+    .status-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      padding: 6px 11px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    .chip-lock {
+      background: var(--oxblood-soft);
+      border-color: #E2B8C2;
+      color: var(--oxblood);
+    }
+
+    .chip-ok {
+      background: var(--forest-soft);
+      border-color: #B8DEC7;
+      color: var(--forest);
+    }
+
+    .chip-pending {
+      background: var(--amber-soft);
+      border-color: #EAD09B;
+      color: var(--amber);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 0 18px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn:hover { background: var(--surface-soft); border-color: var(--ink); }
+
+    .btn-primary {
+      background: var(--oxblood);
+      border-color: var(--oxblood);
+      color: #FFFFFF;
+    }
+
+    .btn-primary:hover { background: #66001A; border-color: #66001A; }
+
+    .wrap {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 30px 24px 80px;
+    }
+
+    .eyebrow {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--oxblood);
+      margin-bottom: 6px;
+    }
+
+    h1 {
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: clamp(26px, 3vw, 36px);
+      margin: 0 0 8px;
+      line-height: 1.18;
+    }
+
+    h2 {
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: 22px;
+      margin: 0 0 8px;
+    }
+
+    .lead {
+      font-size: 14.5px;
+      color: var(--ink-muted);
+      margin: 0 0 20px;
+      max-width: 860px;
+    }
+
+    .spotlight {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 26px;
+      box-shadow: var(--shadow);
+      margin-bottom: 30px;
+    }
+
+    .spotlight-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) minmax(300px, 1fr);
+      gap: 24px;
+      align-items: start;
+    }
+
+    @media (max-width: 880px) {
+      .spotlight-grid { grid-template-columns: 1fr; }
+    }
+
+    .img-stage {
+      position: relative;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #E8E3DA;
+      cursor: zoom-in;
+    }
+
+    .img-stage img {
+      width: 100%;
+      display: block;
+      aspect-ratio: 4 / 3;
+      object-fit: cover;
+    }
+
+    .zoom-tag {
+      position: absolute;
+      bottom: 12px;
+      right: 12px;
+      background: rgba(255, 255, 255, 0.94);
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 6px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+    }
+
+    .mobile-card-preview {
+      margin-top: 16px;
+      padding: 14px;
+      border-radius: 12px;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      display: flex;
+      gap: 14px;
+      align-items: center;
+    }
+
+    .mobile-thumb {
+      width: 112px;
+      aspect-ratio: 16 / 10;
+      border-radius: 8px;
+      overflow: hidden;
+      flex-shrink: 0;
+      border: 1px solid var(--border);
+    }
+
+    .mobile-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .meta-table {
+      font-size: 12.5px;
+      color: var(--ink-muted);
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-bottom: 16px;
+      display: grid;
+      gap: 5px;
+    }
+
+    .meta-table b { color: var(--ink); }
+
+    .radio-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .radio-opt {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 12px 14px;
+      border: 1.5px solid var(--border);
+      border-radius: 11px;
+      background: var(--surface-soft);
+      cursor: pointer;
+      font-size: 13.5px;
+    }
+
+    .radio-opt.selected {
+      border-color: var(--oxblood);
+      background: var(--oxblood-soft);
+    }
+
+    .radio-opt input {
+      width: 17px;
+      height: 17px;
+      margin-top: 3px;
+      accent-color: var(--oxblood);
+      flex-shrink: 0;
+    }
+
+    .note-input {
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--border-strong);
+      font-family: inherit;
+      font-size: 13px;
+      background: var(--surface);
+      color: var(--ink);
+    }
+
+    .suite-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: var(--shadow);
+      margin-bottom: 28px;
+    }
+
+    .suite-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(182px, 1fr));
+      gap: 14px;
+      margin-top: 16px;
+    }
+
+    .suite-card {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      background: var(--surface-soft);
+      cursor: zoom-in;
+    }
+
+    .suite-card img {
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      object-fit: cover;
+      display: block;
+    }
+
+    .suite-card-body {
+      padding: 9px 10px;
+      font-size: 12px;
+    }
+
+    .suite-card-title {
+      font-weight: 700;
+      color: var(--ink);
+      margin-bottom: 2px;
+    }
+
+    .suite-card-sub {
+      color: var(--ink-muted);
+      font-size: 11px;
+    }
+
+    .pill-ok {
+      display: inline-block;
+      margin-top: 5px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: var(--forest-soft);
+      color: var(--forest);
+      border: 1px solid #B8DEC7;
+    }
+
+    .pill-pending {
+      background: var(--amber-soft);
+      color: var(--amber);
+      border-color: #EAD09B;
+    }
+
+    .export-panel {
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: var(--shadow);
+    }
+
+    .gate-check {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 15px 16px;
+      border: 1.5px solid var(--border-strong);
+      border-radius: 12px;
+      background: var(--surface-soft);
+      margin: 14px 0 18px;
+      cursor: pointer;
+      font-size: 13.5px;
+    }
+
+    .gate-check.checked {
+      border-color: var(--oxblood);
+      background: var(--oxblood-soft);
+    }
+
+    .gate-check input {
+      width: 18px;
+      height: 18px;
+      margin-top: 2px;
+      accent-color: var(--oxblood);
+      flex-shrink: 0;
+    }
+
+    pre#jsonOut {
+      background: #171615;
+      color: #F2ECE2;
+      padding: 18px;
+      border-radius: 12px;
+      overflow-x: auto;
+      font-size: 12px;
+      line-height: 1.48;
+      max-height: 400px;
+      margin: 16px 0 0;
+    }
+
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(15, 14, 13, 0.92);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    .lightbox.open { display: flex; }
+
+    .lightbox-inner {
+      max-width: 1120px;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .lightbox img {
+      max-width: 100%;
+      max-height: 82vh;
+      border-radius: 10px;
+      object-fit: contain;
+    }
+
+    .lightbox-cap {
+      color: #F2ECE2;
+      font-size: 13.5px;
+      text-align: center;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: var(--ink);
+      color: #FFFFFF;
+      padding: 12px 18px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+      z-index: 120;
+    }
+
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div>
+        <span class="brand-mark">IDEMO · MONTENEGRO</span>
+        <span class="brand-sub">Phase 2B Final Asset Sign-Off &amp; Phase 3 Gate · Governance v1.0</span>
+      </div>
+      <div class="status-strip">
+        <span class="chip chip-ok">5 / 6 Assets Already Approved</span>
+        <span class="chip chip-pending" id="cehotinaChip">ME-NEW-01: Awaiting Decision</span>
+        <span class="chip chip-lock">Production Publication: FALSE</span>
+        <button class="btn btn-primary" id="copyBtn" type="button">Copy Final JSON</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="spotlight">
+      <div class="eyebrow">Phase 2B · Creator-Authorized Reference-Based Candidate · Principle 40</div>
+      <h1>ME-NEW-01 → <code>me-durmitor-06</code>: Meandri Ćehotine — Pljevlja</h1>
+      <p class="lead">
+        Generated strictly upon your Phase 2 authorization (<code>AUTHORISE_AI_REFERENCE_BASED_PHASE_2B</code>) and staged outside production source at <code>/docs/audits/montenegro/phase2_candidates/</code>. Click the image to inspect full-screen before signing off.
+      </p>
+
+      <div class="spotlight-grid">
+        <div>
+          <div class="img-stage" id="heroStage">
+            <img
+              src="/docs/audits/montenegro/phase2_candidates/me_durmitor_06_meandri_cehotine_candidate.jpg"
+              alt="Meandri Ćehotine — Pljevlja autumn horseshoe canyon candidate"
+            />
+            <span class="zoom-tag">Click to Inspect Full-Screen (1400 × 1045)</span>
+          </div>
+
+          <div class="mobile-card-preview">
+            <div class="mobile-thumb">
+              <img
+                src="/docs/audits/montenegro/phase2_candidates/me_durmitor_06_meandri_cehotine_candidate.jpg"
+                alt="Mobile card crop preview"
+              />
+            </div>
+            <div style="font-size:12.5px;">
+              <div style="font-weight:700; color:var(--ink);">Mobile Card Crop Check (16:10 / 4:3)</div>
+              <div style="color:var(--ink-muted);">
+                The full emerald horseshoe meander and limestone cliff overlook stay centered cleanly on both standard mobile cards and collection detail headers without cropping the river bend.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="meta-table">
+            <div><b>Target Record:</b> <code>me-durmitor-06</code> (Priority A · Pljevlja)</div>
+            <div><b>Staged File:</b> <code>docs/audits/montenegro/phase2_candidates/me_durmitor_06_meandri_cehotine_candidate.jpg</code></div>
+            <div><b>Dimensions:</b> 1400 × 1045 (4:3, 361 KB staged JPEG; converts to ~140 KB WebP in Phase 3)</div>
+            <div><b>Visual Verification:</b> Vidikovac cliff ledge, U-bend emerald Ćehotina meander, autumn beech &amp; spruce canyon walls, zero roads/crowds/watermarks.</div>
+            <div><b>Production Impact:</b> Zero writes to <code>src/</code>, <code>public/</code>, or Supabase.</div>
+          </div>
+
+          <div class="radio-stack" id="cehotinaOptions">
+            <label class="radio-opt" data-val="APPROVED_FOR_PHASE_3_STAGING">
+              <input type="radio" name="cehotinaDecision" value="APPROVED_FOR_PHASE_3_STAGING" />
+              <span>
+                <strong style="display:block;">Approve ME-NEW-01-AI for Phase 3 Staging</strong>
+                <span style="color:var(--ink-muted); font-size:12px;">Completes visual sign-off on all 6 new Montenegro assets (4 real CC photos + 2 reference-based editorial assets).</span>
+              </span>
+            </label>
+            <label class="radio-opt" data-val="REQUEST_REGENERATION">
+              <input type="radio" name="cehotinaDecision" value="REQUEST_REGENERATION" />
+              <span>
+                <strong style="display:block;">Reject &amp; Request Revised Generation</strong>
+                <span style="color:var(--ink-muted); font-size:12px;">Specify visual adjustments (camera height, autumn color tone, water color, lighting) in the notes field below.</span>
+              </span>
+            </label>
+            <label class="radio-opt" data-val="DEFER_FOR_TO_PLJEVLJA_PHOTO">
+              <input type="radio" name="cehotinaDecision" value="DEFER_FOR_TO_PLJEVLJA_PHOTO" />
+              <span>
+                <strong style="display:block;">Defer Image — Await TO Pljevlja Authorised Photo</strong>
+                <span style="color:var(--ink-muted); font-size:12px;">Discard generated candidate and hold <code>me-durmitor-06</code> image pending direct licensing from <code>pljevlja.travel</code>.</span>
+              </span>
+            </label>
+          </div>
+
+          <input
+            type="text"
+            id="cehotinaNotes"
+            class="note-input"
+            placeholder="Optional Creator notes for ME-NEW-01 (Meandri Ćehotine)..."
+          />
+        </div>
+      </div>
+    </section>
+
+    <section class="suite-panel">
+      <div class="eyebrow">Full Visual Cohesion Check · Complete 6-Asset Montenegro Expansion Suite</div>
+      <h2>Approved Phase 2 Assets + Meandri Ćehotine Together</h2>
+      <p style="margin:0; font-size:13.5px; color:var(--ink-muted);">
+        All 30 existing Montenegro images remain locked <b>KEEP_CURRENT</b>. Editorial text enrichments for <code>me-durmitor-02</code> (Đurđevića Tara Bridge) and <code>me-durmitor-03</code> (Durmitor Ring / Macanska Poljana) are approved with their current images untouched.
+      </p>
+
+      <div class="suite-grid" id="suiteGrid"></div>
+    </section>
+
+    <section class="export-panel">
+      <div class="eyebrow">Phase 2B Final Manifest · Approving Human: Creator (office@idemo.group)</div>
+      <h2>Authorize Phase 3 Draft Preparation (Still Pre-Publication)</h2>
+      <p style="margin:0 0 12px; font-size:13.5px; color:var(--ink-muted);">
+        <code>productionPublicationAuthorised</code> remains permanently <code>false</code> here. Check the box below when ready to move into <b>Phase 3 Draft Preparation</b>: generating the draft Supabase SQL migration (5 new Montenegro recommendations, 2 editorial text enrichments, <code>ME-EC-001</code> <i>BEYOND THE ADRIATIC</i> collection), WebP optimization + CC attribution manifest, and fixing <code>EditorialCollectionViewer</code> so Montenegro collections load dynamically—still strictly pre-deployment until your separate Gate 5 sign-off.
+      </p>
+
+      <label class="gate-check" id="phase3Label">
+        <input type="checkbox" id="phase3Check" />
+        <span>
+          <strong>Authorize Phase 3 Draft Preparation (Pre-Publication):</strong>
+          Prepare draft Supabase SQL migration, optimized WebP upload bundle + attribution ledger, and <code>EditorialCollectionViewer</code> Montenegro collection support without executing live SQL or publishing to production.
+        </span>
+      </label>
+
+      <div style="display:flex; flex-wrap:wrap; gap:10px;">
+        <button class="btn btn-primary" id="copyBtn2" type="button">Copy Phase 2B Decision JSON</button>
+        <button class="btn" id="downloadBtn" type="button">Download montenegro_phase2b_final_decisions.json</button>
+      </div>
+
+      <pre id="jsonOut"></pre>
+    </section>
+  </main>
+
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true">
+    <div class="lightbox-inner">
+      <img id="lbImg" src="" alt="" referrerpolicy="no-referrer" />
+      <div class="lightbox-cap" id="lbCap"></div>
+      <button class="btn" id="lbClose" type="button">Close Full-Screen Preview</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">Copied Phase 2B Final JSON</div>
+
+  <script>
+    const SUITE_ASSETS = [
+      {
+        id: "ME-NEW-01",
+        targetId: "me-durmitor-06",
+        title: "Meandri Ćehotine",
+        sub: "Pljevlja · Reference-Based (4:3)",
+        status: "PENDING_2B",
+        img: "/docs/audits/montenegro/phase2_candidates/me_durmitor_06_meandri_cehotine_candidate.jpg",
+        file: "docs/audits/montenegro/phase2_candidates/me_durmitor_06_meandri_cehotine_candidate.jpg",
+        license: "IDEMO Reference-Based Staging Candidate",
+        author: "IDEMO Editorial Studio (Creator-Authorized Phase 2B)"
+      },
+      {
+        id: "ME-NEW-02",
+        targetId: "me-durmitor-07",
+        title: "Grebaje Valley",
+        sub: "Prokletije · CC BY-SA 4.0",
+        status: "APPROVED",
+        img: "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b3/Maja_Bojes%2C_Maja_Vukoces%2C_and_Maja_Lagojvet.jpg/960px-Maja_Bojes%2C_Maja_Vukoces%2C_and_Maja_Lagojvet.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+        file: "File:Maja Bojes, Maja Vukoces, and Maja Lagojvet.jpg",
+        license: "CC BY-SA 4.0",
+        author: "Marko Randjic"
+      },
+      {
+        id: "ME-NEW-03",
+        targetId: "me-durmitor-08",
+        title: "Piva Lake & Monastery",
+        sub: "Plužine · CC BY 2.0",
+        status: "APPROVED",
+        img: "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/72/Bridge_at_Pluzine%2C_Durmitor_National_Park%2C_Montenegro_%2814890361468%29.jpg/960px-Bridge_at_Pluzine%2C_Durmitor_National_Park%2C_Montenegro_%2814890361468%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+        file: "File:Bridge at Pluzine, Durmitor National Park, Montenegro (14890361468).jpg",
+        license: "CC BY 2.0",
+        author: "SarahTz"
+      },
+      {
+        id: "ME-NEW-04",
+        targetId: "me-durmitor-09",
+        title: "Bobotov Kuk",
+        sub: "Durmitor · CC BY-SA 3.0",
+        status: "APPROVED",
+        img: "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/59/Durmitor_-_%C5%A0kr%C4%8Dko_jezero.jpg/960px-Durmitor_-_%C5%A0kr%C4%8Dko_jezero.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+        file: "File:Durmitor - Škrčko jezero.jpg",
+        license: "CC BY-SA 3.0",
+        author: "Mercy (Wikimedia Commons)"
+      },
+      {
+        id: "ME-NEW-05",
+        targetId: "me-ulcinj-06",
+        title: "Velika Plaža",
+        sub: "Ulcinj · Real Photo CC BY-SA 4.0",
+        status: "APPROVED",
+        img: "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/60/Ada_bojana_plaza.jpg/960px-Ada_bojana_plaza.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+        file: "File:Ada bojana plaza.jpg",
+        license: "CC BY-SA 4.0",
+        author: "Mladifilozof"
+      },
+      {
+        id: "ME-COL-HERO-01",
+        targetId: "ME-EC-001",
+        title: "BEYOND THE ADRIATIC",
+        sub: "Collection Hero (16:9)",
+        status: "APPROVED",
+        img: "/docs/audits/montenegro/phase2_candidates/me_ec_001_beyond_the_adriatic_hero_candidate.jpg",
+        file: "docs/audits/montenegro/phase2_candidates/me_ec_001_beyond_the_adriatic_hero_candidate.jpg",
+        license: "IDEMO Reference-Based Staging Candidate",
+        author: "IDEMO Editorial Studio (Creator-Authorized Phase 2)"
+      }
+    ];
+
+    const state = {
+      cehotinaDecision: "PENDING_SELECTION",
+      cehotinaNotes: "",
+      phase3DraftPreparationAuthorised: false
+    };
+
+    function openLightbox(src, cap) {
+      document.getElementById("lbImg").src = src;
+      document.getElementById("lbCap").textContent = cap;
+      document.getElementById("lightbox").classList.add("open");
+    }
+
+    function closeLightbox() {
+      document.getElementById("lightbox").classList.remove("open");
+      document.getElementById("lbImg").src = "";
+    }
+
+    document.getElementById("lbClose").addEventListener("click", closeLightbox);
+    document.getElementById("lightbox").addEventListener("click", (e) => {
+      if (e.target.id === "lightbox") closeLightbox();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeLightbox();
+    });
+
+    document.getElementById("heroStage").addEventListener("click", () => {
+      openLightbox(
+        "/docs/audits/montenegro/phase2_candidates/me_durmitor_06_meandri_cehotine_candidate.jpg",
+        "ME-NEW-01-AI — Meandri Ćehotine, Pljevlja (1400 × 1045 · Phase 2B Staged Reference-Based Candidate)"
+      );
+    });
+
+    function buildManifest() {
+      return {
+        schema: "idemo_montenegro_phase2b_final_asset_manifest_v1",
+        governanceVersion: "1.0",
+        phase: "PHASE_2B_CEHOTINA_FINAL_SIGN_OFF",
+        generatedAt: new Date().toISOString(),
+        approvingHuman: "Creator (office@idemo.group)",
+        existing30MontenegroImagesLockedKeepCurrent: true,
+        productionPublicationAuthorised: false,
+        phase3DraftPreparationAuthorised: state.phase3DraftPreparationAuthorised,
+        meNew01Decision: {
+          id: "ME-NEW-01",
+          targetId: "me-durmitor-06",
+          name: "Meandri Ćehotine — Pljevlja",
+          selectedCandidateCode: state.cehotinaDecision === "APPROVED_FOR_PHASE_3_STAGING" ? "ME-NEW-01-AI" : state.cehotinaDecision,
+          assetApproval: state.cehotinaDecision,
+          stagedSourceFile: state.cehotinaDecision === "APPROVED_FOR_PHASE_3_STAGING"
+            ? "docs/audits/montenegro/phase2_candidates/me_durmitor_06_meandri_cehotine_candidate.jpg"
+            : null,
+          creatorNotes: state.cehotinaNotes
+        },
+        lockedPhase2ApprovedAssets: [
+          { id: "ME-NEW-02", targetId: "me-durmitor-07", code: "ME-NEW-02-A", source: "File:Maja Bojes, Maja Vukoces, and Maja Lagojvet.jpg", license: "CC BY-SA 4.0", author: "Marko Randjic" },
+          { id: "ME-NEW-03", targetId: "me-durmitor-08", code: "ME-NEW-03-B", source: "File:Bridge at Pluzine, Durmitor National Park, Montenegro (14890361468).jpg", license: "CC BY 2.0", author: "SarahTz" },
+          { id: "ME-NEW-04", targetId: "me-durmitor-09", code: "ME-NEW-04-A", source: "File:Durmitor - Škrčko jezero.jpg", license: "CC BY-SA 3.0", author: "Mercy (Wikimedia Commons)" },
+          { id: "ME-NEW-05", targetId: "me-ulcinj-06", code: "ME-NEW-05-A", source: "File:Ada bojana plaza.jpg", license: "CC BY-SA 4.0", author: "Mladifilozof" },
+          { id: "ME-COL-HERO-01", targetId: "ME-EC-001", code: "ME-COL-HERO-01-AI", source: "docs/audits/montenegro/phase2_candidates/me_ec_001_beyond_the_adriatic_hero_candidate.jpg", license: "IDEMO Reference-Based Staging Candidate" }
+        ],
+        lockedEditorialTextEnrichments: [
+          { id: "ME-EX-SKADAR01", targetId: "me-skadar-01", textApproval: "APPROVED", image: "KEEP_CURRENT" },
+          { id: "ME-EX-DURMITOR01", targetId: "me-durmitor-01", textApproval: "APPROVED", image: "KEEP_CURRENT" },
+          { id: "ME-EX-BOKA01", targetId: "me-boka-01/02", textApproval: "APPROVED", image: "KEEP_CURRENT" },
+          { id: "ME-EX-DURMITOR02", targetId: "me-durmitor-02", textApproval: "APPROVE_TEXT_ENRICHMENT", image: "KEEP_CURRENT" },
+          { id: "ME-EX-DURMITOR03", targetId: "me-durmitor-03", textApproval: "APPROVE_MACANSKA_POLJANA_INTEGRATION", image: "KEEP_CURRENT" }
+        ]
+      };
+    }
+
+    function renderSuite() {
+      const grid = document.getElementById("suiteGrid");
+      grid.innerHTML = "";
+      SUITE_ASSETS.forEach((a) => {
+        const card = document.createElement("div");
+        card.className = "suite-card";
+        const isPending = a.id === "ME-NEW-01" && state.cehotinaDecision !== "APPROVED_FOR_PHASE_3_STAGING";
+        const pillText = a.id === "ME-NEW-01"
+          ? (state.cehotinaDecision === "APPROVED_FOR_PHASE_3_STAGING" ? "Approved (2B)" : state.cehotinaDecision === "PENDING_SELECTION" ? "Inspect Above" : state.cehotinaDecision)
+          : "Approved (Phase 2)";
+        card.innerHTML = `
+          <img src="${a.img}" alt="${a.title}" loading="lazy" referrerpolicy="no-referrer" />
+          <div class="suite-card-body">
+            <div class="suite-card-title">${a.title}</div>
+            <div class="suite-card-sub">${a.targetId} · ${a.sub}</div>
+            <span class="pill-ok ${isPending ? 'pill-pending' : ''}">${pillText}</span>
+          </div>
+        `;
+        card.addEventListener("click", () => {
+          openLightbox(a.img, `${a.id} (${a.targetId}) — ${a.title} · ${a.license} · ${a.author}`);
+        });
+        grid.appendChild(card);
+      });
+    }
+
+    function updateUI() {
+      const chip = document.getElementById("cehotinaChip");
+      if (state.cehotinaDecision === "APPROVED_FOR_PHASE_3_STAGING") {
+        chip.textContent = "ME-NEW-01: Approved (6 / 6 Ready)";
+        chip.className = "chip chip-ok";
+      } else if (state.cehotinaDecision === "PENDING_SELECTION") {
+        chip.textContent = "ME-NEW-01: Awaiting Decision";
+        chip.className = "chip chip-pending";
+      } else {
+        chip.textContent = "ME-NEW-01: " + state.cehotinaDecision;
+        chip.className = "chip chip-lock";
+      }
+
+      document.querySelectorAll("#cehotinaOptions .radio-opt").forEach((lbl) => {
+        lbl.classList.toggle("selected", lbl.dataset.val === state.cehotinaDecision);
+      });
+
+      document.getElementById("phase3Label").classList.toggle("checked", state.phase3DraftPreparationAuthorised);
+      renderSuite();
+      document.getElementById("jsonOut").textContent = JSON.stringify(buildManifest(), null, 2);
+    }
+
+    document.querySelectorAll('input[name="cehotinaDecision"]').forEach((inp) => {
+      inp.addEventListener("change", (e) => {
+        state.cehotinaDecision = e.target.value;
+        updateUI();
+      });
+    });
+
+    document.getElementById("cehotinaNotes").addEventListener("input", (e) => {
+      state.cehotinaNotes = e.target.value;
+      document.getElementById("jsonOut").textContent = JSON.stringify(buildManifest(), null, 2);
+    });
+
+    document.getElementById("phase3Check").addEventListener("change", (e) => {
+      state.phase3DraftPreparationAuthorised = e.target.checked;
+      updateUI();
+    });
+
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      setTimeout(() => t.classList.remove("show"), 2200);
+    }
+
+    async function copyJSON() {
+      const text = JSON.stringify(buildManifest(), null, 2);
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+      }
+      showToast("Copied Phase 2B Final Decision JSON");
+    }
+
+    function downloadJSON() {
+      const text = JSON.stringify(buildManifest(), null, 2);
+      const blob = new Blob([text], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "montenegro_phase2b_final_decisions.json";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast("Downloaded montenegro_phase2b_final_decisions.json");
+    }
+
+    document.getElementById("copyBtn").addEventListener("click", copyJSON);
+    document.getElementById("copyBtn2").addEventListener("click", copyJSON);
+    document.getElementById("downloadBtn").addEventListener("click", downloadJSON);
+
+    updateUI();
+  </script>
+</body>
+</html>

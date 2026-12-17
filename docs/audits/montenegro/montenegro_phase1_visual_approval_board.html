@@ -1,0 +1,1246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IDEMO Montenegro Phase 1 — Consolidated Visual Approval Board (READ-ONLY PROPOSAL)</title>
+  <style>
+    :root {
+      --bg: #f6f4ef;
+      --paper: #ffffff;
+      --ink: #1d1f19;
+      --muted: #5a584f;
+      --line: #e2ddd3;
+      --oxblood: #800020;
+      --forest: #1e4620;
+      --amber: #8a5600;
+      --navy: #1b3b5c;
+      --slate: #44473e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.48;
+    }
+    header {
+      background: #141311;
+      color: #f6f4ef;
+      padding: 24px 28px;
+      border-bottom: 3px solid var(--oxblood);
+    }
+    .hdr-inner {
+      max-width: 1620px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 18px;
+      align-items: flex-end;
+    }
+    .eyebrow {
+      font-size: 11px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: #d8c7b6;
+      font-weight: 700;
+    }
+    header h1 {
+      margin: 6px 0 6px;
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    header p {
+      margin: 0;
+      color: #cfc9bf;
+      font-size: 13px;
+      max-width: 880px;
+    }
+    .hdr-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .btn-primary {
+      background: var(--oxblood);
+      color: #fff;
+      border: none;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .btn-ghost {
+      background: rgba(255,255,255,0.08);
+      color: #f6f4ef;
+      border: 1px solid rgba(255,255,255,0.22);
+      padding: 9px 12px;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .wrap {
+      max-width: 1620px;
+      margin: 0 auto;
+      padding: 20px 24px 64px;
+    }
+    .banner-gov {
+      background: #fff9eb;
+      border: 1px solid #e0c385;
+      border-left: 4px solid var(--amber);
+      border-radius: 10px;
+      padding: 12px 16px;
+      font-size: 12.5px;
+      color: #4f3506;
+      margin-bottom: 18px;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+    .kpi {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .kpi .v {
+      font-size: 26px;
+      font-weight: 800;
+      color: var(--oxblood);
+      line-height: 1.1;
+    }
+    .kpi .k {
+      font-size: 12px;
+      font-weight: 700;
+      margin-top: 4px;
+    }
+    .kpi .s {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .reel-panel {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-bottom: 18px;
+    }
+    .reel-panel summary {
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 13px;
+      color: var(--ink);
+    }
+    .reel-panel img {
+      width: 100%;
+      max-width: 1100px;
+      border-radius: 8px;
+      margin-top: 12px;
+      border: 1px solid var(--line);
+      display: block;
+    }
+    .controls-bar {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-bottom: 20px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .filter-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .flt-btn {
+      background: #fff;
+      border: 1px solid #d4cfc4;
+      color: var(--ink);
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .flt-btn.active {
+      background: var(--oxblood);
+      color: #fff;
+      border-color: var(--oxblood);
+    }
+    .bulk-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .bulk-btn {
+      background: #f4f1ea;
+      border: 1px solid #cfc8ba;
+      color: var(--ink);
+      padding: 7px 11px;
+      border-radius: 8px;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .bulk-btn:hover { background: #ebe6db; }
+    .group-header {
+      margin: 26px 0 12px;
+      padding-bottom: 8px;
+      border-bottom: 2px solid var(--line);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 10px;
+    }
+    .group-header h2 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 800;
+      color: var(--ink);
+    }
+    .group-header span {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(520px, 1fr));
+      gap: 16px;
+    }
+    @media (max-width: 600px) {
+      .cards-grid { grid-template-columns: 1fr; }
+    }
+    .cand-card {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .cand-card.priority-a { border-top: 4px solid var(--oxblood); }
+    .cand-card.priority-b { border-top: 4px solid var(--navy); }
+    .cand-card.priority-c { border-top: 4px solid var(--slate); }
+    .card-top {
+      padding: 13px 16px 10px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      align-items: flex-start;
+    }
+    .card-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 800;
+    }
+    .card-sub {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      justify-content: flex-end;
+    }
+    .badge {
+      display: inline-block;
+      padding: 3px 7px;
+      border-radius: 5px;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+    .b-pri-a { background: #fbe9ee; color: var(--oxblood); }
+    .b-pri-b { background: #e8eff6; color: var(--navy); }
+    .b-pri-c { background: #eeece6; color: var(--slate); }
+    .b-disp-ai { background: #fff3dc; color: #7a4c00; }
+    .b-disp-photo { background: #e7f3e9; color: var(--forest); }
+    .b-disp-keep { background: #eef1ee; color: #2f4a32; }
+    .b-disp-enh { background: #e8eef7; color: #1d3f72; }
+    .b-score { background: #1d1f19; color: #faf9f5; }
+    .media-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      padding: 12px 16px;
+      background: #faf9f6;
+      border-bottom: 1px solid var(--line);
+    }
+    .media-box {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      overflow: hidden;
+      background: #f0ede6;
+      display: flex;
+      flex-direction: column;
+    }
+    .media-box img {
+      width: 100%;
+      height: 175px;
+      object-fit: cover;
+      display: block;
+      background: #e5e1d8;
+    }
+    .media-placeholder {
+      height: 175px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 12px;
+      color: var(--muted);
+      font-size: 11.5px;
+      background: repeating-linear-gradient(45deg, #f3f0e8, #f3f0e8 10px, #ece8de 10px, #ece8de 20px);
+    }
+    .media-cap {
+      padding: 6px 8px;
+      font-size: 10.5px;
+      color: var(--muted);
+      background: #fff;
+      border-top: 1px solid var(--line);
+    }
+    .card-body {
+      padding: 12px 16px;
+      font-size: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: 1;
+    }
+    .meta-kv {
+      display: grid;
+      grid-template-columns: 118px 1fr;
+      gap: 4px 10px;
+    }
+    .meta-k {
+      font-weight: 700;
+      color: var(--muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .meta-v {
+      color: var(--ink);
+      font-size: 12px;
+    }
+    .guardrail-box {
+      background: #fdf6f7;
+      border: 1px solid #ebd0d7;
+      border-radius: 7px;
+      padding: 8px 10px;
+      font-size: 11.5px;
+      color: #5c1024;
+    }
+    .prompt-box {
+      background: #f5f4ef;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      padding: 8px 10px;
+      font-size: 11px;
+      color: #32342c;
+    }
+    .prompt-box summary {
+      cursor: pointer;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .ref-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .ref-links a {
+      font-size: 11px;
+      color: var(--navy);
+      text-decoration: none;
+      background: #edf2f7;
+      border: 1px solid #d2deeb;
+      padding: 3px 7px;
+      border-radius: 5px;
+      font-weight: 600;
+    }
+    .ref-links a:hover { text-decoration: underline; }
+    .approval-panel {
+      padding: 11px 16px 14px;
+      background: #fbfaf7;
+      border-top: 1px solid var(--line);
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .ap-state {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      padding: 6px 9px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .ap-state select {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 6px;
+      border-radius: 5px;
+      border: 1px solid #c9c3b6;
+      background: #fff;
+    }
+    .ap-state.locked {
+      background: #f5f3ee;
+      color: #6b1a2a;
+      border-color: #dec8ce;
+    }
+    .ap-note {
+      grid-column: 1 / -1;
+      width: 100%;
+      font-size: 11.5px;
+      padding: 6px 9px;
+      border: 1px solid #d4cfc4;
+      border-radius: 6px;
+      font-family: inherit;
+    }
+    .summary-table-wrap {
+      margin-top: 32px;
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 16px;
+      overflow-x: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11.5px;
+    }
+    th, td {
+      text-align: left;
+      padding: 7px 9px;
+      border-bottom: 1px solid var(--line);
+    }
+    th {
+      background: #f5f3ee;
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+    }
+    .modal-bg {
+      position: fixed;
+      inset: 0;
+      background: rgba(20,19,17,0.72);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 999;
+      padding: 20px;
+    }
+    .modal-bg.open { display: flex; }
+    .modal {
+      background: #fff;
+      border-radius: 12px;
+      max-width: 820px;
+      width: 100%;
+      max-height: 85vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .modal-hdr {
+      padding: 14px 18px;
+      background: #141311;
+      color: #fff;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .modal pre {
+      margin: 0;
+      padding: 16px;
+      overflow: auto;
+      font-size: 11.5px;
+      background: #faf9f6;
+      flex: 1;
+    }
+  </style>
+</head>
+<body>
+<header>
+  <div class="hdr-inner">
+    <div>
+      <div class="eyebrow">IDEMO MONTENEGRO • PHASE 1 READ-ONLY AUDIT &amp; VISUAL APPROVAL BOARD • GOVERNANCE v1.0</div>
+      <h1>Montenegro Discovery, Content Enrichment &amp; Consolidated Visual Batch</h1>
+      <p>
+        Single consolidated Creator review board covering all 10 reel destinations (5 new discoveries + 5 existing enrichments/upgrades),
+        1 collection hero (<em>Beyond the Adriatic</em>), and 6 additional Montenegro existing-catalog visual upgrade candidates audited across all 30 seeded Montenegro recommendations.
+        Zero production code, database records, migrations, or visitor-facing media have been modified.
+      </p>
+    </div>
+    <div class="hdr-actions">
+      <button class="btn-ghost" onclick="openExportModal()">Preview Decision JSON</button>
+      <button class="btn-primary" onclick="downloadDecisionJson()">Download Approval Manifest (.json)</button>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="banner-gov">
+    <strong>Principle 40 &amp; Phase 1 Read-Only Lock:</strong>
+    All 4 approval gates are separated per candidate: <strong>(1) Editorial Approval</strong>, <strong>(2) Visual Direction Approval</strong>,
+    <strong>(3) Generated/Sourced Asset Approval</strong> (pending Phase 2), and <strong>(4) Production Publication Authorisation</strong> (strictly locked <code>FALSE</code> in Phase 1).
+    Source reel frames (<code>Sitngo.montenegro</code>) are geographical/composition references ONLY — reuse rights are unconfirmed and they must never be published directly.
+    Live Supabase Postgres was not directly queryable from this shell; catalog facts reflect repository SSOT migrations + live HTTP 200 verification of all 30 Montenegro CDN assets.
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi"><div class="v">30</div><div class="k">Existing ME Recommendations</div><div class="s">All 30 verified HTTP 200 on CDN (1200×896 JPG)</div></div>
+    <div class="kpi"><div class="v">10</div><div class="k">Reel Destinations Audited</div><div class="s">5 Missing (New) • 5 Existing (3 Enrich + 2 Minor/Keep)</div></div>
+    <div class="kpi"><div class="v">17</div><div class="k">Consolidated Visual Batch</div><div class="s">10 Reel + 1 Collection Hero + 6 Existing ME Audit Upgrades</div></div>
+    <div class="kpi"><div class="v" id="kpi-approved">0</div><div class="k">Creator Direction Approved</div><div class="s">Bulk or per-card decision state</div></div>
+    <div class="kpi"><div class="v" style="color:#6b1a2a">FALSE</div><div class="k">Publication Authorisation</div><div class="s">Locked FALSE across all items in Phase 1</div></div>
+  </div>
+
+  <details class="reel-panel">
+    <summary>Reference Contact Sheet — Sitngo.montenegro Reel (10 Geographical References Only — No Publishing Rights Assumed)</summary>
+    <img src="/assets/aistudio/IMG_9519_34d1e101.png" alt="Ten views of Montenegro reference sheet" />
+  </details>
+
+  <div class="controls-bar">
+    <div class="filter-strip" id="filter-strip">
+      <button class="flt-btn active" data-filter="ALL" onclick="setFilter('ALL')">All Batch (17)</button>
+      <button class="flt-btn" data-filter="REEL" onclick="setFilter('REEL')">Reel 10 + Collection (11)</button>
+      <button class="flt-btn" data-filter="AUDIT" onclick="setFilter('AUDIT')">Existing ME Audit Upgrades (6)</button>
+      <button class="flt-btn" data-filter="PRIORITY_A" onclick="setFilter('PRIORITY_A')">Priority A</button>
+      <button class="flt-btn" data-filter="PRIORITY_B" onclick="setFilter('PRIORITY_B')">Priority B</button>
+      <button class="flt-btn" data-filter="PRIORITY_C" onclick="setFilter('PRIORITY_C')">Priority C</button>
+      <button class="flt-btn" data-filter="PHOTO" onclick="setFilter('PHOTO')">Obtain Authorised Photo</button>
+      <button class="flt-btn" data-filter="AI_REF" onclick="setFilter('AI_REF')">AI Reference-Based</button>
+    </div>
+    <div class="bulk-strip">
+      <button class="bulk-btn" onclick="bulkApproveVisible('editorial', 'APPROVED')">Bulk Approve Editorial (Visible)</button>
+      <button class="bulk-btn" onclick="bulkApproveVisible('visualDirection', 'APPROVED')">Bulk Approve Visual Direction (Visible)</button>
+      <button class="bulk-btn" onclick="bulkResetVisible()">Reset Visible to Pending</button>
+    </div>
+  </div>
+
+  <div id="board-root"></div>
+
+  <div class="summary-table-wrap">
+    <h3 style="margin:0 0 10px; font-size:15px;">Remaining 21 Existing Montenegro Recommendations Assessed as KEEP_CURRENT (Score ≥ 7.5/10 — Excluded from Replacement Batch)</h3>
+    <p style="margin:0 0 12px; font-size:12px; color:var(--muted);">
+      All 30 live Montenegro images on Supabase CDN (<code>countries/montenegro/me-*.jpg</code>, 1200×896) were visually inspected.
+      The 21 items below meet IDEMO Editorial Luxury standards (strong subject fidelity, atmospheric lighting, no visible artifacts) and are recommended to remain untouched (<code>KEEP_CURRENT</code>) until real local photography is voluntarily supplied by verified partners.
+    </p>
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th><th>Title</th><th>Region</th><th>Visual Score</th><th>Disposition</th><th>Audit Note</th>
+        </tr>
+      </thead>
+      <tbody id="keep-tbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="modal-bg" id="export-modal" onclick="if(event.target===this) closeExportModal()">
+  <div class="modal">
+    <div class="modal-hdr">
+      <strong>Creator Approval Manifest (Phase 1 — Publication Locked FALSE)</strong>
+      <button class="btn-ghost" onclick="closeExportModal()">Close</button>
+    </div>
+    <pre id="export-pre"></pre>
+  </div>
+</div>
+
+<script>
+const CDN = "https://xapjtuvhrncxdlgqhckc.supabase.co/storage/v1/object/public/idemo-public-assets";
+
+const CANDIDATES = [
+  // GROUP 1: PRIORITY A — NEW DISCOVERIES & SIGNATURE UPGRADES (AI_GENERATED_REFERENCE_BASED / OBTAIN_AUTHORISED_PHOTOGRAPH)
+  {
+    id: "ME-NEW-01",
+    group: "GROUP_1_NEW_DISCOVERIES",
+    sourceSet: "REEL",
+    priority: "A",
+    name: "Meandri Ćehotine — Pljevlja",
+    existingId: "MISSING (Proposed: me-durmitor-06)",
+    reelRef: "Reel Frame #7 — Meandri Ćehotine",
+    currentScore: "N/A (Missing)",
+    disposition: "AI_GENERATED_REFERENCE_BASED",
+    repoAcquisitionMethod: "licensed / tourism_board (fallback: original commissioned/reference-based in Studio workflow)",
+    currentImageUrl: null,
+    refThumbUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cc/Zima_na_%C4%86ehotini.jpg/960px-Zima_na_%C4%86ehotini.jpg",
+    refLinks: [
+      { label: "Wikimedia: Zima na Ćehotini (CC BY-SA 4.0)", url: "https://commons.wikimedia.org/wiki/File:Zima_na_%C4%86ehotini.jpg" },
+      { label: "Wikimedia: Otilovići Lake / Ćehotina (CC BY-SA 3.0 rs)", url: "https://commons.wikimedia.org/wiki/File:Otilovici1.JPG" },
+      { label: "TO Pljevlja Official Portal (pljevlja.travel)", url: "https://pljevlja.travel" },
+      { label: "OSM Viewpoint 43.28125, 19.42569", url: "https://www.openstreetmap.org/?mlat=43.28125&mlon=19.42569#map=15/43.28125/19.42569" }
+    ],
+    licensingNote: "Commons lacks an autumn high-viewpoint meander shot; Otilovići/Ćehotina references are CC BY-SA. Request official photograph from TO Pljevlja (pljevlja.travel) OR approve strictly bounded reference-based editorial hero grounded on Vidikovac Meandri Ćehotine geometry.",
+    viewpoint: "Vidikovac Meandri Ćehotine (43.28125°N, 19.42569°E) near Mataruge/Zekavice, 20 km SE of Pljevlja along P10.",
+    composition: "Elevated 45-degree ridge perspective overlooking the tight U-shaped emerald horseshoe bend of the Ćehotina River wrapping a rounded wooded limestone promontory; crisp mid-October golden beech & dark pine contrast; vertical-friendly 3:4 safe center.",
+    guardrails: "NEVER substitute Serbia's Uvac meanders (no griffon vultures, no multi-loop S-curves of Uvac Lake, no pale white Uvac cliffs). Ćehotina is narrower, deeper green-teal water, single dominant rounded forested peninsula, mixed deciduous-conifer autumn canopy.",
+    prompt: "Editorial travel photograph from Vidikovac Meandri Ćehotine near Pljevlja, northern Montenegro (43.281°N, 19.426°E), mid-October late afternoon. Deep emerald-green Ćehotina River curving in a single tight horseshoe meander around a forested limestone headland covered in amber beech, copper oak, and dark spruce trees. Natural directional sunlight, crisp documentary clarity, medium-format Leica aesthetic, no boats, no people, no oversaturation, zero resemblance to Uvac canyon."
+  },
+  {
+    id: "ME-NEW-02",
+    group: "GROUP_1_NEW_DISCOVERIES",
+    sourceSet: "REEL",
+    priority: "A",
+    name: "Grebaje Valley / Dolina Grebaje — Prokletije",
+    existingId: "MISSING (Proposed: me-durmitor-07)",
+    reelRef: "Reel Frame #3 — Grebaje Valley",
+    currentScore: "N/A (Missing)",
+    disposition: "OBTAIN_AUTHORISED_PHOTOGRAPH",
+    repoAcquisitionMethod: "licensed (Wikimedia CC BY-SA 3.0) or tourism_board (gusinje.travel / nparkovi.me)",
+    currentImageUrl: null,
+    refThumbUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d5/Grebaje_02.JPG/960px-Grebaje_02.JPG",
+    refLinks: [
+      { label: "Wikimedia: Grebaje 02.JPG (CC BY-SA 3.0)", url: "https://commons.wikimedia.org/wiki/File:Grebaje_02.JPG" },
+      { label: "Wikimedia: Grebaje 01.JPG (CC BY-SA 3.0)", url: "https://commons.wikimedia.org/wiki/File:Grebaje_01.JPG" },
+      { label: "Wikimedia: Grebaje 03.JPG (CC BY-SA 3.0)", url: "https://commons.wikimedia.org/wiki/File:Grebaje_03.JPG" },
+      { label: "TO Gusinje Official (gusinje.travel)", url: "https://gusinje.travel" }
+    ],
+    licensingNote: "Authentic high-resolution CC BY-SA 3.0 photographs by Sigismund von Dobschütz exist on Wikimedia Commons (4276×3022). Can be used directly with attribution OR upgraded via authorised NP Prokletije / autumn-light reference-based hero.",
+    viewpoint: "Glacial valley floor of Dolina Grebaje (~1,160 m, 42.517°N, 19.776°E) looking south-southwest toward the sheer grey limestone spires of Karanfili (2,461 m) or elevated from the lower Volušnica trail.",
+    composition: "Flat emerald-green glacial meadow floor bordered by burnt-sienna beech forest slopes rising abruptly into the jagged pale-grey dolomitic spires of the Karanfili massif under soft afternoon light.",
+    guardrails: "NEVER substitute Dolomites, Swiss Alps, or generic pine peaks. Must preserve the unmistakable flat U-shaped glacial trough of Grebaje flanked by steep beech forests and the raw, treeless limestone fangs of Karanfili (Maja Karanfil).",
+    prompt: "Documentary editorial landscape of Grebaje Valley (Dolina Grebaje) in Prokletije National Park, Montenegro, viewed from the lower Volušnica slope in early October. Flat green glacial meadow floor framed by rust-orange autumn beech woods below the towering, jagged pale-grey limestone walls of the Karanfili peaks. Quiet mountain atmosphere, crisp natural contrast, no alpine chalets, no resorts."
+  },
+  {
+    id: "ME-NEW-03",
+    group: "GROUP_1_NEW_DISCOVERIES",
+    sourceSet: "REEL",
+    priority: "A",
+    name: "Piva Lake & Relocated Piva Monastery — Plužine",
+    existingId: "MISSING (Proposed: me-durmitor-08)",
+    reelRef: "Reel Frame #4 — Piva Lake",
+    currentScore: "N/A (Missing)",
+    disposition: "OBTAIN_AUTHORISED_PHOTOGRAPH",
+    repoAcquisitionMethod: "licensed (Wikimedia CC BY-SA 4.0 / CC BY 3.0) or tourism_board (parkpiva.com)",
+    currentImageUrl: null,
+    refThumbUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9d/Piva_Lake_1.JPG/960px-Piva_Lake_1.JPG",
+    refLinks: [
+      { label: "Wikimedia: Piva Lake 1.JPG (CC BY-SA 4.0)", url: "https://commons.wikimedia.org/wiki/File:Piva_Lake_1.JPG" },
+      { label: "Wikimedia: Plužine Piva Lake.JPG (CC BY-SA 4.0)", url: "https://commons.wikimedia.org/wiki/File:Plu%C5%BEine_Piva_Lake.JPG" },
+      { label: "Wikimedia: Plužine Bridge (CC BY 3.0)", url: "https://commons.wikimedia.org/wiki/File:Pivska_prehrada,_most_u_obce_Pluzine.jpg" },
+      { label: "Wikimedia: Manastir Piva 1.jpg (Public Domain)", url: "https://commons.wikimedia.org/wiki/File:Manastir_Piva_1.jpg" },
+      { label: "Piva Nature Park (parkpiva.com)", url: "https://parkpiva.com" }
+    ],
+    licensingNote: "Strong verified Wikimedia Commons photographs exist (CC BY-SA 4.0 and CC BY 3.0) showing Piva Lake's exact canyon water, Plužine curved concrete bridge, and Public Domain Piva Monastery. Authorised photo recommended first; AI reference-based secondary.",
+    viewpoint: "Elevated canyon overlook along E762 / P14 above Plužine (43.153°N, 18.839°E) showing the deep cobalt-turquoise fjord reservoir and the pale concrete bridge spanning the narrow inlet.",
+    composition: "High-angle canyon perspective capturing the intense sapphire-emerald water of Pivsko jezero, steep dark forested karst slopes, pale limestone shoreline band, and the slender Plužine bridge.",
+    guardrails: "NEVER substitute Lake Como, Norwegian fjords, or Tara Canyon. Must preserve Piva's characteristic pale rocky drawdown waterline, steep forested canyon walls, and calm reservoir water (not whitewater rapids).",
+    prompt: "Authentic editorial landscape of Piva Lake (Pivsko jezero) near Plužine, northwestern Montenegro, viewed from the upper canyon rim along the P14 ridge. Deep sapphire-turquoise reservoir winding between steep forested limestone walls with a pale karst waterline and the slender concrete Plužine road bridge crossing the inlet. Clear morning light, natural color grading, no speedboats."
+  },
+  {
+    id: "ME-NEW-04",
+    group: "GROUP_1_NEW_DISCOVERIES",
+    sourceSet: "REEL",
+    priority: "B",
+    name: "Bobotov Kuk Guided Alpine Ascent — Durmitor",
+    existingId: "MISSING (Proposed: me-durmitor-09)",
+    reelRef: "Reel Frame #5 — Bobotov Kuk (Durmitor) [GEOGRAPHIC NOTE: Reel frame shows hiker above Veliko Škrčko Jezero from Prutaš/Škrka ridge!]",
+    currentScore: "N/A (Missing)",
+    disposition: "OBTAIN_AUTHORISED_PHOTOGRAPH",
+    repoAcquisitionMethod: "licensed (Wikimedia CC BY-SA 3.0) or partner_supplied (licensed Durmitor mountain guides)",
+    currentImageUrl: null,
+    refThumbUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/90/Bobotov_Kuk.jpg/960px-Bobotov_Kuk.jpg",
+    refLinks: [
+      { label: "Wikimedia: Bobotov Kuk.jpg (CC BY-SA 3.0)", url: "https://commons.wikimedia.org/wiki/File:Bobotov_Kuk.jpg" },
+      { label: "Wikimedia: View from Bobotov Kuk (CC BY-SA 3.0)", url: "https://commons.wikimedia.org/wiki/File:Durmitor_-_view_from_Bobotov_kuk_2.jpg" },
+      { label: "Wikimedia: Škrčko Jezero (CC BY-SA 3.0)", url: "https://commons.wikimedia.org/wiki/File:Durmitor_-_%C5%A0kr%C4%8Dko_jezero.jpg" }
+    ],
+    licensingNote: "CRITICAL GEOGRAPHIC AUDIT: Reel Frame #5 labeled 'Bobotov Kuk' shows the ridge view down onto Veliko Škrčko Jezero (1,686 m) in the Škrka amphitheater (accessible from the Bobotov Kuk / Škrčko Ždrijelo ridge or Prutaš). Verified CC BY-SA 3.0 Commons photos of both Bobotov Kuk summit and the Škrčko Jezero view exist.",
+    viewpoint: "Upper limestone saddle on the Sedlo–Bobotov Kuk trail (~2,350–2,523 m, 43.128°N, 19.034°E) looking toward the sharp tilted limestone tooth of Bobotov Kuk and/or down into the emerald glacial tarn of Veliko Škrčko Jezero.",
+    composition: "Dramatic high-karst limestone stratigraphy (folded grey Durmitor strata), a lone mountain hiker with daypack on a safe rocky overlook for scale, looking across to Bobotov Kuk's asymmetric crest and Veliko Škrčko Jezero far below.",
+    guardrails: "NEVER substitute Dolomites spires or snow-capped Mont Blanc peaks. Durmitor's geology is uniquely folded, pale-grey fractured limestone with steep grassy cirques and small dark-emerald glacial lakes ('gorske oči').",
+    prompt: "Authentic alpine documentary photograph from the high limestone ridge of Durmitor National Park, Montenegro, approaching Bobotov Kuk (2,523 m). Folded grey Dinaric limestone ridges dropping steeply toward the emerald glacial tarn of Veliko Škrčko Jezero in the cirque below. Crisp summer morning mountain light, clear air, subtle presence of a single distant hiker on the rocky crest for scale."
+  },
+  {
+    id: "ME-NEW-05",
+    group: "GROUP_1_NEW_DISCOVERIES",
+    sourceSet: "REEL",
+    priority: "C",
+    name: "Velika Plaža Dawn Walk & Kitesurfing — Ulcinj",
+    existingId: "MISSING as standalone (only mentioned in me-ulcinj-03/04)",
+    reelRef: "Reel Frame #6 — Velika Plaža (Ulcinj)",
+    currentScore: "N/A (Missing)",
+    disposition: "AI_GENERATED_REFERENCE_BASED",
+    repoAcquisitionMethod: "licensed (Wikimedia CC BY-SA 3.0 / CC BY 3.0) or original editorial reference-based",
+    currentImageUrl: null,
+    refThumbUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c6/Czarnog%C3%B3ra_-_Ulcinj_-_Wielka_Pla%C5%BCa_-_panoramio.jpg/960px-Czarnog%C3%B3ra_-_Ulcinj_-_Wielka_Pla%C5%BCa_-_panoramio.jpg",
+    refLinks: [
+      { label: "Wikimedia: Wielka Plaża Ulcinj (CC BY 3.0)", url: "https://commons.wikimedia.org/wiki/File:Czarnog%C3%B3ra_-_Ulcinj_-_Wielka_Pla%C5%BCa_-_panoramio.jpg" },
+      { label: "Wikimedia: Dolcinium Kitesurf Velika Plaža (CC BY-SA 3.0)", url: "https://commons.wikimedia.org/wiki/File:Dolcinium_kitesurf.jpg" },
+      { label: "Wikimedia: Montenegro's South (CC BY-SA 4.0)", url: "https://commons.wikimedia.org/wiki/File:Montenegro%27s_south_(WPWTR16).JPG" }
+    ],
+    licensingNote: "Commons photos are dated/midday tourist snapshots. Recommends editorial reference-based hero (dawn minimalist dark-sand shoreline + distant kite sails) OR commissioning a local Ulcinj coastal photographer.",
+    viewpoint: "Open southern stretch of Velika Plaža toward Donji Štoj / Ada Bojana (41.894°N, 19.301°E), early morning calm or late-afternoon thermal breeze.",
+    composition: "Expansive, minimalist diagonal shoreline of Ulcinj's distinctive dark basaltic-mineral fine sand meeting gentle white Adriatic surf, with quiet natural dunes behind and subtle distant kitesurfing silhouettes along the horizon.",
+    guardrails: "NEVER depict white Caribbean sand, palm-lined tropical resorts, or crowded sunbed rows. Velika Plaža is famous specifically for its wide, flat, dark-grey mineral-rich sand and raw breezy horizon.",
+    prompt: "Minimalist luxury editorial photograph of Velika Plaža near Ulcinj, southern Montenegro, at early golden hour. Wide expanse of fine dark mineral-grey sand meeting shallow foaming Adriatic surf in clean diagonal lines, two distant walkers along the tide line, untouched low coastal dunes and distant kitesurf sails on the hazy horizon. Calm natural palette, editorial restraint."
+  },
+
+  // GROUP 2: REEL DESTINATIONS ALREADY EXISTING IN MONTENEGRO CATALOG (5 ITEMS — ENRICH OR KEEP)
+  {
+    id: "ME-EX-SKADAR01",
+    group: "GROUP_2_EXISTING_REEL",
+    sourceSet: "REEL",
+    priority: "A",
+    name: "Pavlova Strana & Rijeka Crnojevića",
+    existingId: "me-skadar-01 (Existing — Published in Seed)",
+    reelRef: "Reel Frame #2 — Pavlova Strana",
+    currentScore: "8.2 / 10",
+    disposition: "KEEP_CURRENT",
+    repoAcquisitionMethod: "existing HUMAN_APPROVED (2026-12-09 Batch 3E); optional photo upgrade available on Commons",
+    currentImageUrl: `${CDN}/countries/montenegro/me-skadar-01.jpg`,
+    refThumbUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/12/Bend_of_river_Crnojevi%C4%87a_Rijeka.jpg/960px-Bend_of_river_Crnojevi%C4%87a_Rijeka.jpg",
+    refLinks: [
+      { label: "Wikimedia: Bend of Crnojevića Rijeka (CC BY-SA 3.0)", url: "https://commons.wikimedia.org/wiki/File:Bend_of_river_Crnojevi%C4%87a_Rijeka.jpg" },
+      { label: "Wikimedia: Crnojevica rijeka (CC BY-SA 2.0)", url: "https://commons.wikimedia.org/wiki/File:Crnojevica_rijeka.jpg" }
+    ],
+    licensingNote: "Current image (me-skadar-01.jpg) is visually strong and clearly depicts the exact Pavlova Strana horseshoe bend with lily pads and wooden skiff. Editorial enrichment recommended (add viewpoint access safety, quiet-hour timing, wooden boat operator guidance); visual replacement NOT urgent (keep current or swap to real photograph if Creator prefers photographic authenticity over AI-styled finish).",
+    viewpoint: "Vidikovac Pavlova Strana (42.3547°N, 19.0434°E) overlooking the Rijeka Crnojevića meander toward Skadar Lake.",
+    composition: "Existing image already frames the classic symmetrical river horseshoe with misty dawn hills and small wooden boat.",
+    guardrails: "If upgraded to photography later, use verified Pavlova Strana viewpoint — do NOT use Virpazar bridge or Uvac.",
+    prompt: "KEEP_CURRENT recommended (8.2/10). Only replace if Creator mandates 100% real-photograph migration using Wikimedia CC BY-SA 3.0 or commissioned local shoot."
+  },
+  {
+    id: "ME-EX-DURMITOR02",
+    group: "GROUP_2_EXISTING_REEL",
+    sourceSet: "REEL",
+    priority: "B",
+    name: "Đurđevića Tara Bridge & Tara Canyon",
+    existingId: "me-durmitor-02 (Existing — Published in Seed)",
+    reelRef: "Reel Frame #8 — Đurđevića Tara Bridge",
+    currentScore: "5.2 / 10 (ARCHITECTURAL ERROR!)",
+    disposition: "OBTAIN_AUTHORISED_PHOTOGRAPH",
+    repoAcquisitionMethod: "licensed (Wikimedia CC BY-SA 4.0 — 7360×4912 real DSLR photo!)",
+    currentImageUrl: `${CDN}/countries/montenegro/me-durmitor-02.jpg`,
+    refThumbUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/ff/Bridge_over_the_Tara_river%2C_near_%C5%BDabljak%2C_Montenegro_02.jpg/960px-Bridge_over_the_Tara_river%2C_near_%C5%BDabljak%2C_Montenegro_02.jpg",
+    refLinks: [
+      { label: "Wikimedia: Tara Bridge 02 (CC BY-SA 4.0, 7360×4912)", url: "https://commons.wikimedia.org/wiki/File:Bridge_over_the_Tara_river,_near_%C5%BDabljak,_Montenegro_02.jpg" },
+      { label: "Wikimedia: Tara Bridge 03 Vertical (CC BY-SA 4.0, 4912×7360)", url: "https://commons.wikimedia.org/wiki/File:Bridge_over_the_Tara_river,_near_%C5%BDabljak,_Montenegro_03.jpg" }
+    ],
+    licensingNote: "HIGH-PRIORITY VISUAL FIX: Current me-durmitor-02.jpg shows a single-arch bridge — ARCHITECTURALLY WRONG! The real 1940 Đurđevića Tara Bridge (engineered by Mijat Trojanović) is famous specifically for its FIVE concrete arches (116 m main span + 4 side arches) rising 172 m above the Tara River. Verified ultra-high-res CC BY-SA 4.0 Wikimedia photographs (both horizontal and vertical 4912×7360!) exist right now.",
+    viewpoint: "Northern or southern canyon rim overlook (43.1504°N, 19.2951°E) capturing the full 5-arch span and turquoise Tara Gorge below.",
+    composition: "Use authentic high-resolution photograph showing the unmistakable five-arch open-spandrel concrete bridge leaping across the pine-clad Tara Gorge.",
+    guardrails: "CRITICAL: Must display the real 5-arch Đurđevića Tara concrete bridge (never a single-arch span, never Mostar, never steel truss). Editorial copy already mentions 'five-arch concrete bridge' — current image directly contradicts the copy!",
+    prompt: "PREFER REAL PHOTOGRAPH (Wikimedia CC BY-SA 4.0: Bridge over the Tara river, near Žabljak, Montenegro 02.jpg / 03.jpg) — zero AI needed when 7360×4912 museum-grade authentic photography is freely licensed."
+  },
+  {
+    id: "ME-EX-DURMITOR01",
+    group: "GROUP_2_EXISTING_REEL",
+    sourceSet: "REEL",
+    priority: "B",
+    name: "Crno Jezero (Black Lake) — Durmitor",
+    existingId: "me-durmitor-01 (Existing — Published in Seed)",
+    reelRef: "Reel Frame #10 — Crno Jezero",
+    currentScore: "7.8 / 10",
+    disposition: "OBTAIN_AUTHORISED_PHOTOGRAPH",
+    repoAcquisitionMethod: "licensed (Wikimedia CC BY 4.0 / CC BY-SA 4.0) or KEEP_CURRENT",
+    currentImageUrl: `${CDN}/countries/montenegro/me-durmitor-01.jpg`,
+    refThumbUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/aa/Crno_jezero_2020.jpg/960px-Crno_jezero_2020.jpg",
+    refLinks: [
+      { label: "Wikimedia: Crno jezero 2020.jpg (CC BY-SA 4.0, 4000×3000)", url: "https://commons.wikimedia.org/wiki/File:Crno_jezero_2020.jpg" },
+      { label: "Wikimedia: Crno jezero 2025-07-12 (CC BY 4.0, 5736×3824)", url: "https://commons.wikimedia.org/wiki/File:2025-07-12_Crno_jezero_07.jpg" }
+    ],
+    licensingNote: "Current me-durmitor-01.jpg is atmospheric (7.8/10) with wooden rowboat and emerald reflection, though the background ridge is slightly more Dolomites-jagged than actual Međed peak. Excellent CC BY 4.0 / CC BY-SA 4.0 real photographs exist on Commons if Creator prefers authentic Međed silhouette.",
+    viewpoint: "Eastern shore of Veliko Jezero looking west toward Međed (2,287 m) and Savin Kuk, or elevated view revealing the twin-lobed Veliko + Malo jezero Struga isthmus.",
+    composition: "Calm dark-emerald glacial water bordered by dense black spruce (Picea abies) mirroring the unmistakable silhouette of Međed peak.",
+    guardrails: "Do not invent alpine Swiss huts or Dolomites towers; Crno Jezero is wrapped in dense dark conifer forest with rocky Međed rising directly behind.",
+    prompt: "Optional upgrade from 7.8/10 AI-rendered scene to verified real photograph (Crno jezero 2020.jpg, CC BY-SA 4.0) or keep current."
+  },
+  {
+    id: "ME-EX-DURMITOR03",
+    group: "GROUP_2_EXISTING_REEL",
+    sourceSet: "REEL",
+    priority: "B",
+    name: "Macanska Poljana (Integrated into Durmitor Ring & Žabljak Plateau)",
+    existingId: "me-durmitor-03 (Existing — Enrich rather than duplicate)",
+    reelRef: "Reel Frame #9 — Macanska Poljana",
+    currentScore: "8.0 / 10",
+    disposition: "KEEP_CURRENT",
+    repoAcquisitionMethod: "existing HUMAN_APPROVED (2026-12-09 Batch 3D); enrich editorial copy with Macanska Poljana photo stop",
+    currentImageUrl: `${CDN}/countries/montenegro/me-durmitor-03.jpg`,
+    refThumbUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/0244_July_2017_in_Montenegro.jpg/960px-0244_July_2017_in_Montenegro.jpg",
+    refLinks: [
+      { label: "Wikimedia: Durmitor Plateau July 2017 (CC0)", url: "https://commons.wikimedia.org/wiki/File:0244_July_2017_in_Montenegro.jpg" },
+      { label: "Official Žabljak Travel Portal", url: "https://zabljak.travel" }
+    ],
+    licensingNote: "EDITORIAL JUDGMENT: Macanska Poljana is a scenic 15-minute meadow-road photo stop on the outskirts of Žabljak — NOT a full standalone destination on par with Piva Lake or Grebaje Valley. Recommend ENRICHING me-durmitor-03 (Durmitor Ring & Sedlo Pass Alpine Drive) with Macanska Poljana as the golden-hour opening/closing stop, keeping the strong 8.0/10 Sedlo Pass hero image.",
+    viewpoint: "Macanska Poljana meadow road near Pitomine/Žabljak foothills leading onto the Durmitor Ring P14 plateau.",
+    composition: "Keep current Sedlo Pass road hero (8.0/10) as primary; optionally add Macanska Poljana autumn conifer-road as gallery image #2 when commissioned.",
+    guardrails: "Avoid creating thin Instagram-only single-photo stops as standalone IDEMO cards; fold into high-substance alpine drive.",
+    prompt: "KEEP_CURRENT for me-durmitor-03 primary hero; enrich text with Macanska Poljana seasonal golden-hour meadow stop."
+  },
+  {
+    id: "ME-EX-BOKA01",
+    group: "GROUP_2_EXISTING_REEL",
+    sourceSet: "REEL",
+    priority: "C",
+    name: "Bay of Kotor / Boka Kotorska (Perast & San Giovanni)",
+    existingId: "me-boka-01 & me-boka-02 (Already well-covered across 5 Boka recs!)",
+    reelRef: "Reel Frame #1 — Bay of Kotor",
+    currentScore: "8.4 / 10 (me-boka-01) / 8.5 / 10 (me-boka-02)",
+    disposition: "KEEP_CURRENT",
+    repoAcquisitionMethod: "existing HUMAN_APPROVED (2026-12-09 Batch 3A); verified CC BY-SA 4.0 alternatives logged",
+    currentImageUrl: `${CDN}/countries/montenegro/me-boka-01.jpg`,
+    refThumbUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/78/1_perast_aerial_2016.jpg/960px-1_perast_aerial_2016.jpg",
+    refLinks: [
+      { label: "Wikimedia: Perast Aerial 2016 (CC BY-SA 4.0, 9422×3543)", url: "https://commons.wikimedia.org/wiki/File:1_perast_aerial_2016.jpg" },
+      { label: "Wikimedia: Wyspa św. Jerzego / Perast (CC BY-SA 4.0)", url: "https://commons.wikimedia.org/wiki/File:Wyspa_%C5%9Bw._Jerzego_w_Pera%C5%9Bcie_02.jpg" }
+    ],
+    licensingNote: "Boka Bay is ALREADY Montenegro's best-covered region (5 dedicated recs: Perast, San Giovanni, Ljuta Oysters, Luštica Blue Cave, Porto Montenegro + Kotor Cable Car). Reel Frame #1 shows a cruise ship in Kotor Bay — directly contrary to IDEMO's anti-mass-tourism positioning! Keep current serene wooden-barka Perast image (8.4/10) and San Giovanni dawn walls (8.5/10).",
+    viewpoint: "Perast stone waterfront looking toward St. George and Our Lady of the Rocks (42.4867°N, 18.6989°E).",
+    composition: "Retain existing calm morning Perast waterfront without cruise ships.",
+    guardrails: "NEVER depict megacruise ships in Kotor Bay — IDEMO actively advises travelers to beat cruise hours.",
+    prompt: "KEEP_CURRENT (8.4/10). Zero visual replacement needed."
+  },
+
+  // GROUP 3: COLLECTION HERO PROPOSAL
+  {
+    id: "ME-COL-HERO-01",
+    group: "GROUP_3_COLLECTION",
+    sourceSet: "REEL",
+    priority: "A",
+    name: "Collection Hero: BEYOND THE ADRIATIC (ME-EC-001)",
+    existingId: "NEW EDITORIAL COLLECTION (country_code='ME')",
+    reelRef: "Synthesizes Interior Montenegro: Wild Waters / Mountain Silence / Above the Clouds",
+    currentScore: "N/A (New Collection)",
+    disposition: "AI_GENERATED_REFERENCE_BASED",
+    repoAcquisitionMethod: "licensed (Wikimedia real photo) or original commissioned/reference-based 16:9 collection hero",
+    currentImageUrl: null,
+    refThumbUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fe/Durmitor_-_view_from_Bobotov_kuk_2.jpg/960px-Durmitor_-_view_from_Bobotov_kuk_2.jpg",
+    refLinks: [
+      { label: "Wikimedia: Piva Lake 1.JPG (CC BY-SA 4.0)", url: "https://commons.wikimedia.org/wiki/File:Piva_Lake_1.JPG" },
+      { label: "Wikimedia: Grebaje 02.JPG (CC BY-SA 3.0)", url: "https://commons.wikimedia.org/wiki/File:Grebaje_02.JPG" },
+      { label: "Wikimedia: View from Bobotov Kuk (CC BY-SA 3.0)", url: "https://commons.wikimedia.org/wiki/File:Durmitor_-_view_from_Bobotov_kuk_2.jpg" }
+    ],
+    licensingNote: "EditorialCollectionViewer renders collection hero at 16:9 (`aspect-[16/9]`). Can reuse the approved Piva Lake or Meandri Ćehotine hero in 16:9 OR approve a dedicated 16:9 wide mountain-canyon cover for BEYOND THE ADRIATIC.",
+    viewpoint: "High Dinaric karst canyon ridge in northern Montenegro (Piva / Durmitor interior) at early autumn golden hour.",
+    composition: "Widescreen 16:9 atmospheric editorial landscape: deep turquoise river canyon cutting through layered autumn forests beneath rugged grey Dinaric limestone peaks fading into mist. Bottom 20% clean for subtle gradient & badge.",
+    guardrails: "Zero Adriatic coastline, zero cruise ships, zero coastal palm clichés — must unmistakably signal Montenegro's wild mountain interior.",
+    prompt: "Widescreen 16:9 editorial magazine cover photograph of Montenegro's hidden mountain interior in October: deep turquoise canyon waters of northern Montenegro winding beneath autumn beech slopes and dramatic pale-grey Dinaric limestone peaks of Durmitor/Piva. Early morning valley mist, restrained luxury travel photography, clean lower margin."
+  },
+
+  // GROUP 4: ADDITIONAL EXISTING MONTENEGRO AUDIT UPGRADES (DISCOVERED BY INSPECTING ALL 30 LIVE CDN IMAGES!)
+  {
+    id: "ME-AUD-LOVCEN01",
+    group: "GROUP_4_EXISTING_AUDIT",
+    sourceSet: "AUDIT",
+    priority: "A",
+    name: "Njegoš Mausoleum on Jezerski Peak",
+    existingId: "me-lovcen-01 (Existing — Architectural Mismatch Detected!)",
+    reelRef: "Full 30-Image Montenegro Visual Audit",
+    currentScore: "5.8 / 10 (ARCHITECTURAL INACCURACY)",
+    disposition: "OBTAIN_AUTHORISED_PHOTOGRAPH",
+    repoAcquisitionMethod: "licensed (Wikimedia CC BY-SA 4.0 — 7008×4672 authentic photo!)",
+    currentImageUrl: `${CDN}/countries/montenegro/me-lovcen-01.jpg`,
+    refThumbUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5c/Njegos_mausoleum_frontside.jpg/960px-Njegos_mausoleum_frontside.jpg",
+    refLinks: [
+      { label: "Wikimedia: Njegos Mausoleum Frontside (CC BY-SA 4.0, 7008×4672)", url: "https://commons.wikimedia.org/wiki/File:Njegos_mausoleum_frontside.jpg" },
+      { label: "Wikimedia: Jezerski Vrh Panorama (CC BY-SA 4.0, 10583×3560)", url: "https://commons.wikimedia.org/wiki/File:Jezerski_Vrh,_Njegos_mausoleum_-_1.jpg" }
+    ],
+    licensingNote: "AUDIT FINDING: Current me-lovcen-01.jpg fabricates an inaccurate masonry block chapel and puts the circular guvno lookout awkwardly in front rather than behind the granite Meštrović portico with its twin Montenegrin caryatids. Authentic 7008×4672 CC BY-SA 4.0 photography by Ingo Mehling is immediately available.",
+    viewpoint: "Jezerski Vrh (1,657 m, 42.3997°N, 18.8378°E) showing Ivan Meštrović's real dark-granite mausoleum entrance and/or the real stone ridge path to the circular viewpoint.",
+    composition: "Authentic photograph showing the real granite architectural geometry and sweeping Lovćen karst ridges.",
+    guardrails: "NEVER AI-hallucinate iconic national monuments when crisp CC BY-SA 4.0 real photography exists.",
+    prompt: "PREFER REAL PHOTOGRAPH: File:Njegos mausoleum frontside.jpg or File:Jezerski Vrh, Njegos mausoleum - 1.jpg (Ingo Mehling, CC BY-SA 4.0)."
+  },
+  {
+    id: "ME-AUD-SKADAR05",
+    group: "GROUP_4_EXISTING_AUDIT",
+    sourceSet: "AUDIT",
+    priority: "A",
+    name: "Ostrog Cliffside Monastery",
+    existingId: "me-skadar-05 (Existing — Architectural Inaccuracy Detected!)",
+    reelRef: "Full 30-Image Montenegro Visual Audit",
+    currentScore: "5.5 / 10 (ARCHITECTURAL INACCURACY)",
+    disposition: "OBTAIN_AUTHORISED_PHOTOGRAPH",
+    repoAcquisitionMethod: "licensed (Wikimedia CC BY-SA 3.0 — Diego Delso / Dickelbers real DSLR!)",
+    currentImageUrl: `${CDN}/countries/montenegro/me-skadar-05.jpg`,
+    refThumbUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/19/Monasterio_de_Ostrog%2C_Montenegro%2C_2014-04-14%2C_DD_11.JPG/960px-Monasterio_de_Ostrog%2C_Montenegro%2C_2014-04-14%2C_DD_11.JPG",
+    refLinks: [
+      { label: "Wikimedia: Monasterio de Ostrog DD 11 (Diego Delso, CC BY-SA 3.0)", url: "https://commons.wikimedia.org/wiki/File:Monasterio_de_Ostrog,_Montenegro,_2014-04-14,_DD_11.JPG" },
+      { label: "Wikimedia: Ostrog Monastery 3 (Dickelbers, CC BY-SA 3.0)", url: "https://commons.wikimedia.org/wiki/File:Montenegro_-_Ostrog_monastery_3.JPG" }
+    ],
+    licensingNote: "AUDIT FINDING: Current me-skadar-05.jpg renders an AI-invented neo-Gothic/castle-like facade with inaccurate arcades and an invented winding river gorge directly below. Ostrog is Montenegro's most recognizable pilgrimage monument — Diego Delso's crisp CC BY-SA 3.0 photograph captures the true whitewashed facade embedded in sheer Ostroška Greda limestone.",
+    viewpoint: "Approach terrace below Upper Ostrog Monastery (42.6750°N, 19.0297°E) framing the whitewashed sanctuary recessed into the sheer vertical cliff.",
+    composition: "Authentic photograph showing the real bell tower, arched loggia, and overhanging rock wall.",
+    guardrails: "Sacred national monument — MUST be an authentic photograph of Upper Ostrog Monastery, never AI-invented stonework.",
+    prompt: "PREFER REAL PHOTOGRAPH: File:Monasterio de Ostrog, Montenegro, 2014-04-14, DD 11.JPG (Diego Delso, CC BY-SA 3.0)."
+  },
+  {
+    id: "ME-AUD-ULCINJ01",
+    group: "GROUP_4_EXISTING_AUDIT",
+    sourceSet: "AUDIT",
+    priority: "B",
+    name: "Stari Bar Citadel, Aqueduct & Old Olive Tree",
+    existingId: "me-ulcinj-01 (Existing — Fantasy Castle Distortion)",
+    reelRef: "Full 30-Image Montenegro Visual Audit",
+    currentScore: "6.0 / 10 (OVER-RESTORED FANTASY LOOK)",
+    disposition: "OBTAIN_AUTHORISED_PHOTOGRAPH",
+    repoAcquisitionMethod: "licensed (Wikimedia CC BY-SA 3.0 — Diego Delso / Fabio Gargano real DSLR!)",
+    currentImageUrl: `${CDN}/countries/montenegro/me-ulcinj-01.jpg`,
+    refThumbUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/61/Stari_Bar%2C_Montenegro%2C_2014-04-18%2C_DD_01.JPG/960px-Stari_Bar%2C_Montenegro%2C_2014-04-18%2C_DD_01.JPG",
+    refLinks: [
+      { label: "Wikimedia: Stari Bar DD 01 (Diego Delso, CC BY-SA 3.0, 5236×2357)", url: "https://commons.wikimedia.org/wiki/File:Stari_Bar,_Montenegro,_2014-04-18,_DD_01.JPG" },
+      { label: "Wikimedia: Stari Bar Veduta (Fabio Gargano, CC BY-SA 3.0)", url: "https://commons.wikimedia.org/wiki/File:Stari_Bar_Veduta.JPG" }
+    ],
+    licensingNote: "AUDIT FINDING: Current me-ulcinj-01.jpg depicts an overly intact fantasy castle with fictional tall square keep towers rather than the real evocative Ottoman-Venetian stone ruins, clock tower, and aqueduct nestled under Mount Rumija. High-res CC BY-SA 3.0 real photographs exist.",
+    viewpoint: "Southwest hillside approach overlooking Stari Bar walled ruins and Mount Rumija backdrop (42.0933°N, 19.1367°E).",
+    composition: "Authentic stone ruins, cypresses, olive groves, and Mount Rumija behind.",
+    guardrails: "Do not depict intact fairytale castle turrets; Stari Bar's poetic power lies in its authentic ruined walls and ancient olive groves.",
+    prompt: "PREFER REAL PHOTOGRAPH: File:Stari Bar, Montenegro, 2014-04-18, DD 01.JPG (Diego Delso, CC BY-SA 3.0)."
+  },
+  {
+    id: "ME-AUD-LOVCEN04",
+    group: "GROUP_4_EXISTING_AUDIT",
+    sourceSet: "AUDIT",
+    priority: "B",
+    name: "Kotor–Lovćen Cable Car & 25 Switchbacks",
+    existingId: "me-lovcen-04 (Existing — Physics / Scale Distortion)",
+    reelRef: "Full 30-Image Montenegro Visual Audit",
+    currentScore: "6.4 / 10 (CABLE GEOMETRY & SCALE ARTIFACT)",
+    disposition: "OBTAIN_AUTHORISED_PHOTOGRAPH",
+    repoAcquisitionMethod: "tourism_board / partner_supplied (Kotor Cable Car official press media)",
+    currentImageUrl: `${CDN}/countries/montenegro/me-lovcen-04.jpg`,
+    refThumbUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/78/1_perast_aerial_2016.jpg/960px-1_perast_aerial_2016.jpg",
+    refLinks: [
+      { label: "Official Kotor Cable Car (kotorcablecar.com)", url: "https://kotorcablecar.com" },
+      { label: "Wikimedia: Boka Aerial Reference (CC BY-SA 4.0)", url: "https://commons.wikimedia.org/wiki/File:1_perast_aerial_2016.jpg" }
+    ],
+    licensingNote: "AUDIT FINDING: Current me-lovcen-04.jpg has slightly warped twin cable lines and oversized gondola perspective above stylized switchbacks. Recommend requesting an authorised press photo from Kotor Cable Car (kotorcablecar.com) or regenerating with strict Doppelmayr monocable gondola geometry.",
+    viewpoint: "Upper Kuk station terrace (1,350 m) or mid-ascent looking back over Tivat/Kotor bay and the serpentine road.",
+    composition: "Clean, physically accurate gondola cabin on single haul rope overlooking real Boka Bay geometry at sunset.",
+    guardrails: "Must show realistic modern glass gondola on a single continuous cable line; no floating or split wires.",
+    prompt: "Request authorised press photograph from kotorcablecar.com first; secondary option is reference-corrected editorial image."
+  },
+  {
+    id: "ME-AUD-ULCINJ04",
+    group: "GROUP_4_EXISTING_AUDIT",
+    sourceSet: "AUDIT",
+    priority: "C",
+    name: "Ulcinj Salina Flamingo Lagoon",
+    existingId: "me-ulcinj-04 (Existing — Over-Dense AI Flamingo Flock)",
+    reelRef: "Full 30-Image Montenegro Visual Audit",
+    currentScore: "6.8 / 10 (SLIGHTLY SYNTHETIC BIRD DENSITY)",
+    disposition: "ENHANCE_EXISTING",
+    repoAcquisitionMethod: "partner_supplied / tourism_board (CZIP Montenegro / Park prirode Ulcinjska solana)",
+    currentImageUrl: `${CDN}/countries/montenegro/me-ulcinj-04.jpg`,
+    refThumbUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/74/Montenegro%27s_south_%28WPWTR16%29.JPG/960px-Montenegro%27s_south_%28WPWTR16%29.JPG",
+    refLinks: [
+      { label: "CZIP / Ulcinj Salina Conservation (czip.me)", url: "https://czip.me" },
+      { label: "Wikimedia: Montenegro's South (CC BY-SA 4.0)", url: "https://commons.wikimedia.org/wiki/File:Montenegro%27s_south_(WPWTR16).JPG" }
+    ],
+    licensingNote: "AUDIT FINDING: Current me-ulcinj-04.jpg is pretty at thumbnail scale, but on zoom the foreground flamingo flock looks evenly spaced/synthetic. Recommend requesting an authentic conservation photograph from CZIP Montenegro or subtle restraint enhancement.",
+    viewpoint: "Earthen salt-pan dike in southern Ulcinj Salina looking toward Mount Rumija at dusk.",
+    composition: "Calm mirror salt basin with natural, sparse foraging flock of Greater Flamingos in middle distance.",
+    guardrails: "Do not crowd hundreds of identical foreground flamingos; keep documentary birdwatching distance.",
+    prompt: "Request authorised photo from CZIP / Ulcinj Salina Nature Park; retain current as acceptable fallback until obtained."
+  },
+  {
+    id: "ME-AUD-ULCINJ03",
+    group: "GROUP_4_EXISTING_AUDIT",
+    sourceSet: "AUDIT",
+    priority: "C",
+    name: "Ada Bojana Stilt-House River-Sea Fish Dining",
+    existingId: "me-ulcinj-03 (Existing — Minor Stock-Couple Feel)",
+    reelRef: "Full 30-Image Montenegro Visual Audit",
+    currentScore: "7.0 / 10 (MINOR STOCK-COUPLE STYLING)",
+    disposition: "ENHANCE_EXISTING",
+    repoAcquisitionMethod: "partner_supplied (Ada Bojana riverfront konoba) or KEEP_CURRENT",
+    currentImageUrl: `${CDN}/countries/montenegro/me-ulcinj-03.jpg`,
+    refThumbUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/74/Montenegro%27s_south_%28WPWTR16%29.JPG/960px-Montenegro%27s_south_%28WPWTR16%29.JPG",
+    refLinks: [
+      { label: "TO Ulcinj Official Portal (ulcinj.travel)", url: "https://ulcinj.travel" }
+    ],
+    licensingNote: "AUDIT FINDING: Good authentic Bojana stilt houses (sojenice) and kalimera fishing net silhouette in background, though the foreground couple reads slightly generic stock-lifestyle. Low-urgency optional enhancement toward purely food-and-river editorial framing.",
+    viewpoint: "Wooden river deck above the Bojana River looking toward stilt cabins and kalimera net at sunset.",
+    composition: "Focus on freshly grilled Adriatic fish, olive oil, crusty bread, and calm river reflection without posed models.",
+    guardrails: "Preserve authentic wooden sojenice stilt cabins and traditional kalimera lift-nets.",
+    prompt: "Low priority — KEEP_CURRENT acceptable (7.0/10) unless local Ada Bojana konoba partner supplies authentic photography."
+  }
+];
+
+const KEEP_LIST = [
+  ["me-boka-02", "San Giovanni Fortress Dawn Ascent", "Boka Bay & Kotor", "8.5 / 10", "KEEP_CURRENT", "Authentic Kotor rooftops, Venetian wall steps, and Boka fjord light."],
+  ["me-boka-03", "Ljuta Oyster & Mussel Boat Tasting", "Boka Bay & Kotor", "8.4 / 10", "KEEP_CURRENT", "Clean stone jetty, Boka mountains, oysters & mussels — editorial restraint."],
+  ["me-boka-04", "Luštica Olive Mills & Blue Cave Kayak", "Boka Bay & Kotor", "8.3 / 10", "KEEP_CURRENT", "Luminous cobalt sea cave glow and single kayak for scale."],
+  ["me-boka-05", "Porto Montenegro Promenade & Lounge", "Boka Bay & Kotor", "8.1 / 10", "KEEP_CURRENT", "Polished blue-hour marina quay with Lovćen dark mountain backdrop."],
+  ["me-budva-01", "Sveti Stefan & Miločer Royal Pine Walk", "Budva Riviera", "8.6 / 10", "KEEP_CURRENT", "Recognizable Sveti Stefan tombolo & pine-framed stone promenade."],
+  ["me-budva-02", "Budva Citadel & Venetian Ramparts", "Budva Riviera", "8.1 / 10", "KEEP_CURRENT", "Accurate Old Town terracotta roofs and Sveti Nikola Island offshore."],
+  ["me-budva-03", "Reževići Cliffside Monastery & Olive Trail", "Budva Riviera", "8.2 / 10", "KEEP_CURRENT", "Serene stone chapel, cypresses, olive terraces over Adriatic."],
+  ["me-budva-04", "Paštrovići Hillside Heritage Konoba Table", "Budva Riviera", "8.4 / 10", "KEEP_CURRENT", "Authentic sač iron bell, vine arbor, warm sea-view stone terrace."],
+  ["me-budva-05", "Petrovac Red-Cliff Walk & Katič Islet", "Budva Riviera", "8.3 / 10", "KEEP_CURRENT", "Rust-red coastal cliff path framing twin Katič & Sveta Nedjelja islets."],
+  ["me-lovcen-02", "Historic Royal Capital Cetinje Walk", "Lovćen & Cetinje", "8.0 / 10", "KEEP_CURRENT", "Pastel 19th-century facades, linden trees, quiet royal street rhythm."],
+  ["me-lovcen-03", "Njeguši Smokehouse & Pršut Tasting", "Lovćen & Cetinje", "8.3 / 10", "KEEP_CURRENT", "Atmospheric stone smokehouse, hanging pršut, cheese & window light."],
+  ["me-lovcen-05", "Lipa Karst Cave Guided Expedition", "Lovćen & Cetinje", "7.8 / 10", "KEEP_CURRENT", "Clear limestone stalactite gallery and safe lit walkway."],
+  ["me-durmitor-04", "Biogradska Gora Primeval Rainforest", "Durmitor & Tara North", "8.6 / 10", "KEEP_CURRENT", "Authentic timber boardwalk, ancient beech canopy, calm emerald lake."],
+  ["me-durmitor-05", "Durmitor Katun Highland Table & Kačamak", "Durmitor & Tara North", "8.2 / 10", "KEEP_CURRENT", "Warm kačamak, bilberries, wooden katun huts and alpine backdrop."],
+  ["me-skadar-02", "Crmnica Boutique Vranac Wine Cellars", "Skadar & Podgorica", "8.3 / 10", "KEEP_CURRENT", "Stone arch terrace, terraced vineyards, Vranac & Lake Skadar distance."],
+  ["me-skadar-03", "Lake Skadar Pelicans & Island Monasteries", "Skadar & Podgorica", "8.1 / 10", "KEEP_CURRENT", "Lily pads, Dalmatian pelicans, and rocky lake-island sanctuary."],
+  ["me-skadar-04", "Šipčanik Underground Wine Vault", "Skadar & Podgorica", "8.4 / 10", "KEEP_CURRENT", "Raw carved limestone tunnel vault lined with oak barriques."],
+  ["me-ulcinj-02", "Ulcinj Old Town Citadel & Ramparts", "Ulcinj & Bar Coast", "7.9 / 10", "KEEP_CURRENT", "Dramatic sea-promontory fortress glowing amber at sunset."],
+  ["me-ulcinj-05", "Valdanos Cove Ancient Olive Grove & Bay", "Ulcinj & Bar Coast", "8.5 / 10", "KEEP_CURRENT", "Gnarled olive branches framing unspoiled horseshoe pebble bay."],
+  ["me-boka-01*", "Perast & Our Lady of the Rocks (in Reel Group)", "Boka Bay & Kotor", "8.4 / 10", "KEEP_CURRENT", "Also surfaced in Group 2 above for direct Reel #1 comparison."],
+  ["me-skadar-01*", "Pavlova Strana (in Reel Group)", "Skadar & Podgorica", "8.2 / 10", "KEEP_CURRENT", "Also surfaced in Group 2 above for direct Reel #2 comparison."]
+];
+
+const GROUPS = [
+  { id: "GROUP_1_NEW_DISCOVERIES", title: "Batch Group 1 — Missing Destinations from Reel (5 New Proposals)", sub: "Zero existing standalone cards in IDEMO Montenegro. Prioritizes wild interior discoveries." },
+  { id: "GROUP_2_EXISTING_REEL", title: "Batch Group 2 — Reel Destinations Already Covered in IDEMO Montenegro (5 Existing Items)", sub: "Includes critical architectural fix on Đurđevića Tara Bridge (me-durmitor-02) + 4 enrich/keep evaluations." },
+  { id: "GROUP_3_COLLECTION", title: "Batch Group 3 — Editorial Collection Hero Proposal (BEYOND THE ADRIATIC)", sub: "Dedicated 16:9 cover for Montenegro's first flagship interior editorial collection." },
+  { id: "GROUP_4_EXISTING_AUDIT", title: "Batch Group 4 — Additional Visual Audit Findings Across All 30 Existing Montenegro Recommendations (6 Items)", sub: "Consolidated into this single approval board so Creator does not need separate review passes." }
+];
+
+const STORAGE_KEY = "idemo_me_phase1_approval_state_v1";
+let activeFilter = "ALL";
+let state = {};
+
+function loadState() {
+  try {
+    state = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+  } catch { state = {}; }
+  for (const c of CANDIDATES) {
+    if (!state[c.id]) {
+      state[c.id] = {
+        editorial: "PENDING",
+        visualDirection: "PENDING",
+        assetApproval: "PENDING_PHASE_2",
+        publicationAuthorisation: false,
+        notes: ""
+      };
+    }
+    state[c.id].publicationAuthorisation = false; // Hard Phase 1 invariant
+  }
+}
+
+function saveState() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+  updateKpis();
+}
+
+function matchesFilter(c) {
+  if (activeFilter === "ALL") return true;
+  if (activeFilter === "REEL") return c.sourceSet === "REEL";
+  if (activeFilter === "AUDIT") return c.sourceSet === "AUDIT";
+  if (activeFilter === "PRIORITY_A") return c.priority === "A";
+  if (activeFilter === "PRIORITY_B") return c.priority === "B";
+  if (activeFilter === "PRIORITY_C") return c.priority === "C";
+  if (activeFilter === "PHOTO") return c.disposition === "OBTAIN_AUTHORISED_PHOTOGRAPH";
+  if (activeFilter === "AI_REF") return c.disposition === "AI_GENERATED_REFERENCE_BASED";
+  return true;
+}
+
+function setFilter(f) {
+  activeFilter = f;
+  document.querySelectorAll(".flt-btn").forEach(b => b.classList.toggle("active", b.dataset.filter === f));
+  render();
+}
+
+function updateField(id, field, val) {
+  if (field === "publicationAuthorisation") return; // Locked FALSE
+  state[id][field] = val;
+  saveState();
+}
+
+function bulkApproveVisible(field, value) {
+  for (const c of CANDIDATES.filter(matchesFilter)) {
+    state[c.id][field] = value;
+  }
+  saveState();
+  render();
+}
+
+function bulkResetVisible() {
+  for (const c of CANDIDATES.filter(matchesFilter)) {
+    state[c.id].editorial = "PENDING";
+    state[c.id].visualDirection = "PENDING";
+  }
+  saveState();
+  render();
+}
+
+function updateKpis() {
+  const approved = CANDIDATES.filter(c => state[c.id]?.visualDirection === "APPROVED").length;
+  document.getElementById("kpi-approved").textContent = `${approved} / ${CANDIDATES.length}`;
+}
+
+function dispBadgeClass(d) {
+  if (d === "AI_GENERATED_REFERENCE_BASED") return "b-disp-ai";
+  if (d === "OBTAIN_AUTHORISED_PHOTOGRAPH") return "b-disp-photo";
+  if (d === "ENHANCE_EXISTING") return "b-disp-enh";
+  return "b-disp-keep";
+}
+
+function esc(s) {
+  return String(s || "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+}
+
+function render() {
+  const root = document.getElementById("board-root");
+  let html = "";
+  for (const g of GROUPS) {
+    const items = CANDIDATES.filter(c => c.group === g.id && matchesFilter(c));
+    if (!items.length) continue;
+    html += `<div class="group-header"><h2>${esc(g.title)}</h2><span>${esc(g.sub)} (${items.length} shown)</span></div>`;
+    html += `<div class="cards-grid">`;
+    for (const c of items) {
+      const st = state[c.id];
+      const priClass = c.priority === "A" ? "priority-a" : c.priority === "B" ? "priority-b" : "priority-c";
+      const priBadge = c.priority === "A" ? "b-pri-a" : c.priority === "B" ? "b-pri-b" : "b-pri-c";
+      html += `
+        <article class="cand-card ${priClass}">
+          <div class="card-top">
+            <div>
+              <h3 class="card-title">${esc(c.name)}</h3>
+              <div class="card-sub">${esc(c.existingId)} • ${esc(c.reelRef)}</div>
+            </div>
+            <div class="badges">
+              <span class="badge ${priBadge}">Priority ${esc(c.priority)}</span>
+              <span class="badge ${dispBadgeClass(c.disposition)}">${esc(c.disposition)}</span>
+              <span class="badge b-score">${esc(c.currentScore)}</span>
+            </div>
+          </div>
+          <div class="media-row">
+            <div class="media-box">
+              ${c.currentImageUrl
+                ? `<img src="${esc(c.currentImageUrl)}" alt="Current IDEMO Montenegro image" loading="lazy" />`
+                : `<div class="media-placeholder"><strong>NO EXISTING IDEMO IMAGE</strong><span style="margin-top:4px;">Missing from Montenegro catalog.<br/>Phase 1 Read-Only: zero generation run.</span></div>`}
+              <div class="media-cap"><strong>Current Live CDN Image</strong> ${c.currentImageUrl ? "(1200×896 JPG)" : "(Not yet in catalog)"}</div>
+            </div>
+            <div class="media-box">
+              <img src="${esc(c.refThumbUrl)}" alt="Independent verified photographic reference" loading="lazy" />
+              <div class="media-cap"><strong>Verified Independent Reference</strong> (Wikimedia Commons / Official)</div>
+            </div>
+          </div>
+          <div class="card-body">
+            <div class="meta-kv">
+              <div class="meta-k">Viewpoint</div><div class="meta-v">${esc(c.viewpoint)}</div>
+              <div class="meta-k">Composition</div><div class="meta-v">${esc(c.composition)}</div>
+              <div class="meta-k">Licensing / Src</div><div class="meta-v">${esc(c.licensingNote)}</div>
+              <div class="meta-k">Repo Enum Map</div><div class="meta-v"><code>${esc(c.repoAcquisitionMethod)}</code></div>
+            </div>
+            <div class="guardrail-box"><strong>Geographic Accuracy Guardrail:</strong> ${esc(c.guardrails)}</div>
+            <div class="ref-links">
+              ${c.refLinks.map(r => `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.label)} ↗</a>`).join("")}
+            </div>
+            <details class="prompt-box">
+              <summary>Proposed Phase 2 Production Brief / Reference-Based Prompt</summary>
+              <p style="margin:6px 0 0;">${esc(c.prompt)}</p>
+            </details>
+          </div>
+          <div class="approval-panel">
+            <div class="ap-state">
+              <span>1. Editorial</span>
+              <select onchange="updateField('${c.id}','editorial',this.value)">
+                <option value="PENDING" ${st.editorial==="PENDING"?"selected":""}>PENDING</option>
+                <option value="APPROVED" ${st.editorial==="APPROVED"?"selected":""}>APPROVED</option>
+                <option value="DEFERRED" ${st.editorial==="DEFERRED"?"selected":""}>DEFERRED</option>
+                <option value="REJECTED" ${st.editorial==="REJECTED"?"selected":""}>REJECTED</option>
+              </select>
+            </div>
+            <div class="ap-state">
+              <span>2. Visual Direction</span>
+              <select onchange="updateField('${c.id}','visualDirection',this.value)">
+                <option value="PENDING" ${st.visualDirection==="PENDING"?"selected":""}>PENDING</option>
+                <option value="APPROVED" ${st.visualDirection==="APPROVED"?"selected":""}>APPROVED</option>
+                <option value="USE_REAL_PHOTO_ONLY" ${st.visualDirection==="USE_REAL_PHOTO_ONLY"?"selected":""}>REAL PHOTO ONLY</option>
+                <option value="KEEP_CURRENT" ${st.visualDirection==="KEEP_CURRENT"?"selected":""}>KEEP CURRENT</option>
+              </select>
+            </div>
+            <div class="ap-state locked">
+              <span>3. Asset Approval</span>
+              <code>PENDING_PHASE_2</code>
+            </div>
+            <div class="ap-state locked">
+              <span>4. Production Publish</span>
+              <code>FALSE (LOCKED)</code>
+            </div>
+            <input class="ap-note" type="text" placeholder="Creator note / exception instruction for ${esc(c.id)}..." value="${esc(st.notes)}" oninput="updateField('${c.id}','notes',this.value)" />
+          </div>
+        </article>`;
+    }
+    html += `</div>`;
+  }
+  root.innerHTML = html || `<p style="padding:24px; color:var(--muted);">No candidates match the active filter.</p>`;
+  updateKpis();
+}
+
+function buildManifest() {
+  return {
+    schema: "idemo_montenegro_phase1_visual_approval_manifest_v1",
+    governanceVersion: "1.0",
+    phase: "PHASE_1_READ_ONLY_PROPOSAL",
+    generatedAt: new Date().toISOString(),
+    approvingHuman: "Creator (office@idemo.group)",
+    productionPublicationAuthorised: false,
+    decisions: CANDIDATES.map(c => ({
+      id: c.id,
+      name: c.name,
+      existingId: c.existingId,
+      priority: c.priority,
+      proposedDisposition: c.disposition,
+      editorialApproval: state[c.id].editorial,
+      visualDirectionApproval: state[c.id].visualDirection,
+      assetApproval: "PENDING_PHASE_2",
+      productionPublicationAuthorisation: false,
+      creatorNotes: state[c.id].notes || ""
+    }))
+  };
+}
+
+function openExportModal() {
+  document.getElementById("export-pre").textContent = JSON.stringify(buildManifest(), null, 2);
+  document.getElementById("export-modal").classList.add("open");
+}
+function closeExportModal() {
+  document.getElementById("export-modal").classList.remove("open");
+}
+function downloadDecisionJson() {
+  const blob = new Blob([JSON.stringify(buildManifest(), null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "montenegro_phase1_creator_decisions.json";
+  a.click();
+}
+
+function renderKeepTable() {
+  document.getElementById("keep-tbody").innerHTML = KEEP_LIST.map(r =>
+    `<tr><td><code>${esc(r[0])}</code></td><td><strong>${esc(r[1])}</strong></td><td>${esc(r[2])}</td><td>${esc(r[3])}</td><td><code>${esc(r[4])}</code></td><td>${esc(r[5])}</td></tr>`
+  ).join("");
+}
+
+loadState();
+render();
+renderKeepTable();
+</script>
+</body>
+</html>

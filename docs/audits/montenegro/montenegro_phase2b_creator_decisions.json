@@ -1,0 +1,92 @@
+{
+  "schema": "idemo_montenegro_phase2b_final_asset_manifest_v1",
+  "governanceVersion": "1.0",
+  "phase": "PHASE_2B_CEHOTINA_FINAL_SIGN_OFF",
+  "generatedAt": "2026-12-17T12:51:11.360Z",
+  "approvingHuman": "Creator (office@idemo.group)",
+  "existing30MontenegroImagesLockedKeepCurrent": true,
+  "productionPublicationAuthorised": false,
+  "phase3DraftPreparationAuthorised": true,
+  "meNew01Decision": {
+    "id": "ME-NEW-01",
+    "targetId": "me-durmitor-06",
+    "name": "Meandri Ćehotine — Pljevlja",
+    "selectedCandidateCode": "ME-NEW-01-AI",
+    "assetApproval": "APPROVED_FOR_PHASE_3_STAGING",
+    "stagedSourceFile": "docs/audits/montenegro/phase2_candidates/me_durmitor_06_meandri_cehotine_candidate.jpg",
+    "creatorNotes": ""
+  },
+  "lockedPhase2ApprovedAssets": [
+    {
+      "id": "ME-NEW-02",
+      "targetId": "me-durmitor-07",
+      "code": "ME-NEW-02-A",
+      "source": "File:Maja Bojes, Maja Vukoces, and Maja Lagojvet.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "Marko Randjic"
+    },
+    {
+      "id": "ME-NEW-03",
+      "targetId": "me-durmitor-08",
+      "code": "ME-NEW-03-B",
+      "source": "File:Bridge at Pluzine, Durmitor National Park, Montenegro (14890361468).jpg",
+      "license": "CC BY 2.0",
+      "author": "SarahTz"
+    },
+    {
+      "id": "ME-NEW-04",
+      "targetId": "me-durmitor-09",
+      "code": "ME-NEW-04-A",
+      "source": "File:Durmitor - Škrčko jezero.jpg",
+      "license": "CC BY-SA 3.0",
+      "author": "Mercy (Wikimedia Commons)"
+    },
+    {
+      "id": "ME-NEW-05",
+      "targetId": "me-ulcinj-06",
+      "code": "ME-NEW-05-A",
+      "source": "File:Ada bojana plaza.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "Mladifilozof"
+    },
+    {
+      "id": "ME-COL-HERO-01",
+      "targetId": "ME-EC-001",
+      "code": "ME-COL-HERO-01-AI",
+      "source": "docs/audits/montenegro/phase2_candidates/me_ec_001_beyond_the_adriatic_hero_candidate.jpg",
+      "license": "IDEMO Reference-Based Staging Candidate"
+    }
+  ],
+  "lockedEditorialTextEnrichments": [
+    {
+      "id": "ME-EX-SKADAR01",
+      "targetId": "me-skadar-01",
+      "textApproval": "APPROVED",
+      "image": "KEEP_CURRENT"
+    },
+    {
+      "id": "ME-EX-DURMITOR01",
+      "targetId": "me-durmitor-01",
+      "textApproval": "APPROVED",
+      "image": "KEEP_CURRENT"
+    },
+    {
+      "id": "ME-EX-BOKA01",
+      "targetId": "me-boka-01/02",
+      "textApproval": "APPROVED",
+      "image": "KEEP_CURRENT"
+    },
+    {
+      "id": "ME-EX-DURMITOR02",
+      "targetId": "me-durmitor-02",
+      "textApproval": "APPROVE_TEXT_ENRICHMENT",
+      "image": "KEEP_CURRENT"
+    },
+    {
+      "id": "ME-EX-DURMITOR03",
+      "targetId": "me-durmitor-03",
+      "textApproval": "APPROVE_MACANSKA_POLJANA_INTEGRATION",
+      "image": "KEEP_CURRENT"
+    }
+  ]
+}

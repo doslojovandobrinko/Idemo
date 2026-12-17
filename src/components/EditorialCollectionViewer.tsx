@@ -83,7 +83,7 @@ const VIEWER_COPY: Record<
     previewBanner: string;
     suggestedSequence: string;
     curatedSelectionHeading: string;
-    curatedSelectionNote: string;
+    curatedSelectionNote: (countryName: string) => string;
     durationLabel: string;
     budgetLabel: string;
     seasonLabel: string;
@@ -91,6 +91,7 @@ const VIEWER_COPY: Record<
     editorialNoteHeading: string;
     officialResourcesHeading: string;
     officialResourcesCaution: string;
+    officialResourcesNatureCaution: string;
     practicalNoteDisclaimer: string;
     countLabel: (n: number) => string;
   }
@@ -116,7 +117,7 @@ const VIEWER_COPY: Record<
     previewBanner: 'STUDIO DRAFT PREVIEW — UNPUBLISHED & NOT VISIBLE TO PUBLIC VISITORS',
     suggestedSequence: 'Suggested Sequence',
     curatedSelectionHeading: 'Curated Experiences',
-    curatedSelectionNote: 'Distinct places across Serbia—enjoy individually or combine at your own pace.',
+    curatedSelectionNote: (c) => `Distinct places across ${c}—enjoy individually or combine at your own pace.`,
     durationLabel: 'Duration',
     budgetLabel: 'Est. Cost',
     seasonLabel: 'Best Season',
@@ -125,6 +126,8 @@ const VIEWER_COPY: Record<
     officialResourcesHeading: 'Official Visitor Resources',
     officialResourcesCaution:
       'Protected areas and national parks do not automatically authorize fishing or hunting. Verify current permits, seasonal closures, and local access rules directly with the official managing authority.',
+    officialResourcesNatureCaution:
+      'Mountain weather, trail access, and national park entrance rules vary by season. Verify current conditions and park guidance directly with official managing authorities before departure.',
     practicalNoteDisclaimer:
       'Durations, euro ranges, and seasonal openings are indicative and confirmed individually upon enquiry.',
     countLabel: (n) => `${n} ${n === 1 ? 'Experience' : 'Experiences'}`,
@@ -150,7 +153,7 @@ const VIEWER_COPY: Record<
     previewBanner: 'STUDIO NACRT (PREGLED) — NEOBJAVLJENO I NIJE JAVNO VIDLJIVO',
     suggestedSequence: 'Predloženi redosled',
     curatedSelectionHeading: 'Odabrana iskustva',
-    curatedSelectionNote: 'Posebni predeli širom Srbije — posetite pojedinačno ili povežite u svom ritmu.',
+    curatedSelectionNote: (c) => `Posebni predeli (${c}) — posetite pojedinačno ili povežite u svom ritmu.`,
     durationLabel: 'Trajanje',
     budgetLabel: 'Trošak',
     seasonLabel: 'Sezona',
@@ -159,6 +162,8 @@ const VIEWER_COPY: Record<
     officialResourcesHeading: 'Zvanični izvori za posetioce',
     officialResourcesCaution:
       'Status zaštićenog područja ili nacionalnog parka ne podrazumeva automatsku dozvolu za ribolov ili lov. Važeće dozvole, lovostaje i pravila pristupa uvek proverite direktno kod nadležnog upravljača.',
+    officialResourcesNatureCaution:
+      'Planinske vremenske prilike, prohodnost staza i pravila ulaska u nacionalne parkove zavise od sezone. Pre polaska proverite aktuelne uslove direktno kod zvaničnih upravljača.',
     practicalNoteDisclaimer:
       'Trajanje, okvirni iznosi u evrima i sezonska dostupnost potvrđuju se pojedinačno prilikom upita.',
     countLabel: (n) => `${n} iskustava`,
@@ -184,7 +189,7 @@ const VIEWER_COPY: Record<
     previewBanner: 'STUDIO TERVEZET ELŐNÉZET — NEM NYILVÁNOS',
     suggestedSequence: 'Ajánlott sorrend',
     curatedSelectionHeading: 'Válogatott élmények',
-    curatedSelectionNote: 'Különböző szerbiai tájak — önállóan vagy saját tempóban összekapcsolva is élvezhetők.',
+    curatedSelectionNote: (c) => `Különböző tájak (${c}) — önállóan vagy saját tempóban összekapcsolva is élvezhetők.`,
     durationLabel: 'Időtartam',
     budgetLabel: 'Költség',
     seasonLabel: 'Időszak',
@@ -193,6 +198,8 @@ const VIEWER_COPY: Record<
     officialResourcesHeading: 'Hivatalos látogatói források',
     officialResourcesCaution:
       'A védett területi vagy nemzeti parki státusz nem jelenti automatikusan a horgászat vagy a vadászat engedélyezését. Az aktuális engedélyeket és tilalmi időszakokat mindig közvetlenül a hivatalos kezelőnél ellenőrizze.',
+    officialResourcesNatureCaution:
+      'A hegyi időjárás, az ösvények állapota és a nemzeti parki belépési szabályok szezonálisan változnak. Indulás előtt ellenőrizze az aktuális tájékoztatást a hivatalos kezelőknél.',
     practicalNoteDisclaimer:
       'Az időtartamok, euró-irányárak és szezonális időpontok minden megkeresésnél egyedileg kerülnek egyeztetésre.',
     countLabel: (n) => `${n} élmény`,
@@ -218,7 +225,7 @@ const VIEWER_COPY: Record<
     previewBanner: 'STUDIO-ENTWURFSVORSCHAU — NICHT ÖFFENTLICH SICHTBAR',
     suggestedSequence: 'Empfohlene Reihenfolge',
     curatedSelectionHeading: 'Kuratierte Erlebnisse',
-    curatedSelectionNote: 'Eigenständige Regionen — einzeln erlebbar oder im eigenen Tempo kombinierbar.',
+    curatedSelectionNote: (c) => `Eigenständige Regionen (${c}) — einzeln erlebbar oder im eigenen Tempo kombinierbar.`,
     durationLabel: 'Dauer',
     budgetLabel: 'Kosten',
     seasonLabel: 'Beste Zeit',
@@ -227,6 +234,8 @@ const VIEWER_COPY: Record<
     officialResourcesHeading: 'Offizielle Besucherinformationen',
     officialResourcesCaution:
       'Ein Schutzgebiets- oder Nationalparkstatus berechtigt nicht automatisch zum Angeln oder Jagen. Prüfen Sie aktuelle Genehmigungen, Schonzeiten und Zugangsregeln direkt bei der zuständigen Behörde.',
+    officialResourcesNatureCaution:
+      'Bergwetter, Wegbedingungen und Nationalparkregeln variieren je nach Saison. Prüfen Sie aktuelle Hinweise vor dem Aufbruch direkt bei den zuständigen Parkverwaltungen.',
     practicalNoteDisclaimer:
       'Zeitangaben, Euro-Richtwerte und saisonale Verfügbarkeit werden bei jeder Anfrage individuell bestätigt.',
     countLabel: (n) => `${n} Erlebnisse`,
@@ -252,7 +261,7 @@ const VIEWER_COPY: Record<
     previewBanner: 'VISTA PREVIA DE BORRADOR STUDIO — NO VISIBLE AL PÚBLICO',
     suggestedSequence: 'Secuencia sugerida',
     curatedSelectionHeading: 'Experiencias seleccionadas',
-    curatedSelectionNote: 'Enclaves en distintas regiones: descúbrelos por separado o combínalos a tu ritmo.',
+    curatedSelectionNote: (c) => `Enclaves en distintas regiones (${c}): descúbrelos por separado o combínalos a tu ritmo.`,
     durationLabel: 'Duración',
     budgetLabel: 'Coste',
     seasonLabel: 'Temporada',
@@ -261,6 +270,8 @@ const VIEWER_COPY: Record<
     officialResourcesHeading: 'Recursos oficiales para visitantes',
     officialResourcesCaution:
       'El estatus de área protegida o parque nacional no autoriza automáticamente la pesca ni la caza. Verifique permisos vigentes, vedas y normas de acceso directamente con la autoridad gestora oficial.',
+    officialResourcesNatureCaution:
+      'La meteorología de montaña, el estado de los senderos y las normas de acceso a parques nacionales cambian según la estación. Verifique las condiciones vigentes con las autoridades oficiales antes de salir.',
     practicalNoteDisclaimer:
       'Duraciones, importes en euros y aperturas de temporada se confirman de forma personalizada en cada consulta.',
     countLabel: (n) => `${n} experiencias`,
@@ -286,7 +297,7 @@ const VIEWER_COPY: Record<
     previewBanner: 'ПРЕДПРОСМОТР ЧЕРНОВИКА STUDIO — НЕ ОПУБЛИКОВАНО ПУБЛИЧНО',
     suggestedSequence: 'Рекомендуемый порядок',
     curatedSelectionHeading: 'Кураторские впечатления',
-    curatedSelectionNote: 'Самобытные регионы Сербии — посещайте отдельно или объединяйте в своём темпе.',
+    curatedSelectionNote: (c) => `Самобытные регионы (${c}) — посещайте отдельно или объединяйте в своём темпе.`,
     durationLabel: 'Время',
     budgetLabel: 'Бюджет',
     seasonLabel: 'Сезон',
@@ -295,6 +306,8 @@ const VIEWER_COPY: Record<
     officialResourcesHeading: 'Официальные ресурсы для посетителей',
     officialResourcesCaution:
       'Статус охраняемой природной территории или национального парка не означает автоматического разрешения на рыбалку или охоту. Всегда уточняйте актуальные лицензии, сезонные ограничения и правила доступа напрямую у официального управляющего органа.',
+    officialResourcesNatureCaution:
+      'Погода в горах, состояние троп и правила посещения национальных парков зависят от сезона. Перед поездкой проверяйте актуальные условия на официальных ресурсах.',
     practicalNoteDisclaimer:
       'Ориентировочные сроки, бюджет в евро и сезонная доступность уточняются индивидуально при запросе.',
     countLabel: (n) => `${n} впечатлений`,
@@ -319,7 +332,7 @@ const VIEWER_COPY: Record<
     previewBanner: 'STUDIO 草稿预览 — 未公开发布',
     suggestedSequence: '建议游览顺序',
     curatedSelectionHeading: '精选体验一览',
-    curatedSelectionNote: '以下体验分布于不同地区，可按个人节奏单独探访或自由组合。',
+    curatedSelectionNote: (c) => `以下体验分布于 ${c} 不同地区，可按个人节奏单独探访或自由组合。`,
     durationLabel: '时长',
     budgetLabel: '参考费用',
     seasonLabel: '最佳季节',
@@ -328,6 +341,8 @@ const VIEWER_COPY: Record<
     officialResourcesHeading: '官方访客资讯链接',
     officialResourcesCaution:
       '自然保护区或国家公园身份并不自动允许垂钓或狩猎活动。请务必直接向官方管理机构核实最新许可、禁渔/禁猎期及实地准入规定。',
+    officialResourcesNatureCaution:
+      '山区天气、步道开放状态与国家公园入园规定随季节变化。出发前请直接向官方管理机构核实最新通行与安全公告。',
     practicalNoteDisclaimer:
       '参考时长、欧元费用区间及季节性开放情况将在您提交礼宾咨询后逐一核实确认。',
     countLabel: (n) => `${n} 项精选体验`,
@@ -452,6 +467,60 @@ export const VERIFIED_COLLECTION_OFFICIAL_RESOURCES: Record<
       },
     },
   ],
+  'ME-EC-001': [
+    {
+      label: 'National Parks of Montenegro (NPCG)',
+      url: 'https://nparkovi.me',
+      scope: {
+        en: 'Durmitor, Prokletije & Skadar Lake park entry, trails & safety notices',
+        sr: 'Nacionalni parkovi Crne Gore — Durmitor, Prokletije i Skadarsko jezero',
+        hu: 'Montenegró Nemzeti Parkjai — Durmitor, Prokletije és Skadari-tó szabályzat',
+        de: 'Nationalparks Montenegros — Durmitor, Prokletije & Skutarisee Hinweise',
+        es: 'Parques Nacionales de Montenegro — Durmitor, Prokletije y Lago Skadar',
+        ru: 'Национальные парки Черногории — Дурмитор, Проклетие и Скадарское озеро',
+        zh: '黑山国家公园管理局 — 杜米托尔、普罗克莱蒂耶与斯库台湖入园须知',
+      },
+    },
+    {
+      label: 'Nature Park Piva (Plužine)',
+      url: 'https://parkpiva.com',
+      scope: {
+        en: 'Piva Lake canyon access, boat excursions & regional heritage guidance',
+        sr: 'Park prirode Piva — Pivsko jezero, plovidba i kulturno nasleđe',
+        hu: 'Piva Natúrpark — Piva-tó kanyon, hajózás és térségi információk',
+        de: 'Naturpark Piva — Piva-See, Bootsfahrten & regionale Besucherinfos',
+        es: 'Parque Natural Piva — lago Piva, paseos en barca y patrimonio local',
+        ru: 'Природный парк Пива — Пивское озеро, прогулки и маршруты региона',
+        zh: '皮瓦自然公园 — 皮瓦湖峡湾巡游与区域遗产导览信息',
+      },
+    },
+    {
+      label: 'Tourism Organization Pljevlja',
+      url: 'https://pljevlja.travel',
+      scope: {
+        en: 'Meandri Ćehotine overlook access & Pljevlja cultural visitor guide',
+        sr: 'Turistička organizacija Pljevlja — Meandri Ćehotine i kulturni vodič',
+        hu: 'Pljevlja Turisztikai Szervezet — Ćehotina-kanyarulatok és látnivalók',
+        de: 'Tourismusorganisation Pljevlja — Ćehotina-Mäander & Kulturguide',
+        es: 'Organización de Turismo de Pljevlja — Meandros del Ćehotina y cultura',
+        ru: 'Туристическая организация Плевли — меандры Чехотины и маршруты',
+        zh: '普列夫利亚旅游局 — 切霍蒂纳河曲观景台与在地文化资讯',
+      },
+    },
+    {
+      label: 'National Tourism Organisation of Montenegro',
+      url: 'https://www.montenegro.travel',
+      scope: {
+        en: 'Official seasonal travel advisories & northern Montenegro visitor resources',
+        sr: 'Nacionalna turistička organizacija Crne Gore — zvanični sezonski vodič',
+        hu: 'Montenegrói Nemzeti Turisztikai Szervezet — hivatalos utazási információk',
+        de: 'Nationale Tourismusorganisation Montenegros — offizielle Reiseinfos',
+        es: 'Organización Nacional de Turismo de Montenegro — guía oficial',
+        ru: 'Национальная туристическая организация Черногории — официальный гид',
+        zh: '黑山国家旅游局 — 官方季节性旅行资讯与北部目的地指南',
+      },
+    },
+  ],
 };
 
 export function getOfficialResourcesForCollection(
@@ -465,6 +534,7 @@ export function getOfficialResourcesForCollection(
   const slug = String(collection.slug || '').trim().toLowerCase();
   if (slug === 'wild-waters') return VERIFIED_COLLECTION_OFFICIAL_RESOURCES['EC-009'];
   if (slug === 'forest-traditions') return VERIFIED_COLLECTION_OFFICIAL_RESOURCES['EC-010'];
+  if (slug === 'beyond-the-adriatic') return VERIFIED_COLLECTION_OFFICIAL_RESOURCES['ME-EC-001'];
   return [];
 }
 
@@ -808,7 +878,7 @@ export const EditorialCollectionViewer: React.FC<EditorialCollectionViewerProps>
               </h2>
               {!isOrderedJourney && (
                 <p className="text-[12.5px] font-sans text-[#5C5E54] leading-snug">
-                  {copy.curatedSelectionNote}
+                  {copy.curatedSelectionNote(countryDisplayName)}
                 </p>
               )}
             </div>
@@ -959,7 +1029,12 @@ export const EditorialCollectionViewer: React.FC<EditorialCollectionViewerProps>
                     {copy.officialResourcesHeading}
                   </h3>
                   <p className="text-[12px] font-sans text-[#5C5E54] leading-relaxed">
-                    {copy.officialResourcesCaution}
+                    {String(collection.id || '').trim().toUpperCase() === 'EC-009' ||
+                    String(collection.id || '').trim().toUpperCase() === 'EC-010' ||
+                    String(collection.slug || '').trim().toLowerCase() === 'wild-waters' ||
+                    String(collection.slug || '').trim().toLowerCase() === 'forest-traditions'
+                      ? copy.officialResourcesCaution
+                      : copy.officialResourcesNatureCaution}
                   </p>
                 </div>
                 <ul className="divide-y divide-[#EFECE4]">

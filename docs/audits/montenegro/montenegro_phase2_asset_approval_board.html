@@ -1,0 +1,1354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IDEMO Montenegro — Phase 2 Visual Asset Approval Board</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #F7F4EE;
+      --surface: #FFFFFF;
+      --surface-soft: #FBF9F5;
+      --ink: #171615;
+      --ink-muted: #57524B;
+      --border: #E5DED2;
+      --border-strong: #C9BFAE;
+      --oxblood: #800020;
+      --oxblood-soft: #F9EFF1;
+      --forest: #1B5E3A;
+      --forest-soft: #ECF6F0;
+      --amber: #9A5B00;
+      --amber-soft: #FDF5E6;
+      --slate: #2D3A45;
+      --radius: 14px;
+      --shadow: 0 2px 10px rgba(23, 22, 21, 0.05);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(247, 244, 238, 0.94);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .topbar-inner {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .brand-mark {
+      font-family: 'Inter', sans-serif;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      font-size: 13px;
+      color: var(--oxblood);
+      text-transform: uppercase;
+    }
+
+    .brand-sub {
+      font-size: 13px;
+      color: var(--ink-muted);
+      font-weight: 500;
+    }
+
+    .status-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+    }
+
+    .chip-lock {
+      background: var(--oxblood-soft);
+      border-color: #E2B8C2;
+      color: var(--oxblood);
+    }
+
+    .chip-ok {
+      background: var(--forest-soft);
+      border-color: #B8DEC7;
+      color: var(--forest);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 0 18px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+      text-decoration: none;
+    }
+
+    .btn:hover { background: var(--surface-soft); border-color: var(--ink); }
+    .btn:active { transform: translateY(1px); }
+
+    .btn-primary {
+      background: var(--oxblood);
+      border-color: var(--oxblood);
+      color: #FFFFFF;
+    }
+
+    .btn-primary:hover { background: #66001A; border-color: #66001A; }
+
+    .wrap {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 32px 24px 80px;
+    }
+
+    .hero-header {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 28px 30px;
+      box-shadow: var(--shadow);
+      margin-bottom: 28px;
+    }
+
+    .eyebrow {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--oxblood);
+      margin-bottom: 8px;
+    }
+
+    h1 {
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: clamp(26px, 3.2vw, 38px);
+      font-weight: 700;
+      margin: 0 0 10px;
+      line-height: 1.16;
+      color: var(--ink);
+    }
+
+    .lead {
+      font-size: 15px;
+      color: var(--ink-muted);
+      max-width: 900px;
+      margin: 0 0 20px;
+    }
+
+    .guardrails {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 12px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+    }
+
+    .guard {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 12.5px;
+    }
+
+    .guard strong {
+      display: block;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--oxblood);
+      margin-bottom: 4px;
+    }
+
+    .section-head {
+      margin: 40px 0 18px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border-strong);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .section-head h2 {
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: 24px;
+      margin: 0;
+    }
+
+    .section-head span {
+      font-size: 13px;
+      color: var(--ink-muted);
+    }
+
+    .item-block {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      margin-bottom: 24px;
+      box-shadow: var(--shadow);
+    }
+
+    .item-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 18px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .item-title {
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: 21px;
+      font-weight: 700;
+      margin: 4px 0 4px;
+    }
+
+    .item-meta {
+      font-size: 13px;
+      color: var(--ink-muted);
+    }
+
+    .badge-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .badge {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 5px 9px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--ink);
+    }
+
+    .badge-approved { background: var(--forest-soft); border-color: #B8DEC7; color: var(--forest); }
+    .badge-real { background: #EEF4FA; border-color: #C2D7EC; color: #16497A; }
+    .badge-ai { background: var(--oxblood-soft); border-color: #E2B8C2; color: var(--oxblood); }
+    .badge-pending { background: var(--amber-soft); border-color: #EAD09B; color: var(--amber); }
+
+    .candidate-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(275px, 1fr));
+      gap: 16px;
+    }
+
+    .candidate-grid.hero-grid {
+      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+    }
+
+    .cand-card {
+      border: 2px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      background: var(--surface-soft);
+      display: flex;
+      flex-direction: column;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .cand-card.selected {
+      border-color: var(--oxblood);
+      background: #FFFFFF;
+      box-shadow: 0 0 0 3px rgba(128, 0, 32, 0.12);
+    }
+
+    .cand-img-wrap {
+      position: relative;
+      background: #E8E3DA;
+      aspect-ratio: 4 / 3;
+      overflow: hidden;
+      cursor: zoom-in;
+    }
+
+    .cand-img-wrap.aspect-16-9 {
+      aspect-ratio: 16 / 9;
+    }
+
+    .cand-img-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      transition: transform 0.25s ease;
+    }
+
+    .cand-img-wrap:hover img { transform: scale(1.02); }
+
+    .cand-tag {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      background: rgba(23, 22, 21, 0.84);
+      color: #FFFFFF;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      padding: 4px 8px;
+      border-radius: 6px;
+    }
+
+    .cand-tag.rec { background: var(--oxblood); }
+
+    .zoom-hint {
+      position: absolute;
+      bottom: 8px;
+      right: 8px;
+      background: rgba(255, 255, 255, 0.92);
+      color: var(--ink);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 5px;
+    }
+
+    .cand-body {
+      padding: 13px 14px 14px;
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      gap: 8px;
+    }
+
+    .cand-title {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--ink);
+      line-height: 1.3;
+    }
+
+    .cand-desc {
+      font-size: 12.5px;
+      color: var(--ink-muted);
+      line-height: 1.42;
+      flex: 1;
+    }
+
+    .cand-tech {
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .cand-tech a {
+      color: var(--oxblood);
+      text-decoration: underline;
+      font-weight: 500;
+    }
+
+    .pick-btn {
+      width: 100%;
+      min-height: 44px;
+      margin-top: 6px;
+      border-radius: 9px;
+      border: 1.5px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .cand-card.selected .pick-btn {
+      background: var(--oxblood);
+      border-color: var(--oxblood);
+      color: #FFFFFF;
+    }
+
+    .alt-options {
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px dashed var(--border-strong);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .alt-btn {
+      min-height: 44px;
+      padding: 0 14px;
+      border-radius: 9px;
+      border: 1.5px solid var(--border-strong);
+      background: var(--surface-soft);
+      color: var(--ink);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .alt-btn.selected {
+      background: var(--slate);
+      border-color: var(--slate);
+      color: #FFFFFF;
+    }
+
+    .note-input {
+      flex: 1;
+      min-width: 240px;
+      min-height: 44px;
+      padding: 8px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--border-strong);
+      font-family: inherit;
+      font-size: 13px;
+      background: var(--surface);
+      color: var(--ink);
+    }
+
+    .pending-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 18px;
+    }
+
+    .pending-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .evidence-box {
+      background: var(--amber-soft);
+      border: 1px solid #EAD09B;
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 12.5px;
+      color: #5C3800;
+    }
+
+    .radio-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .radio-opt {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 11px 12px;
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface-soft);
+      cursor: pointer;
+      font-size: 13px;
+    }
+
+    .radio-opt.selected {
+      border-color: var(--oxblood);
+      background: var(--oxblood-soft);
+    }
+
+    .radio-opt input {
+      margin-top: 3px;
+      accent-color: var(--oxblood);
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+    }
+
+    .export-panel {
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 16px;
+      padding: 24px;
+      margin-top: 36px;
+      box-shadow: var(--shadow);
+    }
+
+    .gate-check {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 14px 16px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--surface-soft);
+      margin: 14px 0 18px;
+      cursor: pointer;
+      font-size: 13.5px;
+    }
+
+    .gate-check input {
+      width: 18px;
+      height: 18px;
+      margin-top: 2px;
+      accent-color: var(--oxblood);
+      flex-shrink: 0;
+    }
+
+    pre#jsonOut {
+      background: #171615;
+      color: #F2ECE2;
+      padding: 18px;
+      border-radius: 12px;
+      overflow-x: auto;
+      font-size: 12px;
+      line-height: 1.48;
+      max-height: 440px;
+      margin: 16px 0 0;
+    }
+
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(15, 14, 13, 0.92);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    .lightbox.open { display: flex; }
+
+    .lightbox-inner {
+      max-width: 1120px;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .lightbox img {
+      max-width: 100%;
+      max-height: 80vh;
+      border-radius: 10px;
+      object-fit: contain;
+      background: #000;
+    }
+
+    .lightbox-cap {
+      color: #F2ECE2;
+      font-size: 13.5px;
+      text-align: center;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: var(--ink);
+      color: #FFFFFF;
+      padding: 12px 18px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+      z-index: 120;
+    }
+
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark">IDEMO · MONTENEGRO</span>
+        <span class="brand-sub">Phase 2 Visual Asset Approval Board · Governance v1.0</span>
+      </div>
+      <div class="status-strip">
+        <span class="chip chip-ok" id="progressChip">Assets Selected: 0 / 5</span>
+        <span class="chip" id="pendingChip">Pending Resolved: 0 / 3</span>
+        <span class="chip chip-lock">Production Publication: FALSE</span>
+        <button class="btn" id="copyBtn" type="button">Copy Decision JSON</button>
+        <button class="btn btn-primary" id="downloadBtn" type="button">Download Manifest JSON</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero-header">
+      <div class="eyebrow">Principle 40 · Human-Only Media Change Authority · Phase 2 Staging</div>
+      <h1>Montenegro — Phase 2 Candidate Asset Inspection &amp; Selection</h1>
+      <p class="lead">
+        Inspect every visually verified real-photograph candidate and the single Creator-authorized 16:9 collection hero below.
+        Click any photograph to inspect full-screen. Select one exact asset per destination, resolve the three remaining Phase 1 pending items, and paste or send the exported JSON manifest to authorize Phase 3 draft preparation.
+      </p>
+      <div class="guardrails">
+        <div class="guard">
+          <strong>Existing 30 Images Protected</strong>
+          All 30 existing Montenegro recommendation images remain permanently <b>KEEP_CURRENT</b> (zero edits).
+        </div>
+        <div class="guard">
+          <strong>Zero Unauthorized AI</strong>
+          <b>ME-NEW-05</b> (Velika Plaža) contains real photographs only. <b>ME-NEW-01</b> (Ćehotina) awaits your visual direction decision.
+        </div>
+        <div class="guard">
+          <strong>Single Authorized Generation</strong>
+          Only <b>ME-COL-HERO-01</b> (<code>BEYOND THE ADRIATIC</code> 16:9) was generated and staged strictly under <code>/docs/audits/montenegro/</code>.
+        </div>
+        <div class="guard">
+          <strong>Production Strictly Untouched</strong>
+          Zero writes to <code>src/</code>, <code>public/</code>, <code>supabase/</code>, or live storage. Publication remains <b>FALSE</b>.
+        </div>
+      </div>
+    </section>
+
+    <div class="section-head">
+      <h2>1. Approved Real-Photo New Destinations (4 Recommendations)</h2>
+      <span>Visually verified Wikimedia Commons CC BY / CC BY-SA photographs — select 1 exact candidate per destination</span>
+    </div>
+
+    <div id="realDestinationsRoot"></div>
+
+    <div class="section-head">
+      <h2>2. Approved Editorial Collection Hero (16:9 Widescreen)</h2>
+      <span>ME-COL-HERO-01 · BEYOND THE ADRIATIC (ME-EC-001) — compare staged 16:9 reference-based hero vs. real-photo alternative</span>
+    </div>
+
+    <div id="collectionHeroRoot"></div>
+
+    <div class="section-head">
+      <h2>3. Three Remaining Phase 1 Pending Decisions</h2>
+      <span>Resolve these 3 items so Phase 3 draft SQL &amp; editorial copy can proceed cleanly without further ambiguity</span>
+    </div>
+
+    <section class="pending-grid" id="pendingRoot"></section>
+
+    <section class="export-panel">
+      <div class="eyebrow">Creator Decision Output · Approving Human: Creator (office@idemo.group)</div>
+      <h2 style="font-family:'Playfair Display',Georgia,serif; margin:0 0 8px; font-size:22px;">Phase 2 Asset Approval Manifest</h2>
+      <p style="margin:0 0 12px; color:var(--ink-muted); font-size:14px;">
+        <b>productionPublicationAuthorised</b> stays locked <code>false</code> throughout Phase 2. Check the optional Phase 3 Draft Gate below only if you want the next turn to prepare the draft Supabase SQL migration, WebP conversion plan, and <code>EditorialCollectionViewer</code> dynamic Montenegro integration (still pre-deployment until Gate 5).
+      </p>
+
+      <label class="gate-check">
+        <input type="checkbox" id="phase3Check" />
+        <span>
+          <strong>Optional Gate — Authorize Phase 3 Draft Preparation (Still Pre-Publication):</strong>
+          Allow preparing draft Supabase SQL migrations, downloading/optimizing approved CC images with attribution metadata, and fixing <code>EditorialCollectionViewer</code> to support Montenegro collections — without deploying or publishing to production until Gate 5 approval.
+        </span>
+      </label>
+
+      <div style="display:flex; flex-wrap:wrap; gap:10px;">
+        <button class="btn btn-primary" id="copyBtn2" type="button">Copy Phase 2 JSON to Clipboard</button>
+        <button class="btn" id="downloadBtn2" type="button">Download montenegro_phase2_asset_decisions.json</button>
+      </div>
+
+      <pre id="jsonOut"></pre>
+    </section>
+  </main>
+
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true">
+    <div class="lightbox-inner">
+      <img id="lbImg" src="" alt="" referrerpolicy="no-referrer" />
+      <div class="lightbox-cap" id="lbCap"></div>
+      <button class="btn" id="lbClose" type="button">Close Full-Screen Preview</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">Copied Phase 2 Decision JSON</div>
+
+  <script>
+    const REAL_ITEMS = [
+      {
+        id: "ME-NEW-02",
+        targetId: "me-durmitor-07",
+        name: "Grebaje Valley / Dolina Grebaje — Prokletije",
+        priority: "Priority A · Signature Discovery",
+        policyBadge: "OBTAIN_AUTHORISED_PHOTOGRAPH",
+        summary: "Glacial limestone amphitheatre inside Prokletije National Park — guided valley walk and traditional northern katun lunch.",
+        altAction: {
+          code: "DEFER_FOR_OTHER_PHOTO",
+          label: "Defer — Source Different Authorised Photo"
+        },
+        candidates: [
+          {
+            code: "ME-NEW-02-A",
+            recommended: true,
+            label: "Candidate A · Recommended",
+            title: "Maja Bojes, Maja Vukoces & Maja Lagojvet at Golden Hour",
+            desc: "Dramatic Dolomite-like karst spires above Grebaje Valley illuminated in warm golden sunset alpenglow.",
+            file: "File:Maja Bojes, Maja Vukoces, and Maja Lagojvet.jpg",
+            thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b3/Maja_Bojes%2C_Maja_Vukoces%2C_and_Maja_Lagojvet.jpg/960px-Maja_Bojes%2C_Maja_Vukoces%2C_and_Maja_Lagojvet.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+            sourceUrl: "https://commons.wikimedia.org/wiki/File:Maja_Bojes,_Maja_Vukoces,_and_Maja_Lagojvet.jpg",
+            resolution: "4000 × 3000 (4:3)",
+            license: "CC BY-SA 4.0",
+            author: "Marko Randjic"
+          },
+          {
+            code: "ME-NEW-02-B",
+            label: "Candidate B",
+            title: "Maja Vukoces Peak (2,450 m) from Grebaje Valley",
+            desc: "Towering vertical limestone face of Maja Vukoces rising straight above Grebaje Valley in crisp late-afternoon light.",
+            file: "File:Maja Vukoces 01.jpg",
+            thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c5/Maja_Vukoces_01.jpg/960px-Maja_Vukoces_01.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+            sourceUrl: "https://commons.wikimedia.org/wiki/File:Maja_Vukoces_01.jpg",
+            resolution: "3872 × 2592 (3:2)",
+            license: "CC BY-SA 4.0",
+            author: "Marko Randjic"
+          },
+          {
+            code: "ME-NEW-02-C",
+            label: "Candidate C",
+            title: "Grebaje Valley Forest & Limestone Crags (Peaks of the Balkans)",
+            desc: "Deep green valley canopy meeting sunlit Prokletije limestone walls along the Grebaje hiking corridor.",
+            file: "File:Peaks of the Balkans - 147 (38004413845).jpg",
+            thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8b/Peaks_of_the_Balkans_-_147_%2838004413845%29.jpg/960px-Peaks_of_the_Balkans_-_147_%2838004413845%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+            sourceUrl: "https://commons.wikimedia.org/wiki/File:Peaks_of_the_Balkans_-_147_(38004413845).jpg",
+            resolution: "5184 × 2920 (16:9)",
+            license: "CC BY 2.0",
+            author: "Bruno Rijsman"
+          },
+          {
+            code: "ME-NEW-02-D",
+            label: "Candidate D",
+            title: "Prokletije High Karst Ridge Panorama above Grebaje",
+            desc: "Sweeping alpine massif above Grebaje showing the rugged scale of the Accursed Mountains.",
+            file: "File:Peaks of the Balkans - 155 (38004411945).jpg",
+            thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cf/Peaks_of_the_Balkans_-_155_%2838004411945%29.jpg/960px-Peaks_of_the_Balkans_-_155_%2838004411945%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+            sourceUrl: "https://commons.wikimedia.org/wiki/File:Peaks_of_the_Balkans_-_155_(38004411945).jpg",
+            resolution: "5184 × 2920 (16:9)",
+            license: "CC BY 2.0",
+            author: "Bruno Rijsman"
+          }
+        ]
+      },
+      {
+        id: "ME-NEW-03",
+        targetId: "me-durmitor-08",
+        name: "Piva Lake & Relocated Piva Monastery — Plužine",
+        priority: "Priority A · Signature Discovery",
+        policyBadge: "OBTAIN_AUTHORISED_PHOTOGRAPH",
+        summary: "Emerald fjord-like canyon reservoir paired with the 16th-century Piva Monastery relocated stone-by-stone above the waterline.",
+        altAction: {
+          code: "DEFER_FOR_OTHER_PHOTO",
+          label: "Defer — Source Different Authorised Photo"
+        },
+        candidates: [
+          {
+            code: "ME-NEW-03-A",
+            recommended: true,
+            label: "Candidate A · Recommended",
+            title: "Piva Lake Turquoise Canyon Bend near Plužine",
+            desc: "Iconic high-angle panorama of Piva Lake's electric-turquoise canyon curving beneath sheer karst walls.",
+            file: "File:Piva Lake 1.JPG",
+            thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9d/Piva_Lake_1.JPG/960px-Piva_Lake_1.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+            sourceUrl: "https://commons.wikimedia.org/wiki/File:Piva_Lake_1.JPG",
+            resolution: "2800 × 1867 (3:2)",
+            license: "CC BY-SA 4.0",
+            author: "Julian Nyča"
+          },
+          {
+            code: "ME-NEW-03-B",
+            label: "Candidate B",
+            title: "Plužine Bridge over Emerald Piva Lake",
+            desc: "Crystal-clear emerald waters of Piva Lake framed with the sleek Plužine bridge spanning the gorge.",
+            file: "File:Bridge at Pluzine, Durmitor National Park, Montenegro (14890361468).jpg",
+            thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/72/Bridge_at_Pluzine%2C_Durmitor_National_Park%2C_Montenegro_%2814890361468%29.jpg/960px-Bridge_at_Pluzine%2C_Durmitor_National_Park%2C_Montenegro_%2814890361468%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+            sourceUrl: "https://commons.wikimedia.org/wiki/File:Bridge_at_Pluzine,_Durmitor_National_Park,_Montenegro_(14890361468).jpg",
+            resolution: "3968 × 2976 (4:3)",
+            license: "CC BY 2.0",
+            author: "SarahTz"
+          },
+          {
+            code: "ME-NEW-03-C",
+            label: "Candidate C",
+            title: "High Fjord Vantage Looking Down the Plužine Bridge",
+            desc: "Closest real camera geometry to reference #4 — elevated look down the dark-emerald canyon bend and bridge.",
+            file: "File:Pivska prehrada, most u obce Pluzine.jpg",
+            thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/61/Pivska_prehrada%2C_most_u_obce_Pluzine.jpg/960px-Pivska_prehrada%2C_most_u_obce_Pluzine.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+            sourceUrl: "https://commons.wikimedia.org/wiki/File:Pivska_prehrada,_most_u_obce_Pluzine.jpg",
+            resolution: "1600 × 1200 (4:3)",
+            license: "CC BY 3.0",
+            author: "Martin Brož"
+          },
+          {
+            code: "ME-NEW-03-D",
+            label: "Candidate D",
+            title: "Plužine Lakeside Settlement above Piva Lake",
+            desc: "Wide editorial view showing Plužine village resting on the peninsula above bright turquoise Piva waters.",
+            file: "File:Plužine Piva Lake.JPG",
+            thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e0/Plu%C5%BEine_Piva_Lake.JPG/960px-Plu%C5%BEine_Piva_Lake.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+            sourceUrl: "https://commons.wikimedia.org/wiki/File:Plu%C5%BEine_Piva_Lake.JPG",
+            resolution: "2800 × 1867 (3:2)",
+            license: "CC BY-SA 4.0",
+            author: "Julian Nyča"
+          }
+        ]
+      },
+      {
+        id: "ME-NEW-04",
+        targetId: "me-durmitor-09",
+        name: "Bobotov Kuk Guided Alpine Ascent — Durmitor",
+        priority: "Priority B · Distinctive Experience",
+        policyBadge: "OBTAIN_AUTHORISED_PHOTOGRAPH",
+        summary: "Montenegro's signature 2,523 m Durmitor summit ascent with licensed mountain guide overlooking Veliko Škrčko Jezero.",
+        altAction: {
+          code: "DEFER_FOR_OTHER_PHOTO",
+          label: "Defer — Source Different Authorised Photo"
+        },
+        candidates: [
+          {
+            code: "ME-NEW-04-A",
+            recommended: true,
+            label: "Candidate A · Recommended",
+            title: "View of Veliko Škrčko Jezero from Bobotov Kuk",
+            desc: "Dramatic ridge-top perspective directly from Bobotov Kuk looking down into the glacial lake basin (mirrors reference #5).",
+            file: "File:Durmitor - Škrčko jezero.jpg",
+            thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/59/Durmitor_-_%C5%A0kr%C4%8Dko_jezero.jpg/960px-Durmitor_-_%C5%A0kr%C4%8Dko_jezero.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+            sourceUrl: "https://commons.wikimedia.org/wiki/File:Durmitor_-_%C5%A0kr%C4%8Dko_jezero.jpg",
+            resolution: "3088 × 2056 (3:2)",
+            license: "CC BY-SA 3.0",
+            author: "Mercy (Wikimedia Commons)"
+          },
+          {
+            code: "ME-NEW-04-B",
+            label: "Candidate B",
+            title: "Bobotov Kuk Karst Pyramid (2,523 m) from Minin Bogaz",
+            desc: "Razor-sharp pale limestone peak of Bobotov Kuk framed against a clean alpine sky.",
+            file: "File:Bobotov Kuk.jpg",
+            thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/90/Bobotov_Kuk.jpg/960px-Bobotov_Kuk.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+            sourceUrl: "https://commons.wikimedia.org/wiki/File:Bobotov_Kuk.jpg",
+            resolution: "3264 × 2448 (4:3)",
+            license: "CC BY-SA 3.0",
+            author: "Goran.Smith2"
+          },
+          {
+            code: "ME-NEW-04-C",
+            label: "Candidate C",
+            title: "Veliko & Malo Škrčko Lakes from Durmitor Ridge",
+            desc: "Crisp high-angle view straight onto emerald Veliko Škrčko Jezero encircled by alpine scree and late snow.",
+            file: "File:Veliko a Malo Skrcko jezero s horskou chatou, detail.jpg",
+            thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/08/Veliko_a_Malo_Skrcko_jezero_s_horskou_chatou%2C_detail.jpg/960px-Veliko_a_Malo_Skrcko_jezero_s_horskou_chatou%2C_detail.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+            sourceUrl: "https://commons.wikimedia.org/wiki/File:Veliko_a_Malo_Skrcko_jezero_s_horskou_chatou,_detail.jpg",
+            resolution: "1600 × 1200 (4:3)",
+            license: "CC BY 3.0",
+            author: "Martin Brož"
+          },
+          {
+            code: "ME-NEW-04-D",
+            label: "Candidate D",
+            title: "Durmitor Summit Panorama from Bobotov Kuk",
+            desc: "Expansive summit vista sweeping across Durmitor's folded karst peaks and distant highland plateaus.",
+            file: "File:Durmitor - view from Bobotov kuk 2.jpg",
+            thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fe/Durmitor_-_view_from_Bobotov_kuk_2.jpg/960px-Durmitor_-_view_from_Bobotov_kuk_2.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+            sourceUrl: "https://commons.wikimedia.org/wiki/File:Durmitor_-_view_from_Bobotov_kuk_2.jpg",
+            resolution: "3088 × 2056 (3:2)",
+            license: "CC BY-SA 3.0",
+            author: "Mercy (Wikimedia Commons)"
+          }
+        ]
+      },
+      {
+        id: "ME-NEW-05",
+        targetId: "me-ulcinj-06",
+        name: "Velika Plaža Dawn Walk & Kitesurfing — Ulcinj",
+        priority: "Priority C · Real Photo Only (Creator Override)",
+        policyBadge: "USE_REAL_PHOTO_ONLY (ZERO AI)",
+        summary: "Montenegro's 13-kilometer dark-sand Adriatic shoreline — uncrowded dawn walks and afternoon Maestral kitesurfing. Strictly authentic real photographs only.",
+        altAction: {
+          code: "DEFER_FOR_COMMISSIONED_LOCAL_PHOTO",
+          label: "Defer — Commission Dawn Photo from Ulcinj Partner"
+        },
+        candidates: [
+          {
+            code: "ME-NEW-05-A",
+            recommended: true,
+            label: "Candidate A · Recommended (Calm Shore)",
+            title: "Uncrowded Dark-Sand Shoreline — Velika Plaža / Ada Bojana",
+            desc: "Completely empty mineral-rich dark sand and white Adriatic surf with zero umbrellas or crowds — matches IDEMO calm luxury.",
+            file: "File:Ada bojana plaza.jpg",
+            thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/60/Ada_bojana_plaza.jpg/960px-Ada_bojana_plaza.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+            sourceUrl: "https://commons.wikimedia.org/wiki/File:Ada_bojana_plaza.jpg",
+            resolution: "2272 × 1704 (4:3)",
+            license: "CC BY-SA 4.0",
+            author: "Mladifilozof"
+          },
+          {
+            code: "ME-NEW-05-B",
+            label: "Candidate B (Kitesurf Golden Light)",
+            title: "Dolcinium Kitesurfing on Velika Plaža",
+            desc: "Authentic golden-hour kitesurfing directly at Dolcinium on Velika Plaža with dark volcanic sand in the foreground.",
+            file: "File:Dolcinium kitesurf.jpg",
+            thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2f/Dolcinium_kitesurf.jpg/960px-Dolcinium_kitesurf.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+            sourceUrl: "https://commons.wikimedia.org/wiki/File:Dolcinium_kitesurf.jpg",
+            resolution: "4272 × 2848 (3:2)",
+            license: "CC BY-SA 3.0",
+            author: "Mjuzikxhankej"
+          },
+          {
+            code: "ME-NEW-05-C",
+            label: "Candidate C (Kites & Mountains)",
+            title: "Velika Plaža / Ada Bojana Kitesurfing & Coastal Ridge",
+            desc: "Turquoise Adriatic afternoon wind with kitesurf sails framed against the Ulcinj / Rumija coastal mountains.",
+            file: "File:Ada Bojana 2010-08-07 - panoramio.jpg",
+            thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1a/Ada_Bojana_2010-08-07_-_panoramio.jpg/960px-Ada_Bojana_2010-08-07_-_panoramio.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+            sourceUrl: "https://commons.wikimedia.org/wiki/File:Ada_Bojana_2010-08-07_-_panoramio.jpg",
+            resolution: "3072 × 2304 (4:3)",
+            license: "CC BY-SA 3.0",
+            author: "Zlatomir Bacic"
+          },
+          {
+            code: "ME-NEW-05-D",
+            label: "Candidate D (Wide 13 km Curve)",
+            title: "Long Beaches of Ulcinj (Velika Plaža Sweeping Coast)",
+            desc: "Wide shoreline sweep illustrating the immense 13 km length of Velika Plaža (note: daytime beach umbrellas at left).",
+            file: "File:Long Beaches of Ulcinj, Montenegro.jpg",
+            thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fe/Long_Beaches_of_Ulcinj%2C_Montenegro.jpg/960px-Long_Beaches_of_Ulcinj%2C_Montenegro.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+            sourceUrl: "https://commons.wikimedia.org/wiki/File:Long_Beaches_of_Ulcinj,_Montenegro.jpg",
+            resolution: "4368 × 2912 (3:2)",
+            license: "CC BY 2.0",
+            author: "miketnorton"
+          }
+        ]
+      }
+    ];
+
+    const HERO_ITEM = {
+      id: "ME-COL-HERO-01",
+      targetId: "ME-EC-001",
+      name: "Editorial Collection Hero — BEYOND THE ADRIATIC (16:9)",
+      priority: "Editorial Collection · Approved Visual Direction",
+      policyBadge: "AI_GENERATED_REFERENCE_BASED (STAGED ONLY)",
+      summary: "Flagship widescreen header for Montenegro's signature interior collection (Ćehotina, Grebaje, Piva, Bobotov Kuk, Pavlova Strana). Compare the newly generated 16:9 editorial hero against a real-photo alternative.",
+      altAction: {
+        code: "REQUEST_REGENERATION",
+        label: "Reject & Request Revised 16:9 Generation (Add Notes)"
+      },
+      candidates: [
+        {
+          code: "ME-COL-HERO-01-AI",
+          recommended: true,
+          label: "Staged Candidate A · Generated 16:9 Hero",
+          title: "BEYOND THE ADRIATIC — Northern Dinaric Karst Interior (Autumn Morning)",
+          desc: "Winding emerald-turquoise limestone river canyon beneath autumn copper beech slopes and misty Dinaric karst peaks. Zero coast, zero cruise clichés, calm foreground margin. Staged strictly at /docs/audits/montenegro/phase2_candidates/.",
+          file: "docs/audits/montenegro/phase2_candidates/me_ec_001_beyond_the_adriatic_hero_candidate.jpg",
+          thumb: "/docs/audits/montenegro/phase2_candidates/me_ec_001_beyond_the_adriatic_hero_candidate.jpg",
+          sourceUrl: "/docs/audits/montenegro/phase2_candidates/me_ec_001_beyond_the_adriatic_hero_candidate.jpg",
+          resolution: "1600 × 900 (16:9)",
+          license: "IDEMO Original Reference-Based Staging Candidate",
+          author: "IDEMO Editorial Studio (Creator-Authorized Phase 2)"
+        },
+        {
+          code: "ME-COL-HERO-01-REAL",
+          label: "Alternative B · Real Photograph Option",
+          title: "Piva Lake Turquoise Canyon Bend (Real Photograph Alternative)",
+          desc: "If you prefer an unmodified real photograph for the collection header as well, Julian Nyča's high-resolution Piva canyon photograph crops cleanly to 16:9.",
+          file: "File:Piva Lake 1.JPG",
+          thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9d/Piva_Lake_1.JPG/960px-Piva_Lake_1.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          sourceUrl: "https://commons.wikimedia.org/wiki/File:Piva_Lake_1.JPG",
+          resolution: "2800 × 1867 (3:2, crops to 16:9)",
+          license: "CC BY-SA 4.0",
+          author: "Julian Nyča"
+        }
+      ]
+    };
+
+    const PENDING_ITEMS = [
+      {
+        id: "ME-NEW-01",
+        targetId: "me-durmitor-06",
+        title: "Meandri Ćehotine — Pljevlja (Visual Direction Pending)",
+        statusText: "Editorial: APPROVED · Visual Direction: PENDING",
+        evidence: "Verified Commons Audit Proof: Wikimedia Commons currently has ZERO usable CC-licensed photographs of the Meandri Ćehotine gorge in Pljevlja. Existing Commons 'Ćehotina' files are in Foča (Bosnia & Herzegovina), and 'Otilovici1.JPG' shows a hilltop road rather than the river meanders.",
+        options: [
+          {
+            value: "AUTHORISE_AI_REFERENCE_BASED_PHASE_2B",
+            label: "Authorize 1 Autumn Reference-Based Candidate (Phase 2B Staging)",
+            detail: "Generate 1 geographically faithful autumn aerial-perspective Meandri Ćehotine candidate for your visual approval before any production write."
+          },
+          {
+            value: "DEFER_FOR_TO_PLJEVLJA_PHOTO",
+            label: "Defer Media — Await Authorised Photo from TO Pljevlja",
+            detail: "Keep me-durmitor-06 editorial text ready in draft, and hold its image until licensed directly from Tourism Organization Pljevlja (pljevlja.travel) or a local photographer."
+          },
+          {
+            value: "KEEP_PENDING",
+            label: "Keep Pending for Now",
+            detail: "Make no visual direction decision in this round."
+          }
+        ]
+      },
+      {
+        id: "ME-EX-DURMITOR02",
+        targetId: "me-durmitor-02",
+        title: "Đurđevića Tara Bridge (Editorial Copy Pending)",
+        statusText: "Image: LOCKED KEEP_CURRENT · Editorial Text: PENDING",
+        evidence: "Current Montenegro image for me-durmitor-02 is locked KEEP_CURRENT and will not be changed. Decide only whether to enrich the editorial text.",
+        options: [
+          {
+            value: "APPROVE_TEXT_ENRICHMENT",
+            label: "Approve Minor Editorial Text Enrichment",
+            detail: "Add 1940 five-arch concrete engineering context (Lazar Jauković) and morning golden-hour photography vantage note; image remains untouched."
+          },
+          {
+            value: "KEEP_EXISTING_TEXT_AS_IS",
+            label: "Keep Existing Editorial Text As-Is",
+            detail: "Do not modify me-durmitor-02 editorial copy or image."
+          },
+          {
+            value: "KEEP_PENDING",
+            label: "Keep Pending for Now",
+            detail: "Defer decision."
+          }
+        ]
+      },
+      {
+        id: "ME-EX-DURMITOR03",
+        targetId: "me-durmitor-03",
+        title: "Durmitor Ring — Macanska Poljana Stop (Editorial Copy Pending)",
+        statusText: "Image: LOCKED KEEP_CURRENT · Editorial Text: PENDING",
+        evidence: "Current Montenegro image for me-durmitor-03 is locked KEEP_CURRENT and will not be changed. Decide whether to weave the Macanska Poljana scenic spruce-avenue drive near Žabljak into me-durmitor-03.",
+        options: [
+          {
+            value: "APPROVE_MACANSKA_POLJANA_INTEGRATION",
+            label: "Approve Integrating Macanska Poljana Photo Stop into me-durmitor-03",
+            detail: "Enrich me-durmitor-03 route notes with the Macanska Poljana straight forest-avenue stop near Žabljak (no standalone duplicate card); image untouched."
+          },
+          {
+            value: "KEEP_EXISTING_TEXT_AS_IS",
+            label: "Keep Existing Editorial Text As-Is",
+            detail: "Do not modify me-durmitor-03 editorial copy or image."
+          },
+          {
+            value: "KEEP_PENDING",
+            label: "Keep Pending for Now",
+            detail: "Defer decision."
+          }
+        ]
+      }
+    ];
+
+    const state = {
+      assets: {},
+      notes: {},
+      pending: {
+        "ME-NEW-01": "KEEP_PENDING",
+        "ME-EX-DURMITOR02": "KEEP_PENDING",
+        "ME-EX-DURMITOR03": "KEEP_PENDING"
+      },
+      pendingNotes: {},
+      phase3DraftPreparationAuthorised: false
+    };
+
+    function openLightbox(src, caption) {
+      document.getElementById("lbImg").src = src;
+      document.getElementById("lbCap").textContent = caption;
+      document.getElementById("lightbox").classList.add("open");
+    }
+
+    function closeLightbox() {
+      document.getElementById("lightbox").classList.remove("open");
+      document.getElementById("lbImg").src = "";
+    }
+
+    document.getElementById("lbClose").addEventListener("click", closeLightbox);
+    document.getElementById("lightbox").addEventListener("click", (e) => {
+      if (e.target.id === "lightbox") closeLightbox();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeLightbox();
+    });
+
+    function renderAssetBlock(item, isHero) {
+      const wrap = document.createElement("article");
+      wrap.className = "item-block";
+
+      const selectedCode = state.assets[item.id] || null;
+      const badgeClass = isHero
+        ? "badge-ai"
+        : item.id === "ME-NEW-05"
+          ? "badge-real"
+          : "badge-approved";
+
+      wrap.innerHTML = `
+        <div class="item-top">
+          <div>
+            <div class="eyebrow" style="margin-bottom:4px;">${item.id} → ${item.targetId} · ${item.priority}</div>
+            <h3 class="item-title">${item.name}</h3>
+            <div class="item-meta">${item.summary}</div>
+          </div>
+          <div class="badge-row">
+            <span class="badge ${badgeClass}">${item.policyBadge}</span>
+            <span class="badge ${selectedCode ? 'badge-approved' : 'badge-pending'}">${selectedCode ? 'Selected: ' + selectedCode : 'Awaiting Selection'}</span>
+          </div>
+        </div>
+        <div class="candidate-grid ${isHero ? 'hero-grid' : ''}"></div>
+        <div class="alt-options">
+          <button type="button" class="alt-btn ${selectedCode === item.altAction.code ? 'selected' : ''}" data-alt="${item.altAction.code}">
+            ${selectedCode === item.altAction.code ? '✓ ' : ''}${item.altAction.label}
+          </button>
+          <input type="text" class="note-input" placeholder="Optional Creator note for ${item.id} (e.g. crop preference, attribution note, revision request)..." value="${(state.notes[item.id] || '').replace(/"/g, '&quot;')}" />
+        </div>
+      `;
+
+      const grid = wrap.querySelector(".candidate-grid");
+      item.candidates.forEach((cand) => {
+        const card = document.createElement("div");
+        const isSel = selectedCode === cand.code;
+        card.className = `cand-card ${isSel ? "selected" : ""}`;
+        card.innerHTML = `
+          <div class="cand-img-wrap ${isHero ? 'aspect-16-9' : ''}">
+            <img src="${cand.thumb}" alt="${cand.title}" loading="lazy" referrerpolicy="no-referrer" />
+            <span class="cand-tag ${cand.recommended ? 'rec' : ''}">${cand.label}</span>
+            <span class="zoom-hint">Inspect Full-Screen</span>
+          </div>
+          <div class="cand-body">
+            <div class="cand-title">${cand.title}</div>
+            <div class="cand-desc">${cand.desc}</div>
+            <div class="cand-tech">
+              <span><b>Resolution:</b> ${cand.resolution}</span>
+              <span><b>License:</b> ${cand.license}</span>
+              <span><b>Author:</b> ${cand.author}</span>
+              <span><b>Source:</b> <a href="${cand.sourceUrl}" target="_blank" rel="noopener noreferrer">${cand.file}</a></span>
+            </div>
+            <button type="button" class="pick-btn">${isSel ? '✓ Approved Candidate (' + cand.code + ')' : 'Select ' + cand.code}</button>
+          </div>
+        `;
+
+        card.querySelector(".cand-img-wrap").addEventListener("click", () => {
+          openLightbox(cand.thumb, `${cand.code} — ${cand.title} (${cand.resolution} · ${cand.license} · ${cand.author})`);
+        });
+
+        card.querySelector(".pick-btn").addEventListener("click", () => {
+          state.assets[item.id] = cand.code;
+          renderAll();
+        });
+
+        grid.appendChild(card);
+      });
+
+      wrap.querySelector(".alt-btn").addEventListener("click", () => {
+        state.assets[item.id] = item.altAction.code;
+        renderAll();
+      });
+
+      wrap.querySelector(".note-input").addEventListener("input", (e) => {
+        state.notes[item.id] = e.target.value;
+        updateManifest();
+      });
+
+      return wrap;
+    }
+
+    function renderPending() {
+      const root = document.getElementById("pendingRoot");
+      root.innerHTML = "";
+      PENDING_ITEMS.forEach((item) => {
+        const card = document.createElement("article");
+        card.className = "pending-card";
+        const current = state.pending[item.id];
+        card.innerHTML = `
+          <div>
+            <div class="eyebrow" style="margin-bottom:4px;">${item.id} → ${item.targetId}</div>
+            <h3 class="item-title" style="font-size:18px; margin:0 0 6px;">${item.title}</h3>
+            <span class="badge ${current === 'KEEP_PENDING' ? 'badge-pending' : 'badge-approved'}">${item.statusText}</span>
+          </div>
+          <div class="evidence-box">${item.evidence}</div>
+          <div class="radio-stack"></div>
+          <input type="text" class="note-input" style="min-width:0; width:100%;" placeholder="Optional Creator note for ${item.id}..." value="${(state.pendingNotes[item.id] || '').replace(/"/g, '&quot;')}" />
+        `;
+        const stack = card.querySelector(".radio-stack");
+        item.options.forEach((opt) => {
+          const lbl = document.createElement("label");
+          const checked = current === opt.value;
+          lbl.className = `radio-opt ${checked ? "selected" : ""}`;
+          lbl.innerHTML = `
+            <input type="radio" name="pend_${item.id}" value="${opt.value}" ${checked ? "checked" : ""} />
+            <span>
+              <strong style="display:block; margin-bottom:2px;">${opt.label}</strong>
+              <span style="color:var(--ink-muted); font-size:12px;">${opt.detail}</span>
+            </span>
+          `;
+          lbl.querySelector("input").addEventListener("change", () => {
+            state.pending[item.id] = opt.value;
+            renderAll();
+          });
+          stack.appendChild(lbl);
+        });
+        card.querySelector(".note-input").addEventListener("input", (e) => {
+          state.pendingNotes[item.id] = e.target.value;
+          updateManifest();
+        });
+        root.appendChild(card);
+      });
+    }
+
+    function buildManifest() {
+      const allAssetItems = [...REAL_ITEMS, HERO_ITEM];
+      const assetDecisions = allAssetItems.map((item) => {
+        const chosenCode = state.assets[item.id] || "PENDING_SELECTION";
+        const cand = item.candidates.find((c) => c.code === chosenCode) || null;
+        return {
+          id: item.id,
+          targetId: item.targetId,
+          name: item.name,
+          policy: item.policyBadge,
+          selectedCandidateCode: chosenCode,
+          assetApproval: cand ? "APPROVED_FOR_PHASE_3_STAGING" : (chosenCode === "PENDING_SELECTION" ? "PENDING" : chosenCode),
+          selectedSourceFile: cand ? cand.file : null,
+          selectedSourceUrl: cand ? cand.sourceUrl : null,
+          selectedLicense: cand ? cand.license : null,
+          selectedAuthor: cand ? cand.author : null,
+          creatorNotes: state.notes[item.id] || ""
+        };
+      });
+
+      const pendingResolutions = PENDING_ITEMS.map((p) => ({
+        id: p.id,
+        targetId: p.targetId,
+        title: p.title,
+        decision: state.pending[p.id],
+        creatorNotes: state.pendingNotes[p.id] || ""
+      }));
+
+      return {
+        schema: "idemo_montenegro_phase2_asset_approval_manifest_v1",
+        governanceVersion: "1.0",
+        phase: "PHASE_2_VISUAL_ASSET_SELECTION",
+        generatedAt: new Date().toISOString(),
+        approvingHuman: "Creator (office@idemo.group)",
+        existing30MontenegroImagesLockedKeepCurrent: true,
+        productionPublicationAuthorised: false,
+        phase3DraftPreparationAuthorised: state.phase3DraftPreparationAuthorised,
+        assetDecisions,
+        pendingPhase1Resolutions: pendingResolutions
+      };
+    }
+
+    function updateManifest() {
+      const manifest = buildManifest();
+      const decidedCount = manifest.assetDecisions.filter((d) => d.selectedCandidateCode !== "PENDING_SELECTION").length;
+      const resolvedPending = manifest.pendingPhase1Resolutions.filter((p) => p.decision !== "KEEP_PENDING").length;
+
+      document.getElementById("progressChip").textContent = `Assets Selected: ${decidedCount} / 5`;
+      document.getElementById("pendingChip").textContent = `Pending Resolved: ${resolvedPending} / 3`;
+      document.getElementById("jsonOut").textContent = JSON.stringify(manifest, null, 2);
+    }
+
+    function renderAll() {
+      const realRoot = document.getElementById("realDestinationsRoot");
+      realRoot.innerHTML = "";
+      REAL_ITEMS.forEach((item) => realRoot.appendChild(renderAssetBlock(item, false)));
+
+      const heroRoot = document.getElementById("collectionHeroRoot");
+      heroRoot.innerHTML = "";
+      heroRoot.appendChild(renderAssetBlock(HERO_ITEM, true));
+
+      renderPending();
+      updateManifest();
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      setTimeout(() => t.classList.remove("show"), 2200);
+    }
+
+    async function copyManifest() {
+      const text = JSON.stringify(buildManifest(), null, 2);
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast("Copied Phase 2 Decision JSON to clipboard");
+      } catch {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+        showToast("Copied Phase 2 Decision JSON to clipboard");
+      }
+    }
+
+    function downloadManifest() {
+      const text = JSON.stringify(buildManifest(), null, 2);
+      const blob = new Blob([text], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "montenegro_phase2_asset_decisions.json";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast("Downloaded montenegro_phase2_asset_decisions.json");
+    }
+
+    document.getElementById("phase3Check").addEventListener("change", (e) => {
+      state.phase3DraftPreparationAuthorised = e.target.checked;
+      updateManifest();
+    });
+    document.getElementById("copyBtn").addEventListener("click", copyManifest);
+    document.getElementById("copyBtn2").addEventListener("click", copyManifest);
+    document.getElementById("downloadBtn").addEventListener("click", downloadManifest);
+    document.getElementById("downloadBtn2").addEventListener("click", downloadManifest);
+
+    renderAll();
+  </script>
+</body>
+</html>

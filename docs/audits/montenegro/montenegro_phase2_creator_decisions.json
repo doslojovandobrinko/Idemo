@@ -1,0 +1,100 @@
+{
+  "schema": "idemo_montenegro_phase2_asset_approval_manifest_v1",
+  "governanceVersion": "1.0",
+  "phase": "PHASE_2_VISUAL_ASSET_SELECTION",
+  "generatedAt": "2026-12-17T12:47:03.612Z",
+  "approvingHuman": "Creator (office@idemo.group)",
+  "existing30MontenegroImagesLockedKeepCurrent": true,
+  "productionPublicationAuthorised": false,
+  "phase3DraftPreparationAuthorised": false,
+  "assetDecisions": [
+    {
+      "id": "ME-NEW-02",
+      "targetId": "me-durmitor-07",
+      "name": "Grebaje Valley / Dolina Grebaje — Prokletije",
+      "policy": "OBTAIN_AUTHORISED_PHOTOGRAPH",
+      "selectedCandidateCode": "ME-NEW-02-A",
+      "assetApproval": "APPROVED_FOR_PHASE_3_STAGING",
+      "selectedSourceFile": "File:Maja Bojes, Maja Vukoces, and Maja Lagojvet.jpg",
+      "selectedSourceUrl": "https://commons.wikimedia.org/wiki/File:Maja_Bojes,_Maja_Vukoces,_and_Maja_Lagojvet.jpg",
+      "selectedLicense": "CC BY-SA 4.0",
+      "selectedAuthor": "Marko Randjic",
+      "creatorNotes": ""
+    },
+    {
+      "id": "ME-NEW-03",
+      "targetId": "me-durmitor-08",
+      "name": "Piva Lake & Relocated Piva Monastery — Plužine",
+      "policy": "OBTAIN_AUTHORISED_PHOTOGRAPH",
+      "selectedCandidateCode": "ME-NEW-03-B",
+      "assetApproval": "APPROVED_FOR_PHASE_3_STAGING",
+      "selectedSourceFile": "File:Bridge at Pluzine, Durmitor National Park, Montenegro (14890361468).jpg",
+      "selectedSourceUrl": "https://commons.wikimedia.org/wiki/File:Bridge_at_Pluzine,_Durmitor_National_Park,_Montenegro_(14890361468).jpg",
+      "selectedLicense": "CC BY 2.0",
+      "selectedAuthor": "SarahTz",
+      "creatorNotes": ""
+    },
+    {
+      "id": "ME-NEW-04",
+      "targetId": "me-durmitor-09",
+      "name": "Bobotov Kuk Guided Alpine Ascent — Durmitor",
+      "policy": "OBTAIN_AUTHORISED_PHOTOGRAPH",
+      "selectedCandidateCode": "ME-NEW-04-A",
+      "assetApproval": "APPROVED_FOR_PHASE_3_STAGING",
+      "selectedSourceFile": "File:Durmitor - Škrčko jezero.jpg",
+      "selectedSourceUrl": "https://commons.wikimedia.org/wiki/File:Durmitor_-_%C5%A0kr%C4%8Dko_jezero.jpg",
+      "selectedLicense": "CC BY-SA 3.0",
+      "selectedAuthor": "Mercy (Wikimedia Commons)",
+      "creatorNotes": ""
+    },
+    {
+      "id": "ME-NEW-05",
+      "targetId": "me-ulcinj-06",
+      "name": "Velika Plaža Dawn Walk & Kitesurfing — Ulcinj",
+      "policy": "USE_REAL_PHOTO_ONLY (ZERO AI)",
+      "selectedCandidateCode": "ME-NEW-05-A",
+      "assetApproval": "APPROVED_FOR_PHASE_3_STAGING",
+      "selectedSourceFile": "File:Ada bojana plaza.jpg",
+      "selectedSourceUrl": "https://commons.wikimedia.org/wiki/File:Ada_bojana_plaza.jpg",
+      "selectedLicense": "CC BY-SA 4.0",
+      "selectedAuthor": "Mladifilozof",
+      "creatorNotes": ""
+    },
+    {
+      "id": "ME-COL-HERO-01",
+      "targetId": "ME-EC-001",
+      "name": "Editorial Collection Hero — BEYOND THE ADRIATIC (16:9)",
+      "policy": "AI_GENERATED_REFERENCE_BASED (STAGED ONLY)",
+      "selectedCandidateCode": "ME-COL-HERO-01-AI",
+      "assetApproval": "APPROVED_FOR_PHASE_3_STAGING",
+      "selectedSourceFile": "docs/audits/montenegro/phase2_candidates/me_ec_001_beyond_the_adriatic_hero_candidate.jpg",
+      "selectedSourceUrl": "/docs/audits/montenegro/phase2_candidates/me_ec_001_beyond_the_adriatic_hero_candidate.jpg",
+      "selectedLicense": "IDEMO Original Reference-Based Staging Candidate",
+      "selectedAuthor": "IDEMO Editorial Studio (Creator-Authorized Phase 2)",
+      "creatorNotes": ""
+    }
+  ],
+  "pendingPhase1Resolutions": [
+    {
+      "id": "ME-NEW-01",
+      "targetId": "me-durmitor-06",
+      "title": "Meandri Ćehotine — Pljevlja (Visual Direction Pending)",
+      "decision": "AUTHORISE_AI_REFERENCE_BASED_PHASE_2B",
+      "creatorNotes": ""
+    },
+    {
+      "id": "ME-EX-DURMITOR02",
+      "targetId": "me-durmitor-02",
+      "title": "Đurđevića Tara Bridge (Editorial Copy Pending)",
+      "decision": "APPROVE_TEXT_ENRICHMENT",
+      "creatorNotes": ""
+    },
+    {
+      "id": "ME-EX-DURMITOR03",
+      "targetId": "me-durmitor-03",
+      "title": "Durmitor Ring — Macanska Poljana Stop (Editorial Copy Pending)",
+      "decision": "APPROVE_MACANSKA_POLJANA_INTEGRATION",
+      "creatorNotes": ""
+    }
+  ]
+}
