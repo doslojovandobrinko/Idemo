@@ -131,6 +131,8 @@ import {
 } from '../data/translations/loader';
 import { partnerSessionStorage } from '../lib/partnerSessionStorage';
 import { loadAuthoritativeCommunityEvents } from '../lib/communityFeedService';
+import { OpenRequestsWhiteboard } from './OpenRequestsWhiteboard';
+import { OpenWhiteboardRequest } from '../lib/personalRequestsApi';
 import { 
   getAllInquiriesV2, 
   saveInquiryRecordV2, 
@@ -2952,6 +2954,10 @@ export default function PartnersScreen({
   // Partner Workspace navigation tab state (Zero-scroll design: defaults to opportunities)
   const [partnerWorkspaceTab, setPartnerWorkspaceTab] = useState<'opportunities' | 'profile' | 'messages'>('opportunities');
 
+  // Open Requests Whiteboard: preserve selected request across Partner Workspace login
+  const [pendingWhiteboardRequest, setPendingWhiteboardRequest] = useState<OpenWhiteboardRequest | null>(null);
+  const partnerLoginCardRef = React.useRef<HTMLDivElement | null>(null);
+
   // Auto-clear unread badge once partner enters or views the opportunities workspace
   useEffect(() => {
     if (portalRole === 'partner' && partnerWorkspaceTab === 'opportunities') {
@@ -5328,8 +5334,23 @@ export default function PartnersScreen({
                     </div>
                   </div>
 
+                  {/* OPEN REQUESTS WHITEBOARD (Partner Public Space — Anonymous Browsing) */}
+                  <OpenRequestsWhiteboard
+                    defaultCountryCode={activeCountryIsoCode}
+                    language={language}
+                    pendingReplyRequest={pendingWhiteboardRequest}
+                    onClearPendingReply={() => setPendingWhiteboardRequest(null)}
+                    onRequirePartnerLogin={(req) => {
+                      setPendingWhiteboardRequest(req);
+                      partnerLoginCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }}
+                  />
+
                   {/* CARD 3: ENTER PARTNER CODE & PERSONAL PIN */}
-                  <div className="bg-white border border-[#2D3025]/10 rounded-[32px] p-6 shadow-sm text-left space-y-4">
+                  <div
+                    ref={partnerLoginCardRef}
+                    className="bg-white border border-[#2D3025]/10 rounded-[32px] p-6 shadow-sm text-left space-y-4"
+                  >
                     <div className="flex items-center gap-2 border-b border-[#2D3025]/5 pb-3">
                       <span className="p-1.5 rounded-lg bg-[#2D3025]/5 text-brand-charcoal">
                         <Lock size={14} />
@@ -5343,6 +5364,21 @@ export default function PartnersScreen({
                         </h3>
                       </div>
                     </div>
+
+                    {pendingWhiteboardRequest && (
+                      <div className="p-3 rounded-xl bg-[#800020]/5 border border-[#800020]/20 text-[12px] text-[#800020] font-semibold flex items-center justify-between gap-2">
+                        <span>
+                          Sign in to reply to Request {pendingWhiteboardRequest.public_reference_code} ({pendingWhiteboardRequest.destination_label})
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setPendingWhiteboardRequest(null)}
+                          className="text-[11px] underline shrink-0 cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    )}
 
                     <form
                       onSubmit={(e) => {
@@ -8238,6 +8274,16 @@ export default function PartnersScreen({
                           )}
                         </div>
                       )}
+
+                      {/* OPEN REQUESTS WHITEBOARD (Authenticated Partner Workspace — Immediate Reply) */}
+                      <div className="pt-4">
+                        <OpenRequestsWhiteboard
+                          defaultCountryCode={activeCountryIsoCode}
+                          language={language}
+                          pendingReplyRequest={pendingWhiteboardRequest}
+                          onClearPendingReply={() => setPendingWhiteboardRequest(null)}
+                        />
+                      </div>
                     </div>
                   );
                 })()}

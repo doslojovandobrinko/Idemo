@@ -1732,18 +1732,9 @@ serve(async (req: Request) => {
         return jsonResponse({ success: false, error: "DATABASE_ERROR", message: updateErr.message }, 500);
       }
 
-      // Keep partners.country_code synchronized with the partner's validated canonical/coverage region
-      const inferredCountryCode =
-        inferCountryCodeFromCanonicalRegion(upsertPayload.canonical_region) ||
-        (Array.isArray(upsertPayload.service_coverage_regions) && upsertPayload.service_coverage_regions.length > 0
-          ? inferCountryCodeFromCanonicalRegion(upsertPayload.service_coverage_regions[0])
-          : null);
-      if (inferredCountryCode) {
-        await supabase
-          .from("partners")
-          .update({ country_code: inferredCountryCode })
-          .eq("id", partnerId);
-      }
+      // Privacy & Governance Guard (Principle 39): Do NOT overwrite operational partners.country_code
+      // from an unapproved Partner Passport draft. Operational country synchronization occurs strictly
+      // on explicit Admin approval inside public.review_partner_profile_secure.
 
       return jsonResponse({ success: true, status: "draft_saved", message: "Draft saved successfully." });
     }

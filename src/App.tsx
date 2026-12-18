@@ -65,6 +65,13 @@ import {
   countryIdToIsoCode,
   parseCampaignDeepLink,
 } from './lib/canonicalLinks';
+import { PersonalRequestModal } from './components/PersonalRequestModal';
+import { PersonalRequestPlannerSection } from './components/PersonalRequestPlannerSection';
+import {
+  fetchPersonalRequestConfig,
+  getPersonalRequestsUiCopy,
+  getStoredVisitorPersonalRequestsForCountry,
+} from './lib/personalRequestsApi';
 import {
   LANGUAGES,
   USEFUL_TIPS,
@@ -118,6 +125,10 @@ import {
 } from './lib/practicalNotes';
 import { getApprovedPrimaryMedia } from './lib/recommendationMediaService';
 import { getOptimizedImageUrl, resolveMediaDisplayUrl } from './utils/assetHelper';
+import {
+  applyCarouselAntiDuplicateGuardrail,
+  resolveCanonicalRecommendationId,
+} from './utils/carouselDeduplication';
 import PremiumCarousel from './components/PremiumCarousel';
 import HomeRecommendationCard, {
   isApprovedImageSessionCached,
@@ -1314,6 +1325,26 @@ export default function App() {
   const selectedCountryIdRef = useRef<CountryId>(selectedCountryId);
   selectedCountryIdRef.current = selectedCountryId;
   const [, setLocationTicker] = useState<number>(0);
+  const [personalRequestsEnabled, setPersonalRequestsEnabled] = useState<boolean>(false);
+  const [personalRequestModalOpen, setPersonalRequestModalOpen] = useState<boolean>(false);
+  const [personalRequestRevision, setPersonalRequestRevision] = useState<number>(0);
+
+  useEffect(() => {
+    let active = true;
+    const iso = countryIdToIsoCode(selectedCountryId);
+    setPersonalRequestsEnabled(false);
+    fetchPersonalRequestConfig(iso).then((cfg) => {
+      if (active) setPersonalRequestsEnabled(Boolean(cfg.enabled));
+    });
+    return () => {
+      active = false;
+    };
+  }, [selectedCountryId]);
+
+  const handleOpenPersonalRequest = useCallback(() => {
+    triggerHaptic(8);
+    setPersonalRequestModalOpen(true);
+  }, []);
 
   useEffect(() => {
     return locationService.subscribe(() => setLocationTicker(prev => prev + 1));
@@ -3274,7 +3305,10 @@ export default function App() {
 
   const welcomeCarouselRecommendations = useMemo(() => {
     if (selectedCountryId !== 'serbia' || hasRecalibratedInSession || customOrbit !== null) {
-      return rankedRecommendations;
+      return applyCarouselAntiDuplicateGuardrail(rankedRecommendations, {
+        minImageSpacing: 4,
+        preservePrefixCount: 0,
+      });
     }
     const firstImpressionIds = ['1', '12', '9'];
     const pinned: Recommendation[] = [];
@@ -3290,8 +3324,11 @@ export default function App() {
     const remaining = rankedRecommendations.filter(
       r => !firstImpressionIds.includes(String(r.id).trim())
     );
-    return [...pinned, ...remaining];
-  }, [selectedCountryId, hasRecalibratedInSession, rankedRecommendations, userFacingRecommendations, allRecommendations]);
+    return applyCarouselAntiDuplicateGuardrail([...pinned, ...remaining], {
+      minImageSpacing: 4,
+      preservePrefixCount: pinned.length,
+    });
+  }, [selectedCountryId, hasRecalibratedInSession, customOrbit, rankedRecommendations, userFacingRecommendations, allRecommendations]);
 
   const t = TRANSLATIONS[language] || TRANSLATIONS['en'];
 
@@ -3336,7 +3373,7 @@ export default function App() {
       subtitle: 'CULTURAL HERITAGE & ARCHITECTURE',
       image: '/media/serbia-curated/rs_seasonal_march_studenica_p2b.webp', // Phase 2B Batch 2 Creator-Approved Studenica Monastery
       highlights: [
-        { label: 'Secession Design', linkId: '34' }, // Subotica & Palić
+        { label: 'Secession Design', linkId: '124' }, // Subotica Art Nouveau North (canonical)
         { label: 'Baroque Heritage', linkId: '6' }, // Sremski Karlovci
         { label: 'Oplenac Crypt', linkId: '56' }, // Oplenac & Royal Mausoleum
         { label: 'Monastic Calm', linkId: '2' }, // Manasija Monastery
@@ -3392,7 +3429,7 @@ export default function App() {
         { label: 'Riverside Beer', linkId: '102' }, // Belgrade Beer Fest
         { label: 'Industrial Hub', linkId: '23' }, // Silosi Belgrade
         { label: 'Meander Cruise', linkId: '1' }, // Uvac
-        { label: 'Secession Art', linkId: '34' }, // Subotica & Palic
+        { label: 'Secession Art', linkId: '124' }, // Subotica Art Nouveau North (canonical)
         { label: 'River Rhythm', linkId: '3' }, // Belgrade Waterfront Clubbing
         { label: 'Cinema Village', linkId: '30' } // Drvengrad
       ],
@@ -3409,7 +3446,7 @@ export default function App() {
         { label: 'Drina Regatta', linkId: '79' }, // Drina Regatta
         { label: 'Tara Wilderness', linkId: '32' }, // Tara National Park
         { label: 'Canyon Vistas', linkId: '12' }, // Banjska Stena
-        { label: 'Naïve Paintings', linkId: '36' }, // Kovacica Naive Art
+        { label: 'Naïve Paintings', linkId: 'G-03' }, // Kovačica Naïve Art Painter Ateliers (canonical)
         { label: 'Drina Rafting', linkId: '76' }, // Drina River Soft Rafting
         { label: 'Scenic Train', linkId: '22' } // Mokra Gora
       ],
@@ -3424,8 +3461,8 @@ export default function App() {
         { label: 'Lovefest Beats', linkId: '100' }, // Lovefest
         { label: 'Nišville Jazz', linkId: '101' }, // Nišville Jazz Festival
         { label: 'Guča Trumpet', linkId: '70' }, // Guča Trumpet Festival Grounds
-        { label: 'Thermal Retreat', linkId: '4' }, // Vrnjačka Banja
-        { label: 'Wine Stone Cellars', linkId: '25' }, // Rajačke Pimnice
+        { label: 'Thermal Retreat', linkId: 'PKG-024' }, // Vrnjačka Banja Mineral Springs (canonical)
+        { label: 'Wine Stone Cellars', linkId: '132' }, // Rajačke Pimnice at Dusk (canonical)
         { label: 'Medical Spa', linkId: '43' }, // Serbian Medical Rehab
         { label: 'Boho Dining', linkId: '33' }, // Tri Šešira (Three Hats)
         { label: 'Thermal Gold', linkId: '24' } // Special Hospital Čigota
@@ -3445,7 +3482,7 @@ export default function App() {
         { label: 'Fairytale Village', linkId: '30' }, // Drvengrad
         { label: 'Oplenac Heritage', linkId: '56' }, // Oplenac & Royal Mausoleum
         { label: 'Imperial Glory', linkId: '16' }, // Felix Romuliana
-        { label: 'Zlakusa Clay', linkId: '8' } // Zlakusa Pottery Village
+        { label: 'Zlakusa Clay', linkId: 'G-01' } // Zlakusa Hand-Thrown Pottery Ateliers (canonical)
       ],
       mood: 'Mellow, vintage, grape-scented'
     },
@@ -3456,13 +3493,13 @@ export default function App() {
       image: '/src/assets/images/october_tara_1779810171643.webp', // Autumn forest
       highlights: [
         { label: 'Belgrade Jazz', linkId: '71' }, // Belgrade Jazz Festival Venues
-        { label: 'Forest Hike', linkId: '75' }, // Tara Forest Reset & Banjska Stena Hike
+        { label: 'Forest Hike', linkId: '12' }, // Banjska Stena Viewpoint (canonical)
         { label: 'Danube Autumn', linkId: '18' }, // Đerdap Gorge
         { label: 'Neolithic Mystery', linkId: '20' }, // Lepenski Vir
         { label: 'Opera Season', linkId: '69' }, // Serbian National Theatre
         { label: 'Salaš Comfort', linkId: '72' }, // Vojvodina Salaš (Ethno-Farms)
         { label: 'Air Spa Wells', linkId: '28' }, // Rtanj & Sokobanja
-        { label: 'Pirot Flavors', linkId: '52' } // Pirot Gastronomy
+        { label: 'Pirot Flavors', linkId: '140' } // Pirot at the Table (canonical)
       ],
       mood: 'Intellectual, leafy, acoustic'
     },
@@ -3494,7 +3531,7 @@ export default function App() {
         { label: 'Zemun Winter Cozy', linkId: '58' }, // Kafanas of Old Zemun
         { label: 'Gilded Fine-Dining', linkId: '42' }, // Salon 1905
         { label: 'Warm Wool Artisan', linkId: '66' }, // Sirogojno Hand-Knitted Wool
-        { label: 'Kilim Weaving', linkId: '67' }, // Pirot Kilim Workshop
+        { label: 'Kilim Weaving', linkId: 'G-02' }, // Pirot Kilim Weaving Looms (canonical)
         { label: 'Clubbing Pulse', linkId: '31' }, // Drugstore Belgrade
         { label: 'Zepter Wellness', linkId: '40' } // Zepter Hotel & Wellness
       ],
@@ -3629,7 +3666,13 @@ export default function App() {
       String(r.id).trim() === normId || (r.dbId ? String(r.dbId).trim() === normId : false);
     let found = userFacingRecommendations.find(matchRec);
     if (!found && (isPreviewMode || isAdmin || currentScreen === 'studio')) {
-      found = allRecommendations.find(matchRec) || null;
+      found = allRecommendations.find(matchRec);
+    }
+    if (!found) {
+      const canonicalId = resolveCanonicalRecommendationId(normId);
+      if (canonicalId !== normId) {
+        found = userFacingRecommendations.find((r) => String(r.id).trim() === canonicalId);
+      }
     }
     return found || null;
   }, [selectedRecId, userFacingRecommendations, allRecommendations, isPreviewMode, isAdmin, currentScreen]);
@@ -3982,6 +4025,8 @@ export default function App() {
               triggerHaptic(8);
               setIsPrivatePrivilegesOpen(true);
             }}
+            personalRequestsEnabled={personalRequestsEnabled}
+            onOpenPersonalRequest={handleOpenPersonalRequest}
           />
         )}
 
@@ -4162,6 +4207,9 @@ export default function App() {
                 : undefined
             }
             onOpenIntroCards={handleOpenIntroCards}
+            personalRequestsEnabled={personalRequestsEnabled}
+            onOpenPersonalRequest={handleOpenPersonalRequest}
+            personalRequestRevision={personalRequestRevision}
             triggerHaptic={triggerHaptic}
           />
         )}
@@ -4240,6 +4288,8 @@ export default function App() {
               triggerHaptic(8);
               navigateToScreen('plan');
             }}
+            personalRequestsEnabled={personalRequestsEnabled}
+            onOpenPersonalRequest={handleOpenPersonalRequest}
             triggerHaptic={triggerHaptic}
           />
         )}
@@ -5103,6 +5153,26 @@ export default function App() {
           />
         )}
       </AnimatePresence>
+
+      {/* Shared Personal Request Modal (reused across Welcome, Explore, Search empty state & My Planner) */}
+      <PersonalRequestModal
+        isOpen={personalRequestModalOpen}
+        onClose={() => {
+          setPersonalRequestModalOpen(false);
+          setPersonalRequestRevision((n) => n + 1);
+        }}
+        countryCode={countryIdToIsoCode(selectedCountryId)}
+        countryName={getCountryConfig(selectedCountryId).brandTitle.replace(/^IDEMO\s+/i, '')}
+        language={language}
+        onOpenPlanner={
+          currentScreen === 'plan'
+            ? undefined
+            : () => {
+                triggerHaptic(8);
+                navigateToScreen('plan');
+              }
+        }
+      />
 
       {/* External Link Safety Handoff & Return-to-IDEMO Sheet */}
       <AnimatePresence>
@@ -6473,7 +6543,7 @@ function PulsatingProfileButton({
   );
 }
 
-function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwitchToSerbia, likedIds, onSelectRec, language, setLanguage, recommendations, allRecommendations, onNavigateToProfile, onOpenQuickPlans, seasonalTips, vibeSettings, orbitX, orbitY, isCustomOrbit, ratings, lowSignalMode, onToggleLowSignal, onEmblemTap, onOpenExternalLink, triggerHaptic: propHaptic, budget, time, onBackToLanding, isSeasonalGreetingReady = true, publicPrivileges = [], onOpenPrivatePrivileges }: any) {
+function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwitchToSerbia, likedIds, onSelectRec, language, setLanguage, recommendations, allRecommendations, onNavigateToProfile, onOpenQuickPlans, seasonalTips, vibeSettings, orbitX, orbitY, isCustomOrbit, ratings, lowSignalMode, onToggleLowSignal, onEmblemTap, onOpenExternalLink, triggerHaptic: propHaptic, budget, time, onBackToLanding, isSeasonalGreetingReady = true, publicPrivileges = [], onOpenPrivatePrivileges, personalRequestsEnabled = false, onOpenPersonalRequest }: any) {
   const activeCountryId: CountryId = selectedCountryId || 'serbia';
   const activeCountryConfig = getCountryConfig(activeCountryId);
   const switchCopy = COUNTRY_SWITCH_COPY[language] || COUNTRY_SWITCH_COPY.en;
@@ -6485,6 +6555,7 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
     } catch (e) {}
   };
   const t = TRANSLATIONS[language] || TRANSLATIONS['en'];
+  const personalReqCopy = useMemo(() => getPersonalRequestsUiCopy(language), [language]);
   const [activeRecIndex, setActiveRecIndex] = useState(0);
   const [activeTooltipId, setActiveTooltipId] = useState<string | null>(null);
   const [openedEnvelope, setOpenedEnvelope] = useState<'sunset' | 'gastronomy' | 'after_hours' | null>(null);
@@ -6706,6 +6777,24 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
             </span>
             <ChevronRight size={17} className="text-[#800020] shrink-0" aria-hidden="true" />
           </button>
+        )}
+
+        {/* Secondary Personal Request CTA (Welcome Screen — compact outlined button immediately above discovery carousel, country-gated) */}
+        {personalRequestsEnabled && typeof onOpenPersonalRequest === 'function' && (
+          <div className="mt-2.5">
+            <button
+              type="button"
+              data-testid="welcome-personal-request-cta"
+              onClick={() => {
+                triggerHaptic(8);
+                onOpenPersonalRequest();
+              }}
+              className="w-full min-h-[44px] px-4 py-2 rounded-[12px] bg-[#FAF9F5] border border-[#800020] hover:bg-[#800020]/[0.05] active:scale-[0.99] text-[#800020] font-sans font-semibold text-[14.5px] leading-tight flex items-center justify-center gap-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#800020] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FAF9F5]"
+            >
+              <span>{personalReqCopy.ctaButton}</span>
+              <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
+            </button>
+          </div>
         )}
 
         {/* 3. Prominent Destination Carousel (or clean Editorial Curation Preview for non-Serbia draft countries) */}
@@ -10584,7 +10673,7 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, 
   );
 }
 
-function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, onSelectRec, onUpdateDate, onRemove, language, setLanguage, onEmblemTap, onExplore, currentArchetype, sortedMonths, onAddBundle, lowSignalMode, allRecommendations, budget, time, days, timeOfDay, selectedCats = [], orbitX, orbitY, hasAppliedMoodOrbit = false, currentWeather = 'Sunny', openQuickPlansSignal = 0, recoveryAnchor = null, onClearRecoveryAnchor, onApplyMoodOrbit, onOpenMadeInSerbiaProducer, onOpenIntroCards, triggerHaptic: propHaptic }: any) {
+function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, onSelectRec, onUpdateDate, onRemove, language, setLanguage, onEmblemTap, onExplore, currentArchetype, sortedMonths, onAddBundle, lowSignalMode, allRecommendations, budget, time, days, timeOfDay, selectedCats = [], orbitX, orbitY, hasAppliedMoodOrbit = false, currentWeather = 'Sunny', openQuickPlansSignal = 0, recoveryAnchor = null, onClearRecoveryAnchor, onApplyMoodOrbit, onOpenMadeInSerbiaProducer, onOpenIntroCards, personalRequestsEnabled = false, onOpenPersonalRequest, personalRequestRevision = 0, triggerHaptic: propHaptic }: any) {
   const activeCountryId: CountryId =
     selectedCountryId === 'montenegro' || selectedCountryId === 'croatia' || selectedCountryId === 'hungary'
       ? selectedCountryId
@@ -10620,6 +10709,12 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, onSelectRec,
   const scheduledItemIds = React.useMemo(
     () => new Set<string>((scheduledItems || []).map((it: any) => String(it.id).trim())),
     [scheduledItems]
+  );
+
+  const plannerCountryIso = countryIdToIsoCode(activeCountryId);
+  const hasStoredPersonalRequests = React.useMemo(
+    () => getStoredVisitorPersonalRequestsForCountry(plannerCountryIso).length > 0,
+    [plannerCountryIso, personalRequestRevision]
   );
 
   const handleSaveTimeBoxedPlan = React.useCallback((plan: CuratedTimeBoxedPlan): boolean => {
@@ -12985,6 +13080,18 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, onSelectRec,
         />
       </div>
 
+      {/* 1b. Personal Requests & Proposals — immediately below Planner header when visitor has existing requests (independent of itinerary state or new-request flag) */}
+      {hasStoredPersonalRequests && (
+        <PersonalRequestPlannerSection
+          key={`pr-planner-${activeCountryId}-${personalRequestRevision}`}
+          language={language}
+          countryCode={plannerCountryIso}
+          showCreateButton={personalRequestsEnabled}
+          onCreateNew={onOpenPersonalRequest}
+          placement="top"
+        />
+      )}
+
       {/* 2. Your Itinerary Section — always at the top of the Planner card */}
       <div id="planner-itinerary-section" className="scroll-mt-4 space-y-3">
         <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -14145,6 +14252,18 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, onSelectRec,
         </div>
       )}
 
+      {/* 2b. Discreet Personal Request creation option when visitor has no existing requests (independent of itinerary state, omitted when country disabled) */}
+      {!hasStoredPersonalRequests && personalRequestsEnabled && (
+        <PersonalRequestPlannerSection
+          key={`pr-planner-${activeCountryId}-${personalRequestRevision}`}
+          language={language}
+          countryCode={plannerCountryIso}
+          showCreateButton={personalRequestsEnabled}
+          onCreateNew={onOpenPersonalRequest}
+          placement="discreet"
+        />
+      )}
+
       {/* 3. "What can I do today?" — Calm Editorial Single-Card Outing Carousel below Your Itinerary */}
       {(selectedCountryId === 'serbia' || selectedCountryId === 'montenegro' || selectedCountryId === 'croatia' || selectedCountryId === 'hungary') && (
         <>
@@ -14298,7 +14417,7 @@ const BUSINESS_PAIRINGS = [
       ru: 'Насладитесь велнес-процедурами в римских лечебных источниках наряду с мощными ритмами в лесу.'
     },
     rec1Id: '100', // Lovefest
-    rec2Id: '4'    // Vrnjačka Banja (Thermal)
+    rec2Id: 'PKG-024' // Vrnjačka Banja Mineral Springs & Thermal Wellness (canonical)
   },
   {
     id: 'p4',
@@ -14476,6 +14595,8 @@ function ExploreScreen({
   onSelectCollection,
   onSubmitMadeInSerbiaEnquiry,
   onOpenPlanner,
+  personalRequestsEnabled = false,
+  onOpenPersonalRequest,
   triggerHaptic: propHaptic
 }: any) {
   const activeCountryId: CountryId =
@@ -14490,6 +14611,7 @@ function ExploreScreen({
     } catch (e) {}
   };
   const t = TRANSLATIONS[language] || TRANSLATIONS['en'];
+  const personalReqCopy = useMemo(() => getPersonalRequestsUiCopy(language), [language]);
   const supportsMadeInCountry =
     activeCountryId === 'serbia' || activeCountryId === 'montenegro' || activeCountryId === 'croatia' || activeCountryId === 'hungary';
   const madeInSerbiaCopy = useMemo(
@@ -14979,7 +15101,11 @@ function ExploreScreen({
                 setSearchQuery('');
                 triggerHaptic(8);
               }}
-              className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-xl bg-[#800020] hover:bg-[#660019] text-white text-[13.5px] font-semibold cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#800020]"
+              className={`inline-flex items-center justify-center min-h-[44px] px-5 rounded-xl text-[13.5px] font-semibold cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#800020] ${
+                personalRequestsEnabled
+                  ? 'border border-[#D8D3C8] bg-[#FAF9F5] hover:bg-[#F1EEE5] text-[#2D3025]'
+                  : 'bg-[#800020] hover:bg-[#660019] text-white'
+              }`}
             >
               {t.clear_search || 'Clear search'}
             </button>
@@ -15012,6 +15138,29 @@ function ExploreScreen({
               </button>
             ) : null}
           </div>
+
+          {personalRequestsEnabled && typeof onOpenPersonalRequest === 'function' && (
+            <div
+              data-testid="explore-search-empty-personal-request-cta"
+              className="pt-3.5 mt-1 border-t border-[#ECE9E0] space-y-2.5"
+            >
+              <p className="font-sans text-[14px] font-medium text-[#2D3025] leading-snug">
+                {personalReqCopy.searchEmptyCtaHeading}
+              </p>
+              <button
+                type="button"
+                data-testid="explore-search-empty-personal-request-btn"
+                onClick={() => {
+                  triggerHaptic(8);
+                  onOpenPersonalRequest();
+                }}
+                className="w-full min-h-[46px] px-4 py-2.5 rounded-[14px] bg-[#800020] hover:bg-[#660019] active:scale-[0.99] text-white font-sans font-semibold text-[14.5px] leading-tight flex items-center justify-center gap-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#800020]"
+              >
+                <span>{personalReqCopy.ctaButton}</span>
+                <ArrowRight size={16} strokeWidth={2.2} aria-hidden="true" />
+              </button>
+            </div>
+          )}
         </div>
       );
     }
@@ -15120,7 +15269,7 @@ function ExploreScreen({
       <motion.div
         ref={scrollContainerRef}
         onScroll={handleExploreScroll}
-        className="flex-1 px-5 pt-3 pb-32 overflow-y-auto overflow-x-hidden no-scrollbar space-y-4"
+        className="flex-1 px-5 pt-3 pb-32 overflow-y-auto overflow-x-hidden no-scrollbar space-y-3.5"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ duration: 0.18 }}
@@ -15285,6 +15434,38 @@ function ExploreScreen({
             </button>
           </div>
         </div>
+
+        {/* 3b. Primary Personal Request CTA (Below search field, above category selector; suppressed during zero-result search to prevent duplicate CTA) */}
+        {personalRequestsEnabled &&
+          typeof onOpenPersonalRequest === 'function' &&
+          !(isSearchActive && sortedFilteredRecs.length === 0) && (
+            <section
+              data-testid="explore-personal-request-cta"
+              aria-label={personalReqCopy.ctaHeading}
+              className="bg-[#FAF9F5] pt-0.5 pb-0.5 space-y-2.5"
+            >
+              <div className="space-y-0.5">
+                <h2 className="font-serif text-[23px] font-bold leading-[1.18] tracking-[-0.015em] text-[#1D1F19]">
+                  {personalReqCopy.ctaHeading}
+                </h2>
+                <p className="font-sans text-[14.5px] font-normal leading-snug text-[#3B3C35]">
+                  {personalReqCopy.ctaSupportingText}
+                </p>
+              </div>
+              <button
+                type="button"
+                data-testid="explore-personal-request-btn"
+                onClick={() => {
+                  triggerHaptic(8);
+                  onOpenPersonalRequest();
+                }}
+                className="w-full min-h-[48px] px-4 py-2.5 rounded-[14px] bg-[#800020] hover:bg-[#660019] active:scale-[0.99] text-white font-sans font-semibold text-[15.5px] leading-tight flex items-center justify-center gap-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#800020] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FAF9F5]"
+              >
+                <span>{personalReqCopy.ctaButton}</span>
+                <ArrowRight size={17} strokeWidth={2.2} aria-hidden="true" />
+              </button>
+            </section>
+          )}
 
         {/* 4. Category Selector (Respects isExploreCategoryCarouselEnabled feature flag) */}
         {useCategoryCarousel ? (

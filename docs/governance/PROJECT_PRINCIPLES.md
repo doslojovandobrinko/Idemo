@@ -84,6 +84,19 @@ The 4-stage Visitor–Partner inquiry and confirmation handshake is frozen core 
 3. **Stage 3 (Visitor Partner Passport Review & Explicit Accept/Reject):** Before any arrangement is locked, the Visitor sees the Partner's full, untruncated **"Allow me to introduce myself"** Passport introduction (`intro_published` / `intro_draft`) with two explicit actions: **Accept & Confirm Partner** (locks the arrangement and unlocks direct Partner contact details) or **Reject Partner — Next in Queue** (immediately advances the inquiry to the next ranked partner via `decline_proposal` without waiting for the 30-minute SLA).
 4. **Stage 4 (Partner Confirmation Notification & Explicit Acknowledgement):** Visitor acceptance immediately triggers the Partner Red Dot (`confirmed_<id>`), surfaces the confirmed inquiry out of the archive to the top of **Active Opportunities** with the **`NEW TRAVELER CONFIRMATION — ARRANGEMENT LOCKED!`** notification banner, and keeps it active until the Partner explicitly clicks **Acknowledge Confirmation**. All 7 Partner Passport operational fields (`partner_type`, `website`, `guide_licence`, `pib`, `languages`, `transport_capacity`, `notice_window`) and both `'new'` + `'active'` opportunity scopes remain synchronized end-to-end across Supabase, Edge Functions, and Partner Login.
 
+### 25. Creator Permanent Development Principles (Simplicity, Prudence, Risk Aversion & Economical Implementation)
+All subsequent IDEMO architecture, implementation, database, security, maintenance, and product decisions are permanently governed by four Creator principles:
+
+1. **Simplicity** — Choose the simplest solution that satisfies the actual business requirement; avoid unnecessary abstraction and speculative future-proofing.
+2. **Prudence** — Reuse existing infrastructure before introducing new components, distinguish verified facts from assumptions, and correct demonstrated problems proportionately.
+3. **Risk Aversion** — Preserve working functionality, prefer isolated, additive, and reversible changes, and evaluate the regression risk introduced by every proposed solution itself.
+4. **Economical Implementation** — Minimise code changes, database changes, dependencies, resource consumption, and ongoing maintenance obligations.
+
+**Operational Discipline:**
+* Always preserve validated systems, challenge unnecessary technical complexity, and keep changes strictly scoped to the actual business requirement.
+* Avoid overengineering, unrequested architectural redesign, repeated audits of already established facts, scope expansion from unrelated discoveries, extra approval gates unless genuinely necessary, or treating every desirable improvement as a mandatory requirement.
+* Protect what works. Build only what is needed. Keep it maintainable.
+
 ---
 
 ## Cross References

@@ -23,6 +23,11 @@ import { getSupabaseClient } from '../../lib/supabaseClient';
 import { CountryIsoCode } from '../../config/countries';
 import { countryCodeToId } from '../../lib/studioCountryScopeService';
 import { isInquiryForCountry } from '../../lib/destinationIsolation';
+import {
+  fetchStudioPersonalRequests,
+  moderateStudioPersonalRequest,
+  toggleStudioPersonalRequestsCountry,
+} from '../../lib/personalRequestsApi';
 
 interface StudioInquiryMonitorProps {
   partners: Partner[];
@@ -57,6 +62,62 @@ export function StudioInquiryMonitor({ partners, initialPartnerId, activeCountry
   const [loading, setLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [lastRefreshedAt, setLastRefreshedAt] = useState<string | null>(null);
+
+  // Personal Requests & Whiteboard Studio Controls (per active country, disabled by default)
+  const [prEnabledCountries, setPrEnabledCountries] = useState<string[]>([]);
+  const [prRequests, setPrRequests] = useState<any[]>([]);
+  const [prLoading, setPrLoading] = useState<boolean>(false);
+  const [prBusy, setPrBusy] = useState<boolean>(false);
+
+  const loadPersonalRequestsAdmin = useCallback(async () => {
+    setPrLoading(true);
+    try {
+      const supabase = getSupabaseClient();
+      const token = (await supabase?.auth.getSession())?.data.session?.access_token;
+      if (!token) return;
+      const res = await fetchStudioPersonalRequests(token, activeCountryCode);
+      if (res?.success) {
+        setPrEnabledCountries(Array.isArray(res.enabled_countries) ? res.enabled_countries : []);
+        setPrRequests(Array.isArray(res.requests) ? res.requests : []);
+      }
+    } finally {
+      setPrLoading(false);
+    }
+  }, [activeCountryCode]);
+
+  useEffect(() => {
+    loadPersonalRequestsAdmin();
+  }, [loadPersonalRequestsAdmin]);
+
+  const isPrCountryActive = prEnabledCountries.includes(activeCountryCode.toUpperCase());
+
+  const handleTogglePersonalRequests = async () => {
+    setPrBusy(true);
+    try {
+      const supabase = getSupabaseClient();
+      const token = (await supabase?.auth.getSession())?.data.session?.access_token;
+      if (!token) return;
+      const res = await toggleStudioPersonalRequestsCountry(token, activeCountryCode, !isPrCountryActive);
+      if (res?.success && Array.isArray(res.enabled_countries)) {
+        setPrEnabledCountries(res.enabled_countries);
+      }
+    } finally {
+      setPrBusy(false);
+    }
+  };
+
+  const handleModeratePr = async (requestId: string, action: 'hide' | 'close') => {
+    setPrBusy(true);
+    try {
+      const supabase = getSupabaseClient();
+      const token = (await supabase?.auth.getSession())?.data.session?.access_token;
+      if (!token) return;
+      await moderateStudioPersonalRequest(token, requestId, action);
+      await loadPersonalRequestsAdmin();
+    } finally {
+      setPrBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (initialPartnerId && UUID_REGEX.test(initialPartnerId)) {
@@ -194,6 +255,86 @@ export function StudioInquiryMonitor({ partners, initialPartnerId, activeCountry
 
   return (
     <div className="space-y-5 font-sans">
+      {/* Personal Requests & Whiteboard Activation + Simple Moderation */}
+      <div
+        data-testid="studio-personal-requests-panel"
+        className="bg-white border border-[#E5E3DB] rounded-2xl p-4 space-y-3"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <span className="text-[10px] font-mono uppercase font-bold text-[#8C8A7D] block">
+              Personal Requests & Partner Whiteboard ({activeCountryCode})
+            </span>
+            <p className="text-xs text-[#5C5E54] mt-0.5">
+              Status:{' '}
+              <strong className={isPrCountryActive ? 'text-emerald-700' : 'text-[#800020]'}>
+                {isPrCountryActive ? 'ENABLED' : 'DISABLED (DEFAULT)'}
+              </strong>
+              {prEnabledCountries.length > 0 ? ` · Active: ${prEnabledCountries.join(', ')}` : ''}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={prLoading}
+              onClick={loadPersonalRequestsAdmin}
+              className="px-3 py-1.5 rounded-xl border border-[#E5E3DB] bg-[#FAF9F5] text-xs font-semibold text-[#1E2E20] cursor-pointer"
+            >
+              Refresh
+            </button>
+            <button
+              type="button"
+              disabled={prBusy}
+              onClick={handleTogglePersonalRequests}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+                isPrCountryActive
+                  ? 'bg-[#800020]/10 text-[#800020] border border-[#800020]/30'
+                  : 'bg-[#1E2E20] text-white'
+              }`}
+            >
+              {isPrCountryActive ? `Disable for ${activeCountryCode}` : `Enable for ${activeCountryCode}`}
+            </button>
+          </div>
+        </div>
+
+        {prRequests.length > 0 && (
+          <div className="divide-y divide-[#EFECE4] border-t border-[#EFECE4] pt-2">
+            {prRequests.slice(0, 10).map((r) => (
+              <div key={r.id} className="py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="min-w-0 flex-1">
+                  <span className="font-mono font-bold text-[#800020] mr-2">{r.public_reference_code}</span>
+                  <span className="font-semibold text-[#1E2E20]">{r.destination_label}</span>
+                  <span className="ml-2 font-mono text-[10px] uppercase px-1.5 py-0.5 rounded bg-[#FAF9F5] border border-[#E5E3DB] text-[#5C5E54]">
+                    {r.status} · {r.proposal_count}/{r.max_proposals}
+                  </span>
+                  <p className="text-[#5C5E54] truncate mt-0.5">{r.description}</p>
+                </div>
+                {(r.status === 'open' || r.status === 'proposals_full') && (
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={prBusy}
+                      onClick={() => handleModeratePr(r.id, 'hide')}
+                      className="px-2.5 py-1 rounded-lg border border-[#D8D3C8] bg-[#FAF9F5] text-[11px] font-semibold text-[#2D3025] cursor-pointer"
+                    >
+                      Hide
+                    </button>
+                    <button
+                      type="button"
+                      disabled={prBusy}
+                      onClick={() => handleModeratePr(r.id, 'close')}
+                      className="px-2.5 py-1 rounded-lg border border-[#800020]/30 bg-[#800020]/5 text-[11px] font-semibold text-[#800020] cursor-pointer"
+                    >
+                      Close
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
       {/* Summary Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div className="bg-white border border-[#E5E3DB] rounded-2xl p-4 flex items-center justify-between">

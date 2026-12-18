@@ -343,10 +343,9 @@ Further east, the UNESCO World Heritage site of Felix Romuliana showcases the fo
       "16",
       "49",
       "45",
-      "PKG-007",
       "PKG-016"
     ],
-    recommendedOrder: [1, 2, 3, 4, 5, 6],
+    recommendedOrder: [1, 2, 3, 4, 5],
     visitorTakeawayEn: "Completing this imperial route reveals Serbia's vital role in shaping the Late Roman Empire. Visitors discover how Illyrian-born emperors transformed military frontiers into grand architectural hubs of power, law, and artistic patronage.",
     visitorTakeawaySr: "Ova carska ruta otkriva ključnu ulogu Srbije u oblikovanju Poznog rimskog carstva i transformaciji vojnih granica u centre moći i umetnosti.",
     journeyRationale: {
@@ -354,7 +353,6 @@ Further east, the UNESCO World Heritage site of Felix Romuliana showcases the fo
       "16": "UNESCO-listed imperial palace complex of Emperor Galerius featuring monumental fortification towers and world-class floor mosaics.",
       "49": "Suburban imperial estate of Constantine the Great in ancient Naissus, featuring more than 1,000 m² of preserved Roman mosaics.",
       "45": "Ottoman ramparts standing upon ancient Roman Naissus foundations in the birthplace of Constantine the Great.",
-      "PKG-007": "UNESCO-listed imperial palace complex of Emperor Galerius featuring monumental fortification towers, world-class floor mosaics, and Negotin stone wine cellars.",
       "PKG-016": "Birthplace of Constantine the Great featuring more than 1,000 m² of preserved Roman mosaics, Ottoman fortress ramparts, and Ćele Kula."
     },
     translations: {
