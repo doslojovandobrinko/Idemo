@@ -881,13 +881,13 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
       className="pt-1"
     >
       {/* Editorial Heading */}
-      <h1
+      <h2
         id="planner-today-heading"
         data-testid="planner-today-heading"
-        className="font-serif text-[29px] sm:text-[31px] leading-[1.12] font-bold tracking-[-0.02em] text-[#2D3025] text-balance"
+        className="font-serif text-[25px] sm:text-[27px] leading-[1.14] font-bold tracking-[-0.015em] text-[#1D1F19] text-balance"
       >
         {t.planner_today_heading || 'What can I do today?'}
-      </h1>
+      </h2>
 
       {/* Single Readable Filter Summary Line */}
       <div className="mt-1">

@@ -218,6 +218,7 @@ serve(async (req) => {
     const isReadOnly =
       path.endsWith("/proposal") ||
       path.endsWith("/status") ||
+      path.endsWith("/partner-introduction") ||
       path.endsWith("/mark-proposal-read") ||
       path.endsWith("/bind-push-identity") ||
       path.endsWith("/unbind-push-identity");
@@ -342,23 +343,31 @@ serve(async (req) => {
       rpcParams.p_match_id = matchId;
       rpcParams.p_reason = reason;
     } else if (path.endsWith("/partner-introduction")) {
-      // 1. Validate visitor token credential
-      const { data: valData, error: valErr } = await supabase.rpc("validate_and_get_inquiry", {
-        p_inquiry_id: inquiryId,
-        p_raw_token: rawToken,
-      });
-
-      if (valErr || !valData) {
-        return errorResponse(403, "Access denied", `Visitor validation failed: ${valErr?.message || "Invalid credential"}`);
+      // 1. Reuse already-validated inquiry row from step 6 (validate_and_get_inquiry)
+      const valData = Array.isArray(inquiryData) ? inquiryData[0] : inquiryData;
+      if (!valData) {
+        return errorResponse(403, "Access denied", "Visitor validation returned empty inquiry row.");
       }
 
-      // 2. Query eligible match for this inquiry
+      const inquiryStatus = String(valData.status || "").toLowerCase();
+      if (!["awaiting_visitor", "confirmed", "in_progress"].includes(inquiryStatus)) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            introduction_available: false,
+            message: "No eligible partner match found for this inquiry.",
+          }),
+          { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      // 2. Query eligible match directly (no fragile embedded PostgREST join filter)
       const { data: matches, error: matchErr } = await supabase
         .from("inquiry_matches")
-        .select("id, partner_id, status, inquiries!inner(status, recommendation_id)")
+        .select("id, partner_id, status, created_at")
         .eq("inquiry_id", inquiryId)
-        .in("status", ["responded", "selected"])
-        .in("inquiries.status", ["awaiting_visitor", "confirmed", "in_progress"]);
+        .in("status", ["selected", "responded"])
+        .order("created_at", { ascending: false });
 
       if (matchErr || !matches || matches.length === 0) {
         return new Response(
@@ -371,7 +380,8 @@ serve(async (req) => {
         );
       }
 
-      const match = matches[0];
+      // Prefer the mutually confirmed 'selected' match over any prior 'responded' match
+      const match = matches.find((m: any) => m.status === "selected") || matches[0];
       const partnerId = match.partner_id;
 
       // 3. Fetch partner info, published profile content, and portfolio relations
@@ -449,7 +459,6 @@ serve(async (req) => {
       // Strictly disclose partner contact ONLY after mutual confirmation
       // (match.status === 'selected' AND inquiry.status IN ('confirmed', 'in_progress')).
       // NEVER fall back to unapproved draft contact fields.
-      const inquiryStatus = String((match as any).inquiries?.status || valData?.status || "").toLowerCase();
       const isConfirmedHandoff =
         match.status === "selected" &&
         (inquiryStatus === "confirmed" || inquiryStatus === "in_progress");
@@ -457,7 +466,7 @@ serve(async (req) => {
       let contactEmail: string | null = null;
 
       if (isConfirmedHandoff) {
-        const targetRecId = valData?.recommendation_id || (match as any).inquiries?.recommendation_id;
+        const targetRecId = valData?.recommendation_id || null;
         if (targetRecId) {
           const { data: eligRow } = await supabase
             .from("recommendation_partner_eligibility")

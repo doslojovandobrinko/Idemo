@@ -41,6 +41,8 @@ To prevent duplicate policies and maintain a single source of truth, every rule 
 7. **IDEMO Brand & Identity Guide** (Governing Brand Standard)
 8. **IDEMO Knowledge Base** (Living Reference Library)
 
+*Permanent Product Philosophy Reference:* `/docs/governance/IDEMO_LIVING_TRAVEL_GALLERY.md` (subordinate to the IDEMO Constitution, Security Model, and Editorial Publishing Policy per `/docs/governance/GOVERNANCE_VERSION.md`).
+
 ---
 
 ## 3. Stable vs. Flexible Components

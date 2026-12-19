@@ -4,6 +4,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
+import { Bookmark } from 'lucide-react';
 import MiniMoodGrid from './MiniMoodGrid';
 import { formatCategory, getLocalizedValue } from '../lib/utils';
 import { getDirectStaticImageUrl, getOptimizedImageUrl, resolveMediaDisplayUrl } from '../utils/assetHelper';
@@ -38,6 +39,12 @@ export interface HomeRecommendationCardProps {
    * When true (used on Explore list), tapping anywhere on the card opens the recommendation detail.
    */
   interactiveCard?: boolean;
+  /**
+   * Reuses the existing likedIds / toggleLike bookmark state without creating duplicate storage.
+   */
+  isLiked?: boolean;
+  onToggleLike?: (id: string) => void;
+  triggerHaptic?: (ms?: number) => void;
 }
 
 function getSafeLocalizedText(item: HomeRecommendationItem, field: string, language: string): string {
@@ -201,6 +208,9 @@ export default function HomeRecommendationCard({
   onSelect,
   testIdPrefix = 'welcome',
   interactiveCard = false,
+  isLiked = false,
+  onToggleLike,
+  triggerHaptic,
 }: HomeRecommendationCardProps) {
   const rawImage = typeof item.image === 'string' ? item.image.trim() : '';
   const directCandidate = rawImage && !isGovernedStoragePath(rawImage)
@@ -332,6 +342,8 @@ export default function HomeRecommendationCard({
   const lowSignalCaption =
     language === 'sr'
       ? 'Sačuvan prikaz pri slabom signalu'
+      : language === 'hu'
+      ? 'Alacsony jelerősségű nézet'
       : language === 'de'
       ? 'Datenspar-Ansicht aktiv'
       : language === 'es'
@@ -390,6 +402,34 @@ export default function HomeRecommendationCard({
             </span>
           </div>
         ) : null}
+
+        {typeof onToggleLike === 'function' && (
+          <button
+            type="button"
+            data-testid={`${testIdPrefix}-rec-bookmark-${item.id}`}
+            aria-label={isLiked ? (t.bookmark_remove || 'Remove from saved') : (t.bookmark_save || 'Save experience')}
+            aria-pressed={isLiked}
+            onPointerDown={(e) => e.stopPropagation()}
+            onTouchStart={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              triggerHaptic?.(8);
+              onToggleLike(item.id);
+            }}
+            className="absolute top-1.5 right-1.5 z-20 min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#800020] rounded-full"
+          >
+            <span
+              className={`w-9 h-9 rounded-full flex items-center justify-center backdrop-blur-xs border shadow-[0_2px_8px_rgba(29,31,25,0.14)] transition-all active:scale-95 ${
+                isLiked
+                  ? 'bg-[#800020] text-[#FAF9F5] border-[#800020]'
+                  : 'bg-[#FAF9F5]/88 text-[#2D3025] border-[#23251E]/15 hover:text-[#800020]'
+              }`}
+            >
+              <Bookmark size={16} strokeWidth={2} className={isLiked ? 'fill-current' : ''} aria-hidden="true" />
+            </span>
+          </button>
+        )}
 
         <MiniMoodGrid
           variant="home"

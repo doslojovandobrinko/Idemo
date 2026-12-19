@@ -47,6 +47,7 @@ import {
   resolveOperationalNote,
 } from '../lib/madeInSerbiaService';
 import { getOptimizedImageUrl } from '../utils/assetHelper';
+import { parsePartySizeInput, sanitizePartySizeInput } from '../lib/personalRequestsApi';
 import { getLocalizedValue } from '../lib/utils';
 
 interface MadeInSerbiaDetailViewProps {
@@ -225,7 +226,7 @@ export const MadeInSerbiaDetailView: React.FC<MadeInSerbiaDetailViewProps> = ({
   const [tastingSheetOpen, setTastingSheetOpen] = useState<boolean>(false);
   const [selectedSessionId, setSelectedSessionId] = useState<string>('');
   const [clientRequestId, setClientRequestId] = useState<string>(() => generateClientRequestUuid());
-  const [partySize, setPartySize] = useState<number>(2);
+  const [partySizeInput, setPartySizeInput] = useState<string>('2');
   const [visitorName, setVisitorName] = useState<string>('');
   const [visitorContact, setVisitorContact] = useState<string>('');
   const [personalNote, setPersonalNote] = useState<string>('');
@@ -360,6 +361,18 @@ export const MadeInSerbiaDetailView: React.FC<MadeInSerbiaDetailViewProps> = ({
       return;
     }
 
+    const minGuests = selectedSession?.minGuests || 1;
+    const maxGuests = selectedSession?.maxGuests || 12;
+    const parsedPartySize = parsePartySizeInput(partySizeInput, minGuests, maxGuests);
+    if (parsedPartySize === null) {
+      setSubmitError(
+        language === 'sr'
+          ? `Unesite broj gostiju (${minGuests}–${maxGuests}).`
+          : `Please enter the number of guests (${minGuests}–${maxGuests}).`
+      );
+      return;
+    }
+
     setSubmitting(true);
     setSubmitError(null);
 
@@ -369,7 +382,7 @@ export const MadeInSerbiaDetailView: React.FC<MadeInSerbiaDetailViewProps> = ({
         producer,
         kind: 'tasting',
         session: selectedSession,
-        partySize,
+        partySize: parsedPartySize,
         visitorName: trimmedName,
         visitorEmail: isEmail ? trimmedContact : undefined,
         visitorPhone: !isEmail ? trimmedContact : undefined,
@@ -685,14 +698,22 @@ export const MadeInSerbiaDetailView: React.FC<MadeInSerbiaDetailViewProps> = ({
                             {copy.partySizeLabel}
                           </span>
                           <input
-                            type="number"
-                            min={selectedSession?.minGuests || 1}
-                            max={selectedSession?.maxGuests || 12}
-                            value={partySize}
-                            onChange={(e) =>
-                              setPartySize(Math.max(1, parseInt(e.target.value || '1', 10)))
-                            }
-                            className="w-full min-h-[44px] px-3 rounded-[10px] border border-[#D8D2C5] bg-white font-sans text-[15px] text-[#2D3025] tabular-nums focus:outline-none focus:border-[#800020]"
+                            type="text"
+                            inputMode="numeric"
+                            pattern="[0-9]*"
+                            autoComplete="off"
+                            placeholder="2"
+                            value={partySizeInput}
+                            onChange={(e) => setPartySizeInput(sanitizePartySizeInput(e.target.value, 2))}
+                            onBlur={() => {
+                              const parsed = parsePartySizeInput(
+                                partySizeInput,
+                                selectedSession?.minGuests || 1,
+                                selectedSession?.maxGuests || 12
+                              );
+                              if (parsed !== null) setPartySizeInput(String(parsed));
+                            }}
+                            className="w-full min-h-[44px] px-3 rounded-[10px] border border-[#D8D2C5] bg-white font-sans text-[16px] sm:text-[15px] text-[#2D3025] tabular-nums focus:outline-none focus:border-[#800020]"
                           />
                         </label>
                       </div>

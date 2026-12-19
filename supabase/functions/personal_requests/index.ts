@@ -457,7 +457,63 @@ serve(async (req: Request) => {
         })
       );
 
-      return jsonResponse({ ...data, proposals: enrichedProposals }, 200);
+      // Strictly post-selection contact disclosure (Principle 41):
+      // NEVER expose partner phone/email prior to selection, and NEVER fall back to draft contact fields.
+      let selectedPartnerContact: {
+        partner_id: string;
+        partner_name: string;
+        partner_code: string;
+        contact_phone: string | null;
+        contact_email: string | null;
+      } | null = null;
+
+      if (data.request?.status === "selected" && data.request?.selected_proposal_id) {
+        const selectedProp = enrichedProposals.find(
+          (p: any) =>
+            p.proposal_id === data.request.selected_proposal_id &&
+            p.status === "selected"
+        );
+        if (selectedProp?.partner_id) {
+          const { data: approvedProfile } = await supabase
+            .from("partner_profile_content")
+            .select("published_contact_phone, published_contact_email, review_status")
+            .eq("partner_id", selectedProp.partner_id)
+            .eq("review_status", "approved")
+            .maybeSingle();
+
+          if (approvedProfile) {
+            const phone =
+              typeof approvedProfile.published_contact_phone === "string" &&
+              approvedProfile.published_contact_phone.trim()
+                ? approvedProfile.published_contact_phone.trim()
+                : null;
+            const email =
+              typeof approvedProfile.published_contact_email === "string" &&
+              approvedProfile.published_contact_email.trim()
+                ? approvedProfile.published_contact_email.trim()
+                : null;
+
+            if (phone || email) {
+              selectedPartnerContact = {
+                partner_id: selectedProp.partner_id,
+                partner_name: selectedProp.partner_name || "Verified Partner",
+                partner_code: selectedProp.partner_code || "IDM-PTR",
+                contact_phone: phone,
+                contact_email: email,
+              };
+            }
+          }
+        }
+      }
+
+      return jsonResponse(
+        {
+          ...data,
+          proposals: enrichedProposals,
+          selected_partner_contact: selectedPartnerContact,
+        },
+        200
+      );
     }
 
     // -------------------------------------------------------------------------

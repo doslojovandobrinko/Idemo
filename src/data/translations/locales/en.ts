@@ -381,5 +381,14 @@ export const en: Record<string, any> = {
     "planner_today_adjust_preferences": "Adjust preferences",
     "planner_today_live_location": "My Live Location",
     "planner_today_stops_and": "{first} and {second}",
-    "planner_itinerary_empty_quiet": "You have not selected anything so far, take a look below. Maybe you like it."
+    "planner_itinerary_empty_quiet": "Choose an outing below to start your day.",
+    "home_gallery_subtitle": "The art of collecting memories",
+    "home_curators_picks": "Curator's picks",
+    "bookmark_save": "Save experience",
+    "bookmark_remove": "Remove from saved",
+    "planner_heading": "My Planner",
+    "planner_tab_saved": "Saved",
+    "planner_tab_itinerary": "Itinerary",
+    "planner_saved_empty_title": "No saved experiences yet.",
+    "planner_saved_empty_desc": "Tap the bookmark icon on any experience to collect it here."
 };

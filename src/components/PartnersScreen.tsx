@@ -1853,6 +1853,7 @@ export default function PartnersScreen({
     pendingCount: number;
   } | null>(null);
   const [accountSettingsExpanded, setAccountSettingsExpanded] = useState<boolean>(false);
+  const [showAllPartnerNotices, setShowAllPartnerNotices] = useState<boolean>(false);
 
   const refreshSlotAvailability = React.useCallback(async () => {
     const res = await fetchRecommendationSlotAvailability();
@@ -5183,11 +5184,11 @@ export default function PartnersScreen({
                   {(() => {
                     const communityHero = PARTNER_COMMUNITY_HERO_BY_COUNTRY[activeCountryId] || PARTNER_COMMUNITY_HERO_BY_COUNTRY.serbia;
                     const primaryHeroSrc =
-                      activeCountryId === 'serbia'
-                        ? '/assets/images/ovcar_kablar_gorge_monastery_1778844065335.webp'
-                        : communityHero.imageUrl || getOptimizedImageUrl(activeCountryPortalMeta.heroFallbackPath);
+                      communityHero.imageUrl || getOptimizedImageUrl(activeCountryPortalMeta.heroFallbackPath);
+                    const secondaryHeroSrc =
+                      communityHero.fallbackUrl || getOptimizedImageUrl(activeCountryPortalMeta.heroFallbackPath);
                     return (
-                      <div className="relative w-full h-48 sm:h-56 overflow-hidden bg-[#23251E] rounded-[32px] shadow-sm">
+                      <div className="relative w-full h-48 sm:h-56 overflow-hidden bg-[#2D3025] rounded-[28px] shadow-sm">
                         <img 
                           key={`community-hero-${activeCountryId}`}
                           src={primaryHeroSrc} 
@@ -5195,14 +5196,17 @@ export default function PartnersScreen({
                           loading="lazy"
                           onError={(e) => {
                             const target = e.currentTarget;
-                            if (!target.dataset.fallbackTried) {
+                            if (!target.dataset.fallbackTried && secondaryHeroSrc && target.src !== secondaryHeroSrc) {
                               target.dataset.fallbackTried = 'true';
-                              target.src = communityHero.fallbackUrl || getOptimizedImageUrl(activeCountryPortalMeta.heroFallbackPath);
+                              target.src = secondaryHeroSrc;
+                              return;
                             }
+                            target.onerror = null;
+                            target.style.display = 'none';
                           }}
                           className="w-full h-full object-cover object-center"
                         />
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-black/20" />
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/35 to-black/15" />
                         
                         {/* TOP BADGES */}
                         <div className="absolute top-4 left-4 right-4 flex items-center justify-between">
@@ -6138,30 +6142,387 @@ export default function PartnersScreen({
             const isPassportSubmitted = passportReviewStatus === 'pending_review';
             const showSubmittedGreen = isPassportSubmitted && !passportModified;
 
+            // Genuine server-authenticated partner identity check (never personalize from unauthenticated/demo fallback)
+            const verifiedAssociateName = authenticatedPartnerProfile?.name?.trim() || '';
+            const hasVerifiedPhoto = Boolean(
+              authenticatedPartnerProfile &&
+              activePhotoUrl &&
+              !activePhotoUrl.includes('uno_portrait.svg')
+            );
+            const hubLangKey = (portalLang || language || 'en').toLowerCase();
+            const hubCopyMap: Record<string, {
+              greetingNamed: (name: string) => string;
+              greetingGeneric: string;
+              prompt: string;
+              proposeNew: string;
+              openSlot: string;
+              whatGuestsAsk: string;
+              guestInquiries: string;
+              myOfferings: string;
+              myProfile: string;
+              noticesTitle: string;
+              allNotices: string;
+              hideNotices: string;
+              urgentConfirmation: string;
+              reviewNow: string;
+            }> = {
+              sr: {
+                greetingNamed: (n) => `Dobro došli, ${n}`,
+                greetingGeneric: 'Dobro došli',
+                prompt: 'Šta danas želite da ponudite?',
+                proposeNew: 'Ponudi nešto novo',
+                openSlot: 'Imam slobodan termin',
+                whatGuestsAsk: 'Šta gosti traže',
+                guestInquiries: 'Upiti gostiju',
+                myOfferings: 'Moja ponuda',
+                myProfile: 'Moj profil',
+                noticesTitle: 'Novosti za saradnike',
+                allNotices: 'Sve novosti',
+                hideNotices: 'Manje',
+                urgentConfirmation: 'Nova potvrda putnika — potrebna potvrda prijema',
+                reviewNow: 'Pregledaj',
+              },
+              en: {
+                greetingNamed: (n) => `Welcome, ${n}`,
+                greetingGeneric: 'Welcome',
+                prompt: 'What would you like to offer today?',
+                proposeNew: 'Propose something new',
+                openSlot: 'I have an open slot',
+                whatGuestsAsk: 'What guests are asking for',
+                guestInquiries: 'Guest inquiries',
+                myOfferings: 'My offerings',
+                myProfile: 'My profile',
+                noticesTitle: 'Notices for associates',
+                allNotices: 'All notices',
+                hideNotices: 'Less',
+                urgentConfirmation: 'New traveler confirmation awaiting acknowledgement',
+                reviewNow: 'Review',
+              },
+              hu: {
+                greetingNamed: (n) => `Üdvözöljük, ${n}`,
+                greetingGeneric: 'Üdvözöljük',
+                prompt: 'Mit szeretne ma ajánlani?',
+                proposeNew: 'Új élmény javaslata',
+                openSlot: 'Van egy szabad időpontom',
+                whatGuestsAsk: 'Mit keresnek a vendégek',
+                guestInquiries: 'Vendég megkeresések',
+                myOfferings: 'Ajánlataim',
+                myProfile: 'Profilom',
+                noticesTitle: 'Hírek partnereknek',
+                allNotices: 'Összes hír',
+                hideNotices: 'Kevesebb',
+                urgentConfirmation: 'Új utas-visszaigazolás nyugtázásra vár',
+                reviewNow: 'Megtekintés',
+              },
+              de: {
+                greetingNamed: (n) => `Willkommen, ${n}`,
+                greetingGeneric: 'Willkommen',
+                prompt: 'Was möchten Sie heute anbieten?',
+                proposeNew: 'Etwas Neues vorschlagen',
+                openSlot: 'Ich habe einen freien Termin',
+                whatGuestsAsk: 'Wonach Gäste suchen',
+                guestInquiries: 'Gästeanfragen',
+                myOfferings: 'Mein Angebot',
+                myProfile: 'Mein Profil',
+                noticesTitle: 'Neuigkeiten für Partner',
+                allNotices: 'Alle Meldungen',
+                hideNotices: 'Weniger',
+                urgentConfirmation: 'Neue Buchungsbestätigung wartet auf Rückmeldung',
+                reviewNow: 'Prüfen',
+              },
+              es: {
+                greetingNamed: (n) => `Bienvenido, ${n}`,
+                greetingGeneric: 'Bienvenido',
+                prompt: '¿Qué te gustaría ofrecer hoy?',
+                proposeNew: 'Proponer algo nuevo',
+                openSlot: 'Tengo un horario libre',
+                whatGuestsAsk: 'Qué buscan los viajeros',
+                guestInquiries: 'Consultas de viajeros',
+                myOfferings: 'Mi oferta',
+                myProfile: 'Mi perfil',
+                noticesTitle: 'Novedades para colaboradores',
+                allNotices: 'Todas',
+                hideNotices: 'Menos',
+                urgentConfirmation: 'Nueva confirmación de viajero pendiente de acuse',
+                reviewNow: 'Revisar',
+              },
+              ru: {
+                greetingNamed: (n) => `Добро пожаловать, ${n}`,
+                greetingGeneric: 'Добро пожаловать',
+                prompt: 'Что вы хотите предложить сегодня?',
+                proposeNew: 'Предложить новое',
+                openSlot: 'Есть свободное время',
+                whatGuestsAsk: 'Что ищут гости',
+                guestInquiries: 'Запросы гостей',
+                myOfferings: 'Мои предложения',
+                myProfile: 'Мой профиль',
+                noticesTitle: 'Новости для партнёров',
+                allNotices: 'Все новости',
+                hideNotices: 'Свернуть',
+                urgentConfirmation: 'Новое подтверждение гостя ожидает отметки',
+                reviewNow: 'Открыть',
+              },
+              zh: {
+                greetingNamed: (n) => `欢迎，${n}`,
+                greetingGeneric: '欢迎',
+                prompt: '今天您想呈现什么体验？',
+                proposeNew: '推荐新体验',
+                openSlot: '我有空闲时段',
+                whatGuestsAsk: '宾客正在寻找',
+                guestInquiries: '宾客咨询',
+                myOfferings: '我的体验项目',
+                myProfile: '我的资料',
+                noticesTitle: '合作伙伴公告',
+                allNotices: '全部公告',
+                hideNotices: '收起',
+                urgentConfirmation: '有新的旅客确认等待您确认知悉',
+                reviewNow: '查看',
+              },
+            };
+            const hubCopy = hubCopyMap[hubLangKey] || hubCopyMap.en;
+
+            const scrollToPartnerAnchor = (anchorId: string) => {
+              if (typeof window === 'undefined') return;
+              window.setTimeout(() => {
+                const el = document.getElementById(anchorId);
+                if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }, 80);
+            };
+
             return (
-              <div className="space-y-3.5 animate-fade-in pb-10">
-                {/* TOP HEADING & 3-SEGMENT WORKSPACE SWITCHER (hidden inside Passport sub-editors) */}
+              <div className="space-y-4 animate-fade-in pb-10">
+                {/* AUTHENTICATED ASSOCIATE WORKSPACE HUB (strictly gated inside portalRole === 'partner'; hidden inside Passport sub-editors) */}
                 {(partnerWorkspaceTab !== 'profile' || passportSection === 'overview') && (
-                  <div className="space-y-3 text-left pt-0.5">
-                    <div className="flex items-baseline justify-between gap-3">
-                      <h1 className="font-serif text-[32px] leading-[1.12] font-bold tracking-[-0.015em] text-[#2D3025]">
-                        {partnerWorkspaceTab === 'profile'
-                          ? tPassport('partner_passport_title')
-                          : partnerWorkspaceTab === 'opportunities'
-                            ? tPassport('partner_tab_inquiries')
-                            : tPassport('partner_tab_messages')}
-                      </h1>
-                      {partnerWorkspaceTab !== 'profile' && (
+                  <div className="space-y-3 text-left pt-0.5" data-testid="authenticated-associate-hub">
+                    {/* Compact Editorial Greeting Banner (personalizes strictly from verified authenticatedPartnerProfile; never downloads decorative images) */}
+                    <div className="relative overflow-hidden rounded-[22px] bg-[#23251E] text-[#FAF9F5] px-5 py-4 shadow-[0_4px_18px_rgba(29,31,25,0.12)]">
+                      {hasVerifiedPhoto && (
+                        <img
+                          src={activePhotoUrl}
+                          alt=""
+                          aria-hidden="true"
+                          onError={(e) => {
+                            e.currentTarget.onerror = null;
+                            e.currentTarget.style.display = 'none';
+                          }}
+                          className="absolute inset-0 w-full h-full object-cover object-center opacity-35 pointer-events-none"
+                        />
+                      )}
+                      <div className="absolute inset-0 bg-gradient-to-r from-[#1D1F19]/92 via-[#23251E]/80 to-[#23251E]/60 pointer-events-none" />
+                      <div className="relative z-10 flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <h1 className="font-serif text-[25px] sm:text-[27px] leading-[1.14] font-bold tracking-[-0.015em] text-[#FAF9F5]">
+                            {verifiedAssociateName
+                              ? hubCopy.greetingNamed(verifiedAssociateName)
+                              : hubCopy.greetingGeneric}
+                          </h1>
+                          <p className="mt-1 font-sans text-[13.5px] text-[#FAF9F5]/85 leading-snug">
+                            {hubCopy.prompt}
+                          </p>
+                        </div>
                         <button
                           type="button"
                           onClick={handlePartnerLogout}
-                          className="min-h-[36px] text-[13px] font-medium text-[#2D3025]/70 hover:text-[#800020] transition-colors cursor-pointer shrink-0"
+                          className="min-h-[36px] px-2.5 rounded-full bg-white/10 hover:bg-white/20 text-[12px] font-sans font-semibold text-[#FAF9F5] transition-colors cursor-pointer shrink-0"
                         >
                           {tPassport('partner_passport_exit_session')}
                         </button>
-                      )}
+                      </div>
                     </div>
 
+                    {/* Urgent Principle 41 Confirmation Alert — kept immediately visible above the fold whenever pending */}
+                    {unacknowledgedConfirmedInquiries.length > 0 && (
+                      <button
+                        type="button"
+                        data-testid="partner-hub-urgent-confirmation"
+                        onClick={() => {
+                          setPartnerWorkspaceTab('opportunities');
+                          scrollToPartnerAnchor('partner-active-inquiries-anchor');
+                          triggerHaptic(10);
+                        }}
+                        className="w-full min-h-[48px] px-4 py-2.5 rounded-[14px] bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-between gap-2 text-left shadow-sm cursor-pointer transition-colors"
+                      >
+                        <span className="flex items-center gap-2 text-[13px] font-sans font-semibold leading-snug">
+                          <CheckCircle2 size={16} className="text-emerald-300 shrink-0" aria-hidden="true" />
+                          <span>{hubCopy.urgentConfirmation} ({unacknowledgedConfirmedInquiries.length})</span>
+                        </span>
+                        <span className="text-[12px] font-sans font-bold text-emerald-200 shrink-0">{hubCopy.reviewNow} →</span>
+                      </button>
+                    )}
+
+                    {/* Primary Artisan Actions (+ Ponudi nešto novo / Imam slobodan termin) */}
+                    <div className="space-y-2">
+                      <button
+                        type="button"
+                        data-testid="associate-cta-propose-new"
+                        onClick={() => {
+                          setPartnerWorkspaceTab('profile');
+                          setPassportSection('propose_new');
+                          triggerHaptic(8);
+                        }}
+                        className="w-full min-h-[48px] px-4 py-2.5 rounded-[14px] bg-[#800020] hover:bg-[#660019] active:scale-[0.99] text-white font-sans font-semibold text-[15px] flex items-center justify-center gap-2 shadow-[0_2px_10px_rgba(128,0,32,0.18)] transition-colors cursor-pointer"
+                      >
+                        <Plus size={18} strokeWidth={2.2} aria-hidden="true" />
+                        <span>{hubCopy.proposeNew}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        data-testid="associate-cta-open-slot"
+                        onClick={() => {
+                          setPartnerWorkspaceTab('opportunities');
+                          scrollToPartnerAnchor('partner-private-openings-anchor');
+                          triggerHaptic(8);
+                        }}
+                        className="w-full min-h-[46px] px-4 py-2.5 rounded-[14px] bg-[#FAF9F5] border border-[#800020] hover:bg-[#800020]/[0.05] active:scale-[0.99] text-[#800020] font-sans font-semibold text-[14.5px] flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                      >
+                        <Calendar size={16} strokeWidth={2} aria-hidden="true" />
+                        <span>{hubCopy.openSlot}</span>
+                      </button>
+                    </div>
+
+                    {/* Compact 4-Row Associate Action List (strictly backed by real existing sections; zero fabricated counts) */}
+                    <div className="rounded-[18px] bg-white border border-[#E5E3DB] divide-y divide-[#EFECE4] overflow-hidden shadow-[0_1px_6px_rgba(29,31,25,0.03)]">
+                      <button
+                        type="button"
+                        data-testid="associate-row-whiteboard"
+                        onClick={() => {
+                          setPartnerWorkspaceTab('opportunities');
+                          scrollToPartnerAnchor('partner-whiteboard-anchor');
+                          triggerHaptic(8);
+                        }}
+                        className="w-full min-h-[50px] px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-[#FAF9F5] transition-colors cursor-pointer"
+                      >
+                        <span className="flex items-center gap-3 min-w-0">
+                          <Search size={17} className="text-[#800020] shrink-0" aria-hidden="true" />
+                          <span className="font-sans text-[14.5px] font-medium text-[#1D1F19] truncate">{hubCopy.whatGuestsAsk}</span>
+                        </span>
+                        <ChevronRight size={17} className="text-[#8C897E] shrink-0" aria-hidden="true" />
+                      </button>
+
+                      <button
+                        type="button"
+                        data-testid="associate-row-inquiries"
+                        onClick={() => {
+                          setPartnerWorkspaceTab('opportunities');
+                          markPartnerInquiriesAsSeen(nonConfirmedInquiryIds);
+                          if (typeof window !== 'undefined') {
+                            window.dispatchEvent(new Event('idemo_partner_badge_change'));
+                          }
+                          scrollToPartnerAnchor('partner-active-inquiries-anchor');
+                          triggerHaptic(8);
+                        }}
+                        className="w-full min-h-[50px] px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-[#FAF9F5] transition-colors cursor-pointer"
+                      >
+                        <span className="flex items-center gap-3 min-w-0">
+                          <MessageSquare size={17} className="text-[#800020] shrink-0" aria-hidden="true" />
+                          <span className="font-sans text-[14.5px] font-medium text-[#1D1F19] truncate">{hubCopy.guestInquiries}</span>
+                          {hasUnseenInquiries && (
+                            <span className="w-2 h-2 rounded-full bg-[#D92D20] animate-pulse shrink-0" aria-hidden="true" />
+                          )}
+                        </span>
+                        <span className="flex items-center gap-2 shrink-0">
+                          {activeInquiries.length > 0 && (
+                            <span className="min-w-[22px] h-[22px] px-1.5 rounded-full bg-[#800020] text-white text-[11.5px] font-sans font-bold tabular-nums inline-flex items-center justify-center">
+                              {activeInquiries.length}
+                            </span>
+                          )}
+                          <ChevronRight size={17} className="text-[#8C897E]" aria-hidden="true" />
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        data-testid="associate-row-offerings"
+                        onClick={() => {
+                          setPartnerWorkspaceTab('profile');
+                          setPassportSection('approved_recs');
+                          triggerHaptic(8);
+                        }}
+                        className="w-full min-h-[50px] px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-[#FAF9F5] transition-colors cursor-pointer"
+                      >
+                        <span className="flex items-center gap-3 min-w-0">
+                          <Briefcase size={17} className="text-[#800020] shrink-0" aria-hidden="true" />
+                          <span className="font-sans text-[14.5px] font-medium text-[#1D1F19] truncate">{hubCopy.myOfferings}</span>
+                        </span>
+                        <ChevronRight size={17} className="text-[#8C897E] shrink-0" aria-hidden="true" />
+                      </button>
+
+                      <button
+                        type="button"
+                        data-testid="associate-row-profile"
+                        onClick={() => {
+                          setPartnerWorkspaceTab('profile');
+                          setPassportSection('overview');
+                          triggerHaptic(8);
+                        }}
+                        className="w-full min-h-[50px] px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-[#FAF9F5] transition-colors cursor-pointer"
+                      >
+                        <span className="flex items-center gap-3 min-w-0">
+                          <User size={17} className="text-[#800020] shrink-0" aria-hidden="true" />
+                          <span className="font-sans text-[14.5px] font-medium text-[#1D1F19] truncate">{hubCopy.myProfile}</span>
+                        </span>
+                        <ChevronRight size={17} className="text-[#8C897E] shrink-0" aria-hidden="true" />
+                      </button>
+                    </div>
+
+                    {/* Compact Editorial Notices Card (reuses already-loaded dynamicEvents; zero extra network requests) */}
+                    {dynamicEvents.length > 0 && (
+                      <div
+                        data-testid="associate-editorial-notices"
+                        className="rounded-[18px] bg-white border border-[#E5E3DB] px-4 py-3.5 space-y-2 shadow-[0_1px_6px_rgba(29,31,25,0.03)]"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <h2 className="font-serif text-[16.5px] font-bold text-[#1D1F19]">
+                            {hubCopy.noticesTitle}
+                          </h2>
+                          {dynamicEvents.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowAllPartnerNotices((prev) => !prev);
+                                triggerHaptic(6);
+                              }}
+                              className="min-h-[36px] text-[12.5px] font-sans font-semibold text-[#800020] hover:underline inline-flex items-center gap-0.5 cursor-pointer shrink-0"
+                            >
+                              <span>{showAllPartnerNotices ? hubCopy.hideNotices : hubCopy.allNotices}</span>
+                              <ChevronRight size={14} aria-hidden="true" />
+                            </button>
+                          )}
+                        </div>
+                        <div className="space-y-2 divide-y divide-[#EFECE4]">
+                          {(showAllPartnerNotices ? dynamicEvents : dynamicEvents.slice(0, 1)).map((evt, idx) => {
+                            const titleText = evt.title[hubLangKey] || evt.title.en || evt.title.sr;
+                            const descText = evt.description[hubLangKey] || evt.description.en || evt.description.sr;
+                            const dateLabel =
+                              typeof evt.timestamp === 'number' && evt.timestamp > 0
+                                ? formatCommunityEventDate(evt.timestamp, hubLangKey)
+                                : '';
+                            return (
+                              <div key={evt.id || idx} className={idx > 0 ? 'pt-2' : ''}>
+                                <div className="flex items-baseline justify-between gap-2">
+                                  <p className="font-sans text-[13.5px] font-semibold text-[#1D1F19] leading-snug">
+                                    {titleText}
+                                  </p>
+                                  {dateLabel && (
+                                    <span className="text-[11px] font-mono text-[#76746A] shrink-0">
+                                      {dateLabel}
+                                    </span>
+                                  )}
+                                </div>
+                                {descText && (
+                                  <p className="mt-0.5 font-sans text-[12.5px] text-[#5A584F] leading-snug line-clamp-2">
+                                    {descText}
+                                  </p>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Preserved 3-Segment Workspace Switcher (keeps Inquiries, Passport & Messages 1-tap accessible) */}
                     <div
                       data-testid="partner-workspace-switcher"
                       className="grid grid-cols-[minmax(0,0.82fr)_minmax(0,1.42fr)_minmax(0,0.98fr)] gap-1.5 min-[360px]:gap-2"
@@ -8179,19 +8540,22 @@ export default function PartnersScreen({
                         </div>
                       )}
 
-                      <PartnerPrivilegesSection
-                        isSr={isSr}
-                        countryCode={COUNTRY_BY_ID[activeCountryId]?.countryCode || 'RS'}
-                        availableRecommendations={(allRecommendations || [])
-                          .filter((r: any) => isRecommendationForCountry(activeCountryId, r))
-                          .map((r: any) => ({
-                            id: String(r.id),
-                            dbId: r.dbId,
-                            title: r.title,
-                            location: r.location,
-                          }))}
-                      />
+                      <div id="partner-private-openings-anchor" className="scroll-mt-4">
+                        <PartnerPrivilegesSection
+                          isSr={isSr}
+                          countryCode={COUNTRY_BY_ID[activeCountryId]?.countryCode || 'RS'}
+                          availableRecommendations={(allRecommendations || [])
+                            .filter((r: any) => isRecommendationForCountry(activeCountryId, r))
+                            .map((r: any) => ({
+                              id: String(r.id),
+                              dbId: r.dbId,
+                              title: r.title,
+                              location: r.location,
+                            }))}
+                        />
+                      </div>
 
+                      <div id="partner-active-inquiries-anchor" className="scroll-mt-4">
                       {assignedInquiries.length === 0 ? (
                         <div className="text-center py-8 text-brand-charcoal/40 text-[11px] font-mono">
                           {isSr ? 'Trenutno nema dodeljenih prilika.' : 'No active opportunities currently assigned.'}
@@ -8275,8 +8639,10 @@ export default function PartnersScreen({
                         </div>
                       )}
 
+                      </div>
+
                       {/* OPEN REQUESTS WHITEBOARD (Authenticated Partner Workspace — Immediate Reply) */}
-                      <div className="pt-4">
+                      <div id="partner-whiteboard-anchor" className="pt-4 scroll-mt-4">
                         <OpenRequestsWhiteboard
                           defaultCountryCode={activeCountryIsoCode}
                           language={language}

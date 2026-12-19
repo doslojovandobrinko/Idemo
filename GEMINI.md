@@ -19,14 +19,15 @@ Before performing any repository work, read the following documents completely a
 1. `/docs/governance/GOVERNANCE_VERSION.md`
 2. `/docs/governance/IDEMO_PLATFORM_CONSTITUTION.md`
 3. `/docs/governance/PROJECT_PRINCIPLES.md`
-4. `/docs/governance/AI_IMPLEMENTATION_PROTOCOL.md`
-5. `/docs/governance/API_CONTRACT_SPECIFICATION.md`
-6. `/docs/governance/SECURITY_MODEL.md`
-7. `/docs/governance/ARCHITECTURE_CHECKLIST.md`
-8. `/docs/governance/DATA_MODEL_STANDARD.md`
-9. `/docs/governance/EDITORIAL_PUBLISHING_POLICY.md`
-10. `/docs/governance/AI_INTEGRATION_POLICY.md`
-11. `/docs/governance/CHANGE_CONTROL_POLICY.md`
+4. `/docs/governance/IDEMO_LIVING_TRAVEL_GALLERY.md`
+5. `/docs/governance/AI_IMPLEMENTATION_PROTOCOL.md`
+6. `/docs/governance/API_CONTRACT_SPECIFICATION.md`
+7. `/docs/governance/SECURITY_MODEL.md`
+8. `/docs/governance/ARCHITECTURE_CHECKLIST.md`
+9. `/docs/governance/DATA_MODEL_STANDARD.md`
+10. `/docs/governance/EDITORIAL_PUBLISHING_POLICY.md`
+11. `/docs/governance/AI_INTEGRATION_POLICY.md`
+12. `/docs/governance/CHANGE_CONTROL_POLICY.md`
 
 The current approved governance version must be confirmed before implementation begins.
 

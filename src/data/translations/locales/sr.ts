@@ -381,5 +381,14 @@ export const sr: Record<string, any> = {
     "planner_today_adjust_preferences": "Izmeni izbore",
     "planner_today_live_location": "Moja lokacija",
     "planner_today_stops_and": "{first} i {second}",
-    "planner_itinerary_empty_quiet": "Još uvek niste ništa izabrali, pogledajte predloge ispod. Možda vam se dopadne."
+    "planner_itinerary_empty_quiet": "Izaberite izlet ispod da započnete dan.",
+    "home_gallery_subtitle": "Umetnost sakupljanja uspomena",
+    "home_curators_picks": "Izbor kustosa",
+    "bookmark_save": "Sačuvaj iskustvo",
+    "bookmark_remove": "Ukloni iz sačuvanih",
+    "planner_heading": "Moj planer",
+    "planner_tab_saved": "Sačuvano",
+    "planner_tab_itinerary": "Plan puta",
+    "planner_saved_empty_title": "Još uvek nemate sačuvanih iskustava.",
+    "planner_saved_empty_desc": "Dodirnite ikonu obeleživača na bilo kom iskustvu da ga sačuvate ovde."
 };

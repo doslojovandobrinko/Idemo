@@ -12,6 +12,7 @@ interface LazyImageProps extends React.ImgHTMLAttributes<HTMLImageElement> {
   fallbackNode?: React.ReactNode;
   className?: string;
   containerClassName?: string;
+  placeholderClassName?: string;
   isAdminPreview?: boolean;
   loading?: 'lazy' | 'eager';
 }
@@ -22,6 +23,7 @@ export const LazyImage: React.FC<LazyImageProps> = ({
   fallbackNode,
   className = '',
   containerClassName = 'w-full h-full',
+  placeholderClassName = 'bg-neutral-900',
   alt = '',
   isAdminPreview = false,
   loading = 'eager',
@@ -189,7 +191,7 @@ export const LazyImage: React.FC<LazyImageProps> = ({
   }
 
   return (
-    <div className={`relative overflow-hidden bg-neutral-900 ${containerClassName}`}>
+    <div className={`relative overflow-hidden ${placeholderClassName} ${containerClassName}`}>
       {!isLoaded && !hasError && (
         <div className="absolute inset-0 animate-pulse bg-[#1E1D1A]/80 flex items-center justify-center pointer-events-none z-10">
           <span className="text-[#8A1F1F]/40 font-mono text-[9px] tracking-[0.25em] uppercase">IDEMO LOAD</span>

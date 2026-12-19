@@ -23,9 +23,10 @@ Before proposing or applying any code changes, the AI Agent MUST read and digest
 
 1. `/docs/governance/IDEMO_PLATFORM_CONSTITUTION.md` (Authoritative Platform Foundation)
 2. `/docs/governance/PROJECT_PRINCIPLES.md` (Permanent Engineering Principles)
-3. `/docs/governance/AI_IMPLEMENTATION_PROTOCOL.md` (This document)
-4. Specific domain policy relevant to the prompt (e.g., `/docs/governance/SECURITY_MODEL.md` or `/docs/governance/API_CONTRACT_SPECIFICATION.md`)
-5. Active task specification provided by the user.
+3. `/docs/governance/IDEMO_LIVING_TRAVEL_GALLERY.md` (Permanent Product Philosophy)
+4. `/docs/governance/AI_IMPLEMENTATION_PROTOCOL.md` (This document)
+5. Specific domain policy relevant to the prompt (e.g., `/docs/governance/SECURITY_MODEL.md` or `/docs/governance/API_CONTRACT_SPECIFICATION.md`)
+6. Active task specification provided by the user.
 
 ---
 
@@ -83,5 +84,6 @@ If a user prompt requests an action that violates `IDEMO_PLATFORM_CONSTITUTION.m
 ## Cross References
 
 * `/docs/governance/IDEMO_PLATFORM_CONSTITUTION.md`
+* `/docs/governance/IDEMO_LIVING_TRAVEL_GALLERY.md`
 * `/docs/governance/ARCHITECTURE_CHECKLIST.md`
 * `/docs/governance/SECURITY_MODEL.md`

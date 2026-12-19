@@ -124,6 +124,14 @@ import {
   parseInsiderInsightWithPracticalNotes,
 } from './lib/practicalNotes';
 import { getApprovedPrimaryMedia } from './lib/recommendationMediaService';
+import {
+  type BookmarkCatalogContext,
+  deduplicateRecommendationsByCountry,
+  getCountryBookmarkedIds,
+  normalizeBookmarkCountryKey,
+  reconcileLegacyBookmarks,
+  toggleCountryBookmark,
+} from './lib/bookmarkScope';
 import { getOptimizedImageUrl, resolveMediaDisplayUrl } from './utils/assetHelper';
 import {
   applyCarouselAntiDuplicateGuardrail,
@@ -160,6 +168,7 @@ import {
   CountryId,
   getCountryConfig,
   getInvariantBrandName,
+  getLivePublicCountries,
   getPersistedCountryId,
   normalizeCountryId,
   setPersistedCountryId,
@@ -610,7 +619,7 @@ function NavButton({ icon, label, active, onClick, isQuiet, showIndicator }: { i
       onClick={onClick}
       aria-label={label + (showIndicator ? ' (New partner response)' : '')}
       className={`flex flex-col items-center justify-center gap-1 transition-all cursor-pointer relative w-full min-h-[44px] py-0.5 ${
-        active ? 'text-brand-charcoal font-bold scale-105' : isQuiet ? 'text-brand-charcoal/30 hover:text-brand-charcoal/60' : 'text-brand-charcoal/40 hover:text-brand-charcoal/70'
+        active ? 'text-[#800020] font-bold scale-105' : isQuiet ? 'text-brand-charcoal/35 hover:text-brand-charcoal/65' : 'text-brand-charcoal/45 hover:text-brand-charcoal/75'
       }`}
     >
       <div className="relative flex items-center justify-center">
@@ -1559,6 +1568,7 @@ export default function App() {
   });
 
   const [liveRecommendations, setLiveRecommendations] = useState<Recommendation[] | null>(() => readCachedRecommendationsSnapshot());
+  const [isLiveCatalogLoaded, setIsLiveCatalogLoaded] = useState<boolean>(false);
   const [lazyDraftExpansionPool, setLazyDraftExpansionPool] = useState<Recommendation[]>([]);
 
   useEffect(() => {
@@ -1567,6 +1577,9 @@ export default function App() {
       if (isMounted) {
         if (res.data && res.data.length > 0) {
           setLiveRecommendations((prev) => (res.isLive || !prev || prev.length === 0 ? res.data : prev));
+          if (res.isLive) {
+            setIsLiveCatalogLoaded(true);
+          }
         } else if (res.error) {
           console.info('[IDEMO Recommendations Loader]', res.error);
         }
@@ -1647,14 +1660,7 @@ export default function App() {
 
     const combined = [...baseItems, ...customItems];
 
-    const uniqueMap = new Map<string, Recommendation>();
-    combined.forEach(item => {
-      if (!deletedSet.has(item.id)) {
-        uniqueMap.set(item.id, item);
-      }
-    });
-
-    return Array.from(uniqueMap.values());
+    return deduplicateRecommendationsByCountry(combined, deletedSet);
   }, [baseRecommendationsList, lazyDraftExpansionPool, customRecommendations, modifiedRecommendations, deletedRecommendationIds, editorialStatuses]);
 
   const adminAllRecommendations = useMemo(() => {
@@ -1683,19 +1689,56 @@ export default function App() {
 
     const combined = [...baseItems, ...customItems];
 
-    const uniqueMap = new Map<string, Recommendation>();
-    combined.forEach(item => {
-      if (!deletedSet.has(item.id)) {
-        uniqueMap.set(item.id, item);
-      }
-    });
-
-    return Array.from(uniqueMap.values());
+    return deduplicateRecommendationsByCountry(combined, deletedSet);
   }, [baseRecommendationsList, lazyDraftExpansionPool, customRecommendations, modifiedRecommendations, deletedRecommendationIds]);
 
   const appStartTimeRef = React.useRef(Date.now());
   const [likedIds, setLikedIds] = useState<Set<string>>(() => getInitialFavorites());
   const likedIdsRef = React.useRef<Set<string>>(likedIds);
+
+  const activeCountryBookmarkScope = useMemo(
+    () => normalizeBookmarkCountryKey(selectedCountryId),
+    [selectedCountryId]
+  );
+
+  const bookmarkCatalogContext = useMemo<BookmarkCatalogContext>(() => {
+    const expectedCountries = getLivePublicCountries().map((c) => c.countryCode);
+    return {
+      expectedCountries,
+      loadedCountries: isLiveCatalogLoaded ? expectedCountries : undefined,
+      isCompleteCatalog: isLiveCatalogLoaded,
+    };
+  }, [isLiveCatalogLoaded]);
+
+  // Non-destructively upgrade legacy bare bookmark IDs ONLY when the full multi-country
+  // catalogue has loaded and confirms an unambiguous single-country owner
+  useEffect(() => {
+    if (!allRecommendations || allRecommendations.length === 0) return;
+    const { next, changed } = reconcileLegacyBookmarks(
+      likedIdsRef.current,
+      allRecommendations,
+      bookmarkCatalogContext
+    );
+    if (!changed) return;
+    likedIdsRef.current = next;
+    setLikedIds(next);
+    try {
+      safeStorage.setItem('idemo_favorites_v1', JSON.stringify(Array.from(next)));
+    } catch (e) {
+      console.warn('Could not persist reconciled country-scoped favorites:', e);
+    }
+  }, [allRecommendations, bookmarkCatalogContext]);
+
+  const activeCountryLikedIds = useMemo(
+    () =>
+      getCountryBookmarkedIds(
+        likedIds,
+        activeCountryBookmarkScope,
+        allRecommendations,
+        bookmarkCatalogContext
+      ),
+    [likedIds, activeCountryBookmarkScope, allRecommendations, bookmarkCatalogContext]
+  );
 
   const [scheduledItems, setScheduledItems] = useState<Recommendation[]>(() => getInitialSchedule());
   const [language, setLanguageState] = useState<string>(() => {
@@ -2615,7 +2658,9 @@ export default function App() {
   };
 
   const handlePurgeMemories = () => {
-    setLikedIds(new Set());
+    const emptyFavorites = new Set<string>();
+    likedIdsRef.current = emptyFavorites;
+    setLikedIds(emptyFavorites);
     setScheduledItems([]);
     setRatings({});
     setImplicitTastes({});
@@ -3547,14 +3592,13 @@ export default function App() {
     const normId = String(id).trim();
     if (!normId || normId === '[object Object]') return;
 
-    const isAdding = !likedIdsRef.current.has(normId);
-
-    const next = new Set(likedIdsRef.current);
-    if (isAdding) {
-      next.add(normId);
-    } else {
-      next.delete(normId);
-    }
+    const { next, isAdding } = toggleCountryBookmark(
+      likedIdsRef.current,
+      activeCountryBookmarkScope,
+      normId,
+      allRecommendations,
+      bookmarkCatalogContext
+    );
 
     likedIdsRef.current = next;
     setLikedIds(next);
@@ -3982,7 +4026,8 @@ export default function App() {
               setSelectedCountryId('serbia');
               setPersistedCountryId('serbia');
             }}
-            likedIds={likedIds}
+            likedIds={activeCountryLikedIds}
+            onToggleLike={toggleLike}
             language={language}
             setLanguage={setLanguage}
             recommendations={welcomeCarouselRecommendations}
@@ -4096,7 +4141,7 @@ export default function App() {
             selectedCountryId={selectedCountryId}
             recommendation={selectedRec}
             language={language}
-            isLiked={likedIds.has(selectedRec.id)}
+            isLiked={activeCountryLikedIds.has(String(selectedRec.id).trim())}
             onToggleLike={() => toggleLike(selectedRec.id)}
             onBack={handleBackFromDetails}
             onSchedule={(date, preventRedirect) => scheduleItem(selectedRec, date, preventRedirect)}
@@ -4159,6 +4204,8 @@ export default function App() {
             key="plan"
             selectedCountryId={selectedCountryId}
             scheduledItems={resolvedScheduledItems}
+            likedIds={activeCountryLikedIds}
+            onToggleLike={toggleLike}
             language={language}
             setLanguage={setLanguage}
             onEmblemTap={handleStudioEmblemTap}
@@ -4226,6 +4273,8 @@ export default function App() {
               exploreViewStateRef.current = nextState;
             }}
             recommendations={rankedRecommendations}
+            likedIds={activeCountryLikedIds}
+            onToggleLike={toggleLike}
             onNavigateToProfile={() => navigateToScreen('profile')}
             onSelectRec={handleSelectRec}
             currentArchetype={currentArchetype}
@@ -4277,7 +4326,7 @@ export default function App() {
             }}
             madeInSerbiaProducers={activeCountryProducers}
             onOpenIntroCards={handleOpenIntroCards}
-            allRecommendations={allRecommendations}
+            allRecommendations={userFacingRecommendations}
             editorialCollections={editorialCollections.filter(
               (c) => String(c.countryCode || '').trim().toUpperCase() === activeCountryIsoCode
             )}
@@ -4324,7 +4373,7 @@ export default function App() {
               recommendations={rankedRecommendations}
               onSelectRec={handleSelectRec}
               ratings={ratings}
-              likedIds={likedIds}
+              likedIds={activeCountryLikedIds}
               lowSignalMode={lowSignalMode}
               onToggleLowSignal={toggleLowSignalMode}
               onPurgeMemories={handlePurgeMemories}
@@ -5045,7 +5094,7 @@ export default function App() {
                 selectedCountryId={selectedCountryId}
                 recommendation={rec}
                 language={language}
-                isLiked={likedIds.has(rec.id)}
+                isLiked={activeCountryLikedIds.has(String(rec.id).trim())}
                 onToggleLike={() => toggleLike(rec.id)}
                 onBack={onBack}
                 onSchedule={(date, preventRedirect) => scheduleItem(rec, date, preventRedirect)}
@@ -6543,7 +6592,7 @@ function PulsatingProfileButton({
   );
 }
 
-function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwitchToSerbia, likedIds, onSelectRec, language, setLanguage, recommendations, allRecommendations, onNavigateToProfile, onOpenQuickPlans, seasonalTips, vibeSettings, orbitX, orbitY, isCustomOrbit, ratings, lowSignalMode, onToggleLowSignal, onEmblemTap, onOpenExternalLink, triggerHaptic: propHaptic, budget, time, onBackToLanding, isSeasonalGreetingReady = true, publicPrivileges = [], onOpenPrivatePrivileges, personalRequestsEnabled = false, onOpenPersonalRequest }: any) {
+function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwitchToSerbia, likedIds, onToggleLike, onSelectRec, language, setLanguage, recommendations, allRecommendations, onNavigateToProfile, onOpenQuickPlans, seasonalTips, vibeSettings, orbitX, orbitY, isCustomOrbit, ratings, lowSignalMode, onToggleLowSignal, onEmblemTap, onOpenExternalLink, triggerHaptic: propHaptic, budget, time, onBackToLanding, isSeasonalGreetingReady = true, publicPrivileges = [], onOpenPrivatePrivileges, personalRequestsEnabled = false, onOpenPersonalRequest }: any) {
   const activeCountryId: CountryId = selectedCountryId || 'serbia';
   const activeCountryConfig = getCountryConfig(activeCountryId);
   const switchCopy = COUNTRY_SWITCH_COPY[language] || COUNTRY_SWITCH_COPY.en;
@@ -6713,13 +6762,19 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
           }
         />
 
-        {/* 2. Home Heading ("Where shall we go?") + Compact Full-Width Preferences Row */}
+        {/* 2. Home Heading ("Where shall we go?") + Discreet Editorial Subtitle + Compact Full-Width Preferences Row */}
         <h1
           data-testid="home-heading"
           className="mt-3 font-serif text-[32px] leading-[1.08] font-bold tracking-[-0.02em] text-[#1D1F19]"
         >
           {t.home_heading || 'Where shall we go?'}
         </h1>
+        <p
+          data-testid="home-gallery-subtitle"
+          className="mt-0.5 font-serif italic text-[14.5px] leading-snug text-[#5A584F]"
+        >
+          {t.home_gallery_subtitle || 'The art of collecting memories'}
+        </p>
 
         <button
           type="button"
@@ -6728,7 +6783,7 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
             triggerHaptic(10);
             onNavigateToProfile();
           }}
-          className="mt-2.5 w-full rounded-[12px] border border-[#23251E]/75 bg-[#FAF9F5]/55 px-3.5 py-2 flex items-center gap-3 text-left min-h-[54px] hover:bg-[#FAF9F5] active:scale-[0.99] transition-all cursor-pointer"
+          className="mt-2.5 w-full rounded-[14px] border border-[#23251E]/20 bg-white/80 px-3.5 py-2 flex items-center gap-3 text-left min-h-[54px] shadow-[0_1px_6px_rgba(29,31,25,0.04)] hover:bg-white hover:border-[#800020]/40 active:scale-[0.99] transition-all cursor-pointer"
         >
           {/* Compact Official Black-and-Oxblood IDEMO Orb */}
           <span className="w-9 h-9 rounded-full shrink-0 overflow-hidden border border-[#23251E]/15 shadow-[0_1px_4px_rgba(0,0,0,0.16)] block" aria-hidden="true">
@@ -6863,6 +6918,14 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
           </section>
         ) : (
         <section id="recommendations-section" className="relative -mx-5 mt-3.5">
+          <div className="px-5 mb-1.5 flex items-center justify-between">
+            <h2
+              data-testid="home-curators-picks-heading"
+              className="text-[11px] font-sans font-bold uppercase tracking-[0.16em] text-[#800020]"
+            >
+              {t.home_curators_picks || "Curator's picks"}
+            </h2>
+          </div>
           <PremiumCarousel
             key={`editorial-carousel-${activeCountryId}`}
             variant="editorial"
@@ -6881,6 +6944,9 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
                 t={t}
                 lowSignalMode={lowSignalMode}
                 onSelect={onSelectRec}
+                isLiked={Boolean(likedIds?.has(String(item.id).trim()))}
+                onToggleLike={onToggleLike}
+                triggerHaptic={triggerHaptic}
               />
             )}
           />
@@ -10673,7 +10739,7 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, 
   );
 }
 
-function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, onSelectRec, onUpdateDate, onRemove, language, setLanguage, onEmblemTap, onExplore, currentArchetype, sortedMonths, onAddBundle, lowSignalMode, allRecommendations, budget, time, days, timeOfDay, selectedCats = [], orbitX, orbitY, hasAppliedMoodOrbit = false, currentWeather = 'Sunny', openQuickPlansSignal = 0, recoveryAnchor = null, onClearRecoveryAnchor, onApplyMoodOrbit, onOpenMadeInSerbiaProducer, onOpenIntroCards, personalRequestsEnabled = false, onOpenPersonalRequest, personalRequestRevision = 0, triggerHaptic: propHaptic }: any) {
+function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, onToggleLike, onSelectRec, onUpdateDate, onRemove, language, setLanguage, onEmblemTap, onExplore, currentArchetype, sortedMonths, onAddBundle, lowSignalMode, allRecommendations, budget, time, days, timeOfDay, selectedCats = [], orbitX, orbitY, hasAppliedMoodOrbit = false, currentWeather = 'Sunny', openQuickPlansSignal = 0, recoveryAnchor = null, onClearRecoveryAnchor, onApplyMoodOrbit, onOpenMadeInSerbiaProducer, onOpenIntroCards, personalRequestsEnabled = false, onOpenPersonalRequest, personalRequestRevision = 0, triggerHaptic: propHaptic }: any) {
   const activeCountryId: CountryId =
     selectedCountryId === 'montenegro' || selectedCountryId === 'croatia' || selectedCountryId === 'hungary'
       ? selectedCountryId
@@ -10692,6 +10758,7 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, onSelectRec,
   const dynamicStyle = React.useMemo(() => {
     return getDynamicStyle(language, selectedCats, days, budget, time);
   }, [language, selectedCats, days, budget, time]);
+  const [plannerTab, setPlannerTab] = React.useState<'itinerary' | 'saved'>('itinerary');
   const [showLivePreview, setShowLivePreview] = React.useState(false);
   const [showReviewModal, setShowReviewModal] = React.useState(false);
   const [exportHelpTopic, setExportHelpTopic] = React.useState<'sync' | 'pdf' | null>(null);
@@ -10710,6 +10777,14 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, onSelectRec,
     () => new Set<string>((scheduledItems || []).map((it: any) => String(it.id).trim())),
     [scheduledItems]
   );
+
+  // Country-scoped saved experiences reusing existing likedIds + userFacingRecommendations (zero duplicate storage)
+  const savedCountryRecs = React.useMemo(() => {
+    if (!likedIds || typeof likedIds.has !== 'function' || likedIds.size === 0) return [];
+    return (allRecommendations || []).filter((r: any) =>
+      likedIds.has(String(r.id).trim())
+    );
+  }, [allRecommendations, likedIds]);
 
   const plannerCountryIso = countryIdToIsoCode(activeCountryId);
   const hasStoredPersonalRequests = React.useMemo(
@@ -13080,7 +13155,15 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, onSelectRec,
         />
       </div>
 
-      {/* 1b. Personal Requests & Proposals — immediately below Planner header when visitor has existing requests (independent of itinerary state or new-request flag) */}
+      {/* 1a. My Planner Editorial Heading */}
+      <h1
+        data-testid="planner-heading"
+        className="font-serif text-[32px] leading-[1.08] font-bold tracking-[-0.02em] text-[#1D1F19] -mb-1"
+      >
+        {t.planner_heading || 'My Planner'}
+      </h1>
+
+      {/* 1b. Personal Requests & Proposals — immediately below Planner header when visitor has existing requests (independent of Saved/Itinerary tabs & itinerary state) */}
       {hasStoredPersonalRequests && (
         <PersonalRequestPlannerSection
           key={`pr-planner-${activeCountryId}-${personalRequestRevision}`}
@@ -13092,13 +13175,125 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, onSelectRec,
         />
       )}
 
-      {/* 2. Your Itinerary Section — always at the top of the Planner card */}
+      {/* 1c. Two-Tab Planner Switcher: Saved | Itinerary (Itinerary default; no non-functional placeholder tabs) */}
+      <div
+        role="tablist"
+        aria-label={t.planner_heading || 'My Planner'}
+        data-testid="planner-view-tabs"
+        className="flex items-center gap-6 border-b border-[#E2DFD6]"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={plannerTab === 'saved'}
+          data-testid="planner-tab-saved"
+          onClick={() => {
+            triggerHaptic(6);
+            setPlannerTab('saved');
+          }}
+          className={`relative min-h-[44px] pb-2.5 pt-1 text-[15px] font-sans transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+            plannerTab === 'saved'
+              ? 'text-[#800020] font-semibold'
+              : 'text-[#5A584F] hover:text-[#1D1F19] font-medium'
+          }`}
+        >
+          <span>{t.planner_tab_saved || 'Saved'}</span>
+          {savedCountryRecs.length > 0 && (
+            <span className="text-[11.5px] font-sans font-semibold tabular-nums px-1.5 py-0.2 rounded-full bg-[#800020]/10 text-[#800020]">
+              {savedCountryRecs.length}
+            </span>
+          )}
+          {plannerTab === 'saved' && (
+            <span className="absolute left-0 right-0 bottom-0 h-[2px] bg-[#800020] rounded-full" aria-hidden="true" />
+          )}
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={plannerTab === 'itinerary'}
+          data-testid="planner-tab-itinerary"
+          onClick={() => {
+            triggerHaptic(6);
+            setPlannerTab('itinerary');
+          }}
+          className={`relative min-h-[44px] pb-2.5 pt-1 text-[15px] font-sans transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+            plannerTab === 'itinerary'
+              ? 'text-[#800020] font-semibold'
+              : 'text-[#5A584F] hover:text-[#1D1F19] font-medium'
+          }`}
+        >
+          <span>{t.planner_tab_itinerary || 'Itinerary'}</span>
+          {scheduledItems.length > 0 && (
+            <span className="text-[11.5px] font-sans font-semibold tabular-nums px-1.5 py-0.2 rounded-full bg-[#800020]/10 text-[#800020]">
+              {scheduledItems.length}
+            </span>
+          )}
+          {plannerTab === 'itinerary' && (
+            <span className="absolute left-0 right-0 bottom-0 h-[2px] bg-[#800020] rounded-full" aria-hidden="true" />
+          )}
+        </button>
+      </div>
+
+      {/* SAVED EXPERIENCES TAB VIEW (strictly country-scoped bookmarks; removing a bookmark never affects scheduledItems) */}
+      {plannerTab === 'saved' && (
+        <section data-testid="planner-saved-section" className="space-y-5">
+          {savedCountryRecs.length === 0 ? (
+            <div
+              data-testid="planner-saved-empty"
+              className="rounded-[18px] bg-white border border-[#E5E3DB] p-5 text-left space-y-2.5"
+            >
+              <p className="font-serif text-[18px] font-bold text-[#1D1F19]">
+                {t.planner_saved_empty_title || 'No saved experiences yet.'}
+              </p>
+              <p className="font-sans text-[14px] text-[#5A584F] leading-relaxed">
+                {t.planner_saved_empty_desc || 'Tap the bookmark icon on any experience to collect it here.'}
+              </p>
+              {typeof onExplore === 'function' && (
+                <button
+                  type="button"
+                  onClick={onExplore}
+                  className="mt-1 min-h-[44px] px-4 rounded-[12px] border border-[#800020] text-[#800020] hover:bg-[#800020]/5 font-sans font-semibold text-[14px] transition-colors cursor-pointer"
+                >
+                  {t.explore || 'Explore'} →
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-6" data-testid="planner-saved-list">
+              {savedCountryRecs.map((rec: any) => (
+                <HomeRecommendationCard
+                  key={rec.id}
+                  item={rec}
+                  isCenter={true}
+                  interactiveCard={true}
+                  testIdPrefix="planner-saved"
+                  language={language}
+                  t={t}
+                  lowSignalMode={lowSignalMode}
+                  isLiked={true}
+                  onToggleLike={onToggleLike}
+                  triggerHaptic={triggerHaptic}
+                  onSelect={(id) => {
+                    triggerHaptic(8);
+                    onSelectRec(id);
+                  }}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* 2. Your Itinerary Section — default Planner view */}
+      {plannerTab === 'itinerary' && (
+      <>
       <div id="planner-itinerary-section" className="scroll-mt-4 space-y-3">
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-3 flex-wrap">
             <h2
               data-testid="planner-itinerary-heading"
-              className="font-serif text-[25px] leading-[1.14] font-bold tracking-[-0.015em] text-[#2D3025]"
+              className="font-serif text-[23px] leading-[1.14] font-bold tracking-[-0.015em] text-[#2D3025]"
             >
               {t.your_itinerary || 'Your itinerary'}
             </h2>
@@ -13155,7 +13350,7 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, onSelectRec,
             data-testid="planner-empty-state"
             className="-mt-2 font-sans text-[15px] text-[#5A584F] leading-relaxed"
           >
-            {t.planner_itinerary_empty_quiet || 'You have not selected anything so far, take a look below. Maybe you like it.'}
+            {t.planner_itinerary_empty_quiet || 'Choose an outing below to start your day.'}
           </p>
         </div>
       ) : (
@@ -14251,6 +14446,8 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, onSelectRec,
             )}
         </div>
       )}
+      </>
+      )}
 
       {/* 2b. Discreet Personal Request creation option when visitor has no existing requests (independent of itinerary state, omitted when country disabled) */}
       {!hasStoredPersonalRequests && personalRequestsEnabled && (
@@ -14556,6 +14753,8 @@ function ExploreScreen({
   onPersistState,
   onSelectRec, 
   recommendations, 
+  likedIds,
+  onToggleLike,
   onNavigateToProfile, 
   currentArchetype,
   vibeSettings, 
@@ -15435,23 +15634,15 @@ function ExploreScreen({
           </div>
         </div>
 
-        {/* 3b. Primary Personal Request CTA (Below search field, above category selector; suppressed during zero-result search to prevent duplicate CTA) */}
+        {/* 3b. Compact Primary Personal Request CTA (Below search field, above category selector; suppressed during zero-result search to prevent duplicate CTA) */}
         {personalRequestsEnabled &&
           typeof onOpenPersonalRequest === 'function' &&
           !(isSearchActive && sortedFilteredRecs.length === 0) && (
             <section
               data-testid="explore-personal-request-cta"
               aria-label={personalReqCopy.ctaHeading}
-              className="bg-[#FAF9F5] pt-0.5 pb-0.5 space-y-2.5"
+              className="pt-0.5"
             >
-              <div className="space-y-0.5">
-                <h2 className="font-serif text-[23px] font-bold leading-[1.18] tracking-[-0.015em] text-[#1D1F19]">
-                  {personalReqCopy.ctaHeading}
-                </h2>
-                <p className="font-sans text-[14.5px] font-normal leading-snug text-[#3B3C35]">
-                  {personalReqCopy.ctaSupportingText}
-                </p>
-              </div>
               <button
                 type="button"
                 data-testid="explore-personal-request-btn"
@@ -15459,7 +15650,7 @@ function ExploreScreen({
                   triggerHaptic(8);
                   onOpenPersonalRequest();
                 }}
-                className="w-full min-h-[48px] px-4 py-2.5 rounded-[14px] bg-[#800020] hover:bg-[#660019] active:scale-[0.99] text-white font-sans font-semibold text-[15.5px] leading-tight flex items-center justify-center gap-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#800020] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FAF9F5]"
+                className="w-full min-h-[48px] px-4 py-2.5 rounded-[14px] bg-[#800020] hover:bg-[#660019] active:scale-[0.99] text-white font-sans font-semibold text-[15px] leading-tight flex items-center justify-center gap-2 shadow-[0_2px_10px_rgba(128,0,32,0.18)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#800020] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FAF9F5]"
               >
                 <span>{personalReqCopy.ctaButton}</span>
                 <ArrowRight size={17} strokeWidth={2.2} aria-hidden="true" />
@@ -15624,6 +15815,9 @@ function ExploreScreen({
                   language={language}
                   t={t}
                   lowSignalMode={lowSignalMode}
+                  isLiked={Boolean(likedIds?.has(String(item.id).trim()))}
+                  onToggleLike={onToggleLike}
+                  triggerHaptic={triggerHaptic}
                   onSelect={(id) => {
                     triggerHaptic(8);
                     onSelectRec(id);

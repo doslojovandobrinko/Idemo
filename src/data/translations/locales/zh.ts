@@ -381,5 +381,14 @@ export const zh: Record<string, any> = {
     "planner_today_adjust_preferences": "调整偏好",
     "planner_today_live_location": "我的实时位置",
     "planner_today_stops_and": "{first}与{second}",
-    "planner_itinerary_empty_quiet": "您目前尚未选择任何项目，不妨看看下方的精选推荐，也许会有您喜欢的。"
+    "planner_itinerary_empty_quiet": "从下方挑选一项行程，开启您的今日探索。",
+    "home_gallery_subtitle": "收藏记忆的艺术",
+    "home_curators_picks": "策展人精选",
+    "bookmark_save": "收藏体验",
+    "bookmark_remove": "取消收藏",
+    "planner_heading": "我的行程",
+    "planner_tab_saved": "已收藏",
+    "planner_tab_itinerary": "日程",
+    "planner_saved_empty_title": "暂无收藏的体验。",
+    "planner_saved_empty_desc": "点击任意体验上的书签图标即可收藏至此。"
 };

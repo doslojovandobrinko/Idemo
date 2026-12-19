@@ -15,8 +15,10 @@ import {
   createPersonalRequest,
   fetchPersonalRequestConfig,
   getPersonalRequestsUiCopy,
+  parsePartySizeInput,
   PersonalRequestCategory,
   PersonalRequestConfig,
+  sanitizePartySizeInput,
   saveVisitorPersonalRequestRef,
   screenForContactDetails,
   selectDefaultPersonalRequestLanguageId,
@@ -153,7 +155,7 @@ export const PersonalRequestModal: React.FC<PersonalRequestModalProps> = ({
   const [preferredDate, setPreferredDate] = useState('');
   const [alternativeDate, setAlternativeDate] = useState('');
   const [durationLabel, setDurationLabel] = useState('');
-  const [partySize, setPartySize] = useState<number>(2);
+  const [partySizeInput, setPartySizeInput] = useState<string>('2');
   const [languageId, setLanguageId] = useState<string>('');
   const [budgetAmount, setBudgetAmount] = useState<string>('');
   const [budgetScope, setBudgetScope] = useState<'total' | 'per_person'>('total');
@@ -224,6 +226,8 @@ export const PersonalRequestModal: React.FC<PersonalRequestModalProps> = ({
   const selectedRegionName =
     config?.service_areas.find((a) => a.id === serviceAreaId)?.name || null;
 
+  const parsedPartySize = parsePartySizeInput(partySizeInput, 1, 50);
+
   const validateForm = (): string | null => {
     if (destination.trim().length < 2) return 'Please enter a destination or locality.';
     if (destScreen.blocked) return destScreen.reason || 'Contact details are not allowed in destination.';
@@ -231,6 +235,7 @@ export const PersonalRequestModal: React.FC<PersonalRequestModalProps> = ({
     if (new Date(`${preferredDate}T12:00:00Z`).getTime() <= Date.now()) {
       return 'Preferred date must be in the future.';
     }
+    if (parsedPartySize === null) return 'Please enter the number of people (1–50).';
     if (!languageId) return 'Please select a preferred language.';
     if (description.trim().length < 10) return 'Please describe your request (at least 10 characters).';
     if (description.trim().length > 500) return 'Description must be 500 characters or fewer.';
@@ -251,6 +256,11 @@ export const PersonalRequestModal: React.FC<PersonalRequestModalProps> = ({
   };
 
   const handlePublish = async () => {
+    if (parsedPartySize === null) {
+      setErrorMsg('Please enter the number of people (1–50).');
+      setStep('form');
+      return;
+    }
     setSubmitting(true);
     setErrorMsg(null);
     try {
@@ -265,7 +275,7 @@ export const PersonalRequestModal: React.FC<PersonalRequestModalProps> = ({
         preferred_date: `${preferredDate}T10:00:00.000Z`,
         alternative_date: alternativeDate ? `${alternativeDate}T10:00:00.000Z` : null,
         duration_label: durationLabel.trim() || null,
-        party_size: partySize,
+        party_size: parsedPartySize,
         preferred_language_id: languageId,
         budget_amount: budgetAmount.trim() ? Math.max(1, Math.round(Number(budgetAmount))) : null,
         budget_currency: 'EUR',
@@ -395,7 +405,7 @@ export const PersonalRequestModal: React.FC<PersonalRequestModalProps> = ({
               <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-[#4A4942]">
                 <span>Date: <strong>{preferredDate}</strong></span>
                 {alternativeDate && <span>Alt: {alternativeDate}</span>}
-                <span>Guests: <strong>{partySize}</strong></span>
+                <span>Guests: <strong>{parsedPartySize ?? partySizeInput}</strong></span>
                 <span>Language: <strong>{selectedLanguageName}</strong></span>
                 {durationLabel.trim() && <span>Duration: {durationLabel.trim()}</span>}
                 {budgetAmount.trim() && (
@@ -507,13 +517,25 @@ export const PersonalRequestModal: React.FC<PersonalRequestModalProps> = ({
                   {copy.partySizeLabel} *
                 </label>
                 <input
-                  type="number"
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  autoComplete="off"
+                  enterKeyHint="next"
                   required
-                  min={1}
-                  max={50}
-                  value={partySize}
-                  onChange={(e) => setPartySize(Math.max(1, Math.min(50, Number(e.target.value) || 1)))}
-                  className="w-full min-h-[44px] px-3 rounded-xl bg-white border border-[#D8D3C8] text-[14px] text-[#2D3025]"
+                  placeholder="2"
+                  aria-label={copy.partySizeLabel}
+                  data-testid="personal-request-party-size-input"
+                  value={partySizeInput}
+                  onChange={(e) => {
+                    setPartySizeInput(sanitizePartySizeInput(e.target.value, 2));
+                    setErrorMsg(null);
+                  }}
+                  onBlur={() => {
+                    const parsed = parsePartySizeInput(partySizeInput, 1, 50);
+                    if (parsed !== null) setPartySizeInput(String(parsed));
+                  }}
+                  className="w-full min-h-[44px] px-3 rounded-xl bg-white border border-[#D8D3C8] text-[16px] sm:text-[14px] text-[#2D3025] tabular-nums focus:outline-none focus:border-[#800020]"
                 />
               </div>
             </div>

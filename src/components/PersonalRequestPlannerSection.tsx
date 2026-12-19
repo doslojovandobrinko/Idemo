@@ -42,6 +42,7 @@ export const PersonalRequestPlannerSection: React.FC<PersonalRequestPlannerSecti
   const [activeRef, setActiveRef] = useState<StoredVisitorPersonalRequestRef | null>(null);
   const [statusData, setStatusData] = useState<VisitorPersonalRequestStatus | null>(null);
   const [confirmedContact, setConfirmedContact] = useState<ConfirmedPartnerIntroContact | null>(null);
+  const [contactPendingMsg, setContactPendingMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -58,19 +59,50 @@ export const PersonalRequestPlannerSection: React.FC<PersonalRequestPlannerSecti
     setLoading(true);
     setErrorMsg(null);
     setConfirmedContact(null);
+    setContactPendingMsg(null);
     try {
       const res = await fetchVisitorPersonalRequestStatus(ref.requestId, ref.rawToken);
       setStatusData(res);
       if (!res.success) {
         setErrorMsg(res.message || 'Unable to load request status.');
-      } else if (res.request?.status === 'selected' && res.request.converted_inquiry_id) {
-        // Reuse existing visitor_resolution /partner-introduction verbatim!
-        const contactRes = await fetchConfirmedPartnerIntroduction(
-          res.request.converted_inquiry_id,
-          ref.rawToken
+      } else if (res.request?.status === 'selected') {
+        const selectedProposal = (res.proposals || []).find(
+          (p) => p.proposal_id === res.request?.selected_proposal_id || p.status === 'selected'
         );
-        if (contactRes.success) {
-          setConfirmedContact(contactRes);
+        const directFromStatus = res.selected_partner_contact;
+        const statusPhone = directFromStatus?.contact_phone?.trim() || null;
+        const statusEmail = directFromStatus?.contact_email?.trim() || null;
+
+        if (statusPhone || statusEmail) {
+          setConfirmedContact({
+            success: true,
+            partner_name: directFromStatus?.partner_name || selectedProposal?.partner_name,
+            partner_code: directFromStatus?.partner_code || selectedProposal?.partner_code,
+            contact_phone: statusPhone,
+            contact_email: statusEmail,
+          });
+        } else if (res.request.converted_inquiry_id) {
+          // Fallback to existing visitor_resolution /partner-introduction
+          const contactRes = await fetchConfirmedPartnerIntroduction(
+            res.request.converted_inquiry_id,
+            ref.rawToken
+          );
+          if (contactRes.success && (contactRes.contact_phone || contactRes.contact_email)) {
+            setConfirmedContact({
+              ...contactRes,
+              partner_name: contactRes.partner_name || selectedProposal?.partner_name,
+              partner_code: contactRes.partner_code || selectedProposal?.partner_code,
+            });
+          } else {
+            setContactPendingMsg(
+              contactRes.message ||
+                'Direct partner contact details are temporarily unavailable. Tap Refresh to try again.'
+            );
+          }
+        } else {
+          setContactPendingMsg(
+            'Direct partner contact details are temporarily unavailable. Tap Refresh to try again.'
+          );
         }
       }
     } catch {
@@ -138,15 +170,15 @@ export const PersonalRequestPlannerSection: React.FC<PersonalRequestPlannerSecti
       className="bg-white border border-[#E2DFD6] rounded-[20px] p-4 space-y-3"
     >
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Sparkles size={15} className="text-[#800020]" />
-          <h3 className="font-serif text-[17px] font-bold text-[#2D3025]">{copy.myRequestsTitle}</h3>
+        <div className="flex items-center gap-2 min-w-0">
+          <Sparkles size={15} className="text-[#800020] shrink-0" aria-hidden="true" />
+          <h3 className="font-serif text-[18px] font-bold text-[#1D1F19] truncate">{copy.myRequestsTitle}</h3>
         </div>
         {showCreateButton && onCreateNew && (
           <button
             type="button"
             onClick={onCreateNew}
-            className="min-h-[38px] px-3 rounded-xl border border-[#800020]/30 text-[#800020] text-[12.5px] font-semibold hover:bg-[#800020]/5 cursor-pointer"
+            className="min-h-[38px] px-3.5 rounded-full border border-[#800020]/35 bg-[#FAF9F5] text-[#800020] text-[12.5px] font-sans font-semibold hover:bg-[#800020]/6 active:scale-[0.98] transition-colors cursor-pointer shrink-0"
           >
             + {copy.ctaButton}
           </button>
@@ -162,13 +194,17 @@ export const PersonalRequestPlannerSection: React.FC<PersonalRequestPlannerSecti
               key={ref.requestId}
               type="button"
               onClick={() => handleOpenRef(ref)}
-              className="w-full text-left p-3.5 rounded-xl bg-[#FAF9F5] border border-[#E5E3DB] hover:border-[#800020]/40 flex items-center justify-between gap-2 cursor-pointer transition-colors"
+              className="w-full text-left px-3.5 py-3 rounded-[14px] bg-[#FAF9F5] border border-[#E5E3DB] hover:border-[#800020]/45 flex items-center justify-between gap-3 cursor-pointer transition-colors"
             >
-              <div>
-                <div className="font-mono text-[11.5px] font-bold text-[#800020]">{ref.referenceCode}</div>
-                <div className="text-[14px] font-semibold text-[#2D3025]">{ref.destinationLabel}</div>
+              <div className="min-w-0">
+                <div className="font-serif text-[16.5px] font-bold text-[#1D1F19] leading-snug truncate">
+                  {ref.destinationLabel}
+                </div>
+                <div className="font-mono text-[11px] font-medium tracking-[0.04em] text-[#6C6A5F] mt-0.5">
+                  {ref.referenceCode}
+                </div>
               </div>
-              <span className="text-[12px] font-semibold text-[#800020] shrink-0">View proposals →</span>
+              <span className="text-[12.5px] font-sans font-semibold text-[#800020] shrink-0">View proposals →</span>
             </button>
           ))}
         </div>
@@ -245,44 +281,60 @@ export const PersonalRequestPlannerSection: React.FC<PersonalRequestPlannerSecti
                   </div>
                 )}
 
-                {/* Unlocked Direct Partner Contact (Visitor-Initiated, via existing visitor_resolution) */}
-                {confirmedContact?.success && (
-                  <div
-                    data-testid="personal-request-unlocked-contact"
-                    className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-2.5"
-                  >
-                    <div className="flex items-center gap-2 text-emerald-800 font-bold text-[14px]">
-                      <CheckCircle2 size={18} />
-                      <span>{copy.contactUnlockedHeading}</span>
-                    </div>
-                    <p className="text-[12.5px] text-emerald-900/80 leading-relaxed">
-                      {copy.contactUnlockedHint}
-                    </p>
-                    <div className="font-serif text-[16px] font-bold text-[#2D3025]">
-                      {confirmedContact.partner_name}
-                    </div>
-                    <div className="flex flex-wrap gap-2 pt-1">
-                      {confirmedContact.contact_phone && (
-                        <a
-                          href={`tel:${confirmedContact.contact_phone}`}
-                          className="min-h-[42px] px-3.5 rounded-xl bg-[#2D3025] text-white text-[13px] font-semibold inline-flex items-center gap-1.5"
-                        >
-                          <Phone size={14} />
-                          <span>{confirmedContact.contact_phone}</span>
-                        </a>
+                {/* Unlocked Direct Partner Contact (Visitor-Initiated, strictly post-selection) */}
+                {confirmedContact?.success &&
+                  Boolean(confirmedContact.contact_phone || confirmedContact.contact_email) && (
+                    <div
+                      data-testid="personal-request-unlocked-contact"
+                      className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-2.5"
+                    >
+                      <div className="flex items-center gap-2 text-emerald-800 font-bold text-[14px]">
+                        <CheckCircle2 size={18} />
+                        <span>{copy.contactUnlockedHeading}</span>
+                      </div>
+                      <p className="text-[12.5px] text-emerald-900/80 leading-relaxed">
+                        {copy.contactUnlockedHint}
+                      </p>
+                      {confirmedContact.partner_name && (
+                        <div className="font-serif text-[16px] font-bold text-[#2D3025]">
+                          {confirmedContact.partner_name}
+                        </div>
                       )}
-                      {confirmedContact.contact_email && (
-                        <a
-                          href={`mailto:${confirmedContact.contact_email}`}
-                          className="min-h-[42px] px-3.5 rounded-xl bg-white border border-[#2D3025]/20 text-[#2D3025] text-[13px] font-semibold inline-flex items-center gap-1.5"
-                        >
-                          <Mail size={14} />
-                          <span>{confirmedContact.contact_email}</span>
-                        </a>
-                      )}
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        {confirmedContact.contact_phone && (
+                          <a
+                            href={`tel:${confirmedContact.contact_phone.replace(/[^+\d]/g, '')}`}
+                            className="min-h-[42px] px-3.5 rounded-xl bg-[#2D3025] text-white text-[13px] font-semibold inline-flex items-center gap-1.5"
+                          >
+                            <Phone size={14} />
+                            <span>{confirmedContact.contact_phone}</span>
+                          </a>
+                        )}
+                        {confirmedContact.contact_email &&
+                          /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(confirmedContact.contact_email) && (
+                            <a
+                              href={`mailto:${encodeURIComponent(confirmedContact.contact_email)}`}
+                              className="min-h-[42px] px-3.5 rounded-xl bg-white border border-[#2D3025]/20 text-[#2D3025] text-[13px] font-semibold inline-flex items-center gap-1.5"
+                            >
+                              <Mail size={14} />
+                              <span>{confirmedContact.contact_email}</span>
+                            </a>
+                          )}
+                      </div>
                     </div>
-                  </div>
-                )}
+                  )}
+
+                {statusData?.request?.status === 'selected' &&
+                  !confirmedContact?.success &&
+                  contactPendingMsg && (
+                    <div
+                      data-testid="personal-request-contact-unavailable"
+                      className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-[13px] text-amber-900 flex items-start gap-2"
+                    >
+                      <AlertCircle size={16} className="shrink-0 mt-0.5 text-amber-700" />
+                      <span>{contactPendingMsg}</span>
+                    </div>
+                  )}
 
                 {/* Proposals List */}
                 <div className="space-y-3">

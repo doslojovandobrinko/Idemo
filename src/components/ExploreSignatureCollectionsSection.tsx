@@ -136,21 +136,43 @@ export function selectFeaturedSignatureCollections(
     .slice(0, 5);
 }
 
-function resolveCollectionCardImage(
+export function resolveCollectionCardMedia(
   collection: EditorialCollection,
   allRecommendations: Recommendation[]
-): string {
-  if (collection.heroImage) {
-    return getOptimizedImageUrl(collection.heroImage);
-  }
+): { primarySrc: string; fallbackSrc: string } {
+  const canonicalHero = collection.heroImage ? getOptimizedImageUrl(collection.heroImage) : '';
+  const collectionCountry = String(collection.countryCode || '').trim().toUpperCase();
   const firstId = collection.recommendationIds?.[0];
+  let recFallback = '';
   if (firstId) {
-    const rec = allRecommendations.find((r) => String(r.id) === String(firstId));
+    const rec = allRecommendations.find((r) => {
+      if (String(r.id) !== String(firstId)) return false;
+      const recCountry = String(r.countryCode || '').trim().toUpperCase();
+      if (collectionCountry && recCountry && recCountry !== collectionCountry) return false;
+      const rawStatus = String((r as any).editorialStatus || (r as any).publicationStatus || (r as any).status || '').trim().toLowerCase();
+      if ((r as any).isDraft === true || rawStatus === 'draft' || rawStatus === 'archived' || rawStatus === 'rejected') {
+        return false;
+      }
+      return true;
+    });
     if (rec) {
-      return getApprovedPrimaryMedia(String(rec.id), rec.image, rec.mediaApproval ?? null);
+      recFallback = getOptimizedImageUrl(
+        getApprovedPrimaryMedia(String(rec.id), rec.image, rec.mediaApproval ?? null)
+      );
     }
   }
-  return '';
+
+  if (canonicalHero) {
+    return {
+      primarySrc: canonicalHero,
+      fallbackSrc: recFallback && recFallback !== canonicalHero ? recFallback : '',
+    };
+  }
+
+  return {
+    primarySrc: recFallback,
+    fallbackSrc: '',
+  };
 }
 
 export const ExploreSignatureCollectionsSection: React.FC<
@@ -246,19 +268,26 @@ export const ExploreSignatureCollectionsSection: React.FC<
         </button>
       </div>
 
-      {/* Horizontally Swipeable Compact Signature Cards */}
+      {/* Horizontally Swipeable Photo-Dominant Signature Cards */}
       <div
         data-testid="explore-signature-collections-carousel"
         className="flex gap-3 overflow-x-auto pb-1.5 -mx-5 px-5 no-scrollbar snap-x snap-mandatory touch-pan-x"
       >
         {featuredCollections.map((col) => {
           const title = getLocalizedCollectionTitle(col, safeLang);
-          const subtitle = getLocalizedCollectionSubtitle(col, safeLang);
           const pillars = getLocalizedPillarLabelsForCollection(col, safeLang, knownPillars);
-          const heroImg = resolveCollectionCardImage(col, allRecommendations);
+          const { primarySrc, fallbackSrc } = resolveCollectionCardMedia(col, allRecommendations);
           const stopCount = Array.isArray(col.recommendationIds)
             ? col.recommendationIds.length
             : 0;
+          const ivoryFallbackPlate = (
+            <div className="w-full h-full bg-[#EFECE4] flex flex-col items-center justify-center px-4 text-center select-none">
+              <Compass size={22} className="text-[#800020]/55 mb-1.5" aria-hidden="true" />
+              <span className="font-serif text-[13px] font-semibold text-[#2D3025]/80 line-clamp-2 leading-snug">
+                {title}
+              </span>
+            </div>
+          );
 
           return (
             <button
@@ -266,44 +295,37 @@ export const ExploreSignatureCollectionsSection: React.FC<
               type="button"
               data-testid={`explore-signature-collection-card-${col.id}`}
               onClick={() => onSelectCollection(col)}
-              className="w-[248px] shrink-0 snap-start bg-white border border-[#E5E3DB] hover:border-[#800020]/45 rounded-2xl overflow-hidden text-left shadow-[0_2px_10px_rgba(29,31,25,0.04)] active:scale-[0.99] transition-all cursor-pointer flex flex-col"
+              className="w-[224px] shrink-0 snap-start bg-[#EFECE4] border border-[#E5E3DB] hover:border-[#800020]/45 rounded-[18px] overflow-hidden text-left shadow-[0_2px_10px_rgba(29,31,25,0.06)] active:scale-[0.99] transition-all cursor-pointer"
             >
-              <div className="relative w-full aspect-[16/10] bg-[#EFECE4] overflow-hidden">
-                {lowSignalMode || !heroImg ? (
-                  <div className="w-full h-full flex items-center justify-center text-[#800020]/60">
-                    <Compass size={22} />
-                  </div>
+              <div className="relative w-full aspect-[4/3] bg-[#EFECE4] overflow-hidden">
+                {lowSignalMode || !primarySrc ? (
+                  ivoryFallbackPlate
                 ) : (
                   <LazyImage
-                    src={heroImg}
+                    src={primarySrc}
+                    fallbackSrc={fallbackSrc}
+                    fallbackNode={ivoryFallbackPlate}
+                    placeholderClassName="bg-[#EFECE4]"
                     alt={title}
                     containerClassName="w-full h-full"
                     className="w-full h-full object-cover"
                   />
                 )}
-                <div className="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/50 via-black/15 to-transparent pointer-events-none" />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#1D1F19]/82 via-[#1D1F19]/24 to-transparent pointer-events-none" />
                 {stopCount > 0 && (
-                  <span className="absolute bottom-2 right-2.5 text-[10px] font-sans font-bold tracking-wider uppercase text-[#FAF9F5] bg-[#1D1F19]/75 backdrop-blur-xs px-2 py-0.5 rounded-md">
+                  <span className="absolute top-2.5 right-2.5 text-[10px] font-sans font-semibold tracking-wider uppercase text-[#FAF9F5] bg-[#1D1F19]/65 backdrop-blur-xs px-2 py-0.5 rounded-md">
                     {copy.stopsCount(stopCount)}
                   </span>
                 )}
-              </div>
-
-              <div className="p-3.5 space-y-1 flex-1 flex flex-col justify-between">
-                <div className="space-y-1">
+                <div className="absolute inset-x-3 bottom-2.5 space-y-0.5 pointer-events-none">
                   {pillars.length > 0 && (
-                    <p className="text-[9.5px] font-sans font-bold uppercase tracking-[0.15em] text-[#800020] truncate">
+                    <p className="text-[9.5px] font-sans font-bold uppercase tracking-[0.14em] text-[#FAF9F5]/80 truncate">
                       {pillars.map((p) => p.label).join(' · ')}
                     </p>
                   )}
-                  <h3 className="font-serif text-[16.5px] font-bold text-[#1D1F19] leading-snug line-clamp-2">
+                  <h3 className="font-serif text-[17px] font-bold text-[#FAF9F5] leading-snug line-clamp-2 drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]">
                     {title}
                   </h3>
-                  {subtitle && (
-                    <p className="text-[12px] font-sans text-[#5C5E54] leading-snug line-clamp-2">
-                      {subtitle}
-                    </p>
-                  )}
                 </div>
               </div>
             </button>
@@ -386,10 +408,15 @@ export const ExploreSignatureCollectionsSection: React.FC<
                   safeLang,
                   knownPillars
                 );
-                const heroImg = resolveCollectionCardImage(col, allRecommendations);
+                const { primarySrc, fallbackSrc } = resolveCollectionCardMedia(col, allRecommendations);
                 const stopCount = Array.isArray(col.recommendationIds)
                   ? col.recommendationIds.length
                   : 0;
+                const thumbFallbackPlate = (
+                  <div className="w-full h-full bg-[#EFECE4] flex items-center justify-center text-[#800020]/60">
+                    <Compass size={18} aria-hidden="true" />
+                  </div>
+                );
 
                 return (
                   <button
@@ -403,13 +430,14 @@ export const ExploreSignatureCollectionsSection: React.FC<
                     className="w-full bg-white border border-[#E5E3DB] hover:border-[#800020]/50 rounded-2xl p-3 flex items-center gap-3.5 text-left transition-colors cursor-pointer"
                   >
                     <div className="w-[82px] h-[68px] rounded-xl bg-[#EFECE4] overflow-hidden shrink-0">
-                      {lowSignalMode || !heroImg ? (
-                        <div className="w-full h-full flex items-center justify-center text-[#800020]/60">
-                          <Compass size={18} />
-                        </div>
+                      {lowSignalMode || !primarySrc ? (
+                        thumbFallbackPlate
                       ) : (
                         <LazyImage
-                          src={heroImg}
+                          src={primarySrc}
+                          fallbackSrc={fallbackSrc}
+                          fallbackNode={thumbFallbackPlate}
+                          placeholderClassName="bg-[#EFECE4]"
                           alt={title}
                           containerClassName="w-full h-full"
                           className="w-full h-full object-cover"

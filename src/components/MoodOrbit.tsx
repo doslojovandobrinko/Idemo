@@ -856,11 +856,26 @@ export default function MoodOrbit({
               }`
         }
       >
-        {/* Subtle Grid Reticles */}
+        {/* Subtle Editorial Compass Rings & Grid Reticles (strictly static, pointer-events-none) */}
         {isEditorial ? (
-          <div className="absolute inset-0 pointer-events-none">
-            <div className="absolute top-1/2 left-[94px] right-[94px] h-[1px] -translate-y-1/2 bg-[#23251E]/45" />
-            <div className="absolute left-1/2 top-[54px] bottom-[54px] w-[1px] -translate-x-1/2 bg-[#23251E]/45" />
+          <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
+            <svg
+              viewBox="0 0 320 296"
+              preserveAspectRatio="xMidYMid meet"
+              className="w-full h-full block"
+            >
+              {/* Delicate concentric compass rings */}
+              <circle cx="160" cy="148" r="108" fill="none" stroke="#23251E" strokeOpacity="0.11" strokeWidth="1" />
+              <circle cx="160" cy="148" r="72" fill="none" stroke="#23251E" strokeOpacity="0.11" strokeWidth="1" strokeDasharray="2 4" />
+              <circle cx="160" cy="148" r="36" fill="none" stroke="#800020" strokeOpacity="0.14" strokeWidth="1" />
+              {/* Subtle cardinal compass ticks */}
+              <line x1="160" y1="34" x2="160" y2="42" stroke="#800020" strokeOpacity="0.35" strokeWidth="1" />
+              <line x1="160" y1="254" x2="160" y2="262" stroke="#800020" strokeOpacity="0.35" strokeWidth="1" />
+              <line x1="46" y1="148" x2="54" y2="148" stroke="#800020" strokeOpacity="0.35" strokeWidth="1" />
+              <line x1="266" y1="148" x2="274" y2="148" stroke="#800020" strokeOpacity="0.35" strokeWidth="1" />
+            </svg>
+            <div className="absolute top-1/2 left-[94px] right-[94px] h-[1px] -translate-y-1/2 bg-[#23251E]/35" />
+            <div className="absolute left-1/2 top-[54px] bottom-[54px] w-[1px] -translate-x-1/2 bg-[#23251E]/35" />
           </div>
         ) : (
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">

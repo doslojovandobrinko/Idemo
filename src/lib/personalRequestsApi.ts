@@ -106,6 +106,13 @@ export interface VisitorPersonalRequestStatus {
     created_at: string;
   };
   proposals?: VisitorPersonalRequestProposal[];
+  selected_partner_contact?: {
+    partner_id: string;
+    partner_name: string;
+    partner_code: string;
+    contact_phone: string | null;
+    contact_email: string | null;
+  } | null;
   error?: string;
   message?: string;
 }
@@ -258,6 +265,20 @@ export function selectDefaultPersonalRequestLanguageId(
     languages.find((l) => l.code.toLowerCase() === 'en') ||
     languages[0];
   return match?.id || '';
+}
+
+export function sanitizePartySizeInput(raw: string, maxDigits = 2): string {
+  return String(raw ?? '')
+    .replace(/\D/g, '')
+    .slice(0, maxDigits);
+}
+
+export function parsePartySizeInput(raw: string, min = 1, max = 50): number | null {
+  const trimmed = String(raw ?? '').trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  const parsed = Number.parseInt(trimmed, 10);
+  if (!Number.isFinite(parsed) || parsed < min || parsed > max) return null;
+  return parsed;
 }
 
 export async function fetchPersonalRequestConfig(countryCode: string): Promise<PersonalRequestConfig> {
@@ -506,6 +527,72 @@ export async function performVisitorPersonalRequestAction(
 }
 
 /**
+ * Strictly normalizes a visitor_resolution /partner-introduction payload.
+ * Rejects responses where introduction_available === false or where neither
+ * published phone nor published email is present, preventing empty "unlocked" cards.
+ */
+export function parseConfirmedPartnerIntroResponse(data: any): ConfirmedPartnerIntroContact {
+  if (!data?.success || data.introduction_available === false) {
+    return {
+      success: false,
+      partner_name: typeof data?.partner_name === 'string' ? data.partner_name : undefined,
+      partner_code: typeof data?.partner_code === 'string' ? data.partner_code : undefined,
+      message: data?.message || 'Unable to load partner contact.',
+    };
+  }
+
+  const introObj =
+    data.introduction && typeof data.introduction === 'object' ? data.introduction : null;
+
+  const rawPhone =
+    introObj?.contact_phone ??
+    introObj?.published_contact_phone ??
+    data.contact_phone ??
+    data.published_contact_phone ??
+    null;
+  const rawEmail =
+    introObj?.contact_email ??
+    introObj?.published_contact_email ??
+    data.contact_email ??
+    data.published_contact_email ??
+    null;
+
+  const contactPhone = typeof rawPhone === 'string' && rawPhone.trim() ? rawPhone.trim() : null;
+  const contactEmail = typeof rawEmail === 'string' && rawEmail.trim() ? rawEmail.trim() : null;
+
+  const partnerName =
+    (typeof introObj?.partner_name === 'string' && introObj.partner_name.trim()) ||
+    (typeof data.partner_name === 'string' && data.partner_name.trim()) ||
+    undefined;
+  const partnerCode =
+    (typeof introObj?.partner_code === 'string' && introObj.partner_code.trim()) ||
+    (typeof data.partner_code === 'string' && data.partner_code.trim()) ||
+    undefined;
+
+  if (!contactPhone && !contactEmail) {
+    return {
+      success: false,
+      partner_name: partnerName,
+      partner_code: partnerCode,
+      message: data?.message || 'Direct partner contact details are not available yet.',
+    };
+  }
+
+  return {
+    success: true,
+    partner_name: partnerName,
+    partner_code: partnerCode,
+    intro_published:
+      typeof data.introduction === 'string'
+        ? data.introduction
+        : (introObj?.intro_published ?? data.intro_published ?? null),
+    photo_url: introObj?.photo_url ?? data.photo_url ?? null,
+    contact_phone: contactPhone,
+    contact_email: contactEmail,
+  };
+}
+
+/**
  * Reuses EXISTING visitor_resolution /partner-introduction verbatim after selection
  * to unlock the selected partner's approved direct contact details (visitor-initiated).
  */
@@ -525,18 +612,11 @@ export async function fetchConfirmedPartnerIntroduction(
       },
     }
   );
-  const data = await res.json();
-  if (!data?.success) return { success: false, message: data?.message || 'Unable to load partner contact.' };
-  const intro = data.introduction || data;
-  return {
-    success: true,
-    partner_name: intro.partner_name || data.partner_name,
-    partner_code: intro.partner_code || data.partner_code,
-    intro_published: intro.intro_published ?? data.intro_published ?? null,
-    photo_url: intro.photo_url ?? data.photo_url ?? null,
-    contact_phone: intro.contact_phone ?? intro.published_contact_phone ?? data.contact_phone ?? null,
-    contact_email: intro.contact_email ?? intro.published_contact_email ?? data.contact_email ?? null,
-  };
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data) {
+    return { success: false, message: data?.message || data?.error || 'Unable to load partner contact.' };
+  }
+  return parseConfirmedPartnerIntroResponse(data);
 }
 
 export async function fetchStudioPersonalRequests(studioToken: string, countryCode?: string) {

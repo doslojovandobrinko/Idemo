@@ -2,12 +2,12 @@
 
 ## Current Version
 
-**Version:** 1.0  
+**Version:** 1.1  
 **Status:** APPROVED  
-**Effective Date:** 23 July 2026  
-**Approved By:** Project Owner  
+**Effective Date:** 19 December 2026  
+**Approved By:** Creator (Project Owner)  
 **Applies To:** All IDEMO application, backend, operations, editorial and AI-assisted development work  
-**Supersedes:** None
+**Supersedes:** Version 1.0 (23 July 2026)
 
 ## Authoritative Governance Documents
 
@@ -15,15 +15,16 @@ The following documents form the approved IDEMO Governance Framework:
 
 1. `IDEMO_PLATFORM_CONSTITUTION.md`
 2. `PROJECT_PRINCIPLES.md`
-3. `CANONICAL_BASELINE_V1.md`
-4. `AI_IMPLEMENTATION_PROTOCOL.md`
-5. `ARCHITECTURE_CHECKLIST.md`
-6. `API_CONTRACT_SPECIFICATION.md`
-7. `DATA_MODEL_STANDARD.md`
-8. `EDITORIAL_PUBLISHING_POLICY.md`
-9. `AI_INTEGRATION_POLICY.md`
-10. `SECURITY_MODEL.md`
-11. `CHANGE_CONTROL_POLICY.md`
+3. `IDEMO_LIVING_TRAVEL_GALLERY.md`
+4. `CANONICAL_BASELINE_V1.md`
+5. `AI_IMPLEMENTATION_PROTOCOL.md`
+6. `ARCHITECTURE_CHECKLIST.md`
+7. `API_CONTRACT_SPECIFICATION.md`
+8. `DATA_MODEL_STANDARD.md`
+9. `EDITORIAL_PUBLISHING_POLICY.md`
+10. `AI_INTEGRATION_POLICY.md`
+11. `SECURITY_MODEL.md`
+12. `CHANGE_CONTROL_POLICY.md`
 
 All future implementation work must comply with the current approved version of this framework.
 
@@ -67,13 +68,20 @@ If governance documents appear inconsistent, use the following precedence order:
 5. `AI_INTEGRATION_POLICY.md`
 6. `DATA_MODEL_STANDARD.md`
 7. `EDITORIAL_PUBLISHING_POLICY.md`
-8. `CHANGE_CONTROL_POLICY.md`
-9. `AI_IMPLEMENTATION_PROTOCOL.md`
-10. `ARCHITECTURE_CHECKLIST.md`
+8. `IDEMO_LIVING_TRAVEL_GALLERY.md`
+9. `CHANGE_CONTROL_POLICY.md`
+10. `AI_IMPLEMENTATION_PROTOCOL.md`
+11. `ARCHITECTURE_CHECKLIST.md`
 
 A perceived contradiction must be reported for review. It must not be resolved silently.
 
 ## Current Change Log
+
+### Version 1.1 — 19 December 2026
+
+- Added Creator-authorised permanent product philosophy document `IDEMO_LIVING_TRAVEL_GALLERY.md`.
+- Integrated references into `AI_IMPLEMENTATION_PROTOCOL.md` and `/GEMINI.md` Mandatory Reading Order so all future AI sessions evaluate alignment with the Living Travel Gallery principles.
+- Confirmed zero weakening of constitutional, security, API, data-model, or editorial controls.
 
 ### Version 1.0 — 23 July 2026
 

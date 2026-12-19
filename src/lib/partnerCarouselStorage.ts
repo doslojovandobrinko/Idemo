@@ -53,7 +53,7 @@ export const PARTNER_COMMUNITY_HERO_BY_COUNTRY: Record<
 > = {
   serbia: {
     imageUrl: getOptimizedImageUrl('/assets/images/ovcar_kablar_gorge_monastery_1778844065335.webp'),
-    fallbackUrl: '/src/assets/images/ovcar_kablar_gorge_monastery_1778844065335.webp',
+    fallbackUrl: getOptimizedImageUrl('/assets/images/banjska_stena_outlook_1778841232535.webp'),
     alt: 'Kablar Viewpoint & Ovčar-Kablar Gorge Serbia Landscape',
   },
   montenegro: {

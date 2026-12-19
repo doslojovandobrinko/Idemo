@@ -383,6 +383,15 @@ export const hu: Record<string, any> = {
     "planner_today_adjust_preferences": "Preferenciák módosítása",
     "planner_today_live_location": "Jelenlegi helyzetem",
     "planner_today_stops_and": "{first} és {second}",
-    "planner_itinerary_empty_quiet": "Még nem választott semmit, nézzen körül alább. Talán talál kedvére valót.",
-    "back": "Vissza"
+    "planner_itinerary_empty_quiet": "Válasszon egy programot alább a nap elindításához.",
+    "back": "Vissza",
+    "home_gallery_subtitle": "Az emlékek gyűjtésének művészete",
+    "home_curators_picks": "Kurátori válogatás",
+    "bookmark_save": "Élmény mentése",
+    "bookmark_remove": "Eltávolítás a mentettek közül",
+    "planner_heading": "Tervezőm",
+    "planner_tab_saved": "Mentett",
+    "planner_tab_itinerary": "Útiterv",
+    "planner_saved_empty_title": "Még nincsenek mentett élményei.",
+    "planner_saved_empty_desc": "Érintse meg a könyvjelző ikont bármely élménynél, hogy ide gyűjtse."
 };

@@ -16,6 +16,9 @@ import {
   saveVisitorPersonalRequestRef,
   removeVisitorPersonalRequestRef,
   getStoredVisitorPersonalRequestsForCountry,
+  sanitizePartySizeInput,
+  parsePartySizeInput,
+  parseConfirmedPartnerIntroResponse,
 } from '../lib/personalRequestsApi';
 
 const ROOT = process.cwd();
@@ -512,5 +515,108 @@ describe('Adjustment 3 — Minimum Functional Verification (Local Contract & Syn
       removeVisitorPersonalRequestRef(testIdRs);
       removeVisitorPersonalRequestRef(testIdHu);
     }
+  });
+
+  it('allows freely clearing and entering number of people on iOS without snapping back to 1 mid-typing', () => {
+    // Clearing field returns empty string instead of snapping to "1"
+    assert.equal(sanitizePartySizeInput(''), '');
+    assert.equal(sanitizePartySizeInput('4'), '4');
+    assert.equal(sanitizePartySizeInput('12'), '12');
+    assert.equal(sanitizePartySizeInput('123', 2), '12');
+    assert.equal(sanitizePartySizeInput(' 8a '), '8');
+
+    // Range validation on submit/blur
+    assert.equal(parsePartySizeInput('', 1, 50), null);
+    assert.equal(parsePartySizeInput('0', 1, 50), null);
+    assert.equal(parsePartySizeInput('51', 1, 50), null);
+    assert.equal(parsePartySizeInput('1', 1, 50), 1);
+    assert.equal(parsePartySizeInput('12', 1, 50), 12);
+    assert.equal(parsePartySizeInput('04', 1, 50), 4);
+    assert.equal(parsePartySizeInput('50', 1, 50), 50);
+
+    // UI inputs use type="text" + inputMode="numeric" + pattern="[0-9]*" and never coerce empty value to 1 in onChange
+    for (const relPath of [
+      'src/components/PersonalRequestModal.tsx',
+      'src/components/PrivatePrivilegesModal.tsx',
+      'src/components/MadeInSerbiaDetailView.tsx',
+    ]) {
+      const src = readRepoFile(relPath);
+      assert.match(src, /inputMode="numeric"/, `${relPath} must use numeric inputMode for iOS`);
+      assert.match(src, /pattern="\[0-9\]\*"/, `${relPath} must set numeric pattern for iOS keypad`);
+      assert.doesNotMatch(
+        src,
+        /setPartySize\(Math\.max\(1,\s*(?:Math\.min|parseInt)/,
+        `${relPath} must not clamp empty partySize input back to 1 on every keystroke`
+      );
+    }
+  });
+
+  it('unlocks direct partner contact strictly post-selection and never renders an empty unlocked-contact card', () => {
+    // 1. Parser rejects introduction_available: false even when success: true
+    const unavailable = parseConfirmedPartnerIntroResponse({
+      success: true,
+      introduction_available: false,
+      message: 'No eligible partner match found for this inquiry.',
+    });
+    assert.equal(unavailable.success, false);
+
+    // 2. Parser rejects payloads with no published phone or email
+    const noContact = parseConfirmedPartnerIntroResponse({
+      success: true,
+      introduction_available: true,
+      partner_name: 'UNO1',
+      introduction: 'Licensed local guide in Belgrade.',
+      contact_phone: '   ',
+      contact_email: null,
+    });
+    assert.equal(noContact.success, false);
+    assert.equal(noContact.partner_name, 'UNO1');
+
+    // 3. Parser correctly handles string `introduction` from visitor_resolution /partner-introduction
+    const valid = parseConfirmedPartnerIntroResponse({
+      success: true,
+      introduction_available: true,
+      partner_name: 'UNO1',
+      partner_code: 'UNO1',
+      introduction: 'Licensed local guide in Belgrade.',
+      contact_phone: ' +381 64 555 0100 ',
+      contact_email: ' uno1-test@idemo.group ',
+    });
+    assert.equal(valid.success, true);
+    assert.equal(valid.partner_name, 'UNO1');
+    assert.equal(valid.partner_code, 'UNO1');
+    assert.equal(valid.intro_published, 'Licensed local guide in Belgrade.');
+    assert.equal(valid.contact_phone, '+381 64 555 0100');
+    assert.equal(valid.contact_email, 'uno1-test@idemo.group');
+
+    // 4. personal_requests /visitor/status gates selected_partner_contact strictly on status === "selected" & approved published fields only
+    const statusRouteStart = prEdge.indexOf('pathname.endsWith("/visitor/status")');
+    const statusRouteEnd = prEdge.indexOf('pathname.endsWith("/visitor/select")');
+    assert.ok(statusRouteStart > 0 && statusRouteEnd > statusRouteStart);
+    const statusRoute = prEdge.slice(statusRouteStart, statusRouteEnd);
+    assert.match(statusRoute, /data\.request\?\.status\s*===\s*"selected"/);
+    assert.match(statusRoute, /\.eq\("review_status",\s*"approved"\)/);
+    assert.match(statusRoute, /published_contact_phone,\s*published_contact_email/);
+    assert.doesNotMatch(statusRoute, /draft_contact_phone|draft_contact_email/);
+
+    // 5. visitor_resolution /partner-introduction is read-only rate-limited, avoids fragile embedded inquiries!inner filter, and keeps strict confirmation gate
+    const vrEdge = readRepoFile('supabase/functions/visitor_resolution/index.ts');
+    assert.match(vrEdge, /isReadOnly\s*=[\s\S]*?path\.endsWith\("\/partner-introduction"\)/);
+    const introRouteStart = vrEdge.indexOf('path.endsWith("/partner-introduction")');
+    const introRouteEnd = vrEdge.indexOf('Endpoint not found.', introRouteStart);
+    assert.ok(introRouteStart > 0 && introRouteEnd > introRouteStart);
+    const introRoute = vrEdge.slice(introRouteStart, introRouteEnd);
+    assert.doesNotMatch(introRoute, /inquiries!inner/);
+    assert.match(introRoute, /matches\.find\(\(m:\s*any\)\s*=>\s*m\.status\s*===\s*"selected"\)/);
+    assert.match(introRoute, /match\.status\s*===\s*"selected"\s*&&\s*\(inquiryStatus\s*===\s*"confirmed"\s*\|\|\s*inquiryStatus\s*===\s*"in_progress"\)/);
+    assert.doesNotMatch(introRoute, /draft_contact_phone|draft_contact_email/);
+
+    // 6. PersonalRequestPlannerSection requires actual phone/email before rendering green unlocked card and provides retry banner otherwise
+    const prPlannerSrc = readRepoFile('src/components/PersonalRequestPlannerSection.tsx');
+    assert.match(
+      prPlannerSrc,
+      /confirmedContact\?\.success\s*&&\s*Boolean\(confirmedContact\.contact_phone\s*\|\|\s*confirmedContact\.contact_email\)/
+    );
+    assert.match(prPlannerSrc, /data-testid="personal-request-contact-unavailable"/);
   });
 });

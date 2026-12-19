@@ -985,6 +985,8 @@ export default function ProfileScreen({
             <span className="text-[11.5px] font-sans font-bold tracking-[0.01em] whitespace-nowrap">
               {isSr
                 ? 'Kako IDEMO radi'
+                : isHu
+                ? 'Hogyan működik?'
                 : isZh
                 ? '了解 IDEMO'
                 : isEs
@@ -1020,25 +1022,7 @@ export default function ProfileScreen({
           />
         </div>
 
-        {/* 4. Full-Width Oxblood Apply Action — immediately below the 2D field and above Move / Resize / Rotate */}
-        <button
-          id="mood-orbit-apply-btn"
-          data-testid="mood-orbit-apply-btn"
-          type="button"
-          onClick={handleApplyMoodOrbit}
-          className="mt-2.5 w-full min-h-[48px] py-3 px-4 rounded-[12px] font-sans text-[16px] font-bold tracking-[0.01em] transition-all shadow-[0_2px_10px_rgba(128,0,32,0.18)] flex items-center justify-center gap-2 cursor-pointer select-none active:scale-[0.99] bg-[#800020] hover:bg-[#660019] text-white"
-        >
-          {appliedToast ? (
-            <>
-              <Check className="w-4 h-4 text-white" />
-              <span>{t.profile_applied_choice || 'Selection applied'}</span>
-            </>
-          ) : (
-            <span>{t.profile_apply_choice || 'Apply selection'}</span>
-          )}
-        </button>
-
-        {/* 5. 3-Control Toolbar (Position / Size / Rotation) beneath Apply button */}
+        {/* 4. 3-Control Toolbar (Move / Resize / Rotate) immediately below the 2D field and above Apply selection */}
         <div className="mt-2.5 grid grid-cols-3 gap-2 w-full flex-shrink-0" id="mood-orbit-mode-buttons">
           {introCard0.actions.map((act: any, aIdx: number) => {
             const modeKeys: Array<'move' | 'resize' | 'rotate'> = ['move', 'resize', 'rotate'];
@@ -1054,16 +1038,16 @@ export default function ProfileScreen({
                   setActiveMode(mode);
                   playHaptic(6);
                 }}
-                className={`flex flex-col items-center justify-center px-2 py-2 rounded-[14px] border transition-all cursor-pointer min-h-[60px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#800020] ${
+                className={`flex flex-col items-center justify-center px-2 py-2 rounded-[14px] border transition-all cursor-pointer min-h-[58px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#800020] ${
                   isSelected
-                    ? 'bg-[#4D0013] text-white border-[#33000D] shadow-[inset_0_2px_6px_rgba(0,0,0,0.45)] translate-y-[1px] active:bg-[#38000E]'
-                    : 'bg-[#FAF9F5]/75 text-[#1D1F19] border-[#23251E]/65 shadow-[0_1px_2px_rgba(29,31,25,0.08)] hover:bg-[#EFECE3] active:bg-[#DDD7C8] active:translate-y-[1px] active:shadow-[inset_0_1px_3px_rgba(0,0,0,0.2)]'
+                    ? 'bg-[#800020] text-white border-[#800020] shadow-[0_2px_8px_rgba(128,0,32,0.22)] active:bg-[#660019]'
+                    : 'bg-white/80 text-[#1D1F19] border-[#23251E]/20 shadow-[0_1px_2px_rgba(29,31,25,0.05)] hover:bg-white hover:border-[#800020]/40 active:bg-[#EFECE3]'
                 }`}
               >
                 <div className="mb-1">
-                  {act.icon === 'Move' && <Move size={18} className={isSelected ? 'text-white stroke-[2]' : 'text-[#1D1F19] stroke-[1.85]'} />}
-                  {act.icon === 'Maximize2' && <Maximize2 size={18} className={isSelected ? 'text-white stroke-[2]' : 'text-[#1D1F19] stroke-[1.85]'} />}
-                  {act.icon === 'RotateCw' && <RotateCw size={18} className={isSelected ? 'text-white stroke-[2]' : 'text-[#1D1F19] stroke-[1.85]'} />}
+                  {act.icon === 'Move' && <Move size={17} className={isSelected ? 'text-white stroke-[2]' : 'text-[#2D3025] stroke-[1.85]'} />}
+                  {act.icon === 'Maximize2' && <Maximize2 size={17} className={isSelected ? 'text-white stroke-[2]' : 'text-[#2D3025] stroke-[1.85]'} />}
+                  {act.icon === 'RotateCw' && <RotateCw size={17} className={isSelected ? 'text-white stroke-[2]' : 'text-[#2D3025] stroke-[1.85]'} />}
                 </div>
                 <div className="flex items-center gap-1 leading-none">
                   <span className={`text-[10px] font-mono font-bold ${isSelected ? 'text-white/85' : 'text-[#800020]'}`}>
@@ -1073,7 +1057,7 @@ export default function ProfileScreen({
                     {act.verb}
                   </span>
                 </div>
-                <span className={`text-[10px] font-sans truncate w-full text-center mt-0.5 leading-tight ${isSelected ? 'text-white/90' : 'text-[#43453C]'}`}>
+                <span className={`text-[10px] font-sans truncate w-full text-center mt-0.5 leading-tight ${isSelected ? 'text-white/90' : 'text-[#5A584F]'}`}>
                   {act.label}
                 </span>
               </button>
@@ -1081,26 +1065,47 @@ export default function ProfileScreen({
           })}
         </div>
 
-        {/* 6. Compact Live Travel Style, Time & Budget Summary (Reads live from pendingOrbit state) */}
+        {/* 5. Full-Width Oxblood Apply Action (retains exact Apply selection wording, save behavior, and toast; no automatic navigation) */}
+        <button
+          id="mood-orbit-apply-btn"
+          data-testid="mood-orbit-apply-btn"
+          type="button"
+          onClick={handleApplyMoodOrbit}
+          className="mt-2.5 w-full min-h-[48px] py-3 px-4 rounded-[14px] font-sans text-[15.5px] font-semibold tracking-[0.01em] transition-all shadow-[0_2px_10px_rgba(128,0,32,0.18)] flex items-center justify-center gap-2 cursor-pointer select-none active:scale-[0.99] bg-[#800020] hover:bg-[#660019] text-white"
+        >
+          {appliedToast ? (
+            <>
+              <Check className="w-4 h-4 text-white" />
+              <span>{t.profile_applied_choice || 'Selection applied'}</span>
+            </>
+          ) : (
+            <span>{t.profile_apply_choice || 'Apply selection'}</span>
+          )}
+        </button>
+
+        {/* 6. Refined Live Travel Style, Time & Budget Editorial Summary (Reads live from pendingOrbit state; preserves canonical personas) */}
         <div
           id="profile-live-profile-label"
           data-mood-color={pendingMoodTheme.colorName}
-          className="mt-3 text-left"
+          className="mt-3 rounded-[16px] bg-white/80 border border-[#E5E3DB] px-4 py-3.5 text-left shadow-[0_1px_6px_rgba(29,31,25,0.04)]"
         >
+          <p className="text-[10px] font-sans font-bold uppercase tracking-[0.18em] text-[#800020]">
+            {isSr ? 'VAŠE RASPOLOŽENJE' : isHu ? 'AZ ÖN HANGULATA' : isDe ? 'IHRE STIMMUNG' : isEs ? 'TU ESTADO DE ÁNIMO' : isRu ? 'ВАШЕ НАСТРОЕНИЕ' : isZh ? '当前心境' : 'YOUR MOOD'}
+          </p>
           <h2
             data-testid="profile-live-archetype"
-            className="font-serif text-[25px] leading-[1.12] font-bold tracking-[-0.015em] text-[#1D1F19]"
+            className="mt-0.5 font-serif text-[24px] leading-[1.14] font-bold tracking-[-0.015em] text-[#1D1F19]"
           >
             {pendingArchetype.name[language] || pendingArchetype.name.en}
           </h2>
-          <p className="mt-0.5 text-[13.5px] font-sans text-[#23251E]/85 leading-snug line-clamp-2">
+          <p className="mt-1 text-[13.5px] font-sans text-[#45433A] leading-snug line-clamp-2">
             {pendingArchetype.desc[language] || pendingArchetype.desc.en}
           </p>
 
           <div
             id="current-selection-box"
             data-testid="profile-live-summary"
-            className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[15px] font-sans text-[#1D1F19] tabular-nums"
+            className="mt-2.5 pt-2.5 border-t border-[#ECE8DE] flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[14.5px] font-sans text-[#1D1F19] tabular-nums"
           >
             <span>
               <span className="font-bold">{t.profile_summary_time || 'Time'}</span>{' '}
@@ -1108,7 +1113,7 @@ export default function ProfileScreen({
                 {formatMoodDurationLabel(pendingOrbit.time, language)}
               </span>
             </span>
-            <span className="text-[#1D1F19]/80 font-bold" aria-hidden="true">·</span>
+            <span className="text-[#800020]/60 font-bold" aria-hidden="true">·</span>
             <span>
               <span className="font-bold">{t.profile_summary_budget || 'Budget'}</span>{' '}
               <span data-testid="profile-live-budget" className="font-semibold">

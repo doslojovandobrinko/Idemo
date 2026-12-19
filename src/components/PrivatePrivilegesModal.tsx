@@ -10,6 +10,7 @@ import {
   formatPrivilegeTimeRemaining,
 } from '../lib/partnerPrivilegesApi';
 import { submitInquiry } from '../lib/inquiryService';
+import { parsePartySizeInput, sanitizePartySizeInput } from '../lib/personalRequestsApi';
 import type { Recommendation } from '../types';
 import { getOptimizedImageUrl } from '../utils/assetHelper';
 
@@ -38,7 +39,7 @@ export function PrivatePrivilegesModal({
   const [visitorName, setVisitorName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
-  const [partySize, setPartySize] = useState(2);
+  const [partySizeInput, setPartySizeInput] = useState('2');
   const [preferredDate, setPreferredDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [personalNote, setPersonalNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -53,6 +54,11 @@ export function PrivatePrivilegesModal({
 
     if (!visitorName.trim()) {
       setErrorMsg(isSr ? 'Unesite vaše ime.' : 'Please enter your name.');
+      return;
+    }
+    const parsedPartySize = parsePartySizeInput(partySizeInput, 1, 20);
+    if (parsedPartySize === null) {
+      setErrorMsg(isSr ? 'Unesite broj gostiju (1–20).' : 'Please enter the number of guests (1–20).');
       return;
     }
     if (!email.trim() && !phone.trim()) {
@@ -75,7 +81,7 @@ export function PrivatePrivilegesModal({
 
     const headerParts = [
       `Guest: ${visitorName.trim()}`,
-      `Party of ${partySize}`,
+      `Party of ${parsedPartySize}`,
       `Lang: ${isSr ? 'Serbian' : 'English'}`,
       `Start: ${preferredDate} 12:00`,
       `Pickup: ${priv.venue_name}, ${priv.locality}`,
@@ -88,7 +94,7 @@ export function PrivatePrivilegesModal({
       recommendation: matchedRec,
       partnerPrivilegeId: priv.id,
       countryCode: priv.country_code || countryCode,
-      partySize,
+      partySize: parsedPartySize,
       inquiryTitle: `${priv.headline} — ${priv.venue_name}`,
       visitorName: visitorName.trim(),
       email: email.trim() || undefined,
@@ -286,12 +292,18 @@ export function PrivatePrivilegesModal({
                               {isSr ? 'Broj gostiju' : 'Party Size'}
                             </label>
                             <input
-                              type="number"
-                              min={1}
-                              max={20}
-                              value={partySize}
-                              onChange={(e) => setPartySize(Math.max(1, Math.min(20, Number(e.target.value) || 1)))}
-                              className="w-full h-11 px-3 rounded-xl bg-[#FAF9F5] border border-[#23251E]/20 text-[14px] text-[#1D1F19] outline-none focus:border-[#800020]"
+                              type="text"
+                              inputMode="numeric"
+                              pattern="[0-9]*"
+                              autoComplete="off"
+                              placeholder="2"
+                              value={partySizeInput}
+                              onChange={(e) => setPartySizeInput(sanitizePartySizeInput(e.target.value, 2))}
+                              onBlur={() => {
+                                const parsed = parsePartySizeInput(partySizeInput, 1, 20);
+                                if (parsed !== null) setPartySizeInput(String(parsed));
+                              }}
+                              className="w-full h-11 px-3 rounded-xl bg-[#FAF9F5] border border-[#23251E]/20 text-[16px] sm:text-[14px] text-[#1D1F19] tabular-nums outline-none focus:border-[#800020]"
                             />
                           </div>
                         </div>
