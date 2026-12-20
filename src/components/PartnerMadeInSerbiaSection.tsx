@@ -540,22 +540,22 @@ export const PartnerMadeInSerbiaSection: React.FC<PartnerMadeInSerbiaSectionProp
   const statusBadge = (status: string) => {
     if (status === 'verified' || status === 'published') {
       return (
-        <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200">
-          <ShieldCheck className="w-3 h-3" />
+        <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#3B5740]">
+          <ShieldCheck className="w-3.5 h-3.5" />
           {isSr ? 'Verifikovano' : 'Verified'}
         </span>
       );
     }
     if (status === 'pending_review') {
       return (
-        <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
-          <Clock className="w-3 h-3" />
+        <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#8A6D3B]">
+          <Clock className="w-3.5 h-3.5" />
           {isSr ? 'Čeka Studio proveru' : 'Pending Studio review'}
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded bg-stone-100 text-stone-700 border border-stone-200">
+      <span className="inline-flex items-center gap-1 text-[12px] font-medium text-[#2D3025]/65">
         {status}
       </span>
     );
@@ -636,26 +636,26 @@ export const PartnerMadeInSerbiaSection: React.FC<PartnerMadeInSerbiaSectionProp
       </div>
 
       {error && (
-        <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-sm text-red-800 flex items-start gap-2">
+        <div className="p-3.5 rounded-xl bg-[#800020]/[0.06] border border-[#800020]/25 text-[13.5px] text-[#800020] flex items-start gap-2.5">
           <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
       {statusMessage && (
-        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-900 flex items-start gap-2">
+        <div className="p-3.5 rounded-xl bg-[#5B7058]/10 border border-[#5B7058]/25 text-[13.5px] text-[#2F4733] flex items-start gap-2.5">
           <Check className="w-4 h-4 mt-0.5 shrink-0" />
           <span>{statusMessage}</span>
         </div>
       )}
 
       {/* QUESTION 1: What is your role? */}
-      <section className="p-5 rounded-xl bg-white border border-[#E6E0D6] space-y-3.5">
+      <section className="p-5 rounded-2xl bg-white border border-[#2D3025]/12 space-y-3.5">
         <div>
-          <h3 className="text-sm font-bold text-[#1E1C1A]">
+          <h3 className="font-serif text-[18px] font-semibold text-[#2D3025]">
             {isSr ? '1. Koja je vaša uloga?' : '1. What is your role?'}
           </h3>
-          <p className="text-xs text-[#6E675F] mt-0.5">
+          <p className="text-[13px] text-[#2D3025]/65 mt-0.5">
             {isSr
               ? 'Možete izabrati jednu ili više uloga. Svaka uloga se odobrava zasebno.'
               : 'Select all that apply. Each role is reviewed and verified independently.'}
@@ -723,15 +723,15 @@ export const PartnerMadeInSerbiaSection: React.FC<PartnerMadeInSerbiaSectionProp
 
       {/* QUESTION 2: Which makers and products do you work with? */}
       {enabledRoles.length > 0 && (
-        <section className="p-5 rounded-xl bg-white border border-[#E6E0D6] space-y-4">
+        <section className="p-5 rounded-2xl bg-white border border-[#2D3025]/12 space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <h3 className="text-sm font-bold text-[#1E1C1A]">
+              <h3 className="font-serif text-[18px] font-semibold text-[#2D3025]">
                 {isSr
                   ? '2. Sa kojim proizvodima radite?'
                   : '2. Which makers and products do you work with?'}
               </h3>
-              <p className="text-xs text-[#6E675F] mt-0.5">
+              <p className="text-[13px] text-[#2D3025]/65 mt-0.5">
                 {isSr
                   ? 'Povežite postojeće unose i izaberite važeće uloge po proizvodu.'
                   : 'Link existing entries and select the applicable roles per product.'}
@@ -740,9 +740,9 @@ export const PartnerMadeInSerbiaSection: React.FC<PartnerMadeInSerbiaSectionProp
             <button
               type="button"
               onClick={() => setShowProposalForm((v) => !v)}
-              className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#D8D1C5] text-xs font-semibold text-[#2C2825] hover:bg-[#FAF8F4]"
+              className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#2D3025]/20 text-[13px] font-semibold text-[#2D3025] hover:bg-[#FAF9F5] cursor-pointer"
             >
-              {showProposalForm ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+              {showProposalForm ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
               <span>
                 {isSr ? 'Predloži novi proizvod' : 'Propose a missing entry'}
               </span>
@@ -752,9 +752,9 @@ export const PartnerMadeInSerbiaSection: React.FC<PartnerMadeInSerbiaSectionProp
           {showProposalForm && (
             <form
               onSubmit={handleSubmitProposal}
-              className="p-4 rounded-xl bg-[#FAF8F4] border border-[#E6E0D6] space-y-3"
+              className="p-4 rounded-2xl bg-[#FAF9F5] border border-[#2D3025]/12 space-y-3"
             >
-              <div className="text-xs font-semibold text-[#1E1C1A]">
+              <div className="text-[13.5px] font-semibold text-[#2D3025]">
                 {isSr
                   ? 'Predlog ide u IDEMO Studio red za proveru'
                   : 'Proposals go through the existing Studio review queue'}
@@ -766,7 +766,7 @@ export const PartnerMadeInSerbiaSection: React.FC<PartnerMadeInSerbiaSectionProp
                   value={proposalProductName}
                   onChange={(e) => setProposalProductName(e.target.value)}
                   placeholder={isSr ? 'Naziv proizvoda (obavezno)' : 'Product name (required)'}
-                  className="min-h-[44px] px-3 py-2 rounded-lg border border-[#D8D1C5] bg-white text-sm"
+                  className="min-h-[48px] px-3.5 py-2 rounded-xl border border-[#2D3025]/25 bg-white text-[16px] text-[#2D3025] outline-none focus:border-[#800020]"
                 />
                 <input
                   type="text"
@@ -774,19 +774,19 @@ export const PartnerMadeInSerbiaSection: React.FC<PartnerMadeInSerbiaSectionProp
                   value={proposalOriginLocality}
                   onChange={(e) => setProposalOriginLocality(e.target.value)}
                   placeholder={isSr ? 'Mesto porekla (obavezno)' : 'Origin place (required)'}
-                  className="min-h-[44px] px-3 py-2 rounded-lg border border-[#D8D1C5] bg-white text-sm"
+                  className="min-h-[48px] px-3.5 py-2 rounded-xl border border-[#2D3025]/25 bg-white text-[16px] text-[#2D3025] outline-none focus:border-[#800020]"
                 />
                 <input
                   type="text"
                   value={proposalMakerName}
                   onChange={(e) => setProposalMakerName(e.target.value)}
                   placeholder={isSr ? 'Proizvođač (opciono)' : 'Maker name (optional)'}
-                  className="min-h-[44px] px-3 py-2 rounded-lg border border-[#D8D1C5] bg-white text-sm"
+                  className="min-h-[48px] px-3.5 py-2 rounded-xl border border-[#2D3025]/25 bg-white text-[16px] text-[#2D3025] outline-none focus:border-[#800020]"
                 />
                 <select
                   value={proposalRole}
                   onChange={(e) => setProposalRole(e.target.value as MadeInSerbiaV1Role)}
-                  className="min-h-[44px] px-3 py-2 rounded-lg border border-[#D8D1C5] bg-white text-sm"
+                  className="min-h-[48px] px-3.5 py-2 rounded-xl border border-[#2D3025]/25 bg-white text-[16px] text-[#2D3025] outline-none focus:border-[#800020]"
                 >
                   {V1_ROLES.map((r) => (
                     <option key={r.id} value={r.id}>
@@ -804,7 +804,7 @@ export const PartnerMadeInSerbiaSection: React.FC<PartnerMadeInSerbiaSectionProp
                     ? 'Kratka napomena za Studio (opciono)'
                     : 'Short context note for Studio verification (optional)'
                 }
-                className="w-full px-3 py-2 rounded-lg border border-[#D8D1C5] bg-white text-sm"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#2D3025]/25 bg-white text-[16px] text-[#2D3025] outline-none focus:border-[#800020]"
               />
               <div className="flex justify-end">
                 <button
@@ -852,12 +852,12 @@ export const PartnerMadeInSerbiaSection: React.FC<PartnerMadeInSerbiaSectionProp
                         type="button"
                         disabled={isBusy || Boolean(linked?.curator_locked)}
                         onClick={() => void handleToggleProductRole(prod.id, role)}
-                        className={`min-h-[44px] px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                        className={`min-h-[44px] px-3.5 py-1.5 rounded-xl border text-[13px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                           linked
                             ? linked.verification_status === 'verified'
-                              ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
-                              : 'bg-amber-50 border-amber-300 text-amber-900'
-                            : 'bg-white border-[#D8D1C5] text-[#4A4540] hover:border-[#800020]'
+                              ? 'bg-[#5B7058]/12 border-[#5B7058]/35 text-[#2F4733]'
+                              : 'bg-[#9A7B4F]/12 border-[#9A7B4F]/35 text-[#6B5332]'
+                            : 'bg-white border-[#2D3025]/20 text-[#2D3025]/80 hover:border-[#800020]'
                         }`}
                       >
                         {linked && <Check className="w-3.5 h-3.5" />}
@@ -874,14 +874,14 @@ export const PartnerMadeInSerbiaSection: React.FC<PartnerMadeInSerbiaSectionProp
 
       {/* QUESTION 3: Where can visitors find you? (Only shown for Retail / Tasting roles) */}
       {(hasRetail || hasTasting) && (
-        <section className="p-5 rounded-xl bg-white border border-[#E6E0D6] space-y-4">
+        <section className="p-5 rounded-2xl bg-white border border-[#2D3025]/12 space-y-4">
           <div>
-            <h3 className="text-sm font-bold text-[#1E1C1A]">
+            <h3 className="font-serif text-[18px] font-semibold text-[#2D3025]">
               {isSr
                 ? '3. Gde posetioci mogu da vas pronađu?'
                 : '3. Where can visitors find you?'}
             </h3>
-            <p className="text-xs text-[#6E675F] mt-0.5">
+            <p className="text-[13px] text-[#2D3025]/65 mt-0.5">
               {isSr
                 ? 'Jezici, region i najava se automatski preuzimaju iz vašeg Pasoša.'
                 : 'Your Passport identity, languages, region, and notice window are reused automatically.'}
@@ -889,7 +889,7 @@ export const PartnerMadeInSerbiaSection: React.FC<PartnerMadeInSerbiaSectionProp
           </div>
 
           {/* Reused Passport Fields (read-only summary) */}
-          <div className="p-3 rounded-lg bg-[#FAF8F4] border border-[#ECE7DE] text-xs text-[#5A534C] flex flex-wrap gap-x-4 gap-y-1">
+          <div className="p-3.5 rounded-xl bg-[#FAF9F5] border border-[#2D3025]/10 text-[13px] text-[#2D3025]/75 flex flex-wrap gap-x-4 gap-y-1">
             <span>
               <strong>{isSr ? 'Region:' : 'Region:'}</strong> {canonicalRegion || '—'}
             </span>
@@ -904,10 +904,10 @@ export const PartnerMadeInSerbiaSection: React.FC<PartnerMadeInSerbiaSectionProp
 
           {/* Retail Stockist Venue */}
           {hasRetail && (
-            <div className="p-4 rounded-xl border border-[#ECE7DE] space-y-3">
+            <div className="p-4 rounded-2xl border border-[#2D3025]/12 bg-[#FAF9F5]/60 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#2C2825]">
-                  <Store className="w-3.5 h-3.5 text-[#800020]" />
+                <div className="flex items-center gap-2 text-[13.5px] font-semibold text-[#2D3025]">
+                  <Store className="w-4 h-4 text-[#800020]" />
                   <span>{isSr ? 'Prodajno mesto / podrum' : 'Retail stockist venue'}</span>
                 </div>
                 {getCapability('retail_stockist') &&
@@ -920,28 +920,28 @@ export const PartnerMadeInSerbiaSection: React.FC<PartnerMadeInSerbiaSectionProp
                   value={retailVenueName}
                   onChange={(e) => setRetailVenueName(e.target.value)}
                   placeholder={isSr ? 'Naziv prodajnog mesta / podruma' : 'Venue or cellar name'}
-                  className="min-h-[44px] px-3 py-2 rounded-lg border border-[#D8D1C5] text-sm"
+                  className="min-h-[48px] px-3.5 py-2 rounded-xl border border-[#2D3025]/25 bg-white text-[16px] text-[#2D3025] outline-none focus:border-[#800020]"
                 />
                 <input
                   type="text"
                   value={retailVenueCity}
                   onChange={(e) => setRetailVenueCity(e.target.value)}
                   placeholder={isSr ? 'Grad ili mesto' : 'City or village'}
-                  className="min-h-[44px] px-3 py-2 rounded-lg border border-[#D8D1C5] text-sm"
+                  className="min-h-[48px] px-3.5 py-2 rounded-xl border border-[#2D3025]/25 bg-white text-[16px] text-[#2D3025] outline-none focus:border-[#800020]"
                 />
                 <input
                   type="text"
                   value={retailVenueAddress}
                   onChange={(e) => setRetailVenueAddress(e.target.value)}
                   placeholder={isSr ? 'Adresa (opciono)' : 'Street address (optional)'}
-                  className="min-h-[44px] px-3 py-2 rounded-lg border border-[#D8D1C5] text-sm"
+                  className="min-h-[48px] px-3.5 py-2 rounded-xl border border-[#2D3025]/25 bg-white text-[16px] text-[#2D3025] outline-none focus:border-[#800020]"
                 />
                 <select
                   value={retailVisitPolicy}
                   onChange={(e) =>
                     setRetailVisitPolicy(e.target.value as MadeInSerbiaVisitPolicy)
                   }
-                  className="min-h-[44px] px-3 py-2 rounded-lg border border-[#D8D1C5] text-sm bg-white"
+                  className="min-h-[48px] px-3.5 py-2 rounded-xl border border-[#2D3025]/25 text-[16px] text-[#2D3025] bg-white outline-none focus:border-[#800020]"
                 >
                   {VISIT_POLICY_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -959,7 +959,7 @@ export const PartnerMadeInSerbiaSection: React.FC<PartnerMadeInSerbiaSectionProp
                     ? 'Radno vreme ili kratka napomena za posetu (npr. Uto–Ned 10–18h)'
                     : 'Opening hours or visit note (e.g., Tue–Sun 10:00–18:00)'
                 }
-                className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-[#D8D1C5] text-sm"
+                className="w-full min-h-[48px] px-3.5 py-2 rounded-xl border border-[#2D3025]/25 bg-white text-[16px] text-[#2D3025] outline-none focus:border-[#800020]"
               />
               <div className="flex justify-end">
                 <button
@@ -1009,21 +1009,21 @@ export const PartnerMadeInSerbiaSection: React.FC<PartnerMadeInSerbiaSectionProp
                     value={tastingVenueName}
                     onChange={(e) => setTastingVenueName(e.target.value)}
                     placeholder={isSr ? 'Naziv prostora za degustaciju' : 'Tasting venue name'}
-                    className="min-h-[44px] px-3 py-2 rounded-lg border border-[#D8D1C5] text-sm"
+                    className="min-h-[48px] px-3.5 py-2 rounded-xl border border-[#2D3025]/25 bg-white text-[16px] text-[#2D3025] outline-none focus:border-[#800020]"
                   />
                   <input
                     type="text"
                     value={tastingVenueCity}
                     onChange={(e) => setTastingVenueCity(e.target.value)}
                     placeholder={isSr ? 'Grad ili mesto' : 'City or village'}
-                    className="min-h-[44px] px-3 py-2 rounded-lg border border-[#D8D1C5] text-sm"
+                    className="min-h-[48px] px-3.5 py-2 rounded-xl border border-[#2D3025]/25 bg-white text-[16px] text-[#2D3025] outline-none focus:border-[#800020]"
                   />
                   <input
                     type="text"
                     value={tastingVenueAddress}
                     onChange={(e) => setTastingVenueAddress(e.target.value)}
                     placeholder={isSr ? 'Adresa (opciono)' : 'Address (optional)'}
-                    className="min-h-[44px] px-3 py-2 rounded-lg border border-[#D8D1C5] text-sm"
+                    className="min-h-[48px] px-3.5 py-2 rounded-xl border border-[#2D3025]/25 bg-white text-[16px] text-[#2D3025] outline-none focus:border-[#800020]"
                   />
                 </div>
               )}

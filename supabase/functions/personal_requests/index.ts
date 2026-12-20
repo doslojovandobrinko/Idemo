@@ -183,21 +183,54 @@ async function sendOptionalVisitorPush(
 
 async function verifyStudioAdmin(req: Request, supabase: any) {
   if (req.headers.has("x-partner-session") && !req.headers.has("authorization")) {
-    return { ok: false, status: 403, message: "Partner sessions cannot access Studio admin endpoints." };
+    return { ok: false as const, status: 403, message: "Partner sessions cannot access Studio admin endpoints." };
   }
   const authHeader = req.headers.get("Authorization");
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
-    return { ok: false, status: 401, message: "Studio authentication required." };
+    return { ok: false as const, status: 401, message: "Studio authentication required." };
   }
   const jwt = authHeader.slice(7).trim();
   const { data, error } = await supabase.auth.getUser(jwt);
   if (error || !data?.user) {
-    return { ok: false, status: 401, message: "Invalid or expired Studio session." };
+    return { ok: false as const, status: 401, message: "Invalid or expired Studio session." };
   }
   if (!hasAllowedStudioRole(data.user)) {
-    return { ok: false, status: 403, message: "Insufficient Studio privileges." };
+    return { ok: false as const, status: 403, message: "Insufficient Studio privileges." };
   }
-  return { ok: true, user: data.user };
+
+  const rawRoles = data.user.app_metadata?.role || data.user.role || "";
+  const roleList = (Array.isArray(rawRoles) ? rawRoles : [rawRoles])
+    .filter((r): r is string => typeof r === "string")
+    .map((r) => r.toLowerCase().replace(/[\s_-]+/g, ""));
+  let effectiveRole = roleList.find((r) => allowedStudioRoles.has(r)) || "";
+  let countryScope: string | null =
+    typeof data.user.app_metadata?.country_scope === "string" && data.user.app_metadata.country_scope.trim()
+      ? data.user.app_metadata.country_scope.trim().toUpperCase()
+      : null;
+
+  const { data: studioUser } = await supabase
+    .from("studio_users")
+    .select("role, is_active, assigned_country_code")
+    .eq("auth_user_id", data.user.id)
+    .maybeSingle();
+
+  if (studioUser && studioUser.is_active !== false) {
+    if (typeof studioUser.role === "string" && studioUser.role.trim()) {
+      const dbRole = studioUser.role.toLowerCase().replace(/[\s_-]+/g, "");
+      if (allowedStudioRoles.has(dbRole)) effectiveRole = dbRole;
+    }
+    if (studioUser.assigned_country_code) {
+      countryScope = String(studioUser.assigned_country_code).trim().toUpperCase();
+    }
+  }
+
+  const isSuperAdmin = effectiveRole === "superadmin" && (!countryScope || countryScope === "ALL");
+  return {
+    ok: true as const,
+    user: data.user,
+    isSuperAdmin,
+    countryScope: isSuperAdmin ? null : countryScope,
+  };
 }
 
 serve(async (req: Request) => {
@@ -577,7 +610,10 @@ serve(async (req: Request) => {
         return jsonResponse({ success: false, error: "UNAUTHORIZED", message: adminCheck.message }, adminCheck.status);
       }
 
-      const countryFilter = url.searchParams.get("country")?.trim().toUpperCase() || null;
+      const requestedCountryFilter = url.searchParams.get("country")?.trim().toUpperCase() || null;
+      const countryFilter = !adminCheck.isSuperAdmin && adminCheck.countryScope
+        ? adminCheck.countryScope
+        : requestedCountryFilter;
       const [{ data: settingRow }, reqQuery] = await Promise.all([
         supabase
           .from("system_settings")
@@ -620,6 +656,13 @@ serve(async (req: Request) => {
       const enabled = Boolean(body.enabled);
       if (!countryCode) {
         return jsonResponse({ success: false, error: "INVALID_COUNTRY" }, 400);
+      }
+      if (!adminCheck.isSuperAdmin && adminCheck.countryScope && adminCheck.countryScope !== countryCode) {
+        return jsonResponse({
+          success: false,
+          error: "COUNTRY_SCOPE_FORBIDDEN",
+          message: "You can only toggle Personal Requests for your assigned country.",
+        }, 403);
       }
 
       const { data: validCountry } = await supabase
@@ -688,6 +731,21 @@ serve(async (req: Request) => {
       }
 
       const body = await req.json().catch(() => ({}));
+      if (!adminCheck.isSuperAdmin && adminCheck.countryScope && body.request_id) {
+        const { data: reqRow } = await supabase
+          .from("personal_requests")
+          .select("country_code")
+          .eq("id", body.request_id)
+          .maybeSingle();
+        const reqCountry = String(reqRow?.country_code || "").trim().toUpperCase();
+        if (!reqCountry || reqCountry !== adminCheck.countryScope) {
+          return jsonResponse({
+            success: false,
+            error: "COUNTRY_SCOPE_FORBIDDEN",
+            message: "This request belongs to a country outside your assigned Studio scope.",
+          }, 403);
+        }
+      }
       const { data, error } = await supabase.rpc("admin_moderate_personal_request_secure", {
         p_request_id: body.request_id || null,
         p_admin_uid: adminCheck.user.id,

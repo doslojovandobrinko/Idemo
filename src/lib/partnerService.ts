@@ -64,6 +64,7 @@ export interface PartnerLoginResult {
     id: string;
     public_code: string;
     name: string;
+    country_code?: string | null;
     must_change_pin?: boolean;
   };
   error?: string;
@@ -74,6 +75,7 @@ export interface AuthenticatedPartnerProfile {
   id: string;
   public_code: string;
   name: string;
+  country_code?: string | null;
   status: string;
   is_open_for_inquiries?: boolean;
   contact_preference?: string;
@@ -240,11 +242,17 @@ export async function loginPartner(publicCode: string, pin: string): Promise<Par
       };
     }
 
+    const normalizedCountryCode =
+      typeof data.partner.country_code === 'string' && data.partner.country_code.trim()
+        ? data.partner.country_code.trim().toUpperCase()
+        : undefined;
+
     const session: PartnerSessionData = {
       sessionToken: data.session_token,
       partnerId: data.partner.id,
       publicCode: data.partner.public_code,
       name: data.partner.name,
+      countryCode: normalizedCountryCode,
       mustChangePin: !!data.partner.must_change_pin,
       expiresAt: data.expires_at,
       createdAt: new Date().toISOString(),
@@ -258,6 +266,7 @@ export async function loginPartner(publicCode: string, pin: string): Promise<Par
         id: data.partner.id,
         public_code: data.partner.public_code,
         name: data.partner.name,
+        country_code: normalizedCountryCode ?? null,
         must_change_pin: !!data.partner.must_change_pin,
       },
     };
@@ -477,12 +486,25 @@ export async function fetchAuthenticatedPartnerProfile(): Promise<FetchProfileRe
       };
     }
 
+    const normalizedCountryCode =
+      typeof data.partner.country_code === 'string' && data.partner.country_code.trim()
+        ? data.partner.country_code.trim().toUpperCase()
+        : session.countryCode;
+
+    if (normalizedCountryCode && session.countryCode !== normalizedCountryCode) {
+      partnerSessionStorage.savePartnerSession({
+        ...session,
+        countryCode: normalizedCountryCode,
+      });
+    }
+
     return {
       success: true,
       profile: {
         id: data.partner.id,
         public_code: data.partner.public_code,
         name: data.partner.name,
+        country_code: normalizedCountryCode ?? null,
         status: data.partner.status || 'active',
         is_open_for_inquiries: data.partner.is_open_for_inquiries ?? true,
         contact_preference: data.partner.contact_preference || 'WhatsApp',
@@ -2803,7 +2825,12 @@ export function resolveDeterministicPartnerPriorityRanks(
     }
   }
 
-  const regId = canonicalRegion && ALL_CANONICAL_REGIONS[canonicalRegion] ? canonicalRegion : 'sa-novisad-002';
+  const regId =
+    canonicalRegion && ALL_CANONICAL_REGIONS[canonicalRegion]
+      ? canonicalRegion
+      : Array.isArray(resolvedRegions) && resolvedRegions.length > 0 && ALL_CANONICAL_REGIONS[resolvedRegions[0]]
+        ? resolvedRegions[0]
+        : '';
 
   const scored = remaining.map((rid, idx) => {
     const matched = catalogRecs.find(r => String(r.id) === rid);
@@ -3141,12 +3168,15 @@ export function getPartnerFitAnalysis(
     }
   }
 
-  // Default fallback if base unset
+  // Respect configured region or first selected coverage region (never force a Serbian region onto another country)
   if (!regId || !ALL_CANONICAL_REGIONS[regId]) {
-    regId = 'sa-belgrade-001';
+    regId =
+      Array.isArray(coverageRegions) && coverageRegions.length > 0 && ALL_CANONICAL_REGIONS[coverageRegions[0]]
+        ? coverageRegions[0]
+        : '';
   }
 
-  const regionDef = ALL_CANONICAL_REGIONS[regId] || ALL_CANONICAL_REGIONS['sa-belgrade-001'];
+  const regionDef = regId ? ALL_CANONICAL_REGIONS[regId] : undefined;
   const cat = (recDetails?.category || '').toLowerCase();
 
   // 2. Geographic Match calculation respecting confirmed service coverage

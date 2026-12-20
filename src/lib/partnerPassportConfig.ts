@@ -344,7 +344,7 @@ export function validateAndNormalizePassportTransportAndCoverage(
             input.serviceCoverageScope === 'nationwide'
               ? []
               : input.serviceCoverageScope === 'regional'
-                ? sanitizeServiceCoverageRegions(input.serviceCoverageRegions ?? [])
+                ? sanitizeServiceCoverageRegions(input.serviceCoverageRegions ?? [], inferredCountry)
                 : null,
         },
       };
@@ -371,7 +371,7 @@ export function validateAndNormalizePassportTransportAndCoverage(
   if (scope === 'nationwide') {
     normalizedRegions = [];
   } else if (scope === 'regional') {
-    const cleanRegions = sanitizeServiceCoverageRegions(input.serviceCoverageRegions ?? []);
+    const cleanRegions = sanitizeServiceCoverageRegions(input.serviceCoverageRegions ?? [], inferredCountry);
     if (cleanRegions.length === 0) {
       return {
         valid: false,
@@ -461,12 +461,12 @@ export function evaluateServiceCoverageMatch(
     }
   }
 
-  // Legacy unconfirmed coverage: preserve prior behavior strictly using canonicalRegion
+  // Legacy unconfirmed coverage: evaluate strictly against partner's canonicalRegion (no Serbia-only fallback)
   const fallbackBaseId =
     coverage.canonicalRegion && regionsMap[coverage.canonicalRegion]
       ? coverage.canonicalRegion
-      : 'sa-belgrade-001';
-  const baseDef = regionsMap[fallbackBaseId];
+      : '';
+  const baseDef = fallbackBaseId ? regionsMap[fallbackBaseId] : undefined;
   const baseMatched = baseDef
     ? baseDef.keywords.some((k) => title.includes(k) || loc.includes(k))
     : false;
@@ -474,7 +474,7 @@ export function evaluateServiceCoverageMatch(
   return {
     matched: baseMatched,
     mode: 'legacy_base',
-    evaluatedRegionIds: [fallbackBaseId],
-    matchedRegionIds: baseMatched ? [fallbackBaseId] : [],
+    evaluatedRegionIds: fallbackBaseId ? [fallbackBaseId] : [],
+    matchedRegionIds: baseMatched && fallbackBaseId ? [fallbackBaseId] : [],
   };
 }

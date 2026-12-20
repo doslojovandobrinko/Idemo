@@ -28,6 +28,16 @@ export interface CountryServiceAreaSeed {
   nameLocal: string;
 }
 
+export interface CountryPartnerMeta {
+  taxIdLabel: string;
+  taxIdDigits: string;
+  sampleDomain: string;
+  defaultLanguageName: string;
+  ambulanceNumber: string;
+  partnerHeroFallback: string;
+  sampleDestinations: string;
+}
+
 export interface CountryConfig {
   id: CountryId;
   countryCode: CountryIsoCode;
@@ -44,6 +54,7 @@ export interface CountryConfig {
   wheelImageAlt: string;
   heroHeadline: Record<string, string>;
   serviceAreas: CountryServiceAreaSeed[];
+  partnerMeta: CountryPartnerMeta;
 }
 
 export const ACTIVE_COUNTRY_STORAGE_KEY = 'idemo_selected_country_v1';
@@ -75,6 +86,7 @@ export const COUNTRIES: readonly CountryConfig[] = [
     heroHeadline: {
       en: 'BECAUSE THE BEST OF SERBIA SHOULD BE EASY TO FIND',
       sr: 'ZATO ŠTO NAJBOLJE IZ SRBIJE TREBA DA BUDE LAKO PRONAĆI',
+      hu: 'MERT SZERBIA LEGJAVA KÖNNYEN ELÉRHETŐ KELL, HOGY LEGYEN',
       de: 'WEIL DAS BESTE SERBIENS LEICHT ZU FINDEN SEIN SOLLTE',
       es: 'PORQUE LO MEJOR DE SERBIA DEBERÍA SER FÁCIL DE ENCONTRAR',
       ru: 'ПОТОМУ ЧТО ЛУЧШЕЕ В СЕРБИИ ДОЛЖНО БЫТЬ ЛЕГКО НАЙТИ',
@@ -88,6 +100,15 @@ export const COUNTRIES: readonly CountryConfig[] = [
       { slug: 'east_serbia', nameEn: 'Eastern Serbia', nameLocal: 'Istočna Srbija' },
       { slug: 'south_serbia', nameEn: 'Southern Serbia', nameLocal: 'Južna Srbija' },
     ],
+    partnerMeta: {
+      taxIdLabel: 'PIB',
+      taxIdDigits: '9',
+      sampleDomain: 'serbiaguide.rs',
+      defaultLanguageName: 'Serbian',
+      ambulanceNumber: '194',
+      partnerHeroFallback: '/assets/images/ovcar_kablar_gorge_monastery_1778844065335.webp',
+      sampleDestinations: 'Belgrade, Fruška Gora, Zlatibor',
+    },
   },
   {
     id: 'montenegro',
@@ -114,6 +135,7 @@ export const COUNTRIES: readonly CountryConfig[] = [
     heroHeadline: {
       en: 'BECAUSE THE BEST OF MONTENEGRO SHOULD BE EASY TO FIND',
       sr: 'ZATO ŠTO NAJBOLJE IZ CRNE GORE TREBA DA BUDE LAKO PRONAĆI',
+      hu: 'MERT MONTENEGRÓ LEGJAVA KÖNNYEN ELÉRHETŐ KELL, HOGY LEGYEN',
       de: 'WEIL DAS BESTE MONTENEGROS LEICHT ZU FINDEN SEIN SOLLTE',
       es: 'PORQUE LO MEJOR DE MONTENEGRO DEBERÍA SER FÁCIL DE ENCONTRAR',
       ru: 'ПОТОМУ ЧТО ЛУЧШЕЕ В ЧЕРНОГОРИИ ДОЛЖНО БЫТЬ ЛЕГКО НАЙТИ',
@@ -127,6 +149,15 @@ export const COUNTRIES: readonly CountryConfig[] = [
       { slug: 'skadar_podgorica', nameEn: 'Skadar Lake & Podgorica', nameLocal: 'Skadarsko jezero i Podgorica' },
       { slug: 'ulcinj_bar', nameEn: 'Ulcinj & Bar Coast', nameLocal: 'Ulcinj i Bar' },
     ],
+    partnerMeta: {
+      taxIdLabel: 'PIB',
+      taxIdDigits: '8',
+      sampleDomain: 'montenegroguide.me',
+      defaultLanguageName: 'Montenegrin',
+      ambulanceNumber: '124',
+      partnerHeroFallback: '/assets/countries/montenegro-hero/boka.jpg',
+      sampleDestinations: 'Kotor, Perast, Durmitor',
+    },
   },
   {
     id: 'croatia',
@@ -153,6 +184,7 @@ export const COUNTRIES: readonly CountryConfig[] = [
     heroHeadline: {
       en: 'BECAUSE THE BEST OF CROATIA SHOULD BE EASY TO FIND',
       sr: 'ZATO ŠTO NAJBOLJE IZ HRVATSKE TREBA DA BUDE LAKO PRONAĆI',
+      hu: 'MERT HORVÁTORSZÁG LEGJAVA KÖNNYEN ELÉRHETŐ KELL, HOGY LEGYEN',
       de: 'WEIL DAS BESTE KROATIENS LEICHT ZU FINDEN SEIN SOLLTE',
       es: 'PORQUE LO MEJOR DE CROACIA DEBERÍA SER FÁCIL DE ENCONTRAR',
       ru: 'ПОТОМУ ЧТО ЛУЧШЕЕ В ХОРВАТИИ ДОЛЖНО БЫТЬ ЛЕГКО НАЙТИ',
@@ -166,6 +198,15 @@ export const COUNTRIES: readonly CountryConfig[] = [
       { slug: 'kvarner', nameEn: 'Kvarner & Opatija', nameLocal: 'Kvarner i Opatija' },
       { slug: 'zadar_plitvice', nameEn: 'Zadar & Plitvice Lakes', nameLocal: 'Zadar i Plitvička jezera' },
     ],
+    partnerMeta: {
+      taxIdLabel: 'OIB',
+      taxIdDigits: '11',
+      sampleDomain: 'croatiaguide.hr',
+      defaultLanguageName: 'Croatian',
+      ambulanceNumber: '194',
+      partnerHeroFallback: '/assets/countries/croatia-hero/dubrovnik.jpg',
+      sampleDestinations: 'Dubrovnik, Split, Rovinj',
+    },
   },
   {
     id: 'hungary',
@@ -206,6 +247,15 @@ export const COUNTRIES: readonly CountryConfig[] = [
       { slug: 'pecs_villany', nameEn: 'Pécs & Villány South', nameLocal: 'Pécs és Villány' },
       { slug: 'gyor_pannonhalma', nameEn: 'Győr, Pannonhalma & Sopron', nameLocal: 'Győr, Pannonhalma és Sopron' },
     ],
+    partnerMeta: {
+      taxIdLabel: 'Adószám',
+      taxIdDigits: '8–11',
+      sampleDomain: 'hungaryguide.hu',
+      defaultLanguageName: 'Hungarian',
+      ambulanceNumber: '104',
+      partnerHeroFallback: '/assets/countries/hungary-hero/budapest.jpg',
+      sampleDestinations: 'Budapest, Balaton, Tokaj',
+    },
   },
 ] as const;
 

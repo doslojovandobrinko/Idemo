@@ -9,7 +9,7 @@ import {
   KeyRound, CheckCircle2, Globe, Phone, MapPin, Sparkles, Lock, Unlock, X, 
   AlertCircle, Gift, Map as MapIcon, Search, Filter, CheckCircle, Award,
   ShieldCheck, Plus, Send, Check, Users, MessageCircle, Eye, ChevronRight, ChevronLeft, Briefcase, Loader2, Calendar, XCircle, Trash2, Camera,
-  FolderArchive, ChevronDown, Zap, UserCheck, MessageSquare, Compass, Package, Layers, Image as ImageIcon, User, Building2
+  FolderArchive, ChevronDown, Zap, UserCheck, MessageSquare, Compass, Package, Layers, Image as ImageIcon, User, Building2, ArrowRight
 } from 'lucide-react';
 import { 
   getPartnerCarouselSlides, 
@@ -54,6 +54,24 @@ import { MONTENEGRO_UI_COPY } from '../config/montenegroEditorialContent';
 import { CROATIA_UI_COPY } from '../config/croatiaEditorialContent';
 import { HUNGARY_UI_COPY } from '../config/hungaryEditorialContent';
 import { getOptimizedImageUrl } from '../utils/assetHelper';
+import {
+  AtelierHeroHeader,
+  AtelierActivityCounterRow,
+  AtelierUrgentActionStrip,
+  AtelierThumbnail,
+  AtelierMetaLine,
+  AtelierNoticeSurface,
+} from './partnerAtelier/AtelierPrimitives';
+import { getAtelierCopy } from './partnerAtelier/atelierCopy';
+import { PartnerHandbook } from './partnerAtelier/handbook/PartnerHandbook';
+import {
+  computeAtelierActivityCounts,
+  type AtelierLoadState,
+} from '../utils/partnerAtelierCounters';
+import {
+  resolveAtelierRecommendationThumbnail,
+  resolveAtelierPartnerPortrait,
+} from '../utils/partnerAtelierMedia';
 import {
   createEmptyMedicalCredentials,
   sanitizeMedicalCredentials,
@@ -340,7 +358,19 @@ const INITIAL_PORTAL_PARTNERS: PortalPartner[] = [
 ];
 
 // Helper for 30-minute opportunity countdown SLA timer
-function OpportunitySlaCountdown({ createdAt, isSr }: { createdAt: string; isSr: boolean }) {
+const SLA_COUNTDOWN_COPY: Record<string, { expired: string; remaining: (mm: string, ss: string) => string }> = {
+  en: { expired: '30m window elapsed (Cascaded)', remaining: (mm, ss) => `Response Window: ${mm}:${ss}` },
+  sr: { expired: 'Rok od 30 min istekao (Kaskadira se)', remaining: (mm, ss) => `Preostalo vreme za odgovor: ${mm}:${ss}` },
+  de: { expired: '30-Min.-Frist abgelaufen (weitergeleitet)', remaining: (mm, ss) => `Antwortzeitfenster: ${mm}:${ss}` },
+  es: { expired: 'Plazo de 30 min vencido (escalado)', remaining: (mm, ss) => `Plazo de respuesta: ${mm}:${ss}` },
+  hu: { expired: 'A 30 perces határidő lejárt (továbbítva)', remaining: (mm, ss) => `Válaszidő: ${mm}:${ss}` },
+  ru: { expired: 'Окно 30 мин истекло (передано далее)', remaining: (mm, ss) => `Время на ответ: ${mm}:${ss}` },
+  zh: { expired: '30 分钟响应时限已过（已顺延）', remaining: (mm, ss) => `响应倒计时：${mm}:${ss}` },
+};
+
+function OpportunitySlaCountdown({ createdAt, isSr, lang }: { createdAt: string; isSr: boolean; lang?: string }) {
+  const activeLang = (lang || (isSr ? 'sr' : 'en')).toLowerCase().slice(0, 2);
+  const slaCopy = SLA_COUNTDOWN_COPY[activeLang] || SLA_COUNTDOWN_COPY.en;
   const [timeLeft, setTimeLeft] = useState<{ minutes: number; seconds: number; isExpired: boolean }>({
     minutes: 30,
     seconds: 0,
@@ -372,7 +402,7 @@ function OpportunitySlaCountdown({ createdAt, isSr }: { createdAt: string; isSr:
     return (
       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[8px] font-mono font-bold bg-neutral-100 text-neutral-600 border border-neutral-300">
         <span>⏱</span>
-        <span>{isSr ? 'Rok od 30 min istekao (Kaskadira se)' : '30m window elapsed (Cascaded)'}</span>
+        <span>{slaCopy.expired}</span>
       </span>
     );
   }
@@ -388,7 +418,7 @@ function OpportunitySlaCountdown({ createdAt, isSr }: { createdAt: string; isSr:
         : 'bg-amber-50 text-amber-900 border-amber-300'
     }`}>
       <span>⏱</span>
-      <span>{isSr ? `Preostalo vreme za odgovor: ${mm}:${ss}` : `Response Window: ${mm}:${ss}`}</span>
+      <span>{slaCopy.remaining(mm, ss)}</span>
     </span>
   );
 }
@@ -1141,74 +1171,74 @@ export default function PartnersScreen({
 
     const dict: Record<string, Record<string, string>> = {
       gatewayTag: {
-        sr: 'PRIVATNI PRISTUP',
-        hu: 'PRIVÁT BELÉPÉS',
-        ru: 'ПРИВАТНЫЙ ДОСТУП',
-        zh: '私密入口',
-        de: 'PRIVATER ZUGANG',
-        es: 'ACCESO PRIVADO',
-        en: 'PRIVATE GATEWAY'
+        sr: 'ZAJEDNICA PARTNERA',
+        hu: 'PARTNERKÖZÖSSÉG',
+        ru: 'СООБЩЕСТВО ПАРТНЁРОВ',
+        zh: '合作伙伴社区',
+        de: 'PARTNER-GEMEINSCHAFT',
+        es: 'COMUNIDAD DE SOCIOS',
+        en: 'PARTNER COMMUNITY'
       },
       communityTag: {
-        sr: `${invariantBrand} PARTNERSKA MREŽA`,
-        hu: `${invariantBrand} PARTNERHÁLÓZAT`,
-        ru: `ПАРТНЕРСКАЯ СЕТЬ ${invariantBrand}`,
-        zh: `${invariantBrand} 合作伙伴网络`,
-        de: `${invariantBrand} PARTNERNETZWERK`,
-        es: `RED DE SOCIOS ${invariantBrand}`,
-        en: `${invariantBrand} PARTNER NETWORK`
+        sr: `${invariantBrand} · ZAJEDNICA PARTNERA`,
+        hu: `${invariantBrand} · PARTNERKÖZÖSSÉG`,
+        ru: `${invariantBrand} · СООБЩЕСТВО ПАРТНЁРОВ`,
+        zh: `${invariantBrand} · 合作伙伴社区`,
+        de: `${invariantBrand} · PARTNER-GEMEINSCHAFT`,
+        es: `${invariantBrand} · COMUNIDAD DE SOCIOS`,
+        en: `${invariantBrand} · PARTNER COMMUNITY`
       },
       communityTitle: {
-        sr: 'Pregled zajednice',
-        hu: 'Közösségi áttekintés',
-        ru: 'Обзор сообщества',
-        zh: '社区概览',
-        de: 'Community-Übersicht',
-        es: 'Resumen de la comunidad',
-        en: 'Community Overview'
+        sr: 'Zajednica partnera',
+        hu: 'Partnerközösség',
+        ru: 'Сообщество партнёров',
+        zh: '合作伙伴社区',
+        de: 'Partner-Gemeinschaft',
+        es: 'Comunidad de Socios',
+        en: 'Partner Community'
       },
       communitySubtitle: {
         sr: activeCountryPortalMeta.communitySubtitleOverride && code === 'sr'
           ? activeCountryPortalMeta.communitySubtitleOverride
-          : 'Pregled uredničkih objava, statusa mreže i partnerskih aktivnosti.',
+          : 'Uredničke objave, otvoreni upiti putnika i neposredan ulaz u Moju radionicu.',
         hu: activeCountryPortalMeta.communitySubtitleOverride && code === 'hu'
           ? activeCountryPortalMeta.communitySubtitleOverride
-          : 'Szerkesztőségi közlemények, hálózati állapot és partneraktivitás áttekintése.',
+          : 'Szerkesztői közlemények, nyitott vendégkérések és közvetlen belépés a Műhelyembe.',
         ru: activeCountryPortalMeta.communitySubtitleOverride && code === 'ru'
           ? activeCountryPortalMeta.communitySubtitleOverride
-          : 'Обзор редакционных публикаций, статуса сети и партнерской активности.',
+          : 'Редакционные заметки, открытые запросы гостей и быстрый вход в Мою мастерскую.',
         zh: activeCountryPortalMeta.communitySubtitleOverride && code === 'zh'
           ? activeCountryPortalMeta.communitySubtitleOverride
-          : '编辑发布、网络状态和合作伙伴活动概览。',
+          : '编辑部动态、开放旅客请求，以及通往“我的工作室”的快捷入口。',
         de: activeCountryPortalMeta.communitySubtitleOverride && code === 'de'
           ? activeCountryPortalMeta.communitySubtitleOverride
-          : 'Überblick über redaktionelle Veröffentlichungen, Netzwerkstatus und Partneraktivitäten.',
+          : 'Redaktionelle Hinweise, offene Gästeanfragen und direkter Zugang zu Mein Atelier.',
         es: activeCountryPortalMeta.communitySubtitleOverride && code === 'es'
           ? activeCountryPortalMeta.communitySubtitleOverride
-          : 'Resumen de publicaciones editoriales, estado de la red y actividad de socios.',
-        en: activeCountryPortalMeta.communitySubtitleOverride || 'Overview of editorial publications, network status, and partner activity.'
+          : 'Avisos editoriales, solicitudes abiertas de viajeros y acceso directo a Mi Taller.',
+        en: activeCountryPortalMeta.communitySubtitleOverride || 'Editorial notices, open visitor requests, and direct access to My Atelier.'
       },
       editorialNotices: {
         sr: 'UREĐIVAČKA OBAVEŠTENJA',
-        hu: 'SZERKESZTŐSÉGI KÖZLEMÉNYEK',
-        ru: 'РЕДАКЦИОННЫЕ УВЕДОМЛЕНИЯ',
-        zh: '编辑公告',
+        hu: 'SZERKESZTŐI KÖZLEMÉNYEK',
+        ru: 'РЕДАКЦИОННЫЕ ЗАМЕТКИ',
+        zh: '编辑部通知',
         de: 'REDAKTIONELLE HINWEISE',
         es: 'AVISOS EDITORIALES',
         en: 'EDITORIAL NOTICES'
       },
       whatsNew: {
-        sr: 'ŠTA JE NOVO',
-        hu: 'ÚJDONSÁGOK',
-        ru: 'ЧТО НОВОГО',
+        sr: 'Šta je novo',
+        hu: 'Újdonságok',
+        ru: 'Что нового',
         zh: '最新动态',
-        de: 'WAS GIBT ES NEUES',
-        es: 'NOVEDADES',
-        en: 'WHAT\'S NEW'
+        de: 'Neuigkeiten',
+        es: 'Novedades',
+        en: 'What’s new'
       },
       emptyWhatsNew: {
         sr: 'Trenutno nema novih uredničkih objava.',
-        hu: 'Jelenleg nincsenek új szerkesztőségi közlemények.',
+        hu: 'Jelenleg nincsenek új szerkesztői közlemények.',
         ru: 'В настоящее время нет новых редакционных публикаций.',
         zh: '目前没有新的编辑发布。',
         de: 'Derzeit keine neuen redaktionellen Veröffentlichungen.',
@@ -1225,67 +1255,67 @@ export default function PartnersScreen({
         en: 'LIVE'
       },
       gatewayTitle: {
-        sr: 'Privatni pristup za partnere',
-        hu: 'Privát partner hozzáférés',
-        ru: 'Частный доступ для партнеров',
-        zh: '合作伙伴私密入口',
-        de: 'Privater Partnerzugang',
-        es: 'Acceso privado para socios',
-        en: 'Private Partner Access'
+        sr: 'Zajednica partnera',
+        hu: 'Partnerközösség',
+        ru: 'Сообщество партнёров',
+        zh: '合作伙伴社区',
+        de: 'Partner-Gemeinschaft',
+        es: 'Comunidad de Socios',
+        en: 'Partner Community'
       },
       welcomeHead: {
-        sr: `Dobrodošli u ${invariantBrand} partnersku mrežu.`,
-        hu: `Üdvözöljük a(z) ${invariantBrand} partnerhálózatban.`,
-        ru: `Добро пожаловать в партнерскую сеть ${invariantBrand}.`,
-        zh: `欢迎来到 ${invariantBrand} 合作伙伴网络。`,
-        de: `Willkommen im ${invariantBrand} Partnernetzwerk.`,
-        es: `Bienvenido a la red de socios de ${invariantBrand}.`,
-        en: `Welcome to the ${invariantBrand} Partner Network.`
+        sr: `Dobro došli u ${invariantBrand} zajednicu partnera.`,
+        hu: `Üdvözöljük a(z) ${invariantBrand} partnerközösségben.`,
+        ru: `Добро пожаловать в сообщество партнёров ${invariantBrand}.`,
+        zh: `欢迎来到 ${invariantBrand} 合作伙伴社区。`,
+        de: `Willkommen in der ${invariantBrand} Partner-Gemeinschaft.`,
+        es: `Bienvenido a la Comunidad de Socios de ${invariantBrand}.`,
+        en: `Welcome to the ${invariantBrand} Partner Community.`
       },
       welcomeDesc: {
-        sr: `Ovo je bezbedan, privatni radni prostor za pozvane ${invariantBrand} partnere i pružaoce usluga. Pristup zahteva autorizaciju mreže.`,
-        hu: `Ez egy biztonságos, privát munkaterület a meghívott ${invariantBrand} partnerek és szolgáltatók számára. A belépéshez hálózati hitelesítés szükséges.`,
-        ru: `Это защищенное частное рабочее пространство для приглашенных партнеров и поставщиков услуг ${invariantBrand}. Доступ требует авторизации в сети.`,
-        zh: `这是面向受邀 ${invariantBrand} 合作伙伴和服务提供商的安全私密工作区。访问需要网络授权。`,
-        de: `Dies ist ein sicherer, privater Arbeitsbereich für eingeladene ${invariantBrand}-Partner und Dienstleister. Der Zugriff erfordert eine Netzwerkautorisierung.`,
-        es: `Este es un espacio de trabajo privado y seguro para socios y proveedores invitados de ${invariantBrand}. El acceso requiere verificación de red.`,
-        en: `This is a secure, private workspace for invited ${invariantBrand} partners and service providers. Access requires network verification.`
+        sr: `Privatni prostor za lokalne vodiče, vinare, zanatlije i domaćine koji zajedno sa ${invariantBrand} stvaraju izuzetna iskustva. Unesite pozivni PIN za ulazak.`,
+        hu: `Meghívott helyi idegenvezetők, borászok, kézművesek és házigazdák nyugodt munkatere a(z) ${invariantBrand} közösségében. A belépéshez adja meg meghívó PIN-kódját.`,
+        ru: `Камерное пространство для местных гидов, виноделов, мастеров и хозяев, создающих особенные впечатления вместе с ${invariantBrand}. Введите пригласительный PIN-код, чтобы войти.`,
+        zh: `面向受邀当地向导、酿酒师、匠人与主理人的专属空间，与 ${invariantBrand} 共同打磨难忘体验。请输入社区邀请 PIN 码进入。`,
+        de: `Ein ruhiger Raum für lokale Guides, Winzer, Handwerker und Gastgeber, die mit ${invariantBrand} besondere Erlebnisse gestalten. Geben Sie Ihre Einladungs-PIN ein.`,
+        es: `Un espacio cuidado para guías locales, bodegueros, artesanos y anfitriones que crean experiencias memorables junto a ${invariantBrand}. Introduce tu PIN de invitación para entrar.`,
+        en: `A curated space for local guides, winemakers, artisans, and hosts crafting extraordinary experiences with ${invariantBrand}. Enter your community PIN to step inside.`
       },
       pinLabel: {
-        sr: 'UNESITE MREŽNI PIN PARTNERA',
-        hu: 'ADJA MEG A PARTNER HÁLÓZATI PIN-KÓDJÁT',
-        ru: 'ВВЕДИТЕ ПИН-КОД СЕТИ ПАРТНЕРА',
-        zh: '输入合作伙伴网络 PIN 码',
-        de: 'PARTNER-NETZWERK-PIN EINGEBEN',
-        es: 'INGRESE EL PIN DE RED DE SOCIOS',
-        en: 'ENTER PARTNER NETWORK PIN'
+        sr: 'Pozivni PIN za zajednicu partnera',
+        hu: 'Közösségi meghívó PIN-kód',
+        ru: 'Пригласительный PIN-код сообщества',
+        zh: '社区邀请 PIN 码',
+        de: 'Einladungs-PIN der Partner-Gemeinschaft',
+        es: 'PIN de invitación de la Comunidad',
+        en: 'Community invitation PIN'
       },
       verifyBtn: {
-        sr: 'Verifikuj autorizaciju mreže',
-        hu: 'Hálózati jogosultság ellenőrzése',
-        ru: 'Проверить авторизацию сети',
-        zh: '验证网络授权',
-        de: 'Netzwerkautorisierung überprüfen',
-        es: 'Verificar autorización de red',
-        en: 'Verify Network Authorization'
+        sr: 'Uđi u zajednicu partnera',
+        hu: 'Belépés a partnerközösségbe',
+        ru: 'Войти в сообщество партнёров',
+        zh: '进入合作伙伴社区',
+        de: 'Zur Partner-Gemeinschaft',
+        es: 'Entrar en la Comunidad de Socios',
+        en: 'Enter the Partner Community'
       },
       exitBtn: {
         sr: '← Nazad na aplikaciju za posetioce',
         hu: '← Vissza a látogatói alkalmazásba',
         ru: '← Назад в приложение для гостей',
-        zh: '← 退出至游客应用',
+        zh: '← 返回游客应用',
         de: '← Zurück zur Besucher-App',
         es: '← Volver a la app para visitantes',
-        en: '← Exit to Visitor App'
+        en: '← Return to Visitor App'
       },
       invalidPin: {
-        sr: 'Nevažeći mrežni PIN.',
-        hu: 'Érvénytelen hálózati PIN-kód.',
-        ru: 'Неверный сетевой ПИН.',
-        zh: '网络验证码无效，请重试',
-        de: 'Falsche Netzwerk-PIN.',
-        es: 'PIN de red no válido.',
-        en: 'Invalid Network PIN.'
+        sr: 'Uneseni pozivni PIN nije prepoznat. Pokušajte ponovo.',
+        hu: 'A megadott meghívó PIN-kód érvénytelen.',
+        ru: 'Неверный пригласительный PIN-код.',
+        zh: '社区 PIN 码无效，请重试。',
+        de: 'Ungültige Einladungs-PIN.',
+        es: 'PIN de invitación no válido.',
+        en: 'That community PIN was not recognised. Please try again.'
       }
     };
     const langKey = dict[key] ? (dict[key][code] ? code : 'en') : 'en';
@@ -1300,6 +1330,7 @@ export default function PartnersScreen({
   const [currentTab, setCurrentTab] = useState<'privileges' | 'portal'>('portal');
   const [portalRole, setPortalRole] = useState<'guest' | 'admin' | 'concierge' | 'partner'>('guest');
   const [restorationState, setRestorationState] = useState<'idle' | 'checking' | 'guest' | 'partner'>('idle');
+  const [opportunitiesLoadState, setOpportunitiesLoadState] = useState<AtelierLoadState>('loading');
   const [networkUnlocked, setNetworkUnlocked] = useState<boolean>(false);
   const [dynamicEvents, setDynamicEvents] = useState<CommunityActivityEvent[]>([]);
   const [isLoadingEvents, setIsLoadingEvents] = useState<boolean>(true);
@@ -1678,6 +1709,10 @@ export default function PartnersScreen({
             if (!seen.has(k)) { seen.add(k); combined.push(o); }
           }
         }
+
+        const newOk = Boolean(newOppsRes && newOppsRes.success);
+        const activeOk = Boolean(activeOppsRes && activeOppsRes.success);
+        setOpportunitiesLoadState(newOk && activeOk ? 'ready' : (newOk || activeOk) ? 'partial' : 'error');
 
         const fetchedInquiries = combined.map(opp => mapOpportunityToInquiry(opp, profileRes.profile!.id, profileRes.profile!.name));
         const mergedInquiries = mergeServerAndLocalInquiries(fetchedInquiries, profileRes.profile!.id, profileRes.profile!.name, resolvedRecIds);
@@ -2958,6 +2993,71 @@ export default function PartnersScreen({
   // Open Requests Whiteboard: preserve selected request across Partner Workspace login
   const [pendingWhiteboardRequest, setPendingWhiteboardRequest] = useState<OpenWhiteboardRequest | null>(null);
   const partnerLoginCardRef = React.useRef<HTMLDivElement | null>(null);
+  const portalScrollContainerRef = React.useRef<HTMLDivElement | null>(null);
+  const prevPortalRoleRef = React.useRef<typeof portalRole>(portalRole);
+  const [showReturningLoginForm, setShowReturningLoginForm] = useState<boolean>(false);
+  const [expandedNoticeIds, setExpandedNoticeIds] = useState<Record<string, boolean>>({});
+
+  // Gate 4B.1: Reset portal scroll container to top strictly on ordinary guest -> partner authentication
+  // so mobile Safari/WKWebView does not land halfway down the Atelier workspace after keyboard/login scroll.
+  // Explicitly preserves intentional exceptions (mandatory PIN change, pending whiteboard request,
+  // non-default tab, explicit hash deep link) and never fires on data refreshes or routine re-renders.
+  useEffect(() => {
+    const previousRole = prevPortalRoleRef.current;
+    prevPortalRoleRef.current = portalRole;
+
+    if (previousRole !== 'guest' || portalRole !== 'partner') {
+      return;
+    }
+
+    const hasHashDeepLink =
+      typeof window !== 'undefined' &&
+      typeof window.location?.hash === 'string' &&
+      window.location.hash.length > 1;
+
+    if (
+      mustChangePinMode ||
+      Boolean(pendingWhiteboardRequest) ||
+      partnerWorkspaceTab !== 'opportunities' ||
+      hasHashDeepLink
+    ) {
+      return;
+    }
+
+    if (typeof document !== 'undefined') {
+      const activeEl = document.activeElement as HTMLElement | null;
+      if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA')) {
+        activeEl.blur();
+      }
+    }
+
+    const resetToTop = () => {
+      if (portalScrollContainerRef.current) {
+        portalScrollContainerRef.current.scrollTop = 0;
+      }
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
+    };
+
+    resetToTop();
+    let rafId: number | null = null;
+    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+      rafId = window.requestAnimationFrame(() => {
+        resetToTop();
+      });
+    }
+    const settleTimer = window.setTimeout(() => {
+      resetToTop();
+    }, 120);
+
+    return () => {
+      if (rafId !== null && typeof window !== 'undefined') {
+        window.cancelAnimationFrame(rafId);
+      }
+      window.clearTimeout(settleTimer);
+    };
+  }, [portalRole, mustChangePinMode, pendingWhiteboardRequest, partnerWorkspaceTab]);
 
   // Auto-clear unread badge once partner enters or views the opportunities workspace
   useEffect(() => {
@@ -3485,6 +3585,10 @@ export default function PartnersScreen({
                 if (!seenKeys.has(k)) { seenKeys.add(k); combinedOpps.push(o); }
               }
             }
+            const loginNewOk = Boolean(newOppsRes && newOppsRes.success);
+            const loginActiveOk = Boolean(activeOppsRes && activeOppsRes.success);
+            setOpportunitiesLoadState(loginNewOk && loginActiveOk ? 'ready' : (loginNewOk || loginActiveOk) ? 'partial' : 'error');
+
             const fetchedInquiries: Inquiry[] = combinedOpps.map(opp =>
               mapOpportunityToInquiry(opp, profileRes.profile!.id, profileRes.profile!.name)
             );
@@ -3688,6 +3792,7 @@ export default function PartnersScreen({
     triggerHaptic(10);
     await logoutPartner();
     setActivePartnerId(null);
+    setOpportunitiesLoadState('loading');
     setPortalRole('guest');
     setMustChangePinMode(false);
     setChangePinCurrent('');
@@ -4881,7 +4986,11 @@ export default function PartnersScreen({
   }, [searchQuery, selectedCategory, unlockedPins, showOnlyUnlocked]);
 
   return (
-    <div className="w-full flex-1 min-h-0 bg-[#FAF9F5] pb-[calc(10rem+env(safe-area-inset-bottom))] font-sans select-none overflow-y-auto overflow-x-hidden overscroll-y-contain no-scrollbar text-[#2D3025]">
+    <div
+      ref={portalScrollContainerRef}
+      data-testid="partner-portal-scroll-container"
+      className="w-full flex-1 min-h-0 bg-[#FAF9F5] pb-[calc(10rem+env(safe-area-inset-bottom))] font-sans select-none overflow-y-auto overflow-x-hidden overscroll-y-contain no-scrollbar text-[#2D3025]"
+    >
       {/* ================= PARTNER PORTAL VIEW (IDENTICAL UNIFIED FLOW ACROSS ALL COUNTRIES) ================= */}
       <div className="max-w-[440px] mx-auto px-5 pt-3 space-y-3.5">
         {/* Shared Home Masthead (official logo, language selector, thin charcoal rule — no seasonal greeting) */}
@@ -4941,111 +5050,109 @@ export default function PartnersScreen({
 
           {/* MANDATORY PIN CHANGE SCREEN */}
           {mustChangePinMode ? (
-            <div className="bg-white border border-[#2D3025]/10 rounded-[32px] p-6 shadow-sm text-left space-y-5 max-w-md mx-auto my-6 animate-fade-in">
-              <div className="flex items-center gap-2 border-b border-[#2D3025]/5 pb-3">
-                <span className="p-2 rounded-xl bg-[#8A1F1F]/10 text-[#8A1F1F]">
-                  <Lock size={16} />
-                </span>
-                <div className="space-y-0.5">
-                  <span className="text-[8px] uppercase tracking-widest font-mono text-[#8A1F1F] font-bold block">
-                    {isSr ? 'OBAVEZNA SIGURNOSNA IZMENA' : 'MANDATORY SECURITY UPDATE'}
-                  </span>
-                  <h3 className="text-sm uppercase tracking-wide font-black text-brand-charcoal">
-                    {isSr ? 'Kreirajte svoj privatni partnerski PIN' : 'Create Your Private Partner PIN'}
-                  </h3>
+            <div className="bg-[#FAF9F5] border border-[#2D3025]/12 rounded-2xl p-6 sm:p-7 text-left space-y-5 max-w-md mx-auto my-6 animate-fade-in">
+              <div className="border-b border-[#2D3025]/10 pb-4 space-y-1.5">
+                <div className="flex items-center gap-2 text-[11px] font-medium tracking-[0.14em] uppercase text-[#800020]">
+                  <Lock size={14} strokeWidth={1.75} aria-hidden="true" />
+                  <span>{isSr ? 'Sigurnosna izmena' : 'Security step'}</span>
                 </div>
+                <h3 className="font-serif text-[23px] font-semibold text-[#2D3025] leading-snug">
+                  {getAtelierCopy(portalLang).pinChangeTitle}
+                </h3>
+                <p className="text-[14px] leading-relaxed text-[#2D3025]/72">
+                  {isSr
+                    ? 'Prijavljeni ste pomoću privremenog PIN-a. Radi bezbednosti vašeg naloga i IDEMO mreže, zamenite ga ličnim četvorocifrenim PIN-om pre ulaska.'
+                    : getAtelierCopy(portalLang).pinChangeSubtitle}
+                </p>
               </div>
 
-              <p className="text-[11px] leading-relaxed text-brand-charcoal/70 font-medium">
-                {isSr 
-                  ? 'Prijavljeni ste pomoću privremenog PIN-a. Radi bezbednosti vašeg naloga i IDEMO mreže, obavezno zamenite privremeni PIN ličnim četvorocifrenim PIN-om pre nastavljanja rada.'
-                  : 'You are logged in with a temporary PIN. For the security of your account and the IDEMO network, please replace the temporary PIN with your private 4-digit PIN before proceeding.'}
-              </p>
-
-              <form onSubmit={handleChangePinSubmit} className="space-y-4 pt-1">
+              <form onSubmit={handleChangePinSubmit} className="space-y-4">
                 {(() => {
                   const isTemplateOnboarding =
                     activePartnerId === 'a0000000-0000-0000-0000-000000000099' ||
                     (authenticatedPartnerProfile?.public_code || '').toUpperCase() === 'IDEMO';
                   return (
                     <div className="space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <label className="text-[9px] uppercase tracking-widest font-black text-brand-charcoal/50 block">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-[13px] font-medium text-[#2D3025]/80 block">
                           {isTemplateOnboarding
                             ? (isSr ? 'Naziv / kod vašeg partnera (obavezno, max 16)' : 'Your partner name / login code (required, max 16)')
                             : (isSr ? 'Novi naziv partnera (opciono, max 16 karaktera)' : 'New partner name (optional, max 16 chars)')}
                         </label>
-                        <span className="text-[9px] font-mono font-bold text-brand-charcoal/40">
+                        <span className="text-[12px] text-[#2D3025]/50 tabular-nums">
                           {changePartnerName.length} / 16
                         </span>
                       </div>
-                      <input 
-                        type="text" 
+                      <input
+                        type="text"
                         maxLength={16}
                         placeholder={activeCountryPortalMeta.onboardCodePlaceholder}
                         value={changePartnerName}
                         onChange={e => setChangePartnerName(e.target.value)}
-                        className="w-full text-center text-sm font-sans font-bold h-11 bg-[#FAF9F5] border border-[#2D3025]/15 rounded-xl text-brand-charcoal focus:ring-1 focus:ring-[#8A1F1F] focus:outline-none px-3"
+                        className="w-full text-center text-base font-sans font-medium min-h-[48px] bg-white border border-[#2D3025]/20 rounded-xl text-[#2D3025] focus:border-[#800020] focus:ring-2 focus:ring-[#800020]/15 focus:outline-none px-3.5 transition-colors"
                       />
                     </div>
                   );
                 })()}
 
                 <div className="space-y-1.5">
-                  <label className="text-[9px] uppercase tracking-widest font-black text-brand-charcoal/50 block">
-                    {isSr ? 'Trenutni privremeni PIN' : 'Current Temporary PIN'}
+                  <label className="text-[13px] font-medium text-[#2D3025]/80 block">
+                    {isSr ? 'Trenutni privremeni PIN' : 'Current temporary PIN'}
                   </label>
-                  <input 
-                    type="password" 
+                  <input
+                    type="password"
                     maxLength={4}
+                    inputMode="numeric"
                     placeholder="••••"
                     value={changePinCurrent}
                     onChange={e => setChangePinCurrent(e.target.value.replace(/\D/g, ''))}
-                    className="w-full text-center tracking-[0.5em] text-lg font-mono font-bold h-11 bg-[#FAF9F5] border border-[#2D3025]/15 rounded-xl text-brand-charcoal focus:ring-1 focus:ring-[#8A1F1F] focus:outline-none"
+                    className="w-full text-center tracking-[0.45em] text-lg font-sans font-semibold min-h-[48px] bg-white border border-[#2D3025]/20 rounded-xl text-[#2D3025] focus:border-[#800020] focus:ring-2 focus:ring-[#800020]/15 focus:outline-none transition-colors"
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-[9px] uppercase tracking-widest font-black text-brand-charcoal/50 block">
-                    {isSr ? 'Novi lični PIN (4 cifre)' : 'New Private PIN (4 digits)'}
+                  <label className="text-[13px] font-medium text-[#2D3025]/80 block">
+                    {isSr ? 'Novi lični PIN (4 cifre)' : 'New private PIN (4 digits)'}
                   </label>
-                  <input 
-                    type="password" 
+                  <input
+                    type="password"
                     maxLength={4}
+                    inputMode="numeric"
                     placeholder="••••"
                     value={changePinNew}
                     onChange={e => setChangePinNew(e.target.value.replace(/\D/g, ''))}
-                    className="w-full text-center tracking-[0.5em] text-lg font-mono font-bold h-11 bg-[#FAF9F5] border border-[#2D3025]/15 rounded-xl text-brand-charcoal focus:ring-1 focus:ring-[#8A1F1F] focus:outline-none"
+                    className="w-full text-center tracking-[0.45em] text-lg font-sans font-semibold min-h-[48px] bg-white border border-[#2D3025]/20 rounded-xl text-[#2D3025] focus:border-[#800020] focus:ring-2 focus:ring-[#800020]/15 focus:outline-none transition-colors"
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-[9px] uppercase tracking-widest font-black text-brand-charcoal/50 block">
-                    {isSr ? 'Potvrdite novi PIN' : 'Confirm New PIN'}
+                  <label className="text-[13px] font-medium text-[#2D3025]/80 block">
+                    {isSr ? 'Potvrdite novi PIN' : 'Confirm new PIN'}
                   </label>
-                  <input 
-                    type="password" 
+                  <input
+                    type="password"
                     maxLength={4}
+                    inputMode="numeric"
                     placeholder="••••"
                     value={changePinConfirm}
                     onChange={e => setChangePinConfirm(e.target.value.replace(/\D/g, ''))}
-                    className="w-full text-center tracking-[0.5em] text-lg font-mono font-bold h-11 bg-[#FAF9F5] border border-[#2D3025]/15 rounded-xl text-brand-charcoal focus:ring-1 focus:ring-[#8A1F1F] focus:outline-none"
+                    className="w-full text-center tracking-[0.45em] text-lg font-sans font-semibold min-h-[48px] bg-white border border-[#2D3025]/20 rounded-xl text-[#2D3025] focus:border-[#800020] focus:ring-2 focus:ring-[#800020]/15 focus:outline-none transition-colors"
                   />
                 </div>
 
                 {changePinError && (
-                  <div className="flex items-center gap-1.5 text-[10px] text-[#8A1F1F] font-bold justify-center bg-[#8A1F1F]/5 p-2.5 rounded-xl border border-[#8A1F1F]/15">
-                    <AlertCircle size={13} /> <span>{changePinError}</span>
+                  <div className="flex items-start gap-2 text-[13px] text-[#800020] font-medium bg-[#800020]/[0.06] p-3 rounded-xl border border-[#800020]/20">
+                    <AlertCircle size={16} className="shrink-0 mt-0.5" /> <span>{changePinError}</span>
                   </div>
                 )}
 
                 {changePinSuccess && (
-                  <div className="flex items-center gap-1.5 text-[10px] text-emerald-800 font-bold justify-center bg-emerald-50 p-2.5 rounded-xl border border-emerald-200">
-                    <CheckCircle2 size={13} /> <span>{changePinSuccess}</span>
+                  <div className="flex items-start gap-2 text-[13px] text-[#35503A] font-medium bg-[#5B7058]/10 p-3 rounded-xl border border-[#5B7058]/25">
+                    <CheckCircle2 size={16} className="shrink-0 mt-0.5" /> <span>{changePinSuccess}</span>
                   </div>
                 )}
 
-                <div className="pt-2 space-y-2">
+                <div className="pt-2 space-y-2.5">
                   {(() => {
                     const isTemplateOnboarding =
                       activePartnerId === 'a0000000-0000-0000-0000-000000000099' ||
@@ -5056,26 +5163,27 @@ export default function PartnersScreen({
                       changePinConfirm.length === 4 &&
                       (!isTemplateOnboarding || changePartnerName.trim().length > 0);
                     return (
-                      <button 
+                      <button
                         type="submit"
                         disabled={!canSubmitPinChange}
-                        className={`w-full h-11 rounded-xl text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                        className={`w-full min-h-[48px] rounded-xl text-[14.5px] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
                           canSubmitPinChange
-                            ? 'bg-[#8A1F1F] text-white hover:bg-[#8A1F1F]/90 shadow-sm' 
-                            : 'bg-[#2D3025]/5 text-brand-charcoal/25 cursor-not-allowed'
+                            ? 'bg-[#800020] text-[#FAF9F5] hover:bg-[#6A001A]'
+                            : 'bg-[#2D3025]/8 text-[#2D3025]/35 cursor-not-allowed'
                         }`}
                       >
-                        <ShieldCheck size={14} /> {isSr ? 'Sačuvaj novi PIN' : 'Save New PIN'}
+                        <ShieldCheck size={16} strokeWidth={1.75} />
+                        <span>{isSr ? 'Sačuvaj novi PIN' : 'Save new PIN'}</span>
                       </button>
                     );
                   })()}
 
-                  <button 
+                  <button
                     type="button"
                     onClick={handlePartnerLogout}
-                    className="w-full h-9 border border-[#2D3025]/15 text-brand-charcoal/60 rounded-xl text-[9px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 hover:bg-[#2D3025]/5 transition-all cursor-pointer"
+                    className="w-full min-h-[44px] border border-[#2D3025]/18 text-[#2D3025]/75 rounded-xl text-[13.5px] font-medium flex items-center justify-center gap-1.5 hover:bg-[#2D3025]/[0.04] transition-colors cursor-pointer"
                   >
-                    {isSr ? 'Odjavi se' : 'Log Out'}
+                    {getAtelierCopy(portalLang).signOut}
                   </button>
                 </div>
               </form>
@@ -5086,81 +5194,80 @@ export default function PartnersScreen({
               {portalRole === 'guest' && (
             <div className="space-y-6">
               {!networkUnlocked ? (
-                /* LEVEL 1: PRIVATE PARTNER NETWORK ACCESS */
-                <div className="bg-white border border-[#E5E3DB] rounded-[32px] shadow-[0_12px_40px_rgba(35,37,30,0.06)] overflow-hidden text-left flex flex-col animate-fade-in max-w-md mx-auto">
-                  {/* TOP SECTION (~45%): Full-width Panoramic Hero Image Strip with 14-Slot Twice-Daily Carousel */}
+                /* LEVEL 1: PUBLIC PARTNER LOBBY */
+                <div className="bg-[#FAF9F5] border border-[#2D3025]/12 rounded-2xl overflow-hidden text-left flex flex-col animate-fade-in max-w-md mx-auto">
+                  {/* TOP SECTION: Panoramic Hero Carousel (preserved) */}
                   <PartnerCardTopCarousel isSr={isSr} countryId={activeCountryId} portalLang={portalLang} />
 
-                  {/* BOTTOM SECTION (~55%): Informational & Auth Controls */}
-                  <div className="p-6 sm:p-8 space-y-5 bg-[#FAF9F5]">
-                    {/* LOGO & HEADING */}
-                    <div className="flex items-center gap-2.5 pb-3 border-b border-[#E5E3DB] flex-wrap">
+                  {/* BOTTOM SECTION: Editorial Welcome & Access Controls */}
+                  <div className="p-6 sm:p-7 space-y-5 bg-[#FAF9F5]">
+                    <div className="flex items-center gap-2.5 pb-3.5 border-b border-[#2D3025]/12 flex-wrap">
                       <IdemoCountryBrand
                         countryId={activeCountryId}
                         variant="compact"
                         logoClassName="h-[18px] w-auto shrink-0"
                         testId="partners-access-brand-header"
                       />
-                      <div className="h-4 w-[1px] bg-[#2D3025]/15" />
-                      <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#8A1F1F] font-bold">
-                        {isHu ? 'PRIVÁT PARTNER HOZZÁFÉRÉS' : isSr ? 'PRIVATNI PRISTUP ZA PARTNERE' : 'PRIVATE PARTNER ACCESS'}
+                      <span aria-hidden="true" className="text-[#2D3025]/25">·</span>
+                      <span className="text-[11px] uppercase tracking-[0.14em] text-[#9A7B4F] font-semibold">
+                        {getAtelierCopy(portalLang).communityName}
                       </span>
                     </div>
 
-                    {/* SUPPORTING DESCRIPTION */}
-                    <div className="space-y-2 text-[#2D3025]/80 text-[11px] leading-relaxed">
-                      <p className="font-bold text-brand-charcoal text-xs">
+                    <div className="space-y-2">
+                      <h2 className="font-serif text-[22px] font-semibold text-[#2D3025] leading-snug">
                         {tL0('welcomeHead')}
-                      </p>
-                      <p className="text-[10.5px] text-[#2D3025]/70">
+                      </h2>
+                      <p className="text-[14px] leading-relaxed text-[#2D3025]/75">
                         {tL0('welcomeDesc')}
                       </p>
                     </div>
 
-                    {/* PIN SECTION */}
                     <form
                       onSubmit={(e) => {
                         e.preventDefault();
                         handleVerifyNetworkPin();
                       }}
-                      className="space-y-4 pt-3 border-t border-[#E5E3DB]"
+                      className="space-y-4 pt-4 border-t border-[#2D3025]/12"
                     >
-                      <div className="space-y-1.5">
-                        <label className="text-[9px] uppercase tracking-widest font-mono font-bold text-brand-charcoal/50 block text-center">
+                      <div className="space-y-2">
+                        <label className="text-[13px] font-medium text-[#2D3025]/75 block text-center">
                           {tL0('pinLabel')}
                         </label>
-                        <input 
-                          type="password" 
+                        <input
+                          type="password"
                           maxLength={4}
+                          inputMode="numeric"
                           enterKeyHint="go"
                           placeholder="••••"
                           value={pinInput}
                           onChange={e => { setPinInput(e.target.value.replace(/\D/g, '')); triggerHaptic(8); }}
-                          className="w-full text-center tracking-[0.5em] text-xl font-mono font-bold h-12 bg-white border border-[#E5E3DB] rounded-xl text-brand-charcoal focus:ring-1 focus:ring-[#C5A059] focus:border-[#C5A059] focus:outline-none transition-all shadow-inner scroll-mb-40"
+                          className="w-full text-center tracking-[0.45em] text-xl font-sans font-semibold min-h-[50px] bg-white border border-[#2D3025]/20 rounded-xl text-[#2D3025] focus:ring-2 focus:ring-[#800020]/15 focus:border-[#800020] focus:outline-none transition-colors scroll-mb-40"
                         />
                       </div>
-                      
+
                       {pinError && (
-                        <div className="flex items-center gap-1.5 text-[9.5px] text-accent-red font-bold justify-center">
-                          <AlertCircle size={11} /> <span>{pinError}</span>
+                        <div className="flex items-center gap-2 text-[13px] text-[#800020] font-medium justify-center bg-[#800020]/[0.05] px-3 py-2.5 rounded-xl border border-[#800020]/18">
+                          <AlertCircle size={15} className="shrink-0" /> <span>{pinError}</span>
                         </div>
                       )}
 
                       <div className="flex flex-col gap-2.5 pt-1">
-                        <button 
+                        <button
                           type="submit"
                           disabled={pinInput.length !== 4}
-                          className={`w-full h-11 rounded-xl text-[10px] font-mono font-bold uppercase tracking-widest flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                            pinInput.length === 4 ? 'bg-[#23251E] text-white hover:bg-[#32352B] shadow-sm' : 'bg-[#2D3025]/5 text-brand-charcoal/25 cursor-not-allowed'
+                          className={`w-full min-h-[48px] rounded-xl text-[14.5px] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                            pinInput.length === 4 ? 'bg-[#800020] text-[#FAF9F5] hover:bg-[#6A001A]' : 'bg-[#2D3025]/8 text-[#2D3025]/35 cursor-not-allowed'
                           }`}
                         >
-                          <KeyRound size={13} className="text-[#C5A059]" /> {tL0('verifyBtn')}
+                          <KeyRound size={16} strokeWidth={1.75} />
+                          <span>{tL0('verifyBtn')}</span>
                         </button>
 
-                        <button 
+                        <button
                           type="button"
                           onClick={() => onNavigate && onNavigate('home')}
-                          className="w-full h-9 border border-[#E5E3DB] text-brand-charcoal/70 rounded-xl text-[9px] font-mono font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 hover:bg-[#2D3025]/5 transition-all cursor-pointer"
+                          className="w-full min-h-[44px] border border-[#2D3025]/18 text-[#2D3025]/75 rounded-xl text-[13.5px] font-medium flex items-center justify-center gap-1.5 hover:bg-[#2D3025]/[0.04] transition-colors cursor-pointer"
                         >
                           {tL0('exitBtn')}
                         </button>
@@ -5169,18 +5276,18 @@ export default function PartnersScreen({
                   </div>
                 </div>
               ) : restorationState === 'checking' ? (
-                <div className="bg-white border border-[#2D3025]/10 rounded-[32px] p-8 text-center space-y-3 max-w-md mx-auto my-6 animate-fade-in">
-                  <div className="flex items-center justify-center gap-2.5 text-[#8A1F1F]">
-                    <Loader2 className="animate-spin" size={20} />
-                    <span className="text-xs font-mono font-bold uppercase tracking-wider text-brand-charcoal">
-                      {isSr ? 'Provera sesije partnera...' : isZh ? '正在验证合作伙伴会话...' : 'Validating partner session...'}
+                <div className="bg-[#FAF9F5] border border-[#2D3025]/12 rounded-2xl p-8 text-center space-y-3 max-w-md mx-auto my-6 animate-fade-in">
+                  <div className="flex items-center justify-center gap-2.5 text-[#800020]">
+                    <Loader2 className="animate-spin" size={19} strokeWidth={1.75} />
+                    <span className="text-[14.5px] font-medium text-[#2D3025]">
+                      {getAtelierCopy(portalLang).loadingAtelier}
                     </span>
                   </div>
                 </div>
               ) : (
-                /* LEVEL 1: IDEMO PARTNER NETWORK (COMMON AREA) */
-                <div className="space-y-6">
-                  {/* PANORAMIC EDITORIAL HERO HEADER (Country-Specific) */}
+                /* LEVEL 1: UNLOCKED PARTNER COMMUNITY */
+                <div className="space-y-7 text-left">
+                  {/* Editorial Country Community Hero */}
                   {(() => {
                     const communityHero = PARTNER_COMMUNITY_HERO_BY_COUNTRY[activeCountryId] || PARTNER_COMMUNITY_HERO_BY_COUNTRY.serbia;
                     const primaryHeroSrc =
@@ -5188,12 +5295,13 @@ export default function PartnersScreen({
                     const secondaryHeroSrc =
                       communityHero.fallbackUrl || getOptimizedImageUrl(activeCountryPortalMeta.heroFallbackPath);
                     return (
-                      <div className="relative w-full h-48 sm:h-56 overflow-hidden bg-[#2D3025] rounded-[28px] shadow-sm">
-                        <img 
+                      <div className="relative w-full h-48 sm:h-56 overflow-hidden bg-[#2D3025] rounded-2xl border border-[#2D3025]/10">
+                        <img
                           key={`community-hero-${activeCountryId}`}
-                          src={primaryHeroSrc} 
-                          alt={communityHero.alt} 
+                          src={primaryHeroSrc}
+                          alt={communityHero.alt}
                           loading="lazy"
+                          referrerPolicy="no-referrer"
                           onError={(e) => {
                             const target = e.currentTarget;
                             if (!target.dataset.fallbackTried && secondaryHeroSrc && target.src !== secondaryHeroSrc) {
@@ -5206,25 +5314,15 @@ export default function PartnersScreen({
                           }}
                           className="w-full h-full object-cover object-center"
                         />
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/35 to-black/15" />
-                        
-                        {/* TOP BADGES */}
-                        <div className="absolute top-4 left-4 right-4 flex items-center justify-between">
-                          <span className="px-3 py-1 rounded-full bg-black/40 backdrop-blur-md border border-white/20 text-[9px] font-mono font-bold tracking-[0.25em] text-[#C5A059] uppercase">
+                        <div className="absolute inset-0 bg-gradient-to-t from-[#1D1F19]/85 via-[#1D1F19]/35 to-transparent" />
+                        <div className="absolute bottom-5 left-5 right-5 space-y-1">
+                          <span className="text-[11px] font-medium tracking-[0.14em] uppercase text-[#E5CFA3] block">
                             {tL0('communityTag')}
                           </span>
-                          <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 backdrop-blur-md border border-emerald-400/40 text-[9px] font-mono text-emerald-300 font-bold tracking-wider uppercase flex items-center gap-1.5">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                            {tL0('liveFeed')}
-                          </span>
-                        </div>
-
-                        {/* BOTTOM HERO CONTENT */}
-                        <div className="absolute bottom-4 left-6 right-6">
-                          <h2 className="text-xl sm:text-2xl font-serif font-black text-white tracking-tight leading-tight">
+                          <h2 className="text-[22px] sm:text-[26px] font-serif font-semibold text-[#FAF9F5] tracking-tight leading-tight">
                             {tL0('communityTitle')}
                           </h2>
-                          <p className="text-[10.5px] font-mono text-white/80 mt-1 font-medium leading-normal">
+                          <p className="text-[13.5px] text-[#FAF9F5]/85 leading-snug max-w-xl">
                             {tL0('communitySubtitle')}
                           </p>
                         </div>
@@ -5232,236 +5330,359 @@ export default function PartnersScreen({
                     );
                   })()}
 
-                  {/* CARD 1: DYNAMIC EDITORIAL ACTIVITY FEED (WHAT'S NEW) */}
-                  <div className="bg-white border border-[#2D3025]/10 rounded-[32px] p-6 shadow-sm text-left space-y-4">
-                    <div className="flex items-center justify-between border-b border-[#2D3025]/10 pb-3.5">
-                      <div className="flex items-center gap-2.5">
-                        <span className="p-2 rounded-lg bg-[#8A1F1F]/10 text-[#8A1F1F]">
-                          <CheckCircle2 size={16} />
-                        </span>
-                        <div className="space-y-0.5">
-                          <span className="text-[10px] uppercase tracking-widest font-mono text-brand-charcoal/70 font-bold block">
-                            {tL0('editorialNotices')}
-                          </span>
-                          <h3 className="text-sm sm:text-base uppercase tracking-wide font-black text-brand-charcoal">
-                            {tL0('whatsNew')}
-                          </h3>
-                        </div>
-                      </div>
-                      <span className="text-[10.5px] font-mono font-bold text-[#8A1F1F] bg-[#8A1F1F]/10 px-3 py-1 rounded-full uppercase tracking-wider">
-                        {dynamicEvents.length} {isHu ? 'KÖZLEMÉNY' : isSr ? 'OBJAVA' : 'NOTICES'}
-                      </span>
-                    </div>
+                  {/* BRAND PHILOSOPHY & IMMEDIATE RETURNING PARTNER ACCESS */}
+                  {(() => {
+                    const communityCopy = getAtelierCopy(portalLang || language);
+                    const isLoginFormOpen =
+                      showReturningLoginForm ||
+                      Boolean(pendingWhiteboardRequest) ||
+                      Boolean(pinError) ||
+                      Boolean(changePinSuccess);
+                    const canSubmitPartnerLogin =
+                      !portalLoginLoading &&
+                      ((partnerCodeInput.trim().length > 0 && pinInput.length === 4) ||
+                        pinInput === pin9999 ||
+                        pinInput === pin8888);
 
-                    {/* DYNAMIC EVENT FEED */}
-                    {isLoadingEvents ? (
-                      <div className="p-6 text-center text-brand-charcoal/60 text-[13px] font-mono bg-[#FAF9F5] rounded-2xl border border-[#E5E3DB] flex items-center justify-center gap-2">
-                        <Loader2 size={15} className="animate-spin text-[#8A1F1F]" />
-                        <span>{isHu ? 'Közlemények betöltése...' : isSr ? 'Učitavanje objava...' : 'Loading publications...'}</span>
-                      </div>
-                    ) : dynamicEvents.length === 0 ? (
-                      <div className="p-6 text-center text-brand-charcoal/70 text-[13px] font-mono bg-[#FAF9F5] rounded-2xl border border-[#E5E3DB]">
-                        {tL0('emptyWhatsNew')}
-                      </div>
-                    ) : (
-                      <div className="space-y-4 divide-y divide-[#2D3025]/10">
-                        {dynamicEvents.map((evt, idx) => {
-                          const langKey = (portalLang || 'sr').toLowerCase();
-                          const dateLabel =
-                            typeof evt.timestamp === 'number' && evt.timestamp > 0
-                              ? formatCommunityEventDate(evt.timestamp, langKey)
-                              : '';
-                          const badgeText = evt.badge[langKey] || evt.badge.en || evt.badge.sr;
-                          const titleText = evt.title[langKey] || evt.title.en || evt.title.sr;
-                          const descText = evt.description[langKey] || evt.description.en || evt.description.sr;
+                    return (
+                      <>
+                        {/* BRAND PHILOSOPHY — Discreet editorial statement beneath public Partner Community hero only */}
+                        <section
+                          data-testid="partner-community-brand-philosophy"
+                          aria-label="IDEMO Brand Philosophy"
+                          className="py-5 px-1 sm:px-2 border-y border-[#2D3025]/12"
+                        >
+                          <div className="max-w-2xl space-y-3">
+                            <p className="font-serif text-[17px] sm:text-[18.5px] leading-[1.55] text-[#2D3025]">
+                              {communityCopy.brandPhilosophyLine1}
+                            </p>
+                            <p className="font-sans text-[14.5px] sm:text-[15.5px] leading-[1.65] text-[#2D3025]/80">
+                              {communityCopy.brandPhilosophyLine2}
+                            </p>
+                            <p className="font-serif italic text-[16px] sm:text-[17px] leading-[1.55] text-[#800020]">
+                              {communityCopy.brandPhilosophyLine3}
+                            </p>
+                          </div>
+                        </section>
 
-                          return (
-                            <div key={evt.id || idx} className={`${idx > 0 ? 'pt-4' : ''} space-y-2`}>
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="px-2.5 py-1 rounded-md bg-[#23251E]/8 border border-[#23251E]/15 text-[10.5px] font-mono font-bold text-brand-charcoal uppercase tracking-wider">
-                                  {badgeText}
-                                </span>
-                                {dateLabel ? (
-                                  <span className="text-[11px] font-mono text-brand-charcoal/65 font-semibold">
-                                    {dateLabel}
-                                  </span>
-                                ) : null}
-                              </div>
-                              <h4 className="text-[15px] sm:text-base font-extrabold text-brand-charcoal leading-snug">
-                                {titleText}
-                              </h4>
-                              <p className="text-[13.5px] sm:text-sm text-brand-charcoal/90 leading-relaxed font-medium">
-                                {descText}
+                        {/* 3. COMPACT PARTNER'S HANDBOOK INVITATION (never auto-opens; preserves scroll & focus) */}
+                        <PartnerHandbook
+                          language={portalLang || language}
+                          variant="community-invitation"
+                          scrollContainerRef={portalScrollContainerRef}
+                          onInteractionHaptic={triggerHaptic}
+                        />
+
+                        {/* 4. RETURNING PARTNER QUICK ACCESS — Prominent near the top of Partner Community */}
+                        <section
+                          ref={partnerLoginCardRef}
+                          data-testid="returning-partner-quick-access"
+                          className="bg-white border border-[#2D3025]/14 rounded-2xl p-5 sm:p-6 text-left space-y-4 scroll-mt-4"
+                        >
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <div className="space-y-1 min-w-0">
+                              <span className="text-[11px] uppercase tracking-[0.14em] text-[#9A7B4F] font-semibold block">
+                                {communityCopy.myAtelierLabel}
+                              </span>
+                              <h3 className="font-serif text-[21px] sm:text-[22px] font-semibold text-[#2D3025] leading-snug">
+                                {communityCopy.returningPartnerPrompt}
+                              </h3>
+                              <p className="text-[13.5px] text-[#2D3025]/70 leading-relaxed">
+                                {isLoginFormOpen ? communityCopy.loginSubtitle : communityCopy.returningPartnerHint}
                               </p>
                             </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
 
-                  {/* CARD 2: NETWORK ACTIVITY */}
-                  <div className="bg-white border border-[#2D3025]/10 rounded-[32px] p-6 shadow-sm text-left space-y-4">
-                    <div className="flex items-center gap-2 border-b border-[#2D3025]/5 pb-3">
-                      <span className="p-1.5 rounded-lg bg-emerald-50 text-emerald-700">
-                        <CheckCircle size={14} />
-                      </span>
-                      <div className="space-y-0.5">
-                        <span className="text-[8px] uppercase tracking-widest font-mono text-brand-charcoal/40 font-bold block">
-                          {isHu ? 'ELMÚLT 4 HÉT' : isSr ? 'PRETHODNE 4 NEDELJE' : 'PREVIOUS 4 WEEKS'}
-                        </span>
-                        <h3 className="text-xs uppercase tracking-wide font-black text-brand-charcoal">
-                          {isHu ? 'HÁLÓZATI AKTIVITÁS' : isSr ? 'AKTIVNOST MREŽE' : 'NETWORK ACTIVITY'}
-                        </h3>
-                      </div>
-                    </div>
+                            {!isLoginFormOpen ? (
+                              <button
+                                type="button"
+                                data-testid="returning-partner-open-login-btn"
+                                onClick={() => {
+                                  setShowReturningLoginForm(true);
+                                  triggerHaptic(8);
+                                }}
+                                className="w-full sm:w-auto shrink-0 min-h-[48px] px-5 rounded-xl bg-[#800020] hover:bg-[#6A001A] text-[#FAF9F5] text-[14.5px] font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                              >
+                                <span>{communityCopy.lobbyPartnerSignIn}</span>
+                                <ArrowRight size={16} strokeWidth={1.85} aria-hidden="true" />
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setShowReturningLoginForm(false);
+                                  setPendingWhiteboardRequest(null);
+                                  setPinError('');
+                                }}
+                                aria-label="Hide sign-in form"
+                                className="self-end sm:self-center shrink-0 min-h-[44px] px-3 rounded-xl border border-[#2D3025]/14 text-[13px] font-medium text-[#2D3025]/70 hover:text-[#2D3025] hover:bg-[#FAF9F5] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                              >
+                                <X size={15} strokeWidth={1.75} aria-hidden="true" />
+                                <span>{communityCopy.showLess}</span>
+                              </button>
+                            )}
+                          </div>
 
-                    <div className="grid grid-cols-3 gap-2 pt-1 text-center">
-                      <div className="bg-[#FAF9F5] border border-[#2D3025]/5 rounded-2xl p-3.5 space-y-1">
-                        <span className="text-2xl font-serif font-black text-brand-charcoal">24</span>
-                        <span className="text-[9px] text-brand-charcoal/50 uppercase tracking-tight block font-mono">
-                          {isHu ? 'Új megkeresés' : isSr ? 'Novi upiti' : 'New Inquiries'}
-                        </span>
-                      </div>
-                      <div className="bg-[#FAF9F5] border border-[#2D3025]/5 rounded-2xl p-3.5 space-y-1">
-                        <span className="text-2xl font-serif font-black text-[#8A1F1F]">112</span>
-                        <span className="text-[9px] text-brand-charcoal/50 uppercase tracking-tight block font-mono">
-                          {isHu ? 'Egyeztetve' : isSr ? 'Dogovoreno' : 'Arranged'}
-                        </span>
-                      </div>
-                      <div className="bg-[#FAF9F5] border border-[#2D3025]/5 rounded-2xl p-3.5 space-y-1">
-                        <span className="text-2xl font-serif font-black text-emerald-700">8</span>
-                        <span className="text-[9px] text-brand-charcoal/50 uppercase tracking-tight block font-mono">
-                          {isHu ? 'Aktív' : isSr ? 'Aktivno' : 'Active'}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
+                          {isLoginFormOpen && (
+                            <div className="pt-4 border-t border-[#2D3025]/10 space-y-4 animate-fade-in">
+                              {pendingWhiteboardRequest && (
+                                <div className="p-3.5 rounded-xl bg-[#800020]/[0.05] border border-[#800020]/20 text-[13.5px] text-[#800020] font-medium flex items-center justify-between gap-3">
+                                  <span>
+                                    Sign in to prepare an offer for {pendingWhiteboardRequest.public_reference_code} ({pendingWhiteboardRequest.destination_label})
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => setPendingWhiteboardRequest(null)}
+                                    className="min-h-[36px] px-2 text-[13px] underline shrink-0 cursor-pointer"
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              )}
 
-                  {/* OPEN REQUESTS WHITEBOARD (Partner Public Space — Anonymous Browsing) */}
-                  <OpenRequestsWhiteboard
-                    defaultCountryCode={activeCountryIsoCode}
-                    language={language}
-                    pendingReplyRequest={pendingWhiteboardRequest}
-                    onClearPendingReply={() => setPendingWhiteboardRequest(null)}
-                    onRequirePartnerLogin={(req) => {
-                      setPendingWhiteboardRequest(req);
-                      partnerLoginCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    }}
-                  />
+                              <form
+                                onSubmit={(e) => {
+                                  e.preventDefault();
+                                  handlePortalLogin();
+                                }}
+                                className="space-y-4"
+                              >
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                  <div className="space-y-1.5">
+                                    <label className="text-[13px] font-medium text-[#2D3025]/80 block">
+                                      {isHu ? 'Partner kód' : isSr ? 'Kod partnera' : 'Partner code'}
+                                    </label>
+                                    <input
+                                      type="text"
+                                      enterKeyHint="next"
+                                      placeholder={activeCountryPortalMeta.codePlaceholder}
+                                      value={partnerCodeInput}
+                                      onChange={e => { setPartnerCodeInput(e.target.value.toUpperCase()); triggerHaptic(8); }}
+                                      className="w-full text-center tracking-[0.14em] text-base font-sans font-semibold min-h-[48px] bg-[#FAF9F5] border border-[#2D3025]/20 rounded-xl text-[#2D3025] focus:border-[#800020] focus:ring-2 focus:ring-[#800020]/15 focus:outline-none uppercase scroll-mb-40 transition-colors"
+                                    />
+                                  </div>
 
-                  {/* CARD 3: ENTER PARTNER CODE & PERSONAL PIN */}
-                  <div
-                    ref={partnerLoginCardRef}
-                    className="bg-white border border-[#2D3025]/10 rounded-[32px] p-6 shadow-sm text-left space-y-4"
-                  >
-                    <div className="flex items-center gap-2 border-b border-[#2D3025]/5 pb-3">
-                      <span className="p-1.5 rounded-lg bg-[#2D3025]/5 text-brand-charcoal">
-                        <Lock size={14} />
-                      </span>
-                      <div className="space-y-0.5">
-                        <span className="text-[8px] uppercase tracking-widest font-mono text-brand-charcoal/40 font-bold block">
-                          {isHu ? 'BIZTONSÁGOS MUNKATERÜLET' : isSr ? 'BEZBEDAN RADNI PROSTOR' : 'SECURE WORKSPACE'}
-                        </span>
-                        <h3 className="text-xs uppercase tracking-wide font-black text-brand-charcoal">
-                          {isHu ? 'PARTNER MUNKATERÜLET BELÉPÉS' : isSr ? 'PRIJAVA NA PARTNERSKI PORTAL' : 'PARTNER WORKSPACE LOGIN'}
-                        </h3>
-                      </div>
-                    </div>
+                                  <div className="space-y-1.5">
+                                    <label className="text-[13px] font-medium text-[#2D3025]/80 block">
+                                      {isHu ? 'Személyes PIN-kód' : isSr ? 'Lični PIN partnera' : 'Personal PIN'}
+                                    </label>
+                                    <input
+                                      type="password"
+                                      maxLength={4}
+                                      inputMode="numeric"
+                                      enterKeyHint="go"
+                                      placeholder="••••"
+                                      value={pinInput}
+                                      onChange={e => { setPinInput(e.target.value.replace(/\D/g, '')); triggerHaptic(8); }}
+                                      className="w-full text-center tracking-[0.45em] text-xl font-sans font-semibold min-h-[48px] bg-[#FAF9F5] border border-[#2D3025]/20 rounded-xl text-[#2D3025] focus:border-[#800020] focus:ring-2 focus:ring-[#800020]/15 focus:outline-none scroll-mb-40 transition-colors"
+                                    />
+                                  </div>
+                                </div>
 
-                    {pendingWhiteboardRequest && (
-                      <div className="p-3 rounded-xl bg-[#800020]/5 border border-[#800020]/20 text-[12px] text-[#800020] font-semibold flex items-center justify-between gap-2">
-                        <span>
-                          Sign in to reply to Request {pendingWhiteboardRequest.public_reference_code} ({pendingWhiteboardRequest.destination_label})
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setPendingWhiteboardRequest(null)}
-                          className="text-[11px] underline shrink-0 cursor-pointer"
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    )}
+                                {changePinSuccess && (
+                                  <div className="flex items-start gap-2 text-[13px] text-[#35503A] font-medium bg-[#5B7058]/10 p-3 rounded-xl border border-[#5B7058]/25">
+                                    <CheckCircle2 size={16} className="shrink-0 mt-0.5" /> <span>{changePinSuccess}</span>
+                                  </div>
+                                )}
 
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        handlePortalLogin();
-                      }}
-                      className="space-y-3"
-                    >
-                      <div className="space-y-1.5">
-                        <label className="text-[9px] uppercase tracking-widest font-black text-[#2D3025]/40 block">
-                          {isHu ? 'PARTNER KÓD' : isSr ? 'KOD PARTNERA' : 'PARTNER CODE'}
-                        </label>
-                        <input 
-                          type="text" 
-                          enterKeyHint="next"
-                          placeholder={activeCountryPortalMeta.codePlaceholder}
-                          value={partnerCodeInput}
-                          onChange={e => { setPartnerCodeInput(e.target.value.toUpperCase()); triggerHaptic(8); }}
-                          className="w-full text-center tracking-widest text-base font-mono font-bold h-11 bg-[#FAF9F5] border border-[#2D3025]/15 rounded-xl text-brand-charcoal focus:ring-1 focus:ring-brand-charcoal/20 focus:outline-none uppercase scroll-mb-40"
+                                {pinError && (
+                                  <div className="flex items-start gap-2 text-[13px] text-[#800020] font-medium bg-[#800020]/[0.05] p-3 rounded-xl border border-[#800020]/20">
+                                    <AlertCircle size={16} className="shrink-0 mt-0.5" /> <span>{pinError}</span>
+                                  </div>
+                                )}
+
+                                <div className="pt-0.5 scroll-mb-40">
+                                  <button
+                                    type="submit"
+                                    disabled={!canSubmitPartnerLogin}
+                                    className={`w-full min-h-[48px] rounded-xl text-[14.5px] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                                      canSubmitPartnerLogin
+                                        ? 'bg-[#800020] text-[#FAF9F5] hover:bg-[#6A001A]'
+                                        : 'bg-[#2D3025]/8 text-[#2D3025]/35 cursor-not-allowed'
+                                    }`}
+                                  >
+                                    {portalLoginLoading ? (
+                                      <Loader2 size={16} className="animate-spin" />
+                                    ) : (
+                                      <Unlock size={16} strokeWidth={1.75} />
+                                    )}
+                                    <span>
+                                      {portalLoginLoading
+                                        ? (isHu ? 'Bejelentkezés…' : isSr ? 'Provera prijave…' : 'Signing in…')
+                                        : communityCopy.lobbyPartnerSignIn}
+                                    </span>
+                                  </button>
+                                </div>
+                              </form>
+                            </div>
+                          )}
+                        </section>
+
+                        {/* EDITORIAL NOTICES (COMPACT EXPANDABLE HEADLINE ROWS) */}
+                        <section className="space-y-3" data-testid="partner-community-editorial-notices">
+                          <div className="pb-3 border-b border-[#2D3025]/12 flex items-baseline justify-between gap-3">
+                            <div>
+                              <span className="text-[11px] uppercase tracking-[0.14em] text-[#9A7B4F] font-semibold block">
+                                {tL0('editorialNotices')}
+                              </span>
+                              <h3 className="font-serif text-[21px] font-semibold text-[#2D3025] mt-0.5">
+                                {tL0('whatsNew')}
+                              </h3>
+                            </div>
+                            <span className="text-[13px] font-medium text-[#2D3025]/60 tabular-nums shrink-0">
+                              {dynamicEvents.length} {isHu ? 'közlemény' : isSr ? 'objava' : 'notices'}
+                            </span>
+                          </div>
+
+                          {isLoadingEvents ? (
+                            <div className="py-6 text-center text-[#2D3025]/65 text-[14px] flex items-center justify-center gap-2">
+                              <Loader2 size={16} className="animate-spin text-[#800020]" />
+                              <span>{isHu ? 'Közlemények betöltése…' : isSr ? 'Učitavanje objava…' : 'Loading notices…'}</span>
+                            </div>
+                          ) : dynamicEvents.length === 0 ? (
+                            <AtelierNoticeSurface
+                              title={tL0('whatsNew')}
+                              body={tL0('emptyWhatsNew')}
+                            />
+                          ) : (
+                            <div className="divide-y divide-[#2D3025]/10 border-b border-[#2D3025]/10">
+                              {dynamicEvents.map((evt, idx) => {
+                                const langKey = (portalLang || 'sr').toLowerCase();
+                                const noticeKey = String(evt.id || idx);
+                                const isExpanded = Boolean(expandedNoticeIds[noticeKey]);
+                                const dateLabel =
+                                  typeof evt.timestamp === 'number' && evt.timestamp > 0
+                                    ? formatCommunityEventDate(evt.timestamp, langKey)
+                                    : '';
+                                const badgeText = evt.badge[langKey] || evt.badge.en || evt.badge.sr;
+                                const titleText = evt.title[langKey] || evt.title.en || evt.title.sr;
+                                const descText = evt.description[langKey] || evt.description.en || evt.description.sr || '';
+                                const isExpandable = descText.length > 135 || descText.includes('\n');
+
+                                return (
+                                  <article
+                                    key={noticeKey}
+                                    data-testid={`editorial-notice-row-${noticeKey}`}
+                                    className="py-3.5 space-y-1.5"
+                                  >
+                                    <AtelierMetaLine
+                                      items={[badgeText, dateLabel]}
+                                      className="text-[12px] font-medium text-[#9A7B4F]"
+                                    />
+                                    <h4 className="font-serif text-[17px] font-semibold text-[#2D3025] leading-snug">
+                                      {titleText}
+                                    </h4>
+                                    <p
+                                      className={`text-[14px] text-[#2D3025]/76 leading-relaxed ${
+                                        !isExpanded && isExpandable ? 'line-clamp-2' : 'whitespace-pre-line'
+                                      }`}
+                                    >
+                                      {descText}
+                                    </p>
+                                    {isExpandable && (
+                                      <button
+                                        type="button"
+                                        aria-expanded={isExpanded}
+                                        onClick={() => {
+                                          setExpandedNoticeIds((prev) => ({
+                                            ...prev,
+                                            [noticeKey]: !prev[noticeKey],
+                                          }));
+                                          triggerHaptic(6);
+                                        }}
+                                        className="min-h-[44px] -ml-1 px-1 inline-flex items-center gap-1.5 text-[13.5px] font-medium text-[#800020] hover:text-[#5F0018] transition-colors cursor-pointer"
+                                      >
+                                        <span>{isExpanded ? communityCopy.showLess : communityCopy.readMore}</span>
+                                        <ChevronDown
+                                          size={15}
+                                          strokeWidth={1.75}
+                                          aria-hidden="true"
+                                          className={`transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`}
+                                        />
+                                      </button>
+                                    )}
+                                  </article>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </section>
+
+                        {/* NETWORK ACTIVITY LEDGER */}
+                        <section className="py-4 border-y border-[#2D3025]/12 space-y-3">
+                          <div className="flex items-baseline justify-between gap-2">
+                            <h3 className="font-serif text-[18px] font-semibold text-[#2D3025]">
+                              {isHu ? 'Hálózati aktivitás' : isSr ? 'Aktivnost zajednice' : 'Community activity'}
+                            </h3>
+                            <span className="text-[12.5px] text-[#2D3025]/55">
+                              {isHu ? 'Elmúlt 4 hét' : isSr ? 'Prethodne 4 nedelje' : 'Previous 4 weeks'}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-3 divide-x divide-[#2D3025]/12">
+                            <div className="pr-3 space-y-0.5">
+                              <span className="text-[26px] font-serif font-semibold text-[#2D3025] tabular-nums block leading-none">24</span>
+                              <span className="text-[12.5px] text-[#2D3025]/65 block pt-1">
+                                {isHu ? 'Új megkeresés' : isSr ? 'Novi upiti' : 'New inquiries'}
+                              </span>
+                            </div>
+                            <div className="px-3 space-y-0.5">
+                              <span className="text-[26px] font-serif font-semibold text-[#800020] tabular-nums block leading-none">112</span>
+                              <span className="text-[12.5px] text-[#2D3025]/65 block pt-1">
+                                {isHu ? 'Egyeztetve' : isSr ? 'Dogovoreno' : 'Arranged'}
+                              </span>
+                            </div>
+                            <div className="pl-3 space-y-0.5">
+                              <span className="text-[26px] font-serif font-semibold text-[#5B7058] tabular-nums block leading-none">8</span>
+                              <span className="text-[12.5px] text-[#2D3025]/65 block pt-1">
+                                {isHu ? 'Aktív' : isSr ? 'Aktivno' : 'Active'}
+                              </span>
+                            </div>
+                          </div>
+                        </section>
+
+                        {/* OPEN VISITOR REQUESTS (Partner Community — Anonymous Browsing) */}
+                        <OpenRequestsWhiteboard
+                          defaultCountryCode={activeCountryIsoCode}
+                          language={portalLang || language}
+                          recommendations={allRecommendations}
+                          pendingReplyRequest={pendingWhiteboardRequest}
+                          onClearPendingReply={() => setPendingWhiteboardRequest(null)}
+                          onRequirePartnerLogin={(req) => {
+                            setPendingWhiteboardRequest(req);
+                            setShowReturningLoginForm(true);
+                            window.setTimeout(() => {
+                              partnerLoginCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                            }, 40);
+                          }}
                         />
-                      </div>
 
-                      <div className="space-y-1.5">
-                        <label className="text-[9px] uppercase tracking-widest font-black text-[#2D3025]/40 block">
-                          {isHu ? 'TITKOS PARTNER PIN' : isSr ? 'TAJNI PIN PARTNERA' : 'SECRET PARTNER PIN'}
-                        </label>
-                        <input 
-                          type="password" 
-                          maxLength={4}
-                          enterKeyHint="go"
-                          placeholder="••••"
-                          value={pinInput}
-                          onChange={e => { setPinInput(e.target.value.replace(/\D/g, '')); triggerHaptic(8); }}
-                          className="w-full text-center tracking-[0.5em] text-xl font-mono font-black h-11 bg-[#FAF9F5] border border-[#2D3025]/15 rounded-xl text-brand-charcoal focus:ring-1 focus:ring-brand-charcoal/20 focus:outline-none scroll-mb-40"
-                        />
-                      </div>
-                      
-                      {changePinSuccess && (
-                        <div className="flex items-center gap-1.5 text-[10px] text-emerald-800 font-bold justify-center bg-emerald-50 p-2.5 rounded-xl border border-emerald-200">
-                          <CheckCircle2 size={13} /> <span>{changePinSuccess}</span>
+                        {/* BOTTOM RETURN-TO-ATELIER & LOCK NETWORK ACCESS */}
+                        <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 pt-2 border-t border-[#2D3025]/10">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowReturningLoginForm(true);
+                              window.setTimeout(() => {
+                                partnerLoginCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                              }, 40);
+                            }}
+                            className="min-h-[44px] px-3 text-[#800020] hover:text-[#5F0018] text-[13.5px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                          >
+                            <span>{communityCopy.lobbyPartnerSignIn}</span>
+                            <ArrowRight size={14} strokeWidth={1.85} aria-hidden="true" />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={handleLockNetwork}
+                            className="min-h-[44px] px-3 text-[#2D3025]/60 hover:text-[#2D3025] text-[13.5px] font-medium flex items-center gap-2 transition-colors cursor-pointer"
+                          >
+                            <Lock size={14} strokeWidth={1.75} />
+                            <span>{isHu ? 'Hálózati hozzáférés zárolása' : isSr ? 'Zaključaj pristup / Izađi' : 'Lock community access'}</span>
+                          </button>
                         </div>
-                      )}
-
-                      {pinError && (
-                        <div className="flex items-center gap-1.5 text-[9.5px] text-accent-red font-bold justify-center">
-                          <AlertCircle size={11} /> <span>{pinError}</span>
-                        </div>
-                      )}
-
-                      <div className="pt-2 scroll-mb-40">
-                        <button 
-                          type="submit"
-                          disabled={portalLoginLoading || !((partnerCodeInput.trim().length > 0 && pinInput.length === 4) || 
-                            pinInput === pin9999 || 
-                            pinInput === pin8888)}
-                          className={`w-full h-11 rounded-xl text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                            !portalLoginLoading && ((partnerCodeInput.trim().length > 0 && pinInput.length === 4) || 
-                            pinInput === pin9999 || 
-                            pinInput === pin8888) ? 'bg-[#8A1F1F] text-white hover:bg-[#8A1F1F]/95 shadow-sm' : 'bg-[#2D3025]/5 text-brand-charcoal/25 cursor-not-allowed'
-                          }`}
-                        >
-                          {portalLoginLoading ? <Loader2 size={13} className="animate-spin" /> : <Unlock size={13} />}
-                          {portalLoginLoading
-                            ? (isHu ? 'Bejelentkezés...' : isSr ? 'Provera prijave...' : 'Signing in...')
-                            : (isHu ? 'Saját munkaterület megnyitása' : isSr ? 'Otvori lični radni prostor' : 'Open Personal Workspace')}
-                        </button>
-                      </div>
-                    </form>
-                  </div>
-
-                  {/* LOCK NETWORK ACCESS / EXIT */}
-                  <div className="flex justify-center pt-2">
-                    <button 
-                      onClick={handleLockNetwork}
-                      className="text-[#2D3025]/45 hover:text-brand-charcoal/80 text-[10px] font-black uppercase tracking-widest flex items-center gap-1.5 transition-colors cursor-pointer py-1"
-                    >
-                      <Lock size={12} /> {isHu ? 'Hálózati hozzáférés zárolása / Kilépés' : isSr ? 'Zaključaj pristup mreži / Izađi' : 'Lock Network Access / Exit'}
-                    </button>
-                  </div>
+                      </>
+                    );
+                  })()}
                 </div>
               )}
             </div>
@@ -6010,22 +6231,18 @@ export default function PartnersScreen({
           {portalRole === 'partner' && (() => {
             if (!currentSimulatedPartner) {
               return (
-                <div className="bg-white border border-[#2D3025]/10 rounded-[32px] p-8 text-center space-y-4 max-w-md mx-auto my-6 animate-fade-in text-left">
-                  <div className="flex items-center gap-2 text-amber-800">
-                    <AlertCircle size={18} />
-                    <span className="text-xs font-mono font-bold uppercase tracking-wider">
-                      {isSr ? 'Profil partnera nije pronađen' : 'Partner Profile Not Found'}
-                    </span>
-                  </div>
-                  <p className="text-xs text-brand-charcoal/70 leading-relaxed">
-                    {isSr ? 'Profil za izabrani nalog nije učitan. Molimo prijavite se ponovo.' : 'Profile data for this account could not be located. Please sign in again.'}
-                  </p>
-                  <button 
-                    onClick={handlePartnerLogout}
-                    className="w-full h-10 bg-brand-charcoal text-white text-[10px] font-black uppercase tracking-widest rounded-xl cursor-pointer"
-                  >
-                    {isSr ? 'Nazad na prijavu' : 'Return to Login'}
-                  </button>
+                <div className="max-w-md mx-auto my-6 animate-fade-in text-left" data-testid="partner-profile-missing-notice">
+                  <AtelierNoticeSurface
+                    tone="warning"
+                    title={isSr ? 'Profil partnera nije pronađen' : 'Partner profile not found'}
+                    body={
+                      isSr
+                        ? 'Podaci za ovaj nalog trenutno nisu učitani. Prijavite se ponovo da biste otvorili Moju radionicu.'
+                        : 'Profile data for this account could not be loaded. Please sign in again to open My Atelier.'
+                    }
+                    actionLabel={isSr ? 'Nazad na prijavu' : 'Return to sign in'}
+                    onAction={handlePartnerLogout}
+                  />
                 </div>
               );
             }
@@ -6289,69 +6506,232 @@ export default function PartnersScreen({
               }, 80);
             };
 
-            return (
-              <div className="space-y-4 animate-fade-in pb-10">
-                {/* AUTHENTICATED ASSOCIATE WORKSPACE HUB (strictly gated inside portalRole === 'partner'; hidden inside Passport sub-editors) */}
-                {(partnerWorkspaceTab !== 'profile' || passportSection === 'overview') && (
-                  <div className="space-y-3 text-left pt-0.5" data-testid="authenticated-associate-hub">
-                    {/* Compact Editorial Greeting Banner (personalizes strictly from verified authenticatedPartnerProfile; never downloads decorative images) */}
-                    <div className="relative overflow-hidden rounded-[22px] bg-[#23251E] text-[#FAF9F5] px-5 py-4 shadow-[0_4px_18px_rgba(29,31,25,0.12)]">
-                      {hasVerifiedPhoto && (
-                        <img
-                          src={activePhotoUrl}
-                          alt=""
-                          aria-hidden="true"
-                          onError={(e) => {
-                            e.currentTarget.onerror = null;
-                            e.currentTarget.style.display = 'none';
-                          }}
-                          className="absolute inset-0 w-full h-full object-cover object-center opacity-35 pointer-events-none"
-                        />
-                      )}
-                      <div className="absolute inset-0 bg-gradient-to-r from-[#1D1F19]/92 via-[#23251E]/80 to-[#23251E]/60 pointer-events-none" />
-                      <div className="relative z-10 flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <h1 className="font-serif text-[25px] sm:text-[27px] leading-[1.14] font-bold tracking-[-0.015em] text-[#FAF9F5]">
-                            {verifiedAssociateName
-                              ? hubCopy.greetingNamed(verifiedAssociateName)
-                              : hubCopy.greetingGeneric}
-                          </h1>
-                          <p className="mt-1 font-sans text-[13.5px] text-[#FAF9F5]/85 leading-snug">
-                            {hubCopy.prompt}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={handlePartnerLogout}
-                          className="min-h-[36px] px-2.5 rounded-full bg-white/10 hover:bg-white/20 text-[12px] font-sans font-semibold text-[#FAF9F5] transition-colors cursor-pointer shrink-0"
-                        >
-                          {tPassport('partner_passport_exit_session')}
-                        </button>
-                      </div>
-                    </div>
+            const atelierCopy = getAtelierCopy(portalLang || language);
+            const atelierActivityCounts = computeAtelierActivityCounts({
+              inquiries,
+              partnerId: currentSimulatedPartner.id,
+              partnerCode: currentSimulatedPartner.publicCode,
+              partnerName: currentSimulatedPartner.name,
+              assignedRecIds: Array.from(partnerAssignedRecIds),
+              activeCountryId,
+              activeCountryCode: activeCountryIsoCode,
+              loadState: opportunitiesLoadState,
+            });
 
-                    {/* Urgent Principle 41 Confirmation Alert — kept immediately visible above the fold whenever pending */}
-                    {unacknowledgedConfirmedInquiries.length > 0 && (
-                      <button
-                        type="button"
-                        data-testid="partner-hub-urgent-confirmation"
-                        onClick={() => {
+            return (
+              <div className="space-y-5 animate-fade-in pb-10">
+                {/* AUTHENTICATED PERSONAL ATELIER HUB (strictly gated inside portalRole === 'partner'; hidden inside Passport sub-editors) */}
+                {(partnerWorkspaceTab !== 'profile' || passportSection === 'overview') && (
+                  <div className="space-y-4 text-left pt-0.5" data-testid="authenticated-associate-hub">
+                    {/* 1. Urgent Actionable Confirmations or Time-Critical Alerts */}
+                    {unacknowledgedConfirmedInquiries.length > 0 ? (
+                      <div data-testid="partner-hub-urgent-confirmation">
+                        <AtelierUrgentActionStrip
+                          toAcknowledgeCount={unacknowledgedConfirmedInquiries.length}
+                          needsAttentionCount={atelierActivityCounts.needsAttention ?? 0}
+                          portalLang={portalLang || language}
+                          onAction={() => {
+                            setPartnerWorkspaceTab('opportunities');
+                            scrollToPartnerAnchor('partner-active-inquiries-anchor');
+                            triggerHaptic(10);
+                          }}
+                        />
+                      </div>
+                    ) : (atelierActivityCounts.isReliable && (atelierActivityCounts.needsAttention ?? 0) > 0) ? (
+                      <AtelierUrgentActionStrip
+                        toAcknowledgeCount={0}
+                        needsAttentionCount={atelierActivityCounts.needsAttention ?? 0}
+                        portalLang={portalLang || language}
+                        onAction={() => {
                           setPartnerWorkspaceTab('opportunities');
                           scrollToPartnerAnchor('partner-active-inquiries-anchor');
-                          triggerHaptic(10);
+                          triggerHaptic(8);
                         }}
-                        className="w-full min-h-[48px] px-4 py-2.5 rounded-[14px] bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-between gap-2 text-left shadow-sm cursor-pointer transition-colors"
-                      >
-                        <span className="flex items-center gap-2 text-[13px] font-sans font-semibold leading-snug">
-                          <CheckCircle2 size={16} className="text-emerald-300 shrink-0" aria-hidden="true" />
-                          <span>{hubCopy.urgentConfirmation} ({unacknowledgedConfirmedInquiries.length})</span>
-                        </span>
-                        <span className="text-[12px] font-sans font-bold text-emerald-200 shrink-0">{hubCopy.reviewNow} →</span>
-                      </button>
-                    )}
+                      />
+                    ) : null}
 
-                    {/* Primary Artisan Actions (+ Ponudi nešto novo / Imam slobodan termin) */}
-                    <div className="space-y-2">
+                    {/* 2 & 3. Approved Collaborative Partner Atelier Hero (Uncropped, Unobstructed) + Personalised Greeting */}
+                    <AtelierHeroHeader
+                      partnerName={verifiedAssociateName || currentSimulatedPartner.name}
+                      countryDisplayName={
+                        COUNTRY_BY_ID[activeCountryId]?.name?.[portalLang] ||
+                        COUNTRY_BY_ID[activeCountryId]?.name?.en ||
+                        activeCountryPortalMeta.countryNameEn
+                      }
+                      portalLang={portalLang || language}
+                      onSignOut={handlePartnerLogout}
+                      showSignOut={true}
+                      subtitleOverride={hubCopy.prompt}
+                    />
+
+                    {/* Cross-country partner session isolation guard */}
+                    {(() => {
+                      const sessionCountryCode = (
+                        authenticatedPartnerProfile?.country_code ||
+                        partnerSessionStorage.getPartnerSession()?.countryCode ||
+                        ''
+                      ).toUpperCase();
+                      if (!sessionCountryCode || sessionCountryCode === activeCountryIsoCode) return null;
+                      const mismatchLang = (portalLang || language || 'en').toLowerCase().slice(0, 2);
+                      const mismatchTitle: Record<string, string> = {
+                        en: `Partner account registered in ${sessionCountryCode}`,
+                        sr: `Partnerski nalog je registrovan u zemlji ${sessionCountryCode}`,
+                        de: `Partnerkonto ist für ${sessionCountryCode} registriert`,
+                        es: `Cuenta de socio registrada en ${sessionCountryCode}`,
+                        hu: `A partnerfiók ${sessionCountryCode} országban van regisztrálva`,
+                        ru: `Партнёрский аккаунт зарегистрирован в стране ${sessionCountryCode}`,
+                        zh: `您的伙伴账号注册于 ${sessionCountryCode}`,
+                      };
+                      const mismatchBody: Record<string, string> = {
+                        en: `You are currently viewing ${activeCountryIsoCode}. Switch country in the top selector back to ${sessionCountryCode} or sign out to work in ${activeCountryIsoCode}.`,
+                        sr: `Trenutno gledate ${activeCountryIsoCode}. Vratite izbor zemlje na ${sessionCountryCode} u gornjoj traci ili se odjavite.`,
+                        de: `Sie betrachten derzeit ${activeCountryIsoCode}. Wechseln Sie oben zurück zu ${sessionCountryCode} oder melden Sie sich ab.`,
+                        es: `Actualmente está viendo ${activeCountryIsoCode}. Cambie el país arriba a ${sessionCountryCode} o cierre sesión.`,
+                        hu: `Jelenleg a(z) ${activeCountryIsoCode} portált nézi. Váltson vissza ${sessionCountryCode} országra fent, vagy jelentkezzen ki.`,
+                        ru: `Сейчас открыт портал ${activeCountryIsoCode}. Верните страну ${sessionCountryCode} в верхнем меню или выйдите из аккаунта.`,
+                        zh: `您当前正在浏览 ${activeCountryIsoCode}。请在顶部切换回 ${sessionCountryCode}，或退出当前账号。`,
+                      };
+                      const signOutLabel: Record<string, string> = {
+                        en: 'Sign out',
+                        sr: 'Odjavi se',
+                        de: 'Abmelden',
+                        es: 'Cerrar sesión',
+                        hu: 'Kijelentkezés',
+                        ru: 'Выйти',
+                        zh: '退出登录',
+                      };
+                      return (
+                        <div
+                          data-testid="partner-country-mismatch-banner"
+                          role="alert"
+                          className="p-4 rounded-2xl bg-[#800020]/[0.06] border border-[#800020]/30 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                        >
+                          <div className="space-y-1 min-w-0">
+                            <div className="text-[14px] font-semibold text-[#800020]">
+                              {mismatchTitle[mismatchLang] || mismatchTitle.en}
+                            </div>
+                            <p className="text-[13px] text-[#2D3025]/82 leading-relaxed">
+                              {mismatchBody[mismatchLang] || mismatchBody.en}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={handlePartnerLogout}
+                            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#800020] hover:bg-[#6A001A] text-white text-[13.5px] font-semibold shrink-0 cursor-pointer"
+                          >
+                            {signOutLabel[mismatchLang] || signOutLabel.en}
+                          </button>
+                        </div>
+                      );
+                    })()}
+
+                    {/* 4. Activity Counters (Positive Authoritative Classification + Load-State Guard) */}
+                    <AtelierActivityCounterRow
+                      needsAttention={atelierActivityCounts.needsAttention}
+                      awaitingVisitor={atelierActivityCounts.awaitingVisitor}
+                      toAcknowledge={atelierActivityCounts.toAcknowledge}
+                      isReliable={atelierActivityCounts.isReliable}
+                      portalLang={portalLang || language}
+                      onSelectNeedsAttention={() => {
+                        setPartnerWorkspaceTab('opportunities');
+                        scrollToPartnerAnchor('partner-active-inquiries-anchor');
+                        triggerHaptic(8);
+                      }}
+                      onSelectAwaitingVisitor={() => {
+                        setPartnerWorkspaceTab('opportunities');
+                        scrollToPartnerAnchor('partner-active-inquiries-anchor');
+                        triggerHaptic(8);
+                      }}
+                      onSelectToAcknowledge={() => {
+                        setPartnerWorkspaceTab('opportunities');
+                        scrollToPartnerAnchor('partner-active-inquiries-anchor');
+                        triggerHaptic(8);
+                      }}
+                    />
+
+                    {/* 5. Primary Workspace Navigation (Clean Underline Tabs; 44px+ Touch Targets) */}
+                    <nav
+                      aria-label={atelierCopy.eyebrow}
+                      data-testid="partner-workspace-switcher"
+                      className="flex items-stretch border-b border-[#2D3025]/14 overflow-x-auto no-scrollbar -mx-1 px-1 gap-1"
+                    >
+                      <button
+                        type="button"
+                        id="tab-partner-opportunities"
+                        onClick={() => {
+                          setPartnerWorkspaceTab('opportunities');
+                          markPartnerInquiriesAsSeen(nonConfirmedInquiryIds);
+                          if (typeof window !== 'undefined') {
+                            window.dispatchEvent(new Event('idemo_partner_badge_change'));
+                          }
+                          triggerHaptic(8);
+                        }}
+                        className={`min-h-[46px] px-3.5 py-2.5 text-[14px] whitespace-nowrap shrink-0 transition-colors flex items-center gap-1.5 cursor-pointer border-b-2 -mb-[1px] ${
+                          partnerWorkspaceTab === 'opportunities'
+                            ? 'border-[#800020] text-[#800020] font-semibold'
+                            : 'border-transparent text-[#2D3025]/68 hover:text-[#2D3025] font-medium'
+                        }`}
+                      >
+                        <span>{tPassport('partner_tab_inquiries')}</span>
+                        {hasUnseenInquiries && (
+                          <span
+                            className="w-1.5 h-1.5 rounded-full bg-[#800020] shrink-0"
+                            title={isSr ? 'Novi upit' : 'Unseen guest inquiry'}
+                          />
+                        )}
+                        {activeInquiries.length > 0 && (
+                          <span className="text-[12.5px] tabular-nums opacity-75">
+                            ({activeInquiries.length})
+                          </span>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        id="tab-partner-profile"
+                        onClick={() => {
+                          setPartnerWorkspaceTab('profile');
+                          setPassportSection('overview');
+                          triggerHaptic(8);
+                        }}
+                        className={`min-h-[46px] px-3.5 py-2.5 text-[14px] whitespace-nowrap shrink-0 transition-colors flex items-center gap-1.5 cursor-pointer border-b-2 -mb-[1px] ${
+                          partnerWorkspaceTab === 'profile'
+                            ? 'border-[#800020] text-[#800020] font-semibold'
+                            : 'border-transparent text-[#2D3025]/68 hover:text-[#2D3025] font-medium'
+                        }`}
+                      >
+                        <span>{tPassport('partner_tab_profile_passport')}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        id="tab-partner-messages"
+                        onClick={() => {
+                          setPartnerWorkspaceTab('messages');
+                          markPartnerMessagesAsSeen(currentSimulatedPartner.id, currentMessages.length);
+                          if (typeof window !== 'undefined') {
+                            window.dispatchEvent(new Event('idemo_partner_badge_change'));
+                          }
+                          triggerHaptic(8);
+                        }}
+                        className={`min-h-[46px] px-3.5 py-2.5 text-[14px] whitespace-nowrap shrink-0 transition-colors flex items-center gap-1.5 cursor-pointer border-b-2 -mb-[1px] ${
+                          partnerWorkspaceTab === 'messages'
+                            ? 'border-[#800020] text-[#800020] font-semibold'
+                            : 'border-transparent text-[#2D3025]/68 hover:text-[#2D3025] font-medium'
+                        }`}
+                      >
+                        <span>{tPassport('partner_tab_messages')}</span>
+                        {hasUnseenMessages && (
+                          <span
+                            className="w-1.5 h-1.5 rounded-full bg-[#800020] shrink-0"
+                            title={isSr ? 'Nova poruka' : 'Unseen message'}
+                          />
+                        )}
+                      </button>
+                    </nav>
+
+                    {/* 6. Creative Actions (+ Propose something new / I have an open slot) */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
                       <button
                         type="button"
                         data-testid="associate-cta-propose-new"
@@ -6360,9 +6740,9 @@ export default function PartnersScreen({
                           setPassportSection('propose_new');
                           triggerHaptic(8);
                         }}
-                        className="w-full min-h-[48px] px-4 py-2.5 rounded-[14px] bg-[#800020] hover:bg-[#660019] active:scale-[0.99] text-white font-sans font-semibold text-[15px] flex items-center justify-center gap-2 shadow-[0_2px_10px_rgba(128,0,32,0.18)] transition-colors cursor-pointer"
+                        className="w-full min-h-[48px] px-4 py-2.5 rounded-xl bg-[#800020] hover:bg-[#6A001A] active:scale-[0.99] text-[#FAF9F5] font-sans font-semibold text-[14.5px] flex items-center justify-center gap-2 transition-colors cursor-pointer"
                       >
-                        <Plus size={18} strokeWidth={2.2} aria-hidden="true" />
+                        <Plus size={17} strokeWidth={1.9} aria-hidden="true" />
                         <span>{hubCopy.proposeNew}</span>
                       </button>
 
@@ -6374,15 +6754,15 @@ export default function PartnersScreen({
                           scrollToPartnerAnchor('partner-private-openings-anchor');
                           triggerHaptic(8);
                         }}
-                        className="w-full min-h-[46px] px-4 py-2.5 rounded-[14px] bg-[#FAF9F5] border border-[#800020] hover:bg-[#800020]/[0.05] active:scale-[0.99] text-[#800020] font-sans font-semibold text-[14.5px] flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                        className="w-full min-h-[48px] px-4 py-2.5 rounded-xl bg-[#FAF9F5] border border-[#2D3025]/22 hover:border-[#800020]/50 hover:text-[#800020] active:scale-[0.99] text-[#2D3025] font-sans font-semibold text-[14.5px] flex items-center justify-center gap-2 transition-colors cursor-pointer"
                       >
-                        <Calendar size={16} strokeWidth={2} aria-hidden="true" />
+                        <Calendar size={16} strokeWidth={1.75} aria-hidden="true" />
                         <span>{hubCopy.openSlot}</span>
                       </button>
                     </div>
 
-                    {/* Compact 4-Row Associate Action List (strictly backed by real existing sections; zero fabricated counts) */}
-                    <div className="rounded-[18px] bg-white border border-[#E5E3DB] divide-y divide-[#EFECE4] overflow-hidden shadow-[0_1px_6px_rgba(29,31,25,0.03)]">
+                    {/* Clean 4-Row Editorial Action List (hairline dividers, zero pill clutter) */}
+                    <div className="rounded-2xl bg-white border border-[#2D3025]/12 divide-y divide-[#2D3025]/10 overflow-hidden">
                       <button
                         type="button"
                         data-testid="associate-row-whiteboard"
@@ -6391,13 +6771,13 @@ export default function PartnersScreen({
                           scrollToPartnerAnchor('partner-whiteboard-anchor');
                           triggerHaptic(8);
                         }}
-                        className="w-full min-h-[50px] px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-[#FAF9F5] transition-colors cursor-pointer"
+                        className="w-full min-h-[54px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#FAF9F5] transition-colors cursor-pointer"
                       >
                         <span className="flex items-center gap-3 min-w-0">
-                          <Search size={17} className="text-[#800020] shrink-0" aria-hidden="true" />
-                          <span className="font-sans text-[14.5px] font-medium text-[#1D1F19] truncate">{hubCopy.whatGuestsAsk}</span>
+                          <Search size={17} strokeWidth={1.65} className="text-[#9A7B4F] shrink-0" aria-hidden="true" />
+                          <span className="font-sans text-[15px] font-medium text-[#2D3025]">{hubCopy.whatGuestsAsk}</span>
                         </span>
-                        <ChevronRight size={17} className="text-[#8C897E] shrink-0" aria-hidden="true" />
+                        <ChevronRight size={17} strokeWidth={1.65} className="text-[#2D3025]/45 shrink-0" aria-hidden="true" />
                       </button>
 
                       <button
@@ -6412,22 +6792,25 @@ export default function PartnersScreen({
                           scrollToPartnerAnchor('partner-active-inquiries-anchor');
                           triggerHaptic(8);
                         }}
-                        className="w-full min-h-[50px] px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-[#FAF9F5] transition-colors cursor-pointer"
+                        className="w-full min-h-[54px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#FAF9F5] transition-colors cursor-pointer"
                       >
                         <span className="flex items-center gap-3 min-w-0">
-                          <MessageSquare size={17} className="text-[#800020] shrink-0" aria-hidden="true" />
-                          <span className="font-sans text-[14.5px] font-medium text-[#1D1F19] truncate">{hubCopy.guestInquiries}</span>
+                          <MessageSquare size={17} strokeWidth={1.65} className="text-[#800020] shrink-0" aria-hidden="true" />
+                          <span className="font-sans text-[15px] font-medium text-[#2D3025]">{hubCopy.guestInquiries}</span>
                           {hasUnseenInquiries && (
-                            <span className="w-2 h-2 rounded-full bg-[#D92D20] animate-pulse shrink-0" aria-hidden="true" />
+                            <span
+                              className="w-2 h-2 rounded-full bg-[#800020] shrink-0"
+                              aria-label={isSr ? 'Novi upit' : 'Unseen guest inquiry'}
+                            />
                           )}
                         </span>
                         <span className="flex items-center gap-2 shrink-0">
                           {activeInquiries.length > 0 && (
-                            <span className="min-w-[22px] h-[22px] px-1.5 rounded-full bg-[#800020] text-white text-[11.5px] font-sans font-bold tabular-nums inline-flex items-center justify-center">
+                            <span className="text-[14px] font-serif font-semibold text-[#800020] tabular-nums">
                               {activeInquiries.length}
                             </span>
                           )}
-                          <ChevronRight size={17} className="text-[#8C897E]" aria-hidden="true" />
+                          <ChevronRight size={17} strokeWidth={1.65} className="text-[#2D3025]/45" aria-hidden="true" />
                         </span>
                       </button>
 
@@ -6439,13 +6822,13 @@ export default function PartnersScreen({
                           setPassportSection('approved_recs');
                           triggerHaptic(8);
                         }}
-                        className="w-full min-h-[50px] px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-[#FAF9F5] transition-colors cursor-pointer"
+                        className="w-full min-h-[54px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#FAF9F5] transition-colors cursor-pointer"
                       >
                         <span className="flex items-center gap-3 min-w-0">
-                          <Briefcase size={17} className="text-[#800020] shrink-0" aria-hidden="true" />
-                          <span className="font-sans text-[14.5px] font-medium text-[#1D1F19] truncate">{hubCopy.myOfferings}</span>
+                          <Briefcase size={17} strokeWidth={1.65} className="text-[#5B7058] shrink-0" aria-hidden="true" />
+                          <span className="font-sans text-[15px] font-medium text-[#2D3025]">{hubCopy.myOfferings}</span>
                         </span>
-                        <ChevronRight size={17} className="text-[#8C897E] shrink-0" aria-hidden="true" />
+                        <ChevronRight size={17} strokeWidth={1.65} className="text-[#2D3025]/45 shrink-0" aria-hidden="true" />
                       </button>
 
                       <button
@@ -6456,24 +6839,32 @@ export default function PartnersScreen({
                           setPassportSection('overview');
                           triggerHaptic(8);
                         }}
-                        className="w-full min-h-[50px] px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-[#FAF9F5] transition-colors cursor-pointer"
+                        className="w-full min-h-[54px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#FAF9F5] transition-colors cursor-pointer"
                       >
                         <span className="flex items-center gap-3 min-w-0">
-                          <User size={17} className="text-[#800020] shrink-0" aria-hidden="true" />
-                          <span className="font-sans text-[14.5px] font-medium text-[#1D1F19] truncate">{hubCopy.myProfile}</span>
+                          <User size={17} strokeWidth={1.65} className="text-[#2D3025]/70 shrink-0" aria-hidden="true" />
+                          <span className="font-sans text-[15px] font-medium text-[#2D3025]">{hubCopy.myProfile}</span>
                         </span>
-                        <ChevronRight size={17} className="text-[#8C897E] shrink-0" aria-hidden="true" />
+                        <ChevronRight size={17} strokeWidth={1.65} className="text-[#2D3025]/45 shrink-0" aria-hidden="true" />
                       </button>
                     </div>
 
-                    {/* Compact Editorial Notices Card (reuses already-loaded dynamicEvents; zero extra network requests) */}
+                    {/* Discreet Secondary Access Point to The Partner's Handbook (reuses exact same component) */}
+                    <PartnerHandbook
+                      language={portalLang || language}
+                      variant="atelier-link"
+                      scrollContainerRef={portalScrollContainerRef}
+                      onInteractionHaptic={triggerHaptic}
+                    />
+
+                    {/* 7. Community / Editorial Notices (reuses already-loaded dynamicEvents; zero extra network requests) */}
                     {dynamicEvents.length > 0 && (
-                      <div
+                      <section
                         data-testid="associate-editorial-notices"
-                        className="rounded-[18px] bg-white border border-[#E5E3DB] px-4 py-3.5 space-y-2 shadow-[0_1px_6px_rgba(29,31,25,0.03)]"
+                        className="pt-2 space-y-2.5"
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <h2 className="font-serif text-[16.5px] font-bold text-[#1D1F19]">
+                        <div className="flex items-baseline justify-between gap-2 pb-2 border-b border-[#2D3025]/12">
+                          <h2 className="font-serif text-[18px] font-semibold text-[#2D3025]">
                             {hubCopy.noticesTitle}
                           </h2>
                           {dynamicEvents.length > 1 && (
@@ -6483,14 +6874,14 @@ export default function PartnersScreen({
                                 setShowAllPartnerNotices((prev) => !prev);
                                 triggerHaptic(6);
                               }}
-                              className="min-h-[36px] text-[12.5px] font-sans font-semibold text-[#800020] hover:underline inline-flex items-center gap-0.5 cursor-pointer shrink-0"
+                              className="min-h-[44px] px-2 -mr-2 text-[13.5px] font-sans font-medium text-[#800020] hover:underline inline-flex items-center gap-0.5 cursor-pointer shrink-0"
                             >
                               <span>{showAllPartnerNotices ? hubCopy.hideNotices : hubCopy.allNotices}</span>
                               <ChevronRight size={14} aria-hidden="true" />
                             </button>
                           )}
                         </div>
-                        <div className="space-y-2 divide-y divide-[#EFECE4]">
+                        <div className="divide-y divide-[#2D3025]/10">
                           {(showAllPartnerNotices ? dynamicEvents : dynamicEvents.slice(0, 1)).map((evt, idx) => {
                             const titleText = evt.title[hubLangKey] || evt.title.en || evt.title.sr;
                             const descText = evt.description[hubLangKey] || evt.description.en || evt.description.sr;
@@ -6499,19 +6890,19 @@ export default function PartnersScreen({
                                 ? formatCommunityEventDate(evt.timestamp, hubLangKey)
                                 : '';
                             return (
-                              <div key={evt.id || idx} className={idx > 0 ? 'pt-2' : ''}>
-                                <div className="flex items-baseline justify-between gap-2">
-                                  <p className="font-sans text-[13.5px] font-semibold text-[#1D1F19] leading-snug">
+                              <div key={evt.id || idx} className={`${idx > 0 ? 'pt-3' : ''} pb-3`}>
+                                <div className="flex items-baseline justify-between gap-3">
+                                  <p className="font-sans text-[14.5px] font-semibold text-[#2D3025] leading-snug">
                                     {titleText}
                                   </p>
                                   {dateLabel && (
-                                    <span className="text-[11px] font-mono text-[#76746A] shrink-0">
+                                    <span className="text-[12px] text-[#2D3025]/55 shrink-0">
                                       {dateLabel}
                                     </span>
                                   )}
                                 </div>
                                 {descText && (
-                                  <p className="mt-0.5 font-sans text-[12.5px] text-[#5A584F] leading-snug line-clamp-2">
+                                  <p className="mt-1 font-sans text-[13.5px] text-[#2D3025]/72 leading-relaxed line-clamp-2">
                                     {descText}
                                   </p>
                                 )}
@@ -6519,94 +6910,8 @@ export default function PartnersScreen({
                             );
                           })}
                         </div>
-                      </div>
+                      </section>
                     )}
-
-                    {/* Preserved 3-Segment Workspace Switcher (keeps Inquiries, Passport & Messages 1-tap accessible) */}
-                    <div
-                      data-testid="partner-workspace-switcher"
-                      className="grid grid-cols-[minmax(0,0.82fr)_minmax(0,1.42fr)_minmax(0,0.98fr)] gap-1.5 min-[360px]:gap-2"
-                    >
-                      <button
-                        type="button"
-                        id="tab-partner-opportunities"
-                        onClick={() => {
-                          setPartnerWorkspaceTab('opportunities');
-                          markPartnerInquiriesAsSeen(nonConfirmedInquiryIds);
-                          if (typeof window !== 'undefined') {
-                            window.dispatchEvent(new Event('idemo_partner_badge_change'));
-                          }
-                          triggerHaptic(8);
-                        }}
-                        className={`min-h-[40px] py-2 px-1.5 min-[360px]:px-2.5 rounded-[10px] text-[12.5px] min-[360px]:text-[13.5px] font-medium transition-colors flex items-center justify-center gap-1 cursor-pointer relative ${
-                          partnerWorkspaceTab === 'opportunities'
-                            ? 'bg-[#800020] text-white font-semibold'
-                            : 'bg-[#ECE8DE] text-[#2D3025] hover:bg-[#E2DDD0]'
-                        }`}
-                      >
-                        <span className="truncate">{tPassport('partner_tab_inquiries')}</span>
-                        {hasUnseenInquiries && (
-                          <span
-                            className="w-2 h-2 rounded-full bg-[#D92D20] animate-pulse shrink-0"
-                            title={isSr ? 'Novi upit' : 'Unseen guest inquiry'}
-                          />
-                        )}
-                        {activeInquiries.length > 0 && (
-                          <span
-                            className={`px-1.5 py-0.2 rounded-full text-[11px] font-semibold leading-tight shrink-0 ${
-                              partnerWorkspaceTab === 'opportunities'
-                                ? 'bg-white/20 text-white'
-                                : 'bg-[#800020]/12 text-[#800020]'
-                            }`}
-                          >
-                            {activeInquiries.length}
-                          </span>
-                        )}
-                      </button>
-
-                      <button
-                        type="button"
-                        id="tab-partner-profile"
-                        onClick={() => {
-                          setPartnerWorkspaceTab('profile');
-                          setPassportSection('overview');
-                          triggerHaptic(8);
-                        }}
-                        className={`min-h-[40px] py-2 px-1.5 min-[360px]:px-2.5 rounded-[10px] text-[12.5px] min-[360px]:text-[13.5px] font-medium transition-colors flex items-center justify-center gap-1 cursor-pointer ${
-                          partnerWorkspaceTab === 'profile'
-                            ? 'bg-[#800020] text-white font-semibold'
-                            : 'bg-[#ECE8DE] text-[#2D3025] hover:bg-[#E2DDD0]'
-                        }`}
-                      >
-                        <span className="truncate">{tPassport('partner_tab_profile_passport')}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        id="tab-partner-messages"
-                        onClick={() => {
-                          setPartnerWorkspaceTab('messages');
-                          markPartnerMessagesAsSeen(currentSimulatedPartner.id, currentMessages.length);
-                          if (typeof window !== 'undefined') {
-                            window.dispatchEvent(new Event('idemo_partner_badge_change'));
-                          }
-                          triggerHaptic(8);
-                        }}
-                        className={`min-h-[40px] py-2 px-1.5 min-[360px]:px-2.5 rounded-[10px] text-[12.5px] min-[360px]:text-[13.5px] font-medium transition-colors flex items-center justify-center gap-1 cursor-pointer relative ${
-                          partnerWorkspaceTab === 'messages'
-                            ? 'bg-[#800020] text-white font-semibold'
-                            : 'bg-[#ECE8DE] text-[#2D3025] hover:bg-[#E2DDD0]'
-                        }`}
-                      >
-                        <span className="truncate">{tPassport('partner_tab_messages')}</span>
-                        {hasUnseenMessages && (
-                          <span
-                            className="w-2 h-2 rounded-full bg-[#D92D20] animate-pulse shrink-0"
-                            title={isSr ? 'Nova poruka' : 'Unseen message'}
-                          />
-                        )}
-                      </button>
-                    </div>
                   </div>
                 )}
 
@@ -6705,85 +7010,107 @@ export default function PartnersScreen({
                           setPassportSection('overview');
                         }}
                       />
-                    <div className="border border-emerald-300 rounded-2xl p-4 bg-emerald-50/60 space-y-3">
-                      <div className="flex items-center justify-between border-b border-emerald-200 pb-2">
-                        <div className="flex items-center gap-2">
-                          <Award className="w-4 h-4 text-emerald-800" />
-                          <h4 className="text-xs uppercase font-mono font-bold tracking-wider text-emerald-950">
-                            {isSr ? 'Odobrene preporuke i prioriteti konsijerža' : 'Approved Recommendations & Concierge Priorities'}
-                          </h4>
-                        </div>
-                        <span className="text-[10px] font-mono font-bold bg-emerald-200 text-emerald-900 px-2 py-0.5 rounded">
-                          {approvedAssignments.length} / 12 {isSr ? 'dodeljeno' : 'assigned'}
-                        </span>
-                      </div>
-
-                      {/* Quota meters */}
-                      <div className="grid grid-cols-3 gap-2 text-center text-xs font-mono">
-                        <div className="p-2 bg-white/90 rounded-xl border border-emerald-200 shadow-xs">
-                          <div className="text-[9.5px] text-stone-500 font-bold uppercase">{isSr ? '1. Prioritet (0m)' : '1st (0m Instant)'}</div>
-                          <div className="text-sm font-bold text-stone-900 mt-0.5">
-                            {approvedAssignments.filter(a => a.priorityRank === 1).length} / 4 max
-                          </div>
-                        </div>
-                        <div className="p-2 bg-white/90 rounded-xl border border-emerald-200 shadow-xs">
-                          <div className="text-[9.5px] text-stone-500 font-bold uppercase">{isSr ? '2. Prioritet (+30m)' : '2nd (+30m)'}</div>
-                          <div className="text-sm font-bold text-stone-900 mt-0.5">
-                            {approvedAssignments.filter(a => a.priorityRank === 2).length} / 4 max
-                          </div>
-                        </div>
-                        <div className="p-2 bg-white/90 rounded-xl border border-emerald-200 shadow-xs">
-                          <div className="text-[9.5px] text-stone-500 font-bold uppercase">{isSr ? '3. Prioritet (+60m)' : '3rd (+60m)'}</div>
-                          <div className="text-sm font-bold text-stone-900 mt-0.5">
-                            {approvedAssignments.filter(a => a.priorityRank === 3).length} / 4 max
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* List of approved spots with priorities */}
-                      {assignedRecsFetchError ? (
-                        <div className="p-3 bg-amber-50 rounded-xl border border-amber-300 text-xs text-amber-900 flex items-center gap-2">
-                          <AlertCircle className="w-4 h-4 text-amber-700 shrink-0" />
-                          <span>
-                            {isSr
-                              ? `Greška pri osvežavanju dodeljenih preporuka: ${assignedRecsFetchError}`
-                              : `Error refreshing assigned recommendations: ${assignedRecsFetchError}`}
-                          </span>
-                        </div>
-                      ) : approvedAssignments.length === 0 ? (
-                        <div className="p-3 bg-white/80 rounded-xl border border-emerald-200 text-xs text-emerald-900 leading-relaxed">
-                          {isSr
-                            ? 'Pasoš je odobren! Urednički tim u IDEMO Studiju raspoređuje vaše preporuke u dispečerskoj matrici (do 4 na 1. mestu, 4 na 2. mestu, 4 na 3. mestu).'
-                            : 'Passport is approved! Editorial curators in IDEMO Studio are currently allocating your 1st, 2nd, and 3rd priority spots in the dispatch matrix (Max 4 as 1st, 4 as 2nd, 4 as 3rd).'}
-                        </div>
-                      ) : (
-                        <div className="space-y-1.5 pt-1">
-                          {approvedAssignments.map((item) => (
-                            <div key={item.recId} className="p-2.5 bg-white rounded-xl border border-emerald-200 flex items-center justify-between gap-2 shadow-xs">
-                              <div className="min-w-0">
-                                <div className="text-xs font-serif font-bold text-stone-900 truncate">
-                                  {item.title}
-                                </div>
-                                <div className="text-[10px] font-mono text-stone-500 truncate">
-                                  {item.category} {item.location ? `· ${item.location}` : ''}
-                                </div>
-                              </div>
-                              <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold shrink-0 ${
-                                item.priorityRank === 1 ? 'bg-amber-100 text-amber-900 border border-amber-300' :
-                                item.priorityRank === 2 ? 'bg-blue-100 text-blue-900 border border-blue-300' :
-                                item.priorityRank === 3 ? 'bg-emerald-100 text-emerald-900 border border-emerald-300' :
-                                'bg-stone-100 text-stone-700 border border-stone-200'
-                              }`}>
-                                {item.priorityRank === 1 ? '⭐ 1st Priority (0m)' :
-                                 item.priorityRank === 2 ? '2nd Priority (+30m)' :
-                                 item.priorityRank === 3 ? '3rd Priority (+60m)' :
-                                 (isSr ? 'Dodeljeno · Prioritet u obradi' : 'Assigned · Priority Pending')}
-                              </span>
+                      <div className="rounded-2xl border border-[#2D3025]/12 bg-white p-5 space-y-4">
+                        <div className="flex items-start justify-between gap-3 border-b border-[#2D3025]/10 pb-3.5">
+                          <div className="flex items-start gap-2.5 min-w-0">
+                            <Award size={18} strokeWidth={1.65} className="text-[#5B7058] mt-0.5 shrink-0" />
+                            <div className="min-w-0">
+                              <h4 className="font-serif text-[19px] font-semibold text-[#2D3025] leading-snug">
+                                {isSr ? 'Odobrene preporuke i prioriteti konsijerža' : 'Approved recommendations & priorities'}
+                              </h4>
+                              <p className="text-[13px] text-[#2D3025]/65 mt-0.5">
+                                {approvedAssignments.length} / 12 {isSr ? 'dodeljeno' : 'assigned'}
+                              </p>
                             </div>
-                          ))}
+                          </div>
                         </div>
-                      )}
-                    </div>
+
+                        {/* Quota meters */}
+                        <div className="grid grid-cols-3 gap-2.5 text-left">
+                          <div className="p-3 bg-[#FAF9F5] rounded-xl border border-[#2D3025]/10">
+                            <div className="text-[12px] text-[#2D3025]/60 font-medium">{isSr ? '1. prioritet (0m)' : '1st (0m instant)'}</div>
+                            <div className="font-serif text-[20px] font-semibold text-[#2D3025] tabular-nums mt-0.5">
+                              {approvedAssignments.filter(a => a.priorityRank === 1).length}
+                              <span className="text-[13px] font-sans font-normal text-[#2D3025]/55"> / 4</span>
+                            </div>
+                          </div>
+                          <div className="p-3 bg-[#FAF9F5] rounded-xl border border-[#2D3025]/10">
+                            <div className="text-[12px] text-[#2D3025]/60 font-medium">{isSr ? '2. prioritet (+30m)' : '2nd (+30m)'}</div>
+                            <div className="font-serif text-[20px] font-semibold text-[#2D3025] tabular-nums mt-0.5">
+                              {approvedAssignments.filter(a => a.priorityRank === 2).length}
+                              <span className="text-[13px] font-sans font-normal text-[#2D3025]/55"> / 4</span>
+                            </div>
+                          </div>
+                          <div className="p-3 bg-[#FAF9F5] rounded-xl border border-[#2D3025]/10">
+                            <div className="text-[12px] text-[#2D3025]/60 font-medium">{isSr ? '3. prioritet (+60m)' : '3rd (+60m)'}</div>
+                            <div className="font-serif text-[20px] font-semibold text-[#2D3025] tabular-nums mt-0.5">
+                              {approvedAssignments.filter(a => a.priorityRank === 3).length}
+                              <span className="text-[13px] font-sans font-normal text-[#2D3025]/55"> / 4</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* List of approved spots with priorities */}
+                        {assignedRecsFetchError ? (
+                          <AtelierNoticeSurface
+                            tone="warning"
+                            title={isSr ? 'Osvežavanje nije uspelo' : 'Unable to refresh assignments'}
+                            body={
+                              isSr
+                                ? `Greška pri osvežavanju dodeljenih preporuka: ${assignedRecsFetchError}`
+                                : `Error refreshing assigned recommendations: ${assignedRecsFetchError}`
+                            }
+                          />
+                        ) : approvedAssignments.length === 0 ? (
+                          <div className="p-4 bg-[#FAF9F5] rounded-xl border border-[#2D3025]/10 text-[13.5px] text-[#2D3025]/75 leading-relaxed">
+                            {isSr
+                              ? 'Vaš Partnerski pasoš je odobren. IDEMO urednički tim trenutno raspoređuje vaša mesta po prioritetu (do 4 na 1., 4 na 2. i 4 na 3. mestu).'
+                              : 'Your Partner Passport is approved. The IDEMO curation team is assigning your priority places (up to 4 first, 4 second, and 4 third priority).'}
+                          </div>
+                        ) : (
+                          <div className="divide-y divide-[#2D3025]/10 border-t border-[#2D3025]/10">
+                            {approvedAssignments.map((item) => {
+                              const thumb = resolveAtelierRecommendationThumbnail({
+                                recommendationId: item.recId,
+                                recommendationTitle: item.title,
+                                countryId: activeCountryId,
+                                countryCode: activeCountryIsoCode,
+                                recommendations: allRecommendations,
+                              });
+                              return (
+                                <div key={item.recId} className="py-3 flex items-center justify-between gap-3">
+                                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                                    <AtelierThumbnail
+                                      src={thumb.resolvedUrl}
+                                      alt={item.title}
+                                      size="sm"
+                                    />
+                                    <div className="min-w-0">
+                                      <div className="font-serif text-[15.5px] font-semibold text-[#2D3025] truncate">
+                                        {item.title}
+                                      </div>
+                                      <div className="text-[12.5px] text-[#2D3025]/60 truncate">
+                                        {item.category} {item.location ? `· ${item.location}` : ''}
+                                      </div>
+                                    </div>
+                                  </div>
+                                  <span className={`text-[12.5px] font-semibold shrink-0 ${
+                                    item.priorityRank === 1 ? 'text-[#8A6D3B]' :
+                                    item.priorityRank === 2 ? 'text-[#2D3025]' :
+                                    item.priorityRank === 3 ? 'text-[#3B5740]' :
+                                    'text-[#2D3025]/60'
+                                  }`}>
+                                    {item.priorityRank === 1 ? (isSr ? '1. prioritet (0m)' : '1st priority (0m)') :
+                                     item.priorityRank === 2 ? (isSr ? '2. prioritet (+30m)' : '2nd priority (+30m)') :
+                                     item.priorityRank === 3 ? (isSr ? '3. prioritet (+60m)' : '3rd priority (+60m)') :
+                                     (isSr ? 'Dodeljeno · Prioritet u obradi' : 'Assigned · Priority pending')}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   )}
 
@@ -6798,410 +7125,436 @@ export default function PartnersScreen({
                           setPassportSection('overview');
                         }}
                       />
-                    <div className="p-4 bg-[#FAF9F5] border border-[#2D3025]/18 rounded-[14px] space-y-3.5">
-                      <div className="flex items-center justify-between border-b border-[#2D3025]/5 pb-2">
-                        <div className="flex items-center gap-1.5">
-                          <Sparkles size={14} className="text-[#8A1F1F]" />
-                          <span className="text-[10px] font-mono uppercase font-bold text-brand-charcoal">
-                            {isSr ? 'Prijavljena ekspertiza za postojeće preporuke' : 'Applied Expertise for Existing Recommendations'}
-                          </span>
-                        </div>
-                        <span className={`text-[9px] font-mono font-bold px-2 py-0.5 rounded-full ${
-                          countryScopedAppliedRecs.length >= 12 ? 'bg-[#8A1F1F] text-white' : 'text-[#8A1F1F] bg-[#8A1F1F]/10'
-                        }`}>
-                          {countryScopedAppliedRecs.length} / 12 {countryScopedAppliedRecs.length >= 12 ? (isSr ? '(Limit dostignut)' : '(Limit reached)') : (isSr ? 'odabrano' : 'selected')}
-                        </span>
-                      </div>
-
-                      <p className="text-[10.5px] text-brand-charcoal/70 leading-relaxed">
-                        {tPassport('partner_passport_slot_help')}
-                      </p>
-
-                      {/* Per-tier reservation quota summary (max 4 per position, 12 total) */}
-                      {(() => {
-                        const myCounts = computeMySlotQuotaCounts(countryScopedAppliedRecs, countryScopedAppliedRecRanks);
-                        return (
-                          <div className="flex flex-wrap items-center gap-1.5 text-[9.5px] font-mono">
-                            <span className={`px-2 py-0.5 rounded border font-bold ${myCounts.rank1 >= 4 ? 'bg-[#8A1F1F]/10 text-[#8A1F1F] border-[#8A1F1F]/30' : 'bg-[#FAF9F5] text-brand-charcoal/80 border-[#2D3025]/15'}`}>
-                              {tPassport('partner_passport_slot_1st')}: {myCounts.rank1}/4
-                            </span>
-                            <span className={`px-2 py-0.5 rounded border font-bold ${myCounts.rank2 >= 4 ? 'bg-[#8A1F1F]/10 text-[#8A1F1F] border-[#8A1F1F]/30' : 'bg-[#FAF9F5] text-brand-charcoal/80 border-[#2D3025]/15'}`}>
-                              {tPassport('partner_passport_slot_2nd')}: {myCounts.rank2}/4
-                            </span>
-                            <span className={`px-2 py-0.5 rounded border font-bold ${myCounts.rank3 >= 4 ? 'bg-[#8A1F1F]/10 text-[#8A1F1F] border-[#8A1F1F]/30' : 'bg-[#FAF9F5] text-brand-charcoal/80 border-[#2D3025]/15'}`}>
-                              {tPassport('partner_passport_slot_3rd')}: {myCounts.rank3}/4
-                            </span>
+                      <div className="p-5 bg-white border border-[#2D3025]/12 rounded-2xl space-y-4">
+                        <div className="flex items-start justify-between gap-3 border-b border-[#2D3025]/10 pb-3">
+                          <div className="flex items-start gap-2 min-w-0">
+                            <Sparkles size={16} strokeWidth={1.65} className="text-[#800020] mt-0.5 shrink-0" />
+                            <div className="min-w-0">
+                              <h4 className="font-serif text-[18px] font-semibold text-[#2D3025] leading-snug">
+                                {({
+                                  sr: 'Prijavljena ekspertiza za postojeće preporuke',
+                                  en: 'Applied expertise for existing recommendations',
+                                  de: 'Beantragte Fachgebiete für bestehende Empfehlungen',
+                                  es: 'Especialidad solicitada para recomendaciones existentes',
+                                  hu: 'Igényelt szakterületek meglévő ajánlásokhoz',
+                                  ru: 'Выбранная специализация по рекомендациям',
+                                  zh: '现有推荐的专长申请',
+                                } as Record<string, string>)[hubLangKey] || 'Applied expertise for existing recommendations'}
+                              </h4>
+                              <p className="text-[13px] text-[#2D3025]/68 leading-relaxed mt-1">
+                                {tPassport('partner_passport_slot_help')}
+                              </p>
+                            </div>
                           </div>
-                        );
-                      })()}
-
-                      {/* Limit / conflict warning banner */}
-                      {recLimitMessage && (
-                        <div className="p-2.5 bg-[#8A1F1F]/10 border border-[#8A1F1F]/30 rounded-xl text-xs font-mono font-bold text-[#8A1F1F] flex items-center justify-between gap-2">
-                          <span>{recLimitMessage}</span>
-                          <button
-                            type="button"
-                            onClick={() => setRecLimitMessage(null)}
-                            className="text-xs hover:underline cursor-pointer px-1 shrink-0"
-                          >
-                            ✕
-                          </button>
-                        </div>
-                      )}
-
-                      {/* Regional Quick-Filter Toggle */}
-                      <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
-                        {serviceCoverageScope === 'nationwide' ? (
-                          <span className="text-[10px] font-mono font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
-                            {tPassport('partner_passport_filter_nationwide_note')}
+                          <span className={`text-[13px] font-semibold tabular-nums shrink-0 ${
+                            countryScopedAppliedRecs.length >= 12 ? 'text-[#800020]' : 'text-[#2D3025]/75'
+                          }`}>
+                            {countryScopedAppliedRecs.length} / 12
                           </span>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setFilterByMyRegionOnly(!filterByMyRegionOnly)}
-                            className={`min-h-[36px] px-2.5 py-1 text-[10px] font-mono font-bold rounded-lg border transition-colors cursor-pointer flex items-center gap-1.5 ${
-                              filterByMyRegionOnly
-                                ? 'bg-[#8A1F1F] text-white border-[#8A1F1F]'
-                                : 'bg-neutral-50 text-brand-charcoal/80 border-[#2D3025]/20 hover:bg-neutral-100'
-                            }`}
-                          >
-                            <MapPin size={11} />
-                            <span>
-                              {filterByMyRegionOnly
-                                ? tPassport('partner_passport_filter_coverage_on')
-                                : tPassport('partner_passport_filter_coverage_off')}
-                            </span>
-                          </button>
+                        </div>
+
+                        {/* Per-tier reservation quota summary (max 4 per position, 12 total) */}
+                        {(() => {
+                          const myCounts = computeMySlotQuotaCounts(countryScopedAppliedRecs, countryScopedAppliedRecRanks);
+                          return (
+                            <div className="grid grid-cols-3 gap-2 text-left">
+                              <div className={`px-3 py-2 rounded-xl border ${myCounts.rank1 >= 4 ? 'bg-[#800020]/[0.05] border-[#800020]/30 text-[#800020]' : 'bg-[#FAF9F5] border-[#2D3025]/10 text-[#2D3025]'}`}>
+                                <div className="text-[11.5px] opacity-75">{tPassport('partner_passport_slot_1st')}</div>
+                                <div className="text-[14px] font-semibold tabular-nums">{myCounts.rank1} / 4</div>
+                              </div>
+                              <div className={`px-3 py-2 rounded-xl border ${myCounts.rank2 >= 4 ? 'bg-[#800020]/[0.05] border-[#800020]/30 text-[#800020]' : 'bg-[#FAF9F5] border-[#2D3025]/10 text-[#2D3025]'}`}>
+                                <div className="text-[11.5px] opacity-75">{tPassport('partner_passport_slot_2nd')}</div>
+                                <div className="text-[14px] font-semibold tabular-nums">{myCounts.rank2} / 4</div>
+                              </div>
+                              <div className={`px-3 py-2 rounded-xl border ${myCounts.rank3 >= 4 ? 'bg-[#800020]/[0.05] border-[#800020]/30 text-[#800020]' : 'bg-[#FAF9F5] border-[#2D3025]/10 text-[#2D3025]'}`}>
+                                <div className="text-[11.5px] opacity-75">{tPassport('partner_passport_slot_3rd')}</div>
+                                <div className="text-[14px] font-semibold tabular-nums">{myCounts.rank3} / 4</div>
+                              </div>
+                            </div>
+                          );
+                        })()}
+
+                        {/* Limit / conflict warning banner */}
+                        {recLimitMessage && (
+                          <div className="p-3 bg-[#800020]/[0.06] border border-[#800020]/25 rounded-xl text-[13.5px] font-medium text-[#800020] flex items-center justify-between gap-2">
+                            <span>{recLimitMessage}</span>
+                            <button
+                              type="button"
+                              onClick={() => setRecLimitMessage(null)}
+                              className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-lg hover:bg-[#800020]/10 cursor-pointer shrink-0"
+                            >
+                              <X size={15} />
+                            </button>
+                          </div>
                         )}
 
-                        <span className="text-[9.5px] font-mono text-brand-charcoal/50">
-                          {isSr ? 'Maksimalno 12 preporuka' : '12 recommendations max'}
-                        </span>
-                      </div>
+                        {/* Regional Quick-Filter Toggle */}
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          {serviceCoverageScope === 'nationwide' ? (
+                            <span className="text-[13px] font-medium text-[#3B5740] bg-[#5B7058]/10 border border-[#5B7058]/25 px-3 py-1.5 rounded-xl">
+                              {tPassport('partner_passport_filter_nationwide_note')}
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setFilterByMyRegionOnly(!filterByMyRegionOnly)}
+                              className={`min-h-[44px] px-3.5 py-2 text-[13.5px] font-medium rounded-xl border transition-colors cursor-pointer flex items-center gap-2 ${
+                                filterByMyRegionOnly
+                                  ? 'bg-[#800020] text-white border-[#800020]'
+                                  : 'bg-[#FAF9F5] text-[#2D3025] border-[#2D3025]/20 hover:border-[#2D3025]/40'
+                              }`}
+                            >
+                              <MapPin size={15} strokeWidth={1.75} />
+                              <span>
+                                {filterByMyRegionOnly
+                                  ? tPassport('partner_passport_filter_coverage_on')
+                                  : tPassport('partner_passport_filter_coverage_off')}
+                              </span>
+                            </button>
+                          )}
 
-                      {/* Searchable Multi-Select Component with Atomic 1st / 2nd / 3rd Slot Reservation */}
-                      <div className="space-y-2">
-                        <div ref={recDropdownRef} className="relative">
-                          <div className="relative">
-                            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-brand-charcoal/40 pointer-events-none" />
-                            <input
-                              type="text"
-                              placeholder={isSr ? 'Pretraži preporuke po nazivu, kategoriji ili regiji...' : 'Search recommendations by title, category, or region...'}
-                              value={recSearchQuery}
-                              onChange={(e) => {
-                                setRecSearchQuery(e.target.value);
-                                if (!recDropdownOpen) {
+                          <span className="text-[12.5px] text-[#2D3025]/58">
+                            {({
+                              sr: 'Maksimalno 12 preporuka',
+                              en: '12 recommendations max',
+                              de: 'Maximal 12 Empfehlungen',
+                              es: 'Máximo 12 recomendaciones',
+                              hu: 'Legfeljebb 12 ajánlás',
+                              ru: 'Максимум 12 рекомендаций',
+                              zh: '最多 12 项推荐',
+                            } as Record<string, string>)[hubLangKey] || '12 recommendations max'}
+                          </span>
+                        </div>
+
+                        {/* Searchable Multi-Select Component with Atomic 1st / 2nd / 3rd Slot Reservation */}
+                        <div className="space-y-3">
+                          <div ref={recDropdownRef} className="relative">
+                            <div className="relative">
+                              <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#2D3025]/45 pointer-events-none" />
+                              <input
+                                type="text"
+                                placeholder={({
+                                  sr: 'Pretraži preporuke po nazivu, kategoriji ili regiji...',
+                                  en: 'Search recommendations by title, category, or region...',
+                                  de: 'Empfehlungen nach Titel, Kategorie oder Region suchen...',
+                                  es: 'Buscar recomendaciones por título, categoría o región...',
+                                  hu: 'Ajánlások keresése cím, kategória vagy régió szerint...',
+                                  ru: 'Поиск рекомендаций по названию, категории или региону...',
+                                  zh: '按名称、类别或地区搜索推荐...',
+                                } as Record<string, string>)[hubLangKey] || 'Search recommendations by title, category, or region...'}
+                                value={recSearchQuery}
+                                onChange={(e) => {
+                                  setRecSearchQuery(e.target.value);
+                                  if (!recDropdownOpen) {
+                                    setRecDropdownOpen(true);
+                                    refreshSlotAvailability();
+                                  }
+                                }}
+                                onFocus={() => {
                                   setRecDropdownOpen(true);
                                   refreshSlotAvailability();
-                                }
-                              }}
-                              onFocus={() => {
-                                setRecDropdownOpen(true);
-                                refreshSlotAvailability();
-                              }}
-                              className="w-full min-h-[44px] pl-8 pr-8 py-2 bg-[#FAF9F5] border border-[#2D3025]/15 focus:border-[#8A1F1F] rounded-xl text-xs font-sans text-brand-charcoal outline-none transition-colors"
-                            />
-                            {recSearchQuery && (
-                              <button
-                                type="button"
-                                onClick={() => setRecSearchQuery('')}
-                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-brand-charcoal/40 hover:text-brand-charcoal cursor-pointer"
-                              >
-                                <X size={13} />
-                              </button>
+                                }}
+                                className="w-full min-h-[48px] pl-10 pr-10 py-2.5 bg-[#FAF9F5] border border-[#2D3025]/25 focus:border-[#800020] rounded-xl text-[16px] font-sans text-[#2D3025] outline-none transition-colors"
+                              />
+                              {recSearchQuery && (
+                                <button
+                                  type="button"
+                                  onClick={() => setRecSearchQuery('')}
+                                  className="absolute right-2.5 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] flex items-center justify-center text-[#2D3025]/50 hover:text-[#2D3025] cursor-pointer"
+                                >
+                                  <X size={15} />
+                                </button>
+                              )}
+                            </div>
+
+                            {/* Dropdown Options with 1st / 2nd / 3rd Slot Reservation Controls */}
+                            {recDropdownOpen && (
+                              <>
+                                <div
+                                  className="fixed inset-0 z-20 bg-transparent"
+                                  onClick={() => setRecDropdownOpen(false)}
+                                  aria-hidden="true"
+                                />
+                                <div className="absolute z-30 left-0 right-0 top-full mt-1.5 bg-white border border-[#2D3025]/18 rounded-2xl shadow-lg max-h-80 overflow-y-auto divide-y divide-[#2D3025]/10">
+                                  <div className="px-3.5 py-2.5 bg-[#FAF9F5] border-b border-[#2D3025]/10 flex items-center justify-between text-[13px] text-[#2D3025]/70 sticky top-0 z-10">
+                                    <span>{isSr ? 'Aktivni IDEMO katalog' : 'Active IDEMO Catalog'} ({filteredCatalogRecs.length})</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => setRecDropdownOpen(false)}
+                                      className="text-[#800020] hover:underline cursor-pointer font-semibold px-2 py-1"
+                                    >
+                                      {isSr ? 'Zatvori' : 'Close'}
+                                    </button>
+                                  </div>
+                                  {filteredCatalogRecs.length === 0 ? (
+                                    <div className="p-5 text-center text-[14px] text-[#2D3025]/60">
+                                      {isSr ? 'Nema pronađenih preporuka' : 'No matching recommendations found'}
+                                    </div>
+                                  ) : (
+                                    filteredCatalogRecs.map((rec) => {
+                                      const mySlot = getMySlotForRecommendation(slotAvailabilityMap, rec.id);
+                                      const localRank = appliedRecRanks[rec.id];
+                                      const effectiveMyRank = mySlot?.rank || (appliedRecs.includes(rec.id) ? localRank : undefined);
+                                      const isSelected = Boolean(mySlot) || appliedRecs.includes(rec.id);
+                                      const isAllTaken = areAllSlotsTakenByOthers(slotAvailabilityMap, rec.id);
+                                      const isAlreadyAssigned =
+                                        mySlot?.state === 'mine_approved' ||
+                                        (currentSimulatedPartner?.assignedRecs || []).includes(rec.id);
+                                      const displayTitle = isSr ? (rec.titleSr || rec.title) : rec.title;
+                                      const rankLabels: Record<SlotPriorityRank, string> = {
+                                        1: tPassport('partner_passport_slot_1st'),
+                                        2: tPassport('partner_passport_slot_2nd'),
+                                        3: tPassport('partner_passport_slot_3rd'),
+                                      };
+                                      return (
+                                        <div
+                                          key={rec.id}
+                                          className={`p-3.5 flex flex-col gap-2.5 transition-colors ${
+                                            isAllTaken
+                                              ? 'bg-[#FAF9F5]/80 opacity-75'
+                                              : isSelected
+                                                ? 'bg-[#800020]/[0.03]'
+                                                : 'hover:bg-[#FAF9F5]'
+                                          }`}
+                                        >
+                                          <div className="flex items-start justify-between gap-2">
+                                            <div className="min-w-0">
+                                              <span className="font-serif text-[15px] font-semibold text-[#2D3025] block truncate">
+                                                {displayTitle}
+                                              </span>
+                                              <span className="text-[12.5px] text-[#2D3025]/60 block truncate">
+                                                {rec.category} {rec.location ? `· ${rec.location}` : ''}
+                                              </span>
+                                            </div>
+                                            <div className="flex items-center gap-2 shrink-0 text-[12px] font-medium">
+                                              {isAllTaken && (
+                                                <span className="text-[#2D3025]/60">
+                                                  {tPassport('partner_passport_slot_all_taken')}
+                                                </span>
+                                              )}
+                                              {isPartnerExclusiveOwner(rec, {
+                                                partnerId: activePartnerId,
+                                                partnerCode: authenticatedPartnerProfile?.public_code || partnerCodeInput,
+                                              }) && (
+                                                <span className="text-[#8A6D3B] font-semibold">
+                                                  {isSr ? 'Ekskluzivno vaš' : 'Exclusive'}
+                                                </span>
+                                              )}
+                                              {isAlreadyAssigned && (
+                                                <span className="text-[#3B5740] font-semibold">
+                                                  {tPassport('partner_passport_slot_confirmed_mine')}
+                                                </span>
+                                              )}
+                                            </div>
+                                          </div>
+
+                                          {/* 1st / 2nd / 3rd Slot Buttons */}
+                                          <div className="grid grid-cols-3 gap-2">
+                                            {SLOT_PRIORITY_RANKS.map((rank) => {
+                                              const st = getSlotState(slotAvailabilityMap, rec.id, rank);
+                                              const unavailable = isSlotUnavailableToPartner(st);
+                                              const isMineApproved = st === 'mine_approved';
+                                              const isMineReserved =
+                                                st === 'mine_reserved' ||
+                                                (!mySlot && effectiveMyRank === rank);
+                                              const isBusy =
+                                                slotActionBusyKey === `${rec.id}:${rank}` ||
+                                                slotActionBusyKey === `${rec.id}:release`;
+                                              const isDisabled = unavailable || isMineApproved || isBusy;
+
+                                              return (
+                                                <button
+                                                  key={rank}
+                                                  type="button"
+                                                  disabled={isDisabled}
+                                                  aria-pressed={isMineReserved || isMineApproved}
+                                                  onClick={() => handleToggleRecommendationSlot(rec.id, rank)}
+                                                  className={`min-h-[44px] px-2 py-1.5 rounded-xl text-[12px] font-semibold border transition-all flex items-center justify-center gap-1 ${
+                                                    unavailable
+                                                      ? 'bg-[#F3EFE7] text-[#2D3025]/45 border-[#2D3025]/10 cursor-not-allowed'
+                                                      : isMineApproved
+                                                        ? 'bg-[#3B5740] text-white border-[#3B5740] cursor-default'
+                                                        : isMineReserved
+                                                          ? 'bg-[#2D3025] text-[#FAF9F5] border-[#2D3025] cursor-pointer'
+                                                          : 'bg-white text-[#2D3025] border-[#2D3025]/20 hover:border-[#800020] hover:text-[#800020] cursor-pointer'
+                                                  }`}
+                                                >
+                                                  {unavailable ? (
+                                                    <span className="truncate">
+                                                      {rankLabels[rank]} · {tPassport('partner_passport_slot_already_taken')}
+                                                    </span>
+                                                  ) : isMineApproved ? (
+                                                    <span className="truncate">
+                                                      {rankLabels[rank]} · {tPassport('partner_passport_slot_confirmed_mine')}
+                                                    </span>
+                                                  ) : isMineReserved ? (
+                                                    <span className="truncate">
+                                                      {rankLabels[rank]} · {tPassport('partner_passport_slot_reserved_mine')}
+                                                    </span>
+                                                  ) : (
+                                                    <span>{rankLabels[rank]}</span>
+                                                  )}
+                                                </button>
+                                              );
+                                            })}
+                                          </div>
+                                        </div>
+                                      );
+                                    })
+                                  )}
+                                  {/* Sticky footer with Done confirmation button */}
+                                  <div className="px-3.5 py-2.5 bg-[#FAF9F5] border-t border-[#2D3025]/12 flex items-center justify-between gap-2 sticky bottom-0 z-10">
+                                    <span className={`text-[13px] font-semibold tabular-nums ${countryScopedAppliedRecs.length >= 12 ? 'text-[#800020]' : 'text-[#2D3025]/75'}`}>
+                                      {countryScopedAppliedRecs.length} / 12 {countryScopedAppliedRecs.length >= 12 ? (isSr ? '(Limit)' : '(Limit)') : (isSr ? 'odabrano' : 'selected')}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => setRecDropdownOpen(false)}
+                                      className="min-h-[40px] px-4 py-1.5 bg-[#800020] text-white hover:bg-[#66001A] rounded-xl text-[13.5px] font-semibold transition-colors cursor-pointer"
+                                    >
+                                      {isSr ? 'Gotovo / Zatvori' : 'Done / Close'}
+                                    </button>
+                                  </div>
+                                </div>
+                              </>
                             )}
                           </div>
 
-                          {/* Dropdown Options with 1st / 2nd / 3rd Slot Reservation Controls */}
-                          {recDropdownOpen && (
-                            <>
-                              <div
-                                className="fixed inset-0 z-20 bg-transparent"
-                                onClick={() => setRecDropdownOpen(false)}
-                                aria-hidden="true"
-                              />
-                              <div className="absolute z-30 left-0 right-0 top-full mt-1 bg-white border border-[#2D3025]/15 rounded-xl shadow-lg max-h-72 overflow-y-auto divide-y divide-[#2D3025]/5">
-                              <div className="p-2 bg-[#FAF9F5] border-b border-[#2D3025]/5 flex items-center justify-between text-[10px] font-mono text-brand-charcoal/60 sticky top-0 z-10 backdrop-blur-sm">
-                                <span>{isSr ? 'Aktivni IDEMO katalog' : 'Active IDEMO Catalog'} ({filteredCatalogRecs.length})</span>
-                                <button
-                                  type="button"
-                                  onClick={() => setRecDropdownOpen(false)}
-                                  className="text-[#8A1F1F] hover:underline cursor-pointer font-bold px-1"
-                                >
-                                  {isSr ? 'Zatvori' : 'Close'}
-                                </button>
-                              </div>
-                              {filteredCatalogRecs.length === 0 ? (
-                                <div className="p-4 text-center text-xs font-mono text-brand-charcoal/50">
-                                  {isSr ? 'Nema pronađenih preporuka' : 'No matching recommendations found'}
-                                </div>
-                              ) : (
-                                filteredCatalogRecs.map((rec) => {
-                                  const mySlot = getMySlotForRecommendation(slotAvailabilityMap, rec.id);
-                                  const localRank = appliedRecRanks[rec.id];
-                                  const effectiveMyRank = mySlot?.rank || (appliedRecs.includes(rec.id) ? localRank : undefined);
-                                  const isSelected = Boolean(mySlot) || appliedRecs.includes(rec.id);
-                                  const isAllTaken = areAllSlotsTakenByOthers(slotAvailabilityMap, rec.id);
-                                  const isAlreadyAssigned =
-                                    mySlot?.state === 'mine_approved' ||
-                                    (currentSimulatedPartner?.assignedRecs || []).includes(rec.id);
-                                  const displayTitle = isSr ? (rec.titleSr || rec.title) : rec.title;
-                                  const rankLabels: Record<SlotPriorityRank, string> = {
-                                    1: tPassport('partner_passport_slot_1st'),
-                                    2: tPassport('partner_passport_slot_2nd'),
-                                    3: tPassport('partner_passport_slot_3rd'),
-                                  };
-                                  return (
-                                    <div
-                                      key={rec.id}
-                                      className={`p-2.5 flex flex-col gap-2 transition-colors ${
-                                        isAllTaken
-                                          ? 'bg-neutral-50/90 opacity-75'
-                                          : isSelected
-                                            ? 'bg-[#8A1F1F]/5'
-                                            : 'hover:bg-[#FAF9F5]'
-                                      }`}
-                                    >
-                                      <div className="flex items-start justify-between gap-2">
-                                        <div className="min-w-0">
-                                          <span className="text-xs font-serif font-bold text-brand-charcoal block truncate">
-                                            {displayTitle}
-                                          </span>
-                                          <span className="text-[10px] font-mono text-brand-charcoal/55 block truncate">
-                                            {rec.category} {rec.location ? `• ${rec.location}` : ''}
-                                          </span>
-                                        </div>
-                                        <div className="flex items-center gap-1.5 shrink-0">
-                                          {isAllTaken && (
-                                            <span className="text-[9px] font-mono font-bold text-stone-700 bg-stone-200/80 border border-stone-300 px-1.5 py-0.5 rounded shrink-0">
-                                              {tPassport('partner_passport_slot_all_taken')}
-                                            </span>
-                                          )}
-                                          {isPartnerExclusiveOwner(rec, {
-                                            partnerId: activePartnerId,
-                                            partnerCode: authenticatedPartnerProfile?.public_code || partnerCodeInput,
-                                          }) && (
-                                            <span className="text-[9px] font-mono font-bold text-[#1E2E20] bg-[#C5A059]/20 border border-[#C5A059]/40 px-1.5 py-0.5 rounded shrink-0">
-                                              {isSr ? 'Ekskluzivno vaš' : 'Exclusive'}
-                                            </span>
-                                          )}
-                                          {isAlreadyAssigned && (
-                                            <span className="text-[9px] font-mono font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded shrink-0">
-                                              {tPassport('partner_passport_slot_confirmed_mine')}
-                                            </span>
-                                          )}
-                                        </div>
-                                      </div>
-
-                                      {/* 1st / 2nd / 3rd Slot Buttons */}
-                                      <div className="grid grid-cols-3 gap-1.5">
-                                        {SLOT_PRIORITY_RANKS.map((rank) => {
-                                          const st = getSlotState(slotAvailabilityMap, rec.id, rank);
-                                          const unavailable = isSlotUnavailableToPartner(st);
-                                          const isMineApproved = st === 'mine_approved';
-                                          const isMineReserved =
-                                            st === 'mine_reserved' ||
-                                            (!mySlot && effectiveMyRank === rank);
-                                          const isBusy =
-                                            slotActionBusyKey === `${rec.id}:${rank}` ||
-                                            slotActionBusyKey === `${rec.id}:release`;
-                                          const isDisabled = unavailable || isMineApproved || isBusy;
-
-                                          return (
-                                            <button
-                                              key={rank}
-                                              type="button"
-                                              disabled={isDisabled}
-                                              aria-pressed={isMineReserved || isMineApproved}
-                                              onClick={() => handleToggleRecommendationSlot(rec.id, rank)}
-                                              className={`min-h-[36px] px-2 py-1 rounded-lg text-[10px] font-mono font-bold border transition-all flex items-center justify-center gap-1 ${
-                                                unavailable
-                                                  ? 'bg-stone-100 text-stone-500 border-stone-200 cursor-not-allowed'
-                                                  : isMineApproved
-                                                    ? 'bg-emerald-700 text-white border-emerald-700 cursor-default'
-                                                    : isMineReserved
-                                                      ? 'bg-[#1E2E20] text-[#C5A059] border-[#1E2E20] cursor-pointer shadow-xs'
-                                                      : 'bg-white text-brand-charcoal border-[#2D3025]/20 hover:border-[#8A1F1F] hover:text-[#8A1F1F] cursor-pointer'
-                                              }`}
-                                            >
-                                              {unavailable ? (
-                                                <span className="truncate">
-                                                  {rankLabels[rank]} · {tPassport('partner_passport_slot_already_taken')}
-                                                </span>
-                                              ) : isMineApproved ? (
-                                                <span className="truncate">
-                                                  {rankLabels[rank]} · {tPassport('partner_passport_slot_confirmed_mine')}
-                                                </span>
-                                              ) : isMineReserved ? (
-                                                <span className="truncate">
-                                                  {rankLabels[rank]} · {tPassport('partner_passport_slot_reserved_mine')}
-                                                </span>
-                                              ) : (
-                                                <span>{rankLabels[rank]}</span>
-                                              )}
-                                            </button>
-                                          );
-                                        })}
-                                      </div>
+                          {/* Selected Rows with Reserved / Confirmed Slot Indicator (strictly activeCountryId) */}
+                          {countryScopedAppliedRecs.length > 0 && (
+                            <div className="divide-y divide-[#2D3025]/10 border-t border-b border-[#2D3025]/10">
+                              {countryScopedAppliedRecs.map((recId) => {
+                                const matched = activeCountryCatalogRecs.find(r => String(r.id) === String(recId));
+                                const title = matched ? (isSr ? (matched.titleSr || matched.title) : matched.title) : `Spot #${recId}`;
+                                const mySlot = getMySlotForRecommendation(slotAvailabilityMap, recId);
+                                const chipRank = mySlot?.rank || countryScopedAppliedRecRanks[recId];
+                                const isPermanent = mySlot?.state === 'mine_approved';
+                                const rankShort =
+                                  chipRank === 1
+                                    ? tPassport('partner_passport_slot_1st')
+                                    : chipRank === 2
+                                      ? tPassport('partner_passport_slot_2nd')
+                                      : chipRank === 3
+                                        ? tPassport('partner_passport_slot_3rd')
+                                        : null;
+                                return (
+                                  <div
+                                    key={recId}
+                                    className="py-2.5 flex items-center justify-between gap-2.5 text-[14px]"
+                                  >
+                                    <div className="min-w-0 flex-1">
+                                      <span className="font-serif font-semibold text-[#2D3025] block truncate">
+                                        {title}
+                                      </span>
+                                      {rankShort && (
+                                        <span className={`text-[12.5px] font-medium ${
+                                          isPermanent ? 'text-[#3B5740]' : 'text-[#8A6D3B]'
+                                        }`}>
+                                          {rankShort} · {isPermanent ? tPassport('partner_passport_slot_confirmed_mine') : tPassport('partner_passport_slot_reserved_mine')}
+                                        </span>
+                                      )}
                                     </div>
-                                  );
-                                })
-                              )}
-                              {/* Sticky footer with Done confirmation button */}
-                              <div className="p-2.5 bg-[#FAF9F5] border-t border-[#2D3025]/10 flex items-center justify-between gap-2 sticky bottom-0 z-10">
-                                <span className={`text-[10px] font-mono font-bold ${countryScopedAppliedRecs.length >= 12 ? 'text-[#8A1F1F]' : 'text-brand-charcoal/70'}`}>
-                                  {countryScopedAppliedRecs.length} / 12 {countryScopedAppliedRecs.length >= 12 ? (isSr ? '(Limit)' : '(Limit)') : (isSr ? 'odabrano' : 'selected')}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => setRecDropdownOpen(false)}
-                                  className="px-3 py-1 bg-[#8A1F1F] text-white hover:bg-[#6D1818] rounded-lg text-xs font-serif font-bold transition-colors cursor-pointer shadow-sm"
-                                >
-                                  {isSr ? 'Gotovo / Zatvori' : 'Done / Close'}
-                                </button>
-                              </div>
+                                    {!isPermanent && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleReleaseRecommendationSlot(recId)}
+                                        className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#2D3025]/50 hover:text-[#800020] hover:bg-[#800020]/[0.05] cursor-pointer shrink-0"
+                                        title={isSr ? 'Oslobodi rezervisano mesto' : 'Release reserved slot'}
+                                      >
+                                        <X size={16} />
+                                      </button>
+                                    )}
+                                  </div>
+                                );
+                              })}
                             </div>
-                          </>
-                        )}
-                      </div>
+                          )}
 
-                        {/* Selected Chips with Reserved / Confirmed Slot Badge (strictly activeCountryId) */}
-                        {countryScopedAppliedRecs.length > 0 && (
-                          <div className="flex flex-wrap gap-1.5 pt-1">
-                            {countryScopedAppliedRecs.map((recId) => {
-                              const matched = activeCountryCatalogRecs.find(r => String(r.id) === String(recId));
-                              const title = matched ? (isSr ? (matched.titleSr || matched.title) : matched.title) : `Spot #${recId}`;
-                              const mySlot = getMySlotForRecommendation(slotAvailabilityMap, recId);
-                              const chipRank = mySlot?.rank || countryScopedAppliedRecRanks[recId];
-                              const isPermanent = mySlot?.state === 'mine_approved';
-                              const rankShort =
-                                chipRank === 1
-                                  ? tPassport('partner_passport_slot_1st')
-                                  : chipRank === 2
-                                    ? tPassport('partner_passport_slot_2nd')
-                                    : chipRank === 3
-                                      ? tPassport('partner_passport_slot_3rd')
-                                      : null;
-                              return (
-                                <span
-                                  key={recId}
-                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-serif border ${
-                                    isPermanent
-                                      ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
-                                      : 'bg-[#FAF9F5] border-[#2D3025]/15 text-brand-charcoal'
-                                  }`}
-                                >
-                                  {rankShort && (
-                                    <span className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded ${
-                                      isPermanent
-                                        ? 'bg-emerald-700 text-white'
-                                        : 'bg-[#1E2E20] text-[#C5A059]'
-                                    }`}>
-                                      {rankShort} · {isPermanent ? tPassport('partner_passport_slot_confirmed_mine') : tPassport('partner_passport_slot_reserved_mine')}
-                                    </span>
-                                  )}
-                                  <span className="font-medium truncate max-w-[160px]">{title}</span>
-                                  {!isPermanent && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleReleaseRecommendationSlot(recId)}
-                                      className="text-brand-charcoal/40 hover:text-[#8A1F1F] cursor-pointer"
-                                      title={isSr ? 'Oslobodi rezervisano mesto' : 'Release reserved slot'}
-                                    >
-                                      <X size={12} />
-                                    </button>
-                                  )}
-                                </span>
-                              );
-                            })}
-                          </div>
-                        )}
-
-                        {/* Optional Expertise / Licensing Note */}
-                        <div>
-                          <label className="block text-[9px] font-mono uppercase font-bold text-brand-charcoal/60 mb-1">
-                            {isSr ? 'Napomena o ekspertizi ili licenci (Opciono)' : 'Expertise or Licensing Details (Optional)'}
-                          </label>
-                          <input
-                            type="text"
-                            placeholder={
-                              activeCountryId === 'hungary'
-                                ? isSr
-                                  ? 'npr. Licencirani vodič, Budimpešta i Tokaj od 2018.'
-                                  : 'e.g., Licensed heritage guide, Budapest & Tokaj since 2018'
-                                : activeCountryId === 'croatia'
+                          {/* Optional Expertise / Licensing Note */}
+                          <div className="space-y-1.5 pt-1">
+                            <label className="block text-[13.5px] font-semibold text-[#2D3025]">
+                              {isSr ? 'Napomena o ekspertizi ili licenci (Opciono)' : 'Expertise or licensing details (Optional)'}
+                            </label>
+                            <input
+                              type="text"
+                              placeholder={
+                                activeCountryId === 'hungary'
                                   ? isSr
-                                    ? 'npr. Licencirani vodič, Dubrovnik i Plitvice od 2018.'
-                                    : 'e.g., Licensed coastal guide, Dubrovnik & Plitvice since 2018'
-                                  : activeCountryId === 'montenegro'
+                                    ? 'npr. Licencirani vodič, Budimpešta i Tokaj od 2018.'
+                                    : 'e.g., Licensed heritage guide, Budapest & Tokaj since 2018'
+                                  : activeCountryId === 'croatia'
                                     ? isSr
-                                      ? 'npr. Licencirani planinski vodič, Kotor i Durmitor od 2018.'
-                                      : 'e.g., Licensed mountain guide, Kotor & Durmitor since 2018'
-                                    : isSr
-                                      ? 'npr. Licencirani planinski vodič, Uvac & Tara od 2018.'
-                                      : 'e.g., Licensed mountain guide, Uvac & Tara since 2018'
-                            }
-                            value={appliedRecsNote}
-                            onChange={(e) => {
-                              setAppliedRecsNote(e.target.value);
-                              setPassportModified(true);
-                            }}
-                            className="w-full px-3 py-1.5 bg-[#FAF9F5] border border-[#2D3025]/15 focus:border-[#8A1F1F] rounded-xl text-xs font-sans text-brand-charcoal outline-none transition-colors"
-                          />
+                                      ? 'npr. Licencirani vodič, Dubrovnik i Plitvice od 2018.'
+                                      : 'e.g., Licensed coastal guide, Dubrovnik & Plitvice since 2018'
+                                    : activeCountryId === 'montenegro'
+                                      ? isSr
+                                        ? 'npr. Licencirani planinski vodič, Kotor i Durmitor od 2018.'
+                                        : 'e.g., Licensed mountain guide, Kotor & Durmitor since 2018'
+                                      : isSr
+                                        ? 'npr. Licencirani planinski vodič, Uvac & Tara od 2018.'
+                                        : 'e.g., Licensed mountain guide, Uvac & Tara since 2018'
+                              }
+                              value={appliedRecsNote}
+                              onChange={(e) => {
+                                setAppliedRecsNote(e.target.value);
+                                setPassportModified(true);
+                              }}
+                              className="w-full min-h-[48px] px-3.5 py-2.5 bg-[#FAF9F5] border border-[#2D3025]/25 focus:border-[#800020] rounded-xl text-[16px] font-sans text-[#2D3025] outline-none transition-colors"
+                            />
+                          </div>
                         </div>
                       </div>
-                    </div>
 
-                    {/* Validation & Save Feedback */}
-                    {passportValidationError && (
-                      <div role="alert" className="p-3 bg-[#800020]/8 border border-[#800020]/30 rounded-[10px] text-[13px] font-medium text-[#800020]">
-                        {passportValidationError}
+                      {/* Validation & Save Feedback */}
+                      {passportValidationError && (
+                        <div role="alert" className="p-3.5 bg-[#800020]/[0.06] border border-[#800020]/25 rounded-xl text-[13.5px] font-medium text-[#800020]">
+                          {passportValidationError}
+                        </div>
+                      )}
+                      {passportMsg && (
+                        <div
+                          role="status"
+                          data-testid="expertise-save-feedback"
+                          className={`p-3.5 rounded-xl text-[13.5px] border ${
+                            passportMsg.type === 'success'
+                              ? 'bg-[#5B7058]/10 border-[#5B7058]/25 text-[#2F4733]'
+                              : passportMsg.type === 'error'
+                                ? 'bg-[#800020]/[0.06] border-[#800020]/25 text-[#800020]'
+                                : 'bg-[#F2EFE7] border-[#2D3025]/15 text-[#2D3025]'
+                          }`}
+                        >
+                          {passportMsg.text}
+                        </div>
+                      )}
+
+                      {/* Expertise Actions */}
+                      <div className="space-y-2.5 pt-1">
+                        <button
+                          type="button"
+                          data-testid="expertise-save-draft-btn"
+                          disabled={passportSaving}
+                          onClick={() => handleSavePassportDraft({ successMessage: tPassport('partner_passport_saved_draft') })}
+                          className="w-full min-h-[50px] px-5 py-3 rounded-xl bg-[#800020] hover:bg-[#6A001A] text-white text-[15.5px] font-semibold transition-colors cursor-pointer disabled:opacity-55"
+                        >
+                          {passportSaving ? tPassport('partner_passport_saving') : tPassport('partner_passport_save_draft')}
+                        </button>
+
+                        <button
+                          type="button"
+                          data-testid="expertise-submit-review-btn"
+                          disabled={passportSaving}
+                          onClick={handleSubmitPassportForReview}
+                          className={`w-full min-h-[48px] px-5 py-2.5 rounded-xl border text-[15px] font-semibold transition-colors cursor-pointer disabled:opacity-55 ${
+                            showSubmittedGreen
+                              ? 'bg-[#5B7058]/10 border-[#5B7058]/35 text-[#2F4733]'
+                              : 'bg-[#FAF9F5] border-[#800020] text-[#800020] hover:bg-[#800020]/[0.04]'
+                          }`}
+                        >
+                          {showSubmittedGreen
+                            ? `✓ ${tPassport('partner_passport_submitted_review')}`
+                            : tPassport('partner_passport_submit_review')}
+                        </button>
                       </div>
-                    )}
-                    {passportMsg && (
-                      <div
-                        role="status"
-                        data-testid="expertise-save-feedback"
-                        className={`p-3 rounded-[10px] text-[13.5px] border ${
-                          passportMsg.type === 'success'
-                            ? 'bg-[#EDF5EF] border-[#2E6B42]/25 text-[#1F4E2F]'
-                            : passportMsg.type === 'error'
-                              ? 'bg-[#800020]/8 border-[#800020]/30 text-[#800020]'
-                              : 'bg-[#F2EFE7] border-[#2D3025]/15 text-[#2D3025]'
-                        }`}
-                      >
-                        {passportMsg.text}
-                      </div>
-                    )}
-
-                    {/* Expertise Actions */}
-                    <div className="space-y-2.5 pt-1">
-                      <button
-                        type="button"
-                        data-testid="expertise-save-draft-btn"
-                        disabled={passportSaving}
-                        onClick={() => handleSavePassportDraft({ successMessage: tPassport('partner_passport_saved_draft') })}
-                        className="w-full min-h-[50px] px-5 py-3 rounded-[12px] bg-[#800020] hover:bg-[#6A001A] text-white text-[15.5px] font-semibold transition-colors cursor-pointer disabled:opacity-55"
-                      >
-                        {passportSaving ? tPassport('partner_passport_saving') : tPassport('partner_passport_save_draft')}
-                      </button>
-
-                      <button
-                        type="button"
-                        data-testid="expertise-submit-review-btn"
-                        disabled={passportSaving}
-                        onClick={handleSubmitPassportForReview}
-                        className={`w-full min-h-[48px] px-5 py-2.5 rounded-[12px] border text-[15px] font-semibold transition-colors cursor-pointer disabled:opacity-55 ${
-                          showSubmittedGreen
-                            ? 'bg-[#EDF5EF] border-[#2E6B42]/40 text-[#1F4E2F]'
-                            : 'bg-[#FAF9F5] border-[#800020] text-[#800020] hover:bg-[#800020]/5'
-                        }`}
-                      >
-                        {showSubmittedGreen
-                          ? `✓ ${tPassport('partner_passport_submitted_review')}`
-                          : tPassport('partner_passport_submit_review')}
-                      </button>
-                    </div>
                     </div>
                   )}
 
@@ -7216,617 +7569,682 @@ export default function PartnersScreen({
                           setPassportSection('overview');
                         }}
                       />
-                  <div className="border border-[#2D3025]/18 rounded-[14px] p-4 bg-[#FAF9F5] space-y-4">
-                    <div className="space-y-4 animate-fade-in">
-                        {/* Option Selector Tabs */}
-                        <div className="grid grid-cols-2 gap-2 p-1 bg-white border border-[#2D3025]/10 rounded-xl">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              triggerHaptic(6);
-                              setProposalType('RECOMMENDATION');
-                              setProposalFeedbackMsg(null);
-                            }}
-                            className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer ${
-                              proposalType === 'RECOMMENDATION'
-                                ? 'bg-[#8A1F1F] text-white shadow-xs'
-                                : 'text-brand-charcoal/70 hover:text-brand-charcoal hover:bg-neutral-50'
-                            }`}
-                          >
-                            <Compass size={13} />
-                            <span>{isSr ? 'Opcija A: Nova preporuka' : 'Option A: New Spot'}</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              triggerHaptic(6);
-                              setProposalType('PACKAGE');
-                              setProposalFeedbackMsg(null);
-                            }}
-                            className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer ${
-                              proposalType === 'PACKAGE'
-                                ? 'bg-[#8A1F1F] text-white shadow-xs'
-                                : 'text-brand-charcoal/70 hover:text-brand-charcoal hover:bg-neutral-50'
-                            }`}
-                          >
-                            <Package size={13} />
-                            <span>{isSr ? 'Opcija B: Paket tura' : 'Option B: Day Package'}</span>
-                          </button>
-                        </div>
-
-                        <p className="text-[11px] text-brand-charcoal/70 leading-relaxed">
-                          {proposalType === 'RECOMMENDATION'
-                            ? (isSr 
-                                ? `Predložite skriveni biser, vinariju, kulturni spomenik ili prirodnu lokaciju ${activeCountryPortalMeta.countryInSr} koja nedostaje u IDEMO bazi. IDEMO Kancelarija će evaluirati podatke, a urednik odobriti uključenje u bazu.`
-                                : `Propose a missing authentic spot, winery, cultural landmark, or nature sanctuary in ${activeCountryPortalMeta.countryNameEn}. IDEMO Office evaluates suitability, and the Curator approves for catalog publication.`)
-                            : (isSr
-                                ? 'Predložite vaš autentični paket tura ili organizovanu rutu (poludnevnu ili celodnevnu). Nakon odobrenja urednika, paket postaje vidljiv posetiocima, a upiti se automatski usmeravaju vama.'
-                                : 'Propose a curated experience or day package with itinerary stops and services. Upon Curator approval, the package is published with inquiries automatically routed directly to you.')
-                          }
-                        </p>
-
-                        {/* Common Field: Title */}
-                        <div>
-                          <label className="block text-[9px] font-mono uppercase font-bold text-brand-charcoal/60 mb-1">
-                            {proposalType === 'RECOMMENDATION' 
-                              ? (isSr ? 'Naziv lokacije / preporuke *' : 'Recommendation Title / Spot Name *')
-                              : (isSr ? 'Naziv paketa / ture *' : 'Package / Experience Title *')}
-                          </label>
-                          <input
-                            type="text"
-                            placeholder={proposalType === 'RECOMMENDATION' ? activeCountryPortalMeta.proposalRecPlaceholder : activeCountryPortalMeta.proposalPkgPlaceholder}
-                            value={propTitle}
-                            onChange={(e) => setPropTitle(e.target.value)}
-                            className="w-full px-3 py-2 bg-white border border-[#2D3025]/15 rounded-xl text-xs text-brand-charcoal focus:ring-1 focus:ring-[#8A1F1F] focus:outline-none"
-                          />
-                        </div>
-
-                        {/* Row: Category & Region/Location */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          <div>
-                            <label className="block text-[9px] font-mono uppercase font-bold text-brand-charcoal/60 mb-1">
-                              {isSr ? 'Kategorija *' : 'Category / Theme *'}
-                            </label>
-                            <select
-                              value={propCategory}
-                              onChange={(e) => setPropCategory(e.target.value)}
-                              className="w-full px-3 py-2 bg-white border border-[#2D3025]/15 rounded-xl text-xs text-brand-charcoal focus:ring-1 focus:ring-[#8A1F1F] focus:outline-none"
+                      <div className="border border-[#2D3025]/12 rounded-2xl p-5 bg-white space-y-4">
+                        <div className="space-y-4 animate-fade-in">
+                          {/* Option Selector Tabs */}
+                          <div className="grid grid-cols-2 gap-2 p-1 bg-[#FAF9F5] border border-[#2D3025]/12 rounded-xl">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic(6);
+                                setProposalType('RECOMMENDATION');
+                                setProposalFeedbackMsg(null);
+                              }}
+                              className={`min-h-[44px] flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-[13.5px] font-semibold transition-all cursor-pointer ${
+                                proposalType === 'RECOMMENDATION'
+                                  ? 'bg-[#800020] text-white'
+                                  : 'text-[#2D3025]/72 hover:text-[#2D3025] hover:bg-white'
+                              }`}
                             >
-                              <option value="Nature">{isSr ? 'Priroda & Eko' : 'Nature & Wilderness'}</option>
-                              <option value="History">{isSr ? 'Istorija & Baština' : 'History & Heritage'}</option>
-                              <option value="Gastronomy">{isSr ? 'Gastronomija & Vina' : 'Gastronomy & Wine'}</option>
-                              <option value="Travel">{isSr ? 'Putovanje & Panorame' : 'Scenic Travel & Day Tours'}</option>
-                              <option value="Wellbeing">{isSr ? 'Banje & Opuštanje' : 'Wellbeing & Spas'}</option>
-                              <option value="Clubbing">{isSr ? 'Noćni život & Urbano' : 'Nightlife & Urban Culture'}</option>
-                            </select>
+                              <Compass size={15} strokeWidth={1.75} />
+                              <span>{({
+                                sr: 'Opcija A: Nova preporuka',
+                                en: 'Option A: New spot',
+                                de: 'Option A: Neuer Ort',
+                                es: 'Opción A: Nuevo lugar',
+                                hu: 'A opció: Új helyszín',
+                                ru: 'Вариант A: Новое место',
+                                zh: '选项 A：新推荐地点',
+                              } as Record<string, string>)[hubLangKey] || 'Option A: New spot'}</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic(6);
+                                setProposalType('PACKAGE');
+                                setProposalFeedbackMsg(null);
+                              }}
+                              className={`min-h-[44px] flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-[13.5px] font-semibold transition-all cursor-pointer ${
+                                proposalType === 'PACKAGE'
+                                  ? 'bg-[#800020] text-white'
+                                  : 'text-[#2D3025]/72 hover:text-[#2D3025] hover:bg-white'
+                              }`}
+                            >
+                              <Package size={15} strokeWidth={1.75} />
+                              <span>{({
+                                sr: 'Opcija B: Paket tura',
+                                en: 'Option B: Day package',
+                                de: 'Option B: Tagespaket',
+                                es: 'Opción B: Paquete diario',
+                                hu: 'B opció: Napi csomag',
+                                ru: 'Вариант B: Пакет на день',
+                                zh: '选项 B：一日行程套餐',
+                              } as Record<string, string>)[hubLangKey] || 'Option B: Day package'}</span>
+                            </button>
                           </div>
 
-                          <div>
-                            <label className="block text-[9px] font-mono uppercase font-bold text-brand-charcoal/60 mb-1">
-                              {proposalType === 'RECOMMENDATION' 
-                                ? (isSr ? `Lokacija / Regija ${activeCountryPortalMeta.countryInSr} *` : `Location / Region in ${activeCountryPortalMeta.countryNameEn} *`)
-                                : (isSr ? 'Ruta / Početna tačka i pravac *' : 'Route / Starting Point & Region *')}
-                            </label>
-                            <input
-                              type="text"
-                              placeholder={proposalType === 'RECOMMENDATION' ? activeCountryPortalMeta.proposalLocPlaceholder : activeCountryPortalMeta.proposalRoutePlaceholder}
-                              value={propLocation}
-                              onChange={(e) => setPropLocation(e.target.value)}
-                              className="w-full px-3 py-2 bg-white border border-[#2D3025]/15 rounded-xl text-xs text-brand-charcoal focus:ring-1 focus:ring-[#8A1F1F] focus:outline-none"
-                            />
-                          </div>
-                        </div>
-
-                        {/* Option B Specific Fields */}
-                        {proposalType === 'PACKAGE' && (
-                          <div className="space-y-3 p-3 bg-white border border-[#2D3025]/10 rounded-xl">
-                            <div className="flex items-center gap-1.5 text-xs font-mono font-bold text-brand-charcoal border-b border-[#2D3025]/5 pb-1.5">
-                              <Layers size={13} className="text-[#8A1F1F]" />
-                              <span>{isSr ? 'Specifikacija paketa i ruta' : 'Package Specification & Route Details'}</span>
-                            </div>
-
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                              <div>
-                                <label className="block text-[9px] font-mono uppercase font-bold text-brand-charcoal/60 mb-1">
-                                  {isSr ? 'Trajanje ture *' : 'Duration Bucket *'}
-                                </label>
-                                <select
-                                  value={propDurationBucket}
-                                  onChange={(e) => setPropDurationBucket(e.target.value as any)}
-                                  className="w-full px-3 py-2 bg-[#FAF9F5] border border-[#2D3025]/15 rounded-lg text-xs text-brand-charcoal focus:ring-1 focus:ring-[#8A1F1F] focus:outline-none"
-                                >
-                                  <option value="2-3 HOURS">{isSr ? 'Kratka tura (2–3 sata)' : 'Short Excursion (2–3 Hours)'}</option>
-                                  <option value="HALF-DAY">{isSr ? 'Poludnevna tura (4–6 sati)' : 'Half-Day Experience (4–6 Hours)'}</option>
-                                  <option value="FULL-DAY">{isSr ? 'Celodnevna tura (8+ sati)' : 'Full-Day Expedition (8+ Hours)'}</option>
-                                </select>
-                              </div>
-
-                              <div>
-                                <label className="block text-[9px] font-mono uppercase font-bold text-brand-charcoal/60 mb-1">
-                                  {isSr ? 'Ciljni senzibilitet / Vibe' : 'Target Traveler Vibe / Mood'}
-                                </label>
-                                <input
-                                  type="text"
-                                  placeholder={isSr ? 'npr. Spokojna baština, degustacija vina, lagan ritam' : 'e.g. Calm heritage, wine tasting, unhurried pace'}
-                                  value={propTargetVibe}
-                                  onChange={(e) => setPropTargetVibe(e.target.value)}
-                                  className="w-full px-3 py-2 bg-[#FAF9F5] border border-[#2D3025]/15 rounded-lg text-xs text-brand-charcoal focus:ring-1 focus:ring-[#8A1F1F] focus:outline-none"
-                                />
-                              </div>
-                            </div>
-
-                            <div>
-                              <label className="block text-[9px] font-mono uppercase font-bold text-brand-charcoal/60 mb-1">
-                                {isSr ? 'Stanice rute (odvojene zarezom) *' : 'Route Stops (comma separated) *'}
-                              </label>
-                              <input
-                                type="text"
-                                placeholder={activeCountryPortalMeta.proposalStopsPlaceholder}
-                                value={propRouteStops}
-                                onChange={(e) => setPropRouteStops(e.target.value)}
-                                className="w-full px-3 py-2 bg-[#FAF9F5] border border-[#2D3025]/15 rounded-lg text-xs text-brand-charcoal focus:ring-1 focus:ring-[#8A1F1F] focus:outline-none"
-                              />
-                            </div>
-
-                            <div>
-                              <label className="block text-[9px] font-mono uppercase font-bold text-brand-charcoal/60 mb-1">
-                                {isSr ? 'Uključene usluge partnera (šta obezbeđujete)' : 'Included Partner Services (what you provide)'}
-                              </label>
-                              <input
-                                type="text"
-                                placeholder={activeCountryPortalMeta.proposalServicesPlaceholder}
-                                value={propIncludedServices}
-                                onChange={(e) => setPropIncludedServices(e.target.value)}
-                                className="w-full px-3 py-2 bg-[#FAF9F5] border border-[#2D3025]/15 rounded-lg text-xs text-brand-charcoal focus:ring-1 focus:ring-[#8A1F1F] focus:outline-none"
-                              />
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Proposal Reason / Expertise */}
-                        <div>
-                          <label className="block text-[9px] font-mono uppercase font-bold text-brand-charcoal/60 mb-1">
-                            {isSr ? 'Osnova predloga / Stručnost *' : 'Basis of Proposal / Expertise *'}
-                          </label>
-                          <select
-                            value={propReason}
-                            onChange={(e) => setPropReason(e.target.value as any)}
-                            className="w-full px-3 py-2 bg-white border border-[#2D3025]/15 rounded-xl text-xs text-brand-charcoal focus:ring-1 focus:ring-[#8A1F1F] focus:outline-none"
-                          >
-                            <option value="EXPERTISE">{isSr ? 'Stručnost partnera (Duboko lokalno poznavanje terena)' : 'Partner Expertise (Deep local mastery of terrain)'}</option>
-                            <option value="UNDERREPRESENTED_SERBIA">{isSr ? `Nedovoljno zastupljena regija ${activeCountryPortalMeta.countryOfSr} (Nova destinacija)` : `Underrepresented Region in ${activeCountryPortalMeta.countryNameEn} (Expands coverage)`}</option>
-                            <option value="NEW_SPOT">{isSr ? 'Novo / nedavno verifikovano autentično mesto' : 'New / recently verified authentic spot'}</option>
-                            <option value="PERCEIVED_VALUE">{isSr ? 'Visoka dodata vrednost za inostrane posetioce' : 'High value experience for international visitors'}</option>
-                          </select>
-                        </div>
-
-                        {/* Description Textarea */}
-                        <div>
-                          <label className="block text-[9px] font-mono uppercase font-bold text-brand-charcoal/60 mb-1">
+                          <p className="text-[13.5px] text-[#2D3025]/72 leading-relaxed">
                             {proposalType === 'RECOMMENDATION'
-                              ? (isSr ? 'Opis i karakteristike lokacije *' : 'Grounded Description & Local Character *')
-                              : (isSr ? 'Detaljan narativ i dinamika ture *' : 'Detailed Itinerary Narrative & Pacing *')}
-                          </label>
-                          <textarea
-                            rows={3}
-                            placeholder={proposalType === 'RECOMMENDATION' 
-                              ? (isSr ? 'Autentičan opis mesta, istorijat, prirodne odlike i preporuka posetiocima...' : 'Authentic description of the place, history, natural character, and recommendation for travelers...')
-                              : (isSr ? 'Kako teče tura, šta posetioci doživljavaju na svakoj tački i zašto je ovo jedinstveno...' : 'How the tour flows, what travelers experience at each stop, and why it is distinctive...')}
-                            value={propDescription}
-                            onChange={(e) => setPropDescription(e.target.value)}
-                            className="w-full p-3 bg-white border border-[#2D3025]/15 rounded-xl text-xs text-brand-charcoal focus:ring-1 focus:ring-[#8A1F1F] focus:outline-none"
-                          />
-                        </div>
-
-                        {/* Highlights (Option A) */}
-                        {proposalType === 'RECOMMENDATION' && (
-                          <div>
-                            <label className="block text-[9px] font-mono uppercase font-bold text-brand-charcoal/60 mb-1">
-                              {isSr ? 'Ključne tačke / Izdvajamo (odvojeno zarezom)' : 'Key Highlights / Inclusions (comma separated)'}
-                            </label>
-                            <input
-                              type="text"
-                              placeholder={activeCountryPortalMeta.proposalHighlightsPlaceholder}
-                              value={propHighlights}
-                              onChange={(e) => setPropHighlights(e.target.value)}
-                              className="w-full px-3 py-2 bg-white border border-[#2D3025]/15 rounded-xl text-xs text-brand-charcoal focus:ring-1 focus:ring-[#8A1F1F] focus:outline-none"
-                            />
-                          </div>
-                        )}
-
-                        {/* HIGH QUALITY IMAGE ATTACHMENTS & IDEMO OFFICE COLLAGE */}
-                        <div className="p-3.5 bg-white border border-[#2D3025]/10 rounded-xl space-y-3">
-                          <div className="flex items-center justify-between border-b border-[#2D3025]/5 pb-2">
-                            <div className="flex items-center gap-1.5">
-                              <Camera size={14} className="text-[#8A1F1F]" />
-                              <span className="text-[10px] font-mono uppercase font-bold text-brand-charcoal">
-                                {proposalType === 'RECOMMENDATION'
-                                  ? (isSr ? 'Fotografija lokacije (Visoka rezolucija)' : 'Recommendation Photo (High Resolution)')
-                                  : (isSr ? 'Fotografije paketa (Do 5 slika za IDEMO Kancelariju)' : 'Package Photos (Up to 5 images for IDEMO Office Collage)')}
-                              </span>
-                            </div>
-                            <span className="text-[9px] font-mono font-bold text-brand-charcoal/60 bg-neutral-100 px-2 py-0.5 rounded">
-                              {propAttachedImages.length} / {proposalType === 'RECOMMENDATION' ? '1' : '5'} {isSr ? 'priloženo' : 'attached'}
-                            </span>
-                          </div>
-
-                          <p className="text-[10.5px] text-brand-charcoal/70 leading-relaxed">
-                            {proposalType === 'RECOMMENDATION'
-                              ? (isSr
-                                  ? 'Priložite kvalitetnu fotografiju lokacije. Urednik ima konačnu reč pri odobravanju.'
-                                  : 'Attach a high-resolution photo of the spot. The Curator has the final say upon approval.')
-                              : (isSr
-                                  ? 'Priložite do 5 fotografija koje prikazuju stanice, pejzaže ili degustacije. IDEMO Kancelarija ih sklapa u jedinstveni kolaž za urednički pregled.'
-                                  : 'Attach up to 5 photos showing stops, scenic views, or tastings. IDEMO Office compiles them into a single composite collage for Curator review.')
+                              ? (({
+                                  sr: `Predložite skriveni biser, vinariju, kulturni spomenik ili prirodnu lokaciju ${activeCountryPortalMeta.countryInSr} koja nedostaje u IDEMO bazi. IDEMO Kancelarija će evaluirati podatke, a urednik odobriti uključenje u bazu.`,
+                                  en: `Propose a missing authentic spot, winery, cultural landmark, or nature sanctuary in ${activeCountryPortalMeta.countryNameEn}. IDEMO Office evaluates suitability, and the Curator approves for catalog publication.`,
+                                  de: 'Schlagen Sie einen authentischen Ort, ein Weingut, ein Kulturdenkmal oder ein Naturziel vor. Die IDEMO-Redaktion prüft Ihren Vorschlag vor der Aufnahme in den Katalog.',
+                                  es: 'Proponga un lugar auténtico, bodega, monumento cultural o paraje natural. El equipo editorial de IDEMO revisa y aprueba su inclusión en el catálogo.',
+                                  hu: 'Javasoljon egy autentikus helyszínt, pincészetet, kulturális látnivalót vagy természeti kincset. Az IDEMO szerkesztőség jóváhagyása után kerül a katalógusba.',
+                                  ru: 'Предложите аутентичное место, винодельню, памятник культуры или природную локацию. Редакция IDEMO проверит и утвердит добавление в каталог.',
+                                  zh: '推荐尚未收录的特色地点、酒庄、文化地标或自然秘境。IDEMO 编辑部审核通过后将纳入目录。',
+                                } as Record<string, string>)[hubLangKey] || `Propose a missing authentic spot, winery, cultural landmark, or nature sanctuary in ${activeCountryPortalMeta.countryNameEn}. IDEMO Office evaluates suitability, and the Curator approves for catalog publication.`)
+                              : (({
+                                  sr: 'Predložite vaš autentični paket tura ili organizovanu rutu (poludnevnu ili celodnevnu). Nakon odobrenja urednika, paket postaje vidljiv posetiocima, a upiti se automatski usmeravaju vama.',
+                                  en: 'Propose a curated experience or day package with itinerary stops and services. Upon Curator approval, the package is published with inquiries automatically routed directly to you.',
+                                  de: 'Schlagen Sie ein kuratiertes Erlebnis oder Tagespaket vor. Nach redaktioneller Freigabe werden Anfragen direkt an Sie weitergeleitet.',
+                                  es: 'Proponga una experiencia o paquete diario con recorrido y servicios. Tras la aprobación editorial, las solicitudes se dirigen automáticamente a usted.',
+                                  hu: 'Javasoljon egy összeállított élményt vagy egész napos programot. Jóváhagyás után a megkeresések közvetlenül Önhöz érkeznek.',
+                                  ru: 'Предложите авторский маршрут или дневной пакет. После одобрения редакции запросы гостей направляются напрямую вам.',
+                                  zh: '提交定制一日或半日行程套餐。编辑审核发布后，宾客咨询将自动直达您的工作室。',
+                                } as Record<string, string>)[hubLangKey] || 'Propose a curated experience or day package with itinerary stops and services. Upon Curator approval, the package is published with inquiries automatically routed directly to you.')
                             }
                           </p>
 
-                          {/* File Input and URL Row */}
-                          <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
-                            <input
-                              type="file"
-                              accept="image/jpeg,image/png,image/webp"
-                              multiple={proposalType === 'PACKAGE'}
-                              id="proposal-photo-input"
-                              className="hidden"
-                              onChange={async (e) => {
-                                const inputEl = e.currentTarget;
-                                const files = Array.from(inputEl.files || []);
-                                inputEl.value = '';
-                                if (files.length === 0) return;
-                                const maxAllowed = proposalType === 'RECOMMENDATION' ? 1 : 5;
-                                const remainingSlots = maxAllowed - propAttachedImages.length;
-                                if (remainingSlots <= 0) return;
-
-                                const toProcess = files.slice(0, remainingSlots);
-                                setProposalFeedbackMsg(null);
-
-                                try {
-                                  const optimizedUrls = await Promise.all(
-                                    toProcess.map((file) =>
-                                      optimizeProposalImageFile(file, {
-                                        maxWidth: proposalType === 'RECOMMENDATION' ? 1600 : 1200,
-                                        maxHeight: proposalType === 'RECOMMENDATION' ? 1200 : 900,
-                                        maxDataUrlChars: proposalType === 'RECOMMENDATION' ? 195_000 : 150_000,
-                                      })
-                                    )
-                                  );
-
-                                  const updated =
-                                    proposalType === 'RECOMMENDATION'
-                                      ? [optimizedUrls[0]]
-                                      : [...propAttachedImages, ...optimizedUrls].slice(0, 5);
-                                  handleUpdateAttachedImages(updated, proposalType);
-                                } catch (imgErr: any) {
-                                  setProposalFeedbackMsg({
-                                    type: 'error',
-                                    text:
-                                      imgErr?.message ||
-                                      (isSr
-                                        ? 'Fotografiju nije moguće obraditi. Pokušajte sa JPEG, PNG ili WebP slikom.'
-                                        : 'Unable to process selected photo. Please choose a JPEG, PNG, or WebP image.'),
-                                  });
-                                }
-                              }}
-                            />
-
-                            <label
-                              htmlFor="proposal-photo-input"
-                              className={`px-3 py-2 bg-white border border-[#2D3025]/20 hover:bg-neutral-50 rounded-lg text-[10px] font-mono font-bold uppercase text-brand-charcoal flex items-center justify-center gap-1.5 cursor-pointer shadow-xs transition-colors shrink-0 ${
-                                propAttachedImages.length >= (proposalType === 'RECOMMENDATION' ? 1 : 5) ? 'opacity-50 pointer-events-none' : ''
-                              }`}
-                            >
-                              <ImageIcon size={13} />
-                              <span>{isSr ? 'Izaberi fotografije' : 'Upload Photos'}</span>
+                          {/* Common Field: Title */}
+                          <div className="space-y-1.5">
+                            <label className="block text-[13.5px] font-semibold text-[#2D3025]">
+                              {proposalType === 'RECOMMENDATION'
+                                ? (({
+                                    sr: 'Naziv lokacije / preporuke *',
+                                    en: 'Recommendation title / spot name *',
+                                    de: 'Name des Ortes / der Empfehlung *',
+                                    es: 'Nombre del lugar / recomendación *',
+                                    hu: 'Helyszín / ajánlás neve *',
+                                    ru: 'Название места / рекомендации *',
+                                    zh: '推荐地点名称 *',
+                                  } as Record<string, string>)[hubLangKey] || 'Recommendation title / spot name *')
+                                : (({
+                                    sr: 'Naziv paketa / ture *',
+                                    en: 'Package / experience title *',
+                                    de: 'Titel des Pakets / Erlebnisses *',
+                                    es: 'Título del paquete / experiencia *',
+                                    hu: 'Csomag / élmény címe *',
+                                    ru: 'Название пакета / маршрута *',
+                                    zh: '套餐 / 体验名称 *',
+                                  } as Record<string, string>)[hubLangKey] || 'Package / experience title *')}
                             </label>
+                            <input
+                              type="text"
+                              placeholder={proposalType === 'RECOMMENDATION' ? activeCountryPortalMeta.proposalRecPlaceholder : activeCountryPortalMeta.proposalPkgPlaceholder}
+                              value={propTitle}
+                              onChange={(e) => setPropTitle(e.target.value)}
+                              className="w-full min-h-[48px] px-3.5 py-2.5 bg-[#FAF9F5] border border-[#2D3025]/25 rounded-xl text-[16px] text-[#2D3025] focus:border-[#800020] focus:outline-none"
+                            />
+                          </div>
 
-                            {/* Or direct URL input */}
-                            <div className="flex-1 flex items-center gap-1">
+                          {/* Row: Category & Region/Location */}
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                            <div className="space-y-1.5">
+                              <label className="block text-[13.5px] font-semibold text-[#2D3025]">
+                                {({
+                                  sr: 'Kategorija *',
+                                  en: 'Category / theme *',
+                                  de: 'Kategorie / Thema *',
+                                  es: 'Categoría / tema *',
+                                  hu: 'Kategória / téma *',
+                                  ru: 'Категория / тема *',
+                                  zh: '类别 / 主题 *',
+                                } as Record<string, string>)[hubLangKey] || 'Category / theme *'}
+                              </label>
+                              <select
+                                value={propCategory}
+                                onChange={(e) => setPropCategory(e.target.value)}
+                                className="w-full min-h-[48px] px-3.5 py-2.5 bg-[#FAF9F5] border border-[#2D3025]/25 rounded-xl text-[16px] text-[#2D3025] focus:border-[#800020] focus:outline-none"
+                              >
+                                <option value="Nature">{({ sr: 'Priroda & Eko', en: 'Nature & Wilderness', de: 'Natur & Landschaft', es: 'Naturaleza y aire libre', hu: 'Természet és öko', ru: 'Природа и эко', zh: '自然与生态' } as Record<string, string>)[hubLangKey] || 'Nature & Wilderness'}</option>
+                                <option value="History">{({ sr: 'Istorija & Baština', en: 'History & Heritage', de: 'Geschichte & Kultur', es: 'Historia y patrimonio', hu: 'Történelem és örökség', ru: 'История и наследие', zh: '历史与遗产' } as Record<string, string>)[hubLangKey] || 'History & Heritage'}</option>
+                                <option value="Gastronomy">{({ sr: 'Gastronomija & Vina', en: 'Gastronomy & Wine', de: 'Gastronomie & Wein', es: 'Gastronomía y vino', hu: 'Gasztronómia és bor', ru: 'Гастрономия и вино', zh: '美食与美酒' } as Record<string, string>)[hubLangKey] || 'Gastronomy & Wine'}</option>
+                                <option value="Travel">{({ sr: 'Putovanje & Panorame', en: 'Scenic Travel & Day Tours', de: 'Panoramatouren & Ausflüge', es: 'Rutas panorámicas', hu: 'Kirándulások és túrák', ru: 'Маршруты и экскурсии', zh: '观光与一日游' } as Record<string, string>)[hubLangKey] || 'Scenic Travel & Day Tours'}</option>
+                                <option value="Wellbeing">{({ sr: 'Banje & Opuštanje', en: 'Wellbeing & Spas', de: 'Wellness & Thermen', es: 'Bienestar y spas', hu: 'Wellness és fürdők', ru: 'Велнес и спа', zh: '康养与水疗' } as Record<string, string>)[hubLangKey] || 'Wellbeing & Spas'}</option>
+                                <option value="Clubbing">{({ sr: 'Noćni život & Urbano', en: 'Nightlife & Urban Culture', de: 'Nachtleben & Stadtkultur', es: 'Vida nocturna y cultura', hu: 'Éjszakai élet és város', ru: 'Городская культура', zh: '都市与夜生活' } as Record<string, string>)[hubLangKey] || 'Nightlife & Urban Culture'}</option>
+                              </select>
+                            </div>
+
+                            <div className="space-y-1.5">
+                              <label className="block text-[13.5px] font-semibold text-[#2D3025]">
+                                {proposalType === 'RECOMMENDATION'
+                                  ? (({
+                                      sr: `Lokacija / regija ${activeCountryPortalMeta.countryInSr} *`,
+                                      en: `Location / region in ${activeCountryPortalMeta.countryNameEn} *`,
+                                      de: 'Ort / Region *',
+                                      es: 'Ubicación / región *',
+                                      hu: 'Helyszín / régió *',
+                                      ru: 'Локация / регион *',
+                                      zh: '所在地点 / 地区 *',
+                                    } as Record<string, string>)[hubLangKey] || `Location / region in ${activeCountryPortalMeta.countryNameEn} *`)
+                                  : (({
+                                      sr: 'Ruta / početna tačka i pravac *',
+                                      en: 'Route / starting point & region *',
+                                      de: 'Route / Startpunkt & Region *',
+                                      es: 'Ruta / punto de inicio y región *',
+                                      hu: 'Útvonal / kiindulópont és régió *',
+                                      ru: 'Маршрут / точка старта и регион *',
+                                      zh: '路线 / 起点与地区 *',
+                                    } as Record<string, string>)[hubLangKey] || 'Route / starting point & region *')}
+                              </label>
                               <input
                                 type="text"
-                                placeholder={isSr ? 'ili nalepite URL slike...' : 'or paste image URL...'}
-                                value={propImageUrl}
-                                onChange={(e) => setPropImageUrl(e.target.value)}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter' && propImageUrl.trim()) {
-                                    e.preventDefault();
-                                    const candidateUrl = propImageUrl.trim();
-                                    if (!isSafeProposalImageRef(candidateUrl)) {
-                                      setProposalFeedbackMsg({
-                                        type: 'error',
-                                        text: isSr
-                                          ? 'Unesite ispravan https:// URL fotografije.'
-                                          : 'Please enter a valid https:// photo URL.',
-                                      });
-                                      return;
-                                    }
-                                    const maxAllowed = proposalType === 'RECOMMENDATION' ? 1 : 5;
-                                    if (propAttachedImages.length < maxAllowed) {
-                                      setProposalFeedbackMsg(null);
-                                      const updated = [...propAttachedImages, candidateUrl].slice(0, maxAllowed);
-                                      handleUpdateAttachedImages(updated, proposalType);
-                                      setPropImageUrl('');
-                                    }
-                                  }
-                                }}
-                                className="flex-1 px-3 py-1.5 bg-[#FAF9F5] border border-[#2D3025]/15 rounded-lg text-xs text-brand-charcoal focus:ring-1 focus:ring-[#8A1F1F] focus:outline-none"
+                                placeholder={proposalType === 'RECOMMENDATION' ? activeCountryPortalMeta.proposalLocPlaceholder : activeCountryPortalMeta.proposalRoutePlaceholder}
+                                value={propLocation}
+                                onChange={(e) => setPropLocation(e.target.value)}
+                                className="w-full min-h-[48px] px-3.5 py-2.5 bg-[#FAF9F5] border border-[#2D3025]/25 rounded-xl text-[16px] text-[#2D3025] focus:border-[#800020] focus:outline-none"
                               />
-                              {propImageUrl.trim() && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const candidateUrl = propImageUrl.trim();
-                                    if (!isSafeProposalImageRef(candidateUrl)) {
-                                      setProposalFeedbackMsg({
-                                        type: 'error',
-                                        text: isSr
-                                          ? 'Unesite ispravan https:// URL fotografije.'
-                                          : 'Please enter a valid https:// photo URL.',
-                                      });
-                                      return;
-                                    }
-                                    const maxAllowed = proposalType === 'RECOMMENDATION' ? 1 : 5;
-                                    if (propAttachedImages.length < maxAllowed) {
-                                      setProposalFeedbackMsg(null);
-                                      const updated = [...propAttachedImages, candidateUrl].slice(0, maxAllowed);
-                                      handleUpdateAttachedImages(updated, proposalType);
-                                      setPropImageUrl('');
-                                    }
-                                  }}
-                                  className="px-2.5 py-1.5 bg-[#2D3025] text-white rounded-lg text-[10px] font-mono font-bold uppercase hover:bg-black transition-colors cursor-pointer"
-                                >
-                                  {isSr ? 'Dodaj' : 'Add'}
-                                </button>
-                              )}
                             </div>
                           </div>
 
-                          {/* Thumbnails Gallery */}
-                          {propAttachedImages.length > 0 && (
-                            <div className="space-y-2 pt-1 border-t border-[#2D3025]/5">
-                              <span className="text-[9px] font-mono uppercase font-bold text-brand-charcoal/60 block">
-                                {isSr ? 'Izabrane fotografije:' : 'Attached Photos Gallery:'}
-                              </span>
-                              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                                {propAttachedImages.map((imgSrc, idx) => (
-                                  <div key={idx} className="relative group rounded-lg overflow-hidden border border-[#2D3025]/15 aspect-4/3 bg-neutral-100">
-                                    <img
-                                      src={imgSrc}
-                                      alt={`Attachment ${idx + 1}`}
-                                      className="w-full h-full object-cover"
-                                    />
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        triggerHaptic(6);
-                                        const nextList = propAttachedImages.filter((_, i) => i !== idx);
-                                        handleUpdateAttachedImages(nextList, proposalType);
-                                      }}
-                                      className="absolute top-1 right-1 p-1 bg-black/75 hover:bg-red-700 text-white rounded-full transition-colors cursor-pointer shadow-xs"
-                                      title={isSr ? 'Ukloni' : 'Remove'}
-                                    >
-                                      <X size={10} />
-                                    </button>
-                                    <span className="absolute bottom-1 left-1 bg-black/60 text-white text-[8px] font-mono px-1 rounded">
-                                      #{idx + 1}
-                                    </span>
-                                  </div>
-                                ))}
+                          {/* Option B Specific Fields */}
+                          {proposalType === 'PACKAGE' && (
+                            <div className="space-y-3.5 p-4 bg-[#FAF9F5] border border-[#2D3025]/12 rounded-xl">
+                              <div className="flex items-center gap-2 text-[14px] font-semibold text-[#2D3025] border-b border-[#2D3025]/10 pb-2">
+                                <Layers size={15} strokeWidth={1.75} className="text-[#800020]" />
+                                <span>{isSr ? 'Specifikacija paketa i ruta' : 'Package specification & route details'}</span>
+                              </div>
+
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                <div className="space-y-1.5">
+                                  <label className="block text-[13px] font-semibold text-[#2D3025]">
+                                    {isSr ? 'Trajanje ture *' : 'Duration bucket *'}
+                                  </label>
+                                  <select
+                                    value={propDurationBucket}
+                                    onChange={(e) => setPropDurationBucket(e.target.value as any)}
+                                    className="w-full min-h-[48px] px-3.5 py-2.5 bg-white border border-[#2D3025]/20 rounded-xl text-[16px] text-[#2D3025] focus:border-[#800020] focus:outline-none"
+                                  >
+                                    <option value="2-3 HOURS">{isSr ? 'Kratka tura (2–3 sata)' : 'Short Excursion (2–3 Hours)'}</option>
+                                    <option value="HALF-DAY">{isSr ? 'Poludnevna tura (4–6 sati)' : 'Half-Day Experience (4–6 Hours)'}</option>
+                                    <option value="FULL-DAY">{isSr ? 'Celodnevna tura (8+ sati)' : 'Full-Day Expedition (8+ Hours)'}</option>
+                                  </select>
+                                </div>
+
+                                <div className="space-y-1.5">
+                                  <label className="block text-[13px] font-semibold text-[#2D3025]">
+                                    {isSr ? 'Ciljni senzibilitet / atmosfera' : 'Target traveler mood'}
+                                  </label>
+                                  <input
+                                    type="text"
+                                    placeholder={isSr ? 'npr. Spokojna baština, degustacija vina, lagan ritam' : 'e.g. Calm heritage, wine tasting, unhurried pace'}
+                                    value={propTargetVibe}
+                                    onChange={(e) => setPropTargetVibe(e.target.value)}
+                                    className="w-full min-h-[48px] px-3.5 py-2.5 bg-white border border-[#2D3025]/20 rounded-xl text-[16px] text-[#2D3025] focus:border-[#800020] focus:outline-none"
+                                  />
+                                </div>
+                              </div>
+
+                              <div className="space-y-1.5">
+                                <label className="block text-[13px] font-semibold text-[#2D3025]">
+                                  {isSr ? 'Stanice rute (odvojene zarezom) *' : 'Route stops (comma separated) *'}
+                                </label>
+                                <input
+                                  type="text"
+                                  placeholder={activeCountryPortalMeta.proposalStopsPlaceholder}
+                                  value={propRouteStops}
+                                  onChange={(e) => setPropRouteStops(e.target.value)}
+                                  className="w-full min-h-[48px] px-3.5 py-2.5 bg-white border border-[#2D3025]/20 rounded-xl text-[16px] text-[#2D3025] focus:border-[#800020] focus:outline-none"
+                                />
+                              </div>
+
+                              <div className="space-y-1.5">
+                                <label className="block text-[13px] font-semibold text-[#2D3025]">
+                                  {isSr ? 'Uključene usluge partnera (šta obezbeđujete)' : 'Included partner services (what you provide)'}
+                                </label>
+                                <input
+                                  type="text"
+                                  placeholder={activeCountryPortalMeta.proposalServicesPlaceholder}
+                                  value={propIncludedServices}
+                                  onChange={(e) => setPropIncludedServices(e.target.value)}
+                                  className="w-full min-h-[48px] px-3.5 py-2.5 bg-white border border-[#2D3025]/20 rounded-xl text-[16px] text-[#2D3025] focus:border-[#800020] focus:outline-none"
+                                />
                               </div>
                             </div>
                           )}
 
-                          {/* Option B: IDEMO Office Synthesized Package Collage Preview */}
-                          {proposalType === 'PACKAGE' && propAttachedImages.length > 0 && (
-                            <div className="p-3 bg-[#FAF9F5] border border-[#2D3025]/15 rounded-xl space-y-2">
-                              <div className="flex items-center justify-between">
-                                <div className="flex items-center gap-1.5 text-[10px] font-mono font-bold text-brand-charcoal">
-                                  <Sparkles size={12} className="text-[#8A1F1F]" />
-                                  <span>{isSr ? 'IDEMO Kancelarija Sintetisani kolaž paketa (Pregled)' : 'IDEMO Office Synthesized Package Collage Preview'}</span>
-                                </div>
-                                <span className="text-[8.5px] font-mono text-brand-charcoal/60">
-                                  {propCompilingCollage 
-                                    ? (isSr ? 'Sklapanje kolaža...' : 'Compiling collage...') 
-                                    : (isSr ? 'Kolaž spreman za urednika' : 'Collage ready for Curator review')}
+                          {/* Proposal Reason / Expertise */}
+                          <div className="space-y-1.5">
+                            <label className="block text-[13.5px] font-semibold text-[#2D3025]">
+                              {isSr ? 'Osnova predloga / stručnost *' : 'Basis of proposal / expertise *'}
+                            </label>
+                            <select
+                              value={propReason}
+                              onChange={(e) => setPropReason(e.target.value as any)}
+                              className="w-full min-h-[48px] px-3.5 py-2.5 bg-[#FAF9F5] border border-[#2D3025]/25 rounded-xl text-[16px] text-[#2D3025] focus:border-[#800020] focus:outline-none"
+                            >
+                              <option value="EXPERTISE">{isSr ? 'Stručnost partnera (Duboko lokalno poznavanje terena)' : 'Partner Expertise (Deep local mastery of terrain)'}</option>
+                              <option value="UNDERREPRESENTED_SERBIA">{isSr ? `Nedovoljno zastupljena regija ${activeCountryPortalMeta.countryOfSr} (Nova destinacija)` : `Underrepresented Region in ${activeCountryPortalMeta.countryNameEn} (Expands coverage)`}</option>
+                              <option value="NEW_SPOT">{isSr ? 'Novo / nedavno verifikovano autentično mesto' : 'New / recently verified authentic spot'}</option>
+                              <option value="PERCEIVED_VALUE">{isSr ? 'Visoka dodata vrednost za inostrane posetioce' : 'High value experience for international visitors'}</option>
+                            </select>
+                          </div>
+
+                          {/* Description Textarea */}
+                          <div className="space-y-1.5">
+                            <label className="block text-[13.5px] font-semibold text-[#2D3025]">
+                              {proposalType === 'RECOMMENDATION'
+                                ? (isSr ? 'Opis i karakteristike lokacije *' : 'Grounded description & local character *')
+                                : (isSr ? 'Detaljan narativ i dinamika ture *' : 'Detailed itinerary narrative & pacing *')}
+                            </label>
+                            <textarea
+                              rows={4}
+                              placeholder={proposalType === 'RECOMMENDATION'
+                                ? (isSr ? 'Autentičan opis mesta, istorijat, prirodne odlike i preporuka posetiocima...' : 'Authentic description of the place, history, natural character, and recommendation for travelers...')
+                                : (isSr ? 'Kako teče tura, šta posetioci doživljavaju na svakoj tački i zašto je ovo jedinstveno...' : 'How the tour flows, what travelers experience at each stop, and why it is distinctive...')}
+                              value={propDescription}
+                              onChange={(e) => setPropDescription(e.target.value)}
+                              className="w-full p-3.5 bg-[#FAF9F5] border border-[#2D3025]/25 rounded-xl text-[16px] leading-relaxed text-[#2D3025] focus:border-[#800020] focus:outline-none"
+                            />
+                          </div>
+
+                          {/* Highlights (Option A) */}
+                          {proposalType === 'RECOMMENDATION' && (
+                            <div className="space-y-1.5">
+                              <label className="block text-[13.5px] font-semibold text-[#2D3025]">
+                                {isSr ? 'Ključne tačke / izdvajamo (odvojeno zarezom)' : 'Key highlights / inclusions (comma separated)'}
+                              </label>
+                              <input
+                                type="text"
+                                placeholder={activeCountryPortalMeta.proposalHighlightsPlaceholder}
+                                value={propHighlights}
+                                onChange={(e) => setPropHighlights(e.target.value)}
+                                className="w-full min-h-[48px] px-3.5 py-2.5 bg-[#FAF9F5] border border-[#2D3025]/25 rounded-xl text-[16px] text-[#2D3025] focus:border-[#800020] focus:outline-none"
+                              />
+                            </div>
+                          )}
+
+                          {/* HIGH QUALITY IMAGE ATTACHMENTS & IDEMO OFFICE COLLAGE */}
+                          <div className="p-4 bg-[#FAF9F5] border border-[#2D3025]/12 rounded-xl space-y-3">
+                            <div className="flex items-center justify-between gap-2 border-b border-[#2D3025]/10 pb-2.5">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <Camera size={16} strokeWidth={1.75} className="text-[#800020] shrink-0" />
+                                <span className="text-[14px] font-semibold text-[#2D3025]">
+                                  {proposalType === 'RECOMMENDATION'
+                                    ? (isSr ? 'Fotografija lokacije' : 'Recommendation photo')
+                                    : (isSr ? 'Fotografije paketa (do 5 slika)' : 'Package photos (up to 5 images)')}
                                 </span>
                               </div>
+                              <span className="text-[12.5px] font-medium text-[#2D3025]/65 tabular-nums shrink-0">
+                                {propAttachedImages.length} / {proposalType === 'RECOMMENDATION' ? '1' : '5'}
+                              </span>
+                            </div>
 
-                              <div className="relative rounded-lg overflow-hidden border border-[#2D3025]/20 bg-neutral-900 aspect-3/2 max-h-56 mx-auto flex items-center justify-center">
-                                {propCollagePreview ? (
-                                  <img
-                                    src={propCollagePreview}
-                                    alt="IDEMO Office Package Collage Preview"
-                                    className="w-full h-full object-cover"
-                                  />
-                                ) : (
-                                  <div className="text-center p-4 text-white/60 text-xs font-mono">
-                                    <Loader2 size={18} className="animate-spin mx-auto mb-1 text-[#C5A059]" />
-                                    <span>{isSr ? 'Generisanje reprezentativnog kolaža...' : 'Generating composite package collage...'}</span>
-                                  </div>
+                            <p className="text-[13px] text-[#2D3025]/70 leading-relaxed">
+                              {proposalType === 'RECOMMENDATION'
+                                ? (isSr
+                                    ? 'Priložite kvalitetnu fotografiju lokacije. Urednik ima konačnu reč pri odobravanju.'
+                                    : 'Attach a high-resolution photo of the spot. The Curator has the final say upon approval.')
+                                : (isSr
+                                    ? 'Priložite do 5 fotografija koje prikazuju stanice, pejzaže ili degustacije. IDEMO Kancelarija ih sklapa u jedinstveni kolaž za urednički pregled.'
+                                    : 'Attach up to 5 photos showing stops, scenic views, or tastings. IDEMO Office compiles them into a single composite collage for Curator review.')
+                              }
+                            </p>
+
+                            {/* File Input and URL Row */}
+                            <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
+                              <input
+                                type="file"
+                                accept="image/jpeg,image/png,image/webp"
+                                multiple={proposalType === 'PACKAGE'}
+                                id="proposal-photo-input"
+                                className="hidden"
+                                onChange={async (e) => {
+                                  const inputEl = e.currentTarget;
+                                  const files = Array.from(inputEl.files || []);
+                                  inputEl.value = '';
+                                  if (files.length === 0) return;
+                                  const maxAllowed = proposalType === 'RECOMMENDATION' ? 1 : 5;
+                                  const remainingSlots = maxAllowed - propAttachedImages.length;
+                                  if (remainingSlots <= 0) return;
+
+                                  const toProcess = files.slice(0, remainingSlots);
+                                  setProposalFeedbackMsg(null);
+
+                                  try {
+                                    const optimizedUrls = await Promise.all(
+                                      toProcess.map((file) =>
+                                        optimizeProposalImageFile(file, {
+                                          maxWidth: proposalType === 'RECOMMENDATION' ? 1600 : 1200,
+                                          maxHeight: proposalType === 'RECOMMENDATION' ? 1200 : 900,
+                                          maxDataUrlChars: proposalType === 'RECOMMENDATION' ? 195_000 : 150_000,
+                                        })
+                                      )
+                                    );
+
+                                    const updated =
+                                      proposalType === 'RECOMMENDATION'
+                                        ? [optimizedUrls[0]]
+                                        : [...propAttachedImages, ...optimizedUrls].slice(0, 5);
+                                    handleUpdateAttachedImages(updated, proposalType);
+                                  } catch (imgErr: any) {
+                                    setProposalFeedbackMsg({
+                                      type: 'error',
+                                      text:
+                                        imgErr?.message ||
+                                        (isSr
+                                          ? 'Fotografiju nije moguće obraditi. Pokušajte sa JPEG, PNG ili WebP slikom.'
+                                          : 'Unable to process selected photo. Please choose a JPEG, PNG, or WebP image.'),
+                                    });
+                                  }
+                                }}
+                              />
+
+                              <label
+                                htmlFor="proposal-photo-input"
+                                className={`min-h-[44px] px-4 py-2 bg-white border border-[#2D3025]/25 hover:border-[#800020] rounded-xl text-[13.5px] font-semibold text-[#2D3025] flex items-center justify-center gap-2 cursor-pointer transition-colors shrink-0 ${
+                                  propAttachedImages.length >= (proposalType === 'RECOMMENDATION' ? 1 : 5) ? 'opacity-50 pointer-events-none' : ''
+                                }`}
+                              >
+                                <ImageIcon size={15} strokeWidth={1.75} />
+                                <span>{isSr ? 'Izaberi fotografije' : 'Upload photos'}</span>
+                              </label>
+
+                              {/* Or direct URL input */}
+                              <div className="flex-1 flex items-center gap-2">
+                                <input
+                                  type="text"
+                                  placeholder={isSr ? 'ili nalepite URL slike...' : 'or paste image URL...'}
+                                  value={propImageUrl}
+                                  onChange={(e) => setPropImageUrl(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' && propImageUrl.trim()) {
+                                      e.preventDefault();
+                                      const candidateUrl = propImageUrl.trim();
+                                      if (!isSafeProposalImageRef(candidateUrl)) {
+                                        setProposalFeedbackMsg({
+                                          type: 'error',
+                                          text: isSr
+                                            ? 'Unesite ispravan https:// URL fotografije.'
+                                            : 'Please enter a valid https:// photo URL.',
+                                        });
+                                        return;
+                                      }
+                                      const maxAllowed = proposalType === 'RECOMMENDATION' ? 1 : 5;
+                                      if (propAttachedImages.length < maxAllowed) {
+                                        setProposalFeedbackMsg(null);
+                                        const updated = [...propAttachedImages, candidateUrl].slice(0, maxAllowed);
+                                        handleUpdateAttachedImages(updated, proposalType);
+                                        setPropImageUrl('');
+                                      }
+                                    }
+                                  }}
+                                  className="flex-1 min-h-[44px] px-3.5 py-2 bg-white border border-[#2D3025]/20 rounded-xl text-[16px] text-[#2D3025] focus:border-[#800020] focus:outline-none"
+                                />
+                                {propImageUrl.trim() && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const candidateUrl = propImageUrl.trim();
+                                      if (!isSafeProposalImageRef(candidateUrl)) {
+                                        setProposalFeedbackMsg({
+                                          type: 'error',
+                                          text: isSr
+                                            ? 'Unesite ispravan https:// URL fotografije.'
+                                            : 'Please enter a valid https:// photo URL.',
+                                        });
+                                        return;
+                                      }
+                                      const maxAllowed = proposalType === 'RECOMMENDATION' ? 1 : 5;
+                                      if (propAttachedImages.length < maxAllowed) {
+                                        setProposalFeedbackMsg(null);
+                                        const updated = [...propAttachedImages, candidateUrl].slice(0, maxAllowed);
+                                        handleUpdateAttachedImages(updated, proposalType);
+                                        setPropImageUrl('');
+                                      }
+                                    }}
+                                    className="min-h-[44px] px-3.5 py-2 bg-[#2D3025] text-white rounded-xl text-[13px] font-semibold hover:bg-black transition-colors cursor-pointer"
+                                  >
+                                    {isSr ? 'Dodaj' : 'Add'}
+                                  </button>
                                 )}
                               </div>
-                              <p className="text-[9.5px] font-mono text-brand-charcoal/60 leading-tight">
-                                {isSr
-                                  ? 'Napomena: Urednik ima isključivo pravo da odobri, zameni ili prilagodi konačnu fotografiju pre objavljivanja (Ustav IDEMO, Princip 40).'
-                                  : 'Note: The Curator maintains exclusive authority to approve, modify, or select the final published imagery (IDEMO Constitution, Principle 40).'}
-                              </p>
+                            </div>
+
+                            {/* Thumbnails Gallery */}
+                            {propAttachedImages.length > 0 && (
+                              <div className="space-y-2 pt-2 border-t border-[#2D3025]/10">
+                                <span className="text-[12.5px] font-medium text-[#2D3025]/68 block">
+                                  {isSr ? 'Izabrane fotografije' : 'Attached photos'}
+                                </span>
+                                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                                  {propAttachedImages.map((imgSrc, idx) => (
+                                    <div key={idx} className="relative group rounded-xl overflow-hidden border border-[#2D3025]/15 aspect-4/3 bg-[#EFECE3]">
+                                      <img
+                                        src={imgSrc}
+                                        alt={`Attachment ${idx + 1}`}
+                                        className="w-full h-full object-cover"
+                                      />
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          triggerHaptic(6);
+                                          const nextList = propAttachedImages.filter((_, i) => i !== idx);
+                                          handleUpdateAttachedImages(nextList, proposalType);
+                                        }}
+                                        className="absolute top-1.5 right-1.5 w-11 h-11 flex items-center justify-center bg-[#2D3025]/82 hover:bg-[#800020] text-[#FAF9F5] rounded-xl transition-colors cursor-pointer"
+                                        title={isSr ? 'Ukloni' : 'Remove'}
+                                        aria-label={isSr ? 'Ukloni fotografiju' : 'Remove photo'}
+                                      >
+                                        <X size={16} strokeWidth={1.85} />
+                                      </button>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Option B: IDEMO Office Synthesized Package Collage Preview */}
+                            {proposalType === 'PACKAGE' && propAttachedImages.length > 0 && (
+                              <div className="p-3.5 bg-white border border-[#2D3025]/12 rounded-xl space-y-2">
+                                <div className="flex items-center justify-between gap-2 flex-wrap">
+                                  <div className="flex items-center gap-1.5 text-[13px] font-semibold text-[#2D3025]">
+                                    <Sparkles size={14} className="text-[#9A7B4F]" />
+                                    <span>{isSr ? 'Pregled kolaža paketa' : 'Package collage preview'}</span>
+                                  </div>
+                                  <span className="text-[12px] text-[#2D3025]/60">
+                                    {propCompilingCollage
+                                      ? (isSr ? 'Sklapanje kolaža...' : 'Compiling collage...')
+                                      : (isSr ? 'Spremno za urednika' : 'Ready for Curator review')}
+                                  </span>
+                                </div>
+
+                                <div className="relative rounded-xl overflow-hidden border border-[#2D3025]/15 bg-[#2D3025] aspect-3/2 max-h-56 mx-auto flex items-center justify-center">
+                                  {propCollagePreview ? (
+                                    <img
+                                      src={propCollagePreview}
+                                      alt="IDEMO Office Package Collage Preview"
+                                      className="w-full h-full object-cover"
+                                    />
+                                  ) : (
+                                    <div className="text-center p-4 text-white/75 text-[13px]">
+                                      <Loader2 size={18} className="animate-spin mx-auto mb-1.5 text-[#9A7B4F]" />
+                                      <span>{isSr ? 'Generisanje kolaža...' : 'Generating composite package collage...'}</span>
+                                    </div>
+                                  )}
+                                </div>
+                                <p className="text-[12px] text-[#2D3025]/62 leading-relaxed">
+                                  {isSr
+                                    ? 'Napomena: Urednik ima isključivo pravo da odobri, zameni ili prilagodi konačnu fotografiju pre objavljivanja.'
+                                    : 'Note: The Curator maintains exclusive authority to approve, modify, or select the final published imagery.'}
+                                </p>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Feedback message */}
+                          {proposalFeedbackMsg && (
+                            <div className={`p-3.5 rounded-xl text-[13.5px] font-medium border ${
+                              proposalFeedbackMsg.type === 'success'
+                                ? 'bg-[#5B7058]/10 text-[#2F4733] border-[#5B7058]/25'
+                                : 'bg-[#800020]/[0.06] text-[#800020] border-[#800020]/25'
+                            }`}>
+                              {proposalFeedbackMsg.text}
                             </div>
                           )}
-                        </div>
 
-                        {/* Feedback message */}
-                        {proposalFeedbackMsg && (
-                          <div className={`p-3 rounded-xl text-xs font-mono font-medium ${
-                            proposalFeedbackMsg.type === 'success' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-red-50 text-red-800 border border-red-200'
-                          }`}>
-                            {proposalFeedbackMsg.text}
-                          </div>
-                        )}
-
-                        {/* Submit Button */}
-                        <div className="flex items-center justify-end pt-2 border-t border-[#2D3025]/5">
-                          <button
-                            type="button"
-                            disabled={proposalSubmitting || !propTitle.trim() || !propDescription.trim()}
-                            onClick={async () => {
-                              triggerHaptic(10);
-                              if (!propTitle.trim() || !propDescription.trim()) {
-                                setProposalFeedbackMsg({
-                                  type: 'error',
-                                  text: isSr ? 'Molimo popunite naziv i opis predloga.' : 'Please enter both title and description.'
-                                });
-                                return;
-                              }
-
-                              setProposalSubmitting(true);
-                              setProposalFeedbackMsg(null);
-
-                              const pName = currentSimulatedPartner?.name || authenticatedPartnerProfile?.legal_business_name || 'IDEMO Partner';
-                              const pCode = currentSimulatedPartner?.pin || authenticatedPartnerProfile?.public_code || activePartnerId || 'UNO';
-                              const pEmail = authenticatedPartnerProfile?.contact_email || currentSimulatedPartner?.contact || 'partner@idemo.internal';
-
-                              const parsedHighlights = propHighlights
-                                .split(',')
-                                .map(s => s.trim())
-                                .filter(Boolean);
-
-                              const parsedStops = propRouteStops
-                                .split(',')
-                                .map(s => s.trim())
-                                .filter(Boolean);
-
-                              const parsedServices = propIncludedServices
-                                .split(',')
-                                .map(s => s.trim())
-                                .filter(Boolean);
-
-                              try {
-                                const resolvedPrimaryImg = propCollagePreview || (propAttachedImages.length > 0 ? propAttachedImages[0] : propImageUrl.trim() || undefined);
-
-                                const result = await submitPartnerRecommendationProposal({
-                                  partnerId: activePartnerId || 'a0000000-0000-0000-0000-000000000091',
-                                  partnerCode: pCode,
-                                  partnerName: pName,
-                                  partnerEmail: pEmail,
-                                  countryId: activeCountryId,
-                                  countryCode: activeCountryIsoCode,
-                                  proposalType,
-                                  title: propTitle.trim(),
-                                  category: propCategory,
-                                  location: propLocation.trim() || (isSr ? activeCountryPortalMeta.countryNameSr : activeCountryPortalMeta.countryNameEn),
-                                  proposalReason: propReason,
-                                  description: propDescription.trim(),
-                                  highlights: parsedHighlights.length > 0 ? parsedHighlights : undefined,
-                                  imageUrl: resolvedPrimaryImg,
-                                  images: propAttachedImages.length > 0 ? propAttachedImages : propImageUrl.trim() ? [propImageUrl.trim()] : undefined,
-                                  collageImageUrl: propCollagePreview || undefined,
-                                  durationBucket: proposalType === 'PACKAGE' ? propDurationBucket : undefined,
-                                  routeStops: proposalType === 'PACKAGE' && parsedStops.length > 0 ? parsedStops : undefined,
-                                  includedServices: proposalType === 'PACKAGE' && parsedServices.length > 0 ? parsedServices : undefined,
-                                  targetVibe: proposalType === 'PACKAGE' && propTargetVibe.trim() ? propTargetVibe.trim() : undefined
-                                });
-
-                                if (!result.success) {
+                          {/* Submit Button */}
+                          <div className="pt-2 border-t border-[#2D3025]/10">
+                            <button
+                              type="button"
+                              disabled={proposalSubmitting || !propTitle.trim() || !propDescription.trim()}
+                              onClick={async () => {
+                                triggerHaptic(10);
+                                if (!propTitle.trim() || !propDescription.trim()) {
                                   setProposalFeedbackMsg({
                                     type: 'error',
-                                    text: result.message || (isSr ? 'Slanje predloga nije uspelo.' : 'Proposal submission failed.')
+                                    text: isSr ? 'Molimo popunite naziv i opis predloga.' : 'Please enter both title and description.'
                                   });
                                   return;
                                 }
 
-                                // Refresh partner's list (strictly scoped to activeCountryId)
-                                const refreshedList = getPartnerProposalsByPartnerId(activePartnerId || pCode, activeCountryId);
-                                setPartnerProposalsList(refreshedList);
+                                setProposalSubmitting(true);
+                                setProposalFeedbackMsg(null);
 
-                                setProposalFeedbackMsg({
-                                  type: 'success',
-                                  text: result.syncedToSupabase
-                                    ? (isSr
-                                      ? 'Predlog je uspešno sačuvan u Supabase bazi i prosleđen IDEMO urednicima na pregled.'
-                                      : 'Proposal saved to Supabase and queued for IDEMO Editorial Review.')
-                                    : (isSr
-                                      ? 'Predlog sačuvan lokalno (Supabase nije konfigurisan u ovom pregledu).'
-                                      : result.message)
-                                });
+                                const pName = currentSimulatedPartner?.name || authenticatedPartnerProfile?.legal_business_name || 'IDEMO Partner';
+                                const pCode = currentSimulatedPartner?.pin || authenticatedPartnerProfile?.public_code || activePartnerId || 'UNO';
+                                const pEmail = authenticatedPartnerProfile?.contact_email || currentSimulatedPartner?.contact || 'partner@idemo.internal';
 
-                                // Clear inputs
-                                setPropTitle('');
-                                setPropDescription('');
-                                setPropHighlights('');
-                                setPropRouteStops('');
-                                setPropIncludedServices('');
-                                setPropTargetVibe('');
-                                setPropImageUrl('');
-                                setPropAttachedImages([]);
-                                setPropCollagePreview(null);
-                              } catch (err: any) {
-                                setProposalFeedbackMsg({
-                                  type: 'error',
-                                  text: err?.message || (isSr ? 'Greška pri slanju predloga.' : 'Failed to submit proposal.')
-                                });
-                              } finally {
-                                setProposalSubmitting(false);
-                              }
-                            }}
-                            className="px-4 py-2 bg-[#8A1F1F] text-white hover:bg-[#8A1F1F]/90 text-[10px] font-mono font-bold uppercase rounded-xl transition-colors disabled:opacity-50 cursor-pointer shadow-xs flex items-center gap-1.5"
-                          >
-                            <Sparkles size={12} />
-                            <span>
-                              {proposalSubmitting 
-                                ? (isSr ? 'Slanje...' : 'Submitting...') 
-                                : (isSr ? 'Pošalji predlog IDEMO Kancelariji i urednicima' : 'Submit Proposal to IDEMO Office & Curators')}
-                            </span>
-                          </button>
-                        </div>
+                                const parsedHighlights = propHighlights
+                                  .split(',')
+                                  .map(s => s.trim())
+                                  .filter(Boolean);
 
-                        {/* Recent Proposals List */}
-                        {partnerProposalsList.length > 0 && (
-                          <div className="pt-3 border-t border-[#2D3025]/10 space-y-2">
-                            <span className="text-[9px] font-mono uppercase font-bold text-brand-charcoal/60 block">
-                              {isSr ? 'Vaši dosadašnji predlozi:' : 'Your Submitted Proposals:'}
-                            </span>
-                            <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
-                              {partnerProposalsList.map((p) => {
-                                const isApproved = p.status === 'CURATOR_APPROVED';
-                                const isPkg = p.proposalType === 'PACKAGE';
-                                return (
-                                  <div key={p.id} className="p-2.5 bg-white border border-[#2D3025]/10 rounded-xl space-y-1 text-xs">
-                                    <div className="flex items-center justify-between gap-1 flex-wrap">
-                                      <div className="flex items-center gap-1.5">
-                                        <span className={`text-[8.5px] font-mono font-bold px-1.5 py-0.5 rounded ${
-                                          isPkg ? 'bg-[#1E2E20] text-[#C5A059]' : 'bg-[#8A1F1F]/10 text-[#8A1F1F]'
-                                        }`}>
-                                          {isPkg ? 'Paket' : 'Preporuka'}
-                                        </span>
-                                        <span className="font-serif font-bold text-brand-charcoal truncate max-w-[180px]">
-                                          {p.title}
-                                        </span>
-                                      </div>
-                                      <span className={`text-[8px] font-mono font-bold uppercase px-2 py-0.5 rounded ${
-                                        isApproved ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'
-                                      }`}>
-                                        {isApproved ? (isSr ? '✓ Odobreno & Povezano' : '✓ Approved & Live') : (isSr ? 'Urednički pregled' : 'Pending Curator')}
-                                      </span>
-                                    </div>
-                                    <p className="text-[10px] text-brand-charcoal/70 line-clamp-1">
-                                      {p.location} • {p.description}
-                                    </p>
-                                    {p.agent007Evaluation && (
-                                      <div className="flex items-center justify-between text-[9px] font-mono text-brand-charcoal/50 pt-0.5 border-t border-neutral-100">
-                                        <span>IDEMO Office Score: {p.agent007Evaluation.suitabilityScore}/100</span>
-                                        <span className="truncate max-w-[150px]">{p.agent007Evaluation.confidence} confidence</span>
-                                      </div>
-                                    )}
-                                  </div>
-                                );
-                              })}
-                            </div>
+                                const parsedStops = propRouteStops
+                                  .split(',')
+                                  .map(s => s.trim())
+                                  .filter(Boolean);
+
+                                const parsedServices = propIncludedServices
+                                  .split(',')
+                                  .map(s => s.trim())
+                                  .filter(Boolean);
+
+                                try {
+                                  const resolvedPrimaryImg = propCollagePreview || (propAttachedImages.length > 0 ? propAttachedImages[0] : propImageUrl.trim() || undefined);
+
+                                  const result = await submitPartnerRecommendationProposal({
+                                    partnerId: activePartnerId || 'a0000000-0000-0000-0000-000000000091',
+                                    partnerCode: pCode,
+                                    partnerName: pName,
+                                    partnerEmail: pEmail,
+                                    countryId: activeCountryId,
+                                    countryCode: activeCountryIsoCode,
+                                    proposalType,
+                                    title: propTitle.trim(),
+                                    category: propCategory,
+                                    location: propLocation.trim() || (isSr ? activeCountryPortalMeta.countryNameSr : activeCountryPortalMeta.countryNameEn),
+                                    proposalReason: propReason,
+                                    description: propDescription.trim(),
+                                    highlights: parsedHighlights.length > 0 ? parsedHighlights : undefined,
+                                    imageUrl: resolvedPrimaryImg,
+                                    images: propAttachedImages.length > 0 ? propAttachedImages : propImageUrl.trim() ? [propImageUrl.trim()] : undefined,
+                                    collageImageUrl: propCollagePreview || undefined,
+                                    durationBucket: proposalType === 'PACKAGE' ? propDurationBucket : undefined,
+                                    routeStops: proposalType === 'PACKAGE' && parsedStops.length > 0 ? parsedStops : undefined,
+                                    includedServices: proposalType === 'PACKAGE' && parsedServices.length > 0 ? parsedServices : undefined,
+                                    targetVibe: proposalType === 'PACKAGE' && propTargetVibe.trim() ? propTargetVibe.trim() : undefined
+                                  });
+
+                                  if (!result.success) {
+                                    setProposalFeedbackMsg({
+                                      type: 'error',
+                                      text: result.message || (isSr ? 'Slanje predloga nije uspelo.' : 'Proposal submission failed.')
+                                    });
+                                    return;
+                                  }
+
+                                  // Refresh partner's list (strictly scoped to activeCountryId)
+                                  const refreshedList = getPartnerProposalsByPartnerId(activePartnerId || pCode, activeCountryId);
+                                  setPartnerProposalsList(refreshedList);
+
+                                  setProposalFeedbackMsg({
+                                    type: 'success',
+                                    text: result.syncedToSupabase
+                                      ? (isSr
+                                        ? 'Predlog je uspešno sačuvan u Supabase bazi i prosleđen IDEMO urednicima na pregled.'
+                                        : 'Proposal saved to Supabase and queued for IDEMO Editorial Review.')
+                                      : (isSr
+                                        ? 'Predlog sačuvan lokalno (Supabase nije konfigurisan u ovom pregledu).'
+                                        : result.message)
+                                  });
+
+                                  // Clear inputs
+                                  setPropTitle('');
+                                  setPropDescription('');
+                                  setPropHighlights('');
+                                  setPropRouteStops('');
+                                  setPropIncludedServices('');
+                                  setPropTargetVibe('');
+                                  setPropImageUrl('');
+                                  setPropAttachedImages([]);
+                                  setPropCollagePreview(null);
+                                } catch (err: any) {
+                                  setProposalFeedbackMsg({
+                                    type: 'error',
+                                    text: err?.message || (isSr ? 'Greška pri slanju predloga.' : 'Failed to submit proposal.')
+                                  });
+                                } finally {
+                                  setProposalSubmitting(false);
+                                }
+                              }}
+                              className="w-full min-h-[50px] px-5 py-3 bg-[#800020] text-white hover:bg-[#66001A] text-[15px] font-semibold rounded-xl transition-colors disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
+                            >
+                              <Sparkles size={15} />
+                              <span>
+                                {proposalSubmitting
+                                  ? (isSr ? 'Slanje...' : 'Submitting...')
+                                  : (isSr ? 'Pošalji predlog IDEMO Kancelariji i urednicima' : 'Submit proposal to IDEMO Office & Curators')}
+                              </span>
+                            </button>
                           </div>
-                        )}
+
+                          {/* Recent Proposals List */}
+                          {partnerProposalsList.length > 0 && (
+                            <div className="pt-4 border-t border-[#2D3025]/12 space-y-2.5">
+                              <span className="text-[13.5px] font-semibold text-[#2D3025] block">
+                                {isSr ? 'Vaši dosadašnji predlozi' : 'Your submitted proposals'}
+                              </span>
+                              <div className="divide-y divide-[#2D3025]/10 border-t border-b border-[#2D3025]/10 max-h-60 overflow-y-auto">
+                                {partnerProposalsList.map((p) => {
+                                  const isApproved = p.status === 'CURATOR_APPROVED';
+                                  const isPkg = p.proposalType === 'PACKAGE';
+                                  return (
+                                    <div key={p.id} className="py-3 space-y-1 text-[13.5px]">
+                                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                                        <div className="min-w-0">
+                                          <span className="font-serif font-semibold text-[#2D3025] text-[15px]">
+                                            {p.title}
+                                          </span>
+                                          <span className="text-[12.5px] text-[#2D3025]/60 ml-2">
+                                            {isPkg ? (isSr ? 'Paket' : 'Package') : (isSr ? 'Preporuka' : 'Spot')}
+                                          </span>
+                                        </div>
+                                        <span className={`text-[12.5px] font-semibold ${
+                                          isApproved ? 'text-[#3B5740]' : 'text-[#8A6D3B]'
+                                        }`}>
+                                          {isApproved ? (isSr ? 'Odobreno i aktivno' : 'Approved & live') : (isSr ? 'Urednički pregled' : 'Pending review')}
+                                        </span>
+                                      </div>
+                                      <p className="text-[13px] text-[#2D3025]/68 line-clamp-1">
+                                        {p.location} · {p.description}
+                                      </p>
+                                      {p.agent007Evaluation && (
+                                        <div className="text-[12px] text-[#2D3025]/55">
+                                          {isSr ? 'Ocena IDEMO Kancelarije:' : 'IDEMO Office score:'} {p.agent007Evaluation.suitabilityScore}/100 · {p.agent007Evaluation.confidence}
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+                        </div>
                       </div>
-                  </div>
-                  </div>
+                    </div>
                   )}
 
                   {/* Country-scoped Partner Portal: Only active country's Recommendations and Made-in-Country products are selectable (legacy Serbia capability cards removed) */}
@@ -7913,261 +8331,288 @@ export default function PartnersScreen({
                     const displayOrbBudget = inq.budget || runtimeParsed.parsedOrbBudget || 'N/A';
                     const displayFreeNote = runtimeParsed.cleanFreeQuery;
 
+                    const recThumb = resolveAtelierRecommendationThumbnail({
+                      recommendationId: inq.recId,
+                      recommendationTitle: inq.recTitle,
+                      countryId:
+                        (inq as { countryId?: string; country_id?: string }).countryId ||
+                        (inq as { country_id?: string }).country_id ||
+                        activeCountryId,
+                      countryCode:
+                        (inq as { countryCode?: string; country_code?: string }).countryCode ||
+                        (inq as { country_code?: string }).country_code ||
+                        activeCountryIsoCode,
+                      recommendations: allRecommendations,
+                    });
+
+                    const statusText = isConfirmedByVisitor
+                      ? (isSr ? 'Potvrđeno od gosta' : 'Confirmed by traveler')
+                      : isCounter
+                        ? (isSr ? 'Novi predlog gosta' : 'Visitor counter-proposal')
+                        : isPendingAction
+                          ? (isSr ? 'Čeka vaš odgovor' : 'Awaiting your response')
+                          : isAccepted
+                            ? (isSr ? 'Ponuda poslata' : 'Offer sent · Awaiting visitor')
+                            : isAlternative
+                              ? (isSr ? 'Predložena alternativa' : 'Alternative offered')
+                              : isDeclined
+                                ? (isSr ? 'Odbijeno' : 'Declined')
+                                : (isSr ? 'Završeno' : 'Completed');
+
+                    const statusToneClass = isConfirmedByVisitor
+                      ? 'text-[#3B5740]'
+                      : isPendingAction
+                        ? 'text-[#800020]'
+                        : isAccepted || isAlternative
+                          ? 'text-[#9A7B4F]'
+                          : 'text-[#2D3025]/55';
+
                     return (
-                      <div 
-                        key={inq.id} 
+                      <article
+                        key={inq.id}
                         onClick={() => {
                           if (inq.matchStatus === 'offered' || inq.rawMatchStatus === 'offered') {
                             handleViewOpportunity(inq.matchId || inq.id);
                           }
                         }}
-                        className={`border rounded-2xl p-4 space-y-3.5 shadow-xs text-left ${
-                          isArchived 
-                            ? 'border-[#2D3025]/8 bg-[#FAF9F5]/40 opacity-95' 
-                            : 'border-[#2D3025]/15 bg-[#FAF9F5]'
+                        className={`rounded-2xl border p-4 sm:p-5 space-y-4 text-left transition-colors ${
+                          isArchived
+                            ? 'border-[#2D3025]/10 bg-[#F7F5EF]/70'
+                            : isConfirmedByVisitor
+                              ? 'border-[#5B7058]/35 bg-white'
+                              : 'border-[#2D3025]/14 bg-white'
                         }`}
                       >
-                        {/* Card Header */}
-                        <div className="flex justify-between items-start gap-2 border-b border-[#2D3025]/10 pb-2.5">
-                          <div className="text-left flex items-start gap-2">
-                            {(inq.matchStatus === 'offered' || inq.rawMatchStatus === 'offered') && (
-                              <span 
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleViewOpportunity(inq.matchId || inq.id);
-                                }}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-red-500/10 text-red-700 border border-red-500/20 cursor-pointer hover:bg-red-100 shrink-0 mt-0.5"
-                                title="Unread opportunity"
-                              >
-                                <span className="w-2 h-2 rounded-full bg-red-600 animate-pulse" />
-                                <span>{isSr ? 'NOVO' : 'NEW'}</span>
+                        {/* Card Header: Thumbnail + Playfair Title + Unboxed Status */}
+                        <div className="flex items-start gap-3.5 pb-3.5 border-b border-[#2D3025]/10">
+                          <AtelierThumbnail
+                            src={recThumb.resolvedUrl}
+                            alt={inq.recTitle || displayVisitorName}
+                            size="md"
+                          />
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                              <span className={`text-[12.5px] font-semibold inline-flex items-center gap-1.5 ${statusToneClass}`}>
+                                {(inq.matchStatus === 'offered' || inq.rawMatchStatus === 'offered') && (
+                                  <span
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleViewOpportunity(inq.matchId || inq.id);
+                                    }}
+                                    className="w-2 h-2 rounded-full bg-[#800020] cursor-pointer shrink-0"
+                                    title={isSr ? 'Novi upit' : 'Unread opportunity'}
+                                  />
+                                )}
+                                <span>{statusText}</span>
                               </span>
-                            )}
-                            <div>
-                              <span className="text-[10px] font-mono uppercase tracking-wider font-extrabold text-[#5C5A4D] block">
-                                {isSr ? 'PUTNIK / GOST' : 'PREFERRED GUEST NAME'}
-                              </span>
-                              <h4 className="text-base font-serif font-black text-brand-charcoal leading-tight">{displayVisitorName}</h4>
-                              <p className="text-xs font-mono text-[#3E5037] font-black uppercase mt-0.5">{inq.recTitle}</p>
+                              {isArchived && (
+                                <span className="text-[12px] text-[#2D3025]/52">
+                                  {isSr ? 'Arhiva' : 'Archived'}
+                                </span>
+                              )}
                             </div>
-                          </div>
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            {isArchived && (
-                              <span className="text-[9px] font-mono font-bold uppercase px-2 py-0.5 rounded bg-brand-charcoal/5 text-brand-charcoal/60 border border-brand-charcoal/10">
-                                {isSr ? 'ARHIVA' : 'ARCHIVED'}
-                              </span>
-                            )}
-                            <span className={`text-[10px] font-mono font-bold uppercase px-2.5 py-1 rounded-md border ${
-                              isConfirmedByVisitor
-                                ? 'bg-emerald-700 text-white border-emerald-700 shadow-2xs'
-                                : isPendingAction
-                                ? 'bg-amber-500/10 text-amber-900 border-amber-500/30 animate-pulse'
-                                : isAccepted
-                                ? 'bg-emerald-800 text-emerald-100 border-emerald-700 shadow-2xs'
-                                : isAlternative
-                                ? 'bg-[#8A1F1F]/10 text-[#8A1F1F] border-[#8A1F1F]/20'
-                                : isDeclined
-                                ? 'bg-gray-200 text-gray-700 border-gray-300'
-                                : 'bg-[#2D3025]/5 text-[#2D3025]/70 border-transparent'
-                            }`}>
-                              {isConfirmedByVisitor
-                                ? (isSr ? 'POTVRĐENO OD STRANE POSETIOCA' : 'PROPOSAL CONFIRMED BY TRAVELER')
-                                : isPendingAction
-                                ? (isSr ? 'Čeka Vaš odgovor' : 'Awaiting Your Response')
-                                : isAccepted
-                                ? (isSr ? 'UPIT PRIHVAĆEN' : 'INQUIRY ACCEPTED')
-                                : isAlternative
-                                ? (isSr ? 'Predložena alternativa' : 'Alternative Offered')
-                                : isDeclined
-                                ? (isSr ? 'Odbijeno' : 'Declined')
-                                : (isSr ? 'Završeno' : 'Completed')}
-                            </span>
+
+                            <h4 className="font-serif text-[19px] font-semibold text-[#2D3025] leading-snug">
+                              {inq.recTitle}
+                            </h4>
+                            <AtelierMetaLine
+                              items={[
+                                displayVisitorName,
+                                `${displayPartySize} ${isSr ? 'osobe' : 'guests'}`,
+                                displayLanguage,
+                              ]}
+                            />
                           </div>
                         </div>
 
-                        {/* 1. INITIAL STRUCTURED REQUIREMENT BRIEF (Clean, Legible Sunlight Format) */}
-                        <div className="bg-white rounded-xl border-2 border-[#2D3025]/15 p-3.5 space-y-3 text-left shadow-2xs">
-                          <div className="flex items-center justify-between border-b border-[#2D3025]/10 pb-1.5">
-                            <span className="text-[11px] font-mono uppercase tracking-wider font-black text-[#1E2E20]">
-                              {isSr ? 'SPECIFIKACIJA ZAHTEVA GOSTA' : 'GUEST REQUIREMENT SPECIFICATION'}
-                            </span>
-                          </div>
-
-                          <div className="grid grid-cols-2 gap-3 text-xs font-sans text-brand-charcoal">
-                            <div className="bg-[#FAF9F5] p-2.5 rounded-lg border border-[#2D3025]/10">
-                              <span className="text-[10px] font-mono uppercase font-extrabold text-[#5C5A4D] block">
-                                {isSr ? 'Datum i vreme početka' : 'Start Date & Time'}
+                        {/* 1. CLEAN DAYLIGHT-LEGIBLE REQUIREMENT SPECIFICATION (All 10 Structured Fields Preserved) */}
+                        <div className="rounded-xl bg-[#FAF9F5] border border-[#2D3025]/10 p-4 space-y-3.5">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-3 text-[14px]">
+                            <div>
+                              <span className="text-[12px] font-medium text-[#2D3025]/58 block">
+                                {isSr ? 'Datum i vreme početka' : 'Start date & time'}
                               </span>
-                              <span className="text-[13px] font-black text-brand-charcoal block mt-0.5">
+                              <span className="text-[14.5px] font-semibold text-[#2D3025] block mt-0.5">
                                 {displayStartWindow}
                               </span>
                             </div>
 
-                            <div className="bg-[#FAF9F5] p-2.5 rounded-lg border border-[#2D3025]/10">
-                              <span className="text-[10px] font-mono uppercase font-extrabold text-[#5C5A4D] block">
-                                {isSr ? 'Broj osoba / Jezik' : 'Party Size & Language'}
+                            <div>
+                              <span className="text-[12px] font-medium text-[#2D3025]/58 block">
+                                {isSr ? 'Broj osoba i jezik' : 'Party size & language'}
                               </span>
-                              <span className="text-[13px] font-black text-brand-charcoal block mt-0.5">
-                                {displayPartySize} {isSr ? 'osobe' : 'Guests'} · {displayLanguage}
+                              <span className="text-[14.5px] font-semibold text-[#2D3025] block mt-0.5">
+                                {displayPartySize} {isSr ? 'osobe' : 'guests'} · {displayLanguage}
                               </span>
                             </div>
 
-                            <div className="bg-[#FAF9F5] p-2.5 rounded-lg border border-[#2D3025]/10">
-                              <span className="text-[10px] font-mono uppercase font-extrabold text-[#5C5A4D] block">
-                                {isSr ? 'Prevoz i mobilnost' : 'Transport / Mobility'}
+                            <div>
+                              <span className="text-[12px] font-medium text-[#2D3025]/58 block">
+                                {isSr ? 'Prevoz i mobilnost' : 'Transport / mobility'}
                               </span>
-                              <span className="text-[13px] font-black text-brand-charcoal block mt-0.5">
+                              <span className="text-[14.5px] font-semibold text-[#2D3025] block mt-0.5">
                                 {displayTransport}
                               </span>
                             </div>
 
-                            <div className="bg-[#FAF9F5] p-2.5 rounded-lg border border-[#2D3025]/10">
-                              <span className="text-[10px] font-mono uppercase font-extrabold text-[#5C5A4D] block">
-                                {isSr ? 'Mesto preuzimanja / susreta' : 'Pickup / Meeting Place'}
+                            <div>
+                              <span className="text-[12px] font-medium text-[#2D3025]/58 block">
+                                {isSr ? 'Mesto preuzimanja / susreta' : 'Pickup / meeting place'}
                               </span>
-                              <span className="text-[13px] font-black text-brand-charcoal block mt-0.5">
+                              <span className="text-[14.5px] font-semibold text-[#2D3025] block mt-0.5">
                                 {displayPickup}
                               </span>
                             </div>
 
-                            <div className="bg-[#E8EFE9]/70 p-2.5 rounded-lg border border-[#3E5037]/25">
-                              <span className="text-[10px] font-mono uppercase font-extrabold text-[#3E5037] block">
-                                {isSr ? 'ORB Raspoloživo vreme' : 'ORB Time Available'}
+                            <div>
+                              <span className="text-[12px] font-medium text-[#5B7058] block">
+                                {isSr ? 'Raspoloživo vreme' : 'Time available'}
                               </span>
-                              <span className="text-[13px] font-black text-[#1E2E20] block mt-0.5">
+                              <span className="text-[14.5px] font-semibold text-[#2D3025] block mt-0.5">
                                 {displayOrbTime}
                               </span>
                             </div>
 
-                            <div className="bg-[#E8EFE9]/70 p-2.5 rounded-lg border border-[#3E5037]/25">
-                              <span className="text-[10px] font-mono uppercase font-extrabold text-[#3E5037] block">
-                                {isSr ? 'ORB Raspoloživi budžet' : 'ORB Budget Available'}
+                            <div>
+                              <span className="text-[12px] font-medium text-[#5B7058] block">
+                                {isSr ? 'Okvirni budžet' : 'Indicative budget'}
                               </span>
-                              <span className="text-[13px] font-black text-[#1E2E20] block mt-0.5">
+                              <span className="text-[14.5px] font-semibold text-[#2D3025] block mt-0.5">
                                 {displayOrbBudget}
                               </span>
                             </div>
                           </div>
 
-                          {/* 2. DEDICATED CLEAN VISITOR NOTE (Free-Text Box) */}
-                          <div className="bg-[#FAF9F5] border-l-4 border-[#800020] rounded-r-xl p-3 space-y-1">
-                            <span className="text-[10px] font-mono uppercase tracking-wider font-black text-[#800020] block">
-                              {isSr ? 'NAPOMENA GOSTA (POSEBNI ZAHTEVI)' : 'GUEST PERSONAL NOTE'}
-                            </span>
-                            <p className="text-sm font-bold text-brand-charcoal leading-relaxed not-italic">
-                              "{displayFreeNote}"
-                            </p>
-                          </div>
-                        </div>
-
-                        {/* Proposal 1: 30-Minute Cascading Response Countdown for Pending Opportunities */}
-                        {isPendingAction && !isArchived && inq.createdAt && (
-                          <div className="flex items-center justify-between p-2.5 bg-amber-500/10 border border-amber-500/25 rounded-xl text-left">
-                            <div className="space-y-0.5">
-                              <span className="text-[9.5px] font-mono font-bold uppercase tracking-wider text-amber-900 block">
-                                {isSr ? 'IDEMO KASKADNI ODGOVOR (SLA)' : 'IDEMO CASCADING SLA'}
+                          {/* 2. DEDICATED CLEAN VISITOR NOTE */}
+                          {displayFreeNote && (
+                            <div className="pt-3 border-t border-[#2D3025]/10 space-y-1">
+                              <span className="text-[12px] font-medium text-[#800020] block">
+                                {isSr ? 'Napomena gosta' : 'Guest personal note'}
                               </span>
-                              <p className="text-[11px] text-amber-950/85 font-sans leading-snug">
-                                {isSr
-                                  ? 'Nakon 30 minuta bez odgovora, upit se automatski i diskretno prosleđuje sledećem rangiranom partneru.'
-                                  : 'If unanswered within 30 mins, inquiry automatically and discreetly cascades to next ranked partner.'}
+                              <p className="text-[14.5px] text-[#2D3025] leading-relaxed">
+                                “{displayFreeNote}”
                               </p>
                             </div>
-                            <div className="shrink-0 pl-2">
-                              <OpportunitySlaCountdown createdAt={inq.createdAt} isSr={isSr} />
+                          )}
+                        </div>
+
+                        {/* 30-Minute Cascading Response Countdown (Preserved SLA Contract) */}
+                        {isPendingAction && !isArchived && inq.createdAt && (
+                          <div className="flex items-center justify-between gap-3 px-4 py-3 bg-[#F6F1E6] border border-[#9A7B4F]/25 rounded-xl">
+                            <div className="space-y-0.5 min-w-0">
+                              <span className="text-[12px] font-semibold text-[#7A5E35] block">
+                                {isSr ? 'Rok odgovora (30 min)' : '30-minute response window'}
+                              </span>
+                              <p className="text-[13px] text-[#2D3025]/78 leading-snug">
+                                {isSr
+                                  ? 'Nakon 30 minuta bez odgovora, upit se automatski prosleđuje sledećem rangiranom partneru.'
+                                  : 'If unanswered within 30 minutes, this inquiry discreetly advances to the next ranked partner.'}
+                              </p>
+                            </div>
+                            <div className="shrink-0">
+                              <OpportunitySlaCountdown createdAt={inq.createdAt} isSr={isSr} lang={portalLang || language} />
                             </div>
                           </div>
                         )}
 
                         {/* Visitor Counter Proposal Section if present */}
                         {(inq.matchStatus === 'counter_by_visitor' || inq.rawMatchStatus === 'counter_by_visitor' || (inq.counterProposal && (inq.counterProposal.proposedStartAt || inq.counterProposal.notes))) && (
-                          <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl space-y-2 text-left">
-                            <div className="flex items-center gap-1.5 text-amber-950 font-mono text-[10px] font-bold uppercase">
-                              <Calendar size={14} className="text-amber-800 shrink-0" />
-                              <span>{isSr ? 'Posetilac je predložio novi termin / uslove:' : 'Visitor Counter-Proposal:'}</span>
+                          <div className="p-4 bg-[#F6F1E6] border border-[#9A7B4F]/30 rounded-xl space-y-3">
+                            <div className="flex items-center gap-2 text-[#7A5E35] text-[13px] font-semibold">
+                              <Calendar size={15} strokeWidth={1.75} className="shrink-0" />
+                              <span>{isSr ? 'Posetilac je predložio novi termin / uslove' : 'Visitor counter-proposal'}</span>
                             </div>
-                            <div className="bg-white/90 p-2.5 rounded-lg text-xs font-sans text-brand-charcoal space-y-1 border border-amber-500/15">
+                            <div className="bg-white p-3.5 rounded-xl text-[14px] text-[#2D3025] space-y-1.5 border border-[#2D3025]/10">
                               {(inq.counterProposal?.proposedStartAt || inq.requestedStartAt) && (
-                                <p className="font-mono text-xs font-black text-amber-950">
-                                  <strong>{isSr ? 'Predloženi termin:' : 'Proposed Date/Time:'}</strong>{' '}
+                                <p className="font-semibold">
+                                  <span>{isSr ? 'Predloženi termin:' : 'Proposed date/time:'}</span>{' '}
                                   {inq.counterProposal?.proposedStartAt || inq.requestedStartAt}
                                 </p>
                               )}
                               {(inq.counterProposal?.notes || displayFreeNote) && (
-                                <p className="text-xs italic text-brand-charcoal/85">
-                                  "{parseStructuredInquiryNotes(inq.counterProposal?.notes || displayFreeNote).cleanFreeQuery}"
+                                <p className="text-[#2D3025]/82 leading-relaxed">
+                                  “{parseStructuredInquiryNotes(inq.counterProposal?.notes || displayFreeNote).cleanFreeQuery}”
                                 </p>
                               )}
                             </div>
-                            <div className="flex flex-wrap gap-2 pt-1">
+                            <div className="flex flex-wrap gap-2.5">
                               <button
+                                type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   handleAcceptCounter(inq.matchId || inq.id);
                                 }}
                                 disabled={actionLoading[inq.id] || actionLoading[inq.matchId || '']}
-                                className="flex-1 min-h-[44px] py-2 px-3 bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-black uppercase tracking-wider rounded-xl cursor-pointer flex items-center justify-center gap-1.5 shadow-xs transition-colors disabled:opacity-50"
+                                className="flex-1 min-h-[46px] py-2 px-4 bg-[#800020] hover:bg-[#6A001A] text-[#FAF9F5] text-[14px] font-semibold rounded-xl cursor-pointer flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
                               >
-                                <CheckCircle2 size={14} />
-                                <span>{isSr ? 'Prihvati kontra-predlog' : 'Accept Counter-Proposal'}</span>
+                                <CheckCircle2 size={15} strokeWidth={1.75} />
+                                <span>{isSr ? 'Prihvati predlog' : 'Accept counter-proposal'}</span>
                               </button>
                               <button
+                                type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   handleDeclineCounter(inq.matchId || inq.id);
                                 }}
                                 disabled={actionLoading[inq.id] || actionLoading[inq.matchId || '']}
-                                className="flex-1 min-h-[44px] py-2 px-3 bg-white border border-red-500/30 hover:bg-red-50 text-red-700 text-[11px] font-black uppercase tracking-wider rounded-xl cursor-pointer flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
+                                className="flex-1 min-h-[46px] py-2 px-4 bg-white border border-[#2D3025]/20 hover:bg-[#FAF9F5] text-[#800020] text-[14px] font-medium rounded-xl cursor-pointer flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
                               >
-                                <XCircle size={14} />
-                                <span>{isSr ? 'Odbij kontra-predlog' : 'Decline Counter-Proposal'}</span>
+                                <XCircle size={15} strokeWidth={1.75} />
+                                <span>{isSr ? 'Odbij predlog' : 'Decline counter-proposal'}</span>
                               </button>
                             </div>
                           </div>
                         )}
 
-                        {/* Show Reply Thread / Submitted Responses */}
+                        {/* Submitted Responses Thread */}
                         {inq.replies && inq.replies.length > 0 && (
-                          <div className="space-y-1.5 pt-1.5 border-t border-[#2D3025]/10 text-left">
-                            <span className="text-[8px] font-mono uppercase font-black text-brand-charcoal/50 block">
-                              {isSr ? 'Poslati odgovori:' : 'Submitted Responses:'}
+                          <div className="space-y-2 pt-3 border-t border-[#2D3025]/10">
+                            <span className="text-[12px] font-medium text-[#2D3025]/60 block">
+                              {isSr ? 'Poslati odgovori' : 'Sent messages'}
                             </span>
                             {inq.replies.map((rep, idx) => (
-                              <div key={idx} className="bg-emerald-500/10 text-emerald-950 border border-emerald-500/20 rounded-xl p-2.5 text-[10.5px] leading-relaxed font-sans">
-                                "{rep}"
+                              <div key={idx} className="bg-[#F2F5F1] text-[#2D3025] border border-[#5B7058]/20 rounded-xl p-3 text-[13.5px] leading-relaxed">
+                                “{rep}”
                               </div>
                             ))}
                           </div>
                         )}
 
-                        {/* Show Alternative Offer details if present */}
+                        {/* Alternative Offer Summary */}
                         {inq.alternativeOffer && (
-                          <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3 text-[10px] font-mono text-amber-950 space-y-1">
-                            <span className="font-bold uppercase text-[8px] block text-amber-800">
-                              {isSr ? 'Predloženi zamenski termin:' : 'Proposed Alternative Parameters:'}
+                          <div className="bg-[#FAF9F5] border border-[#9A7B4F]/25 rounded-xl p-3.5 text-[13.5px] text-[#2D3025] space-y-1">
+                            <span className="font-semibold text-[12.5px] block text-[#7A5E35]">
+                              {isSr ? 'Predloženi zamenski termin' : 'Proposed alternative'}
                             </span>
-                            <p><strong>{isSr ? 'Datum:' : 'Date:'}</strong> {inq.alternativeOffer.date} {inq.alternativeOffer.time && `• ${inq.alternativeOffer.time}`}</p>
-                            {inq.alternativeOffer.note && <p><strong>{isSr ? 'Napomena:' : 'Note:'}</strong> "{inq.alternativeOffer.note}"</p>}
+                            <p>
+                              <strong>{isSr ? 'Datum:' : 'Date:'}</strong> {inq.alternativeOffer.date}{' '}
+                              {inq.alternativeOffer.time && `· ${inq.alternativeOffer.time}`}
+                            </p>
+                            {inq.alternativeOffer.note && (
+                              <p className="text-[#2D3025]/80">
+                                <strong>{isSr ? 'Napomena:' : 'Note:'}</strong> “{inq.alternativeOffer.note}”
+                              </p>
+                            )}
                           </div>
                         )}
 
-                        {/* Confirmed by Visitor Banner & Partner Acknowledgement Action */}
+                        {/* Confirmed by Visitor Surface & Explicit Partner Acknowledgement (Principle 41 Stage 4) */}
                         {isConfirmedByVisitor && (
-                          <div className="bg-emerald-600/15 border-2 border-emerald-600/40 rounded-xl p-3.5 text-left space-y-2.5 shadow-xs">
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-1.5 font-mono text-[11px] font-black uppercase text-emerald-950">
-                                <CheckCircle2 size={16} className="text-emerald-700 shrink-0" />
-                                <span>{isSr ? 'POTVRĐENO OD STRANE POSETIOCA' : 'PROPOSAL CONFIRMED BY TRAVELER'}</span>
+                          <div className="bg-[#FAF9F5] border border-[#5B7058]/32 rounded-xl p-4 sm:p-5 space-y-3">
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                              <div className="flex items-center gap-2 text-[13px] font-medium text-[#475D45]">
+                                <CheckCircle2 size={16} strokeWidth={1.8} className="text-[#5B7058] shrink-0" />
+                                <span>{atelierCopy.confirmationStatusLabel}</span>
                               </div>
-                              <span className="text-[8.5px] font-mono font-bold uppercase px-2 py-0.5 rounded bg-emerald-700 text-white shrink-0">
-                                {isSr ? 'Aranžman zaključen' : 'Arrangement Locked'}
-                              </span>
                             </div>
-                            <p className="text-xs text-emerald-950 font-sans font-semibold leading-relaxed">
-                              {isSr 
-                                ? `Posetilac (${displayVisitorName}) je prihvatio vaše uslove i zvanično potvrdio aranžman! Vaš direktni kontakt je otključan posetiocu u sekciji Moj Planer.` 
-                                : `The traveler (${displayVisitorName}) has accepted your proposal and officially confirmed the arrangement! Your direct contact details are now unlocked for the traveler in My Planner.`}
-                            </p>
+                            <div className="space-y-1">
+                              <h5 className="font-serif text-[18px] font-semibold text-[#2D3025] leading-snug">
+                                {atelierCopy.confirmationHeading}
+                              </h5>
+                              <p className="text-[14px] text-[#2D3025]/78 leading-relaxed">
+                                {atelierCopy.confirmationBody}
+                              </p>
+                            </div>
                             {!inq.partnerAcknowledgedConfirmation ? (
                               <button
                                 type="button"
@@ -8175,111 +8620,97 @@ export default function PartnersScreen({
                                   e.stopPropagation();
                                   handlePartnerAcknowledgeConfirmation(inq.id);
                                 }}
-                                className="w-full min-h-[44px] py-2.5 px-4 bg-emerald-700 hover:bg-emerald-800 active:scale-[0.99] text-white rounded-xl font-mono text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer"
+                                className="w-full min-h-[48px] py-2.5 px-4 bg-[#800020] hover:bg-[#6A001A] active:scale-[0.99] text-[#FAF9F5] rounded-xl text-[14.5px] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
                               >
-                                <CheckCircle2 size={15} />
-                                <span>
-                                  {isSr
-                                    ? '✓ POTVRDI PRIJEM I SAČUVAJ U ARHIVU'
-                                    : '✓ ACKNOWLEDGE CONFIRMATION & SAVE TO ARCHIVE'}
-                                </span>
+                                <CheckCircle2 size={16} strokeWidth={1.85} />
+                                <span>{atelierCopy.confirmationAcknowledgeCta}</span>
                               </button>
                             ) : (
-                              <div className="text-[10px] font-mono font-bold uppercase text-emerald-800 flex items-center gap-1.5 pt-1 border-t border-emerald-600/20">
-                                <CheckCircle2 size={13} className="text-emerald-700 shrink-0" />
-                                <span>{isSr ? 'Prijem potvrde evidentiran' : 'Confirmation Acknowledged by Partner'}</span>
+                              <div className="text-[13px] font-medium text-[#475D45] flex items-center gap-1.5 pt-2 border-t border-[#5B7058]/20">
+                                <CheckCircle2 size={15} className="text-[#5B7058] shrink-0" />
+                                <span>{atelierCopy.confirmationAcknowledgedLabel}</span>
                               </div>
                             )}
                           </div>
                         )}
 
-                        {/* Confirmed / Accepted Status Display */}
+                        {/* Awaiting Traveler Confirmation Notice (Principle 41 Stage 2) */}
                         {isAccepted && !isConfirmedByVisitor && (
-                          <div className="pt-2 border-t border-[#2D3025]/10 space-y-2 text-left">
-                            <div className="flex items-center gap-2">
-                              <div className="flex-1 py-2.5 px-3.5 bg-[#142A1E] text-emerald-100 border border-emerald-700/60 rounded-xl flex items-center justify-center gap-2 shadow-xs cursor-default">
-                                <CheckCircle2 size={15} className="text-emerald-400 shrink-0" />
-                                <span className="text-[10px] font-mono font-black uppercase tracking-wider text-emerald-200">
-                                  {isSr ? 'UPIT PRIHVAĆEN' : 'INQUIRY ACCEPTED'}
-                                </span>
-                              </div>
+                          <div className="pt-3 border-t border-[#2D3025]/10 space-y-1.5">
+                            <div className="flex items-center gap-2 text-[13.5px] font-semibold text-[#3E5C44]">
+                              <CheckCircle2 size={16} strokeWidth={1.75} className="text-[#5B7058] shrink-0" />
+                              <span>{isSr ? 'Ponuda poslata posetiocu' : 'Proposal sent — awaiting visitor confirmation'}</span>
                             </div>
-                            <div className="bg-emerald-500/10 border border-emerald-500/25 rounded-xl p-3 text-left space-y-1.5 shadow-2xs">
-                              <div className="flex items-center gap-1.5 font-mono text-[10px] font-black uppercase text-emerald-800">
-                                <CheckCircle2 size={14} className="text-emerald-700 shrink-0" />
-                                <span>{isSr ? 'Zvanična ponuda poslata posetiocu' : 'Official Proposal Dispatched'}</span>
-                              </div>
-                              <p className="text-[10.5px] text-emerald-950 font-sans leading-relaxed">
-                                {isSr 
-                                  ? 'Posetilac je odmah obavešten u sekciji Moj Planer (aktivirana je crvena tačka na dugmetu Planera). Čeka se da posetilac potvrdi aranžman ili zakaže termin.' 
-                                  : 'The traveler was instantly notified in My Planner (red dot indicator active on Planner button). Awaiting traveler confirmation.'}
-                              </p>
-                            </div>
+                            <p className="text-[13.5px] text-[#2D3025]/72 leading-relaxed">
+                              {isSr
+                                ? 'Posetilac je obavešten u svom Planeru i može pregledati vaš Partnerski pasoš pre konačne potvrde.'
+                                : 'The traveler has been notified in My Planner and can review your Partner Passport before confirming.'}
+                            </p>
                           </div>
                         )}
 
-                        {/* ACTION BUTTONS FOR PENDING OPPORTUNITY */}
+                        {/* ACTION CONTROLS FOR PENDING OPPORTUNITY */}
                         {isPendingAction && (
-                          <div className="pt-2 border-t border-[#2D3025]/10 space-y-2 text-left">
-                            <div className="space-y-1">
-                              <label className="text-[8px] font-mono uppercase font-bold text-brand-charcoal/50 block">
-                                {isSr ? 'Poruka / Uslovi posetiocu (opciono):' : 'Message / Offer to Visitor (Optional):'}
+                          <div className="pt-3 border-t border-[#2D3025]/10 space-y-3">
+                            <div className="space-y-1.5">
+                              <label className="text-[13px] font-medium text-[#2D3025]/80 block">
+                                {isSr ? 'Vaša poruka ili uslovi za gosta (opciono)' : 'Your invitation or note to the guest (optional)'}
                               </label>
                               <textarea
                                 rows={2}
-                                placeholder={isSr ? 'Npr. "Čekam Vas kod Hrama St. Save u 10:00h"...' : 'e.g. "I will meet you at St Sava at 10:00"...'}
+                                placeholder={isSr ? 'Npr. „Čekam Vas kod Hrama Sv. Save u 10:00h“...' : 'e.g. “I would be delighted to host you starting at 10:00…”'}
                                 value={activeAnswerText[inq.id] || ''}
                                 onChange={e => {
                                   setActiveAnswerText(prev => ({ ...prev, [inq.id]: e.target.value }));
                                 }}
-                                className="w-full p-2.5 bg-white border border-[#2D3025]/15 rounded-xl text-xs font-sans text-brand-charcoal focus:ring-1 focus:ring-[#8A1F1F]/20 focus:outline-none"
+                                className="w-full p-3 bg-[#FAF9F5] border border-[#2D3025]/20 rounded-xl text-base font-sans text-[#2D3025] focus:border-[#800020] focus:ring-2 focus:ring-[#800020]/15 focus:outline-none"
                               />
                             </div>
-                            <span className="text-[8px] font-mono uppercase font-bold text-brand-charcoal/50 block">
-                              {isSr ? 'Izaberite akciju za ovaj upit:' : 'Select Action for Opportunity:'}
-                            </span>
                             <div className="flex flex-wrap gap-2">
                               <button
+                                type="button"
                                 onClick={() => handlePartnerAcceptInquiry(inq.id, currentSimulatedPartner.id)}
                                 disabled={actionLoading[inq.id]}
-                                className="flex-1 py-2 px-3 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white text-[9.5px] font-black uppercase tracking-wider rounded-xl cursor-pointer flex items-center justify-center gap-1.5 shadow-xs transition-colors"
+                                className="flex-1 min-h-[46px] py-2.5 px-4 bg-[#800020] hover:bg-[#6A001A] disabled:opacity-60 text-[#FAF9F5] text-[14px] font-semibold rounded-xl cursor-pointer flex items-center justify-center gap-1.5 transition-colors"
                               >
-                                <CheckCircle2 size={13} className={actionLoading[inq.id] ? 'animate-spin' : ''} />
+                                <CheckCircle2 size={15} strokeWidth={1.75} className={actionLoading[inq.id] ? 'animate-spin' : ''} />
                                 <span>
                                   {actionLoading[inq.id]
-                                    ? (isSr ? 'Prihvatanje...' : 'Accepting...')
-                                    : (isSr ? 'Prihvati upit' : 'Accept Opportunity')}
+                                    ? (isSr ? 'Prihvatanje…' : 'Sending…')
+                                    : (isSr ? 'Prihvati upit' : 'Accept opportunity')}
                                 </span>
                               </button>
 
                               <button
+                                type="button"
                                 onClick={() => setAltFormOpenId(isAltFormOpen ? null : inq.id)}
                                 disabled={actionLoading[inq.id]}
-                                className="flex-1 py-2 px-3 bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white text-[9.5px] font-black uppercase tracking-wider rounded-xl cursor-pointer flex items-center justify-center gap-1.5 shadow-xs transition-colors"
+                                className="flex-1 min-h-[46px] py-2.5 px-4 bg-[#FAF9F5] border border-[#2D3025]/22 hover:border-[#2D3025]/45 disabled:opacity-60 text-[#2D3025] text-[14px] font-medium rounded-xl cursor-pointer flex items-center justify-center gap-1.5 transition-colors"
                               >
-                                <Calendar size={13} />
-                                <span>{isSr ? 'Predloži drugi termin' : 'Propose Alternative'}</span>
+                                <Calendar size={15} strokeWidth={1.75} />
+                                <span>{isSr ? 'Predloži drugi termin' : 'Propose alternative'}</span>
                               </button>
 
                               <button
+                                type="button"
                                 onClick={() => handlePartnerPassInquiry(inq.id, currentSimulatedPartner.id)}
                                 disabled={actionLoading[inq.id]}
-                                className="py-2 px-3 bg-white border border-[#2D3025]/20 hover:bg-red-50 disabled:opacity-60 text-red-700 text-[9.5px] font-black uppercase tracking-wider rounded-xl cursor-pointer flex items-center justify-center gap-1.5 transition-colors"
+                                className="min-h-[46px] py-2.5 px-4 bg-white border border-[#2D3025]/18 hover:bg-[#800020]/[0.05] hover:text-[#800020] disabled:opacity-60 text-[#2D3025]/75 text-[14px] font-medium rounded-xl cursor-pointer flex items-center justify-center gap-1.5 transition-colors"
                               >
-                                <XCircle size={13} />
+                                <XCircle size={15} strokeWidth={1.75} />
                                 <span>{isSr ? 'Odbij' : 'Decline'}</span>
                               </button>
                             </div>
 
                             {/* Form for Proposing Alternative */}
                             {isAltFormOpen && (
-                              <div className="bg-white border border-amber-500/20 rounded-2xl p-3.5 space-y-2.5 mt-2 animate-fade-in shadow-xs">
-                                <span className="text-[8.5px] font-mono font-bold uppercase text-amber-800 block">
-                                  {isSr ? 'Unesite zamenske parametre ponude:' : 'Enter Alternative Parameters:'}
+                              <div className="bg-[#FAF9F5] border border-[#2D3025]/15 rounded-2xl p-4 space-y-3 mt-2 animate-fade-in">
+                                <span className="text-[13.5px] font-semibold text-[#2D3025] block">
+                                  {isSr ? 'Predložite novi termin i uslove' : 'Propose an alternative date & time'}
                                 </span>
-                                <div className="grid grid-cols-2 gap-2">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                   <div className="space-y-1">
-                                    <label className="text-[8px] font-mono font-bold uppercase text-brand-charcoal/50 block">
+                                    <label className="text-[12.5px] font-medium text-[#2D3025]/75 block">
                                       {isSr ? 'Datum' : 'Date'}
                                     </label>
                                     <input
@@ -8289,11 +8720,11 @@ export default function PartnersScreen({
                                         ...prev,
                                         [inq.id]: { ...(prev[inq.id] || { date: '', time: '', note: '' }), date: e.target.value }
                                       }))}
-                                      className="w-full p-2 bg-[#FAF9F5] border border-[#2D3025]/15 rounded-lg text-xs font-mono"
+                                      className="w-full min-h-[46px] px-3 bg-white border border-[#2D3025]/20 rounded-xl text-base text-[#2D3025]"
                                     />
                                   </div>
                                   <div className="space-y-1">
-                                    <label className="text-[8px] font-mono font-bold uppercase text-brand-charcoal/50 block">
+                                    <label className="text-[12.5px] font-medium text-[#2D3025]/75 block">
                                       {isSr ? 'Vreme' : 'Time'}
                                     </label>
                                     <input
@@ -8303,37 +8734,42 @@ export default function PartnersScreen({
                                         ...prev,
                                         [inq.id]: { ...(prev[inq.id] || { date: '', time: '', note: '' }), time: e.target.value }
                                       }))}
-                                      className="w-full p-2 bg-[#FAF9F5] border border-[#2D3025]/15 rounded-lg text-xs font-mono"
+                                      className="w-full min-h-[46px] px-3 bg-white border border-[#2D3025]/20 rounded-xl text-base text-[#2D3025]"
                                     />
                                   </div>
                                 </div>
                                 <div className="space-y-1">
-                                  <label className="text-[8px] font-mono font-bold uppercase text-brand-charcoal/50 block">
-                                    {isSr ? 'Poruka / Uslovi' : 'Note / Parameters'}
+                                  <label className="text-[12.5px] font-medium text-[#2D3025]/75 block">
+                                    {isSr ? 'Poruka / uslovi' : 'Note / details'}
                                   </label>
                                   <textarea
                                     rows={2}
-                                    placeholder={isSr ? 'Napišite razlog ili predlog drugog termina/uslova...' : 'Explain proposed changes or schedule alternative...'}
+                                    placeholder={isSr ? 'Napišite razlog ili predlog drugog termina...' : 'Explain your suggested alternative time or details…'}
                                     value={altOfferForm[inq.id]?.note || ''}
                                     onChange={e => setAltOfferForm(prev => ({
                                       ...prev,
                                       [inq.id]: { ...(prev[inq.id] || { date: '', time: '', note: '' }), note: e.target.value }
                                     }))}
-                                    className="w-full p-2 bg-[#FAF9F5] border border-[#2D3025]/15 rounded-lg text-xs font-sans"
+                                    className="w-full p-3 bg-white border border-[#2D3025]/20 rounded-xl text-base font-sans text-[#2D3025]"
                                   />
                                 </div>
-                                <div className="flex justify-end gap-2">
+                                <div className="flex justify-end gap-2 pt-1">
                                   <button
+                                    type="button"
                                     onClick={() => setAltFormOpenId(null)}
-                                    className="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-brand-charcoal text-[9px] font-bold uppercase rounded-lg cursor-pointer"
+                                    className="min-h-[44px] px-4 bg-white border border-[#2D3025]/18 hover:bg-[#EFECE4] text-[#2D3025] text-[13.5px] font-medium rounded-xl cursor-pointer"
                                   >
                                     {isSr ? 'Odustani' : 'Cancel'}
                                   </button>
                                   <button
+                                    type="button"
                                     onClick={() => {
                                       const form = altOfferForm[inq.id];
                                       if (!form?.date) {
-                                        alert(isSr ? 'Unesite predloženi datum.' : 'Please select a proposed date.');
+                                        setPartnerActionFeedback({
+                                          type: 'info',
+                                          message: isSr ? 'Izaberite predloženi datum pre slanja.' : 'Please select a proposed date before sending.',
+                                        });
                                         return;
                                       }
                                       handlePartnerProposeAlternative(
@@ -8345,9 +8781,9 @@ export default function PartnersScreen({
                                       );
                                       setAltFormOpenId(null);
                                     }}
-                                    className="px-4 py-1.5 bg-amber-700 hover:bg-amber-800 text-white text-[9px] font-black uppercase tracking-wider rounded-lg cursor-pointer shadow-xs"
+                                    className="min-h-[44px] px-5 bg-[#800020] hover:bg-[#6A001A] text-[#FAF9F5] text-[13.5px] font-semibold rounded-xl cursor-pointer"
                                   >
-                                    {isSr ? 'Pošalji predlog' : 'Submit Proposal'}
+                                    {isSr ? 'Pošalji predlog' : 'Send proposal'}
                                   </button>
                                 </div>
                               </div>
@@ -8355,23 +8791,24 @@ export default function PartnersScreen({
                           </div>
                         )}
 
-                        {/* Submit Final Response / Offer Form for Accepted or Alternative Leads */}
+                        {/* Follow-up Proposal / Itinerary Note for Accepted or Alternative Leads */}
                         {(isAccepted || isAlternative) && (
-                          <div className="space-y-2 pt-2 border-t border-[#2D3025]/10 text-left">
-                            <span className="text-[8px] font-mono uppercase font-bold text-brand-charcoal/50 block">
-                              {isSr ? 'Pošaljite detaljnu ponudu / itinerer' : 'Transmit Professional Offer / Proposal'}
-                            </span>
-                            <textarea 
-                              placeholder={isSr ? 'Napišite vašu ponudu, cene, detalje ture ili uslove...' : 'Write your detailed offer, pricing, tour itinerary, or conditions...'}
+                          <div className="space-y-2.5 pt-3 border-t border-[#2D3025]/10">
+                            <label className="text-[13px] font-medium text-[#2D3025]/80 block">
+                              {isSr ? 'Dodajte detalje ponude ili itinerer' : 'Send additional offer details or itinerary'}
+                            </label>
+                            <textarea
+                              placeholder={isSr ? 'Napišite vašu ponudu, cene, detalje ture ili uslove...' : 'Write your detailed offer, indicative rate, itinerary, or conditions…'}
                               value={activeAnswerText[inq.id] || ''}
                               onChange={e => {
                                 setActiveAnswerText(prev => ({ ...prev, [inq.id]: e.target.value }));
                               }}
-                              className="w-full p-3 bg-white border border-[#2D3025]/15 rounded-xl text-xs focus:ring-1 focus:ring-[#8A1F1F]/20 focus:outline-none text-brand-charcoal"
+                              className="w-full p-3 bg-[#FAF9F5] border border-[#2D3025]/20 rounded-xl text-base focus:border-[#800020] focus:ring-2 focus:ring-[#800020]/15 focus:outline-none text-[#2D3025]"
                               rows={3}
                             />
-                            <div className="flex justify-end gap-2">
-                              <button 
+                            <div className="flex justify-end">
+                              <button
+                                type="button"
                                 onClick={() => {
                                   const ans = activeAnswerText[inq.id];
                                   if (ans && ans.trim()) {
@@ -8379,9 +8816,9 @@ export default function PartnersScreen({
                                     setActiveAnswerText(prev => ({ ...prev, [inq.id]: '' }));
                                   }
                                 }}
-                                className="px-4 py-2 bg-[#8A1F1F] hover:bg-[#8A1F1F]/90 text-white text-[9px] font-black uppercase tracking-wider rounded-xl cursor-pointer shadow-xs transition-colors"
+                                className="min-h-[44px] px-5 bg-[#800020] hover:bg-[#6A001A] text-[#FAF9F5] text-[14px] font-semibold rounded-xl cursor-pointer transition-colors"
                               >
-                                {isSr ? 'Pošalji ponudu' : 'Transmit Proposal'}
+                                {isSr ? 'Pošalji ponudu' : 'Send proposal'}
                               </button>
                             </div>
                           </div>
@@ -8389,77 +8826,75 @@ export default function PartnersScreen({
 
                         {/* WITHDRAW PROPOSAL ACTION FOR ACTIVE / PROPOSED OPPORTUNITIES */}
                         {(isAlternative || inq.matchStatus === 'responded' || inq.matchStatus === 'proposed' || inq.matchStatus === 'counter_by_visitor') && inq.status !== 'Released' && (
-                          <div className="pt-2 border-t border-[#2D3025]/10 text-left">
+                          <div className="pt-2 border-t border-[#2D3025]/10">
                             {withdrawConfirmId === (inq.matchId || inq.id) ? (
-                              <div className="p-3 bg-red-50 border border-red-200 rounded-xl space-y-2 text-left animate-fade-in">
-                                <p className="text-[10px] font-medium text-red-950 leading-snug">
-                                  {isSr 
-                                    ? 'Povuci ponudu? Posetilac može biti povezan sa drugim odgovarajućim partnerom.' 
+                              <div className="p-3.5 bg-[#800020]/[0.05] border border-[#800020]/20 rounded-xl space-y-2.5 animate-fade-in">
+                                <p className="text-[13.5px] text-[#2D3025] leading-snug">
+                                  {isSr
+                                    ? 'Povuci ponudu? Posetilac može biti povezan sa drugim odgovarajućim partnerom.'
                                     : 'Withdraw this proposal? The visitor may be connected with another suitable partner.'}
                                 </p>
                                 <div className="flex gap-2">
                                   <button
+                                    type="button"
                                     onClick={(e) => {
                                       e.stopPropagation();
                                       handleExecuteWithdraw(inq.matchId || inq.id);
                                     }}
                                     disabled={actionLoading[inq.id] || actionLoading[inq.matchId || '']}
-                                    className="px-3 py-1.5 bg-red-700 hover:bg-red-800 text-white text-[9px] font-black uppercase tracking-wider rounded-lg cursor-pointer transition-colors disabled:opacity-50"
+                                    className="min-h-[44px] px-4 bg-[#800020] hover:bg-[#6A001A] text-[#FAF9F5] text-[13.5px] font-semibold rounded-xl cursor-pointer transition-colors disabled:opacity-50"
                                   >
-                                    {isSr ? 'DA, POVUCI PONUDU' : 'YES, WITHDRAW'}
+                                    {isSr ? 'Da, povuci ponudu' : 'Yes, withdraw'}
                                   </button>
                                   <button
+                                    type="button"
                                     onClick={(e) => {
                                       e.stopPropagation();
                                       setWithdrawConfirmId(null);
                                     }}
-                                    className="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-brand-charcoal text-[9px] font-bold uppercase rounded-lg cursor-pointer"
+                                    className="min-h-[44px] px-4 bg-white border border-[#2D3025]/18 hover:bg-[#FAF9F5] text-[#2D3025] text-[13.5px] font-medium rounded-xl cursor-pointer"
                                   >
-                                    {isSr ? 'ODUSTANI' : 'CANCEL'}
+                                    {isSr ? 'Odustani' : 'Cancel'}
                                   </button>
                                 </div>
                               </div>
                             ) : (
                               <div className="flex justify-end">
                                 <button
+                                  type="button"
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     setWithdrawConfirmId(inq.matchId || inq.id);
                                   }}
-                                  className="text-[9px] font-mono font-bold uppercase text-red-700/70 hover:text-red-700 hover:underline cursor-pointer flex items-center gap-1"
+                                  className="min-h-[44px] px-2 text-[13px] font-medium text-[#800020]/80 hover:text-[#800020] hover:underline cursor-pointer inline-flex items-center gap-1"
                                 >
-                                  <span>✕</span>
-                                  <span>{isSr ? 'POVUCI PONUDU' : 'WITHDRAW PROPOSAL'}</span>
+                                  <span>{isSr ? 'Povuci ponudu' : 'Withdraw proposal'}</span>
                                 </button>
                               </div>
                             )}
                           </div>
                         )}
-                      </div>
+                      </article>
                     );
                   };
 
                   return (
-                    <div className="bg-white border border-[#2D3025]/10 rounded-[32px] p-6 shadow-sm text-left space-y-5">
-                      <div className="flex items-center justify-between border-b border-[#2D3025]/5 pb-3">
-                        <div className="flex items-center gap-2">
-                          <span className="p-1.5 rounded-lg bg-amber-50 text-amber-700">
-                            <Briefcase size={14} />
+                    <div className="text-left space-y-6">
+                      {/* Header Bar */}
+                      <div className="flex items-end justify-between gap-3 border-b border-[#2D3025]/12 pb-3.5">
+                        <div className="space-y-0.5">
+                          <span className="text-[11px] uppercase tracking-[0.14em] text-[#9A7B4F] font-semibold block">
+                            {isSr ? 'Dodeljeni upiti' : 'Assigned to you'}
                           </span>
-                          <div className="space-y-0.5">
-                            <div className="flex items-center gap-2">
-                              <span className="text-[8px] uppercase tracking-widest font-mono text-brand-charcoal/40 font-bold block">
-                                {isSr ? 'Dodeljeni upiti' : 'Assigned Leads'}
-                              </span>
-                              {activeInquiries.length > 0 && (
-                                <span className="px-1.5 py-0.2 rounded-full text-[8px] font-mono font-bold bg-amber-500/20 text-amber-900 border border-amber-500/30">
-                                  {activeInquiries.length} {isSr ? 'aktivno' : 'active'}
-                                </span>
-                              )}
-                            </div>
-                            <h3 className="text-xs uppercase tracking-wide font-black text-brand-charcoal">
-                              {isSr ? 'MOJE PRILIKE I UPITI' : 'MY OPPORTUNITIES'}
+                          <div className="flex items-baseline gap-2.5">
+                            <h3 className="font-serif text-[23px] font-semibold text-[#2D3025] leading-tight">
+                              {isSr ? 'Moje prilike i upiti' : 'My opportunities'}
                             </h3>
+                            {activeInquiries.length > 0 && (
+                              <span className="text-[13.5px] font-medium text-[#800020] tabular-nums">
+                                {activeInquiries.length} {isSr ? 'aktivno' : 'active'}
+                              </span>
+                            )}
                           </div>
                         </div>
 
@@ -8468,81 +8903,117 @@ export default function PartnersScreen({
                             type="button"
                             id="btn-clear-partner-opportunities"
                             onClick={handleClearOpportunitiesForCurrentPartner}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[9px] font-mono font-bold text-red-700/80 hover:text-red-800 bg-red-50/80 hover:bg-red-100/80 border border-red-200/60 transition-colors cursor-pointer"
+                            className="min-h-[44px] px-3 rounded-xl text-[13px] font-medium text-[#2D3025]/65 hover:text-[#800020] hover:bg-[#800020]/[0.05] inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
                             title={isSr ? 'Obriši sve prilike za ovog partnera (čista tabla)' : 'Clear all opportunities for this partner (clean board)'}
                           >
-                            <Trash2 size={11} />
-                            <span>{isSr ? 'Očisti sve' : 'Clean board'}</span>
+                            <Trash2 size={14} strokeWidth={1.75} />
+                            <span>{isSr ? 'Očisti tablu' : 'Clear board'}</span>
                           </button>
                         )}
                       </div>
 
                       {partnerActionFeedback && (
-                        <div className={`p-3 rounded-2xl border text-left text-xs space-y-1 flex items-start gap-2.5 animate-fade-in ${
-                          partnerActionFeedback.type === 'success' 
-                            ? 'bg-emerald-50 border-emerald-300 text-emerald-950' 
-                            : 'bg-amber-50 border-amber-300 text-amber-950'
+                        <div className={`p-3.5 rounded-xl border text-left text-[13.5px] flex items-start gap-2.5 animate-fade-in ${
+                          partnerActionFeedback.type === 'success'
+                            ? 'bg-[#F2F5F1] border-[#5B7058]/30 text-[#2E4633]'
+                            : 'bg-[#F6F1E6] border-[#9A7B4F]/30 text-[#2D3025]'
                         }`}>
-                          <CheckCircle2 size={16} className="text-emerald-700 shrink-0 mt-0.5" />
-                          <div className="flex-1 text-[11px] leading-snug font-medium">
+                          <CheckCircle2 size={16} strokeWidth={1.75} className="text-[#5B7058] shrink-0 mt-0.5" />
+                          <div className="flex-1 leading-snug font-medium">
                             {partnerActionFeedback.message}
                           </div>
                         </div>
                       )}
 
-                      {/* TOP-OF-WORKSPACE NOTIFICATION BANNER WHEN TRAVELER ACCEPTS & CONFIRMS PARTNER */}
+                      {/* TOP-OF-WORKSPACE EDITORIAL CONFIRMATION SURFACE (Image 4 aligned, Principle 41 Stage 4 preserved) */}
                       {unacknowledgedConfirmedInquiries.length > 0 && (
-                        <div className="p-4 rounded-2xl bg-[#142A1E] text-white border-2 border-emerald-500/50 shadow-md space-y-3 text-left animate-fade-in">
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="flex items-center gap-2">
-                              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping shrink-0" />
-                              <span className="text-[11px] font-mono font-black uppercase tracking-wider text-emerald-300">
-                                {isSr
-                                  ? 'NOVA POTVRDA GOSTA — ARANŽMAN ZAKLJUČEN!'
-                                  : 'NEW TRAVELER CONFIRMATION — ARRANGEMENT LOCKED!'}
-                              </span>
+                        <section
+                          data-testid="partner-confirmation-editorial-surface"
+                          aria-label={atelierCopy.confirmationHeading}
+                          className="p-5 sm:p-6 rounded-2xl bg-white border border-[#5B7058]/32 space-y-4 text-left animate-fade-in"
+                        >
+                          <div className="flex items-center justify-between gap-3 flex-wrap">
+                            <div className="flex items-center gap-2 text-[13px] font-medium text-[#475D45]">
+                              <CheckCircle2 size={16} strokeWidth={1.8} className="text-[#5B7058] shrink-0" />
+                              <span>{atelierCopy.confirmationStatusLabel}</span>
                             </div>
-                            <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-[9.5px] font-mono font-black text-emerald-200 shrink-0">
-                              {unacknowledgedConfirmedInquiries.length} {isSr ? 'POTVRĐENO' : 'CONFIRMED'}
+                            <span className="text-[13px] font-medium text-[#2D3025]/58 tabular-nums shrink-0">
+                              {unacknowledgedConfirmedInquiries.length}
                             </span>
                           </div>
-                          <p className="text-xs font-sans text-emerald-50/90 leading-relaxed">
-                            {isSr
-                              ? 'Posetilac je pregledao vaš Partner Pasoš i zvanično prihvatio vašu ponudu. Vaši kontakt podaci su sada otključani posetiocu za direktnu komunikaciju.'
-                              : 'The traveler reviewed your Partner Passport introduction and officially accepted your proposal. Your contact details are now unlocked for direct guest coordination.'}
-                          </p>
-                          <div className="space-y-2 pt-1">
+
+                          <div className="space-y-1.5">
+                            <h4 className="font-serif text-[21px] sm:text-[23px] font-semibold text-[#2D3025] leading-snug">
+                              {atelierCopy.confirmationHeading}
+                            </h4>
+                            <p className="text-[14.5px] text-[#2D3025]/78 leading-relaxed max-w-2xl">
+                              {atelierCopy.confirmationBody}
+                            </p>
+                          </div>
+
+                          <div className="divide-y divide-[#2D3025]/10 border-t border-[#2D3025]/10">
                             {unacknowledgedConfirmedInquiries.map(confInq => {
                               const parsedConf = parseStructuredInquiryNotes(confInq.query || '');
-                              const guestLabel = (confInq.visitorName && confInq.visitorName !== 'Verified Traveler' ? confInq.visitorName : '') || parsedConf.parsedGuest || 'Verified Traveler';
+                              const guestLabel =
+                                (confInq.visitorName && confInq.visitorName !== 'Verified Traveler' ? confInq.visitorName : '') ||
+                                parsedConf.parsedGuest ||
+                                'Verified Traveler';
+                              const confThumb = resolveAtelierRecommendationThumbnail({
+                                recommendationId: confInq.recId,
+                                recommendationTitle: confInq.recTitle,
+                                countryId:
+                                  (confInq as { countryId?: string; country_id?: string }).countryId ||
+                                  (confInq as { country_id?: string }).country_id ||
+                                  activeCountryId,
+                                countryCode:
+                                  (confInq as { countryCode?: string; country_code?: string }).countryCode ||
+                                  (confInq as { country_code?: string }).country_code ||
+                                  activeCountryIsoCode,
+                                recommendations: allRecommendations,
+                              });
                               return (
-                                <div key={`banner_${confInq.id}`} className="bg-white/10 border border-white/15 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                                  <div className="space-y-0.5">
-                                    <div className="text-xs font-serif font-black text-white">
-                                      {guestLabel} · <span className="text-emerald-300 font-mono uppercase">{confInq.recTitle}</span>
-                                    </div>
-                                    <div className="text-[11px] font-mono text-emerald-100/80">
-                                      {(confInq.startTimeWindow || parsedConf.parsedStart || 'Flexible')} · {(confInq.partySize || parsedConf.parsedParty || '1–2')} {isSr ? 'osobe' : 'Guests'}
+                                <div
+                                  key={`banner_${confInq.id}`}
+                                  className="py-4 first:pt-4 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                                >
+                                  <div className="flex items-start gap-3.5 min-w-0">
+                                    <AtelierThumbnail
+                                      src={confThumb.resolvedUrl}
+                                      alt={confInq.recTitle}
+                                      size="md"
+                                    />
+                                    <div className="space-y-1 min-w-0">
+                                      <div className="font-serif text-[17.5px] font-semibold text-[#2D3025] leading-snug">
+                                        {confInq.recTitle}
+                                      </div>
+                                      <AtelierMetaLine
+                                        items={[
+                                          guestLabel,
+                                          confInq.startTimeWindow || parsedConf.parsedStart || (({ sr: 'Fleksibilno', en: 'Flexible', de: 'Flexibel', es: 'Flexible', hu: 'Rugalmas', ru: 'Гибко', zh: '时间灵活' } as Record<string, string>)[hubLangKey] || 'Flexible'),
+                                          `${confInq.partySize || parsedConf.parsedParty || '1–2'} ${({ sr: 'osobe', en: 'guests', de: 'Gäste', es: 'personas', hu: 'vendég', ru: 'гостей', zh: '位客人' } as Record<string, string>)[hubLangKey] || 'guests'}`,
+                                        ]}
+                                      />
                                     </div>
                                   </div>
                                   <button
                                     type="button"
                                     onClick={() => handlePartnerAcknowledgeConfirmation(confInq.id)}
-                                    className="min-h-[40px] px-3.5 py-2 bg-emerald-500 hover:bg-emerald-400 text-[#0F2217] font-mono text-[10.5px] font-black uppercase tracking-wider rounded-xl cursor-pointer transition-colors shrink-0 flex items-center justify-center gap-1.5 shadow-xs"
+                                    className="min-h-[48px] px-5 py-2.5 bg-[#800020] hover:bg-[#6A001A] active:scale-[0.99] text-[#FAF9F5] text-[14px] font-semibold rounded-xl cursor-pointer transition-colors shrink-0 flex items-center justify-center gap-2"
                                   >
-                                    <CheckCircle2 size={14} />
-                                    <span>{isSr ? 'Potvrdi prijem' : 'Acknowledge'}</span>
+                                    <CheckCircle2 size={16} strokeWidth={1.85} />
+                                    <span>{atelierCopy.confirmationAcknowledgeCta}</span>
                                   </button>
                                 </div>
                               );
                             })}
                           </div>
-                        </div>
+                        </section>
                       )}
 
                       <div id="partner-private-openings-anchor" className="scroll-mt-4">
                         <PartnerPrivilegesSection
                           isSr={isSr}
+                          language={portalLang || language}
                           countryCode={COUNTRY_BY_ID[activeCountryId]?.countryCode || 'RS'}
                           availableRecommendations={(allRecommendations || [])
                             .filter((r: any) => isRecommendationForCountry(activeCountryId, r))
@@ -8557,27 +9028,21 @@ export default function PartnersScreen({
 
                       <div id="partner-active-inquiries-anchor" className="scroll-mt-4">
                       {assignedInquiries.length === 0 ? (
-                        <div className="text-center py-8 text-brand-charcoal/40 text-[11px] font-mono">
-                          {isSr ? 'Trenutno nema dodeljenih prilika.' : 'No active opportunities currently assigned.'}
-                        </div>
+                        <AtelierNoticeSurface
+                          title={atelierCopy.emptyAssignedTitle}
+                          body={atelierCopy.emptyAssignedBody}
+                        />
                       ) : (
-                        <div className="space-y-5">
+                        <div className="space-y-6">
                           {/* SECTION 1: ACTIVE OPPORTUNITIES */}
-                          <div className="space-y-3">
-                            <div className="flex items-center justify-between">
-                              <span className="text-[9px] font-mono font-black uppercase tracking-wider text-brand-charcoal/70 flex items-center gap-1.5">
-                                <span className={`w-2 h-2 rounded-full ${activeInquiries.length > 0 ? 'bg-amber-500 animate-pulse' : 'bg-gray-300'}`} />
-                                <span>{isSr ? 'Aktivne prilike' : 'Active Opportunities'}</span>
-                                <span className="text-brand-charcoal/40">({activeInquiries.length})</span>
-                              </span>
-                            </div>
-
+                          <div className="space-y-3.5">
                             {activeInquiries.length === 0 ? (
-                              <div className="p-4 rounded-2xl bg-[#FAF9F5]/40 border border-[#2D3025]/5 text-center text-[10.5px] font-mono text-brand-charcoal/40">
-                                {isSr ? 'Nema novih upita na čekanju. Sve prilike su obrađene.' : 'No pending opportunities. All inquiries have been handled.'}
-                              </div>
+                              <AtelierNoticeSurface
+                                title={atelierCopy.emptyAssignedTitle}
+                                body={isSr ? 'Nema novih upita na čekanju. Sve prilike su obrađene.' : 'No pending opportunities right now. All inquiries have been handled.'}
+                              />
                             ) : (
-                              <div className="space-y-3">
+                              <div className="space-y-3.5">
                                 {activeInquiries.map(inq => renderOpportunityCard(inq, false))}
                               </div>
                             )}
@@ -8585,34 +9050,32 @@ export default function PartnersScreen({
 
                           {/* SECTION 2: ARCHIVED / PAST OPPORTUNITIES FOLDER */}
                           {pastInquiries.length > 0 && (
-                            <div className="pt-3 border-t border-[#2D3025]/10 space-y-3">
-                              <div className="flex items-center justify-between">
+                            <div className="pt-4 border-t border-[#2D3025]/12 space-y-3.5">
+                              <div className="flex items-center justify-between gap-3">
                                 <button
                                   type="button"
                                   id="btn-toggle-past-opportunities-folder"
                                   onClick={() => setIsPastFolderOpen(prev => !prev)}
-                                  className="flex items-center gap-2 text-left cursor-pointer group py-1"
+                                  className="min-h-[44px] flex items-center gap-2.5 text-left cursor-pointer group py-1"
                                 >
-                                  <span className="p-1.5 rounded-lg bg-gray-100 group-hover:bg-gray-200 text-brand-charcoal/70 transition-colors">
-                                    <FolderArchive size={14} />
-                                  </span>
+                                  <FolderArchive size={17} strokeWidth={1.65} className="text-[#9A7B4F] shrink-0" />
                                   <div>
-                                    <div className="flex items-center gap-1.5">
-                                      <span className="text-[10px] font-mono font-black uppercase tracking-wider text-brand-charcoal">
-                                        {isSr ? 'Arhiva obrađenih prilika' : 'Handled Opportunities Archive'}
+                                    <div className="flex items-center gap-2">
+                                      <span className="font-serif text-[18px] font-semibold text-[#2D3025]">
+                                        {isSr ? 'Arhiva obrađenih prilika' : 'Past opportunities'}
                                       </span>
-                                      <span className="px-1.5 py-0.2 rounded-full text-[8.5px] font-mono font-bold bg-brand-charcoal/10 text-brand-charcoal/70">
-                                        {pastInquiries.length}
+                                      <span className="text-[13px] font-medium text-[#2D3025]/55 tabular-nums">
+                                        ({pastInquiries.length})
                                       </span>
-                                      <ChevronDown 
-                                        size={14} 
-                                        className={`text-brand-charcoal/60 transition-transform duration-200 ${isPastFolderOpen ? 'rotate-180' : ''}`} 
+                                      <ChevronDown
+                                        size={16}
+                                        className={`text-[#2D3025]/60 transition-transform duration-200 ${isPastFolderOpen ? 'rotate-180' : ''}`}
                                       />
                                     </div>
-                                    <span className="text-[8.5px] font-mono text-brand-charcoal/40 block">
-                                      {isPastFolderOpen 
-                                        ? (isSr ? 'Kliknite da skupite folder' : 'Click to collapse folder') 
-                                        : (isSr ? 'Prihvaćeni, predloženi i završeni upiti — kliknite da pregledate' : 'Accepted, proposed, or resolved inquiries — click to view')}
+                                    <span className="text-[12.5px] text-[#2D3025]/60 block">
+                                      {isPastFolderOpen
+                                        ? (isSr ? 'Kliknite da zatvorite arhivu' : 'Tap to collapse archive')
+                                        : (isSr ? 'Prihvaćeni, predloženi i završeni upiti' : 'Accepted, proposed, or resolved inquiries')}
                                     </span>
                                   </div>
                                 </button>
@@ -8621,16 +9084,16 @@ export default function PartnersScreen({
                                   type="button"
                                   id="btn-clear-archived-opportunities"
                                   onClick={handleClearArchivedOpportunities}
-                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[8.5px] font-mono font-semibold text-brand-charcoal/50 hover:text-red-700 hover:bg-red-50 transition-colors cursor-pointer"
+                                  className="min-h-[44px] px-3 rounded-xl inline-flex items-center gap-1.5 text-[13px] font-medium text-[#2D3025]/60 hover:text-[#800020] hover:bg-[#800020]/[0.05] transition-colors cursor-pointer shrink-0"
                                   title={isSr ? 'Isprazni arhivu obrađenih upita' : 'Clear archived inquiries'}
                                 >
-                                  <Trash2 size={10} />
+                                  <Trash2 size={14} strokeWidth={1.75} />
                                   <span>{isSr ? 'Očisti arhivu' : 'Clear archive'}</span>
                                 </button>
                               </div>
 
                               {isPastFolderOpen && (
-                                <div className="space-y-3 pl-1 border-l-2 border-brand-charcoal/10 animate-fade-in pt-1">
+                                <div className="space-y-3.5 animate-fade-in pt-1">
                                   {pastInquiries.map(inq => renderOpportunityCard(inq, true))}
                                 </div>
                               )}
@@ -8645,79 +9108,105 @@ export default function PartnersScreen({
                       <div id="partner-whiteboard-anchor" className="pt-4 scroll-mt-4">
                         <OpenRequestsWhiteboard
                           defaultCountryCode={activeCountryIsoCode}
-                          language={language}
+                          language={portalLang || language}
                           pendingReplyRequest={pendingWhiteboardRequest}
                           onClearPendingReply={() => setPendingWhiteboardRequest(null)}
+                          partnerName={verifiedAssociateName || currentSimulatedPartner.name}
+                          partnerPortraitUrl={resolveAtelierPartnerPortrait(activePhotoUrl)}
+                          recommendations={allRecommendations}
                         />
                       </div>
                     </div>
                   );
                 })()}
 
-                {/* CARD 3: MESSAGES */}
+                {/* CARD 3: CONTACT IDEMO OFFICE (HONEST EMAIL-HANDOFF & LOCAL DEVICE COPY) */}
                 {partnerWorkspaceTab === 'messages' && (
-                <div className="bg-white border border-[#2D3025]/10 rounded-[32px] p-6 shadow-sm text-left space-y-4">
-                  <div className="flex items-center gap-2 border-b border-[#2D3025]/5 pb-3">
-                    <span className="p-1.5 rounded-lg bg-indigo-50 text-indigo-700">
-                      <MessageCircle size={14} />
-                    </span>
-                    <div className="space-y-0.5">
-                      <span className="text-[8px] uppercase tracking-widest font-mono text-brand-charcoal/40 font-bold block">
-                        {isSr ? 'Bezbedna prepiska • office@idemo.group' : 'Secure Thread • office@idemo.group'}
-                      </span>
-                      <h3 className="text-xs uppercase tracking-wide font-black text-brand-charcoal">
-                        {isSr ? 'PORUKE SA IDEMO TIMOM' : 'MESSAGES WITH IDEMO'}
+                <section
+                  data-testid="partner-messages-workspace"
+                  className="bg-white border border-[#2D3025]/12 rounded-2xl p-5 sm:p-6 text-left space-y-5"
+                >
+                  <div className="flex items-start justify-between gap-3 border-b border-[#2D3025]/10 pb-4">
+                    <div className="space-y-1 min-w-0">
+                      <h3 className="font-serif text-[20px] sm:text-[22px] font-semibold text-[#2D3025] leading-snug">
+                        {atelierCopy.messagesHeading}
                       </h3>
+                      <p className="text-[13.5px] text-[#2D3025]/65">
+                        office@idemo.group
+                      </p>
                     </div>
+                    <span className="w-10 h-10 rounded-xl bg-[#FAF9F5] border border-[#2D3025]/10 flex items-center justify-center text-[#800020] shrink-0">
+                      <MessageCircle size={18} strokeWidth={1.65} aria-hidden="true" />
+                    </span>
                   </div>
 
-                  {/* Messages Box */}
-                  <div className="space-y-3 max-h-[300px] overflow-y-auto pr-1 no-scrollbar">
-                    {currentMessages.map(msg => {
-                      const isMe = msg.sender === 'You';
-                      return (
-                        <div key={msg.id} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'} space-y-1`}>
-                          <div className={`p-3 rounded-2xl text-[11px] leading-relaxed max-w-[85%] ${
-                            isMe 
-                              ? 'bg-brand-charcoal text-white rounded-tr-none' 
-                              : 'bg-[#FAF9F5] border border-[#2D3025]/10 text-brand-charcoal rounded-tl-none'
-                          }`}>
-                            {msg.text}
+                  {/* Honest 7-language disclosure explaining email-app handoff & device-local copy */}
+                  <div
+                    data-testid="partner-messages-honest-disclosure"
+                    className="rounded-xl bg-[#FAF9F5] border border-[#9A7B4F]/28 px-4 py-3 text-[13.5px] text-[#2D3025]/82 leading-relaxed space-y-0.5"
+                  >
+                    <p className="font-medium text-[#2D3025]">{atelierCopy.messagesDisclosureLine1}</p>
+                    <p className="text-[#2D3025]/70">{atelierCopy.messagesDisclosureLine2}</p>
+                  </div>
+
+                  {/* Saved correspondence history on this device */}
+                  <div className="space-y-3 max-h-[340px] overflow-y-auto pr-1 no-scrollbar">
+                    {currentMessages.length === 0 ? (
+                      <div className="rounded-xl bg-[#FAF9F5] border border-[#2D3025]/10 px-4 py-4 text-[13.5px] text-[#2D3025]/68 leading-relaxed">
+                        {isSr
+                          ? 'Ovde će biti sačuvane poruke koje pripremite za IDEMO kancelariju na ovom uređaju.'
+                          : 'Notes you prepare for the IDEMO office on this device will appear here.'}
+                      </div>
+                    ) : (
+                      currentMessages.map(msg => {
+                        const isMe = msg.sender === 'You';
+                        return (
+                          <div key={msg.id} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'} space-y-1`}>
+                            <div className={`px-4 py-3 rounded-2xl text-[14px] leading-relaxed max-w-[88%] ${
+                              isMe
+                                ? 'bg-[#2D3025] text-[#FAF9F5] rounded-tr-sm'
+                                : 'bg-[#FAF9F5] border border-[#2D3025]/12 text-[#2D3025] rounded-tl-sm'
+                            }`}>
+                              {msg.text}
+                            </div>
+                            <span className="text-[12px] text-[#2D3025]/55 px-1">
+                              {isMe ? (isSr ? 'Vi · office@idemo.group' : 'You · office@idemo.group') : (isSr ? 'IDEMO Uredništvo' : 'IDEMO Office')} · {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            </span>
                           </div>
-                          <span className="text-[8px] font-mono text-brand-charcoal/40 px-1">
-                            {isMe ? (isSr ? 'Vi → office@idemo.group' : 'You → office@idemo.group') : (isSr ? 'IDEMO Uredništvo' : 'IDEMO Curation')} • {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                          </span>
-                        </div>
-                      );
-                    })}
+                        );
+                      })
+                    )}
                   </div>
 
-                  {/* Send Message Input Form */}
-                  <div className="flex gap-2 border-t border-[#2D3025]/5 pt-3">
-                    <input 
-                      type="text" 
-                      placeholder={isSr ? 'Unesite poruku IDEMO timu...' : 'Type secure reply to IDEMO team...'}
+                  {/* Prepare email note form (preserves existing mailto + local copy handler) */}
+                  <div className="flex flex-col sm:flex-row gap-2.5 border-t border-[#2D3025]/10 pt-4">
+                    <input
+                      type="text"
+                      placeholder={isSr ? 'Napišite poruku za IDEMO kancelariju…' : 'Write a note to the IDEMO office…'}
                       value={partnerMessageInput}
                       onChange={e => setPartnerMessageInput(e.target.value)}
                       onKeyDown={e => {
-                        if (e.key === 'Enter') {
+                        if (e.key === 'Enter' && partnerMessageInput.trim()) {
                           handleSendPartnerMessage(currentSimulatedPartner.id, partnerMessageInput);
                           setPartnerMessageInput('');
                         }
                       }}
-                      className="flex-1 px-3 h-10 bg-[#FAF9F5] border border-[#2D3025]/10 rounded-xl text-xs focus:ring-1 focus:ring-brand-charcoal/20 focus:outline-none text-brand-charcoal"
+                      className="flex-1 px-4 min-h-[48px] bg-[#FAF9F5] border border-[#2D3025]/18 rounded-xl text-[16px] text-[#2D3025] placeholder:text-[#2D3025]/45 focus:border-[#800020] focus:ring-1 focus:ring-[#800020]/25 focus:outline-none"
                     />
-                    <button 
+                    <button
+                      type="button"
+                      disabled={!partnerMessageInput.trim()}
                       onClick={() => {
+                        if (!partnerMessageInput.trim()) return;
                         handleSendPartnerMessage(currentSimulatedPartner.id, partnerMessageInput);
                         setPartnerMessageInput('');
                       }}
-                      className="px-3 bg-brand-charcoal text-white rounded-xl text-[9px] font-black uppercase tracking-wider hover:bg-brand-charcoal/90 transition-colors flex items-center justify-center cursor-pointer"
+                      className="min-h-[48px] px-5 bg-[#800020] hover:bg-[#6A001A] disabled:opacity-45 disabled:cursor-not-allowed text-[#FAF9F5] rounded-xl text-[14px] font-semibold transition-colors flex items-center justify-center cursor-pointer whitespace-nowrap shrink-0"
                     >
-                      {isSr ? 'Pošalji' : 'Send'}
+                      {atelierCopy.messagesOpenEmailCta}
                     </button>
                   </div>
-                </div>
+                </section>
                 )}
               </div>
             );
@@ -8728,53 +9217,66 @@ export default function PartnersScreen({
       {/* 5. MODAL: PASSCODE VERIFICATION SYSTEM (Visitor View) */}
       <AnimatePresence>
         {pinTargetPartner && (
-          <div className="fixed inset-0 z-[190] flex items-center justify-center p-4 bg-black/60 backdrop-blur-md">
-            <div className="bg-[#FAF9F5] border-2 border-[#E3DFD5] w-full max-w-[360px] rounded-[32px] overflow-hidden shadow-2xl p-6 relative flex flex-col text-left space-y-4">
-              <div className="flex items-center justify-between">
-                <span className="text-[9px] font-mono font-black tracking-widest uppercase text-amber-600">
-                  {isSr ? 'PROVERA PIN KODA' : 'PASSCODE VERIFICATION'}
+          <div className="fixed inset-0 z-[190] flex items-center justify-center p-4 bg-[#2D3025]/55 backdrop-blur-sm">
+            <div className="bg-[#FAF9F5] border border-[#2D3025]/15 w-full max-w-[380px] rounded-2xl overflow-hidden shadow-xl p-6 relative flex flex-col text-left space-y-5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-medium tracking-[0.14em] uppercase text-[#9A7B4F]">
+                  {isSr ? 'Provera PIN koda' : 'Passcode verification'}
                 </span>
-                <button onClick={() => setPinTargetPartner(null)} className="w-7 h-7 rounded-full bg-[#2D3025]/5 flex items-center justify-center text-[#2D3025]/50"><X size={12} /></button>
+                <button
+                  type="button"
+                  onClick={() => setPinTargetPartner(null)}
+                  aria-label={isSr ? 'Zatvori' : 'Close'}
+                  className="w-11 h-11 -mr-2 -mt-2 rounded-xl hover:bg-[#2D3025]/8 flex items-center justify-center text-[#2D3025]/65 cursor-pointer"
+                >
+                  <X size={18} strokeWidth={1.75} />
+                </button>
               </div>
 
               <div className="space-y-1">
-                <h3 className="text-sm font-serif font-black text-brand-charcoal">{pinTargetPartner.nameEn}</h3>
-                <p className="text-[9.5px] text-[#2D3025]/60 font-semibold flex items-center gap-1">
-                  <MapPin size={9} className="text-amber-500" />
+                <h3 className="font-serif text-[20px] font-semibold text-[#2D3025] leading-snug">
+                  {pinTargetPartner.nameEn}
+                </h3>
+                <p className="text-[13.5px] text-[#2D3025]/65 flex items-center gap-1.5">
+                  <MapPin size={14} strokeWidth={1.75} className="text-[#9A7B4F] shrink-0" />
                   <span>{pinTargetPartner.locationEn}</span>
                 </p>
               </div>
 
-              <div className="space-y-2 pt-2">
-                <label className="text-[9px] uppercase tracking-widest text-[#2D3025]/40 font-black block text-center">
-                  {isSr ? 'Unesite 4-cifreni pristupni PIN' : 'Enter 4-Digit Access PIN'}
+              <div className="space-y-2 pt-1">
+                <label className="text-[13.5px] font-medium text-[#2D3025] block text-center">
+                  {isSr ? 'Unesite 4-cifreni pristupni PIN' : 'Enter 4-digit access PIN'}
                 </label>
-                <input 
-                  type="password" 
+                <input
+                  type="password"
+                  inputMode="numeric"
                   maxLength={4}
                   placeholder="••••"
                   value={pinInput}
                   onChange={e => { setPinInput(e.target.value.replace(/\D/g, '')); triggerHaptic(8); }}
-                  className="w-full text-center tracking-[0.5em] text-xl font-mono font-black h-12 bg-white border border-[#2D3025]/10 rounded-xl focus:outline-none focus:ring-1 focus:ring-amber-500 text-brand-charcoal"
+                  className="w-full text-center tracking-[0.45em] text-[22px] font-semibold min-h-[52px] bg-white border border-[#2D3025]/20 rounded-xl focus:outline-none focus:border-[#800020] focus:ring-1 focus:ring-[#800020]/25 text-[#2D3025]"
                 />
-                
+
                 {pinError && (
-                  <div className="flex items-center gap-1.5 text-[9.5px] font-bold text-accent-red justify-center pt-1">
-                    <AlertCircle size={11} />
+                  <div className="flex items-center gap-1.5 text-[13px] font-medium text-[#800020] justify-center pt-1">
+                    <AlertCircle size={15} strokeWidth={1.75} />
                     <span>{pinError}</span>
                   </div>
                 )}
               </div>
 
-              <button 
+              <button
+                type="button"
                 onClick={handleVerifyPin}
                 disabled={pinInput.length !== 4}
-                className={`w-full h-11 rounded-xl text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-1.5 transition-all ${
-                  pinInput.length === 4 ? 'bg-brand-charcoal text-white shadow-sm' : 'bg-[#2D3025]/5 text-[#2D3025]/25 cursor-not-allowed'
+                className={`w-full min-h-[48px] rounded-xl text-[14.5px] font-semibold flex items-center justify-center gap-2 transition-colors ${
+                  pinInput.length === 4
+                    ? 'bg-[#800020] hover:bg-[#6A001A] text-[#FAF9F5] cursor-pointer'
+                    : 'bg-[#2D3025]/10 text-[#2D3025]/40 cursor-not-allowed'
                 }`}
               >
-                <Unlock size={12} />
-                <span>{isSr ? 'Potvrdi i otključaj' : 'Verify & Unlock'}</span>
+                <Unlock size={16} strokeWidth={1.75} />
+                <span>{isSr ? 'Potvrdi i otključaj' : 'Verify and unlock'}</span>
               </button>
             </div>
           </div>
@@ -8784,45 +9286,47 @@ export default function PartnersScreen({
       {/* 6. MODAL: LIGHTWEIGHT PORTFOLIO REQUEST CONFIRMATION */}
       <AnimatePresence>
         {requestConfirmItem && (
-          <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-            <motion.div 
-              initial={{ opacity: 0, scale: 0.95 }}
+          <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-[#2D3025]/55 backdrop-blur-sm">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              transition={{ duration: 0.2 }}
-              className="bg-white border border-[#2D3025]/10 w-full max-w-[340px] rounded-[32px] overflow-hidden shadow-2xl p-6 flex flex-col text-left space-y-5"
+              exit={{ opacity: 0, scale: 0.96 }}
+              transition={{ duration: 0.18 }}
+              className="bg-[#FAF9F5] border border-[#2D3025]/15 w-full max-w-[380px] rounded-2xl overflow-hidden shadow-xl p-6 flex flex-col text-left space-y-5"
             >
               <div className="space-y-1">
-                <span className="text-[8px] uppercase tracking-widest font-mono text-[#8A1F1F] font-black block">
-                  {isSr ? 'PROŠIRENJE PORTFOLIJA' : 'PORTFOLIO EXPANSION'}
+                <span className="text-[11px] font-medium tracking-[0.14em] uppercase text-[#9A7B4F] block">
+                  {isSr ? 'Proširenje portfolija' : 'Portfolio extension'}
                 </span>
-                <h3 className="text-sm font-serif font-black text-brand-charcoal leading-tight">
-                  {isSr ? 'Zahtev za proširenje kompetencije' : 'Request Capability Extension'}
+                <h3 className="font-serif text-[20px] font-semibold text-[#2D3025] leading-snug">
+                  {isSr ? 'Zahtev za proširenje kompetencije' : 'Request capability extension'}
                 </h3>
               </div>
 
-              <div className="space-y-2 bg-[#FAF9F5] border border-[#2D3025]/5 p-4 rounded-2xl">
-                <p className="text-[9.5px] text-brand-charcoal/50 uppercase tracking-wider font-mono font-bold leading-none">
-                  {isSr ? 'Zahtevano odobrenje za:' : 'Requesting Approval For:'}
+              <div className="space-y-2 bg-white border border-[#2D3025]/10 p-4 rounded-xl">
+                <p className="text-[12.5px] text-[#2D3025]/60 font-medium">
+                  {isSr ? 'Zahtevano odobrenje za:' : 'Requesting approval for:'}
                 </p>
-                <p className="text-sm font-serif font-black text-[#8A1F1F]">
+                <p className="font-serif text-[17px] font-semibold text-[#800020]">
                   {requestConfirmItem.labelText}
                 </p>
-                <p className="text-[10px] text-brand-charcoal/60 leading-relaxed pt-1">
-                  {isSr 
-                    ? 'Nakon slanja zahteva, ova kompetencija ulazi u vaš radni prostor sa statusom Na čekanju dok je IDEMO uredništvo ne validira.' 
-                    : 'Once requested, this capability will enter your portal as Pending awaiting validation from the IDEMO curation team.'}
+                <p className="text-[13.5px] text-[#2D3025]/72 leading-relaxed pt-1">
+                  {isSr
+                    ? 'Nakon slanja zahteva, ova kompetencija ulazi u vaš radni prostor sa statusom na čekanju dok je IDEMO uredništvo ne pregleda.'
+                    : 'Once requested, this capability appears in your Atelier as pending while the IDEMO editorial team reviews it.'}
                 </p>
               </div>
 
-              <div className="flex gap-2 pt-1">
-                <button 
+              <div className="flex gap-2.5 pt-1">
+                <button
+                  type="button"
                   onClick={() => { triggerHaptic(10); setRequestConfirmItem(null); }}
-                  className="flex-1 h-10 border border-[#2D3025]/10 hover:bg-[#2D3025]/5 text-brand-charcoal rounded-xl text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center"
+                  className="flex-1 min-h-[48px] border border-[#2D3025]/20 hover:bg-white text-[#2D3025] rounded-xl text-[14px] font-medium transition-colors cursor-pointer flex items-center justify-center"
                 >
                   {isSr ? 'Odustani' : 'Cancel'}
                 </button>
-                <button 
+                <button
+                  type="button"
                   onClick={() => {
                     triggerHaptic(12);
                     const recId = requestConfirmItem.isLanguage ? `lang-${requestConfirmItem.name}` : `cap-${requestConfirmItem.name}`;
@@ -8830,9 +9334,9 @@ export default function PartnersScreen({
                     handlePartnerExpressInterest(recId, recTitle, currentSimulatedPartner);
                     setRequestConfirmItem(null);
                   }}
-                  className="flex-1 h-10 bg-[#8A1F1F] hover:bg-[#8A1F1F]/90 text-white rounded-xl text-[10px] font-black uppercase tracking-wider shadow-sm transition-all cursor-pointer flex items-center justify-center"
+                  className="flex-1 min-h-[48px] bg-[#800020] hover:bg-[#6A001A] text-[#FAF9F5] rounded-xl text-[14px] font-semibold transition-colors cursor-pointer flex items-center justify-center"
                 >
-                  {isSr ? 'Pošalji zahtev' : 'Request'}
+                  {isSr ? 'Pošalji zahtev' : 'Send request'}
                 </button>
               </div>
             </motion.div>

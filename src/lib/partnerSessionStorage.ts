@@ -12,6 +12,7 @@ export interface PartnerSessionData {
   partnerId: string;
   publicCode: string;
   name: string;
+  countryCode?: string;
   mustChangePin?: boolean;
   expiresAt: string;
   createdAt: string;

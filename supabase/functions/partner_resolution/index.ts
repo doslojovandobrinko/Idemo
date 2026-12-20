@@ -17,6 +17,74 @@ function hasAllowedStudioRole(user: any): boolean {
   );
 }
 
+interface AdminCountryScope {
+  isSuperAdmin: boolean;
+  countryScope: string | null;
+}
+
+async function resolveAdminCountryScope(supabase: any, user: any): Promise<AdminCountryScope> {
+  const rawRoles = user.app_metadata?.role || user.role || "";
+  const roleList = (Array.isArray(rawRoles) ? rawRoles : [rawRoles])
+    .filter((r): r is string => typeof r === "string")
+    .map((r) => r.toLowerCase().replace(/[\s_-]+/g, ""));
+  let effectiveRole = roleList.find((r) => allowedStudioRoles.has(r)) || "";
+  let countryScope: string | null =
+    typeof user.app_metadata?.country_scope === "string" && user.app_metadata.country_scope.trim()
+      ? user.app_metadata.country_scope.trim().toUpperCase()
+      : null;
+
+  const { data: studioUser } = await supabase
+    .from("studio_users")
+    .select("role, is_active, assigned_country_code")
+    .eq("auth_user_id", user.id)
+    .maybeSingle();
+
+  if (studioUser && studioUser.is_active !== false) {
+    if (typeof studioUser.role === "string" && studioUser.role.trim()) {
+      const dbRole = studioUser.role.toLowerCase().replace(/[\s_-]+/g, "");
+      if (allowedStudioRoles.has(dbRole)) {
+        effectiveRole = dbRole;
+      }
+    }
+    if (studioUser.assigned_country_code) {
+      countryScope = String(studioUser.assigned_country_code).trim().toUpperCase();
+    }
+  }
+
+  const isSuperAdmin = effectiveRole === "superadmin" && (!countryScope || countryScope === "ALL");
+  return {
+    isSuperAdmin,
+    countryScope: isSuperAdmin ? null : countryScope,
+  };
+}
+
+function isCountryWithinAdminScope(admin: AdminCountryScope, targetCountryCode: string | null | undefined): boolean {
+  if (admin.isSuperAdmin || !admin.countryScope) return true;
+  const target = String(targetCountryCode || "").trim().toUpperCase();
+  if (!target) return false;
+  return admin.countryScope === target;
+}
+
+async function assertPartnerWithinAdminScope(
+  supabase: any,
+  admin: AdminCountryScope,
+  partnerId: string
+): Promise<{ allowed: boolean; partnerCountry: string | null }> {
+  if (admin.isSuperAdmin || !admin.countryScope) {
+    return { allowed: true, partnerCountry: null };
+  }
+  const { data: pRow } = await supabase
+    .from("partners")
+    .select("country_code")
+    .eq("id", partnerId)
+    .maybeSingle();
+  const partnerCountry = pRow?.country_code ? String(pRow.country_code).trim().toUpperCase() : null;
+  return {
+    allowed: isCountryWithinAdminScope(admin, partnerCountry),
+    partnerCountry,
+  };
+}
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-partner-session",
@@ -150,6 +218,12 @@ serve(async (req: Request) => {
         return jsonResponse({ success: false, error: data.error_code || "INVALID_CREDENTIALS", message: data.message }, 401);
       }
 
+      const { data: partnerMeta } = await supabase
+        .from("partners")
+        .select("country_code")
+        .eq("id", data.partner_id)
+        .maybeSingle();
+
       return jsonResponse({
         success: true,
         session_token: rawSessionToken,
@@ -158,6 +232,7 @@ serve(async (req: Request) => {
           public_code: data.public_code,
           name: data.name,
           must_change_pin: data.must_change_pin,
+          country_code: partnerMeta?.country_code ? String(partnerMeta.country_code).trim().toUpperCase() : null,
         },
         expires_at: data.expires_at,
       });
@@ -210,6 +285,12 @@ serve(async (req: Request) => {
         return jsonResponse({ success: false, error: "MISSING_FIELDS", message: "partner_id and action are required." }, 400);
       }
 
+      const adminScope1 = await resolveAdminCountryScope(supabase, user);
+      const scopeCheck1 = await assertPartnerWithinAdminScope(supabase, adminScope1, String(partner_id));
+      if (!scopeCheck1.allowed) {
+        return jsonResponse({ success: false, error: "COUNTRY_SCOPE_FORBIDDEN", message: "Partner belongs to a country outside your assigned Studio scope." }, 403);
+      }
+
       return invokeRpc(supabase, "review_partner_profile_secure", {
         p_partner_id: partner_id,
         p_reviewer_id: reviewerId,
@@ -246,6 +327,12 @@ serve(async (req: Request) => {
       const { partner_id, approved_items } = body;
       if (!partner_id || !Array.isArray(approved_items)) {
         return jsonResponse({ success: false, error: "MISSING_FIELDS", message: "partner_id and approved_items array are required." }, 400);
+      }
+
+      const adminScopeSlot1 = await resolveAdminCountryScope(supabase, user);
+      const slotScopeCheck1 = await assertPartnerWithinAdminScope(supabase, adminScopeSlot1, String(partner_id));
+      if (!slotScopeCheck1.allowed) {
+        return jsonResponse({ success: false, error: "COUNTRY_SCOPE_FORBIDDEN", message: "Partner belongs to a country outside your assigned Studio scope." }, 403);
       }
 
       const sanitizedItems = approved_items
@@ -289,6 +376,12 @@ serve(async (req: Request) => {
       const { partner_id, recommendation_id, reason, allow_approved } = body;
       if (!partner_id) {
         return jsonResponse({ success: false, error: "MISSING_FIELDS", message: "partner_id is required." }, 400);
+      }
+
+      const adminScopeSlot2 = await resolveAdminCountryScope(supabase, user);
+      const slotScopeCheck2 = await assertPartnerWithinAdminScope(supabase, adminScopeSlot2, String(partner_id));
+      if (!slotScopeCheck2.allowed) {
+        return jsonResponse({ success: false, error: "COUNTRY_SCOPE_FORBIDDEN", message: "Partner belongs to a country outside your assigned Studio scope." }, 403);
       }
 
       return invokeRpc(supabase, "release_recommendation_slot_secure", {
@@ -345,6 +438,16 @@ serve(async (req: Request) => {
           error: "MISSING_FIELDS",
           message: "partner_id and action are required.",
         }, 400);
+      }
+
+      const adminScopeLifecycle = await resolveAdminCountryScope(supabase, user);
+      const lifecycleScopeCheck = await assertPartnerWithinAdminScope(supabase, adminScopeLifecycle, String(partner_id));
+      if (!lifecycleScopeCheck.allowed) {
+        return jsonResponse({
+          success: false,
+          error: "COUNTRY_SCOPE_FORBIDDEN",
+          message: "Partner belongs to a country outside your assigned Studio scope.",
+        }, 403);
       }
 
       return invokeRpc(supabase, "admin_update_partner_lifecycle_secure", {
@@ -415,11 +518,43 @@ serve(async (req: Request) => {
       const rawLimit = Number.parseInt(url.searchParams.get("limit") || "100", 10);
       const boundedLimit = Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), 200) : 100;
 
-      return invokeRpc(supabase, "fetch_admin_inquiry_dispatch_log_secure", {
+      const adminScopeMonitor = await resolveAdminCountryScope(supabase, user);
+      if (rawPartnerId) {
+        const monitorPartnerScope = await assertPartnerWithinAdminScope(supabase, adminScopeMonitor, rawPartnerId);
+        if (!monitorPartnerScope.allowed) {
+          return jsonResponse({
+            success: false,
+            error: "COUNTRY_SCOPE_FORBIDDEN",
+            message: "Requested partner belongs to a country outside your assigned Studio scope.",
+          }, 403);
+        }
+      }
+
+      const { data: monitorData, error: monitorErr } = await supabase.rpc("fetch_admin_inquiry_dispatch_log_secure", {
         p_partner_id: rawPartnerId || null,
         p_status: statusParam,
         p_limit: boundedLimit,
       });
+      if (monitorErr) {
+        return jsonResponse({ success: false, error: "DATABASE_ERROR", message: monitorErr.message }, 500);
+      }
+      if (!adminScopeMonitor.isSuperAdmin && adminScopeMonitor.countryScope && monitorData && Array.isArray(monitorData.inquiries)) {
+        const scopedPartnerIds = new Set<string>();
+        const { data: countryPartners } = await supabase
+          .from("partners")
+          .select("id")
+          .eq("country_code", adminScopeMonitor.countryScope);
+        for (const row of countryPartners || []) {
+          if (row?.id) scopedPartnerIds.add(String(row.id));
+        }
+        monitorData.inquiries = monitorData.inquiries.filter((inq: any) => {
+          const inqCountry = String(inq?.country_code || "").trim().toUpperCase();
+          if (inqCountry) return inqCountry === adminScopeMonitor.countryScope;
+          const pid = String(inq?.partner_id || inq?.assigned_partner_id || "");
+          return pid ? scopedPartnerIds.has(pid) : false;
+        });
+      }
+      return jsonResponse(monitorData, monitorData?.success ? 200 : 400);
     }
 
     // 2b. STUDIO / ADMIN ENDPOINT: /admin/profile-queue (GET)
@@ -470,10 +605,19 @@ serve(async (req: Request) => {
           partners!inner ( id, public_code, name, country_code, status, studio_lifecycle_stage, studio_verification_status, concierge_routing_eligible, studio_verification_details, studio_last_verified, studio_profile_overrides )
         `);
 
+      const adminScopeQueue = await resolveAdminCountryScope(supabase, user);
+      const requestedQueueCountry = (url.searchParams.get("country") || "").trim().toUpperCase();
+      const effectiveQueueCountry = !adminScopeQueue.isSuperAdmin && adminScopeQueue.countryScope
+        ? adminScopeQueue.countryScope
+        : requestedQueueCountry || null;
+
       if (statusParam === "all") {
         query = query.in("review_status", ["pending_review", "changes_requested", "approved", "rejected"]);
       } else {
         query = query.eq("review_status", statusParam);
+      }
+      if (effectiveQueueCountry) {
+        query = query.eq("partners.country_code", effectiveQueueCountry);
       }
 
       const { data: records, error: dbErr } = await query;
@@ -632,6 +776,10 @@ serve(async (req: Request) => {
       }
       if (!hasAllowedStudioRole(user)) {
         return jsonResponse({ success: false, error: "FORBIDDEN", message: "Studio editorial authorization required." }, 403);
+      }
+      const adminScopeMis = await resolveAdminCountryScope(supabase, user);
+      if (!isCountryWithinAdminScope(adminScopeMis, "RS")) {
+        return jsonResponse({ success: false, error: "COUNTRY_SCOPE_FORBIDDEN", message: "Made in Serbia Studio governance is restricted to RS-scoped admins or Super Admin." }, 403);
       }
 
       // GET /studio/made-in-serbia/overview
@@ -965,7 +1113,7 @@ serve(async (req: Request) => {
     if (pathname.endsWith("/me") && req.method === "GET") {
       const { data: partnerRow } = await supabase
         .from("partners")
-        .select("id, public_code, name, status, is_open_for_inquiries, contact_preference, must_change_pin, contact_phone, contact_email")
+        .select("id, public_code, name, country_code, status, is_open_for_inquiries, contact_preference, must_change_pin, contact_phone, contact_email")
         .eq("id", partnerId)
         .single();
 
@@ -981,6 +1129,7 @@ serve(async (req: Request) => {
           id: partnerId,
           public_code: partnerRow?.public_code || sessionData.public_code,
           name: partnerRow?.name || sessionData.name,
+          country_code: partnerRow?.country_code ? String(partnerRow.country_code).trim().toUpperCase() : null,
           status: partnerRow?.status || sessionData.status || "active",
           is_open_for_inquiries: partnerRow?.is_open_for_inquiries ?? true,
           contact_preference: partnerRow?.contact_preference || "WhatsApp",
@@ -1595,6 +1744,42 @@ serve(async (req: Request) => {
         upsertPayload.service_coverage_scope = normalizedCoverageScope;
       }
 
+      // Dynamic country-aware region allowlist: union of canonical regions + active public.service_areas
+      const { data: dbServiceAreas } = await supabase
+        .from("service_areas")
+        .select("id, slug, country_code");
+      const { data: currentPartnerRow } = await supabase
+        .from("partners")
+        .select("country_code")
+        .eq("id", partnerId)
+        .maybeSingle();
+      const partnerAuthorisedCountry = currentPartnerRow?.country_code
+        ? String(currentPartnerRow.country_code).trim().toUpperCase()
+        : null;
+
+      const dynamicRegionCountryMap = new Map<string, string>();
+      for (const r of allowedCanonicalRegions) {
+        const inferred = inferCountryCodeFromCanonicalRegion(r);
+        if (inferred) dynamicRegionCountryMap.set(r, inferred);
+      }
+      for (const sa of dbServiceAreas || []) {
+        const cc = String(sa?.country_code || "").trim().toUpperCase();
+        if (!cc) continue;
+        if (sa?.id) dynamicRegionCountryMap.set(String(sa.id).trim(), cc);
+        if (sa?.slug) dynamicRegionCountryMap.set(String(sa.slug).trim(), cc);
+      }
+
+      if (upsertPayload.canonical_region && typeof upsertPayload.canonical_region === "string") {
+        const crCountry = dynamicRegionCountryMap.get(upsertPayload.canonical_region);
+        if (crCountry && partnerAuthorisedCountry && crCountry !== partnerAuthorisedCountry) {
+          return jsonResponse({
+            success: false,
+            error: "CROSS_COUNTRY_REGION_FORBIDDEN",
+            message: "Base region must belong to your partner profile's authorised country.",
+          }, 403);
+        }
+      }
+
       if (service_coverage_regions !== undefined || normalizedCoverageScope !== undefined) {
         if (normalizedCoverageScope === "nationwide") {
           upsertPayload.service_coverage_regions = [];
@@ -1611,18 +1796,39 @@ serve(async (req: Request) => {
           upsertPayload.service_coverage_regions = null;
         } else if (Array.isArray(service_coverage_regions)) {
           const seenReg = new Set<string>();
+          const regionCountries = new Set<string>();
           for (const rawReg of service_coverage_regions) {
             const r = String(rawReg).trim();
-            if (!allowedCanonicalRegions.includes(r)) {
+            const mappedCountry = dynamicRegionCountryMap.get(r);
+            if (!allowedCanonicalRegions.includes(r) && !mappedCountry) {
               return jsonResponse({
                 success: false,
                 error: "INVALID_SERVICE_COVERAGE_REGION",
                 message: `Unsupported service coverage region: ${r}`,
               }, 400);
             }
+            if (mappedCountry) {
+              if (partnerAuthorisedCountry && mappedCountry !== partnerAuthorisedCountry) {
+                return jsonResponse({
+                  success: false,
+                  error: "CROSS_COUNTRY_REGION_FORBIDDEN",
+                  message: `Service coverage region '${r}' belongs to another country.`,
+                }, 403);
+              }
+              regionCountries.add(mappedCountry);
+            }
             seenReg.add(r);
           }
-          const orderedRegs = allowedCanonicalRegions.filter((r) => seenReg.has(r));
+          if (regionCountries.size > 1) {
+            return jsonResponse({
+              success: false,
+              error: "MIXED_COUNTRY_REGIONS_FORBIDDEN",
+              message: "Service coverage regions must all belong to a single country.",
+            }, 400);
+          }
+          const orderedCanonical = allowedCanonicalRegions.filter((r) => seenReg.has(r));
+          const extraDynamic = Array.from(seenReg).filter((r) => !allowedCanonicalRegions.includes(r));
+          const orderedRegs = [...orderedCanonical, ...extraDynamic];
           if (normalizedCoverageScope === "regional" && orderedRegs.length === 0) {
             return jsonResponse({
               success: false,

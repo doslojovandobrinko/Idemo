@@ -1,5 +1,6 @@
 import { safeStorage } from './safeStorage';
 import { getSupabaseClient } from './supabaseClient';
+import { COUNTRY_BY_CODE, type CountryIsoCode } from '../config/countries';
 
 const metaEnv = (import.meta as unknown as { env?: Record<string, string> }).env || {};
 function getEnvVar(key: string): string {
@@ -759,12 +760,12 @@ const UI_COPY: Record<string, PersonalRequestsUiCopy> = {
     submittedTitle: 'Personal Request Published',
     submittedBody: 'Verified local partners can now submit up to 3 proposals. Review them anytime in My Planner.',
     openPlanner: 'View in My Planner',
-    whiteboardTitle: 'Open Requests Whiteboard',
-    whiteboardSubtitle: 'Anonymous visitor requests looking for verified local partners (up to 3 proposals, FIFO).',
+    whiteboardTitle: 'Open visitor requests',
+    whiteboardSubtitle: 'Anonymous requests from travelers looking for local partners — up to three proposals per request.',
     whiteboardEmpty: 'No open visitor requests in this region right now.',
-    whiteboardDisabled: 'Open Requests Whiteboard is not currently active in this country.',
+    whiteboardDisabled: 'Open visitor requests are not currently active in this country.',
     refreshLabel: 'Refresh',
-    replyButton: 'Reply',
+    replyButton: 'Prepare an offer',
     slotsOpen: 'slots open',
     myRequestsTitle: 'Personal Requests',
     selectConfirmBtn: 'Select & Confirm Partner',
@@ -810,12 +811,12 @@ const UI_COPY: Record<string, PersonalRequestsUiCopy> = {
     submittedTitle: 'Lični zahtev je objavljen',
     submittedBody: 'Verifikovani lokalni partneri sada mogu poslati do 3 predloga. Pregledajte ih u Moj planer.',
     openPlanner: 'Otvori Moj planer',
-    whiteboardTitle: 'Tabla otvorenih zahteva',
-    whiteboardSubtitle: 'Anonimni zahtevi posetilaca za ovlašćene lokalne partnere (do 3 predloga, po redosledu).',
+    whiteboardTitle: 'Otvoreni upiti putnika',
+    whiteboardSubtitle: 'Anonimni zahtevi posetilaca za lokalne partnere — do tri ponude po upitu.',
     whiteboardEmpty: 'Trenutno nema otvorenih zahteva u ovoj regiji.',
-    whiteboardDisabled: 'Tabla otvorenih zahteva trenutno nije aktivna za ovu zemlju.',
+    whiteboardDisabled: 'Otvoreni upiti putnika trenutno nisu aktivni za ovu zemlju.',
     refreshLabel: 'Osveži',
-    replyButton: 'Odgovori',
+    replyButton: 'Pripremi ponudu',
     slotsOpen: 'slobodnih mesta',
     myRequestsTitle: 'Lični zahtevi',
     selectConfirmBtn: 'Izaberi i potvrdi partnera',
@@ -861,12 +862,12 @@ const UI_COPY: Record<string, PersonalRequestsUiCopy> = {
     submittedTitle: 'Személyes kérés közzétéve',
     submittedBody: 'Az ellenőrzött helyi partnerek legfeljebb 3 ajánlatot küldhetnek. Tekintse meg őket a Tervezőmben.',
     openPlanner: 'Megnyitás a Tervezőben',
-    whiteboardTitle: 'Nyitott kérések táblája',
-    whiteboardSubtitle: 'Anonim látogatói kérések ellenőrzött helyi partnereknek (legfeljebb 3 ajánlat).',
+    whiteboardTitle: 'Nyitott vendégkérések',
+    whiteboardSubtitle: 'Anonim látogatói kérések helyi partnereknek — kérésenként legfeljebb három ajánlat.',
     whiteboardEmpty: 'Jelenleg nincs nyitott kérés ebben a régióban.',
-    whiteboardDisabled: 'A Nyitott kérések táblája jelenleg nem aktív ebben az országban.',
+    whiteboardDisabled: 'A nyitott vendégkérések jelenleg nem aktívak ebben az országban.',
     refreshLabel: 'Frissítés',
-    replyButton: 'Válasz',
+    replyButton: 'Ajánlat készítése',
     slotsOpen: 'szabad hely',
     myRequestsTitle: 'Személyes kérések',
     selectConfirmBtn: 'Partner kiválasztása és megerősítése',
@@ -912,12 +913,12 @@ const UI_COPY: Record<string, PersonalRequestsUiCopy> = {
     submittedTitle: 'Persönliche Anfrage veröffentlicht',
     submittedBody: 'Geprüfte lokale Partner können bis zu 3 Vorschläge senden. Prüfen Sie diese jederzeit in Mein Planer.',
     openPlanner: 'In Mein Planer öffnen',
-    whiteboardTitle: 'Offene Anfragen (Whiteboard)',
-    whiteboardSubtitle: 'Anonyme Besucheranfragen für geprüfte lokale Partner (bis zu 3 Angebote).',
+    whiteboardTitle: 'Offene Gästeanfragen',
+    whiteboardSubtitle: 'Anonyme Anfragen von Reisenden für lokale Partner — bis zu drei Angebote pro Anfrage.',
     whiteboardEmpty: 'Derzeit keine offenen Anfragen in dieser Region.',
-    whiteboardDisabled: 'Das Whiteboard für offene Anfragen ist in diesem Land derzeit nicht aktiv.',
+    whiteboardDisabled: 'Offene Gästeanfragen sind in diesem Land derzeit nicht aktiv.',
     refreshLabel: 'Aktualisieren',
-    replyButton: 'Antworten',
+    replyButton: 'Angebot vorbereiten',
     slotsOpen: 'Plätze frei',
     myRequestsTitle: 'Persönliche Anfragen',
     selectConfirmBtn: 'Partner auswählen & bestätigen',
@@ -963,12 +964,12 @@ const UI_COPY: Record<string, PersonalRequestsUiCopy> = {
     submittedTitle: 'Solicitud personal publicada',
     submittedBody: 'Los socios locales verificados pueden enviar hasta 3 propuestas. Revíselas en Mi Planificador.',
     openPlanner: 'Ver en Mi Planificador',
-    whiteboardTitle: 'Tablón de solicitudes abiertas',
-    whiteboardSubtitle: 'Solicitudes anónimas de viajeros para socios locales verificados (hasta 3 propuestas).',
+    whiteboardTitle: 'Solicitudes abiertas de viajeros',
+    whiteboardSubtitle: 'Solicitudes anónimas de viajeros para socios locales — hasta tres propuestas por solicitud.',
     whiteboardEmpty: 'No hay solicitudes abiertas en esta región ahora mismo.',
-    whiteboardDisabled: 'El tablón de solicitudes abiertas no está activo actualmente en este país.',
+    whiteboardDisabled: 'Las solicitudes abiertas no están activas actualmente en este país.',
     refreshLabel: 'Actualizar',
-    replyButton: 'Responder',
+    replyButton: 'Preparar una propuesta',
     slotsOpen: 'plazas libres',
     myRequestsTitle: 'Solicitudes personales',
     selectConfirmBtn: 'Seleccionar y confirmar socio',
@@ -1014,12 +1015,12 @@ const UI_COPY: Record<string, PersonalRequestsUiCopy> = {
     submittedTitle: 'Личный запрос опубликован',
     submittedBody: 'Проверенные партнеры могут отправить до 3 предложений. Просматривайте их в разделе Мой планировщик.',
     openPlanner: 'Открыть Мой планировщик',
-    whiteboardTitle: 'Доска открытых запросов',
-    whiteboardSubtitle: 'Анонимные запросы путешественников для проверенных партнеров (до 3 предложений).',
+    whiteboardTitle: 'Открытые запросы гостей',
+    whiteboardSubtitle: 'Анонимные запросы путешественников для локальных партнёров — до трёх предложений на запрос.',
     whiteboardEmpty: 'Сейчас в этом регионе нет открытых запросов.',
-    whiteboardDisabled: 'Доска открытых запросов сейчас не активна для этой страны.',
+    whiteboardDisabled: 'Открытые запросы гостей сейчас не активны для этой страны.',
     refreshLabel: 'Обновить',
-    replyButton: 'Откликнуться',
+    replyButton: 'Подготовить предложение',
     slotsOpen: 'мест свободно',
     myRequestsTitle: 'Личные запросы',
     selectConfirmBtn: 'Выбрать и подтвердить партнера',
@@ -1065,12 +1066,12 @@ const UI_COPY: Record<string, PersonalRequestsUiCopy> = {
     submittedTitle: '个人请求已发布',
     submittedBody: '认证本地合作伙伴最多可提交 3 份方案。您可以随时在“我的行程”中查看。',
     openPlanner: '前往我的行程',
-    whiteboardTitle: '开放请求公告板',
-    whiteboardSubtitle: '面向认证本地合作伙伴的匿名旅客请求（最多 3 份方案，先到先得）。',
+    whiteboardTitle: '开放旅客请求',
+    whiteboardSubtitle: '来自旅人的匿名定制请求，每条请求最多接收 3 份本地合作伙伴方案。',
     whiteboardEmpty: '该区域目前暂无开放请求。',
-    whiteboardDisabled: '该国家/地区暂未启用开放请求公告板。',
+    whiteboardDisabled: '该国家/地区暂未启用开放旅客请求。',
     refreshLabel: '刷新',
-    replyButton: '回复方案',
+    replyButton: '准备方案',
     slotsOpen: '个名额',
     myRequestsTitle: '个人定制请求',
     selectConfirmBtn: '选择并确认合作伙伴',
@@ -1082,7 +1083,35 @@ const UI_COPY: Record<string, PersonalRequestsUiCopy> = {
   },
 };
 
-export function getPersonalRequestsUiCopy(lang: string): PersonalRequestsUiCopy {
+export function getPersonalRequestsUiCopy(lang: string, countryCode?: string): PersonalRequestsUiCopy {
   const key = String(lang || 'en').toLowerCase().split('-')[0];
-  return UI_COPY[key] || UI_COPY.en;
+  const base = UI_COPY[key] || UI_COPY.en;
+  if (!countryCode) return base;
+
+  const iso = String(countryCode).trim().toUpperCase() as CountryIsoCode;
+  const cfg = COUNTRY_BY_CODE[iso];
+  if (!cfg) return base;
+
+  const currencyDisplay =
+    cfg.currencyCode === 'EUR' ? 'EUR' : `${cfg.currencyCode} / EUR`;
+  const examplePrefix =
+    key === 'sr'
+      ? 'npr.'
+      : key === 'hu'
+        ? 'pl.'
+        : key === 'de'
+          ? 'z. B.'
+          : key === 'es'
+            ? 'ej.'
+            : key === 'ru'
+              ? 'напр.'
+              : key === 'zh'
+                ? '例如：'
+                : 'e.g.';
+
+  return {
+    ...base,
+    budgetLabel: base.budgetLabel.replace('(EUR)', `(${currencyDisplay})`),
+    destinationPlaceholder: `${examplePrefix} ${cfg.partnerMeta.sampleDestinations}`,
+  };
 }

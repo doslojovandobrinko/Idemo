@@ -55,6 +55,386 @@ import {
 import type { MadeInSerbiaV1Role } from '../lib/madeInSerbiaConfig';
 import { PartnerMadeInSerbiaSection } from './PartnerMadeInSerbiaSection';
 
+interface PassportEditorCopy {
+  selectedCount: string;
+  submittedProposals: string;
+  demoAccount: string;
+  portfolioCompleteness: string;
+  editorialNote: string;
+  editorialReviewStatus: string;
+  editorialFeedback: string;
+  partnerType: string;
+  individualTitle: string;
+  individualSub: string;
+  orgTitle: string;
+  orgSub: string;
+  professionalIntro: string;
+  words: string;
+  introPlaceholder: string;
+  portraitPhoto: string;
+  photoAttached: string;
+  noPhotoYet: string;
+  photoHelper: string;
+  changePhoto: string;
+  choosePhoto: string;
+  removePhoto: string;
+  photoConsent: string;
+  directContactHint: string;
+  phoneNumber: string;
+  emailAddress: string;
+  guideLicenceId: string;
+  orgWebsite: string;
+  minNotice: string;
+  noticeSameDay: string;
+  notice24h: string;
+  notice48h: string;
+  languagesOffered: string;
+  nationwideAllOf: (countryId: CountryId | undefined) => string;
+  taxLabel: (countryId: CountryId | undefined) => string;
+  taxValid: (countryId: CountryId | undefined) => string;
+  taxInvalid: (countryId: CountryId | undefined) => string;
+}
+
+const COUNTRY_NAME_BY_LANG: Record<string, Record<CountryId, string>> = {
+  en: { serbia: 'Serbia', montenegro: 'Montenegro', croatia: 'Croatia', hungary: 'Hungary' },
+  sr: { serbia: 'Srbija', montenegro: 'Crna Gora', croatia: 'Hrvatska', hungary: 'Mađarska' },
+  de: { serbia: 'Serbien', montenegro: 'Montenegro', croatia: 'Kroatien', hungary: 'Ungarn' },
+  es: { serbia: 'Serbia', montenegro: 'Montenegro', croatia: 'Croacia', hungary: 'Hungría' },
+  hu: { serbia: 'Szerbia', montenegro: 'Montenegró', croatia: 'Horvátország', hungary: 'Magyarország' },
+  ru: { serbia: 'Сербия', montenegro: 'Черногория', croatia: 'Хорватия', hungary: 'Венгрия' },
+  zh: { serbia: '塞尔维亚', montenegro: '黑山', croatia: '克罗地亚', hungary: '匈牙利' },
+};
+
+function makeNationwideLabel(lang: string, countryId: CountryId | undefined): string {
+  const c: CountryId = countryId || 'serbia';
+  const name = (COUNTRY_NAME_BY_LANG[lang] || COUNTRY_NAME_BY_LANG.en)[c];
+  switch (lang) {
+    case 'sr':
+      return c === 'croatia' ? 'Cijela Hrvatska' : c === 'montenegro' ? 'Cijela Crna Gora' : c === 'hungary' ? 'Cela Mađarska' : 'Cela Srbija';
+    case 'de':
+      return `Ganz ${name}`;
+    case 'es':
+      return `Todo ${name}`;
+    case 'hu':
+      return `Egész ${name}`;
+    case 'ru':
+      return c === 'serbia' ? 'Вся Сербия' : c === 'montenegro' ? 'Вся Черногория' : c === 'croatia' ? 'Вся Хорватия' : 'Вся Венгрия';
+    case 'zh':
+      return `${name}全境`;
+    default:
+      return `All of ${name}`;
+  }
+}
+
+function makeTaxStrings(lang: string, countryId: CountryId | undefined): { label: string; valid: string; invalid: string } {
+  const taxCode = countryId === 'hungary' ? 'Adószám' : countryId === 'croatia' ? 'OIB' : 'PIB';
+  const digits = countryId === 'hungary' ? '8/11' : countryId === 'croatia' ? '11' : countryId === 'montenegro' ? '8' : '9';
+  switch (lang) {
+    case 'sr':
+      return {
+        label: countryId === 'hungary' ? 'Adószám (8 ili 11 cifara)' : countryId === 'croatia' ? 'OIB (11 znamenki)' : `${taxCode} (${digits} cifara)`,
+        valid: countryId === 'croatia' ? '✓ Valjan OIB' : `✓ Validan ${taxCode}`,
+        invalid: countryId === 'hungary' ? 'Unesite 8 ili 11 cifara' : countryId === 'croatia' ? 'Unesite točno 11 znamenki' : `Unesite ${digits} cifara`,
+      };
+    case 'de':
+      return {
+        label: `${taxCode} / Steuernummer (${digits} Ziffern)`,
+        valid: `✓ Gültige ${taxCode}`,
+        invalid: `Bitte ${digits} Ziffern eingeben`,
+      };
+    case 'es':
+      return {
+        label: `${taxCode} / NIF (${digits} dígitos)`,
+        valid: `✓ ${taxCode} válido`,
+        invalid: `Introduzca ${digits} dígitos`,
+      };
+    case 'hu':
+      return {
+        label: `${taxCode} / Adószám (${digits} számjegy)`,
+        valid: `✓ Érvényes ${taxCode}`,
+        invalid: `Adjon meg ${digits} számjegyet`,
+      };
+    case 'ru':
+      return {
+        label: `${taxCode} / Налоговый номер (${digits} цифр)`,
+        valid: `✓ Верный ${taxCode}`,
+        invalid: `Введите ${digits} цифр`,
+      };
+    case 'zh':
+      return {
+        label: `${taxCode} / 税号（${digits} 位数字）`,
+        valid: `✓ ${taxCode} 有效`,
+        invalid: `请输入 ${digits} 位数字`,
+      };
+    default:
+      return {
+        label: `${taxCode} / Tax ID (${digits === '8/11' ? '8 or 11' : digits} digits)`,
+        valid: `✓ Valid ${taxCode}`,
+        invalid: `Enter ${digits === '8/11' ? '8 or 11' : digits} digits`,
+      };
+  }
+}
+
+const PASSPORT_EDITOR_COPY: Record<string, Omit<PassportEditorCopy, 'nationwideAllOf' | 'taxLabel' | 'taxValid' | 'taxInvalid'>> = {
+  en: {
+    selectedCount: 'selected',
+    submittedProposals: 'submitted proposals',
+    demoAccount: 'Demo account',
+    portfolioCompleteness: 'Portfolio completeness',
+    editorialNote: 'Editorial note:',
+    editorialReviewStatus: 'Editorial review status',
+    editorialFeedback: 'Editorial feedback:',
+    partnerType: 'Partner type',
+    individualTitle: 'Individual specialist',
+    individualSub: 'Licensed guide / specialist',
+    orgTitle: 'Agency / organisation',
+    orgSub: 'Registered agency or carrier',
+    professionalIntro: 'Professional introduction',
+    words: 'words',
+    introPlaceholder: 'Write a clear introduction covering your experience, regional knowledge, and hosting approach...',
+    portraitPhoto: 'Portrait photo',
+    photoAttached: 'Photo attached',
+    noPhotoYet: 'No photo yet',
+    photoHelper: 'Shown to travelers alongside your introduction once you respond to an inquiry.',
+    changePhoto: 'Change photo',
+    choosePhoto: 'Choose photo',
+    removePhoto: 'Remove',
+    photoConsent: 'I consent to IDEMO processing and displaying my profile photo to verified travelers as part of my partner introduction.',
+    directContactHint: 'Direct contact details are saved as a draft for IDEMO review and shared with travelers only after mutual confirmation.',
+    phoneNumber: 'Phone number',
+    emailAddress: 'Email address',
+    guideLicenceId: 'Tourist guide official licence ID',
+    orgWebsite: 'Agency / organisation website',
+    minNotice: 'Minimum advance notice',
+    noticeSameDay: 'Same day',
+    notice24h: '24 hours',
+    notice48h: '48+ hours',
+    languagesOffered: 'Languages offered',
+  },
+  sr: {
+    selectedCount: 'odabrano',
+    submittedProposals: 'poslatih predloga',
+    demoAccount: 'Demo nalog',
+    portfolioCompleteness: 'Popunjenost portfolija',
+    editorialNote: 'Napomena urednika:',
+    editorialReviewStatus: 'Status uredničkog pregleda',
+    editorialFeedback: 'Napomena urednika:',
+    partnerType: 'Tip partnera',
+    individualTitle: 'Fizičko lice (vodič)',
+    individualSub: 'Licencirani turistički vodič',
+    orgTitle: 'Agencija / organizacija',
+    orgSub: 'Registrovana agencija ili prevoznik',
+    professionalIntro: 'Profesionalno predstavljanje',
+    words: 'reči',
+    introPlaceholder: 'Napišite kratko, jasno predstavljanje vašeg iskustva, oblasti rada i pristupa gostima...',
+    portraitPhoto: 'Fotografija profila',
+    photoAttached: 'Fotografija aktivna',
+    noPhotoYet: 'Nema fotografije',
+    photoHelper: 'Prikazuje se putniku uz vaše predstavljanje nakon što odgovorite na upit.',
+    changePhoto: 'Promenite fotografiju',
+    choosePhoto: 'Izaberite fotografiju',
+    removePhoto: 'Uklonite',
+    photoConsent: 'Dajem saglasnost da IDEMO obradi i prikaže moju profilnu fotografiju verifikovanim putnicima u okviru predstavljanja partnera.',
+    directContactHint: 'Direktni kontakt podaci čuvaju se kao nacrt za IDEMO pregled i dele se putniku tek nakon obostrane potvrde aranžmana.',
+    phoneNumber: 'Broj telefona',
+    emailAddress: 'Imejl adresa',
+    guideLicenceId: 'Broj legitimacije / licence turističkog vodiča',
+    orgWebsite: 'Zvanični vebsajt agencije',
+    minNotice: 'Minimalni rok najave',
+    noticeSameDay: 'Isti dan',
+    notice24h: '24 sata',
+    notice48h: '48+ sati',
+    languagesOffered: 'Jezici vođenja i komunikacije',
+  },
+  de: {
+    selectedCount: 'ausgewählt',
+    submittedProposals: 'eingereichte Vorschläge',
+    demoAccount: 'Demo-Konto',
+    portfolioCompleteness: 'Profil-Vollständigkeit',
+    editorialNote: 'Hinweis der Redaktion:',
+    editorialReviewStatus: 'Status der Redaktionsprüfung',
+    editorialFeedback: 'Rückmeldung der Redaktion:',
+    partnerType: 'Partnertyp',
+    individualTitle: 'Einzelperson (Guide)',
+    individualSub: 'Lizenzierter Guide / Spezialist',
+    orgTitle: 'Agentur / Organisation',
+    orgSub: 'Registrierte Agentur oder Beförderer',
+    professionalIntro: 'Berufliche Vorstellung',
+    words: 'Wörter',
+    introPlaceholder: 'Stellen Sie Ihre Erfahrung, regionale Kenntnisse und Ihre Betreuung von Gästen klar vor...',
+    portraitPhoto: 'Porträtfoto',
+    photoAttached: 'Foto hochgeladen',
+    noPhotoYet: 'Noch kein Foto',
+    photoHelper: 'Wird Reisenden zusammen mit Ihrer Vorstellung gezeigt, sobald Sie auf eine Anfrage antworten.',
+    changePhoto: 'Foto ändern',
+    choosePhoto: 'Foto auswählen',
+    removePhoto: 'Entfernen',
+    photoConsent: 'Ich stimme zu, dass IDEMO mein Profilfoto verarbeitet und verifizierten Reisenden als Teil meiner Vorstellung zeigt.',
+    directContactHint: 'Direkte Kontaktdaten werden als Entwurf für die IDEMO-Prüfung gespeichert und erst nach beiderseitiger Bestätigung geteilt.',
+    phoneNumber: 'Telefonnummer',
+    emailAddress: 'E-Mail-Adresse',
+    guideLicenceId: 'Amtliche Lizenznummer als Gästeführer',
+    orgWebsite: 'Offizielle Website der Agentur',
+    minNotice: 'Mindestvorlaufzeit',
+    noticeSameDay: 'Am selben Tag',
+    notice24h: '24 Stunden',
+    notice48h: '48+ Stunden',
+    languagesOffered: 'Angebotene Sprachen',
+  },
+  es: {
+    selectedCount: 'seleccionadas',
+    submittedProposals: 'propuestas enviadas',
+    demoAccount: 'Cuenta demo',
+    portfolioCompleteness: 'Nivel de perfil',
+    editorialNote: 'Nota editorial:',
+    editorialReviewStatus: 'Estado de revisión editorial',
+    editorialFeedback: 'Comentario editorial:',
+    partnerType: 'Tipo de socio',
+    individualTitle: 'Profesional individual',
+    individualSub: 'Guía con licencia / especialista',
+    orgTitle: 'Agencia / organización',
+    orgSub: 'Agencia o transportista registrado',
+    professionalIntro: 'Presentación profesional',
+    words: 'palabras',
+    introPlaceholder: 'Redacte una presentación clara sobre su experiencia, conocimiento local y forma de recibir viajeros...',
+    portraitPhoto: 'Foto de perfil',
+    photoAttached: 'Foto cargada',
+    noPhotoYet: 'Sin foto aún',
+    photoHelper: 'Se muestra al viajero junto con su presentación cuando responde a una consulta.',
+    changePhoto: 'Cambiar foto',
+    choosePhoto: 'Elegir foto',
+    removePhoto: 'Eliminar',
+    photoConsent: 'Autorizo a IDEMO a procesar y mostrar mi foto de perfil a viajeros verificados como parte de mi presentación.',
+    directContactHint: 'Los datos de contacto directo se guardan para revisión de IDEMO y solo se comparten tras la confirmación mutua.',
+    phoneNumber: 'Número de teléfono',
+    emailAddress: 'Correo electrónico',
+    guideLicenceId: 'Número oficial de licencia de guía',
+    orgWebsite: 'Sitio web oficial de la agencia',
+    minNotice: 'Antelación mínima',
+    noticeSameDay: 'Mismo día',
+    notice24h: '24 horas',
+    notice48h: '48+ horas',
+    languagesOffered: 'Idiomas disponibles',
+  },
+  hu: {
+    selectedCount: 'kiválasztva',
+    submittedProposals: 'beküldött javaslat',
+    demoAccount: 'Demó fiók',
+    portfolioCompleteness: 'Profil teljessége',
+    editorialNote: 'Szerkesztői megjegyzés:',
+    editorialReviewStatus: 'Szerkesztői jóváhagyás állapota',
+    editorialFeedback: 'Szerkesztői visszajelzés:',
+    partnerType: 'Partner típusa',
+    individualTitle: 'Egyéni szakember (idegenvezető)',
+    individualSub: 'Engedéllyel rendelkező idegenvezető',
+    orgTitle: 'Utazási iroda / szervezet',
+    orgSub: 'Bejegyzett iroda vagy szállító',
+    professionalIntro: 'Szakmai bemutatkozás',
+    words: 'szó',
+    introPlaceholder: 'Írjon világos bemutatkozást tapasztalatáról, helyismeretéről és vendégfogadási stílusáról...',
+    portraitPhoto: 'Portréfotó',
+    photoAttached: 'Fotó feltöltve',
+    noPhotoYet: 'Még nincs fotó',
+    photoHelper: 'A vendégek számára a bemutatkozásával együtt jelenik meg, miután válaszol egy megkeresésre.',
+    changePhoto: 'Fotó cseréje',
+    choosePhoto: 'Fotó kiválasztása',
+    removePhoto: 'Eltávolítás',
+    photoConsent: 'Hozzájárulok, hogy az IDEMO kezelje és megjelenítse profilfotómat az ellenőrzött utazók számára bemutatkozásom részeként.',
+    directContactHint: 'Közvetlen elérhetőségeit piszkozatként mentjük az IDEMO ellenőrzéshez, és csak kölcsönös jóváhagyás után osztjuk meg.',
+    phoneNumber: 'Telefonszám',
+    emailAddress: 'E-mail-cím',
+    guideLicenceId: 'Hivatalos idegenvezetői igazolványszám',
+    orgWebsite: 'Hivatalos weboldal',
+    minNotice: 'Minimális előzetes értesítés',
+    noticeSameDay: 'Aznap',
+    notice24h: '24 óra',
+    notice48h: '48+ óra',
+    languagesOffered: 'Beszélt nyelvek',
+  },
+  ru: {
+    selectedCount: 'выбрано',
+    submittedProposals: 'отправленных предложений',
+    demoAccount: 'Демо-аккаунт',
+    portfolioCompleteness: 'Заполненность профиля',
+    editorialNote: 'Заметка редакции:',
+    editorialReviewStatus: 'Статус редакционной проверки',
+    editorialFeedback: 'Комментарий редакции:',
+    partnerType: 'Тип партнёра',
+    individualTitle: 'Частный специалист (гид)',
+    individualSub: 'Лицензированный гид / специалист',
+    orgTitle: 'Агентство / организация',
+    orgSub: 'Зарегистрированное агентство или перевозчик',
+    professionalIntro: 'Профессиональное представление',
+    words: 'слов',
+    introPlaceholder: 'Кратко расскажите о вашем опыте, знании региона и подходе к работе с гостями...',
+    portraitPhoto: 'Фотография профиля',
+    photoAttached: 'Фото загружено',
+    noPhotoYet: 'Фото пока нет',
+    photoHelper: 'Показывается гостю вместе с вашим представлением после ответа на запрос.',
+    changePhoto: 'Изменить фото',
+    choosePhoto: 'Выбрать фото',
+    removePhoto: 'Удалить',
+    photoConsent: 'Я даю согласие на обработку и показ моей фотографии профиля проверенным путешественникам в рамках моего представления.',
+    directContactHint: 'Прямые контакты сохраняются для проверки IDEMO и открываются гостю только после взаимного подтверждения.',
+    phoneNumber: 'Номер телефона',
+    emailAddress: 'Электронная почта',
+    guideLicenceId: 'Номер лицензии туристического гида',
+    orgWebsite: 'Официальный сайт агентства',
+    minNotice: 'Минимальный срок предупреждения',
+    noticeSameDay: 'В тот же день',
+    notice24h: '24 часа',
+    notice48h: '48+ часов',
+    languagesOffered: 'Языки работы',
+  },
+  zh: {
+    selectedCount: '已选',
+    submittedProposals: '条已提交提案',
+    demoAccount: '演示账号',
+    portfolioCompleteness: '档案完整度',
+    editorialNote: '编辑备注：',
+    editorialReviewStatus: '编辑审核状态',
+    editorialFeedback: '编辑反馈：',
+    partnerType: '伙伴类型',
+    individualTitle: '个人专员（导游）',
+    individualSub: '持证导游 / 本地专家',
+    orgTitle: '机构 / 旅行社',
+    orgSub: '注册旅行社或承运机构',
+    professionalIntro: '个人专业简介',
+    words: '词',
+    introPlaceholder: '请清晰介绍您的从业经验、熟悉区域以及接待访客的方式……',
+    portraitPhoto: '个人头像照',
+    photoAttached: '已上传照片',
+    noPhotoYet: '尚未上传照片',
+    photoHelper: '在您回复访客请求后，将与您的简介一同展示给访客。',
+    changePhoto: '更换照片',
+    choosePhoto: '选择照片',
+    removePhoto: '移除',
+    photoConsent: '我同意 IDEMO 处理并在伙伴简介中向已验证访客展示我的个人头像照。',
+    directContactHint: '直接联系方式将保存为草稿供 IDEMO 审核，仅在双方确认行程后才会向访客公开。',
+    phoneNumber: '联系电话',
+    emailAddress: '电子邮箱',
+    guideLicenceId: '导游官方执照编号',
+    orgWebsite: '机构官方网站',
+    minNotice: '最短提前预约时间',
+    noticeSameDay: '当天',
+    notice24h: '24 小时',
+    notice48h: '48 小时以上',
+    languagesOffered: '服务语言',
+  },
+};
+
+function getPassportEditorCopy(lang: string): PassportEditorCopy {
+  const norm = (lang || 'en').toLowerCase().slice(0, 2);
+  const base = PASSPORT_EDITOR_COPY[norm] || PASSPORT_EDITOR_COPY.en;
+  return {
+    ...base,
+    nationwideAllOf: (countryId) => makeNationwideLabel(norm, countryId),
+    taxLabel: (countryId) => makeTaxStrings(norm, countryId).label,
+    taxValid: (countryId) => makeTaxStrings(norm, countryId).valid,
+    taxInvalid: (countryId) => makeTaxStrings(norm, countryId).invalid,
+  };
+}
+
 export type PassportSectionId =
   | 'overview'
   | 'intro_photo'
@@ -230,12 +610,12 @@ export const PartnerPassportBackHeader: React.FC<{
       type="button"
       data-testid={testId || 'passport-back-btn'}
       onClick={onBack}
-      className="min-h-[40px] -ml-1 px-1 inline-flex items-center gap-1 text-[15px] font-medium text-[#800020] hover:text-[#630018] transition-colors cursor-pointer"
+      className="min-h-[44px] -ml-1 px-1 inline-flex items-center gap-1 text-[15px] font-medium text-[#800020] hover:text-[#630018] transition-colors cursor-pointer"
     >
-      <ChevronLeft size={19} strokeWidth={2.1} />
+      <ChevronLeft size={19} strokeWidth={2} />
       <span>{backLabel}</span>
     </button>
-    <h1 className="font-serif text-[31px] leading-[1.12] font-bold tracking-[-0.015em] text-[#2D3025]">
+    <h1 className="font-serif text-[28px] sm:text-[31px] leading-[1.14] font-semibold tracking-[-0.015em] text-[#2D3025]">
       {title}
     </h1>
   </div>
@@ -318,6 +698,8 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
     onSaveDraft,
     onSubmitForReview,
   } = props;
+
+  const edCopy = getPassportEditorCopy(activePassportLang || (isSr ? 'sr' : 'en'));
 
   const effectiveCapacities = resolveEffectiveTransportCapacities(
     passportTransportCapacities,
@@ -530,7 +912,7 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
                   </div>
                   {appliedRecsCount > 0 && (
                     <div className="text-[13px] leading-[1.32] text-[#2D3025]/65 mt-0.5">
-                      {appliedRecsCount} / 12 {isSr ? 'odabrano' : 'selected'}
+                      {appliedRecsCount} / 12 {edCopy.selectedCount}
                     </div>
                   )}
                 </div>
@@ -554,7 +936,7 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
                   </div>
                   {proposalsCount > 0 && (
                     <div className="text-[13px] leading-[1.32] text-[#2D3025]/65 mt-0.5">
-                      {proposalsCount} {isSr ? 'poslatih predloga' : 'submitted proposals'}
+                      {proposalsCount} {edCopy.submittedProposals}
                     </div>
                   )}
                 </div>
@@ -590,7 +972,7 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
                 triggerHaptic(6);
                 setAccountSettingsExpanded(!accountSettingsExpanded);
               }}
-              className="min-h-[40px] inline-flex items-center gap-1.5 text-[13px] font-medium text-[#2D3025]/70 hover:text-[#2D3025] cursor-pointer"
+              className="min-h-[44px] inline-flex items-center gap-1.5 text-[13.5px] font-medium text-[#2D3025]/72 hover:text-[#2D3025] cursor-pointer"
             >
               <span>{tPassport('partner_passport_account_details')}</span>
               <ChevronDown
@@ -602,28 +984,28 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
               type="button"
               data-testid="partner-signout-btn"
               onClick={onLogout}
-              className="min-h-[40px] px-2 text-[13px] font-medium text-[#2D3025]/70 hover:text-[#800020] transition-colors cursor-pointer"
+              className="min-h-[44px] px-2 text-[13.5px] font-medium text-[#2D3025]/72 hover:text-[#800020] transition-colors cursor-pointer"
             >
               {tPassport('partner_passport_exit_session')}
             </button>
           </div>
 
           {accountSettingsExpanded && (
-            <div className="p-4 rounded-[12px] bg-[#F4F1EA] border border-[#2D3025]/12 space-y-3.5 text-[13px]">
+            <div className="p-4 rounded-2xl bg-white border border-[#2D3025]/12 space-y-3.5 text-[13.5px]">
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <span className="font-semibold text-[#2D3025]">{partnerName}</span>
+                <span className="font-serif text-[16px] font-semibold text-[#2D3025]">{partnerName}</span>
                 {isDemoPartner && (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#800020]">
+                  <span className="inline-flex items-center gap-1 text-[12px] font-medium text-[#800020]">
                     <Sparkles size={12} />
-                    {isSr ? 'Demo nalog' : 'Demo account'}
+                    {edCopy.demoAccount}
                   </span>
                 )}
               </div>
 
               <div className="space-y-1.5">
-                <div className="flex justify-between items-center text-[12.5px] text-[#2D3025]/75">
-                  <span>{isSr ? 'Popunjenost portfolija' : 'Portfolio completeness'}</span>
-                  <span className="font-semibold text-[#800020]">{portfolioCompletenessPercentage}%</span>
+                <div className="flex justify-between items-center text-[13px] text-[#2D3025]/75">
+                  <span>{edCopy.portfolioCompleteness}</span>
+                  <span className="font-semibold text-[#800020] tabular-nums">{portfolioCompletenessPercentage}%</span>
                 </div>
                 <div className="grid grid-cols-10 gap-1 h-1.5">
                   {Array.from({ length: 10 }).map((_, i) => (
@@ -638,8 +1020,8 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
               </div>
 
               {passportReviewNote && (
-                <div className="p-2.5 rounded-[10px] bg-amber-50 border border-amber-200 text-[12.5px] text-amber-950">
-                  <strong>{isSr ? 'Napomena urednika:' : 'Editorial note:'}</strong> {passportReviewNote}
+                <div className="p-3 rounded-xl bg-[#9A7B4F]/10 border border-[#9A7B4F]/25 text-[13px] text-[#5B4524]">
+                  <strong>{edCopy.editorialNote}</strong> {passportReviewNote}
                 </div>
               )}
 
@@ -674,19 +1056,7 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
     const isCroatia = selectedCountryId === 'croatia';
     const isHungary = selectedCountryId === 'hungary';
     const activeCountryRegionIds = getCanonicalRegionIdsForCountry(selectedCountryId);
-    const nationwideLabel = isHungary
-      ? isSr
-        ? 'Cela Mađarska'
-        : 'All of Hungary'
-      : isCroatia
-        ? isSr
-          ? 'Cijela Hrvatska'
-          : 'All of Croatia'
-        : isMontenegro
-          ? isSr
-            ? 'Cijela Crna Gora'
-            : 'All of Montenegro'
-          : tPassport('partner_passport_coverage_nationwide');
+    const nationwideLabel = edCopy.nationwideAllOf(selectedCountryId);
 
     return (
       <div className="text-left space-y-4 animate-fade-in" data-testid="partner-service-area-editor">
@@ -719,7 +1089,7 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
                 setPassportModified(true);
                 setPassportMsg(null);
               }}
-              className="w-full min-h-[46px] appearance-none pl-3.5 pr-10 py-2 bg-[#FAF9F5] border border-[#2D3025]/35 focus:border-[#800020] rounded-[10px] text-[15px] font-normal text-[#2D3025] outline-none transition-colors cursor-pointer"
+              className="w-full min-h-[48px] appearance-none pl-3.5 pr-10 py-2.5 bg-white border border-[#2D3025]/25 focus:border-[#800020] rounded-xl text-[16px] font-normal text-[#2D3025] outline-none transition-colors cursor-pointer"
             >
               {activeCountryRegionIds.map((regionId) => (
                 <option key={regionId} value={regionId}>
@@ -909,19 +1279,19 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
         />
 
         {/* Editorial Approval Status & Feedback placed directly alongside Intro/Photo */}
-        <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#2D3025]/15 flex-wrap">
-          <span className="text-[13.5px] font-medium text-[#2D3025]/75">
-            {isSr ? 'Status uredničkog pregleda' : 'Editorial review status'}
+        <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#2D3025]/12 flex-wrap">
+          <span className="text-[13.5px] font-medium text-[#2D3025]/72">
+            {edCopy.editorialReviewStatus}
           </span>
           <span
-            className={`text-[12.5px] font-semibold px-2.5 py-0.5 rounded-[6px] ${
+            className={`text-[13px] font-semibold ${
               passportReviewStatus === 'approved'
-                ? 'bg-[#EDF5EF] text-[#1F4E2F]'
+                ? 'text-[#3B5740]'
                 : passportReviewStatus === 'pending_review'
-                  ? 'bg-amber-100 text-amber-900'
+                  ? 'text-[#8A6D3B]'
                   : passportReviewStatus === 'changes_requested'
-                    ? 'bg-[#800020]/10 text-[#800020]'
-                    : 'bg-[#ECE8DE] text-[#2D3025]'
+                    ? 'text-[#800020]'
+                    : 'text-[#2D3025]/75'
             }`}
           >
             {summaries.introPhoto}
@@ -929,15 +1299,15 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
         </div>
 
         {passportReviewNote && (
-          <div className="p-3.5 rounded-[10px] bg-amber-50 border border-amber-200 text-[13.5px] text-amber-950 leading-relaxed">
-            <strong>{isSr ? 'Napomena urednika:' : 'Editorial feedback:'}</strong> {passportReviewNote}
+          <div className="p-3.5 rounded-xl bg-[#9A7B4F]/10 border border-[#9A7B4F]/25 text-[13.5px] text-[#5B4524] leading-relaxed">
+            <strong>{edCopy.editorialFeedback}</strong> {passportReviewNote}
           </div>
         )}
 
         {/* Partner Identity Type */}
         <div className="space-y-2">
           <label className="block text-[15px] font-bold text-[#2D3025]">
-            {isSr ? 'Tip partnera' : 'Partner type'}
+            {edCopy.partnerType}
           </label>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <button
@@ -958,10 +1328,10 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
               <User size={19} className={passportPartnerType === 'Individual' ? 'text-[#800020]' : 'text-[#2D3025]/60'} />
               <div className="min-w-0">
                 <div className="text-[14.5px] font-semibold leading-snug">
-                  {isSr ? 'Fizičko lice (vodič)' : 'Individual specialist'}
+                  {edCopy.individualTitle}
                 </div>
                 <div className="text-[12px] text-[#2D3025]/65 leading-snug">
-                  {isSr ? 'Licencirani turistički vodič' : 'Licensed guide / specialist'}
+                  {edCopy.individualSub}
                 </div>
               </div>
             </button>
@@ -984,10 +1354,10 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
               <Building2 size={19} className={passportPartnerType === 'Organisation' ? 'text-[#800020]' : 'text-[#2D3025]/60'} />
               <div className="min-w-0">
                 <div className="text-[14.5px] font-semibold leading-snug">
-                  {isSr ? 'Agencija / organizacija' : 'Agency / organisation'}
+                  {edCopy.orgTitle}
                 </div>
                 <div className="text-[12px] text-[#2D3025]/65 leading-snug">
-                  {isSr ? 'Registrovana agencija ili prevoznik' : 'Registered agency or carrier'}
+                  {edCopy.orgSub}
                 </div>
               </div>
             </button>
@@ -998,27 +1368,23 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
         <div className="space-y-2">
           <div className="flex items-baseline justify-between gap-2">
             <label htmlFor="partner-intro-textarea" className="text-[15px] font-bold text-[#2D3025]">
-              {isSr ? 'Profesionalno predstavljanje' : 'Professional introduction'}
+              {edCopy.professionalIntro}
             </label>
             <span className={`text-[12.5px] font-medium ${overLimit ? 'text-[#800020] font-bold' : 'text-[#2D3025]/65'}`}>
-              {wordCount} / 200 {isSr ? 'reči' : 'words'}
+              {wordCount} / 200 {edCopy.words}
             </span>
           </div>
           <textarea
             id="partner-intro-textarea"
             rows={5}
-            placeholder={
-              isSr
-                ? 'Napišite kratko, jasno predstavljanje vašeg iskustva, oblasti rada i pristupa gostima...'
-                : 'Write a clear introduction covering your experience, regional knowledge, and hosting approach...'
-            }
+            placeholder={edCopy.introPlaceholder}
             value={passportIntroDraft}
             onChange={(e) => {
               setPassportIntroDraft(e.target.value);
               setPassportModified(true);
               setPassportMsg(null);
             }}
-            className="w-full p-3.5 bg-[#FAF9F5] border border-[#2D3025]/35 focus:border-[#800020] rounded-[10px] text-[14.5px] leading-relaxed text-[#2D3025] outline-none"
+            className="w-full p-3.5 bg-white border border-[#2D3025]/25 focus:border-[#800020] rounded-xl text-[16px] leading-relaxed text-[#2D3025] outline-none"
           />
         </div>
 
@@ -1026,16 +1392,16 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
         <div className="space-y-3.5 pt-2 border-t border-[#2D3025]/15">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[15px] font-bold text-[#2D3025]">
-              {isSr ? 'Fotografija profila' : 'Portrait photo'}
+              {edCopy.portraitPhoto}
             </span>
             {activePhotoUrl ? (
               <span className="inline-flex items-center gap-1 text-[12.5px] font-medium text-[#1F4E2F]">
                 <CheckCircle2 size={14} />
-                {isSr ? 'Fotografija aktivna' : 'Photo attached'}
+                {edCopy.photoAttached}
               </span>
             ) : (
               <span className="text-[12.5px] text-[#2D3025]/55">
-                {isSr ? 'Nema fotografije' : 'No photo yet'}
+                {edCopy.noPhotoYet}
               </span>
             )}
           </div>
@@ -1057,9 +1423,7 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
 
             <div className="flex-1 space-y-2 min-w-0">
               <p className="text-[13px] leading-snug text-[#2D3025]/72">
-                {isSr
-                  ? 'Prikazuje se putniku uz vaše predstavljanje nakon što odgovorite na upit.'
-                  : 'Shown to travelers alongside your introduction once you respond to an inquiry.'}
+                {edCopy.photoHelper}
               </p>
               <div className="flex flex-wrap items-center gap-2">
                 <input
@@ -1077,23 +1441,17 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
                 />
                 <label
                   htmlFor="passport-photo-input"
-                  className="min-h-[40px] px-3.5 py-2 inline-flex items-center bg-[#FAF9F5] border border-[#2D3025]/35 hover:border-[#800020] rounded-[8px] text-[13px] font-semibold text-[#2D3025] cursor-pointer transition-colors"
+                  className="min-h-[44px] px-4 py-2 inline-flex items-center bg-white border border-[#2D3025]/25 hover:border-[#800020] rounded-xl text-[13.5px] font-semibold text-[#2D3025] cursor-pointer transition-colors"
                 >
-                  {activePhotoUrl
-                    ? isSr
-                      ? 'Promenite fotografiju'
-                      : 'Change photo'
-                    : isSr
-                      ? 'Izaberite fotografiju'
-                      : 'Choose photo'}
+                  {activePhotoUrl ? edCopy.changePhoto : edCopy.choosePhoto}
                 </label>
                 {activePhotoUrl && (
                   <button
                     type="button"
                     onClick={onRemovePhoto}
-                    className="min-h-[40px] px-3 py-2 text-[13px] font-medium text-[#800020] hover:underline cursor-pointer"
+                    className="min-h-[44px] px-3 py-2 text-[13.5px] font-medium text-[#800020] hover:underline cursor-pointer"
                   >
-                    {isSr ? 'Uklonite' : 'Remove'}
+                    {edCopy.removePhoto}
                   </button>
                 )}
               </div>
@@ -1112,9 +1470,7 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
               className="mt-1 h-[18px] w-[18px] accent-[#800020] shrink-0"
             />
             <span className="text-[13px] leading-snug text-[#2D3025]/80">
-              {isSr
-                ? 'Dajem saglasnost da IDEMO obradi i prikaže moju profilnu fotografiju verifikovanim putnicima u okviru predstavljanja partnera.'
-                : 'I consent to IDEMO processing and displaying my profile photo to verified travelers as part of my partner introduction.'}
+              {edCopy.photoConsent}
             </span>
           </label>
         </div>
@@ -1200,15 +1556,13 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
         />
 
         <p className="text-[13.5px] leading-relaxed text-[#2D3025]/72">
-          {isSr
-            ? 'Direktni kontakt podaci čuvaju se kao nacrt za IDEMO pregled i dele se putniku tek nakon obostrane potvrde aranžmana.'
-            : 'Direct contact details are saved as a draft for IDEMO review and shared with travelers only after mutual confirmation.'}
+          {edCopy.directContactHint}
         </p>
 
         <div className="space-y-4">
           <div className="space-y-1.5">
             <label htmlFor="partner-contact-phone" className="block text-[14.5px] font-bold text-[#2D3025]">
-              {isSr ? 'Broj telefona' : 'Phone number'}
+              {edCopy.phoneNumber}
             </label>
             <input
               id="partner-contact-phone"
@@ -1219,13 +1573,13 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
                 setProfContactPhone(e.target.value);
                 setPassportModified(true);
               }}
-              className="w-full min-h-[48px] px-3.5 py-2.5 bg-[#FAF9F5] border border-[#2D3025]/35 focus:border-[#800020] rounded-[10px] text-[15px] text-[#2D3025] outline-none"
+              className="w-full min-h-[48px] px-3.5 py-2.5 bg-white border border-[#2D3025]/25 focus:border-[#800020] rounded-xl text-[16px] text-[#2D3025] outline-none"
             />
           </div>
 
           <div className="space-y-1.5">
             <label htmlFor="partner-contact-email" className="block text-[14.5px] font-bold text-[#2D3025]">
-              {isSr ? 'Imejl adresa' : 'Email address'}
+              {edCopy.emailAddress}
             </label>
             <input
               id="partner-contact-email"
@@ -1236,14 +1590,14 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
                 setProfContactEmail(e.target.value);
                 setPassportModified(true);
               }}
-              className="w-full min-h-[48px] px-3.5 py-2.5 bg-[#FAF9F5] border border-[#2D3025]/35 focus:border-[#800020] rounded-[10px] text-[15px] text-[#2D3025] outline-none"
+              className="w-full min-h-[48px] px-3.5 py-2.5 bg-white border border-[#2D3025]/25 focus:border-[#800020] rounded-xl text-[16px] text-[#2D3025] outline-none"
             />
           </div>
 
           {passportPartnerType === 'Individual' ? (
             <div className="space-y-1.5 pt-2 border-t border-[#2D3025]/15">
               <label htmlFor="partner-guide-licence" className="block text-[14.5px] font-bold text-[#2D3025]">
-                {isSr ? 'Broj legitimacije / licence turističkog vodiča' : 'Tourist guide official licence ID'}
+                {edCopy.guideLicenceId}
               </label>
               <input
                 id="partner-guide-licence"
@@ -1255,14 +1609,14 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
                   setPassportGuideLicence(e.target.value);
                   setPassportModified(true);
                 }}
-                className="w-full min-h-[48px] px-3.5 py-2.5 bg-[#FAF9F5] border border-[#2D3025]/35 focus:border-[#800020] rounded-[10px] text-[15px] text-[#2D3025] outline-none"
+                className="w-full min-h-[48px] px-3.5 py-2.5 bg-white border border-[#2D3025]/25 focus:border-[#800020] rounded-xl text-[16px] text-[#2D3025] outline-none"
               />
             </div>
           ) : (
             <div className="space-y-4 pt-2 border-t border-[#2D3025]/15">
               <div className="space-y-1.5">
                 <label htmlFor="partner-org-website" className="block text-[14.5px] font-bold text-[#2D3025]">
-                  {isSr ? 'Zvanični vebsajt agencije' : 'Agency / organisation website'}
+                  {edCopy.orgWebsite}
                 </label>
                 <input
                   id="partner-org-website"
@@ -1274,63 +1628,21 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
                     setPassportWebsite(e.target.value);
                     setPassportModified(true);
                   }}
-                  className="w-full min-h-[48px] px-3.5 py-2.5 bg-[#FAF9F5] border border-[#2D3025]/35 focus:border-[#800020] rounded-[10px] text-[15px] text-[#2D3025] outline-none"
+                  className="w-full min-h-[48px] px-3.5 py-2.5 bg-white border border-[#2D3025]/25 focus:border-[#800020] rounded-xl text-[16px] text-[#2D3025] outline-none"
                 />
               </div>
 
               <div className="space-y-1.5">
                 <div className="flex items-baseline justify-between gap-2 flex-wrap">
                   <label htmlFor="partner-org-pib" className="text-[14.5px] font-bold text-[#2D3025]">
-                    {isHungary
-                      ? isSr
-                        ? 'Adószám (8 ili 11 cifara)'
-                        : 'Adószám / Tax ID (8 or 11 digits)'
-                      : isCroatia
-                        ? isSr
-                          ? 'OIB (11 znamenki)'
-                          : 'OIB / Tax ID (11 digits)'
-                        : isMontenegro
-                          ? isSr
-                            ? 'PIB (8 cifara)'
-                            : 'PIB / Tax ID (8 digits)'
-                          : isSr
-                            ? 'PIB (9 cifara)'
-                            : 'PIB / Tax ID (9 digits)'}
+                    {edCopy.taxLabel(selectedCountryId)}
                   </label>
                   {pibTrimmed && (
                     <span
                       data-testid="partner-pib-status"
                       className={`text-[12.5px] font-medium ${pibValid ? 'text-[#1F4E2F]' : 'text-[#800020]'}`}
                     >
-                      {pibValid
-                        ? isHungary
-                          ? isSr
-                            ? '✓ Validan Adószám'
-                            : '✓ Valid Adószám'
-                          : isCroatia
-                            ? isSr
-                              ? '✓ Valjan OIB'
-                              : '✓ Valid 11-digit OIB'
-                            : isSr
-                              ? '✓ Validan PIB'
-                              : isMontenegro
-                                ? '✓ Valid PIB'
-                                : '✓ Valid 9-digit PIB'
-                        : isHungary
-                          ? isSr
-                            ? 'Unesite 8 ili 11 cifara'
-                            : 'Enter 8 or 11 digits'
-                          : isCroatia
-                            ? isSr
-                              ? 'Unesite točno 11 znamenki'
-                              : 'Enter exactly 11 digits'
-                            : isMontenegro
-                              ? isSr
-                                ? 'Unesite 8 cifara'
-                                : 'Enter 8 digits'
-                              : isSr
-                                ? 'Unesite tačno 9 cifara'
-                                : 'Enter exactly 9 digits'}
+                      {pibValid ? edCopy.taxValid(selectedCountryId) : edCopy.taxInvalid(selectedCountryId)}
                     </span>
                   )}
                 </div>
@@ -1346,7 +1658,7 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
                     setPassportPib(e.target.value.replace(/\D/g, ''));
                     setPassportModified(true);
                   }}
-                  className="w-full min-h-[48px] px-3.5 py-2.5 bg-[#FAF9F5] border border-[#2D3025]/35 focus:border-[#800020] rounded-[10px] text-[15px] text-[#2D3025] outline-none"
+                  className="w-full min-h-[48px] px-3.5 py-2.5 bg-white border border-[#2D3025]/25 focus:border-[#800020] rounded-xl text-[16px] text-[#2D3025] outline-none"
                 />
               </div>
             </div>
@@ -1434,7 +1746,7 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
                 }
                 setPassportModified(true);
               }}
-              className="w-full min-h-[48px] appearance-none pl-3.5 pr-10 py-2.5 bg-[#FAF9F5] border border-[#2D3025]/35 focus:border-[#800020] rounded-[10px] text-[15px] text-[#2D3025] outline-none cursor-pointer"
+              className="w-full min-h-[48px] appearance-none pl-3.5 pr-10 py-2.5 bg-white border border-[#2D3025]/25 focus:border-[#800020] rounded-xl text-[16px] text-[#2D3025] outline-none cursor-pointer"
             >
               <option value="">{tPassport('partner_passport_transport_unspecified')}</option>
               <option value="own_fleet">{tPassport('partner_passport_transport_own_fleet')}</option>
@@ -1506,13 +1818,13 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
         {/* Minimum Advance Notice */}
         <div className="space-y-2.5 pt-2 border-t border-[#2D3025]/15">
           <label className="block text-[15px] font-bold text-[#2D3025]">
-            {isSr ? 'Minimalni rok najave' : 'Minimum advance notice'}
+            {edCopy.minNotice}
           </label>
           <div className="grid grid-cols-3 gap-2">
             {[
-              { value: 'same_day', sr: 'Isti dan', en: 'Same day' },
-              { value: '24h', sr: '24 sata', en: '24 hours' },
-              { value: '48h', sr: '48+ sati', en: '48+ hours' },
+              { value: 'same_day', label: edCopy.noticeSameDay },
+              { value: '24h', label: edCopy.notice24h },
+              { value: '48h', label: edCopy.notice48h },
             ].map((opt) => {
               const active = passportNoticeWindow === opt.value;
               return (
@@ -1531,7 +1843,7 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
                       : 'bg-[#ECE8DE] text-[#2D3025] hover:bg-[#E2DDD0]'
                   }`}
                 >
-                  {isSr ? opt.sr : opt.en}
+                  {opt.label}
                 </button>
               );
             })}
@@ -1541,7 +1853,7 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
         {/* Operational Languages */}
         <div className="space-y-1 pt-2 border-t border-[#2D3025]/15">
           <div className="text-[15px] font-bold text-[#2D3025] pb-1">
-            {isSr ? 'Jezici vođenja i komunikacije' : 'Languages offered'}
+            {edCopy.languagesOffered}
           </div>
           <div className="grid grid-cols-2 gap-2">
             {(selectedCountryId === 'montenegro'
@@ -1655,20 +1967,20 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
         />
 
         {/* Verification Status Row */}
-        <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#2D3025]/15 flex-wrap">
-          <span className="text-[13.5px] font-medium text-[#2D3025]/75">
+        <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#2D3025]/12 flex-wrap">
+          <span className="text-[13.5px] font-medium text-[#2D3025]/72">
             {isSr ? 'Status medicinske verifikacije' : 'Clinical verification status'}
           </span>
           <span
             data-testid="passport-medical-verification-badge"
-            className={`text-[12.5px] font-semibold px-2.5 py-0.5 rounded-[6px] ${
+            className={`text-[13px] font-semibold ${
               passportMedicalVerificationStatus === 'verified'
-                ? 'bg-[#EDF5EF] text-[#1F4E2F]'
+                ? 'text-[#3B5740]'
                 : passportMedicalVerificationStatus === 'pending_review'
-                  ? 'bg-amber-100 text-amber-900'
+                  ? 'text-[#8A6D3B]'
                   : passportMedicalVerificationStatus === 'suspended'
-                    ? 'bg-[#800020]/10 text-[#800020]'
-                    : 'bg-[#ECE8DE] text-[#2D3025]'
+                    ? 'text-[#800020]'
+                    : 'text-[#2D3025]/68'
             }`}
           >
             {verificationLabel}
@@ -1772,7 +2084,7 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
                   placeholder="530-01-00123/2024-09"
                   value={med.ministryLicenseNumber}
                   onChange={(e) => updateMed({ ministryLicenseNumber: e.target.value })}
-                  className="w-full min-h-[48px] px-3.5 py-2.5 bg-[#FAF9F5] border border-[#2D3025]/35 focus:border-[#800020] rounded-[10px] text-[15px] text-[#2D3025] outline-none"
+                  className="w-full min-h-[48px] px-3.5 py-2.5 bg-white border border-[#2D3025]/25 focus:border-[#800020] rounded-xl text-[16px] text-[#2D3025] outline-none"
                 />
               </div>
 
@@ -1788,7 +2100,7 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
                   placeholder="LKS / SKS ID"
                   value={med.chamberRegistrationId}
                   onChange={(e) => updateMed({ chamberRegistrationId: e.target.value })}
-                  className="w-full min-h-[48px] px-3.5 py-2.5 bg-[#FAF9F5] border border-[#2D3025]/35 focus:border-[#800020] rounded-[10px] text-[15px] text-[#2D3025] outline-none"
+                  className="w-full min-h-[48px] px-3.5 py-2.5 bg-white border border-[#2D3025]/25 focus:border-[#800020] rounded-xl text-[16px] text-[#2D3025] outline-none"
                 />
               </div>
 
@@ -1804,7 +2116,7 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
                   placeholder={isSr ? 'Prim. dr ...' : 'Dr. ...'}
                   value={med.leadSpecialistName}
                   onChange={(e) => updateMed({ leadSpecialistName: e.target.value })}
-                  className="w-full min-h-[48px] px-3.5 py-2.5 bg-[#FAF9F5] border border-[#2D3025]/35 focus:border-[#800020] rounded-[10px] text-[15px] text-[#2D3025] outline-none"
+                  className="w-full min-h-[48px] px-3.5 py-2.5 bg-white border border-[#2D3025]/25 focus:border-[#800020] rounded-xl text-[16px] text-[#2D3025] outline-none"
                 />
               </div>
             </div>
@@ -1829,10 +2141,10 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
                           : [...med.accreditations, acc];
                         updateMed({ accreditations: next });
                       }}
-                      className={`min-h-[38px] px-3 py-1.5 rounded-lg text-[13px] font-medium border transition-colors cursor-pointer ${
+                      className={`min-h-[44px] px-3.5 py-2 rounded-xl text-[13.5px] font-medium border transition-colors cursor-pointer ${
                         selected
                           ? 'bg-[#2D3025] text-[#FAF9F5] border-[#2D3025]'
-                          : 'bg-[#FAF9F5] text-[#2D3025] border-[#2D3025]/25 hover:border-[#2D3025]/55'
+                          : 'bg-white text-[#2D3025] border-[#2D3025]/20 hover:border-[#2D3025]/45'
                       }`}
                     >
                       {acc}
@@ -1891,7 +2203,7 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
                     placeholder={isSr ? 'npr. 3–5 dana' : 'e.g. 3–5 days'}
                     value={med.typicalStayDays}
                     onChange={(e) => updateMed({ typicalStayDays: e.target.value })}
-                    className="w-full min-h-[46px] px-3.5 py-2 bg-[#FAF9F5] border border-[#2D3025]/35 focus:border-[#800020] rounded-[10px] text-[14.5px] text-[#2D3025] outline-none"
+                    className="w-full min-h-[48px] px-3.5 py-2.5 bg-white border border-[#2D3025]/25 focus:border-[#800020] rounded-xl text-[16px] text-[#2D3025] outline-none"
                   />
                 </div>
 
@@ -1903,7 +2215,7 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
                     id="medical-recovery-pace"
                     value={med.recoveryPace}
                     onChange={(e) => updateMed({ recoveryPace: e.target.value as RecoveryPaceMode })}
-                    className="w-full min-h-[46px] px-3.5 py-2 bg-[#FAF9F5] border border-[#2D3025]/35 focus:border-[#800020] rounded-[10px] text-[14.5px] text-[#2D3025] outline-none"
+                    className="w-full min-h-[48px] px-3.5 py-2.5 bg-white border border-[#2D3025]/25 focus:border-[#800020] rounded-xl text-[16px] text-[#2D3025] outline-none"
                   >
                     <option value="gentle_calm">
                       {isSr ? 'Miran oporavak (lagane šetnje i kafei)' : 'Gentle & calm nearby outings'}
@@ -1933,7 +2245,7 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
                   }
                   value={med.betweenAppointmentsNote}
                   onChange={(e) => updateMed({ betweenAppointmentsNote: e.target.value })}
-                  className="w-full p-3 bg-[#FAF9F5] border border-[#2D3025]/35 focus:border-[#800020] rounded-[10px] text-[14px] leading-relaxed text-[#2D3025] outline-none"
+                  className="w-full p-3.5 bg-white border border-[#2D3025]/25 focus:border-[#800020] rounded-xl text-[16px] leading-relaxed text-[#2D3025] outline-none"
                 />
               </div>
             </div>
