@@ -196,6 +196,7 @@ export interface Partner {
   serviceCoverageRegions?: string[] | null;
   noticeWindow?: 'same_day' | '24h' | '48h' | string;
   canPublishPrivileges?: boolean;
+  canPublishPrivateEscapes?: boolean;
   stage?: 'Candidate' | 'Verification' | 'Approved' | 'Active' | 'Suspended' | 'Archived' | string;
   status?: 'invited' | 'active' | 'paused' | 'suspended' | 'closed' | string;
 }

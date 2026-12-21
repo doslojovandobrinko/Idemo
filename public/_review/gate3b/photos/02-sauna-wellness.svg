@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" role="img" aria-label="Synthetic Demo Sauna and Wellness Suite">
+  <rect width="640" height="480" fill="#F4F1EA"/>
+  <rect x="36" y="36" width="568" height="408" rx="18" fill="#FAF9F5" stroke="#2D3025" stroke-opacity="0.16" stroke-width="2"/>
+  <rect x="84" y="96" width="472" height="260" rx="14" fill="#EFE7D8" stroke="#2D3025" stroke-opacity="0.14"/>
+  <line x1="84" y1="156" x2="556" y2="156" stroke="#2D3025" stroke-opacity="0.12" stroke-width="2"/>
+  <line x1="84" y1="216" x2="556" y2="216" stroke="#2D3025" stroke-opacity="0.12" stroke-width="2"/>
+  <line x1="84" y1="276" x2="556" y2="276" stroke="#2D3025" stroke-opacity="0.12" stroke-width="2"/>
+  <circle cx="320" cy="216" r="54" fill="#FAF9F5" stroke="#800020" stroke-opacity="0.45" stroke-width="2"/>
+  <path d="M300 226 C300 202 320 198 320 182 C320 198 340 202 340 226" fill="none" stroke="#800020" stroke-width="2.5"/>
+  <text x="320" y="418" text-anchor="middle" font-family="Georgia, serif" font-size="18" fill="#2D3025">Finnish Sauna &amp; Wellness Sanctuary · Demo Illustration</text>
+</svg>

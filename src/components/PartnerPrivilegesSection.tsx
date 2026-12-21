@@ -372,7 +372,17 @@ export function PartnerPrivilegesSection({
       : countryCfg.currencyCode === 'RSD'
         ? '19 500 RSD / €165'
         : '€165 / night';
-  const localityPlaceholder = countryCfg.partnerMeta?.sampleDestinations?.join(', ') || countryCfg.displayNameEn;
+  const rawSampleDestinations = countryCfg.partnerMeta?.sampleDestinations as string | string[] | undefined;
+  const formattedSampleDestinations = Array.isArray(rawSampleDestinations)
+    ? rawSampleDestinations.filter(Boolean).join(', ')
+    : typeof rawSampleDestinations === 'string'
+      ? rawSampleDestinations.trim()
+      : '';
+  const localityPlaceholder =
+    formattedSampleDestinations ||
+    countryCfg.name?.en ||
+    countryCfg.nativeName ||
+    countryCfg.brandTitle;
 
   const loadPrivileges = useCallback(async () => {
     setLoading(true);

@@ -13,6 +13,7 @@ import { submitInquiry } from '../lib/inquiryService';
 import { parsePartySizeInput, sanitizePartySizeInput } from '../lib/personalRequestsApi';
 import type { Recommendation } from '../types';
 import { getOptimizedImageUrl } from '../utils/assetHelper';
+import { CompanionHelpButton } from './travellersCompanion/CompanionHelpButton';
 
 interface PrivatePrivilegesModalProps {
   isOpen: boolean;
@@ -150,14 +151,17 @@ export function PrivatePrivilegesModal({
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close Private Openings"
-            className="min-w-[44px] min-h-[44px] rounded-full border border-[#23251E]/15 bg-white hover:bg-[#EFECE3] flex items-center justify-center text-[#1D1F19] shrink-0 cursor-pointer"
-          >
-            <X size={18} />
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            <CompanionHelpButton context="private_openings" />
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close Private Openings"
+              className="min-w-[44px] min-h-[44px] rounded-full border border-[#23251E]/15 bg-white hover:bg-[#EFECE3] flex items-center justify-center text-[#1D1F19] shrink-0 cursor-pointer"
+            >
+              <X size={18} />
+            </button>
+          </div>
         </div>
 
         {/* Scrollable Openings List */}

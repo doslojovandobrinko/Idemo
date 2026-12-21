@@ -15,6 +15,7 @@ import { getApprovedPrimaryMedia } from '../lib/recommendationMediaService';
 import { getOptimizedImageUrl } from '../utils/assetHelper';
 import { LazyImage } from './LazyImage';
 import { SupportedPlannerLang, normalizePlannerLang } from '../lib/plannerLocalization';
+import { CompanionHelpButton } from './travellersCompanion/CompanionHelpButton';
 
 export const SIGNATURE_COLLECTION_FEATURED_IDS = [
   'EC-006',
@@ -254,18 +255,21 @@ export const ExploreSignatureCollectionsSection: React.FC<
           </h2>
         </div>
 
-        <button
-          type="button"
-          data-testid="explore-view-all-collections-btn"
-          onClick={() => {
-            setSelectedPillarCode('all');
-            setShowAllModal(true);
-          }}
-          className="min-h-[44px] px-1 -mr-1 inline-flex items-center gap-1 text-[12.5px] font-sans font-semibold text-[#800020] hover:text-[#660019] whitespace-nowrap shrink-0 cursor-pointer transition-colors"
-        >
-          <span>{copy.viewAll}</span>
-          <ChevronRight size={14} className="shrink-0" />
-        </button>
+        <div className="flex items-center gap-0.5 shrink-0">
+          <button
+            type="button"
+            data-testid="explore-view-all-collections-btn"
+            onClick={() => {
+              setSelectedPillarCode('all');
+              setShowAllModal(true);
+            }}
+            className="min-h-[44px] px-1 inline-flex items-center gap-1 text-[12.5px] font-sans font-semibold text-[#800020] hover:text-[#660019] whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+          >
+            <span>{copy.viewAll}</span>
+            <ChevronRight size={14} className="shrink-0" />
+          </button>
+          <CompanionHelpButton context="editorial_collections" className="-mr-2 shrink-0" />
+        </div>
       </div>
 
       {/* Horizontally Swipeable Photo-Dominant Signature Cards */}

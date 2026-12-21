@@ -42,6 +42,23 @@ import {
 } from '../../lib/partnerService';
 import { getMedicalSubcategoryLabel } from '../../lib/medicalTourismConfig';
 import {
+  MAX_HOSPITALITY_PHOTOS,
+  type HospitalityVerificationStatus,
+  getPrivateEscapesCopy,
+  isStandaloneSpaCategory,
+} from '../../lib/privateEscapesConfig';
+import { verifyPartnerHospitalityProfileAdmin } from '../../lib/privateEscapesApi';
+import {
+  PRIVATE_ESCAPES_DEMO_UPDATED_EVENT,
+  UNO1_CANONICAL_UUID,
+  UNO1_DEMO_COUNTRY_CODE,
+  UNO1_DEMO_PARTNER_NAME,
+  getDemoHospitalityState,
+  isPrivateEscapesDevDemoEnabled,
+  isUno1PartnerIdentifier,
+  resolveDemoHospitalityPhotoPreviewUrl,
+} from '../../lib/privateEscapesDemoAdapter';
+import {
   sanitizeAppliedRecRanks,
   sanitizeSlotPriorityRank,
   type SlotPriorityRank,
@@ -116,6 +133,7 @@ export function StudioPassportReviewView({ session, activeCountryCode = 'RS' }: 
   const [reviewNote, setReviewNote] = useState<string>('');
   const [actionLoading, setActionLoading] = useState<boolean>(false);
   const [actionFeedback, setActionFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [hospitalityActionLoading, setHospitalityActionLoading] = useState<boolean>(false);
   const [photoRenderState, setPhotoRenderState] = useState<'loading' | 'loaded' | 'error'>('loading');
 
   const roleStr = String(session?.role || '').toLowerCase().replace(/[\s_-]+/g, '');
@@ -289,9 +307,55 @@ export function StudioPassportReviewView({ session, activeCountryCode = 'RS' }: 
       setSelectedPartnerId(null);
     } else {
       const allProfiles = res.profiles || [];
-      const profiles = allProfiles.filter((p) =>
+      let profiles = allProfiles.filter((p) =>
         isPartnerProfileQueueItemForCountry(activeCountryId, p as any)
       );
+
+      if (import.meta.env.DEV && isPrivateEscapesDevDemoEnabled() && activeCountryCode === UNO1_DEMO_COUNTRY_CODE) {
+        const demoHosp = getDemoHospitalityState();
+        let matchedUno1 = false;
+        profiles = profiles.map((item) => {
+          if (isUno1PartnerIdentifier(item.partner_id) || isUno1PartnerIdentifier(item.partner_code)) {
+            matchedUno1 = true;
+            return {
+              ...item,
+              partner_type: 'Organisation',
+              hospitality_profile_draft: demoHosp.hospitalityProfileDraft,
+              hospitality_profile_published: demoHosp.hospitalityProfilePublished,
+              hospitality_verification_status: demoHosp.hospitalityVerificationStatus,
+            };
+          }
+          return item;
+        });
+        if (!matchedUno1 && demoHosp.hospitalityProfileDraft?.enabled) {
+          profiles = [
+            {
+              partner_id: UNO1_CANONICAL_UUID,
+              partner_code: 'UNO1',
+              partner_name: UNO1_DEMO_PARTNER_NAME,
+              partner_type: 'Organisation',
+              review_status: 'approved',
+              content_version: 1,
+              introduction_draft:
+                'Multifunctional Serbia demonstration partner (UNO1) with isolated Hospitality Passport portfolio for Gate 3B.1 review.',
+              introduction_published:
+                'Multifunctional Serbia demonstration partner (UNO1) with isolated Hospitality Passport portfolio for Gate 3B.1 review.',
+              photo_available: false,
+              photo_url: null,
+              photo_consent_given: true,
+              photo_consent_withdrawn: false,
+              submitted_at: new Date().toISOString(),
+              country_id: 'serbia',
+              country_code: 'RS',
+              hospitality_profile_draft: demoHosp.hospitalityProfileDraft,
+              hospitality_profile_published: demoHosp.hospitalityProfilePublished,
+              hospitality_verification_status: demoHosp.hospitalityVerificationStatus,
+            } as unknown as PartnerProfileQueueItem,
+            ...profiles,
+          ];
+        }
+      }
+
       setQueue(profiles);
       setError(null);
       
@@ -308,6 +372,17 @@ export function StudioPassportReviewView({ session, activeCountryCode = 'RS' }: 
   useEffect(() => {
     loadQueue(statusFilter);
   }, [statusFilter, activeCountryId]);
+
+  useEffect(() => {
+    if (!import.meta.env.DEV || !isPrivateEscapesDevDemoEnabled() || activeCountryCode !== UNO1_DEMO_COUNTRY_CODE) {
+      return;
+    }
+    const onDemoUpdated = () => {
+      void loadQueue(statusFilter, true);
+    };
+    window.addEventListener(PRIVATE_ESCAPES_DEMO_UPDATED_EVENT, onDemoUpdated);
+    return () => window.removeEventListener(PRIVATE_ESCAPES_DEMO_UPDATED_EVENT, onDemoUpdated);
+  }, [statusFilter, activeCountryCode]);
 
   const selectedProfile = useMemo(() => {
     return queue.find((p) => p.partner_id === selectedPartnerId) || null;
@@ -1446,6 +1521,190 @@ export function StudioPassportReviewView({ session, activeCountryCode = 'RS' }: 
                   )}
                 </div>
               )}
+
+              {/* Hospitality Passport Verification (shown when Organisation partner submits Hospitality draft or published profile) */}
+              {(selectedProfile.hospitality_profile_draft?.enabled || selectedProfile.hospitality_profile_published?.enabled) && (() => {
+                const hDraft = selectedProfile.hospitality_profile_draft;
+                const hPub = selectedProfile.hospitality_profile_published;
+                const hActive = hDraft?.enabled ? hDraft : hPub!;
+                const hCopy = getPrivateEscapesCopy('en');
+                const hStatus: HospitalityVerificationStatus =
+                  (selectedProfile.hospitality_verification_status as HospitalityVerificationStatus) || 'not_applicable';
+                const isSpa = isStandaloneSpaCategory(hActive.property_category);
+
+                const handleHospitalityAction = async (nextStatus: 'verified' | 'suspended') => {
+                  setHospitalityActionLoading(true);
+                  setActionFeedback(null);
+                  const res = await verifyPartnerHospitalityProfileAdmin({
+                    partnerId: selectedProfile.partner_id,
+                    status: nextStatus,
+                    reviewNote: reviewNote.trim() || undefined,
+                  });
+                  setHospitalityActionLoading(false);
+                  if (!res.success) {
+                    setActionFeedback({
+                      type: 'error',
+                      message: res.error || 'Could not update Hospitality Passport verification.',
+                    });
+                    return;
+                  }
+                  setQueue((prev) =>
+                    prev.map((item) =>
+                      item.partner_id === selectedProfile.partner_id
+                        ? {
+                            ...item,
+                            hospitality_verification_status: nextStatus,
+                            ...(nextStatus === 'verified' && hDraft?.enabled
+                              ? { hospitality_profile_published: hDraft }
+                              : {}),
+                          }
+                        : item
+                    )
+                  );
+                  setActionFeedback({
+                    type: 'success',
+                    message:
+                      nextStatus === 'verified'
+                        ? 'Hospitality Passport verified and promoted to live published profile.'
+                        : 'Hospitality Passport suspended.',
+                  });
+                };
+
+                return (
+                  <div
+                    data-testid="studio-passport-hospitality-review"
+                    className="bg-[#FAF9F5] p-4 rounded-2xl border border-[#800020]/25 space-y-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h4 className="font-serif text-sm font-bold text-[#1E2E20] flex items-center gap-2">
+                        <Building2 size={15} className="text-[#800020]" />
+                        <span>{hCopy.studioHospitalitySectionTitle}</span>
+                      </h4>
+                      <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border bg-white border-[#800020]/25 text-[#800020]">
+                        {hCopy.verificationStatuses[hStatus]}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs font-sans">
+                      <div>
+                        <span className="text-[#8C8A7D] block text-[10px] uppercase font-bold">Property Category</span>
+                        <span className="font-semibold text-[#1E2E20]">
+                          {hCopy.propertyCategories[hActive.property_category] || hActive.property_category}
+                        </span>
+                      </div>
+                      {!isSpa && (
+                        <>
+                          <div>
+                            <span className="text-[#8C8A7D] block text-[10px] uppercase font-bold">Classification</span>
+                            <span className="font-semibold text-[#1E2E20]">
+                              {hActive.star_classification
+                                ? hCopy.starClassifications[hActive.star_classification]
+                                : 'Not provided'}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-[#8C8A7D] block text-[10px] uppercase font-bold">Accommodation Categories</span>
+                            <span className="font-semibold text-[#1E2E20]">
+                              {hActive.accommodation_categories?.length
+                                ? hActive.accommodation_categories.join(', ')
+                                : 'None listed'}
+                            </span>
+                          </div>
+                        </>
+                      )}
+                      <div>
+                        <span className="text-[#8C8A7D] block text-[10px] uppercase font-bold">Reservation Contact</span>
+                        <span className="font-semibold text-[#1E2E20]">
+                          {[hActive.reservation_phone, hActive.reservation_email].filter(Boolean).join(' · ') || 'Not provided'}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[#8C8A7D] block text-[10px] uppercase font-bold">Official Website</span>
+                        <span className="font-mono text-[#1E2E20] break-all">
+                          {hActive.official_website || 'Not provided'}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[#8C8A7D] block text-[10px] uppercase font-bold">
+                          Private Property Photos ({hActive.property_photo_paths?.length || 0}/{MAX_HOSPITALITY_PHOTOS})
+                        </span>
+                        <span className="text-[#1E2E20]">
+                          {hActive.property_photo_paths?.length
+                            ? hActive.property_photo_paths.map((p) => p.split('/').pop()).join(', ')
+                            : 'None uploaded'}
+                        </span>
+                      </div>
+                    </div>
+
+                    {hActive.property_photo_paths?.length > 0 &&
+                      import.meta.env.DEV &&
+                      isPrivateEscapesDevDemoEnabled() &&
+                      isUno1PartnerIdentifier(selectedProfile.partner_id) && (
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                          {hActive.property_photo_paths.map((photoPath) => {
+                            const url = resolveDemoHospitalityPhotoPreviewUrl(photoPath);
+                            if (!url) return null;
+                            return (
+                              <div
+                                key={photoPath}
+                                className="rounded-xl overflow-hidden border border-[#E5E3DB] bg-white"
+                              >
+                                <img
+                                  src={url}
+                                  alt={photoPath.split('/').pop() || 'Property photo'}
+                                  className="w-full h-20 object-cover"
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                    {hActive.facilities?.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {hActive.facilities.map((fac) => (
+                          <span
+                            key={fac}
+                            className="px-2 py-0.5 rounded bg-white border border-[#E5E3DB] text-[10px] font-semibold text-[#1E2E20]"
+                          >
+                            {hCopy.facilities[fac] || fac}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {hActive.reservation_instructions && (
+                      <div className="bg-white rounded-xl border border-[#E5E3DB] p-2.5 text-xs text-[#1E2E20]">
+                        <span className="text-[#8C8A7D] block text-[10px] uppercase font-bold mb-0.5">
+                          Direct Reservation Instructions
+                        </span>
+                        <p className="leading-relaxed">{hActive.reservation_instructions}</p>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#E5E3DB]">
+                      <button
+                        type="button"
+                        data-testid="studio-verify-hospitality-btn"
+                        disabled={!isAuthorized || hospitalityActionLoading}
+                        onClick={() => void handleHospitalityAction('verified')}
+                        className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#800020] hover:bg-[#66001A] text-white text-xs font-semibold cursor-pointer disabled:opacity-45"
+                      >
+                        {hCopy.studioApproveHospitalityBtn}
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="studio-suspend-hospitality-btn"
+                        disabled={!isAuthorized || hospitalityActionLoading}
+                        onClick={() => void handleHospitalityAction('suspended')}
+                        className="min-h-[40px] px-3.5 py-2 rounded-xl border border-[#800020]/30 bg-white hover:bg-[#800020]/5 text-[#800020] text-xs font-semibold cursor-pointer disabled:opacity-45"
+                      >
+                        {hCopy.studioSuspendHospitalityBtn}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Photo Preview & Consent */}
               <div className="space-y-2">

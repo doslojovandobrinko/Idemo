@@ -57,12 +57,14 @@ import {
   resumePartnerPrivilegeAdmin,
   togglePartnerPrivilegePermissionAdmin,
 } from '../../lib/partnerPrivilegesApi';
+import { StudioPrivateEscapesPanel } from './StudioPrivateEscapesPanel';
+import { savePartnerProfile } from '../../lib/partnerLifecycleService';
 
 interface StudioPartnersProps {
   activeCountryCode?: CountryIsoCode;
   targetPartnerId?: string;
   session?: StudioUserSession;
-  initialSubTab?: 'directory' | 'passport-review' | 'gateway-carousel' | 'inquiry-monitor' | 'private-openings';
+  initialSubTab?: 'directory' | 'passport-review' | 'gateway-carousel' | 'inquiry-monitor' | 'private-openings' | 'private-escapes';
 }
 
 export function StudioPartners({ activeCountryCode = 'RS', targetPartnerId, session, initialSubTab = 'directory' }: StudioPartnersProps) {
@@ -70,7 +72,7 @@ export function StudioPartners({ activeCountryCode = 'RS', targetPartnerId, sess
   const activeCountryMeta = COUNTRY_BY_CODE[activeCountryCode] || COUNTRY_BY_CODE.RS;
   const [partnerList, setPartnerList] = useState<Partner[]>(() => getAllPartners());
   const [selectedPartnerId, setSelectedPartnerId] = useState<string>('P-001');
-  const [activeSubTab, setActiveSubTab] = useState<'directory' | 'passport-review' | 'gateway-carousel' | 'inquiry-monitor' | 'private-openings'>(initialSubTab);
+  const [activeSubTab, setActiveSubTab] = useState<'directory' | 'passport-review' | 'gateway-carousel' | 'inquiry-monitor' | 'private-openings' | 'private-escapes'>(initialSubTab);
   const [monitorPartnerFilterId, setMonitorPartnerFilterId] = useState<string | undefined>(undefined);
   const [adminPrivileges, setAdminPrivileges] = useState<AdminPartnerPrivilege[]>([]);
   const [adminPrivPartners, setAdminPrivPartners] = useState<AdminPartnerPrivilegePermissionRow[]>([]);
@@ -336,9 +338,36 @@ export function StudioPartners({ activeCountryCode = 'RS', targetPartnerId, sess
           <Sparkles size={14} className={activeSubTab === 'private-openings' ? 'text-[#F5E6CA]' : ''} />
           <span>Private Openings</span>
         </button>
+
+        <button
+          data-testid="studio-tab-private-escapes"
+          onClick={() => setActiveSubTab('private-escapes')}
+          className={`px-4 py-2 rounded-xl font-mono text-xs font-bold flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer ${
+            activeSubTab === 'private-escapes'
+              ? 'bg-[#800020] text-white shadow-xs'
+              : 'bg-white text-[#8C8A7D] hover:text-[#1E2E20] border border-[#E5E3DB]'
+          }`}
+        >
+          <Building2 size={14} className={activeSubTab === 'private-escapes' ? 'text-[#F5E6CA]' : ''} />
+          <span>Private Escapes</span>
+        </button>
       </div>
 
-      {activeSubTab === 'private-openings' ? (
+      {activeSubTab === 'private-escapes' ? (
+        <StudioPrivateEscapesPanel
+          activeCountryCode={activeCountryCode}
+          countryName={activeCountryMeta.name.en}
+          language="en"
+          countryScopedPartners={countryScopedPartners}
+          onPartnerEligibilityUpdated={(partnerId, allowed) => {
+            const match = partnerList.find((p) => p.id === partnerId);
+            if (match) {
+              savePartnerProfile({ ...match, canPublishPrivateEscapes: allowed });
+              setPartnerList(getAllPartners());
+            }
+          }}
+        />
+      ) : activeSubTab === 'private-openings' ? (
         <div className="space-y-6" data-testid="studio-private-openings-panel">
           <div className="bg-white border border-[#E5E3DB] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>

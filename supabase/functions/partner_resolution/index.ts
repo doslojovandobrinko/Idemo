@@ -602,6 +602,7 @@ serve(async (req: Request) => {
           proposed_rec_title, proposed_rec_category, proposed_rec_location, proposed_rec_rationale,
           partner_type, website, guide_licence, pib, languages, transport_capacity, transport_arrangement, transport_capacities, notice_window,
           medical_credentials, medical_verification_status,
+          hospitality_profile_draft, hospitality_profile_published, hospitality_verification_status,
           partners!inner ( id, public_code, name, country_code, status, studio_lifecycle_stage, studio_verification_status, concierge_routing_eligible, studio_verification_details, studio_last_verified, studio_profile_overrides )
         `);
 
@@ -700,6 +701,15 @@ serve(async (req: Request) => {
                 ? row.medical_credentials
                 : null,
             medical_verification_status: row.medical_verification_status || "not_applicable",
+            hospitality_profile_draft:
+              row.hospitality_profile_draft && typeof row.hospitality_profile_draft === "object" && !Array.isArray(row.hospitality_profile_draft)
+                ? row.hospitality_profile_draft
+                : null,
+            hospitality_profile_published:
+              row.hospitality_profile_published && typeof row.hospitality_profile_published === "object" && !Array.isArray(row.hospitality_profile_published)
+                ? row.hospitality_profile_published
+                : null,
+            hospitality_verification_status: row.hospitality_verification_status || "not_applicable",
             review_status: row.review_status,
             introduction_draft: row.intro_draft || null,
             introduction_published: row.intro_published || null,
@@ -1323,6 +1333,9 @@ serve(async (req: Request) => {
           notice_window: "24h",
           medical_credentials: null,
           medical_verification_status: "not_applicable",
+          hospitality_profile_draft: null,
+          hospitality_profile_published: null,
+          hospitality_verification_status: "not_applicable",
           content_version: 1,
         };
 
@@ -1346,6 +1359,19 @@ serve(async (req: Request) => {
                   ? profileContent.medical_credentials
                   : null,
               medical_verification_status: profileContent.medical_verification_status || "not_applicable",
+              hospitality_profile_draft:
+                profileContent.hospitality_profile_draft &&
+                typeof profileContent.hospitality_profile_draft === "object" &&
+                !Array.isArray(profileContent.hospitality_profile_draft)
+                  ? profileContent.hospitality_profile_draft
+                  : null,
+              hospitality_profile_published:
+                profileContent.hospitality_profile_published &&
+                typeof profileContent.hospitality_profile_published === "object" &&
+                !Array.isArray(profileContent.hospitality_profile_published)
+                  ? profileContent.hospitality_profile_published
+                  : null,
+              hospitality_verification_status: profileContent.hospitality_verification_status || "not_applicable",
               applied_rec_ranks:
                 profileContent.applied_rec_ranks &&
                 typeof profileContent.applied_rec_ranks === "object" &&
@@ -1376,7 +1402,7 @@ serve(async (req: Request) => {
     // ENDPOINT: /profile-content/upload-authorize (POST)
     if (pathname.endsWith("/profile-content/upload-authorize") && req.method === "POST") {
       const body = await req.json().catch(() => ({}));
-      const { mime_type, file_size } = body;
+      const { mime_type, file_size, asset_scope } = body;
 
       const allowedMimes = ["image/jpeg", "image/png", "image/webp"];
       if (!mime_type || !allowedMimes.includes(mime_type)) {
@@ -1389,7 +1415,10 @@ serve(async (req: Request) => {
 
       const ext = mime_type === "image/jpeg" ? "jpg" : mime_type === "image/png" ? "png" : "webp";
       const opaqueRandomId = crypto.randomUUID().replace(/-/g, "");
-      const storagePath = `drafts/${opaqueRandomId}.${ext}`;
+      const storagePath =
+        asset_scope === "hospitality"
+          ? `${partnerId}/hospitality/${opaqueRandomId}.${ext}`
+          : `drafts/${opaqueRandomId}.${ext}`;
 
       const { data: issueData, error: issueErr } = await supabase.rpc(
         "issue_partner_profile_upload_authorization_secure",
@@ -1460,6 +1489,7 @@ serve(async (req: Request) => {
         transport_capacities,
         notice_window,
         medical_credentials,
+        hospitality_profile_draft,
       } = body;
 
       if (draft_photo_path) {
@@ -1926,6 +1956,136 @@ serve(async (req: Request) => {
             success: false,
             error: "INVALID_MEDICAL_CREDENTIALS",
             message: "medical_credentials must be a JSON object or null.",
+          }, 400);
+        }
+      }
+
+      // Hospitality Passport Draft (Correction 6): writes ONLY to hospitality_profile_draft.
+      // NEVER mutates hospitality_profile_published; promotion occurs exclusively via
+      // explicit Studio Admin verification (set_partner_hospitality_verification_secure).
+      if (hospitality_profile_draft !== undefined) {
+        if (hospitality_profile_draft === null) {
+          upsertPayload.hospitality_profile_draft = null;
+        } else if (typeof hospitality_profile_draft === "object" && !Array.isArray(hospitality_profile_draft)) {
+          const allowedPropCats = new Set([
+            "luxury_hotel",
+            "boutique_hotel",
+            "spa_wellness",
+            "thermal_resort",
+            "mountain_resort",
+            "coastal_resort",
+          ]);
+          const allowedStars = new Set(["5_star", "5_star_superior", "4_star_superior", "boutique_unrated"]);
+          const allowedFacilities = new Set([
+            "thermal_pool",
+            "indoor_pool",
+            "outdoor_pool",
+            "spa_center",
+            "sauna_world",
+            "fine_dining",
+            "wine_cellar",
+            "private_beach",
+            "ski_access",
+            "adults_only_zone",
+            "fitness_studio",
+            "helipad_or_valet",
+          ]);
+          const unsafePattern = /<script|javascript:|Bearer\s|sk_live_|AIzaSy|BEGIN PRIVATE KEY/i;
+          const cleanStr = (v: unknown, maxLen: number): string | null => {
+            if (typeof v !== "string") return null;
+            const trimmed = v.trim().slice(0, maxLen);
+            if (!trimmed || unsafePattern.test(trimmed)) return null;
+            return trimmed;
+          };
+
+          const rawHosp = hospitality_profile_draft as Record<string, unknown>;
+          const propCat = String(rawHosp.property_category || "").trim();
+          if (!allowedPropCats.has(propCat)) {
+            return jsonResponse({
+              success: false,
+              error: "INVALID_PROPERTY_CATEGORY",
+              message: "Unsupported hospitality property_category.",
+            }, 400);
+          }
+
+          const rawPhotos = Array.isArray(rawHosp.property_photo_paths) ? rawHosp.property_photo_paths : [];
+          if (rawPhotos.length > 4) {
+            return jsonResponse({
+              success: false,
+              error: "TOO_MANY_PROPERTY_PHOTOS",
+              message: "Maximum of 4 private property photographs is allowed.",
+            }, 400);
+          }
+          const requiredPrefix = `${partnerId}/hospitality/`;
+          const safePhotoPaths: string[] = [];
+          for (const item of rawPhotos) {
+            const p = String(item || "").trim();
+            if (!p || p.includes("..") || !p.startsWith(requiredPrefix)) {
+              return jsonResponse({
+                success: false,
+                error: "INVALID_PROPERTY_PHOTO_PATH",
+                message: "Property photograph paths must reside within the partner's private hospitality folder.",
+              }, 400);
+            }
+            safePhotoPaths.push(p);
+          }
+
+          let safeWebsite: string | null = null;
+          if (rawHosp.official_website !== undefined && rawHosp.official_website !== null && String(rawHosp.official_website).trim() !== "") {
+            const candidate = String(rawHosp.official_website).trim();
+            if (!/^https:\/\/[^\s<>"]{4,240}$/i.test(candidate)) {
+              return jsonResponse({
+                success: false,
+                error: "INVALID_WEBSITE",
+                message: "official_website must be a valid https:// URL.",
+              }, 400);
+            }
+            safeWebsite = candidate;
+          }
+
+          const rawStar = String(rawHosp.star_classification || "boutique_unrated").trim();
+          upsertPayload.hospitality_profile_draft = {
+            property_category: propCat,
+            star_classification: allowedStars.has(rawStar) ? rawStar : "boutique_unrated",
+            accommodation_categories: Array.isArray(rawHosp.accommodation_categories)
+              ? Array.from(
+                  new Set(
+                    rawHosp.accommodation_categories
+                      .map((c) => cleanStr(c, 60))
+                      .filter((c): c is string => Boolean(c))
+                  )
+                ).slice(0, 8)
+              : [],
+            facilities: Array.isArray(rawHosp.facilities)
+              ? Array.from(
+                  new Set(
+                    rawHosp.facilities
+                      .map((f) => String(f || "").trim())
+                      .filter((f) => allowedFacilities.has(f))
+                  )
+                ).slice(0, 12)
+              : [],
+            reservation_email: cleanStr(rawHosp.reservation_email, 160),
+            reservation_phone: cleanStr(rawHosp.reservation_phone, 40),
+            official_website: safeWebsite,
+            reservation_instructions: cleanStr(rawHosp.reservation_instructions, 300),
+            property_photo_paths: safePhotoPaths,
+          };
+          // Fail-safe Principle 39: editing draft enters 'pending_review' unless already 'verified'
+          // (existing verified partners keep published snapshot intact while draft awaits Studio re-review)
+          const { data: currRow } = await supabase
+            .from("partner_profile_content")
+            .select("hospitality_verification_status")
+            .eq("partner_id", partnerId)
+            .maybeSingle();
+          if (!currRow || currRow.hospitality_verification_status === "not_applicable") {
+            upsertPayload.hospitality_verification_status = "pending_review";
+          }
+        } else {
+          return jsonResponse({
+            success: false,
+            error: "INVALID_HOSPITALITY_PROFILE",
+            message: "hospitality_profile_draft must be a JSON object or null.",
           }, 400);
         }
       }

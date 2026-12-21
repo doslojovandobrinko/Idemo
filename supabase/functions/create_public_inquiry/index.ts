@@ -37,7 +37,10 @@ serve(async (req) => {
       recommendation_id,
       made_in_serbia_offer_id,
       partner_privilege_id,
+      private_escape_offer_id,
       party_size,
+      requested_adults,
+      requested_children,
       visitor_notes,
       preferred_language_id,
       preferred_language_code,
@@ -62,9 +65,22 @@ serve(async (req) => {
 
     const hasMadeInSerbiaOffer = isNonEmptyString(made_in_serbia_offer_id);
     const hasPartnerPrivilege = isNonEmptyString(partner_privilege_id);
+    const hasPrivateEscapeOffer = isNonEmptyString(private_escape_offer_id);
+
     if (hasMadeInSerbiaOffer && hasPartnerPrivilege) {
       return new Response(
         JSON.stringify({ error: "Cannot combine made_in_serbia_offer_id and partner_privilege_id" }),
+        {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        }
+      );
+    }
+    if (hasPrivateEscapeOffer && (hasMadeInSerbiaOffer || hasPartnerPrivilege)) {
+      return new Response(
+        JSON.stringify({
+          error: "Cannot combine private_escape_offer_id with made_in_serbia_offer_id or partner_privilege_id",
+        }),
         {
           status: 400,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -83,6 +99,15 @@ serve(async (req) => {
     if (hasPartnerPrivilege && !UUID_RE.test(String(partner_privilege_id).trim())) {
       return new Response(
         JSON.stringify({ error: "Invalid partner_privilege_id format" }),
+        {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        }
+      );
+    }
+    if (hasPrivateEscapeOffer && !UUID_RE.test(String(private_escape_offer_id).trim())) {
+      return new Response(
+        JSON.stringify({ error: "Invalid private_escape_offer_id format" }),
         {
           status: 400,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -109,6 +134,32 @@ serve(async (req) => {
       );
     }
 
+    const normalizedAdults =
+      requested_adults !== undefined && requested_adults !== null && requested_adults !== ""
+        ? Number(requested_adults)
+        : normalizedPartySize ?? 2;
+    const normalizedChildren =
+      requested_children !== undefined && requested_children !== null && requested_children !== ""
+        ? Number(requested_children)
+        : 0;
+    if (
+      hasPrivateEscapeOffer &&
+      (!Number.isInteger(normalizedAdults) ||
+        normalizedAdults < 1 ||
+        normalizedAdults > 6 ||
+        !Number.isInteger(normalizedChildren) ||
+        normalizedChildren < 0 ||
+        normalizedChildren > 4)
+    ) {
+      return new Response(
+        JSON.stringify({ error: "Invalid hospitality occupancy (adults 1–6, children 0–4)" }),
+        {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        }
+      );
+    }
+
     const hasValidEmailOrPhone =
       isNonEmptyString(email) || isNonEmptyString(phone_number);
 
@@ -125,10 +176,12 @@ serve(async (req) => {
 
     // Tour inquiries require recommendation_id (backend resolves authoritative service_area_id if omitted by older cached cards);
     // Made-in-Country tastings require made_in_serbia_offer_id;
-    // All-country Partner Private Openings require partner_privilege_id (recommendation_id optional for off-catalogue associate venues).
+    // All-country Partner Private Openings require partner_privilege_id (recommendation_id optional for off-catalogue associate venues);
+    // Private Escapes require private_escape_offer_id (broad macro-region on offer; service_area_id not required).
     const hasRecommendationId = isNonEmptyString(recommendation_id);
-    const hasValidTarget = hasMadeInSerbiaOffer || hasPartnerPrivilege || hasRecommendationId;
-    const hasValidServiceArea = hasServiceAreaId || hasRecommendationId;
+    const hasValidTarget =
+      hasMadeInSerbiaOffer || hasPartnerPrivilege || hasPrivateEscapeOffer || hasRecommendationId;
+    const hasValidServiceArea = hasServiceAreaId || hasRecommendationId || hasPrivateEscapeOffer;
 
     const hasPreferredLanguageId = isNonEmptyString(preferred_language_id);
     const hasPreferredLanguageCode = isNonEmptyString(preferred_language_code);
@@ -193,7 +246,7 @@ serve(async (req) => {
       }
     }
 
-    // 6. Invoke the atomic create_public_inquiry PL/pgSQL RPC
+    // 6. Invoke the appropriate atomic PL/pgSQL RPC
     const normalizedEmail = isNonEmptyString(email) ? email : null;
     const normalizedPhone = isNonEmptyString(phone_number) ? phone_number : null;
     const normalizedCapabilityIds = Array.isArray(required_capability_ids)
@@ -233,6 +286,76 @@ serve(async (req) => {
         );
       }
       resolvedPreferredLanguageId = String(langRow.id);
+    }
+
+    // Dedicated Private Escapes RPC branch (zero overload to create_public_inquiry, zero partner_id leak)
+    if (hasPrivateEscapeOffer) {
+      const { data: peData, error: peError } = await supabase.rpc("create_private_escape_inquiry", {
+        p_private_escape_offer_id: String(private_escape_offer_id).trim(),
+        p_visitor_notes: visitor_notes,
+        p_preferred_language_id: resolvedPreferredLanguageId,
+        p_requested_start_at: requested_start_at,
+        p_requested_end_at: requested_end_at,
+        p_visitor_name: visitor_name,
+        p_requested_adults: normalizedAdults,
+        p_requested_children: normalizedChildren,
+        p_email: normalizedEmail,
+        p_phone_number: normalizedPhone,
+        p_consent_text_version: consent_text_version,
+        p_consent_purpose: consent_purpose,
+        p_consent_channel: consent_channel,
+        p_visitor_auth_user_id: callerUserId,
+        p_client_request_id: isNonEmptyString(client_request_id) ? client_request_id : null,
+      });
+
+      if (peError) {
+        console.error("Private Escape RPC execution failed:", peError);
+        return new Response(
+          JSON.stringify({ error: peError.message }),
+          {
+            status: 400,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          }
+        );
+      }
+
+      // Defense-in-depth anonymity sanitization: guarantee partner_id / first_partner_id NEVER leak
+      const sanitizedPeResponse =
+        peData && typeof peData === "object" && !Array.isArray(peData)
+          ? { ...(peData as Record<string, unknown>) }
+          : peData;
+      if (sanitizedPeResponse && typeof sanitizedPeResponse === "object") {
+        delete (sanitizedPeResponse as Record<string, unknown>).first_partner_id;
+        delete (sanitizedPeResponse as Record<string, unknown>).partner_id;
+      }
+
+      // Immediate alert wake-up via existing notification_worker (bounded 3s; cron_scheduler remains durable fallback)
+      const workerSecret = (Deno.env.get("NOTIFICATION_WORKER_SECRET") || "").trim();
+      if (workerSecret) {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 3000);
+        try {
+          await fetch(`${supabaseUrl.replace(/\/+$/, "")}/functions/v1/notification_worker`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Authorization": `Bearer ${supabaseServiceKey}`,
+              "x-idemo-worker-secret": workerSecret,
+            },
+            body: JSON.stringify({ trigger: "private_escape_inquiry_created" }),
+            signal: controller.signal,
+          });
+        } catch (wakeErr: any) {
+          console.warn("Immediate notification_worker wake-up deferred to cron_scheduler:", wakeErr?.message || wakeErr);
+        } finally {
+          clearTimeout(timeoutId);
+        }
+      }
+
+      return new Response(JSON.stringify(sanitizedPeResponse), {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
     }
 
     const rpcParams: Record<string, unknown> = {

@@ -54,6 +54,13 @@ import {
 } from '../lib/medicalTourismConfig';
 import type { MadeInSerbiaV1Role } from '../lib/madeInSerbiaConfig';
 import { PartnerMadeInSerbiaSection } from './PartnerMadeInSerbiaSection';
+import {
+  type HospitalityProfileDraft,
+  type HospitalityVerificationStatus,
+  getPrivateEscapesCopy,
+  normalizeSupportedLang,
+} from '../lib/privateEscapesConfig';
+import { HospitalityPassportEditorSection } from './HospitalityPassportEditorSection';
 
 interface PassportEditorCopy {
   selectedCount: string;
@@ -443,6 +450,7 @@ export type PassportSectionId =
   | 'service_area'
   | 'medical_clinical'
   | 'made_in_serbia'
+  | 'hospitality_profile'
   | 'expertise_existing'
   | 'propose_new'
   | 'approved_recs';
@@ -457,6 +465,7 @@ export interface PartnerPassportWorkspaceProps {
   getRegionLabel: (regionId: string) => string;
   triggerHaptic: (pattern?: number | number[]) => void;
 
+  partnerId?: string | null;
   partnerName: string;
   isDemoPartner: boolean;
   onLogout: () => void;
@@ -516,6 +525,12 @@ export interface PartnerPassportWorkspaceProps {
   passportMedicalCredentials: MedicalCredentialsDraft;
   setPassportMedicalCredentials: (val: MedicalCredentialsDraft) => void;
   passportMedicalVerificationStatus: MedicalVerificationStatus;
+
+  // Conditional Hospitality Passport (Organisation partners only)
+  passportHospitalityDraft?: HospitalityProfileDraft | null;
+  setPassportHospitalityDraft?: (val: HospitalityProfileDraft | null) => void;
+  passportHospitalityPublished?: HospitalityProfileDraft | null;
+  passportHospitalityVerificationStatus?: HospitalityVerificationStatus;
 
   // Optional Made in Serbia V1 summary & callback
   madeInSerbiaSummary?: {
@@ -631,6 +646,7 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
     tPassport,
     getRegionLabel,
     triggerHaptic,
+    partnerId,
     partnerName,
     isDemoPartner,
     onLogout,
@@ -680,6 +696,10 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
     passportMedicalCredentials,
     setPassportMedicalCredentials,
     passportMedicalVerificationStatus,
+    passportHospitalityDraft = null,
+    setPassportHospitalityDraft,
+    passportHospitalityPublished = null,
+    passportHospitalityVerificationStatus = 'not_applicable',
     madeInSerbiaSummary,
     onMadeInSerbiaSummaryChange,
     appliedRecsCount,
@@ -834,6 +854,28 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
                 verifiedCount: madeInSerbiaSummary?.verifiedCount || 0,
                 pendingCount: madeInSerbiaSummary?.pendingCount || 0,
               }),
+            },
+          ]
+        : []),
+      ...(passportPartnerType === 'Organisation'
+        ? [
+            {
+              id: 'hospitality_profile' as PassportSectionId,
+              testId: 'passport-row-hospitality-profile',
+              icon: Building2,
+              title: getPrivateEscapesCopy(normalizeSupportedLang(activePassportLang)).passportSectionTitle,
+              summary: passportHospitalityDraft?.enabled
+                ? [
+                    getPrivateEscapesCopy(normalizeSupportedLang(activePassportLang)).verificationStatuses[
+                      passportHospitalityVerificationStatus
+                    ],
+                    getPrivateEscapesCopy(normalizeSupportedLang(activePassportLang)).propertyCategories[
+                      passportHospitalityDraft.property_category
+                    ],
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')
+                : getPrivateEscapesCopy(normalizeSupportedLang(activePassportLang)).passportSectionSubtitle,
             },
           ]
         : []),
@@ -2358,6 +2400,75 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
           passportNoticeWindow={passportNoticeWindow}
           onSummaryChange={onMadeInSerbiaSummaryChange}
         />
+      </div>
+    );
+  }
+
+  /* ======================== EDITOR 7: HOSPITALITY PROFILE (ORGANISATION ONLY) ======================== */
+  if (section === 'hospitality_profile' && passportPartnerType === 'Organisation') {
+    const hCopy = getPrivateEscapesCopy(normalizeSupportedLang(activePassportLang));
+    return (
+      <div className="text-left space-y-5 animate-fade-in" data-testid="partner-hospitality-profile-editor">
+        <PartnerPassportBackHeader
+          title={hCopy.passportSectionTitle}
+          backLabel={tPassport('partner_passport_back')}
+          onBack={handleBackToOverview}
+        />
+
+        <HospitalityPassportEditorSection
+          language={activePassportLang}
+          partnerId={partnerId || (isDemoPartner ? 'UNO1' : null)}
+          countryCode={
+            selectedCountryId === 'montenegro'
+              ? 'ME'
+              : selectedCountryId === 'croatia'
+                ? 'HR'
+                : selectedCountryId === 'hungary'
+                  ? 'HU'
+                  : 'RS'
+          }
+          draft={passportHospitalityDraft}
+          published={passportHospitalityPublished}
+          verificationStatus={passportHospitalityVerificationStatus}
+          fallbackPhone={profContactPhone || null}
+          fallbackEmail={profContactEmail || null}
+          fallbackWebsite={passportWebsite || null}
+          onChange={(nextDraft) => {
+            setPassportHospitalityDraft?.(nextDraft);
+            setPassportModified(true);
+            setPassportMsg(null);
+          }}
+        />
+
+        {passportMsg && (
+          <div
+            className={`p-3 rounded-[10px] text-[13.5px] border ${
+              passportMsg.type === 'success'
+                ? 'bg-[#EDF5EF] border-[#2E6B42]/25 text-[#1F4E2F]'
+                : passportMsg.type === 'error'
+                  ? 'bg-[#800020]/8 border-[#800020]/30 text-[#800020]'
+                  : 'bg-[#F2EFE7] border-[#2D3025]/15 text-[#2D3025]'
+            }`}
+          >
+            {passportMsg.text}
+          </div>
+        )}
+
+        <button
+          type="button"
+          data-testid="save-hospitality-profile-btn"
+          disabled={passportSaving}
+          onClick={() =>
+            onSaveDraft({
+              successMessage: isSr
+                ? 'Nacrt ugostiteljskog pasoša je sačuvan.'
+                : 'Hospitality Passport draft saved.',
+            })
+          }
+          className="w-full min-h-[52px] px-5 py-3 rounded-[12px] bg-[#800020] hover:bg-[#6A001A] text-white text-[16px] font-semibold transition-colors cursor-pointer disabled:opacity-55"
+        >
+          {passportSaving ? tPassport('partner_passport_saving') : tPassport('partner_passport_save_changes')}
+        </button>
       </div>
     );
   }

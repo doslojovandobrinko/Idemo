@@ -17,6 +17,8 @@ interface IdemoLogoProps {
   showBg?: boolean;
   /** When true, crops viewBox tightly to visible wordmark bounds (50 46 750 208) for pixel-exact masthead alignment. */
   tight?: boolean;
+  /** Optional single-color override (e.g. '#FAF9F5' on the contemporary red linen Companion cover). */
+  monochromeColor?: string;
 }
 
 export default function IdemoLogo({
@@ -25,7 +27,11 @@ export default function IdemoLogo({
   height = '100%',
   showBg = true,
   tight = false,
+  monochromeColor,
 }: IdemoLogoProps) {
+  const inkColor = monochromeColor || '#0D0E0C';
+  const triangleColor = monochromeColor || '#800020';
+
   return (
     <svg 
       viewBox={tight ? '50 46 750 208' : '48 44 754 212'}
@@ -41,30 +47,30 @@ export default function IdemoLogo({
       )}
       
       {/* Letter I */}
-      <rect x="50" y="70" width="36" height="160" fill="#0D0E0C" />
+      <rect x="50" y="70" width="36" height="160" fill={inkColor} />
       
-      {/* Letter D (Hero Oxblood Red Geometric Triangle pointing toward E with centered cutout) */}
-      {showBg ? (
+      {/* Letter D (Hero Geometric Triangle pointing toward E with centered cutout) */}
+      {showBg && !monochromeColor ? (
         <>
-          <path d="M 130 46 L 290 150 L 130 254 Z" fill="#800020" />
+          <path d="M 130 46 L 290 150 L 130 254 Z" fill={triangleColor} />
           <path d="M 175 128.92 L 207.43 150 L 175 171.08 Z" fill="#FFFFFF" />
         </>
       ) : (
         <path
           d="M 130 46 L 290 150 L 130 254 Z M 175 128.92 L 207.43 150 L 175 171.08 Z"
-          fill="#800020"
+          fill={triangleColor}
           fillRule="evenodd"
         />
       )}
       
       {/* Letter E */}
-      <path d="M 320 70 H 430 V 106 H 356 V 132 H 415 V 168 H 356 V 194 H 430 V 230 H 320 Z" fill="#0D0E0C" />
+      <path d="M 320 70 H 430 V 106 H 356 V 132 H 415 V 168 H 356 V 194 H 430 V 230 H 320 Z" fill={inkColor} />
       
       {/* Letter M */}
-      <path d="M 460 230 V 70 H 496 L 535 165 L 574 70 H 610 V 230 H 574 V 115 L 535 210 L 496 115 V 230 Z" fill="#0D0E0C" />
+      <path d="M 460 230 V 70 H 496 L 535 165 L 574 70 H 610 V 230 H 574 V 115 L 535 210 L 496 115 V 230 Z" fill={inkColor} />
       
       {/* Letter O (Clean Elegant Ring) */}
-      <circle cx="720" cy="150" r="62" stroke="#0D0E0C" strokeWidth="36" fill="none" />
+      <circle cx="720" cy="150" r="62" stroke={inkColor} strokeWidth="36" fill="none" />
     </svg>
   );
 }

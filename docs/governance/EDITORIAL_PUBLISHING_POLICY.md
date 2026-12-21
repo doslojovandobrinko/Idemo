@@ -146,9 +146,28 @@ Every IDEMO recommendation MUST remain manageable throughout its lifecycle. An a
 
 ---
 
+## AUTHORISED EXCEPTION — PRIVATE ESCAPES DIRECT HOSPITALITY PUBLICATION (GOVERNANCE 1.2)
+
+By explicit Creator authorisation (Governance Version 1.2, 21 December 2026), **Private Escapes** is the **sole authorised exception** within the editorially reviewed Recommendation framework permitting direct offer publication by verified hospitality partners.
+
+### Scope & Strict Prerequisites (Venue-Once Approval)
+1. **One-Time Studio Venue Approval:** IDEMO Studio must explicitly verify and publish the partner's Hospitality Passport (`partner_profile_content.hospitality_verification_status = 'verified'`, `hospitality_profile_published IS NOT NULL`, `review_status = 'approved'`) AND explicitly grant `partners.can_publish_private_escapes = TRUE` on an active partner (`partners.status = 'active'`).
+2. **Direct Individual Offer Publication:** Once venue approval and partner authorisation are in place, the partner may independently create, preview, publish (`status = 'published'`), duplicate, edit (including price edits & republish), pause, resume, and withdraw Private Escape offers without per-offer Studio pre-approval.
+3. **No Fabricated Review Records:** Direct partner publication MUST NOT fabricate Studio approval or human review fields (`reviewed_by`, `reviewed_at`, `pricing_credibility_verified` remain unset/`FALSE` until a genuine retrospective Studio audit occurs).
+4. **Automated Commercial Enforcement:** Server-authoritative 20%–80% unrounded discount bounds, mandatory commercial terms, reference price substantiation, comparable-conditions attestation, anonymous Stage 1 projection, and immutable historical inquiry snapshots remain strictly enforced.
+5. **Studio Oversight & Moderation Lock:** IDEMO Studio retains permanent authority to verify/suspend venues, grant/revoke partner Private Escapes permission, conduct retrospective pricing/anonymity audits, and suspend (`suspended_by_studio`) or withdraw (`withdrawn_by_studio`) any offer. A partner MUST NEVER independently edit, resume, or republish an offer locked by Studio moderation.
+6. **Country Activation Separation:** Technical readiness across countries (`RS`, `ME`, `HR`, `HU`) remains strictly separated from commercial country activation (`countries.private_escapes_enabled`, default `FALSE`, toggled exclusively by SuperAdmin).
+
+### Non-Expansion Guarantee
+This exception applies **exclusively** to Private Escapes hospitality offers. It does **not** weaken, alter, or relax human editorial pre-approval or Human-Only Media Authority for Recommendations, Private Openings, Made in Serbia, Editorial Collections, Destination Packages, Partner Passports, or Translations.
+
+---
+
 ## Cross References
 
 * `/docs/governance/IDEMO_PLATFORM_CONSTITUTION.md` (Section 7, 13)
 * `/docs/governance/AI_INTEGRATION_POLICY.md`
 * `/docs/governance/DATA_MODEL_STANDARD.md`
+* `/docs/governance/GOVERNANCE_VERSION.md` (Version 1.2)
+
 

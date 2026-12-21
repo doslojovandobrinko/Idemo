@@ -43,6 +43,24 @@ import {
   type PassportSectionId,
 } from './PartnerPassportWorkspace';
 import { PartnerPrivilegesSection } from './PartnerPrivilegesSection';
+import { PartnerPrivateEscapesSection } from './PartnerPrivateEscapesSection';
+import { PartnerPortalErrorBoundary } from './PartnerPortalErrorBoundary';
+import {
+  type HospitalityProfileDraft,
+  type HospitalityVerificationStatus,
+  getPrivateEscapesCopy,
+  normalizeSupportedLang,
+} from '../lib/privateEscapesConfig';
+import {
+  fetchPartnerPrivateEscapeInquiries,
+  fetchPartnerPrivateEscapes,
+} from '../lib/privateEscapesApi';
+import {
+  PRIVATE_ESCAPES_DEMO_UPDATED_EVENT,
+  getDemoHospitalityState,
+  isUno1PrivateEscapesDemoActive,
+  saveDemoHospitalityDraft,
+} from '../lib/privateEscapesDemoAdapter';
 import type { MadeInSerbiaV1Role } from '../lib/madeInSerbiaConfig';
 import {
   COUNTRY_BY_ID,
@@ -1838,6 +1856,15 @@ export default function PartnersScreen({
   );
   const [passportMedicalVerificationStatus, setPassportMedicalVerificationStatus] =
     useState<MedicalVerificationStatus>('not_applicable');
+  const [passportHospitalityDraft, setPassportHospitalityDraft] =
+    useState<HospitalityProfileDraft | null>(null);
+  const [passportHospitalityPublished, setPassportHospitalityPublished] =
+    useState<HospitalityProfileDraft | null>(null);
+  const [passportHospitalityVerificationStatus, setPassportHospitalityVerificationStatus] =
+    useState<HospitalityVerificationStatus>('not_applicable');
+  const [privateEscapesEligible, setPrivateEscapesEligible] = useState<boolean>(false);
+  const [privateEscapesOfferCount, setPrivateEscapesOfferCount] = useState<number>(0);
+  const [privateEscapesAttentionCount, setPrivateEscapesAttentionCount] = useState<number>(0);
 
   // Applied Expertise for Existing Recommendations (with atomic 1st / 2nd / 3rd slot reservations)
   const [appliedRecs, setAppliedRecs] = useState<string[]>([]);
@@ -2687,6 +2714,9 @@ export default function PartnersScreen({
       setPassportNoticeWindow('24h');
       setPassportMedicalCredentials(createEmptyMedicalCredentials());
       setPassportMedicalVerificationStatus('not_applicable');
+      setPassportHospitalityDraft(null);
+      setPassportHospitalityPublished(null);
+      setPassportHospitalityVerificationStatus('not_applicable');
       setPassportSection('overview');
     }
 
@@ -2742,8 +2772,22 @@ export default function PartnersScreen({
               ? sanitizeServiceCoverageRegions(parsed.service_coverage_regions)
               : null
           );
-          if (parsed.partner_type) {
-            setPassportPartnerType(parsed.partner_type === 'Organisation' ? 'Organisation' : 'Individual');
+          const isDemoUno1Cached =
+            import.meta.env.DEV &&
+            isUno1PrivateEscapesDemoActive(
+              currentPartnerId || authenticatedPartnerProfile?.public_code || null,
+              COUNTRY_BY_ID[activeCountryId]?.countryCode || 'RS'
+            );
+          if (import.meta.env.DEV && isDemoUno1Cached) {
+            const demoHosp = getDemoHospitalityState();
+            setPassportPartnerType('Organisation');
+            setPassportHospitalityDraft(demoHosp.hospitalityProfileDraft);
+            setPassportHospitalityPublished(demoHosp.hospitalityProfilePublished);
+            setPassportHospitalityVerificationStatus(demoHosp.hospitalityVerificationStatus);
+          } else {
+            if (parsed.partner_type) {
+              setPassportPartnerType(parsed.partner_type === 'Organisation' ? 'Organisation' : 'Individual');
+            }
           }
           if (parsed.website !== undefined) {
             setPassportWebsite(parsed.website || '');
@@ -2768,6 +2812,17 @@ export default function PartnersScreen({
           }
           if (parsed.medical_verification_status) {
             setPassportMedicalVerificationStatus(parsed.medical_verification_status);
+          }
+          if (!isDemoUno1Cached) {
+            if (parsed.hospitality_profile_draft) {
+              setPassportHospitalityDraft(parsed.hospitality_profile_draft);
+            }
+            if (parsed.hospitality_profile_published) {
+              setPassportHospitalityPublished(parsed.hospitality_profile_published);
+            }
+            if (parsed.hospitality_verification_status) {
+              setPassportHospitalityVerificationStatus(parsed.hospitality_verification_status);
+            }
           }
           setPassportTransportArrangement(sanitizeTransportArrangement(parsed.transport_arrangement));
           setPassportTransportCapacities(
@@ -2861,7 +2916,19 @@ export default function PartnersScreen({
           if (res.content.draft_contact_email || res.content.published_contact_email) {
             setProfContactEmail(res.content.draft_contact_email || res.content.published_contact_email || '');
           }
-          if (res.content.partner_type) {
+          const isDemoUno1LiveHydration =
+            import.meta.env.DEV &&
+            isUno1PrivateEscapesDemoActive(
+              currentPartnerId || authenticatedPartnerProfile?.public_code || null,
+              COUNTRY_BY_ID[activeCountryId]?.countryCode || 'RS'
+            );
+          if (import.meta.env.DEV && isDemoUno1LiveHydration) {
+            const demoHosp = getDemoHospitalityState();
+            setPassportPartnerType('Organisation');
+            setPassportHospitalityDraft(demoHosp.hospitalityProfileDraft);
+            setPassportHospitalityPublished(demoHosp.hospitalityProfilePublished);
+            setPassportHospitalityVerificationStatus(demoHosp.hospitalityVerificationStatus);
+          } else if (res.content.partner_type) {
             setPassportPartnerType(res.content.partner_type === 'Organisation' ? 'Organisation' : 'Individual');
           }
           if (res.content.website !== undefined) {
@@ -2899,6 +2966,13 @@ export default function PartnersScreen({
           setPassportMedicalVerificationStatus(
             (res.content.medical_verification_status as MedicalVerificationStatus) || 'not_applicable'
           );
+          if (!isDemoUno1LiveHydration) {
+            setPassportHospitalityDraft(res.content.hospitality_profile_draft ?? null);
+            setPassportHospitalityPublished(res.content.hospitality_profile_published ?? null);
+            setPassportHospitalityVerificationStatus(
+              (res.content.hospitality_verification_status as HospitalityVerificationStatus) || 'not_applicable'
+            );
+          }
           if (Array.isArray((res.content as any).applied_recs)) {
             setAppliedRecs((res.content as any).applied_recs.map(String));
           }
@@ -2955,6 +3029,87 @@ export default function PartnersScreen({
       isCancelled = true;
     };
   }, [portalRole, activePartnerId, authenticatedPartnerProfile, activeCountryId]);
+
+  // Isolated DEV-only demonstration hospitality portfolio hydration for UNO1 in Serbia (RS) when ?pe_demo=1 is active.
+  // Preserves all existing UNO1 identity, credentials, intro, photo, recommendations, Private Openings, and Personal Requests.
+  useEffect(() => {
+    if (!import.meta.env.DEV || portalRole !== 'partner') return;
+    const countryIso = COUNTRY_BY_ID[activeCountryId]?.countryCode || 'RS';
+    const candidateId = activePartnerId || authenticatedPartnerProfile?.public_code || null;
+    if (!isUno1PrivateEscapesDemoActive(candidateId, countryIso)) return;
+
+    const syncDemoHospitality = () => {
+      const demoHosp = getDemoHospitalityState();
+      setPassportPartnerType('Organisation');
+      setPassportHospitalityDraft(demoHosp.hospitalityProfileDraft);
+      setPassportHospitalityPublished(demoHosp.hospitalityProfilePublished);
+      setPassportHospitalityVerificationStatus(demoHosp.hospitalityVerificationStatus);
+    };
+
+    syncDemoHospitality();
+    window.addEventListener(PRIVATE_ESCAPES_DEMO_UPDATED_EVENT, syncDemoHospitality);
+    return () => {
+      window.removeEventListener(PRIVATE_ESCAPES_DEMO_UPDATED_EVENT, syncDemoHospitality);
+    };
+  }, [portalRole, activePartnerId, authenticatedPartnerProfile?.public_code, activeCountryId]);
+
+  // Authoritative Private Escapes dashboard eligibility sync (server-backed in production; DEV demo adapter only when ?pe_demo=1 for UNO1 in RS).
+  useEffect(() => {
+    if (portalRole !== 'partner') {
+      setPrivateEscapesEligible(false);
+      setPrivateEscapesOfferCount(0);
+      setPrivateEscapesAttentionCount(0);
+      return;
+    }
+    let cancelled = false;
+    const countryIso = COUNTRY_BY_ID[activeCountryId]?.countryCode || 'RS';
+    const candidateId = activePartnerId || authenticatedPartnerProfile?.public_code || null;
+
+    const loadEligibility = async () => {
+      const [res, inqList] = await Promise.all([
+        fetchPartnerPrivateEscapes({
+          partnerId: candidateId,
+          countryCode: countryIso,
+        }),
+        fetchPartnerPrivateEscapeInquiries({
+          partnerId: candidateId,
+          countryCode: countryIso,
+        }),
+      ]);
+      if (cancelled) return;
+      if (res.success && res.canPublishPrivateEscapes) {
+        setPrivateEscapesEligible(true);
+        setPrivateEscapesOfferCount(Array.isArray(res.offers) ? res.offers.length : 0);
+        const attention = (Array.isArray(inqList) ? inqList : []).filter(
+          (i) =>
+            i.status === 'submitted' ||
+            (i.status === 'visitor_confirmed' && !i.partner_acknowledged_at)
+        ).length;
+        setPrivateEscapesAttentionCount(attention);
+      } else {
+        setPrivateEscapesEligible(false);
+        setPrivateEscapesOfferCount(0);
+        setPrivateEscapesAttentionCount(0);
+      }
+    };
+
+    void loadEligibility();
+
+    if (import.meta.env.DEV) {
+      const onDemoUpdate = () => {
+        void loadEligibility();
+      };
+      window.addEventListener(PRIVATE_ESCAPES_DEMO_UPDATED_EVENT, onDemoUpdate);
+      return () => {
+        cancelled = true;
+        window.removeEventListener(PRIVATE_ESCAPES_DEMO_UPDATED_EVENT, onDemoUpdate);
+      };
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [portalRole, activePartnerId, authenticatedPartnerProfile?.public_code, activeCountryId]);
 
   const handleUpdatePortalPin = () => {
     setPortalPinError('');
@@ -4603,6 +4758,30 @@ export default function PartnersScreen({
     const norm = validation.normalized;
 
     try {
+      const countryIsoForDemo = COUNTRY_BY_ID[activeCountryId]?.countryCode || 'RS';
+      const isUno1DemoMode =
+        import.meta.env.DEV &&
+        isUno1PrivateEscapesDemoActive(
+          targetId || authenticatedPartnerProfile?.public_code || null,
+          countryIsoForDemo
+        );
+
+      // In DEV ?pe_demo=1 mode for UNO1, keep Hospitality Passport edits strictly in isolated local demo state (zero live Supabase writes).
+      if (import.meta.env.DEV && isUno1DemoMode && passportSection === 'hospitality_profile') {
+        const savedDemo = saveDemoHospitalityDraft(passportHospitalityDraft);
+        setPassportHospitalityVerificationStatus(savedDemo.hospitalityVerificationStatus);
+        setPassportModified(false);
+        setPassportMsg({
+          type: 'success',
+          text:
+            options?.successMessage ||
+            (isSr
+              ? 'Demo nacrt ugostiteljskog pasoša je sačuvan lokalno (bez upisa u bazu).'
+              : 'Demo Hospitality Passport draft saved locally (zero live Supabase writes).'),
+        });
+        return;
+      }
+
       if (options?.includeContactApi) {
         await updatePartnerProfessionalContact(profContactPhone || null, profContactEmail || null);
       }
@@ -4632,6 +4811,8 @@ export default function PartnersScreen({
           noticeWindow: passportNoticeWindow,
           appliedRecRanks: countryScopedAppliedRecRanks,
           medicalCredentials: sanitizeMedicalCredentials(passportMedicalCredentials),
+          hospitalityProfileDraft:
+            !isUno1DemoMode && passportPartnerType === 'Organisation' ? passportHospitalityDraft : null,
         }
       );
 
@@ -4666,6 +4847,9 @@ export default function PartnersScreen({
         notice_window: passportNoticeWindow,
         medical_credentials: sanitizedMedForSnapshot,
         medical_verification_status: nextMedVerificationStatus,
+        hospitality_profile_draft: passportPartnerType === 'Organisation' ? passportHospitalityDraft : null,
+        hospitality_profile_published: passportHospitalityPublished,
+        hospitality_verification_status: passportHospitalityVerificationStatus,
         applied_recs: countryScopedAppliedRecs,
         applied_rec_ranks: countryScopedAppliedRecRanks,
         applied_recs_note: appliedRecsNote || null,
@@ -4768,6 +4952,16 @@ export default function PartnersScreen({
           noticeWindow: passportNoticeWindow,
           appliedRecRanks: countryScopedAppliedRecRanks,
           medicalCredentials: sanitizeMedicalCredentials(passportMedicalCredentials),
+          hospitalityProfileDraft:
+            !(
+              import.meta.env.DEV &&
+              isUno1PrivateEscapesDemoActive(
+                targetId || authenticatedPartnerProfile?.public_code || null,
+                COUNTRY_BY_ID[activeCountryId]?.countryCode || 'RS'
+              )
+            ) && passportPartnerType === 'Organisation'
+              ? passportHospitalityDraft
+              : null,
         }
       );
 
@@ -4810,6 +5004,9 @@ export default function PartnersScreen({
         notice_window: passportNoticeWindow,
         medical_credentials: sanitizedMedForSubmit,
         medical_verification_status: sanitizedMedForSubmit?.enabled ? 'pending_review' : passportMedicalVerificationStatus,
+        hospitality_profile_draft: passportPartnerType === 'Organisation' ? passportHospitalityDraft : null,
+        hospitality_profile_published: passportHospitalityPublished,
+        hospitality_verification_status: passportHospitalityVerificationStatus,
         applied_recs: countryScopedAppliedRecs,
         applied_rec_ranks: countryScopedAppliedRecRanks,
         applied_recs_note: appliedRecsNote || null,
@@ -6831,6 +7028,41 @@ export default function PartnersScreen({
                         <ChevronRight size={17} strokeWidth={1.65} className="text-[#2D3025]/45 shrink-0" aria-hidden="true" />
                       </button>
 
+                      {privateEscapesEligible && (
+                        <button
+                          type="button"
+                          data-testid="associate-row-private-escapes"
+                          onClick={() => {
+                            setPartnerWorkspaceTab('opportunities');
+                            scrollToPartnerAnchor('partner-private-escapes-anchor');
+                            triggerHaptic(8);
+                          }}
+                          className="w-full min-h-[54px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#FAF9F5] transition-colors cursor-pointer"
+                        >
+                          <span className="flex items-center gap-3 min-w-0">
+                            <Building2 size={17} strokeWidth={1.65} className="text-[#800020] shrink-0" aria-hidden="true" />
+                            <span className="font-sans text-[15px] font-medium text-[#2D3025]">
+                              {getPrivateEscapesCopy(normalizeSupportedLang(portalLang || language)).atelierTitle}
+                            </span>
+                            {privateEscapesAttentionCount > 0 && (
+                              <span
+                                data-testid="associate-row-private-escapes-dot"
+                                className="w-2 h-2 rounded-full bg-[#800020] shrink-0"
+                                aria-label="New Private Escape activity"
+                              />
+                            )}
+                          </span>
+                          <span className="flex items-center gap-2 shrink-0">
+                            {privateEscapesOfferCount > 0 && (
+                              <span className="text-[14px] font-serif font-semibold text-[#800020] tabular-nums">
+                                {privateEscapesOfferCount}
+                              </span>
+                            )}
+                            <ChevronRight size={17} strokeWidth={1.65} className="text-[#2D3025]/45" aria-hidden="true" />
+                          </span>
+                        </button>
+                      )}
+
                       <button
                         type="button"
                         data-testid="associate-row-profile"
@@ -6980,6 +7212,11 @@ export default function PartnersScreen({
                     passportMedicalCredentials={passportMedicalCredentials}
                     setPassportMedicalCredentials={setPassportMedicalCredentials}
                     passportMedicalVerificationStatus={passportMedicalVerificationStatus}
+                    partnerId={activePartnerId}
+                    passportHospitalityDraft={passportHospitalityDraft}
+                    setPassportHospitalityDraft={setPassportHospitalityDraft}
+                    passportHospitalityPublished={passportHospitalityPublished}
+                    passportHospitalityVerificationStatus={passportHospitalityVerificationStatus}
                     madeInSerbiaSummary={madeInSerbiaSummary}
                     onMadeInSerbiaSummaryChange={setMadeInSerbiaSummary}
                     appliedRecsCount={countryScopedAppliedRecs.length}
@@ -9024,6 +9261,21 @@ export default function PartnersScreen({
                               location: r.location,
                             }))}
                         />
+                      </div>
+
+                      <div id="partner-private-escapes-anchor" className="scroll-mt-4">
+                        <PartnerPortalErrorBoundary
+                          language={portalLang || language}
+                          countryId={activeCountryId}
+                          onReturnHome={() => setPartnerWorkspaceTab('opportunities')}
+                        >
+                          <PartnerPrivateEscapesSection
+                            language={portalLang || language}
+                            partnerId={activePartnerId || authenticatedPartnerProfile?.public_code || null}
+                            countryCode={COUNTRY_BY_ID[activeCountryId]?.countryCode || 'RS'}
+                            approvedHospitalityProfile={passportHospitalityPublished}
+                          />
+                        </PartnerPortalErrorBoundary>
                       </div>
 
                       <div id="partner-active-inquiries-anchor" className="scroll-mt-4">

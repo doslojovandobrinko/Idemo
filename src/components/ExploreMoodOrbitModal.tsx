@@ -7,7 +7,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronRight, Compass, Move, Maximize2, RotateCw, X } from 'lucide-react';
 import MoodOrbit from './MoodOrbit';
-import { ONBOARDING_TRANSLATIONS } from './OnboardingOverlay';
+import { CompanionHelpButton } from './travellersCompanion/CompanionHelpButton';
+import { getMoodOrbitCardLabels } from '../data/moodOrbitLabels';
 import { deriveArchetype, getMoodQuadrantTheme, MoodAxisQuadrant } from '../lib/archetypeHelper';
 import { formatMoodDurationLabel, formatMoodBudgetDisplay } from '../lib/moodOrbitRange';
 import { Category } from '../types';
@@ -272,7 +273,7 @@ export const ExploreMoodOrbitModal: React.FC<ExploreMoodOrbitModalProps> = ({
     }
   }, [isOpen, orbitX, orbitY, budget, time]);
 
-  const introCard0 = (ONBOARDING_TRANSLATIONS[language] || ONBOARDING_TRANSLATIONS.en).cards[0];
+  const introCard0 = getMoodOrbitCardLabels(language);
 
   const pendingArchetype = useMemo(
     () => deriveArchetype(pendingOrbit.x, pendingOrbit.y, pendingOrbit.budget, pendingOrbit.time, selectedCats),
@@ -341,45 +342,18 @@ export const ExploreMoodOrbitModal: React.FC<ExploreMoodOrbitModalProps> = ({
                   {pendingSummary.moodLabel} · {pendingSummary.timeBudgetLabel}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label={t.cancel_label || 'Cancel'}
-                className="min-w-[44px] min-h-[44px] -mr-2 -mt-1 rounded-full flex items-center justify-center text-[#2D3025] hover:bg-black/5 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#800020]"
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            {onOpenIntroCards && (
-              <div className="flex justify-end -mt-1">
+              <div className="flex items-center gap-0.5 -mr-2 -mt-1 shrink-0">
+                <CompanionHelpButton context="mood_orbit" />
                 <button
                   type="button"
-                  data-testid="explore-mood-orbit-how-idemo-works"
-                  onClick={() => {
-                    triggerHaptic?.(6);
-                    onClose();
-                    onOpenIntroCards();
-                  }}
-                  className="min-h-[44px] px-3.5 py-2 rounded-[14px] bg-[#FAF9F5] border border-[#23251E]/70 shadow-[0_2px_0_rgba(29,31,25,0.16),0_1px_3px_rgba(29,31,25,0.08)] hover:bg-[#EFECE3] active:translate-y-[1.5px] active:shadow-[inset_0_1px_3px_rgba(0,0,0,0.18)] text-[#1D1F19] inline-flex items-center gap-1.5 transition-all cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#800020]"
+                  onClick={onClose}
+                  aria-label={t.cancel_label || 'Cancel'}
+                  className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-[#2D3025] hover:bg-black/5 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#800020]"
                 >
-                  <Compass size={15} className="text-[#800020] shrink-0 stroke-[2.1]" />
-                  <span className="text-[11.5px] font-sans font-bold tracking-[0.01em] whitespace-nowrap">
-                    {language === 'sr'
-                      ? 'Kako IDEMO radi'
-                      : language === 'zh'
-                      ? '了解 IDEMO'
-                      : language === 'es'
-                      ? 'Cómo funciona IDEMO'
-                      : language === 'de'
-                      ? 'So funktioniert IDEMO'
-                      : language === 'ru'
-                      ? 'Как работает IDEMO'
-                      : 'How IDEMO Works'}
-                  </span>
+                  <X size={20} />
                 </button>
               </div>
-            )}
+            </div>
 
             <MoodOrbit
               language={language}

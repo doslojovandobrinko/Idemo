@@ -13,8 +13,8 @@
  * calls (all assets served statically from /assets/handbook/{en,sr}/*.webp).
  */
 
-import React, { useEffect } from 'react';
-import { Maximize2, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Maximize2, WifiOff, X } from 'lucide-react';
 import type { HandbookLang, HandbookScreenshotSpec } from './partnerHandbookContent';
 
 export interface HandbookScreenshotFrameProps {
@@ -26,15 +26,63 @@ export interface HandbookScreenshotFrameProps {
 
 const SCREENSHOT_FRAME_COPY: Record<
   HandbookLang,
-  { enlargePrefix: string; enlargeBtn: string; modalEyebrow: string; closeBtn: string }
+  {
+    enlargePrefix: string;
+    enlargeBtn: string;
+    modalEyebrow: string;
+    closeBtn: string;
+    offlineImageNote: string;
+  }
 > = {
-  en: { enlargePrefix: 'Enlarge screenshot:', enlargeBtn: 'Enlarge', modalEyebrow: 'IDEMO SCREEN · ENLARGED', closeBtn: 'Close' },
-  sr: { enlargePrefix: 'Uvećaj snimak ekrana:', enlargeBtn: 'Uvećaj', modalEyebrow: 'IDEMO EKRAN · UVEĆAN PRIKAZ', closeBtn: 'Zatvori' },
-  de: { enlargePrefix: 'Bildschirmfoto vergrößern:', enlargeBtn: 'Vergrößern', modalEyebrow: 'IDEMO-ANSICHT · VERGRÖSSERT', closeBtn: 'Schließen' },
-  es: { enlargePrefix: 'Ampliar captura:', enlargeBtn: 'Ampliar', modalEyebrow: 'PANTALLA IDEMO · AMPLIADA', closeBtn: 'Cerrar' },
-  hu: { enlargePrefix: 'Képernyőkép nagyítása:', enlargeBtn: 'Nagyítás', modalEyebrow: 'IDEMO KÉPERNYŐ · NAGYÍTOTT', closeBtn: 'Bezárás' },
-  ru: { enlargePrefix: 'Увеличить снимок экрана:', enlargeBtn: 'Увеличить', modalEyebrow: 'ЭКРАН IDEMO · УВЕЛИЧЕНО', closeBtn: 'Закрыть' },
-  zh: { enlargePrefix: '放大界面截图：', enlargeBtn: '放大', modalEyebrow: 'IDEMO 界面 · 放大视图', closeBtn: '关闭' },
+  en: {
+    enlargePrefix: 'Enlarge screenshot:',
+    enlargeBtn: 'Enlarge',
+    modalEyebrow: 'IDEMO SCREEN · ENLARGED',
+    closeBtn: 'Close',
+    offlineImageNote: 'Preview image available once opened online.',
+  },
+  sr: {
+    enlargePrefix: 'Uvećaj snimak ekrana:',
+    enlargeBtn: 'Uvećaj',
+    modalEyebrow: 'IDEMO EKRAN · UVEĆAN PRIKAZ',
+    closeBtn: 'Zatvori',
+    offlineImageNote: 'Snimak ekrana je dostupan nakon jednog otvaranja online.',
+  },
+  de: {
+    enlargePrefix: 'Bildschirmfoto vergrößern:',
+    enlargeBtn: 'Vergrößern',
+    modalEyebrow: 'IDEMO-ANSICHT · VERGRÖSSERT',
+    closeBtn: 'Schließen',
+    offlineImageNote: 'Vorschaubild nach einmaligem Online-Öffnen verfügbar.',
+  },
+  es: {
+    enlargePrefix: 'Ampliar captura:',
+    enlargeBtn: 'Ampliar',
+    modalEyebrow: 'PANTALLA IDEMO · AMPLIADA',
+    closeBtn: 'Cerrar',
+    offlineImageNote: 'Vista previa disponible tras abrirla una vez con conexión.',
+  },
+  hu: {
+    enlargePrefix: 'Képernyőkép nagyítása:',
+    enlargeBtn: 'Nagyítás',
+    modalEyebrow: 'IDEMO KÉPERNYŐ · NAGYÍTOTT',
+    closeBtn: 'Bezárás',
+    offlineImageNote: 'Az előnézet egyszeri online megnyitás után érhető el.',
+  },
+  ru: {
+    enlargePrefix: 'Увеличить снимок экрана:',
+    enlargeBtn: 'Увеличить',
+    modalEyebrow: 'ЭКРАН IDEMO · УВЕЛИЧЕНО',
+    closeBtn: 'Закрыть',
+    offlineImageNote: 'Снимок экрана станет доступен после одного открытия онлайн.',
+  },
+  zh: {
+    enlargePrefix: '放大界面截图：',
+    enlargeBtn: '放大',
+    modalEyebrow: 'IDEMO 界面 · 放大视图',
+    closeBtn: '关闭',
+    offlineImageNote: '联网查看一次后即可离线显示界面截图。',
+  },
 };
 
 /**
@@ -44,9 +92,34 @@ const SCREENSHOT_FRAME_COPY: Record<
  */
 const AnnotatedScreenshotStage: React.FC<{
   screenshot: HandbookScreenshotSpec;
+  offlineNote: string;
   enlarged?: boolean;
-}> = ({ screenshot, enlarged = false }) => {
+}> = ({ screenshot, offlineNote, enlarged = false }) => {
   const aspectRatio = `${screenshot.width} / ${screenshot.height}`;
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [screenshot.src]);
+
+  if (imgFailed) {
+    return (
+      <div
+        data-testid={`handbook-screenshot-offline-fallback-${screenshot.id}`}
+        className="w-full max-w-[340px] rounded-xl border border-[#2D3025]/14 bg-[#FAF9F5] px-4 py-5 flex flex-col items-center justify-center text-center gap-2 shadow-[0_2px_10px_rgba(32,26,20,0.05)]"
+      >
+        <div className="w-9 h-9 rounded-full bg-[#800020]/10 text-[#800020] flex items-center justify-center">
+          <WifiOff size={18} strokeWidth={1.9} aria-hidden="true" />
+        </div>
+        <p className="font-sans text-[15px] font-semibold text-[#2D3025] leading-snug">
+          {screenshot.alt}
+        </p>
+        <p className="font-sans text-[14px] text-[#5A584F] leading-snug">
+          {offlineNote}
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -61,6 +134,7 @@ const AnnotatedScreenshotStage: React.FC<{
         loading="eager"
         decoding="async"
         draggable={false}
+        onError={() => setImgFailed(true)}
         className="block w-full h-full object-contain select-none pointer-events-none"
       />
 
@@ -135,7 +209,7 @@ export const HandbookScreenshotFrame: React.FC<HandbookScreenshotFrameProps> = (
             : ''
         }`}
       >
-        <AnnotatedScreenshotStage screenshot={screenshot} />
+        <AnnotatedScreenshotStage screenshot={screenshot} offlineNote={frameCopy.offlineImageNote} />
       </div>
 
       {/* Discreet bottom-right enlarge badge in dedicated mount strip (zero overlap with screenshot) */}
@@ -207,7 +281,7 @@ export const HandbookEnlargedScreenshotModal: React.FC<HandbookEnlargedScreensho
         </div>
 
         <div className="flex items-center justify-center rounded-xl bg-[#F3EDE0] p-2">
-          <AnnotatedScreenshotStage screenshot={screenshot} enlarged />
+          <AnnotatedScreenshotStage screenshot={screenshot} offlineNote={frameCopy.offlineImageNote} enlarged />
         </div>
 
         <p className="font-sans text-[15px] font-semibold text-[#1E2019] leading-snug text-left">

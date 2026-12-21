@@ -350,6 +350,159 @@ serve(async (req) => {
       }
 
       const inquiryStatus = String(valData.status || "").toLowerCase();
+      const inquiryDomain = String(valData.inquiry_domain || "").toLowerCase();
+
+      // Isolated Private Escapes 4-Stage Disclosure Boundary (Reads strictly from immutable snapshot)
+      if (inquiryDomain === "private_escape") {
+        if (!["awaiting_visitor", "confirmed", "in_progress"].includes(inquiryStatus)) {
+          return new Response(
+            JSON.stringify({
+              success: true,
+              inquiry_domain: "private_escape",
+              disclosure_stage: "locked_pre_response",
+              introduction_available: false,
+              message: "Property identity and preferential price are revealed upon positive hotel response.",
+            }),
+            { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+
+        const [{ data: peMatches, error: peMatchErr }, { data: peSnapshot, error: peSnapErr }] = await Promise.all([
+          supabase
+            .from("inquiry_matches")
+            .select("id, partner_id, status, created_at")
+            .eq("inquiry_id", inquiryId)
+            .in("status", ["selected", "responded"])
+            .order("created_at", { ascending: false }),
+          supabase
+            .from("inquiry_private_escape_snapshots")
+            .select("*")
+            .eq("inquiry_id", inquiryId)
+            .maybeSingle(),
+        ]);
+
+        if (peMatchErr || !peMatches || peMatches.length === 0 || peSnapErr || !peSnapshot) {
+          return new Response(
+            JSON.stringify({
+              success: true,
+              inquiry_domain: "private_escape",
+              disclosure_stage: "locked_pre_response",
+              introduction_available: false,
+              message: "Property identity and preferential price are revealed upon positive hotel response.",
+            }),
+            { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+
+        const activeMatch = peMatches.find((m: any) => m.status === "selected") || peMatches[0];
+        const isStage4Confirmed =
+          activeMatch.status === "selected" &&
+          (inquiryStatus === "confirmed" || inquiryStatus === "in_progress");
+        const isStage3Proposal =
+          !isStage4Confirmed &&
+          activeMatch.status === "responded" &&
+          inquiryStatus === "awaiting_visitor";
+
+        if (!isStage3Proposal && !isStage4Confirmed) {
+          return new Response(
+            JSON.stringify({
+              success: true,
+              inquiry_domain: "private_escape",
+              disclosure_stage: "locked_pre_response",
+              introduction_available: false,
+              message: "Property identity and preferential price are revealed upon positive hotel response.",
+            }),
+            { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+
+        // Mint short-lived (300s) signed URLs exclusively for Studio-approved snapshot photos (max 4)
+        const snapProfile =
+          peSnapshot.hospitality_profile_snapshot &&
+          typeof peSnapshot.hospitality_profile_snapshot === "object" &&
+          !Array.isArray(peSnapshot.hospitality_profile_snapshot)
+            ? (peSnapshot.hospitality_profile_snapshot as Record<string, any>)
+            : {};
+        const allowedPrefix = `${peSnapshot.partner_id}/hospitality/`;
+        const photoPaths: string[] = Array.isArray(snapProfile.property_photo_paths)
+          ? snapProfile.property_photo_paths
+              .map((p: unknown) => String(p || "").trim())
+              .filter((p: string) => p.startsWith(allowedPrefix) && !p.includes(".."))
+              .slice(0, 4)
+          : [];
+
+        const signedPropertyPhotos: string[] = [];
+        for (const p of photoPaths) {
+          try {
+            const { data: signedData } = await supabase.storage
+              .from("partner-passports")
+              .createSignedUrl(p, 300);
+            if (signedData?.signedUrl) {
+              signedPropertyPhotos.push(signedData.signedUrl);
+            }
+          } catch {
+            // Skip unreadable optional photo without exposing storage error
+          }
+        }
+
+        return new Response(
+          JSON.stringify({
+            success: true,
+            inquiry_domain: "private_escape",
+            disclosure_stage: isStage4Confirmed ? "stage_4_confirmed" : "stage_3_proposal",
+            introduction_available: true,
+            partner_name: peSnapshot.property_name_snapshot || "Verified Hospitality Property",
+            introduction: peSnapshot.property_intro_snapshot || null,
+            property_category: snapProfile.property_category || null,
+            star_classification: snapProfile.star_classification || null,
+            accommodation_categories: Array.isArray(snapProfile.accommodation_categories)
+              ? snapProfile.accommodation_categories
+              : [],
+            facilities: Array.isArray(snapProfile.facilities) ? snapProfile.facilities : [],
+            property_photos: signedPropertyPhotos,
+            offer_terms: {
+              offer_public_code: peSnapshot.public_code,
+              country_code: peSnapshot.country_code,
+              region_code: peSnapshot.region_code,
+              experience_category: peSnapshot.experience_category,
+              duration_nights: peSnapshot.duration_nights,
+              day_spa_access_duration_minutes: peSnapshot.day_spa_access_duration_minutes ?? null,
+              day_spa_access_label: peSnapshot.day_spa_access_label ?? null,
+              requested_adults: peSnapshot.requested_adults,
+              requested_children: peSnapshot.requested_children,
+              board_basis: peSnapshot.board_basis,
+              inclusions: Array.isArray(peSnapshot.inclusions) ? peSnapshot.inclusions : [],
+              currency_code: peSnapshot.currency_code,
+              regular_price_minor: peSnapshot.regular_price_minor,
+              preferential_price_minor: peSnapshot.preferential_price_minor,
+              monetary_saving_minor: peSnapshot.monetary_saving_minor,
+              discount_percent: peSnapshot.discount_percent,
+              mandatory_charges_summary: peSnapshot.mandatory_charges_summary,
+              cancellation_conditions: peSnapshot.cancellation_conditions,
+              snapshot_captured_at: peSnapshot.snapshot_captured_at,
+            },
+            // Stage 4 confidential reservation handoff fields strictly withheld during Stage 3
+            contact_phone: isStage4Confirmed ? peSnapshot.reservation_phone_snapshot || null : null,
+            contact_email: isStage4Confirmed ? peSnapshot.reservation_email_snapshot || null : null,
+            official_website: isStage4Confirmed ? peSnapshot.official_website_snapshot || null : null,
+            reservation_instructions: isStage4Confirmed ? peSnapshot.reservation_instructions_snapshot || null : null,
+            confidential_reference: isStage4Confirmed ? peSnapshot.internal_hotel_ref || null : null,
+            confirmation_type: isStage4Confirmed ? "direct_property_introduction" : null,
+            handoff_notice: isStage4Confirmed
+              ? "Introduction confirmed. Contact the property directly to complete your reservation."
+              : null,
+          }),
+          {
+            status: 200,
+            headers: {
+              ...corsHeaders,
+              "Content-Type": "application/json",
+              "Cache-Control": "no-store, private, max-age=0",
+            },
+          }
+        );
+      }
+
       if (!["awaiting_visitor", "confirmed", "in_progress"].includes(inquiryStatus)) {
         return new Response(
           JSON.stringify({
@@ -502,7 +655,14 @@ serve(async (req) => {
           contact_email: contactEmail,
           content_version: profileRow.content_version,
         }),
-        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        {
+          status: 200,
+          headers: {
+            ...corsHeaders,
+            "Content-Type": "application/json",
+            "Cache-Control": "no-store, private, max-age=0",
+          },
+        }
       );
     } else {
       return errorResponse(404, "Endpoint not found.");

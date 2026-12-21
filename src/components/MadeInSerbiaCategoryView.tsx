@@ -14,6 +14,7 @@ import {
   getMadeInCountryRegionOrder,
 } from '../lib/madeInSerbiaConfig';
 import { getOptimizedImageUrl } from '../utils/assetHelper';
+import { CompanionHelpButton } from './travellersCompanion/CompanionHelpButton';
 
 interface MadeInSerbiaCategoryViewProps {
   producers: MadeInSerbiaProducer[];
@@ -81,13 +82,16 @@ export const MadeInSerbiaCategoryView: React.FC<MadeInSerbiaCategoryViewProps> =
       </button>
 
       {/* Playfair Display Heading */}
-      <h1
-        id="made-in-serbia-heading"
-        data-testid="made-in-serbia-heading"
-        className="mt-1 font-serif text-[34px] sm:text-[36px] leading-[1.08] font-bold tracking-[-0.02em] text-[#2D3025]"
-      >
-        {copy.categoryTitle}
-      </h1>
+      <div className="mt-1 flex items-center justify-between gap-2">
+        <h1
+          id="made-in-serbia-heading"
+          data-testid="made-in-serbia-heading"
+          className="font-serif text-[34px] sm:text-[36px] leading-[1.08] font-bold tracking-[-0.02em] text-[#2D3025]"
+        >
+          {copy.categoryTitle}
+        </h1>
+        <CompanionHelpButton context="made_in_country" className="-mr-2 shrink-0" />
+      </div>
 
       {/* Understated Hairline Region Selector: "Across Serbia ⌄" */}
       <div className="mt-4 relative border-y border-[#DFDAD0]">

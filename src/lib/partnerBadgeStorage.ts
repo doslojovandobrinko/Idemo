@@ -8,6 +8,11 @@ import { partnerSessionStorage } from './partnerSessionStorage';
 import { fetchPartnerOpportunities } from './partnerService';
 import { type CountryId, getPersistedCountryId } from '../config/countries';
 import { inferCountryFromInquiry, isInquiryForCountry } from './destinationIsolation';
+import {
+  PRIVATE_ESCAPES_DEMO_STORE_KEY,
+  isPrivateEscapesDevDemoEnabled,
+  isUno1PrivateEscapesDemoActive,
+} from './privateEscapesDemoAdapter';
 
 const PARTNER_SEEN_INQUIRIES_KEY = 'idemo_partner_seen_inquiries_v1';
 const PARTNER_SEEN_MESSAGES_KEY = 'idemo_partner_seen_messages_v1';
@@ -435,6 +440,56 @@ export function checkAnyPartnerUnseenBadge(targetCountry?: CountryId): boolean {
           if (matchesRec && !vInq.cached_proposal && !vInq.confirmed_arrangement) {
             activeBadgeKeys.push(String(vId));
           }
+        }
+      }
+    }
+
+    // 3. Check Private Escapes partner inquiries awaiting hotel response (Direction 1)
+    //    or unacknowledged visitor confirmations (Stage 4), strictly scoped to active partner + active country.
+    const countryCodeMap: Record<CountryId, 'RS' | 'ME' | 'HR' | 'HU'> = {
+      serbia: 'RS',
+      montenegro: 'ME',
+      croatia: 'HR',
+      hungary: 'HU',
+    };
+    const activeCountryCode = countryCodeMap[activeCountry] || 'RS';
+
+    const rawPeAttention = safeStorage.getItem('idemo_pe_partner_attention_v1');
+    if (rawPeAttention) {
+      const peItems = JSON.parse(rawPeAttention);
+      if (Array.isArray(peItems)) {
+        for (const item of peItems) {
+          const itemCountry = String(item?.country_code || '').toUpperCase();
+          const itemPartner = String(item?.partner_key || '').toLowerCase();
+          if (itemCountry !== activeCountryCode) continue;
+          if (itemPartner !== partnerIdLower && (!codeLower || itemPartner !== codeLower)) continue;
+          const id = String(item?.inquiry_id || '');
+          if (!id) continue;
+          if (item.status === 'visitor_confirmed' && !item.partner_acknowledged_at) {
+            return true;
+          }
+          if (item.status === 'submitted') {
+            return true;
+          }
+        }
+      }
+    }
+
+    if (
+      import.meta.env.DEV &&
+      isPrivateEscapesDevDemoEnabled() &&
+      isUno1PrivateEscapesDemoActive(session.partnerId || session.publicCode, activeCountryCode)
+    ) {
+      const rawDemoPe = safeStorage.getItem(PRIVATE_ESCAPES_DEMO_STORE_KEY);
+      if (rawDemoPe) {
+        const parsedDemo = JSON.parse(rawDemoPe);
+        if (parsedDemo && Array.isArray(parsedDemo.inquiries)) {
+          const hasPendingPe = parsedDemo.inquiries.some(
+            (inq: any) =>
+              String(inq?.country_code || '').toUpperCase() === activeCountryCode &&
+              (inq.status === 'submitted' || (inq.status === 'visitor_confirmed' && !inq.partner_acknowledged_at))
+          );
+          if (hasPendingPe) return true;
         }
       }
     }

@@ -1,0 +1,1466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>IDEMO — Private Creator Visual Approval Board (Batch 3 Media Candidates)</title>
+  <style>
+    :root {
+      --ivory: #FAF9F5;
+      --paper: #FFFFFF;
+      --sand: #F1EFE8;
+      --border: #E2DFD6;
+      --ink: #1A1C15;
+      --muted: #5C5A4D;
+      --oxblood: #800020;
+      --oxblood-dark: #5E0017;
+      --gold: #B08D57;
+      --ok: #1E5631;
+      --ok-bg: #EAF4ED;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      --font-serif: Georgia, "Playfair Display", "Times New Roman", serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--ivory);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 60;
+      background: rgba(250, 249, 245, 0.94);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand-block {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .private-tag {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--oxblood);
+      background: rgba(128, 0, 32, 0.08);
+      border: 1px solid rgba(128, 0, 32, 0.25);
+      padding: 4px 10px;
+      border-radius: 6px;
+    }
+
+    .meta-tag {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .download-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--ink);
+      color: #FAF9F5;
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 9px 15px;
+      border-radius: 8px;
+      border: 1px solid var(--ink);
+      transition: background 0.15s ease, transform 0.1s ease;
+    }
+    .download-btn:hover { background: var(--oxblood); border-color: var(--oxblood); }
+
+    .container {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 28px 20px 64px;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(26px, 3vw, 34px);
+      font-weight: 700;
+      margin: 0 0 8px;
+      letter-spacing: -0.01em;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      max-width: 820px;
+      margin: 0 0 22px;
+      font-size: 15px;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px;
+      margin-bottom: 32px;
+    }
+
+    .kpi-card {
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+
+    .kpi-card.highlight {
+      border-color: rgba(128, 0, 32, 0.45);
+      background: linear-gradient(180deg, #FFFFFF 0%, #FDF9F8 100%);
+    }
+
+    .kpi-label {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .kpi-value {
+      font-size: 22px;
+      font-weight: 800;
+      color: var(--ink);
+    }
+
+    .kpi-sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .kpi-sub strong { color: var(--ok); }
+
+    .section {
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      margin-bottom: 28px;
+    }
+
+    .section-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 18px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .section-title {
+      font-family: var(--font-serif);
+      font-size: 22px;
+      margin: 0 0 4px;
+    }
+
+    .section-desc {
+      margin: 0;
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    .seg-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .seg-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--ivory);
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 8px 13px;
+      border-radius: 8px;
+      cursor: pointer;
+      min-height: 40px;
+      transition: all 0.15s ease;
+    }
+    .seg-btn:hover { border-color: var(--oxblood); }
+    .seg-btn.active {
+      background: var(--oxblood);
+      color: #FFFFFF;
+      border-color: var(--oxblood);
+    }
+
+    /* Section 1: Faithful Mobile Frames */
+    .mobile-stage {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+      gap: 28px;
+      justify-items: center;
+      padding-top: 8px;
+    }
+
+    .phone-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      max-width: 394px;
+    }
+
+    .phone-caption {
+      display: flex;
+      width: 100%;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .phone-payload {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--oxblood);
+      background: rgba(128, 0, 32, 0.08);
+      padding: 3px 8px;
+      border-radius: 6px;
+    }
+
+    .phone-frame {
+      width: 375px;
+      height: 700px;
+      max-width: 100%;
+      background: var(--ivory);
+      border: 10px solid #1E1F1B;
+      border-radius: 38px;
+      box-shadow: 0 18px 42px rgba(26, 28, 21, 0.16);
+      overflow: hidden;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Welcome Screen faithful reproduction */
+    .welcome-repro {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 14px 16px;
+      background: #FAF9F5;
+      height: 100%;
+    }
+
+    .welcome-switch {
+      align-self: flex-start;
+      font-size: 11px;
+      font-weight: 600;
+      color: #5C5A4D;
+      padding: 2px 4px;
+    }
+    .welcome-switch span.country { color: #800020; font-weight: 700; }
+
+    .welcome-headline {
+      text-align: center;
+      color: #800020;
+      font-weight: 900;
+      font-size: 17px;
+      line-height: 1.22;
+      letter-spacing: 0.035em;
+      text-transform: uppercase;
+      margin: 4px 0 6px;
+    }
+
+    .welcome-hero-box {
+      width: 100%;
+      max-width: 328px;
+      aspect-ratio: 1122 / 1402;
+      max-height: 410px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      background: transparent;
+    }
+
+    .welcome-hero-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      mix-blend-multiply: multiply;
+      mix-blend-mode: multiply;
+      filter: drop-shadow(0 8px 24px rgba(35, 37, 30, 0.06));
+      display: block;
+    }
+
+    .welcome-langs {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: center;
+      margin-top: 6px;
+    }
+
+    .lang-chip {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      background: #FFFFFF;
+    }
+    .lang-chip.active {
+      background: var(--oxblood);
+      color: #FFFFFF;
+      border-color: var(--oxblood);
+    }
+
+    .welcome-footer-note {
+      font-size: 11px;
+      color: #8C8A7D;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      font-family: var(--font-mono);
+    }
+
+    /* Country Selector faithful reproduction */
+    .selector-repro {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 18px 14px 20px;
+      background: #FAF9F5;
+      height: 100%;
+    }
+
+    .selector-tagline {
+      margin: 8px 0 0;
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-size: 16px;
+      font-weight: 600;
+      color: #800020;
+      text-align: center;
+    }
+
+    .selector-wheel-wrap {
+      width: 100%;
+      max-width: 336px;
+      aspect-ratio: 1 / 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .selector-footer {
+      font-size: 11px;
+      color: #5C5A4D;
+      text-align: center;
+    }
+
+    /* Section 2: Deep Inspector */
+    .asset-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+
+    .asset-tab {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--ivory);
+      color: var(--ink);
+      padding: 10px 14px;
+      border-radius: 10px;
+      cursor: pointer;
+      text-align: left;
+      min-width: 170px;
+      flex: 1 1 170px;
+      transition: all 0.15s ease;
+    }
+    .asset-tab:hover { border-color: var(--oxblood); }
+    .asset-tab.active {
+      border-color: var(--oxblood);
+      background: #FFF9F8;
+      box-shadow: 0 0 0 2px rgba(128, 0, 32, 0.14);
+    }
+    .asset-tab-title { font-weight: 700; font-size: 14px; display: block; }
+    .asset-tab-meta { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+
+    .inspector-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 16px;
+      background: var(--ivory);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      margin-bottom: 16px;
+    }
+
+    .toolbar-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .toolbar-label {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-right: 4px;
+    }
+
+    .metrics-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .metric-box {
+      background: var(--ivory);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .metric-box .k {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .metric-box .v {
+      font-family: var(--font-mono);
+      font-size: 14px;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    /* Slider View */
+    .slider-stage {
+      position: relative;
+      width: 100%;
+      max-width: 920px;
+      margin: 0 auto;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      background: #EAE7DF;
+      user-select: none;
+      touch-action: none;
+      cursor: ew-resize;
+    }
+
+    .slider-stage img {
+      display: block;
+      width: 100%;
+      height: auto;
+      pointer-events: none;
+    }
+
+    .slider-after-wrap {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+    }
+
+    .slider-divider {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: #FFFFFF;
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+      pointer-events: none;
+    }
+
+    .slider-knob {
+      position: absolute;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      background: var(--oxblood);
+      color: #FFFFFF;
+      border: 2px solid #FFFFFF;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 14px;
+      pointer-events: none;
+    }
+
+    .corner-badge {
+      position: absolute;
+      top: 12px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 6px;
+      background: rgba(26, 28, 21, 0.84);
+      color: #FAF9F5;
+      pointer-events: none;
+      z-index: 5;
+    }
+    .corner-badge.left { left: 12px; }
+    .corner-badge.right { right: 12px; background: rgba(128, 0, 32, 0.92); }
+
+    /* 200% Magnifier */
+    .zoom-hotspots {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 12px;
+      align-items: center;
+    }
+
+    .zoom-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 16px;
+    }
+
+    .zoom-panel {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      background: #FFFFFF;
+    }
+
+    .zoom-panel-head {
+      padding: 8px 12px;
+      background: var(--ivory);
+      border-bottom: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .zoom-viewport {
+      width: 100%;
+      height: 360px;
+      background-repeat: no-repeat;
+      cursor: crosshair;
+      position: relative;
+      background-color: #FAF9F5;
+    }
+
+    .zoom-hint {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+
+    /* Native 1:1 View */
+    .native-scroll {
+      max-height: 620px;
+      overflow: auto;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: #EAE7DF;
+      padding: 12px;
+    }
+
+    .native-scroll img {
+      display: block;
+      max-width: none;
+      height: auto;
+      background: #FAF9F5;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+    }
+
+    /* Mobile Actual Display View */
+    .mobile-actual-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 20px;
+      justify-items: center;
+      padding: 16px;
+      background: var(--ivory);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+
+    .mobile-actual-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .rec-banner {
+      margin-top: 16px;
+      padding: 14px 16px;
+      border-radius: 10px;
+      background: var(--ok-bg);
+      border: 1px solid rgba(30, 86, 49, 0.25);
+      color: #163E23;
+      font-size: 14px;
+    }
+
+    /* Table */
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th, td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      white-space: nowrap;
+    }
+
+    th {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      background: var(--ivory);
+    }
+
+    tr.rec-row td {
+      background: #F4FAF6;
+      font-weight: 600;
+    }
+
+    .pill-rec {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: var(--ok);
+      color: #FFFFFF;
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-block">
+      <span class="private-tag">Private Creator Visual Approval Board</span>
+      <span class="meta-tag">Batch 3 Media Candidates · Build <strong>bfd8391f39</strong> (Untouched) · Governance v1.1 / Principle 40</span>
+    </div>
+    <a class="download-btn" href="/recovery/idemo-recovery-bfd8391f39.zip" download="idemo-recovery-bfd8391f39.zip">
+      ↓ Download Verified Recovery Archive (18.43 MB .zip)
+    </a>
+  </header>
+
+  <main class="container">
+    <h1>Batch 3 — Controlled Media Optimisation Review</h1>
+    <p class="subtitle">
+      Side-by-side visual evaluation of the 5 approved Batch 3 images (Welcome Hero + 4 Country Selector landscapes).
+      All original masters remain 100% byte-for-byte untouched in the workspace. No production components, service workers, or assets have been modified.
+    </p>
+
+    <section class="kpi-grid" aria-label="Payload summary">
+      <div class="kpi-card">
+        <div class="kpi-label">Original 5 Masters</div>
+        <div class="kpi-value">5,583.1 KB</div>
+        <div class="kpi-sub">Hero 2,172.4 KB + Selector 3,410.7 KB</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">All Candidate A (q95 Max)</div>
+        <div class="kpi-value">1,297.3 KB</div>
+        <div class="kpi-sub"><strong>−76.8%</strong> (saves 4,285.8 KB)</div>
+      </div>
+      <div class="kpi-card highlight">
+        <div class="kpi-label">Recommended Mix (Hero A + Selector B)</div>
+        <div class="kpi-value">949.5 KB</div>
+        <div class="kpi-sub"><strong>−83.0%</strong> (saves 4,633.6 KB, 100% native res)</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">All Candidate C (Responsive)</div>
+        <div class="kpi-value">431.2 KB</div>
+        <div class="kpi-sub"><strong>−92.3%</strong> (saves 5,151.9 KB)</div>
+      </div>
+    </section>
+
+    <!-- SECTION 1: FAITHFUL VISUAL REPRODUCTIONS -->
+    <section class="section" id="reproductions">
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">1. Faithful Mobile Interface Reproductions (375px Device Frame)</h2>
+          <p class="section-desc">
+            Switch candidates live inside faithful visual reproductions of the current Welcome Screen and Country Selector 3D Quadrant Wheel without altering the production app.
+          </p>
+        </div>
+        <div class="seg-controls" id="global-preset-controls">
+          <button type="button" class="seg-btn" data-preset="orig">Original Masters</button>
+          <button type="button" class="seg-btn" data-preset="A">Candidate A (q95)</button>
+          <button type="button" class="seg-btn" data-preset="B">Candidate B (q90)</button>
+          <button type="button" class="seg-btn" data-preset="C">Candidate C (Resp.)</button>
+          <button type="button" class="seg-btn active" data-preset="rec">Recommended Mix</button>
+        </div>
+      </div>
+
+      <div class="mobile-stage">
+        <!-- Welcome Screen Repro -->
+        <div class="phone-wrap">
+          <div class="phone-caption">
+            <span>Welcome Screen Reproduction</span>
+            <span class="phone-payload" id="repro-hero-badge">Hero A (q95) · 158.5 KB (−92.7%)</span>
+          </div>
+          <div class="phone-frame">
+            <div class="welcome-repro">
+              <div style="width:100%">
+                <div class="welcome-switch">‹ Switch country · <span class="country">Serbia</span></div>
+                <div class="welcome-headline">
+                  Because the best of Serbia<br />should be easy to find
+                </div>
+              </div>
+
+              <div class="welcome-hero-box">
+                <img id="repro-hero-img" src="/review/batch3/candidates/hero_A_max.webp" alt="IDEMO Welcome Hero" />
+              </div>
+
+              <div style="width:100%; display:flex; flex-direction:column; align-items:center; gap:8px;">
+                <div class="welcome-langs">
+                  <span class="lang-chip active">EN</span>
+                  <span class="lang-chip">SR</span>
+                  <span class="lang-chip">DE</span>
+                  <span class="lang-chip">ES</span>
+                  <span class="lang-chip">HU</span>
+                  <span class="lang-chip">RU</span>
+                  <span class="lang-chip">ZH</span>
+                </div>
+                <div class="welcome-footer-note">Tap emblem to enter IDEMO</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Country Selector 3D Quadrant Wheel Repro -->
+        <div class="phone-wrap">
+          <div class="phone-caption">
+            <span>Country Selector 3D Wheel Reproduction</span>
+            <span class="phone-payload" id="repro-wheel-badge">Selector B (q90) · 791.0 KB (−76.8%)</span>
+          </div>
+          <div class="phone-frame">
+            <div class="selector-repro">
+              <div style="display:flex; flex-direction:column; align-items:center;">
+                <!-- Official IDEMO SVG Wordmark -->
+                <svg viewBox="50 46 750 208" width="164" height="45" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="IDEMO">
+                  <rect x="50" y="70" width="36" height="160" fill="#0D0E0C" />
+                  <path d="M 130 46 L 290 150 L 130 254 Z M 175 128.92 L 207.43 150 L 175 171.08 Z" fill="#800020" fill-rule="evenodd" />
+                  <path d="M 320 70 H 430 V 106 H 356 V 132 H 415 V 168 H 356 V 194 H 430 V 230 H 320 Z" fill="#0D0E0C" />
+                  <path d="M 460 230 V 70 H 496 L 535 165 L 574 70 H 610 V 230 H 574 V 115 L 535 210 L 496 115 V 230 Z" fill="#0D0E0C" />
+                  <circle cx="720" cy="150" r="62" stroke="#0D0E0C" stroke-width="36" fill="none" />
+                </svg>
+                <p class="selector-tagline">Where would you like to go?</p>
+              </div>
+
+              <div class="selector-wheel-wrap">
+                <svg viewBox="0 0 600 600" width="100%" height="100%" style="overflow:visible" aria-label="Country Selector 3D Quadrant Wheel Reproduction">
+                  <defs>
+                    <filter id="wheel-base-shadow" x="-20%" y="-20%" width="140%" height="145%">
+                      <feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#231D15" flood-opacity="0.22" />
+                      <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#2C2218" flood-opacity="0.14" />
+                    </filter>
+                    <filter id="label-depth" x="-15%" y="-15%" width="130%" height="130%">
+                      <feDropShadow dx="0" dy="1.4" stdDeviation="1.1" flood-color="#231D15" flood-opacity="0.16" />
+                    </filter>
+                    <linearGradient id="pedestal-lip" x1="18%" y1="0%" x2="82%" y2="100%">
+                      <stop offset="0%" stop-color="#FFFFFF" />
+                      <stop offset="48%" stop-color="#DED7C8" />
+                      <stop offset="100%" stop-color="#A79C88" />
+                    </linearGradient>
+                    <linearGradient id="bevel" x1="15%" y1="10%" x2="85%" y2="90%">
+                      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.82" />
+                      <stop offset="35%" stop-color="#FAF9F5" stop-opacity="0.28" />
+                      <stop offset="70%" stop-color="#6B6252" stop-opacity="0.18" />
+                      <stop offset="100%" stop-color="#2A241C" stop-opacity="0.46" />
+                    </linearGradient>
+                    <linearGradient id="glaze" x1="18%" y1="0%" x2="82%" y2="100%">
+                      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.08" />
+                      <stop offset="45%" stop-color="#FFFFFF" stop-opacity="0" />
+                      <stop offset="100%" stop-color="#1E1912" stop-opacity="0.06" />
+                    </linearGradient>
+                    <radialGradient id="dome-body" cx="35%" cy="30%" r="72%" fx="32%" fy="26%">
+                      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.96" />
+                      <stop offset="35%" stop-color="#F6FAFD" stop-opacity="0.86" />
+                      <stop offset="75%" stop-color="#BCCCD9" stop-opacity="0.82" />
+                      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.88" />
+                    </radialGradient>
+                    <clipPath id="clip-serbia"><path id="path-serbia" /></clipPath>
+                    <clipPath id="clip-hungary"><path id="path-hungary" /></clipPath>
+                    <clipPath id="clip-croatia"><path id="path-croatia" /></clipPath>
+                    <clipPath id="clip-montenegro"><path id="path-montenegro" /></clipPath>
+                    <path id="arc-serbia" fill="none" />
+                    <path id="arc-hungary" fill="none" />
+                    <path id="arc-croatia" fill="none" />
+                    <path id="arc-montenegro" fill="none" />
+                  </defs>
+
+                  <circle cx="300" cy="307" r="212" fill="url(#pedestal-lip)" filter="url(#wheel-base-shadow)" />
+                  <circle cx="300" cy="300" r="212" fill="#FAF9F5" stroke="#E4DFD2" stroke-width="2.5" />
+
+                  <!-- Serbia (Top) -->
+                  <g>
+                    <path id="shadow-serbia" fill="#2F261D" fill-opacity="0.9" />
+                    <g clip-path="url(#clip-serbia)">
+                      <image id="wheel-img-serbia" href="/review/batch3/candidates/serbia_uvac_B_balanced.webp" x="145" y="66" width="310" height="206" preserveAspectRatio="xMidYMid slice" />
+                    </g>
+                    <path id="bevel-serbia" fill="url(#glaze)" stroke="url(#bevel)" stroke-width="3" />
+                    <text fill="#1A1C15" font-size="30" font-weight="800" letter-spacing="0.065em" filter="url(#label-depth)" style="font-family:var(--font-serif)">
+                      <textPath href="#arc-serbia" startOffset="50%" text-anchor="middle">Serbia</textPath>
+                    </text>
+                  </g>
+
+                  <!-- Hungary (Right) -->
+                  <g>
+                    <path id="shadow-hungary" fill="#2F261D" fill-opacity="0.9" />
+                    <g clip-path="url(#clip-hungary)">
+                      <image id="wheel-img-hungary" href="/review/batch3/candidates/hungary_budapest_B_balanced.webp" x="306" y="132" width="212" height="336" preserveAspectRatio="xMidYMid slice" />
+                    </g>
+                    <path id="bevel-hungary" fill="url(#glaze)" stroke="url(#bevel)" stroke-width="3" />
+                    <text fill="#1A1C15" font-size="30" font-weight="800" letter-spacing="0.065em" filter="url(#label-depth)" style="font-family:var(--font-serif)">
+                      <textPath href="#arc-hungary" startOffset="50%" text-anchor="middle">Hungary</textPath>
+                    </text>
+                  </g>
+
+                  <!-- Croatia (Bottom) -->
+                  <g>
+                    <path id="shadow-croatia" fill="#2F261D" fill-opacity="0.9" />
+                    <g clip-path="url(#clip-croatia)">
+                      <image id="wheel-img-croatia" href="/review/batch3/candidates/croatia_dubrovnik_B_balanced.webp" x="136" y="314" width="328" height="204" preserveAspectRatio="xMidYMid slice" />
+                    </g>
+                    <path id="bevel-croatia" fill="url(#glaze)" stroke="url(#bevel)" stroke-width="3" />
+                    <text fill="#1A1C15" font-size="30" font-weight="800" letter-spacing="0.065em" filter="url(#label-depth)" style="font-family:var(--font-serif)">
+                      <textPath href="#arc-croatia" startOffset="50%" text-anchor="middle">Croatia</textPath>
+                    </text>
+                  </g>
+
+                  <!-- Montenegro (Left) -->
+                  <g>
+                    <path id="shadow-montenegro" fill="#2F261D" fill-opacity="0.9" />
+                    <g clip-path="url(#clip-montenegro)">
+                      <image id="wheel-img-montenegro" href="/review/batch3/candidates/montenegro_kotor_B_balanced.webp" x="80" y="130" width="220" height="340" preserveAspectRatio="xMidYMid slice" />
+                    </g>
+                    <path id="bevel-montenegro" fill="url(#glaze)" stroke="url(#bevel)" stroke-width="3" />
+                    <text fill="#1A1C15" font-size="30" font-weight="800" letter-spacing="0.065em" filter="url(#label-depth)" style="font-family:var(--font-serif)">
+                      <textPath href="#arc-montenegro" startOffset="50%" text-anchor="middle">Montenegro</textPath>
+                    </text>
+                  </g>
+
+                  <!-- Central 3D Crystal GO Dome -->
+                  <g opacity="0.92">
+                    <circle cx="300" cy="300" r="66" fill="url(#dome-body)" stroke="#FFFFFF" stroke-width="2" />
+                    <path d="M 285 271.92 L 328.2 300 L 285 328.08 Z M 297.15 294.31 L 305.91 300 L 297.15 305.69 Z" fill="#800020" fill-rule="evenodd" />
+                    <path d="M 246.5 276 A 58 58 0 0 1 335 251.5 Q 290 264.5 246.5 276 Z" fill="#FFFFFF" opacity="0.72" />
+                  </g>
+                </svg>
+              </div>
+
+              <div class="selector-footer">
+                Select a country above · Visual preview only
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 2: PER-IMAGE DEEP INSPECTION STUDIO -->
+    <section class="section" id="inspector">
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">2. Per-Image Visual Fidelity Inspector (Slider · 200% Zoom · Native 1:1 · Mobile)</h2>
+          <p class="section-desc">
+            Inspect fine typography, oxblood/ivory fidelity, chrome highlights, foliage, water reflections, architecture, and sky gradients at up to 200% magnification.
+          </p>
+        </div>
+      </div>
+
+      <div class="asset-tabs" id="asset-tabs"></div>
+
+      <div class="inspector-toolbar">
+        <div class="toolbar-group" id="candidate-controls">
+          <span class="toolbar-label">Compare Original vs:</span>
+        </div>
+        <div class="toolbar-group" id="view-mode-controls">
+          <span class="toolbar-label">View Mode:</span>
+          <button type="button" class="seg-btn active" data-mode="slider">Before / After Slider</button>
+          <button type="button" class="seg-btn" data-mode="zoom200">200% Detail Zoom</button>
+          <button type="button" class="seg-btn" data-mode="native">Native 1:1</button>
+          <button type="button" class="seg-btn" data-mode="mobile">Mobile Display Size</button>
+        </div>
+      </div>
+
+      <div class="metrics-strip" id="metrics-strip"></div>
+
+      <!-- Mode: Slider -->
+      <div id="mode-slider">
+        <div class="slider-stage" id="slider-stage">
+          <img id="slider-orig-img" src="" alt="Original master" />
+          <div class="slider-after-wrap" id="slider-after-wrap">
+            <img id="slider-cand-img" src="" alt="Candidate WebP" />
+          </div>
+          <span class="corner-badge left" id="slider-left-label">ORIGINAL</span>
+          <span class="corner-badge right" id="slider-right-label">CANDIDATE</span>
+          <div class="slider-divider" id="slider-divider">
+            <div class="slider-knob">⇄</div>
+          </div>
+        </div>
+        <p class="zoom-hint" style="text-align:center;">Drag the vertical divider left or right to compare Original (left) against the selected WebP candidate (right).</p>
+      </div>
+
+      <!-- Mode: 200% Detail Zoom -->
+      <div id="mode-zoom200" class="hidden">
+        <div class="zoom-hotspots" id="zoom-hotspots"></div>
+        <div class="zoom-grid">
+          <div class="zoom-panel">
+            <div class="zoom-panel-head">
+              <span id="zoom-orig-title">ORIGINAL @ 200%</span>
+              <span id="zoom-coords">Focus: 50%, 50%</span>
+            </div>
+            <div class="zoom-viewport" id="zoom-orig-view"></div>
+          </div>
+          <div class="zoom-panel">
+            <div class="zoom-panel-head">
+              <span id="zoom-cand-title">CANDIDATE @ 200%</span>
+              <span>Synced 200% Pixel Scale</span>
+            </div>
+            <div class="zoom-viewport" id="zoom-cand-view"></div>
+          </div>
+        </div>
+        <p class="zoom-hint">Click a focal hotspot button above, or move/drag your pointer across either panel to pan both 200% views in exact synchronization.</p>
+      </div>
+
+      <!-- Mode: Native 1:1 -->
+      <div id="mode-native" class="hidden">
+        <div class="seg-controls" style="margin-bottom:10px;">
+          <button type="button" class="seg-btn active" id="native-show-cand">Showing Selected Candidate (1:1)</button>
+          <button type="button" class="seg-btn" id="native-show-orig">Show Original Master (1:1)</button>
+        </div>
+        <div class="native-scroll">
+          <img id="native-img" src="" alt="Native 1:1 resolution inspection" />
+        </div>
+      </div>
+
+      <!-- Mode: Mobile Actual Display Size -->
+      <div id="mode-mobile" class="hidden">
+        <div class="mobile-actual-grid">
+          <div class="mobile-actual-card">
+            <strong id="mobile-orig-label">Original</strong>
+            <img id="mobile-orig-img" src="" alt="Original at mobile display width" style="border-radius:12px; border:1px solid var(--border); background:#FAF9F5;" />
+          </div>
+          <div class="mobile-actual-card">
+            <strong id="mobile-cand-label">Candidate</strong>
+            <img id="mobile-cand-img" src="" alt="Candidate at mobile display width" style="border-radius:12px; border:1px solid var(--border); background:#FAF9F5;" />
+          </div>
+        </div>
+      </div>
+
+      <div class="rec-banner" id="rec-banner"></div>
+    </section>
+
+    <!-- SECTION 3: QUANTITATIVE TABLE -->
+    <section class="section" id="table-section">
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">3. Complete Candidate Comparison Table</h2>
+          <p class="section-desc">Exact measured file sizes, dimensions, byte savings, and ImageMagick PSNR / RMSE fidelity metrics against untouched original masters.</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Asset</th>
+              <th>Variant</th>
+              <th>Dimensions</th>
+              <th>Size (Bytes)</th>
+              <th>Size (KB)</th>
+              <th>Savings</th>
+              <th>PSNR (dB)</th>
+              <th>Norm. RMSE</th>
+              <th>Encoding Parameters</th>
+            </tr>
+          </thead>
+          <tbody id="comparison-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // Geometry helpers mirroring src/components/CountrySelectorScreen.tsx
+    const CX = 300, CY = 300, R_DOME = 66, R_WHEEL = 208, R_LABEL_TOP = 244, R_LABEL_BOT = 266;
+    function polar(cx, cy, r, deg) {
+      const rad = (deg * Math.PI) / 180;
+      return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+    }
+    function wedgePath(startDeg, endDeg) {
+      const o1 = polar(CX, CY, R_WHEEL, startDeg), o2 = polar(CX, CY, R_WHEEL, endDeg);
+      const i2 = polar(CX, CY, R_DOME + 4, endDeg), i1 = polar(CX, CY, R_DOME + 4, startDeg);
+      return `M ${o1.x.toFixed(2)} ${o1.y.toFixed(2)} A ${R_WHEEL} ${R_WHEEL} 0 0 1 ${o2.x.toFixed(2)} ${o2.y.toFixed(2)} L ${i2.x.toFixed(2)} ${i2.y.toFixed(2)} A ${R_DOME + 4} ${R_DOME + 4} 0 0 0 ${i1.x.toFixed(2)} ${i1.y.toFixed(2)} Z`;
+    }
+    function arcPath(r, startDeg, endDeg, rev) {
+      const a = rev ? endDeg : startDeg, b = rev ? startDeg : endDeg;
+      const s = polar(CX, CY, r, a), e = polar(CX, CY, r, b);
+      return `M ${s.x.toFixed(2)} ${s.y.toFixed(2)} A ${r} ${r} 0 0 ${rev ? 0 : 1} ${e.x.toFixed(2)} ${e.y.toFixed(2)}`;
+    }
+    [
+      { id: 'serbia', s: -135, e: -45, r: R_LABEL_TOP, rev: false },
+      { id: 'hungary', s: -45, e: 45, r: R_LABEL_TOP, rev: false },
+      { id: 'croatia', s: 45, e: 135, r: R_LABEL_BOT, rev: true },
+      { id: 'montenegro', s: 135, e: 225, r: R_LABEL_TOP, rev: false }
+    ].forEach(q => {
+      const wp = wedgePath(q.s, q.e);
+      document.getElementById('path-' + q.id).setAttribute('d', wp);
+      document.getElementById('shadow-' + q.id).setAttribute('d', wp);
+      document.getElementById('bevel-' + q.id).setAttribute('d', wp);
+      document.getElementById('arc-' + q.id).setAttribute('d', arcPath(q.r, q.s + 6, q.e - 6, q.rev));
+    });
+
+    const ASSETS = [
+      {
+        key: 'hero',
+        label: 'Welcome Hero',
+        origUrl: '/idemo_hero_custom.png',
+        origDims: '1151 × 1366',
+        origW: 1151, origH: 1366,
+        origBytes: 2172387,
+        mobileCssW: 328,
+        recommended: 'A',
+        recommendationText: 'Recommended: Candidate A (1151×1366, WebP q95 sharp-yuv, 158.5 KB, −92.7%, PSNR 45.28 dB). Preserves full native resolution, crisp red-to-white IDEMO emblem edges, clean black serif/sans typography ("All you need - in one place."), mirror-chrome shading, and seamless mix-blend-multiply corners while removing 2.01 MB from Service Worker install and Welcome load. (Bit-exact Lossless A-Lossless at 1,065.7 KB is also included for direct comparison.)',
+        hotspots: [
+          { name: 'IDEMO Emblem on Red', x: 64, y: 42 },
+          { name: '"All you need" Typography', x: 50, y: 90 },
+          { name: 'Saw Teeth & Chrome Blade', x: 52, y: 26 },
+          { name: 'Seamless Ivory Edge', x: 12, y: 12 }
+        ],
+        candidates: [
+          { id: 'A_lossless', short: 'A-Lossless', label: 'A-Lossless (Bit-Exact)', url: '/review/batch3/candidates/hero_A_lossless.webp', dims: '1151 × 1366', bytes: 1065686, psnr: '∞ (Bit-Exact)', rmse: '0.00000', params: 'webp:lossless=true, method=6' },
+          { id: 'A', short: 'A (q95)', label: 'A — Max Fidelity (q95)', url: '/review/batch3/candidates/hero_A_max.webp', dims: '1151 × 1366', bytes: 158466, psnr: '45.28', rmse: '0.00545', params: 'q95, sharp-yuv, method=6', isRec: true },
+          { id: 'B', short: 'B (q90)', label: 'B — Premium Balanced (q90)', url: '/review/batch3/candidates/hero_B_balanced.webp', dims: '1151 × 1366', bytes: 108570, psnr: '43.77', rmse: '0.00648', params: 'q90, sharp-yuv, method=6' },
+          { id: 'C', short: 'C (760×902)', label: 'C — Responsive (760×902 q88)', url: '/review/batch3/candidates/hero_C_responsive.webp', dims: '760 × 902', bytes: 58746, psnr: 'Resized (2.3×)', rmse: 'Resized', params: 'Lanczos 760×902, q88, sharp-yuv' }
+        ]
+      },
+      {
+        key: 'serbia_uvac',
+        label: 'Serbia — Uvac',
+        origUrl: '/src/assets/images/selector_serbia_uvac_1797010609626.jpg',
+        origDims: '1264 × 848',
+        origW: 1264, origH: 848,
+        origBytes: 953775,
+        mobileCssW: 260,
+        recommended: 'B',
+        recommendationText: 'Recommended: Candidate B (1264×848, WebP q90 sharp-yuv, 273.9 KB, −71.3%, PSNR 39.26 dB) — or Candidate C (840×564 q86, 124.1 KB, −87.0%) if maximum mobile speed is preferred. Inside the Country Selector quadrant (~180 CSS px wide), Candidate B preserves full original pixels for 3× Retina crispness on the Uvac river meanders and limestone foliage while saving 679.9 KB.',
+        hotspots: [
+          { name: 'River Meander & Water', x: 50, y: 55 },
+          { name: 'Limestone Cliff & Foliage', x: 25, y: 45 },
+          { name: 'Distant Horizon & Sky', x: 55, y: 18 }
+        ],
+        candidates: [
+          { id: 'A', short: 'A (q95)', label: 'A — Max Fidelity (q95)', url: '/review/batch3/candidates/serbia_uvac_A_max.webp', dims: '1264 × 848', bytes: 371494, psnr: '41.52', rmse: '0.00840', params: 'q95, sharp-yuv, method=6' },
+          { id: 'B', short: 'B (q90)', label: 'B — Premium Balanced (q90)', url: '/review/batch3/candidates/serbia_uvac_B_balanced.webp', dims: '1264 × 848', bytes: 273894, psnr: '39.26', rmse: '0.01088', params: 'q90, sharp-yuv, method=6', isRec: true },
+          { id: 'C', short: 'C (840×564)', label: 'C — Responsive (840×564 q86)', url: '/review/batch3/candidates/serbia_uvac_C_responsive.webp', dims: '840 × 564', bytes: 124070, psnr: 'Resized (3× OK)', rmse: 'Resized', params: 'Lanczos 840×564, q86, sharp-yuv' }
+        ]
+      },
+      {
+        key: 'montenegro_kotor',
+        label: 'Montenegro — Kotor',
+        origUrl: '/src/assets/images/selector_montenegro_kotor_1797010610272.jpg',
+        origDims: '848 × 1264',
+        origW: 848, origH: 1264,
+        origBytes: 888415,
+        mobileCssW: 200,
+        recommended: 'B',
+        recommendationText: 'Recommended: Candidate B (848×1264, WebP q90 sharp-yuv, 209.6 KB, −76.4%, PSNR 39.69 dB) — or Candidate C (564×840 q86, 102.9 KB, −88.4%). Candidate B retains native pixel density across the Bay of Kotor reflections, stone rooftops, and mountain slopes while saving 678.9 KB.',
+        hotspots: [
+          { name: 'Bay Water & Reflections', x: 50, y: 60 },
+          { name: 'Old Town & Rooftops', x: 48, y: 78 },
+          { name: 'Mountain Ridge & Sky', x: 50, y: 22 }
+        ],
+        candidates: [
+          { id: 'A', short: 'A (q95)', label: 'A — Max Fidelity (q95)', url: '/review/batch3/candidates/montenegro_kotor_A_max.webp', dims: '848 × 1264', bytes: 299060, psnr: '41.80', rmse: '0.00813', params: 'q95, sharp-yuv, method=6' },
+          { id: 'B', short: 'B (q90)', label: 'B — Premium Balanced (q90)', url: '/review/batch3/candidates/montenegro_kotor_B_balanced.webp', dims: '848 × 1264', bytes: 209564, psnr: '39.69', rmse: '0.01037', params: 'q90, sharp-yuv, method=6', isRec: true },
+          { id: 'C', short: 'C (564×840)', label: 'C — Responsive (564×840 q86)', url: '/review/batch3/candidates/montenegro_kotor_C_responsive.webp', dims: '564 × 840', bytes: 102876, psnr: 'Resized (3× OK)', rmse: 'Resized', params: 'Lanczos 564×840, q86, sharp-yuv' }
+        ]
+      },
+      {
+        key: 'croatia_dubrovnik',
+        label: 'Croatia — Dubrovnik',
+        origUrl: '/src/assets/images/selector_croatia_dubrovnik_clean_1797010636153.jpg',
+        origDims: '1264 × 848',
+        origW: 1264, origH: 848,
+        origBytes: 801453,
+        mobileCssW: 260,
+        recommended: 'B',
+        recommendationText: 'Recommended: Candidate B (1264×848, WebP q90 sharp-yuv, 154.5 KB, −80.7%, PSNR 40.66 dB) — or Candidate C (840×564 q86, 72.8 KB, −90.9%). Terracotta roof textures, fortress walls, and Adriatic water remain clean at 200% magnification with 647.0 KB saved.',
+        hotspots: [
+          { name: 'Terracotta Rooftops', x: 52, y: 55 },
+          { name: 'City Walls & Sea', x: 30, y: 60 },
+          { name: 'Sky & Horizon Gradient', x: 50, y: 18 }
+        ],
+        candidates: [
+          { id: 'A', short: 'A (q95)', label: 'A — Max Fidelity (q95)', url: '/review/batch3/candidates/croatia_dubrovnik_A_max.webp', dims: '1264 × 848', bytes: 230414, psnr: '42.87', rmse: '0.00719', params: 'q95, sharp-yuv, method=6' },
+          { id: 'B', short: 'B (q90)', label: 'B — Premium Balanced (q90)', url: '/review/batch3/candidates/croatia_dubrovnik_B_balanced.webp', dims: '1264 × 848', bytes: 154482, psnr: '40.66', rmse: '0.00927', params: 'q90, sharp-yuv, method=6', isRec: true },
+          { id: 'C', short: 'C (840×564)', label: 'C — Responsive (840×564 q86)', url: '/review/batch3/candidates/croatia_dubrovnik_C_responsive.webp', dims: '840 × 564', bytes: 72820, psnr: 'Resized (3× OK)', rmse: 'Resized', params: 'Lanczos 840×564, q86, sharp-yuv' }
+        ]
+      },
+      {
+        key: 'hungary_budapest',
+        label: 'Hungary — Budapest',
+        origUrl: '/src/assets/images/selector_hungary_budapest_1797010613159.jpg',
+        origDims: '848 × 1264',
+        origW: 848, origH: 1264,
+        origBytes: 767062,
+        mobileCssW: 200,
+        recommended: 'B',
+        recommendationText: 'Recommended: Candidate B (848×1264, WebP q90 sharp-yuv, 153.1 KB, −80.0%, PSNR 40.40 dB) — or Candidate C (564×840 q86, 72.7 KB, −90.5%). Preserves Parliament architectural spires, warm evening gold highlights, and smooth Danube water reflections while saving 614.0 KB.',
+        hotspots: [
+          { name: 'Architectural Spires & Gold', x: 52, y: 45 },
+          { name: 'Danube Water & Light', x: 50, y: 74 },
+          { name: 'Evening Sky Gradient', x: 48, y: 18 }
+        ],
+        candidates: [
+          { id: 'A', short: 'A (q95)', label: 'A — Max Fidelity (q95)', url: '/review/batch3/candidates/hungary_budapest_A_max.webp', dims: '848 × 1264', bytes: 237816, psnr: '42.55', rmse: '0.00746', params: 'q95, sharp-yuv, method=6' },
+          { id: 'B', short: 'B (q90)', label: 'B — Premium Balanced (q90)', url: '/review/batch3/candidates/hungary_budapest_B_balanced.webp', dims: '848 × 1264', bytes: 153098, psnr: '40.40', rmse: '0.00955', params: 'q90, sharp-yuv, method=6', isRec: true },
+          { id: 'C', short: 'C (564×840)', label: 'C — Responsive (564×840 q86)', url: '/review/batch3/candidates/hungary_budapest_C_responsive.webp', dims: '564 × 840', bytes: 72694, psnr: 'Resized (3× OK)', rmse: 'Resized', params: 'Lanczos 564×840, q86, sharp-yuv' }
+        ]
+      }
+    ];
+
+    const fmtKB = (b) => (b / 1024).toFixed(1) + ' KB';
+    const pctSave = (orig, cand) => (((orig - cand) / orig) * 100).toFixed(1) + '%';
+
+    // 1. Global Reproductions Preset Switcher
+    function applyGlobalPreset(preset) {
+      document.querySelectorAll('#global-preset-controls .seg-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.preset === preset);
+      });
+
+      const pick = (assetKey, tier) => {
+        const a = ASSETS.find(x => x.key === assetKey);
+        if (tier === 'orig') return { url: a.origUrl, bytes: a.origBytes, tag: 'Original' };
+        const t = tier === 'rec' ? a.recommended : tier;
+        const c = a.candidates.find(x => x.id === t);
+        return { url: c.url, bytes: c.bytes, tag: c.short };
+      };
+
+      const hero = pick('hero', preset);
+      document.getElementById('repro-hero-img').src = hero.url;
+      document.getElementById('repro-hero-badge').textContent =
+        preset === 'orig'
+          ? `Original PNG · ${fmtKB(hero.bytes)}`
+          : `Hero ${hero.tag} · ${fmtKB(hero.bytes)} (−${pctSave(ASSETS[0].origBytes, hero.bytes)})`;
+
+      const mapWheel = [
+        ['serbia_uvac', 'wheel-img-serbia'],
+        ['hungary_budapest', 'wheel-img-hungary'],
+        ['croatia_dubrovnik', 'wheel-img-croatia'],
+        ['montenegro_kotor', 'wheel-img-montenegro']
+      ];
+      let wheelBytes = 0;
+      let wheelOrig = 0;
+      let tagLabel = '';
+      mapWheel.forEach(([key, elId]) => {
+        const a = ASSETS.find(x => x.key === key);
+        const res = pick(key, preset);
+        wheelBytes += res.bytes;
+        wheelOrig += a.origBytes;
+        tagLabel = res.tag;
+        document.getElementById(elId).setAttribute('href', res.url);
+      });
+      document.getElementById('repro-wheel-badge').textContent =
+        preset === 'orig'
+          ? `4 Originals · ${fmtKB(wheelBytes)}`
+          : `4× ${tagLabel} · ${fmtKB(wheelBytes)} (−${pctSave(wheelOrig, wheelBytes)})`;
+    }
+
+    document.querySelectorAll('#global-preset-controls .seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => applyGlobalPreset(btn.dataset.preset));
+    });
+
+    // 2. Per-Image Inspector State
+    let activeAssetIdx = 0;
+    let activeCandId = 'A';
+    let activeMode = 'slider';
+    let sliderPos = 50;
+    let zoomFocus = { x: 50, y: 50 };
+    let nativeShowsOrig = false;
+
+    function getAsset() { return ASSETS[activeAssetIdx]; }
+    function getCand() {
+      const a = getAsset();
+      return a.candidates.find(c => c.id === activeCandId) || a.candidates[0];
+    }
+
+    function renderAssetTabs() {
+      const container = document.getElementById('asset-tabs');
+      container.innerHTML = '';
+      ASSETS.forEach((a, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'asset-tab' + (idx === activeAssetIdx ? ' active' : '');
+        btn.innerHTML = `<span class="asset-tab-title">${a.label}</span><span class="asset-tab-meta">${a.origDims} · Orig ${fmtKB(a.origBytes)}</span>`;
+        btn.addEventListener('click', () => {
+          activeAssetIdx = idx;
+          activeCandId = a.recommended;
+          zoomFocus = { x: a.hotspots[0].x, y: a.hotspots[0].y };
+          renderAllInspector();
+        });
+        container.appendChild(btn);
+      });
+    }
+
+    function renderCandidateControls() {
+      const a = getAsset();
+      const wrap = document.getElementById('candidate-controls');
+      wrap.innerHTML = '<span class="toolbar-label">Compare Original vs:</span>';
+      a.candidates.forEach(c => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'seg-btn' + (c.id === activeCandId ? ' active' : '');
+        btn.textContent = c.label + (c.isRec ? ' ★' : '');
+        btn.addEventListener('click', () => {
+          activeCandId = c.id;
+          renderAllInspector();
+        });
+        wrap.appendChild(btn);
+      });
+    }
+
+    function updateSliderVisual(pct) {
+      sliderPos = Math.max(0, Math.min(100, pct));
+      document.getElementById('slider-after-wrap').style.clipPath = `inset(0 0 0 ${sliderPos}%)`;
+      document.getElementById('slider-divider').style.left = sliderPos + '%';
+    }
+
+    function updateZoomVisual() {
+      const a = getAsset();
+      const c = getCand();
+      const bgW = a.origW * 2;
+      const bgH = a.origH * 2;
+      const posStr = `${zoomFocus.x.toFixed(1)}% ${zoomFocus.y.toFixed(1)}%`;
+
+      const vOrig = document.getElementById('zoom-orig-view');
+      const vCand = document.getElementById('zoom-cand-view');
+      vOrig.style.backgroundImage = `url("${a.origUrl}")`;
+      vOrig.style.backgroundSize = `${bgW}px ${bgH}px`;
+      vOrig.style.backgroundPosition = posStr;
+
+      vCand.style.backgroundImage = `url("${c.url}")`;
+      vCand.style.backgroundSize = `${bgW}px ${bgH}px`;
+      vCand.style.backgroundPosition = posStr;
+
+      document.getElementById('zoom-orig-title').textContent = `ORIGINAL (${fmtKB(a.origBytes)}) @ 200%`;
+      document.getElementById('zoom-cand-title').textContent = `${c.label.toUpperCase()} (${fmtKB(c.bytes)}) @ 200%`;
+      document.getElementById('zoom-coords').textContent = `Focus: ${Math.round(zoomFocus.x)}%, ${Math.round(zoomFocus.y)}%`;
+    }
+
+    function renderAllInspector() {
+      renderAssetTabs();
+      renderCandidateControls();
+
+      const a = getAsset();
+      const c = getCand();
+
+      // Metrics strip
+      document.getElementById('metrics-strip').innerHTML = `
+        <div class="metric-box"><div class="k">Original Size</div><div class="v">${fmtKB(a.origBytes)}</div></div>
+        <div class="metric-box"><div class="k">Candidate Size</div><div class="v">${fmtKB(c.bytes)}</div></div>
+        <div class="metric-box"><div class="k">Size Reduction</div><div class="v" style="color:var(--ok)">−${pctSave(a.origBytes, c.bytes)}</div></div>
+        <div class="metric-box"><div class="k">Candidate Dims</div><div class="v">${c.dims}</div></div>
+        <div class="metric-box"><div class="k">PSNR (dB)</div><div class="v">${c.psnr}</div></div>
+        <div class="metric-box"><div class="k">Norm. RMSE</div><div class="v">${c.rmse}</div></div>
+      `;
+
+      // Mode visibility
+      ['slider', 'zoom200', 'native', 'mobile'].forEach(m => {
+        document.getElementById('mode-' + m).classList.toggle('hidden', m !== activeMode);
+      });
+      document.querySelectorAll('#view-mode-controls .seg-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.mode === activeMode);
+      });
+
+      // Slider content
+      document.getElementById('slider-orig-img').src = a.origUrl;
+      document.getElementById('slider-cand-img').src = c.url;
+      document.getElementById('slider-left-label').textContent = `ORIGINAL · ${fmtKB(a.origBytes)} (${a.origDims})`;
+      document.getElementById('slider-right-label').textContent = `${c.short.toUpperCase()} · ${fmtKB(c.bytes)} (−${pctSave(a.origBytes, c.bytes)})`;
+      updateSliderVisual(sliderPos);
+
+      // 200% Hotspots
+      const hsWrap = document.getElementById('zoom-hotspots');
+      hsWrap.innerHTML = '<span class="toolbar-label">Focal Inspection Zones:</span>';
+      a.hotspots.forEach(h => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'seg-btn';
+        b.textContent = h.name;
+        b.addEventListener('click', () => {
+          zoomFocus = { x: h.x, y: h.y };
+          updateZoomVisual();
+        });
+        hsWrap.appendChild(b);
+      });
+      updateZoomVisual();
+
+      // Native 1:1
+      document.getElementById('native-img').src = nativeShowsOrig ? a.origUrl : c.url;
+      document.getElementById('native-show-cand').classList.toggle('active', !nativeShowsOrig);
+      document.getElementById('native-show-orig').classList.toggle('active', nativeShowsOrig);
+      document.getElementById('native-show-cand').textContent = `Candidate ${c.short} (${c.dims} · ${fmtKB(c.bytes)})`;
+      document.getElementById('native-show-orig').textContent = `Original Master (${a.origDims} · ${fmtKB(a.origBytes)})`;
+
+      // Mobile display size
+      const mOrig = document.getElementById('mobile-orig-img');
+      const mCand = document.getElementById('mobile-cand-img');
+      mOrig.src = a.origUrl;
+      mOrig.style.width = a.mobileCssW + 'px';
+      mCand.src = c.url;
+      mCand.style.width = a.mobileCssW + 'px';
+      document.getElementById('mobile-orig-label').textContent = `Original @ ${a.mobileCssW}px CSS (${fmtKB(a.origBytes)})`;
+      document.getElementById('mobile-cand-label').textContent = `${c.label} @ ${a.mobileCssW}px CSS (${fmtKB(c.bytes)})`;
+
+      // Recommendation text
+      document.getElementById('rec-banner').textContent = a.recommendationText;
+    }
+
+    document.querySelectorAll('#view-mode-controls .seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeMode = btn.dataset.mode;
+        renderAllInspector();
+      });
+    });
+
+    document.getElementById('native-show-cand').addEventListener('click', () => {
+      nativeShowsOrig = false;
+      renderAllInspector();
+    });
+    document.getElementById('native-show-orig').addEventListener('click', () => {
+      nativeShowsOrig = true;
+      renderAllInspector();
+    });
+
+    // Interactive Slider pointer drag
+    const stage = document.getElementById('slider-stage');
+    let draggingSlider = false;
+    function setSliderFromEvent(e) {
+      const rect = stage.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const pct = ((clientX - rect.left) / rect.width) * 100;
+      updateSliderVisual(pct);
+    }
+    stage.addEventListener('pointerdown', (e) => {
+      draggingSlider = true;
+      stage.setPointerCapture(e.pointerId);
+      setSliderFromEvent(e);
+    });
+    stage.addEventListener('pointermove', (e) => {
+      if (draggingSlider) setSliderFromEvent(e);
+    });
+    stage.addEventListener('pointerup', () => { draggingSlider = false; });
+    stage.addEventListener('pointercancel', () => { draggingSlider = false; });
+
+    // Interactive 200% Pan on either viewport
+    ['zoom-orig-view', 'zoom-cand-view'].forEach(id => {
+      const el = document.getElementById(id);
+      let panning = false;
+      function updateFromPtr(e) {
+        const r = el.getBoundingClientRect();
+        const x = Math.max(0, Math.min(100, ((e.clientX - r.left) / r.width) * 100));
+        const y = Math.max(0, Math.min(100, ((e.clientY - r.top) / r.height) * 100));
+        zoomFocus = { x, y };
+        updateZoomVisual();
+      }
+      el.addEventListener('pointerdown', (e) => { panning = true; el.setPointerCapture(e.pointerId); updateFromPtr(e); });
+      el.addEventListener('pointermove', (e) => { if (panning) updateFromPtr(e); });
+      el.addEventListener('pointerup', () => { panning = false; });
+      el.addEventListener('pointercancel', () => { panning = false; });
+    });
+
+    // 3. Populate Table
+    const tbody = document.getElementById('comparison-tbody');
+    ASSETS.forEach(a => {
+      const trOrig = document.createElement('tr');
+      trOrig.innerHTML = `
+        <td><strong>${a.label}</strong></td>
+        <td>Original Master</td>
+        <td>${a.origDims}</td>
+        <td>${a.origBytes.toLocaleString()}</td>
+        <td>${fmtKB(a.origBytes)}</td>
+        <td>Baseline</td>
+        <td>Reference</td>
+        <td>0.00000</td>
+        <td>Untouched original source</td>
+      `;
+      tbody.appendChild(trOrig);
+
+      a.candidates.forEach(c => {
+        const tr = document.createElement('tr');
+        if (c.isRec) tr.className = 'rec-row';
+        tr.innerHTML = `
+          <td>${a.label}</td>
+          <td>${c.label} ${c.isRec ? '<span class="pill-rec">Recommended</span>' : ''}</td>
+          <td>${c.dims}</td>
+          <td>${c.bytes.toLocaleString()}</td>
+          <td>${fmtKB(c.bytes)}</td>
+          <td>−${pctSave(a.origBytes, c.bytes)}</td>
+          <td>${c.psnr}</td>
+          <td>${c.rmse}</td>
+          <td>${c.params}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    });
+
+    // Initial render
+    applyGlobalPreset('rec');
+    renderAllInspector();
+  </script>
+</body>
+</html>

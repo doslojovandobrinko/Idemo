@@ -23,6 +23,7 @@ import {
   screenForContactDetails,
   selectDefaultPersonalRequestLanguageId,
 } from '../lib/personalRequestsApi';
+import { CompanionHelpButton } from './travellersCompanion/CompanionHelpButton';
 
 interface PersonalRequestModalProps {
   isOpen: boolean;
@@ -335,14 +336,17 @@ export const PersonalRequestModal: React.FC<PersonalRequestModalProps> = ({
             </h3>
             <p className="text-[13px] text-[#5C5A52] mt-1 leading-snug">{copy.modalSubtitle}</p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center hover:bg-[#EFECE4] text-[#5C5A52] cursor-pointer shrink-0"
-          >
-            <X size={20} />
-          </button>
+          <div className="flex items-center gap-0.5 -mr-1.5 shrink-0">
+            <CompanionHelpButton context="personal_requests" />
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close"
+              className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center hover:bg-[#EFECE4] text-[#5C5A52] cursor-pointer shrink-0"
+            >
+              <X size={20} />
+            </button>
+          </div>
         </div>
 
         {loadingConfig ? (

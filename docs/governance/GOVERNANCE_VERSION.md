@@ -2,12 +2,12 @@
 
 ## Current Version
 
-**Version:** 1.1  
+**Version:** 1.2  
 **Status:** APPROVED  
-**Effective Date:** 19 December 2026  
+**Effective Date:** 21 December 2026  
 **Approved By:** Creator (Project Owner)  
 **Applies To:** All IDEMO application, backend, operations, editorial and AI-assisted development work  
-**Supersedes:** Version 1.0 (23 July 2026)
+**Supersedes:** Version 1.1 (19 December 2026)
 
 ## Authoritative Governance Documents
 
@@ -76,6 +76,13 @@ If governance documents appear inconsistent, use the following precedence order:
 A perceived contradiction must be reported for review. It must not be resolved silently.
 
 ## Current Change Log
+
+### Version 1.2 — 21 December 2026
+
+- Recorded the Creator-authorised narrow exception in `EDITORIAL_PUBLISHING_POLICY.md` establishing **Private Escapes** as the sole category within the editorially reviewed Recommendation framework permitting direct offer publication by verified and explicitly authorised hospitality partners (`partners.status = 'active'`, `partners.can_publish_private_escapes = TRUE`, Studio-verified Hospitality Passport).
+- Studio approves the hospitality venue once; individual Private Escape offers require no per-offer Studio pre-approval and must never fabricate Studio review or human approval records (`reviewed_by`, `reviewed_at`, `pricing_credibility_verified`).
+- Studio retains unilateral authority to suspend (`suspended_by_studio`), withdraw (`withdrawn_by_studio`), revoke partner eligibility, and perform retrospective pricing/anonymity audits. Partners cannot independently edit, resume, or republish Studio-moderated offers.
+- Confirmed zero weakening of editorial approval, publishing, media authority, or security controls for Recommendations, Private Openings, Made in Serbia, Editorial Collections, Translations, or any other category.
 
 ### Version 1.1 — 19 December 2026
 

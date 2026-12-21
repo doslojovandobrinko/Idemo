@@ -157,7 +157,11 @@ serve(async (req) => {
         if (successError) {
           console.error(`Failed to update status to sent for notification ${id}:`, successError);
         } else {
-          processedResults.push({ id, status: "sent", providerMessageId: providerResponse.providerMessageId });
+          processedResults.push({
+            id,
+            status: providerResponse.skipped ? "skipped_disabled" : "sent",
+            providerMessageId: providerResponse.providerMessageId,
+          });
         }
 
       } catch (err: any) {
@@ -212,8 +216,228 @@ serve(async (req) => {
 });
 
 /**
+ * Escape dynamic strings before placing into minimal transactional HTML email body.
+ */
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function isValidEmailAddress(value: unknown): value is string {
+  return typeof value === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+}
+
+function normalizePartnerAtelierBaseUrl(raw: string | undefined): string | null {
+  const trimmed = (raw || "").trim().replace(/\/+$/, "");
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    const isHttps = parsed.protocol === "https:";
+    const isLocalHttp =
+      parsed.protocol === "http:" &&
+      (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1");
+    if (!isHttps && !isLocalHttp) return null;
+    return `${parsed.origin}${parsed.pathname}`.replace(/\/+$/, "");
+  } catch {
+    return null;
+  }
+}
+
+function formatUtcDeadline(expiresAt: unknown): string {
+  if (typeof expiresAt === "string" && expiresAt.trim()) {
+    const parsed = new Date(expiresAt);
+    if (!Number.isNaN(parsed.getTime())) {
+      return `${parsed.toISOString().slice(0, 16).replace("T", " ")} UTC`;
+    }
+  }
+  return "within 12 hours of receipt";
+}
+
+/**
+ * Dispatches verified partner email alerts via Resend REST API with zero visitor PII,
+ * Partner Atelier login-required link, and provider-level Idempotency-Key deduplication.
+ *
+ * OPTIONAL BY DESIGN: Remains cleanly disabled until server-side RESEND_API_KEY
+ * (or EMAIL_PROVIDER_API_KEY) is configured in Supabase Edge secrets. Existing
+ * in-app partner notifications remain fully operational regardless of email config.
+ */
+async function dispatchPartnerEmailViaResend(
+  supabase: any,
+  notification: any,
+  payload: any,
+  idempotencyKey: string
+): Promise<{ success: boolean; skipped?: boolean; providerMessageId?: string; error?: string }> {
+  const emailToggle = (Deno.env.get("EMAIL_NOTIFICATIONS_ENABLED") || "").trim().toLowerCase();
+  const resendApiKey = (
+    Deno.env.get("RESEND_API_KEY") ||
+    Deno.env.get("EMAIL_PROVIDER_API_KEY") ||
+    ""
+  ).trim();
+
+  if (emailToggle === "false" || !resendApiKey) {
+    console.log(
+      `[EMAIL DISABLED] Partner email skipped for ${idempotencyKey} (Resend server secrets not configured); in-app notifications remain active.`
+    );
+    return {
+      success: true,
+      skipped: true,
+      providerMessageId: "disabled_email_unconfigured",
+    };
+  }
+
+  const emailFrom = (Deno.env.get("EMAIL_FROM_ADDRESS") || "").trim();
+  const partnerAtelierBaseUrl = normalizePartnerAtelierBaseUrl(
+    Deno.env.get("PARTNER_ATELIER_BASE_URL")
+  );
+
+  if (!emailFrom || !partnerAtelierBaseUrl) {
+    return {
+      success: false,
+      error:
+        "INCOMPLETE_EMAIL_CONFIG: EMAIL_FROM_ADDRESS and a valid https PARTNER_ATELIER_BASE_URL must be set when RESEND_API_KEY is configured.",
+    };
+  }
+
+  const partnerId = notification?.recipient_id;
+  const inquiryId = payload?.inquiry_id || null;
+
+  if (!partnerId) {
+    return {
+      success: false,
+      error: "MISSING_PARTNER_ID: Cannot resolve verified partner email without recipient_id.",
+    };
+  }
+
+  // Resolve verified hotel email strictly from approved/immutable server-side records (never draft fields)
+  let snapshotRow: any = null;
+  if (inquiryId) {
+    const { data: snapData } = await supabase
+      .from("inquiry_private_escape_snapshots")
+      .select("reservation_email_snapshot, public_code")
+      .eq("inquiry_id", inquiryId)
+      .maybeSingle();
+    snapshotRow = snapData || null;
+  }
+
+  const { data: profileRow, error: profileErr } = await supabase
+    .from("partner_profile_content")
+    .select("review_status, hospitality_profile_published, published_contact_email")
+    .eq("partner_id", partnerId)
+    .maybeSingle();
+
+  if (profileErr && !snapshotRow) {
+    return {
+      success: false,
+      error: `PARTNER_PROFILE_LOOKUP_FAILED: ${profileErr.message}`,
+    };
+  }
+
+  const isApprovedProfile = profileRow?.review_status === "approved";
+  const publishedHospitalityEmail =
+    isApprovedProfile &&
+    profileRow?.hospitality_profile_published &&
+    typeof profileRow.hospitality_profile_published === "object"
+      ? profileRow.hospitality_profile_published.reservation_email
+      : null;
+  const publishedContactEmail = isApprovedProfile ? profileRow?.published_contact_email : null;
+
+  const recipientEmail = isValidEmailAddress(snapshotRow?.reservation_email_snapshot)
+    ? snapshotRow.reservation_email_snapshot.trim()
+    : isValidEmailAddress(publishedHospitalityEmail)
+      ? publishedHospitalityEmail.trim()
+      : isValidEmailAddress(publishedContactEmail)
+        ? publishedContactEmail.trim()
+        : null;
+
+  if (!recipientEmail) {
+    return {
+      success: false,
+      error:
+        "MISSING_VERIFIED_PARTNER_EMAIL: No verified reservation or approved contact email found for partner.",
+    };
+  }
+
+  const isPrivateEscape = Boolean(snapshotRow);
+  const rawRefCode =
+    typeof payload?.public_reference_code === "string" && payload.public_reference_code.trim()
+      ? payload.public_reference_code.trim()
+      : typeof snapshotRow?.public_code === "string" && snapshotRow.public_code.trim()
+        ? snapshotRow.public_code.trim()
+        : "IDEMO";
+  const deadlineText = formatUtcDeadline(payload?.expires_at);
+  const partnerAtelierUrl = `${partnerAtelierBaseUrl}/?screen=partners&ref=${encodeURIComponent(rawRefCode)}`;
+
+  const subject = isPrivateEscape
+    ? `IDEMO Private Escapes — New Discreet Inquiry (${rawRefCode})`
+    : `IDEMO Partner Atelier — New Inquiry (${rawRefCode})`;
+
+  const windowNotice = isPrivateEscape
+    ? `Please review and respond within the 12-hour response window (deadline: ${deadlineText}).`
+    : `Please review and respond before expiration (deadline: ${deadlineText}).`;
+
+  // Strictly zero visitor PII in email content
+  const textBody = [
+    isPrivateEscape
+      ? "A new discreet Private Escapes inquiry is awaiting your response in IDEMO Partner Atelier."
+      : "A new visitor inquiry is awaiting your response in IDEMO Partner Atelier.",
+    "",
+    `Reference: ${rawRefCode}`,
+    windowNotice,
+    "",
+    `Sign in to Partner Atelier to review and respond: ${partnerAtelierUrl}`,
+    "",
+    "For guest privacy, no visitor personal information is included in this notification. Partner sign-in is required.",
+  ].join("\n");
+
+  const safeRef = escapeHtml(rawRefCode);
+  const safeWindowNotice = escapeHtml(windowNotice);
+  const safeUrl = escapeHtml(partnerAtelierUrl);
+  const htmlBody = [
+    "<div style=\"font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#1D1F19;line-height:1.55;max-width:560px;margin:0 auto;padding:24px;\">",
+    `<p style="font-size:11px;letter-spacing:1.6px;text-transform:uppercase;color:#800020;font-weight:700;margin:0 0 12px;">${isPrivateEscape ? "IDEMO Private Escapes" : "IDEMO Partner Atelier"}</p>`,
+    `<h2 style="font-size:20px;margin:0 0 12px;color:#1D1F19;">New Discreet Inquiry (${safeRef})</h2>`,
+    `<p style="margin:0 0 16px;color:#3E4036;">${safeWindowNotice}</p>`,
+    `<p style="margin:0 0 20px;"><a href="${safeUrl}" style="display:inline-block;background:#800020;color:#FFFFFF;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:600;font-size:14px;">Open Partner Atelier (Sign-In Required)</a></p>`,
+    "<p style=\"font-size:12px;color:#6E7065;margin:0;\">For guest privacy, this notification contains no visitor personal information. Partner authentication is required to view inquiry details and respond.</p>",
+    "</div>",
+  ].join("");
+
+  const resendResponse = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      "Authorization": `Bearer ${resendApiKey}`,
+      "Content-Type": "application/json",
+      "Idempotency-Key": idempotencyKey,
+    },
+    body: JSON.stringify({
+      from: emailFrom,
+      to: [recipientEmail],
+      subject,
+      text: textBody,
+      html: htmlBody,
+    }),
+  });
+
+  const resendBody = await resendResponse.json().catch(() => ({}));
+  if (!resendResponse.ok || !resendBody?.id) {
+    const errDetail = resendBody?.message || resendBody?.name || `HTTP_${resendResponse.status}`;
+    return {
+      success: false,
+      error: `RESEND_DISPATCH_FAILED: HTTP_${resendResponse.status} ${String(errDetail)}`,
+    };
+  }
+
+  return { success: true, providerMessageId: String(resendBody.id) };
+}
+
+/**
  * Dispatches visitor push notifications via OneSignal REST API using database unread count
- * as the absolute badge source of truth, and falls back to non-push channel logging for partner/concierge.
+ * as the absolute badge source of truth, partner email alerts via Resend REST API,
+ * and falls back to logging for other non-push channels.
  */
 async function dispatchNotificationWithIdempotency(
   supabase: any,
@@ -221,9 +445,13 @@ async function dispatchNotificationWithIdempotency(
   channel: string,
   payload: any,
   idempotencyKey: string
-): Promise<{ success: boolean; providerMessageId?: string; error?: string }> {
+): Promise<{ success: boolean; skipped?: boolean; providerMessageId?: string; error?: string }> {
   if (!channel || typeof channel !== "string") {
     return { success: false, error: "Invalid communication channel" };
+  }
+
+  if (notification?.recipient_type === "partner" && channel === "email") {
+    return await dispatchPartnerEmailViaResend(supabase, notification, payload, idempotencyKey);
   }
 
   if (notification?.recipient_type === "visitor" && channel === "push") {
@@ -343,7 +571,7 @@ async function dispatchNotificationWithIdempotency(
 
   await new Promise((resolve) => setTimeout(resolve, 200));
 
-  // Generate unique provider tracking ID for non-visitor channels
+  // Generate unique provider tracking ID for remaining non-visitor/non-email channels
   const mockRandomPart = Math.floor(Math.random() * 1000000).toString().padStart(6, "0");
   const providerMessageId = `msg_${channel}_${mockRandomPart}`;
 

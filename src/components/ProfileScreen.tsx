@@ -5,6 +5,7 @@
 
 import React, { useState, useEffect, useMemo, useRef, ReactNode } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { CompanionHelpButton } from './travellersCompanion/CompanionHelpButton';
 import { 
   Sliders, 
   Check, 
@@ -41,7 +42,8 @@ import {
 import PrivacyPolicyContent from './PrivacyPolicyContent';
 import { ConciergeSOSHub } from './ConciergeSOSHub';
 import { safeStorage } from '../lib/safeStorage';
-import { ONBOARDING_TRANSLATIONS } from './OnboardingOverlay';
+import { getMoodOrbitCardLabels } from '../data/moodOrbitLabels';
+import { getCompanionInvitationCopy } from './travellersCompanion/companionContent';
 
 // Direct trigger of haptic patterns
 const triggerHaptic = (pattern: number | number[]) => {
@@ -104,7 +106,7 @@ export default function ProfileScreen({
   const isEs = language === 'es';
   const isDe = language === 'de';
   const isRu = language === 'ru';
-  const introCard0 = (ONBOARDING_TRANSLATIONS[language] || ONBOARDING_TRANSLATIONS.en).cards[0];
+  const introCard0 = getMoodOrbitCardLabels(language);
 
   const [purged, setPurged] = useState(false);
   const [refineOpen, setRefineOpen] = useState(false);
@@ -954,51 +956,22 @@ export default function ProfileScreen({
           />
         </header>
 
-        {/* 2. Editorial Heading + Concise Instruction + Tactile "How IDEMO Works" Guide Trigger */}
-        <h1
-          data-testid="profile-heading"
-          className="mt-2.5 font-serif text-[30px] leading-[1.08] font-bold tracking-[-0.02em] text-[#1D1F19]"
-        >
-          {t.profile_orbit_heading || 'What feels right today?'}
-        </h1>
-        <div className="mt-1.5 flex items-center justify-between gap-2.5">
-          <p
-            data-testid="profile-instruction"
-            className="text-[13.5px] font-sans text-[#23251E]/85 leading-snug flex-1 min-w-0"
+        {/* 2. Editorial Heading + Contextual 3D Oxblood Help Button (Creator Image 2) + Concise Instruction */}
+        <div className="mt-2.5 flex items-center justify-between gap-2">
+          <h1
+            data-testid="profile-heading"
+            className="font-serif text-[30px] leading-[1.08] font-bold tracking-[-0.02em] text-[#1D1F19]"
           >
-            {t.profile_orbit_instruction || 'Adjust the position, size, and angle of the orb.'}
-          </p>
-          <button
-            type="button"
-            data-testid="mood-orbit-how-idemo-works"
-            onClick={() => {
-              playHaptic(6);
-              if (typeof onOpenIntroCards === 'function') {
-                onOpenIntroCards();
-              } else if (typeof onResetOnboarding === 'function') {
-                onResetOnboarding();
-              }
-            }}
-            className="shrink-0 min-h-[44px] px-3.5 py-2 rounded-[14px] bg-[#FAF9F5] border border-[#23251E]/70 shadow-[0_2px_0_rgba(29,31,25,0.16),0_1px_3px_rgba(29,31,25,0.08)] hover:bg-[#EFECE3] active:translate-y-[1.5px] active:shadow-[inset_0_1px_3px_rgba(0,0,0,0.18)] text-[#1D1F19] inline-flex items-center gap-1.5 transition-all cursor-pointer select-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#800020]"
-          >
-            <Compass size={15} className="text-[#800020] shrink-0 stroke-[2.1]" />
-            <span className="text-[11.5px] font-sans font-bold tracking-[0.01em] whitespace-nowrap">
-              {isSr
-                ? 'Kako IDEMO radi'
-                : isHu
-                ? 'Hogyan működik?'
-                : isZh
-                ? '了解 IDEMO'
-                : isEs
-                ? 'Cómo funciona IDEMO'
-                : isDe
-                ? 'So funktioniert IDEMO'
-                : isRu
-                ? 'Как работает IDEMO'
-                : 'How IDEMO Works'}
-            </span>
-          </button>
+            {t.profile_orbit_heading || 'What feels right today?'}
+          </h1>
+          <CompanionHelpButton context="mood_orbit" className="-mr-2 shrink-0" />
         </div>
+        <p
+          data-testid="profile-instruction"
+          className="mt-1.5 text-[13.5px] font-sans text-[#23251E]/85 leading-snug"
+        >
+          {t.profile_orbit_instruction || 'Adjust the position, size, and angle of the orb.'}
+        </p>
 
         {/* 3. Canonical Horological Mood Orbit Field (Preserves exact Orb state, interior readouts, and gestures) */}
         <div className="mt-2.5">
@@ -1303,20 +1276,23 @@ export default function ProfileScreen({
                           }
                         </span>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onToggleLowSignal();
-                          playHaptic(15);
-                        }}
-                        className={`w-11 h-6 rounded-full p-0.5 transition-colors duration-200 cursor-pointer ${
-                          lowSignalMode ? 'bg-[#800020]' : 'bg-[#2D3025]/20'
-                        }`}
-                      >
-                        <div className={`w-5 h-5 rounded-full bg-white shadow-sm transition-transform duration-200 transform ${
-                          lowSignalMode ? 'translate-x-5' : 'translate-x-0'
-                        }`} />
-                      </button>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <CompanionHelpButton context="low_signal" className="-my-2" />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onToggleLowSignal();
+                            playHaptic(15);
+                          }}
+                          className={`w-11 h-6 rounded-full p-0.5 transition-colors duration-200 cursor-pointer ${
+                            lowSignalMode ? 'bg-[#800020]' : 'bg-[#2D3025]/20'
+                          }`}
+                        >
+                          <div className={`w-5 h-5 rounded-full bg-white shadow-sm transition-transform duration-200 transform ${
+                            lowSignalMode ? 'translate-x-5' : 'translate-x-0'
+                          }`} />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -1335,9 +1311,12 @@ export default function ProfileScreen({
               {isSr ? 'DELJENJE & PUTNA PROPUSNICA' : isHu ? 'MEGOSZTÁS ÉS UTAZÁSI BÉRLET' : isZh ? '应用分享与旅行通行证' : isEs ? 'COMPARTIR Y PASE DE VIAJE' : isDe ? 'TEILEN & REISEPASS' : isRu ? 'ПОДЕЛИТЬСЯ И ТРЕВЕЛ-ПАСС' : 'APP SHARING & TRAVEL PASS'}
             </h2>
           </div>
-          <span className="text-[10px] font-mono text-[#800020] bg-[#800020]/10 px-2 py-0.5 rounded font-black tracking-wider">
-            {isSr ? 'BEZ INSTALACIJE' : isHu ? 'TELEPÍTÉS NÉLKÜL' : isDe ? 'OHNE INSTALLATION' : isEs ? 'SIN INSTALACIÓN' : isRu ? 'БЕЗ УСТАНОВКИ' : isZh ? '即点即用' : 'ZERO CLUTTER'}
-          </span>
+          <div className="flex items-center gap-1 shrink-0">
+            <span className="text-[10px] font-mono text-[#800020] bg-[#800020]/10 px-2 py-0.5 rounded font-black tracking-wider">
+              {isSr ? 'BEZ INSTALACIJE' : isHu ? 'TELEPÍTÉS NÉLKÜL' : isDe ? 'OHNE INSTALLATION' : isEs ? 'SIN INSTALACIÓN' : isRu ? 'БЕЗ УСТАНОВКИ' : isZh ? '即点即用' : 'ZERO CLUTTER'}
+            </span>
+            <CompanionHelpButton context="travel_pass" className="-my-2 -mr-2" />
+          </div>
         </div>
 
         <p className="text-[13.5px] text-brand-charcoal/80 leading-relaxed font-normal">
@@ -1897,19 +1876,7 @@ export default function ProfileScreen({
             >
               <span className="inline-flex items-center gap-2">
                 <Info size={14} className="text-brand-charcoal/50 shrink-0" />
-                <span>
-                  {isSr
-                    ? 'Uvodne kartice · Kako IDEMO radi'
-                    : isZh
-                    ? '查看引导介绍卡 · 了解 IDEMO'
-                    : isEs
-                    ? 'Tarjetas de introducción · Cómo funciona IDEMO'
-                    : isDe
-                    ? 'Einführungskarten · So funktioniert IDEMO'
-                    : isRu
-                    ? 'Вводные карточки · Как работает IDEMO'
-                    : 'Intro Cards · How IDEMO Works'}
-                </span>
+                <span>{getCompanionInvitationCopy(language).profileLinkLabel}</span>
               </span>
               <ChevronRight size={15} className="text-brand-charcoal/45 shrink-0" />
             </button>

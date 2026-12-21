@@ -67,6 +67,21 @@ import {
 } from './lib/canonicalLinks';
 import { PersonalRequestModal } from './components/PersonalRequestModal';
 import { PersonalRequestPlannerSection } from './components/PersonalRequestPlannerSection';
+import { PrivateEscapesVisitorModal } from './components/PrivateEscapesVisitorModal';
+import { PrivateEscapeVisitorInquiriesPanel } from './components/PrivateEscapeVisitorInquiriesPanel';
+import {
+  fetchPublicPrivateEscapes,
+  fetchVisitorPrivateEscapeInquiries,
+} from './lib/privateEscapesApi';
+import {
+  type PublicPrivateEscapeCardPreview,
+  normalizeSupportedLang,
+} from './lib/privateEscapesConfig';
+import {
+  type VisitorPrivateEscapeDisclosure,
+  getPrivateEscapesVisitorCopy,
+} from './lib/privateEscapesVisitorCopy';
+import { PRIVATE_ESCAPES_DEMO_UPDATED_EVENT } from './lib/privateEscapesDemoAdapter';
 import {
   fetchPersonalRequestConfig,
   getPersonalRequestsUiCopy,
@@ -530,6 +545,7 @@ import { ARCHETYPES, deriveArchetype } from './lib/archetypeHelper';
 
 // Code-split heavy secondary screens & modals to minimize initial startup bundle and eliminate blank screens on iOS
 const PartnersScreen = React.lazy(() => import('./components/PartnersScreen'));
+import { PartnerPortalErrorBoundary } from './components/PartnerPortalErrorBoundary';
 const ProfileScreen = React.lazy(() => import('./components/ProfileScreen'));
 const PlanCard = React.lazy(() => import('./components/PlanCard'));
 const QRScanner = React.lazy(() => import('./components/QRScanner'));
@@ -539,7 +555,16 @@ const AntiAdviceSection = React.lazy(() => import('./components/AntiAdviceSectio
 const PrepEtiquetteGuide = React.lazy(() => import('./components/PrepEtiquetteGuide').then(m => ({ default: m.PrepEtiquetteGuide })));
 const LocalTransitCard = React.lazy(() => import('./components/AreaAndTransit').then(m => ({ default: m.LocalTransitCard })));
 
-import OnboardingOverlay, { isOnboardingDiagEnabled } from './components/OnboardingOverlay';
+import {
+  TravellersCompanionModal,
+  TravellersCompanionShelfCard,
+  CompanionHelpButton,
+  TravellersCompanionProvider,
+  COMPANION_HELP_CONTEXT_MAP,
+  type CompanionActionId,
+  type CompanionHelpContextId,
+  type CompanionInstructionalPageId,
+} from './components/travellersCompanion/TravellersCompanion';
 
 const CATEGORY_COORDS: Record<string, { x: number; y: number }> = {
   [Category.HISTORY]: { x: 0.55, y: 0.25 }, // Urban-leaning, slightly explorer
@@ -1324,10 +1349,13 @@ export default function App() {
   const [previewPreviousScreen, setPreviewPreviousScreen] = useState<AppScreen>('home');
   const [isAdmin, setIsAdmin] = useState(false);
   const [showAdminLogin, setShowAdminLogin] = useState(false);
-  const [showOnboarding, setShowOnboarding] = useState<boolean>(() =>
-    resolveDirectToHomeLaunch() ? false : determineShowOnboarding()
-  );
+  const [showOnboarding, setShowOnboarding] = useState<boolean>(false);
   const [onboardingKey, setOnboardingKey] = useState<number>(0);
+  const [companionAutoTargetPage, setCompanionAutoTargetPage] = useState<CompanionInstructionalPageId | null>(null);
+  const [companionOpeningNonce, setCompanionOpeningNonce] = useState<number>(0);
+  const companionOriginElRef = useRef<HTMLElement | null>(null);
+  const companionHistoryPushedRef = useRef<boolean>(false);
+  const suppressNextCompanionPopRef = useRef<boolean>(false);
   const [hasUnreadPartnerProposal, setHasUnreadPartnerProposal] = useState<boolean>(() => checkHasUnreadProposals(getPersistedCountryId()));
   const [unreadPartnerProposalsCount, setUnreadPartnerProposalsCount] = useState<number>(() => getUnreadProposalsCount(getPersistedCountryId()));
   const [hasPartnerUnseenBadge, setHasPartnerUnseenBadge] = useState<boolean>(() => checkAnyPartnerUnseenBadge(getPersistedCountryId()));
@@ -1337,6 +1365,8 @@ export default function App() {
   const [personalRequestsEnabled, setPersonalRequestsEnabled] = useState<boolean>(false);
   const [personalRequestModalOpen, setPersonalRequestModalOpen] = useState<boolean>(false);
   const [personalRequestRevision, setPersonalRequestRevision] = useState<number>(0);
+  const [initialPlanTab, setInitialPlanTab] = useState<'itinerary' | 'saved'>('itinerary');
+  const [initialPlanTabNonce, setInitialPlanTabNonce] = useState<number>(0);
 
   useEffect(() => {
     let active = true;
@@ -2535,14 +2565,7 @@ export default function App() {
     };
   }, []);
 
-  React.useEffect(() => {
-    const totalCount = unreadPartnerProposalsCount + (hasPartnerUnseenBadge ? 1 : 0);
-    if (totalCount > 0) {
-      badgingService.setBadge(totalCount);
-    } else {
-      badgingService.clearBadge();
-    }
-  }, [unreadPartnerProposalsCount, hasUnreadPartnerProposal, hasPartnerUnseenBadge]);
+  // OS App Icon Badge synchronization runs below once Private Escapes visitor inquiries are initialized.
 
   const [lowSignalMode, setLowSignalMode] = useState<boolean>(() => {
     try {
@@ -2688,6 +2711,80 @@ export default function App() {
     }
   };
 
+  const restoreCompanionOriginFocus = useCallback(() => {
+    const returnEl = companionOriginElRef.current;
+    companionOriginElRef.current = null;
+    if (returnEl && typeof returnEl.focus === 'function') {
+      window.requestAnimationFrame(() => {
+        if (returnEl.isConnected) {
+          try {
+            returnEl.focus({ preventScroll: true });
+          } catch {
+            returnEl.focus();
+          }
+        }
+      });
+    }
+  }, []);
+
+  const handleCloseCompanion = useCallback(
+    (fromPopState = false) => {
+      onboardingBackHandlerRef.current = null;
+      setShowOnboarding(false);
+      setCompanionAutoTargetPage(null);
+
+      if (companionHistoryPushedRef.current) {
+        companionHistoryPushedRef.current = false;
+        if (!fromPopState && typeof window !== 'undefined' && window.history?.state?.__idemoCompanionOpen) {
+          suppressNextCompanionPopRef.current = true;
+          try {
+            window.history.back();
+          } catch {
+            suppressNextCompanionPopRef.current = false;
+          }
+        }
+      }
+
+      restoreCompanionOriginFocus();
+    },
+    [restoreCompanionOriginFocus]
+  );
+
+  const openCompanion = useCallback(
+    (options?: { contextId?: CompanionHelpContextId; originEl?: HTMLElement | null }) => {
+      companionOriginElRef.current = options?.originEl ?? null;
+      const targetPage = options?.contextId
+        ? COMPANION_HELP_CONTEXT_MAP[options.contextId]?.pageId ?? null
+        : null;
+      setCompanionAutoTargetPage(targetPage);
+      setCompanionOpeningNonce((n) => n + 1);
+      setShowOnboarding(true);
+      setOnboardingKey((prev) => prev + 1);
+
+      onboardingBackHandlerRef.current = () => {
+        handleCloseCompanion(true);
+        return true;
+      };
+
+      if (
+        !companionHistoryPushedRef.current &&
+        typeof window !== 'undefined' &&
+        window.history?.pushState
+      ) {
+        try {
+          window.history.pushState(
+            { ...(window.history.state || {}), __idemoCompanionOpen: true },
+            ''
+          );
+          companionHistoryPushedRef.current = true;
+        } catch {
+          companionHistoryPushedRef.current = false;
+        }
+      }
+    },
+    [handleCloseCompanion]
+  );
+
   const handleResetOnboarding = () => {
     try {
       safeStorage.removeItem('idemo_app_open_count_v1');
@@ -2698,13 +2795,11 @@ export default function App() {
       safeStorage.removeItem('idemo_onboarded_v3');
       safeStorage.removeItem('idemo_discovery_dismissed_v1');
     } catch (e) {}
-    setShowOnboarding(true);
-    setOnboardingKey(prev => prev + 1);
+    openCompanion();
   };
 
   const handleOpenIntroCards = () => {
-    setShowOnboarding(true);
-    setOnboardingKey(prev => prev + 1);
+    openCompanion();
   };
 
   React.useEffect(() => {
@@ -3149,10 +3244,15 @@ export default function App() {
     }
 
     const handlePopState = (event: PopStateEvent) => {
+      if (suppressNextCompanionPopRef.current) {
+        suppressNextCompanionPopRef.current = false;
+        return;
+      }
+
       isPoppingStateRef.current = true;
       const state = event.state as NavigationHistoryEntry | null;
 
-      // 1. Onboarding Overlay Card Navigation (Card 3 -> Card 2 -> Card 1)
+      // 1. Traveller's Companion / Onboarding Back Navigation (closes Companion first without leaving underlying screen/modal)
       if (onboardingBackHandlerRef.current) {
         const handled = onboardingBackHandlerRef.current();
         if (handled) {
@@ -3758,6 +3858,82 @@ export default function App() {
   const [publicPrivileges, setPublicPrivileges] = useState<PublicPartnerPrivilege[]>([]);
   const [isPrivatePrivilegesOpen, setIsPrivatePrivilegesOpen] = useState(false);
 
+  // Private Escapes Visitor Discovery & 4-Stage Disclosure (Gate 3C: renders 0px when no live offers exist)
+  const [publicPrivateEscapes, setPublicPrivateEscapes] = useState<PublicPrivateEscapeCardPreview[]>([]);
+  const [visitorPrivateEscapeInquiries, setVisitorPrivateEscapeInquiries] = useState<VisitorPrivateEscapeDisclosure[]>([]);
+  const [isPrivateEscapesOpen, setIsPrivateEscapesOpen] = useState(false);
+  const [privateEscapesInitialTab, setPrivateEscapesInitialTab] = useState<'offers' | 'requests'>('offers');
+  const [privateEscapesInitialInquiryId, setPrivateEscapesInitialInquiryId] = useState<string | null>(null);
+
+  const unreadPrivateEscapeProposalsCount = useMemo(
+    () => visitorPrivateEscapeInquiries.filter((inq) => inq.disclosure_stage === 'stage_3_proposal').length,
+    [visitorPrivateEscapeInquiries]
+  );
+  const hasUnreadPrivateEscapeProposal = unreadPrivateEscapeProposalsCount > 0;
+
+  React.useEffect(() => {
+    const totalCount =
+      unreadPartnerProposalsCount +
+      unreadPrivateEscapeProposalsCount +
+      (hasPartnerUnseenBadge ? 1 : 0);
+    if (totalCount > 0) {
+      badgingService.setBadge(totalCount);
+    } else {
+      badgingService.clearBadge();
+    }
+  }, [
+    unreadPartnerProposalsCount,
+    unreadPrivateEscapeProposalsCount,
+    hasUnreadPartnerProposal,
+    hasUnreadPrivateEscapeProposal,
+    hasPartnerUnseenBadge,
+  ]);
+
+  const refreshPrivateEscapesData = useCallback(async () => {
+    if (lowSignalMode) {
+      setPublicPrivateEscapes([]);
+      return;
+    }
+    const [offersList, inquiriesList] = await Promise.all([
+      fetchPublicPrivateEscapes(activeCountryIsoCode),
+      fetchVisitorPrivateEscapeInquiries(activeCountryIsoCode),
+    ]);
+    setPublicPrivateEscapes(offersList);
+    setVisitorPrivateEscapeInquiries(inquiriesList);
+  }, [activeCountryIsoCode, lowSignalMode]);
+
+  useEffect(() => {
+    let active = true;
+    if (lowSignalMode) {
+      setPublicPrivateEscapes([]);
+      return;
+    }
+    const sync = () => {
+      Promise.all([
+        fetchPublicPrivateEscapes(activeCountryIsoCode),
+        fetchVisitorPrivateEscapeInquiries(activeCountryIsoCode),
+      ])
+        .then(([offersList, inquiriesList]) => {
+          if (!active) return;
+          setPublicPrivateEscapes(offersList);
+          setVisitorPrivateEscapeInquiries(inquiriesList);
+        })
+        .catch(() => {
+          if (!active) return;
+          setPublicPrivateEscapes([]);
+        });
+    };
+    sync();
+    const handleSyncEvent = () => sync();
+    window.addEventListener(PRIVATE_ESCAPES_DEMO_UPDATED_EVENT, handleSyncEvent);
+    window.addEventListener('storage', handleSyncEvent);
+    return () => {
+      active = false;
+      window.removeEventListener(PRIVATE_ESCAPES_DEMO_UPDATED_EVENT, handleSyncEvent);
+      window.removeEventListener('storage', handleSyncEvent);
+    };
+  }, [activeCountryIsoCode, lowSignalMode]);
+
   const refreshPublicPrivileges = useCallback(async () => {
     if (lowSignalMode) {
       setPublicPrivileges([]);
@@ -3924,8 +4100,18 @@ export default function App() {
     currentScreen === 'country-selector' ||
     (HIDE_COUNTRY_LANDING_CARDS && currentScreen === 'landing');
 
+  const companionContextValue = React.useMemo(
+    () => ({
+      language,
+      openCompanion,
+      triggerHaptic,
+    }),
+    [language, openCompanion]
+  );
+
   return (
     <>
+      <TravellersCompanionProvider value={companionContextValue}>
       <div 
         id="app-main-layout"
         className={`h-full max-h-full max-w-[420px] mx-auto relative overflow-hidden overscroll-x-contain flex flex-col font-sans select-none transition-all duration-1000 ${
@@ -3958,10 +4144,6 @@ export default function App() {
               if (countryId === 'hungary' && language === 'sr' && !hasSavedLang && !hasCampaignLangOverrideRef.current) {
                 setLanguageState('hu');
               }
-              if (isOnboardingDiagEnabled()) {
-                setShowOnboarding(true);
-                setOnboardingKey((prev) => prev + 1);
-              }
               navigateToScreen('home');
             }}
           />
@@ -3980,10 +4162,6 @@ export default function App() {
                 : undefined
             }
             onStart={() => {
-              if (isOnboardingDiagEnabled()) {
-                setShowOnboarding(true);
-                setOnboardingKey((prev) => prev + 1);
-              }
               navigateToScreen('home');
             }} 
             onEmblemTap={handleStudioEmblemTap}
@@ -4009,7 +4187,7 @@ export default function App() {
             }
             landingImage={landingImage}
             triggerHaptic={triggerHaptic}
-            hasUnreadBadge={hasUnreadPartnerProposal || hasPartnerUnseenBadge}
+            hasUnreadBadge={hasUnreadPartnerProposal || hasUnreadPrivateEscapeProposal || hasPartnerUnseenBadge}
           />
         )}
 
@@ -4070,8 +4248,20 @@ export default function App() {
               triggerHaptic(8);
               setIsPrivatePrivilegesOpen(true);
             }}
+            publicPrivateEscapes={publicPrivateEscapes}
+            visitorPrivateEscapeInquiries={visitorPrivateEscapeInquiries}
+            onOpenPrivateEscapes={() => {
+              triggerHaptic(8);
+              const pendingStage3 = visitorPrivateEscapeInquiries.find(
+                (i) => i.disclosure_stage === 'stage_3_proposal'
+              );
+              setPrivateEscapesInitialTab(pendingStage3 ? 'requests' : 'offers');
+              setPrivateEscapesInitialInquiryId(pendingStage3 ? pendingStage3.inquiry_id : null);
+              setIsPrivateEscapesOpen(true);
+            }}
             personalRequestsEnabled={personalRequestsEnabled}
             onOpenPersonalRequest={handleOpenPersonalRequest}
+            onOpenCompanion={handleOpenIntroCards}
           />
         )}
 
@@ -4257,6 +4447,15 @@ export default function App() {
             personalRequestsEnabled={personalRequestsEnabled}
             onOpenPersonalRequest={handleOpenPersonalRequest}
             personalRequestRevision={personalRequestRevision}
+            visitorPrivateEscapeInquiries={visitorPrivateEscapeInquiries}
+            onOpenPrivateEscapeInquiry={(inquiryId: string) => {
+              triggerHaptic(8);
+              setPrivateEscapesInitialTab('requests');
+              setPrivateEscapesInitialInquiryId(inquiryId);
+              setIsPrivateEscapesOpen(true);
+            }}
+            initialPlanTab={initialPlanTab}
+            initialPlanTabNonce={initialPlanTabNonce}
             triggerHaptic={triggerHaptic}
           />
         )}
@@ -4344,19 +4543,26 @@ export default function App() {
         )}
 
         {currentScreen === 'partners' && (
-          <React.Suspense key="partners" fallback={<div className="min-h-[60vh] flex items-center justify-center font-mono text-xs text-brand-charcoal/40 animate-pulse">Loading...</div>}>
-            <PartnersScreen
-              selectedCountryId={selectedCountryId}
-              allRecommendations={allRecommendations}
-              language={language}
-              setLanguage={setLanguage}
-              onEmblemTap={handleStudioEmblemTap}
-              triggerHaptic={triggerHaptic}
-              onNavigateToProfile={() => navigateToScreen('profile')}
-              onSelectRec={handleSelectRec}
-              onNavigate={(screen: string) => navigateToScreen(screen as AppScreen)}
-            />
-          </React.Suspense>
+          <PartnerPortalErrorBoundary
+            key="partners-boundary"
+            language={language}
+            countryId={selectedCountryId}
+            onReturnHome={() => navigateToScreen('home')}
+          >
+            <React.Suspense key="partners" fallback={<div className="min-h-[60vh] flex items-center justify-center font-mono text-xs text-brand-charcoal/40 animate-pulse">Loading...</div>}>
+              <PartnersScreen
+                selectedCountryId={selectedCountryId}
+                allRecommendations={allRecommendations}
+                language={language}
+                setLanguage={setLanguage}
+                onEmblemTap={handleStudioEmblemTap}
+                triggerHaptic={triggerHaptic}
+                onNavigateToProfile={() => navigateToScreen('profile')}
+                onSelectRec={handleSelectRec}
+                onNavigate={(screen: string) => navigateToScreen(screen as AppScreen)}
+              />
+            </React.Suspense>
+          </PartnerPortalErrorBoundary>
         )}
 
         {currentScreen === 'profile' && (
@@ -4450,7 +4656,7 @@ export default function App() {
 
             {/* Segment 4: Planner */}
             <div className="flex items-center justify-center">
-              <NavButton icon={<CustomPlannerIcon size={24} />} label={t.plan} active={currentScreen === 'plan'} onClick={() => { triggerHaptic(8); navigateToScreen('plan'); }} showIndicator={hasUnreadPartnerProposal} />
+              <NavButton icon={<CustomPlannerIcon size={24} />} label={t.plan} active={currentScreen === 'plan'} onClick={() => { triggerHaptic(8); navigateToScreen('plan'); }} showIndicator={hasUnreadPartnerProposal || hasUnreadPrivateEscapeProposal} />
             </div>
 
             {/* Segment 5: Empty Spacer Segment */}
@@ -4564,6 +4770,21 @@ export default function App() {
         isSr={language === 'sr'}
         onInquirySubmitted={() => {
           void refreshPublicPrivileges();
+        }}
+      />
+
+      {/* Gate 3C Private Escapes Visitor Modal (Strict 4-Stage Disclosure) */}
+      <PrivateEscapesVisitorModal
+        isOpen={isPrivateEscapesOpen}
+        onClose={() => setIsPrivateEscapesOpen(false)}
+        language={language}
+        countryCode={activeCountryIsoCode}
+        offers={publicPrivateEscapes}
+        inquiries={visitorPrivateEscapeInquiries}
+        initialTab={privateEscapesInitialTab}
+        initialInquiryId={privateEscapesInitialInquiryId}
+        onDataChanged={() => {
+          void refreshPrivateEscapesData();
         }}
       />
 
@@ -5181,28 +5402,6 @@ export default function App() {
         </div>
       )}
 
-      {/* Onboarding Overlay Flow */}
-      <AnimatePresence>
-        {showOnboarding && currentScreen !== 'landing' && currentScreen !== 'country-selector' && (
-          <OnboardingOverlay 
-            key={`onboarding-overlay-${onboardingKey}`}
-            language={language}
-            countryId={selectedCountryId}
-            recommendations={userFacingRecommendations}
-            onClose={() => {
-              setShowOnboarding(false);
-              try {
-                safeStorage.setItem('idemo_onboarded_v3', 'true');
-                if (typeof window !== 'undefined' && window.sessionStorage) {
-                  window.sessionStorage.setItem('idemo_session_onboarding_dismissed', 'true');
-                }
-              } catch (e) {}
-            }}
-            onRegisterBackHandler={handleRegisterOnboardingBackHandler}
-          />
-        )}
-      </AnimatePresence>
-
       {/* Shared Personal Request Modal (reused across Welcome, Explore, Search empty state & My Planner) */}
       <PersonalRequestModal
         isOpen={personalRequestModalOpen}
@@ -5501,6 +5700,70 @@ export default function App() {
         })()}
       </AnimatePresence>
     </div>
+
+    {/* The Traveller's Companion — Full-Viewport Lazy Interactive 8-Page Pocket Guide (layers above all visitor modals) */}
+    <TravellersCompanionModal
+      isOpen={showOnboarding && currentScreen !== 'landing' && currentScreen !== 'country-selector'}
+      language={language}
+      countryId={selectedCountryId}
+      personalRequestsEnabled={personalRequestsEnabled}
+      hasStoredPersonalRequests={
+        getStoredVisitorPersonalRequestsForCountry(countryIdToIsoCode(selectedCountryId)).length > 0
+      }
+      autoTurnToPageId={companionAutoTargetPage}
+      openingNonce={companionOpeningNonce}
+      onClose={() => handleCloseCompanion(false)}
+      onAction={(actionId: CompanionActionId) => {
+        triggerHaptic(8);
+        onboardingBackHandlerRef.current = null;
+        setShowOnboarding(false);
+        setCompanionAutoTargetPage(null);
+        companionHistoryPushedRef.current = false;
+        switch (actionId) {
+          case 'start_exploring':
+            navigateToScreen('home');
+            window.setTimeout(() => {
+              document.getElementById('recommendations-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }, 160);
+            break;
+          case 'try_mood_orbit':
+            navigateToScreen('profile');
+            break;
+          case 'explore_experiences':
+            navigateToScreen('explore');
+            break;
+          case 'view_saved_places':
+            setInitialPlanTab('saved');
+            setInitialPlanTabNonce((n) => n + 1);
+            navigateToScreen('plan');
+            break;
+          case 'open_planner':
+            setInitialPlanTab('itinerary');
+            setInitialPlanTabNonce((n) => n + 1);
+            navigateToScreen('plan');
+            break;
+          case 'make_personal_request':
+            if (personalRequestsEnabled) {
+              setPersonalRequestModalOpen(true);
+            } else {
+              navigateToScreen('explore');
+            }
+            break;
+          case 'view_my_requests':
+            setInitialPlanTab('itinerary');
+            setInitialPlanTabNonce((n) => n + 1);
+            navigateToScreen('plan');
+            break;
+          case 'view_useful_tips':
+            navigateToScreen('home');
+            window.setTimeout(() => {
+              document.getElementById('home-cultural-briefings')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }, 220);
+            break;
+        }
+      }}
+    />
+    </TravellersCompanionProvider>
 
     {/* Elegant printing portfolio - Hidden in web layout, visible only during print/PDF generation */}
     <div id="print-portfolio-element" className="hidden print:block font-sans antialiased text-[11px] leading-relaxed select-text">
@@ -6592,7 +6855,7 @@ function PulsatingProfileButton({
   );
 }
 
-function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwitchToSerbia, likedIds, onToggleLike, onSelectRec, language, setLanguage, recommendations, allRecommendations, onNavigateToProfile, onOpenQuickPlans, seasonalTips, vibeSettings, orbitX, orbitY, isCustomOrbit, ratings, lowSignalMode, onToggleLowSignal, onEmblemTap, onOpenExternalLink, triggerHaptic: propHaptic, budget, time, onBackToLanding, isSeasonalGreetingReady = true, publicPrivileges = [], onOpenPrivatePrivileges, personalRequestsEnabled = false, onOpenPersonalRequest }: any) {
+function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwitchToSerbia, likedIds, onToggleLike, onSelectRec, language, setLanguage, recommendations, allRecommendations, onNavigateToProfile, onOpenQuickPlans, seasonalTips, vibeSettings, orbitX, orbitY, isCustomOrbit, ratings, lowSignalMode, onToggleLowSignal, onEmblemTap, onOpenExternalLink, triggerHaptic: propHaptic, budget, time, onBackToLanding, isSeasonalGreetingReady = true, publicPrivileges = [], onOpenPrivatePrivileges, publicPrivateEscapes = [], visitorPrivateEscapeInquiries = [], onOpenPrivateEscapes, personalRequestsEnabled = false, onOpenPersonalRequest, onOpenCompanion }: any) {
   const activeCountryId: CountryId = selectedCountryId || 'serbia';
   const activeCountryConfig = getCountryConfig(activeCountryId);
   const switchCopy = COUNTRY_SWITCH_COPY[language] || COUNTRY_SWITCH_COPY.en;
@@ -6834,6 +7097,46 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
           </button>
         )}
 
+        {/* Quiet Private Escapes Visitor Entry alongside Private Openings (renders 0 pixels when no eligible offers exist) */}
+        {Array.isArray(publicPrivateEscapes) && publicPrivateEscapes.length > 0 && onOpenPrivateEscapes && (() => {
+          const peLang = normalizeSupportedLang(language);
+          const peCopy = getPrivateEscapesVisitorCopy(peLang);
+          const maxDiscount = Math.max(
+            ...publicPrivateEscapes.map((o: PublicPrivateEscapeCardPreview) => Number(o.discount_percent) || 0)
+          );
+          const hasPendingStage3 =
+            Array.isArray(visitorPrivateEscapeInquiries) &&
+            visitorPrivateEscapeInquiries.some(
+              (inq: VisitorPrivateEscapeDisclosure) => inq.disclosure_stage === 'stage_3_proposal'
+            );
+          return (
+            <button
+              type="button"
+              data-testid="home-private-escapes-trigger"
+              onClick={onOpenPrivateEscapes}
+              className="mt-2 w-full rounded-[12px] border border-[#800020]/30 bg-[#FAF9F5]/85 hover:bg-[#FAF9F5] px-3.5 py-2.5 flex items-center gap-3 text-left min-h-[48px] transition-colors cursor-pointer"
+            >
+              <span
+                className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                  hasPendingStage3 ? 'bg-[#800020] ring-4 ring-[#800020]/15' : 'bg-[#800020]'
+                }`}
+                aria-hidden="true"
+              />
+              <span className="min-w-0 flex-1">
+                <span className="block text-[13.5px] font-sans font-semibold text-[#1D1F19] leading-tight truncate">
+                  {peCopy.homeEntryTitle(publicPrivateEscapes.length)}
+                </span>
+                <span className="block text-[12px] font-sans text-[#5A5950] leading-tight mt-0.5 truncate">
+                  {hasPendingStage3
+                    ? peCopy.stage3Badge
+                    : peCopy.homeEntrySubtitle(maxDiscount, publicPrivateEscapes.length)}
+                </span>
+              </span>
+              <ChevronRight size={17} className="text-[#800020] shrink-0" aria-hidden="true" />
+            </button>
+          );
+        })()}
+
         {/* Secondary Personal Request CTA (Welcome Screen — compact outlined button immediately above discovery carousel, country-gated) */}
         {personalRequestsEnabled && typeof onOpenPersonalRequest === 'function' && (
           <div className="mt-2.5">
@@ -6918,13 +7221,14 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
           </section>
         ) : (
         <section id="recommendations-section" className="relative -mx-5 mt-3.5">
-          <div className="px-5 mb-1.5 flex items-center justify-between">
+          <div className="px-5 mb-1.5 flex items-center justify-between gap-2">
             <h2
               data-testid="home-curators-picks-heading"
               className="text-[11px] font-sans font-bold uppercase tracking-[0.16em] text-[#800020]"
             >
               {t.home_curators_picks || "Curator's picks"}
             </h2>
+            <CompanionHelpButton context="home_discovery" className="-my-2 -mr-2" />
           </div>
           <PremiumCarousel
             key={`editorial-carousel-${activeCountryId}`}
@@ -6973,6 +7277,17 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
             );
           })()}
         </section>
+        )}
+
+        {/* 3b. The Traveller's Companion — Compact Miniature Forest-Green Leather Book Invitation (immediately below Curators' Picks) */}
+        {typeof onOpenCompanion === 'function' && (
+          <TravellersCompanionShelfCard
+            language={language}
+            onOpen={() => {
+              triggerHaptic(8);
+              onOpenCompanion();
+            }}
+          />
         )}
 
         {/* 4. Thin Divider + Insider Discoveries Section */}
@@ -7627,28 +7942,29 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
       </AnimatePresence>
 
       {/* 2. CULTURAL BRIEFINGS PILLAR */}
-      <section className="space-y-4 pt-2 border-t border-border-main/20">
-        <div className="space-y-1">
-          <h3 className="text-xl font-serif tracking-tight text-brand-charcoal">
-            {isMontenegro || isCroatia
-              ? language === 'sr'
+      <section id="home-cultural-briefings" className="space-y-4 pt-2 border-t border-border-main/20">
+        <div className="flex items-start justify-between gap-2">
+          <div className="space-y-1 min-w-0">
+            <h3 className="text-xl font-serif tracking-tight text-brand-charcoal">
+              {isMontenegro || isCroatia
+                ? language === 'sr'
+                  ? 'Kulturni brifinzi'
+                  : language === 'es'
+                  ? 'Informes Culturales'
+                  : language === 'de'
+                  ? 'Kultur-Briefings'
+                  : language === 'ru'
+                  ? 'Культурные заметки'
+                  : language === 'zh'
+                  ? '文化简报'
+                  : 'Cultural Briefings'
+                : language === 'sr'
                 ? 'Kulturni brifinzi'
-                : language === 'es'
-                ? 'Informes Culturales'
-                : language === 'de'
-                ? 'Kultur-Briefings'
-                : language === 'ru'
-                ? 'Культурные заметки'
                 : language === 'zh'
                 ? '文化简报'
-                : 'Cultural Briefings'
-              : language === 'sr'
-              ? 'Kulturni brifinzi'
-              : language === 'zh'
-              ? '文化简报'
-              : 'Cultural Briefings'}
-          </h3>
-          <p className="text-[12px] uppercase tracking-[0.2em] font-extrabold text-[#5C5A4D]">
+                : 'Cultural Briefings'}
+            </h3>
+            <p className="text-[12px] uppercase tracking-[0.2em] font-extrabold text-[#5C5A4D]">
             {isMontenegro
               ? language === 'sr'
                 ? 'SVE ŠTO TREBA DA ZNATE O CRNOJ GORI'
@@ -7678,7 +7994,9 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
                 : language === 'zh'
                 ? '帮助您深入了解塞尔维亚的专属窗口'
                 : 'WHAT SHOULD I KNOW ABOUT SERBIA?'}
-          </p>
+            </p>
+          </div>
+          <CompanionHelpButton context="useful_tips" className="-mt-1.5 -mr-2 shrink-0" />
         </div>
 
         {/* Tab switcher */}
@@ -9379,22 +9697,25 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, 
                     {transit.originLabels[language] || transit.originLabelEn}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  data-testid="details-gps-toggle"
-                  disabled={locState.isLocating}
-                  onClick={() => {
-                    if (locationService.getState().selectedHubId === 'live_gps') {
-                      locationService.setSelectedHub('republic_square');
-                    } else {
-                      locationService.requestDeviceLocation();
-                    }
-                    triggerHaptic(15);
-                  }}
-                  className="px-2.5 py-1 rounded-lg border text-[9.5px] font-bold uppercase tracking-wider transition-all cursor-pointer bg-white hover:bg-brand-pearl border-[#2D3025]/15 text-[#800020] active:scale-95 shrink-0 disabled:opacity-60"
-                >
-                  {useGpsLabel}
-                </button>
+                <div className="flex items-center gap-0.5 shrink-0">
+                  <button
+                    type="button"
+                    data-testid="details-gps-toggle"
+                    disabled={locState.isLocating}
+                    onClick={() => {
+                      if (locationService.getState().selectedHubId === 'live_gps') {
+                        locationService.setSelectedHub('republic_square');
+                      } else {
+                        locationService.requestDeviceLocation();
+                      }
+                      triggerHaptic(15);
+                    }}
+                    className="px-2.5 py-1 rounded-lg border text-[9.5px] font-bold uppercase tracking-wider transition-all cursor-pointer bg-white hover:bg-brand-pearl border-[#2D3025]/15 text-[#800020] active:scale-95 shrink-0 disabled:opacity-60"
+                  >
+                    {useGpsLabel}
+                  </button>
+                  <CompanionHelpButton context="recommendation_details" className="-my-2 -mr-2" />
+                </div>
               </div>
 
               {transit.isAbroad && (
@@ -10739,7 +11060,7 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, 
   );
 }
 
-function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, onToggleLike, onSelectRec, onUpdateDate, onRemove, language, setLanguage, onEmblemTap, onExplore, currentArchetype, sortedMonths, onAddBundle, lowSignalMode, allRecommendations, budget, time, days, timeOfDay, selectedCats = [], orbitX, orbitY, hasAppliedMoodOrbit = false, currentWeather = 'Sunny', openQuickPlansSignal = 0, recoveryAnchor = null, onClearRecoveryAnchor, onApplyMoodOrbit, onOpenMadeInSerbiaProducer, onOpenIntroCards, personalRequestsEnabled = false, onOpenPersonalRequest, personalRequestRevision = 0, triggerHaptic: propHaptic }: any) {
+function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, onToggleLike, onSelectRec, onUpdateDate, onRemove, language, setLanguage, onEmblemTap, onExplore, currentArchetype, sortedMonths, onAddBundle, lowSignalMode, allRecommendations, budget, time, days, timeOfDay, selectedCats = [], orbitX, orbitY, hasAppliedMoodOrbit = false, currentWeather = 'Sunny', openQuickPlansSignal = 0, recoveryAnchor = null, onClearRecoveryAnchor, onApplyMoodOrbit, onOpenMadeInSerbiaProducer, onOpenIntroCards, personalRequestsEnabled = false, onOpenPersonalRequest, personalRequestRevision = 0, visitorPrivateEscapeInquiries = [], onOpenPrivateEscapeInquiry, initialPlanTab = 'itinerary', initialPlanTabNonce = 0, triggerHaptic: propHaptic }: any) {
   const activeCountryId: CountryId =
     selectedCountryId === 'montenegro' || selectedCountryId === 'croatia' || selectedCountryId === 'hungary'
       ? selectedCountryId
@@ -10758,7 +11079,12 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
   const dynamicStyle = React.useMemo(() => {
     return getDynamicStyle(language, selectedCats, days, budget, time);
   }, [language, selectedCats, days, budget, time]);
-  const [plannerTab, setPlannerTab] = React.useState<'itinerary' | 'saved'>('itinerary');
+  const [plannerTab, setPlannerTab] = React.useState<'itinerary' | 'saved'>(initialPlanTab || 'itinerary');
+  React.useEffect(() => {
+    if (initialPlanTabNonce > 0 && (initialPlanTab === 'saved' || initialPlanTab === 'itinerary')) {
+      setPlannerTab(initialPlanTab);
+    }
+  }, [initialPlanTab, initialPlanTabNonce]);
   const [showLivePreview, setShowLivePreview] = React.useState(false);
   const [showReviewModal, setShowReviewModal] = React.useState(false);
   const [exportHelpTopic, setExportHelpTopic] = React.useState<'sync' | 'pdf' | null>(null);
@@ -13156,12 +13482,18 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
       </div>
 
       {/* 1a. My Planner Editorial Heading */}
-      <h1
-        data-testid="planner-heading"
-        className="font-serif text-[32px] leading-[1.08] font-bold tracking-[-0.02em] text-[#1D1F19] -mb-1"
-      >
-        {t.planner_heading || 'My Planner'}
-      </h1>
+      <div className="flex items-center justify-between gap-2 -mb-1">
+        <h1
+          data-testid="planner-heading"
+          className="font-serif text-[32px] leading-[1.08] font-bold tracking-[-0.02em] text-[#1D1F19]"
+        >
+          {t.planner_heading || 'My Planner'}
+        </h1>
+        <CompanionHelpButton
+          context={plannerTab === 'saved' ? 'saved_places' : 'my_planner'}
+          className="-mr-2 shrink-0"
+        />
+      </div>
 
       {/* 1b. Personal Requests & Proposals — immediately below Planner header when visitor has existing requests (independent of Saved/Itinerary tabs & itinerary state) */}
       {hasStoredPersonalRequests && (
@@ -13174,6 +13506,17 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
           placement="top"
         />
       )}
+
+      {/* 1b-ii. Preserved Private Escape Inquiries (renders 0 pixels when empty; persists even if live offers pause/close) */}
+      {Array.isArray(visitorPrivateEscapeInquiries) &&
+        visitorPrivateEscapeInquiries.length > 0 &&
+        typeof onOpenPrivateEscapeInquiry === 'function' && (
+          <PrivateEscapeVisitorInquiriesPanel
+            language={language}
+            inquiries={visitorPrivateEscapeInquiries}
+            onOpenInquiry={onOpenPrivateEscapeInquiry}
+          />
+        )}
 
       {/* 1c. Two-Tab Planner Switcher: Saved | Itinerary (Itinerary default; no non-functional placeholder tabs) */}
       <div
@@ -13316,6 +13659,7 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
               </span>
             )}
           </div>
+          <CompanionHelpButton context="my_planner" className="-mr-2 -my-1.5 shrink-0" />
         </div>
 
         {scheduledItems.length > 0 && (
@@ -15537,50 +15881,53 @@ function ExploreScreen({
         ) : (
         <>
         {/* 2. Explore Serif Heading (Country-aware) */}
-        <h1
-          data-testid="explore-heading"
-          className="font-serif text-[36px] font-normal leading-[1.06] tracking-[-0.02em] text-[#1D1F19] pt-0.5"
-        >
-          {activeCountryId === 'montenegro'
-            ? (language === 'sr'
-                ? 'Istraži Crnu Goru'
-                : language === 'es'
-                  ? 'Explorar Montenegro'
-                  : language === 'de'
-                    ? 'Montenegro entdecken'
-                    : language === 'ru'
-                      ? 'Открыть Черногорию'
-                      : language === 'zh'
-                        ? '探索黑山'
-                        : 'Explore Montenegro')
-            : activeCountryId === 'croatia'
+        <div className="flex items-center justify-between gap-2 pt-0.5">
+          <h1
+            data-testid="explore-heading"
+            className="font-serif text-[36px] font-normal leading-[1.06] tracking-[-0.02em] text-[#1D1F19]"
+          >
+            {activeCountryId === 'montenegro'
               ? (language === 'sr'
-                  ? 'Istraži Hrvatsku'
+                  ? 'Istraži Crnu Goru'
                   : language === 'es'
-                    ? 'Explorar Croacia'
+                    ? 'Explorar Montenegro'
                     : language === 'de'
-                      ? 'Kroatien entdecken'
+                      ? 'Montenegro entdecken'
                       : language === 'ru'
-                        ? 'Открыть Хорватию'
+                        ? 'Открыть Черногорию'
                         : language === 'zh'
-                          ? '探索克罗地亚'
-                          : 'Explore Croatia')
-              : activeCountryId === 'hungary'
-                ? (language === 'hu'
-                    ? 'Fedezze fel Magyarországot'
-                    : language === 'sr'
-                      ? 'Istraži Mađarsku'
-                      : language === 'es'
-                        ? 'Explorar Hungría'
-                        : language === 'de'
-                          ? 'Ungarn entdecken'
-                          : language === 'ru'
-                            ? 'Открыть Венгрию'
-                            : language === 'zh'
-                              ? '探索匈牙利'
-                              : 'Explore Hungary')
-                : (t.explore_serbia || 'Explore Serbia')}
-        </h1>
+                          ? '探索黑山'
+                          : 'Explore Montenegro')
+              : activeCountryId === 'croatia'
+                ? (language === 'sr'
+                    ? 'Istraži Hrvatsku'
+                    : language === 'es'
+                      ? 'Explorar Croacia'
+                      : language === 'de'
+                        ? 'Kroatien entdecken'
+                        : language === 'ru'
+                          ? 'Открыть Хорватию'
+                          : language === 'zh'
+                            ? '探索克罗地亚'
+                            : 'Explore Croatia')
+                : activeCountryId === 'hungary'
+                  ? (language === 'hu'
+                      ? 'Fedezze fel Magyarországot'
+                      : language === 'sr'
+                        ? 'Istraži Mađarsku'
+                        : language === 'es'
+                          ? 'Explorar Hungría'
+                          : language === 'de'
+                            ? 'Ungarn entdecken'
+                            : language === 'ru'
+                              ? 'Открыть Венгрию'
+                              : language === 'zh'
+                                ? '探索匈牙利'
+                                : 'Explore Hungary')
+                  : (t.explore_serbia || 'Explore Serbia')}
+          </h1>
+          <CompanionHelpButton context="explore_filters" className="-mr-2 shrink-0" />
+        </div>
 
         {/* 3. Search Field (matching reference, with unobtrusive Filters trigger preserving all filters) */}
         <div className="relative">

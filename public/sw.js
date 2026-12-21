@@ -73,9 +73,23 @@ const isSupabasePublicAssetRequest = (url) => {
   );
 };
 
-// Verify that a response actually contains image bytes and not an SPA HTML fallback
+// NEVER intercept or cache private/signed Supabase Storage URLs (e.g., partner-passports)
+const isPrivateOrSignedStorageRequest = (url) => {
+  const path = url.pathname.toLowerCase();
+  return (
+    path.includes('/storage/v1/object/sign/') ||
+    path.includes('/storage/v1/render/image/sign/') ||
+    path.includes('/storage/v1/object/authenticated/') ||
+    path.includes('/partner-passports/') ||
+    (path.includes('/storage/v1/') && url.searchParams.has('token'))
+  );
+};
+
+// Verify that a response actually contains cacheable public image bytes and not an SPA HTML fallback or private media
 const isValidImageResponse = (response) => {
   if (!response || response.status !== 200) return false;
+  const cacheControl = (response.headers.get('cache-control') || '').toLowerCase();
+  if (cacheControl.includes('no-store') || cacheControl.includes('private')) return false;
   const contentType = (response.headers.get('content-type') || '').toLowerCase();
   return contentType.startsWith('image/');
 };
@@ -255,6 +269,11 @@ self.addEventListener('fetch', (event) => {
     requestUrl.pathname.startsWith('/__') ||
     (requestUrl.origin === self.location.origin && requestUrl.pathname.startsWith('/api/'))
   ) {
+    return;
+  }
+
+  // Bypass private/signed storage media so confidential hospitality photos never enter CacheStorage
+  if (isPrivateOrSignedStorageRequest(requestUrl)) {
     return;
   }
 

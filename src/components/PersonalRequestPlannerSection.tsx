@@ -21,6 +21,7 @@ import {
   StoredVisitorPersonalRequestRef,
   VisitorPersonalRequestStatus,
 } from '../lib/personalRequestsApi';
+import { CompanionHelpButton } from './travellersCompanion/CompanionHelpButton';
 
 interface PersonalRequestPlannerSectionProps {
   language: string;
@@ -174,15 +175,18 @@ export const PersonalRequestPlannerSection: React.FC<PersonalRequestPlannerSecti
           <Sparkles size={15} className="text-[#800020] shrink-0" aria-hidden="true" />
           <h3 className="font-serif text-[18px] font-bold text-[#1D1F19] truncate">{copy.myRequestsTitle}</h3>
         </div>
-        {showCreateButton && onCreateNew && (
-          <button
-            type="button"
-            onClick={onCreateNew}
-            className="min-h-[38px] px-3.5 rounded-full border border-[#800020]/35 bg-[#FAF9F5] text-[#800020] text-[12.5px] font-sans font-semibold hover:bg-[#800020]/6 active:scale-[0.98] transition-colors cursor-pointer shrink-0"
-          >
-            + {copy.ctaButton}
-          </button>
-        )}
+        <div className="flex items-center gap-1 shrink-0">
+          {showCreateButton && onCreateNew && (
+            <button
+              type="button"
+              onClick={onCreateNew}
+              className="min-h-[38px] px-3.5 rounded-full border border-[#800020]/35 bg-[#FAF9F5] text-[#800020] text-[12.5px] font-sans font-semibold hover:bg-[#800020]/6 active:scale-[0.98] transition-colors cursor-pointer shrink-0"
+            >
+              + {copy.ctaButton}
+            </button>
+          )}
+          <CompanionHelpButton context="received_proposals" className="-my-2 -mr-2 shrink-0" />
+        </div>
       </div>
 
       {refs.length === 0 ? (
@@ -232,7 +236,8 @@ export const PersonalRequestPlannerSection: React.FC<PersonalRequestPlannerSecti
                   {statusData?.request?.destination_label || activeRef.destinationLabel}
                 </h4>
               </div>
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-0.5 shrink-0">
+                <CompanionHelpButton context="received_proposals" />
                 <button
                   type="button"
                   onClick={() => loadRequestDetails(activeRef)}

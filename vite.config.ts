@@ -6,6 +6,7 @@ import fs from 'fs';
 import path from 'path';
 
 import crypto from 'crypto';
+import zlib from 'zlib';
 
 function pruneAiStudioUploadsPlugin() {
   return {
@@ -15,6 +16,11 @@ function pruneAiStudioUploadsPlugin() {
       const tempUploadsDir = path.join(process.cwd(), 'dist/assets/aistudio');
       if (fs.existsSync(tempUploadsDir)) {
         fs.rmSync(tempUploadsDir, { recursive: true, force: true });
+      }
+      // Never ship temporary Gate 3B visual review screenshots or demo photos in dist/
+      const tempReviewDir = path.join(process.cwd(), 'dist/_review');
+      if (fs.existsSync(tempReviewDir)) {
+        fs.rmSync(tempReviewDir, { recursive: true, force: true });
       }
     }
   };
@@ -26,46 +32,94 @@ function injectSwPrecacheManifestPlugin() {
     closeBundle() {
       const distDir = path.join(process.cwd(), 'dist');
       const swPath = path.join(distDir, 'sw.js');
+      const indexHtmlPath = path.join(distDir, 'index.html');
       if (!fs.existsSync(swPath)) return;
 
-      const precacheUrls = new Set<string>([
+      const precacheAssets = new Set<string>([
         '/',
         '/index.html',
         '/manifest.json',
         '/idemo_app_store_icon.svg',
       ]);
 
-      // Include protected hero emblem if present so landing screen renders immediately offline
       if (fs.existsSync(path.join(distDir, 'idemo_hero_custom.png'))) {
-        precacheUrls.add('/idemo_hero_custom.png');
-        precacheUrls.add('/idemo_hero_custom.png?v=2');
+        precacheAssets.add('/idemo_hero_custom.png');
+        precacheAssets.add('/idemo_hero_custom.png?v=2');
       }
 
-      // Scan built Vite JS & CSS bundles (including lazy chunks like PlanCard)
       const assetsDir = path.join(distDir, 'assets');
       if (fs.existsSync(assetsDir)) {
         const entries = fs.readdirSync(assetsDir, { withFileTypes: true });
         for (const entry of entries) {
-          if (entry.isFile() && /\.(js|css)$/i.test(entry.name)) {
-            precacheUrls.add(`/assets/${entry.name}`);
+          if (entry.isFile() && /\.(?:js|css)$/i.test(entry.name)) {
+            precacheAssets.add(`/assets/${entry.name}`);
           }
         }
       }
 
-      const sortedAssets = Array.from(precacheUrls).sort();
+      const indexHtmlContent = fs.existsSync(indexHtmlPath)
+        ? fs.readFileSync(indexHtmlPath, 'utf8')
+        : '';
+      const sortedPrecacheAssets = Array.from(precacheAssets).sort();
+
       const buildHash = crypto
         .createHash('sha256')
-        .update(sortedAssets.join('|'))
+        .update(indexHtmlContent)
+        .update('|')
+        .update(sortedPrecacheAssets.join('|'))
         .digest('hex')
         .slice(0, 10);
 
       const originalSw = fs.readFileSync(swPath, 'utf8');
       const updatedSw = originalSw
         .replace(/'__IDEMO_BUILD_HASH__'/g, JSON.stringify(buildHash))
-        .replace(/'__IDEMO_PRECACHE_ASSETS__'/g, JSON.stringify(sortedAssets));
+        .replace(/'__IDEMO_PRECACHE_ASSETS__'/g, JSON.stringify(sortedPrecacheAssets));
 
       fs.writeFileSync(swPath, updatedSw, 'utf8');
     }
+  };
+}
+
+function precompressStaticAssetsPlugin() {
+  const COMPRESSIBLE_RE = /\.(js|mjs|css|html|json|svg|txt|xml|webmanifest)$/i;
+  const MIN_SIZE_BYTES = 512;
+
+  const walkAndCompress = (dir: string) => {
+    if (!fs.existsSync(dir)) return;
+    const entries = fs.readdirSync(dir, { withFileTypes: true });
+    for (const entry of entries) {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walkAndCompress(fullPath);
+      } else if (entry.isFile() && COMPRESSIBLE_RE.test(entry.name)) {
+        const raw = fs.readFileSync(fullPath);
+        if (raw.length < MIN_SIZE_BYTES) continue;
+
+        const br = zlib.brotliCompressSync(raw, {
+          params: {
+            [zlib.constants.BROTLI_PARAM_MODE]: zlib.constants.BROTLI_MODE_TEXT,
+            [zlib.constants.BROTLI_PARAM_QUALITY]: 11,
+            [zlib.constants.BROTLI_PARAM_SIZE_HINT]: raw.length,
+          },
+        });
+        if (br.length < raw.length) {
+          fs.writeFileSync(`${fullPath}.br`, br);
+        }
+
+        const gz = zlib.gzipSync(raw, { level: 9 });
+        if (gz.length < raw.length) {
+          fs.writeFileSync(`${fullPath}.gz`, gz);
+        }
+      }
+    }
+  };
+
+  return {
+    name: 'precompress-static-assets-plugin',
+    closeBundle() {
+      const distDir = path.join(process.cwd(), 'dist');
+      walkAndCompress(distDir);
+    },
   };
 }
 
@@ -73,8 +127,31 @@ export default defineConfig({
   plugins: [
     pruneAiStudioUploadsPlugin(),
     injectSwPrecacheManifestPlugin(),
+    precompressStaticAssetsPlugin(),
     react(),
     tailwindcss(),
+    {
+      name: 'block-private-recovery-archives',
+      configureServer(server) {
+        server.middlewares.use((req, res, next) => {
+          const pathname = (req.url || '').split('?')[0].toLowerCase();
+          if (
+            pathname.startsWith('/.aistudio') ||
+            pathname.includes('/private_escapes_gate4_recovery') ||
+            pathname.includes('/recovery/') ||
+            pathname.endsWith('.zip') ||
+            pathname.endsWith('.tar.gz') ||
+            pathname.endsWith('.tgz')
+          ) {
+            res.statusCode = 403;
+            res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+            res.end('Forbidden');
+            return;
+          }
+          next();
+        });
+      }
+    },
     {
       name: 'gemini-api-middleware',
       configureServer(server) {
@@ -125,6 +202,19 @@ export default defineConfig({
     host: '0.0.0.0',
     allowedHosts: true,
     hmr: false,
+    fs: {
+      deny: [
+        '.env',
+        '.env.*',
+        '*.{crt,pem}',
+        '**/.git/**',
+        '**/.aistudio/**',
+        '**/private_escapes_gate4_recovery/**',
+        '**/*.zip',
+        '**/*.tar.gz',
+        '**/*.tgz',
+      ],
+    },
     watch: {
       ignored: [
         '**/dist/**',

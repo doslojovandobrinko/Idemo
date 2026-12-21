@@ -142,6 +142,9 @@ export interface PartnerProfileContent {
   notice_window?: string | null;
   medical_credentials?: import('./medicalTourismConfig').MedicalCredentialsDraft | null;
   medical_verification_status?: import('./medicalTourismConfig').MedicalVerificationStatus | null;
+  hospitality_profile_draft?: import('./privateEscapesConfig').HospitalityProfileDraft | null;
+  hospitality_profile_published?: import('./privateEscapesConfig').HospitalityProfileDraft | null;
+  hospitality_verification_status?: import('./privateEscapesConfig').HospitalityVerificationStatus | null;
   review_status: 'draft' | 'pending_review' | 'approved' | 'changes_requested' | 'rejected' | 'withdrawn';
   photo_consent_given: boolean;
   photo_consent_at: string | null;
@@ -1172,6 +1175,7 @@ export interface PartnerPassportProposal2Details {
   noticeWindow?: string | null;
   appliedRecRanks?: Record<string, SlotPriorityRank> | null;
   medicalCredentials?: import('./medicalTourismConfig').MedicalCredentialsDraft | null;
+  hospitalityProfileDraft?: import('./privateEscapesConfig').HospitalityProfileDraft | null;
 }
 
 export async function savePartnerProfileDraft(
@@ -1248,6 +1252,9 @@ export async function savePartnerProfileDraft(
     if (extraDetails?.medicalCredentials !== undefined) {
       nextLocalRecord.medical_credentials = extraDetails.medicalCredentials ?? null;
     }
+    if (extraDetails?.hospitalityProfileDraft !== undefined) {
+      nextLocalRecord.hospitality_profile_draft = extraDetails.hospitalityProfileDraft ?? null;
+    }
     safeStorage.setItem(targetKey, JSON.stringify(nextLocalRecord));
   } catch (err) {
     console.warn('Local SafeStorage sync warning:', err);
@@ -1302,6 +1309,7 @@ export async function savePartnerProfileDraft(
         ...(extraDetails?.serviceCoverageRegions !== undefined ? { service_coverage_regions: Array.isArray(extraDetails.serviceCoverageRegions) ? extraDetails.serviceCoverageRegions : null } : {}),
         ...(extraDetails?.noticeWindow !== undefined ? { notice_window: extraDetails.noticeWindow || '24h' } : {}),
         ...(extraDetails?.medicalCredentials !== undefined ? { medical_credentials: extraDetails.medicalCredentials ?? null } : {}),
+        ...(extraDetails?.hospitalityProfileDraft !== undefined ? { hospitality_profile_draft: extraDetails.hospitalityProfileDraft ?? null } : {}),
       }),
     });
 
@@ -1869,6 +1877,9 @@ export interface PartnerProfileQueueItem {
   notice_window?: string | null;
   medical_credentials?: import('./medicalTourismConfig').MedicalCredentialsDraft | null;
   medical_verification_status?: import('./medicalTourismConfig').MedicalVerificationStatus | null;
+  hospitality_profile_draft?: import('./privateEscapesConfig').HospitalityProfileDraft | null;
+  hospitality_profile_published?: import('./privateEscapesConfig').HospitalityProfileDraft | null;
+  hospitality_verification_status?: import('./privateEscapesConfig').HospitalityVerificationStatus | null;
   submitted_at: string | null;
   reviewed_at: string | null;
   reviewer_note: string | null;
@@ -2272,6 +2283,9 @@ export async function fetchPartnerProfileReviewQueue(
         notice_window: data.notice_window || "24h",
         medical_credentials: data.medical_credentials ?? null,
         medical_verification_status: data.medical_verification_status ?? null,
+        hospitality_profile_draft: data.hospitality_profile_draft ?? null,
+        hospitality_profile_published: data.hospitality_profile_published ?? null,
+        hospitality_verification_status: data.hospitality_verification_status ?? null,
         submitted_at: data.submitted_at || data.updated_at || new Date().toISOString(),
         reviewed_at: data.reviewed_at || null,
         reviewer_note: data.review_note || null,

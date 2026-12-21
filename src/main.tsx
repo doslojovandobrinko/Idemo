@@ -38,8 +38,8 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
     window.addEventListener('load', () => {
       navigator.serviceWorker
         .register('/sw.js', { updateViaCache: 'none' })
-        .then(reg => {
-          reg.update().catch(() => {});
+        .then(registration => {
+          registration.update().catch(() => {});
         })
         .catch(err => {
           console.debug('[IDEMO PWA] Service worker registration ignored:', err);

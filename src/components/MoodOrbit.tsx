@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Compass, Sparkles, Sliders, Shield, Zap, Info, ChevronLeft, ChevronRight, Check, Clock, Coins, Target, Building2, TreePine, Wine, Footprints } from 'lucide-react';
 import { safeStorage } from '../lib/safeStorage';
-import { ONBOARDING_TRANSLATIONS } from './OnboardingOverlay';
+import { getMoodOrbitCardLabels } from '../data/moodOrbitLabels';
 import {
   MOOD_SNAP_TIMES,
   MOOD_SNAP_ANGLES,
@@ -110,7 +110,7 @@ export default function MoodOrbit({
 
   const isSr = language === 'sr';
   const isZh = language === 'zh';
-  const onboardingCard0 = (ONBOARDING_TRANSLATIONS[language] || ONBOARDING_TRANSLATIONS.en).cards[0];
+  const onboardingCard0 = getMoodOrbitCardLabels(language);
 
   // Gestures active tracking
   const [activeGesture, setActiveGesture] = useState<'position' | 'budget' | 'time' | null>(null);

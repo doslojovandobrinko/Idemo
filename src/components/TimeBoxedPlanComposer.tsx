@@ -9,6 +9,7 @@ import { ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import type { Recommendation } from '../types';
 import type { CountryId } from '../config/countries';
 import { locationService } from '../lib/locationService';
+import { CompanionHelpButton } from './travellersCompanion/CompanionHelpButton';
 import {
   CuratedTimeBoxedPlan,
   PLAN_START_HUBS,
@@ -104,7 +105,7 @@ const persistedTodayStateByCountry: Record<CountryId, PersistedTodayState> = {
   },
   croatia: {
     hours: 4,
-    startHubId: 'new_belgrade',
+    startHubId: 'zagreb_ban_jelacic',
     mobility: 'no_car',
     activeIndex: 0,
     expandedPlanId: null,
@@ -881,13 +882,16 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
       className="pt-1"
     >
       {/* Editorial Heading */}
-      <h2
-        id="planner-today-heading"
-        data-testid="planner-today-heading"
-        className="font-serif text-[25px] sm:text-[27px] leading-[1.14] font-bold tracking-[-0.015em] text-[#1D1F19] text-balance"
-      >
-        {t.planner_today_heading || 'What can I do today?'}
-      </h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2
+          id="planner-today-heading"
+          data-testid="planner-today-heading"
+          className="font-serif text-[25px] sm:text-[27px] leading-[1.14] font-bold tracking-[-0.015em] text-[#1D1F19] text-balance"
+        >
+          {t.planner_today_heading || 'What can I do today?'}
+        </h2>
+        <CompanionHelpButton context="time_boxed_planner" className="-mr-2 -my-1.5 shrink-0" />
+      </div>
 
       {/* Single Readable Filter Summary Line */}
       <div className="mt-1">
@@ -1083,8 +1087,10 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
                               type="button"
                               data-testid={`timeboxed-plan-stop-${idx}-${sIdx}`}
                               onClick={() => {
-                                persistedTodayState.activeIndex = idx;
-                                persistedTodayState.expandedPlanId = plan.id;
+                                const targetTodayState =
+                                  persistedTodayStateByCountry[selectedCountryId] || persistedTodayStateByCountry.serbia;
+                                targetTodayState.activeIndex = idx;
+                                targetTodayState.expandedPlanId = plan.id;
                                 onSelectRec?.(stop.id);
                               }}
                               className="w-full min-h-[44px] py-1.5 flex items-baseline gap-3 text-left group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#800020] rounded-md"

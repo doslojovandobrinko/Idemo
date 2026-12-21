@@ -268,6 +268,35 @@ serve(async (req: Request) => {
         return jsonResponse(req, { success: true, country_code: requestedCode, privileges: [] }, 200, false);
       }
 
+      const resolveApprovedRecommendationImage = (rec: any): string | null => {
+        if (!rec || typeof rec !== "object") return null;
+        const isMalformed = (val: string) =>
+          !val ||
+          val.endsWith("/.webp") ||
+          val === "/src/assets/images/.webp" ||
+          val === "/assets/images/.webp";
+        const meta = rec.metadata && typeof rec.metadata === "object" && !Array.isArray(rec.metadata)
+          ? rec.metadata
+          : null;
+        const approval = meta?.mediaApproval && typeof meta.mediaApproval === "object" && !Array.isArray(meta.mediaApproval)
+          ? meta.mediaApproval
+          : null;
+        if (
+          approval &&
+          approval.status === "approved" &&
+          typeof approval.approvedImageUrl === "string" &&
+          typeof approval.approvingHuman === "string" &&
+          approval.approvingHuman.trim().length > 0 &&
+          typeof approval.approvalTimestamp === "string" &&
+          !Number.isNaN(Date.parse(approval.approvalTimestamp))
+        ) {
+          const approvedUrl = approval.approvedImageUrl.trim();
+          if (!isMalformed(approvedUrl)) return approvedUrl;
+        }
+        const rawImage = typeof rec.image_url === "string" ? rec.image_url.trim() : "";
+        return !isMalformed(rawImage) ? rawImage : null;
+      };
+
       const nowIso = new Date().toISOString();
       const { data: rows, error } = await supabase
         .from("partner_privileges")
@@ -275,7 +304,7 @@ serve(async (req: Request) => {
           `id, country_code, partner_id, recommendation_id, headline, venue_name, locality, summary,
            indicative_rate, spots_total, spots_remaining, expires_at, created_at,
            partners!inner(id, name, status, can_publish_privileges),
-           recommendations(id, source_id, title_en, hero_image_url)`
+           recommendations(id, source_id, title_en, image_url, metadata)`
         )
         .eq("country_code", requestedCode)
         .eq("status", "active")
@@ -298,7 +327,7 @@ serve(async (req: Request) => {
         recommendation_id: r.recommendation_id || null,
         recommendation_source_id: r.recommendations?.source_id || null,
         recommendation_title: r.recommendations?.title_en || null,
-        recommendation_image: r.recommendations?.hero_image_url || null,
+        recommendation_image: resolveApprovedRecommendationImage(r.recommendations),
         headline: r.headline,
         venue_name: r.venue_name,
         locality: r.locality,

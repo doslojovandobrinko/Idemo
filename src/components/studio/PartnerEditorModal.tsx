@@ -40,6 +40,11 @@ import {
 } from '../../lib/partnerLifecycleService';
 import { provisionNewPartnerOnServer, persistPartnerLifecycleToServer, PartnerDirectoryLifecycleAction } from '../../lib/partnerService';
 import { togglePartnerPrivilegePermissionAdmin } from '../../lib/partnerPrivilegesApi';
+import { togglePartnerPrivateEscapesPermissionAdmin } from '../../lib/privateEscapesApi';
+import {
+  getDemoHospitalityState,
+  isUno1PrivateEscapesDemoActive,
+} from '../../lib/privateEscapesDemoAdapter';
 import { StudioCapabilityPanel } from './StudioCapabilityPanel';
 import { safeStorage } from '../../lib/safeStorage';
 
@@ -171,12 +176,22 @@ export function PartnerEditorModal({
   const [syncFeedback, setSyncFeedback] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
   const [isSyncingRemote, setIsSyncingRemote] = useState<boolean>(false);
   const [isTogglingPrivileges, setIsTogglingPrivileges] = useState<boolean>(false);
+  const [isTogglingPrivateEscapes, setIsTogglingPrivateEscapes] = useState<boolean>(false);
 
   useEffect(() => {
     setSyncFeedback(null);
     setIsSyncingRemote(false);
     if (initialPartner) {
-      setForm({ ...initialPartner, countryCode: initialPartner.countryCode || effectiveCountryCode });
+      const demoUno1Active =
+        import.meta.env.DEV &&
+        isUno1PrivateEscapesDemoActive(initialPartner.publicCode || initialPartner.id, effectiveCountryCode);
+      setForm({
+        ...initialPartner,
+        countryCode: initialPartner.countryCode || effectiveCountryCode,
+        ...(import.meta.env.DEV && demoUno1Active
+          ? { canPublishPrivateEscapes: getDemoHospitalityState().canPublishPrivateEscapes }
+          : {}),
+      });
       const st = getPartnerLifecycleState(initialPartner);
       setLifecycleStage(st.stage);
       if (Array.isArray(initialPartner.serviceAreas) && initialPartner.serviceAreas.length > 0) {
@@ -393,6 +408,35 @@ export function PartnerEditorModal({
       text: nextVal
         ? `Trusted Private Openings enabled for ${effectiveCountryCode} partner.`
         : 'Trusted Private Openings permission revoked immediately.',
+    });
+  };
+
+  const handleTogglePrivateEscapesPermission = async (nextAllowed: boolean) => {
+    if (!form.id) return;
+    setIsTogglingPrivateEscapes(true);
+    setSyncFeedback(null);
+    const res = await togglePartnerPrivateEscapesPermissionAdmin({
+      partnerId: form.id,
+      allowed: nextAllowed,
+    });
+    setIsTogglingPrivateEscapes(false);
+    if (!res.success) {
+      setSyncFeedback({
+        type: 'error',
+        text: res.error || 'Could not update Private Escapes eligibility in Supabase.',
+      });
+      return;
+    }
+    const nextVal = Boolean(res.canPublishPrivateEscapes);
+    const updatedPartner = { ...form, canPublishPrivateEscapes: nextVal } as Partner;
+    setForm(updatedPartner);
+    savePartnerProfile(updatedPartner);
+    onSave(updatedPartner, getPartnerLifecycleState(updatedPartner).stage);
+    setSyncFeedback({
+      type: 'success',
+      text: nextVal
+        ? `Private Escapes eligibility enabled for ${effectiveCountryCode} partner.`
+        : 'Private Escapes eligibility revoked immediately.',
     });
   };
 
@@ -1017,6 +1061,45 @@ export function PartnerEditorModal({
                 {!lifecycleState.isActive && !form.canPublishPrivileges && (
                   <p className="text-[11px] font-mono text-[#8C8A7D]">
                     Activate this partner first before granting Trusted Private Openings access.
+                  </p>
+                )}
+              </div>
+
+              {/* Discreet Percentage-Led Hospitality Offers: Private Escapes Eligibility */}
+              <div className="p-4 rounded-xl border border-[#E5E3DB] bg-[#FAF9F5] space-y-2.5">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <span className="font-mono text-[10px] uppercase font-bold text-[#8C8A7D] block">
+                      Discreet Hospitality Channel ({effectiveCountryCode})
+                    </span>
+                    <div className="font-serif text-sm font-bold text-[#1E2E20] mt-0.5">
+                      Eligible for Private Escapes
+                    </div>
+                    <p className="text-[11.5px] font-sans text-[#6B6A60] mt-0.5 leading-relaxed">
+                      Grants this invited hotel, resort, or standalone day spa access to submit percentage-led Private Escapes offers (20%–80%) for Studio approval.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="studio-toggle-can-publish-private-escapes"
+                    disabled={isTogglingPrivateEscapes || (!form.canPublishPrivateEscapes && !lifecycleState.isActive)}
+                    onClick={() => handleTogglePrivateEscapesPermission(!form.canPublishPrivateEscapes)}
+                    className={`min-h-[40px] px-3.5 py-2 rounded-xl font-mono text-[11px] font-bold uppercase transition-colors shrink-0 cursor-pointer disabled:opacity-45 ${
+                      form.canPublishPrivateEscapes
+                        ? 'bg-[#800020] hover:bg-[#66001A] text-white'
+                        : 'bg-[#23251E] hover:bg-[#34372D] text-white'
+                    }`}
+                  >
+                    {isTogglingPrivateEscapes
+                      ? 'Saving...'
+                      : form.canPublishPrivateEscapes
+                        ? 'Revoke Access'
+                        : 'Grant Access'}
+                  </button>
+                </div>
+                {!lifecycleState.isActive && !form.canPublishPrivateEscapes && (
+                  <p className="text-[11px] font-mono text-[#8C8A7D]">
+                    Activate this partner first before granting Private Escapes eligibility.
                   </p>
                 )}
               </div>

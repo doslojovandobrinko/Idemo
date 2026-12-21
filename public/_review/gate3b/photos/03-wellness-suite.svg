@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" role="img" aria-label="Synthetic Demo Thermal Balcony Suite">
+  <rect width="640" height="480" fill="#F4F1EA"/>
+  <rect x="36" y="36" width="568" height="408" rx="18" fill="#FAF9F5" stroke="#2D3025" stroke-opacity="0.16" stroke-width="2"/>
+  <rect x="112" y="138" width="416" height="202" rx="14" fill="#F1ECE1" stroke="#2D3025" stroke-opacity="0.18"/>
+  <rect x="148" y="210" width="344" height="106" rx="12" fill="#FAF9F5" stroke="#2D3025" stroke-opacity="0.2"/>
+  <rect x="172" y="178" width="136" height="44" rx="10" fill="#E6DEC9" stroke="#800020" stroke-opacity="0.28"/>
+  <rect x="332" y="178" width="136" height="44" rx="10" fill="#E6DEC9" stroke="#800020" stroke-opacity="0.28"/>
+  <line x1="250" y1="102" x2="390" y2="102" stroke="#800020" stroke-opacity="0.4" stroke-width="2"/>
+  <text x="320" y="418" text-anchor="middle" font-family="Georgia, serif" font-size="18" fill="#2D3025">Thermal Balcony Junior Suite · Demo Illustration</text>
+</svg>

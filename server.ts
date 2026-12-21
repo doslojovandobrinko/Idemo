@@ -1132,19 +1132,172 @@ OUTPUT FORMAT: Return raw JSON mapping each requested language code to its trans
     });
     app.use(vite.middlewares);
   } else {
-    app.get('/sw.js', (_req: Request, res: Response) => {
-      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-      res.setHeader('Service-Worker-Allowed', '/');
-      res.sendFile(path.join(distPath, 'sw.js'));
+    const resolvedDistPath = path.resolve(distPath);
+    const COMPRESSIBLE_STATIC_RE = /\.(js|mjs|css|html|json|svg|txt|xml|webmanifest)$/i;
+    const MIME_BY_EXT: Record<string, string> = {
+      '.js': 'text/javascript; charset=utf-8',
+      '.mjs': 'text/javascript; charset=utf-8',
+      '.css': 'text/css; charset=utf-8',
+      '.html': 'text/html; charset=utf-8',
+      '.json': 'application/json; charset=utf-8',
+      '.webmanifest': 'application/manifest+json; charset=utf-8',
+      '.svg': 'image/svg+xml',
+      '.txt': 'text/plain; charset=utf-8',
+      '.xml': 'application/xml; charset=utf-8',
+    };
+
+    const parseAcceptEncoding = (headerValue: string | string[] | undefined): { br: number; gzip: number } => {
+      const raw = Array.isArray(headerValue) ? headerValue.join(',') : String(headerValue || '');
+      let br = 0;
+      let gzip = 0;
+      for (const token of raw.split(',')) {
+        const parts = token.trim().toLowerCase().split(';');
+        const enc = parts[0]?.trim();
+        if (!enc) continue;
+        let q = 1;
+        for (let i = 1; i < parts.length; i++) {
+          const p = parts[i].trim();
+          if (p.startsWith('q=')) {
+            const parsed = Number.parseFloat(p.slice(2));
+            q = Number.isFinite(parsed) ? Math.max(0, Math.min(1, parsed)) : 0;
+          }
+        }
+        if (enc === 'br') br = Math.max(br, q);
+        else if (enc === 'gzip' || enc === 'x-gzip') gzip = Math.max(gzip, q);
+      }
+      return { br, gzip };
+    };
+
+    const sendStaticAsset = (
+      req: Request,
+      res: Response,
+      absFilePath: string,
+      cacheControl: string,
+      extraHeaders?: Record<string, string>
+    ): boolean => {
+      if (!fs.existsSync(absFilePath)) return false;
+      let rawStat: fs.Stats;
+      try {
+        rawStat = fs.statSync(absFilePath);
+      } catch {
+        return false;
+      }
+      if (!rawStat.isFile()) return false;
+
+      res.setHeader('Cache-Control', cacheControl);
+      if (extraHeaders) {
+        for (const [k, v] of Object.entries(extraHeaders)) {
+          res.setHeader(k, v);
+        }
+      }
+
+      const isCompressible = COMPRESSIBLE_STATIC_RE.test(absFilePath);
+      const alreadyEncoded = Boolean(res.getHeader('Content-Encoding'));
+
+      if (isCompressible) {
+        res.vary('Accept-Encoding');
+      }
+
+      if (isCompressible && !alreadyEncoded) {
+        const q = parseAcceptEncoding(req.headers['accept-encoding']);
+        const candidates: Array<{ enc: 'br' | 'gzip'; ext: '.br' | '.gz'; weight: number }> = [];
+        if (q.br > 0) candidates.push({ enc: 'br', ext: '.br', weight: q.br });
+        if (q.gzip > 0) candidates.push({ enc: 'gzip', ext: '.gz', weight: q.gzip });
+        // Prefer highest q-value; break ties in favor of Brotli over Gzip
+        candidates.sort((a, b) => (b.weight !== a.weight ? b.weight - a.weight : a.enc === 'br' ? -1 : 1));
+
+        for (const cand of candidates) {
+          const compressedPath = `${absFilePath}${cand.ext}`;
+          if (!fs.existsSync(compressedPath)) continue;
+          let compStat: fs.Stats;
+          try {
+            compStat = fs.statSync(compressedPath);
+          } catch {
+            continue;
+          }
+          if (!compStat.isFile()) continue;
+
+          const ext = path.extname(absFilePath).toLowerCase();
+          const contentType =
+            path.basename(absFilePath) === 'manifest.json'
+              ? 'application/manifest+json; charset=utf-8'
+              : MIME_BY_EXT[ext] || 'application/octet-stream';
+          const etag = `W/"${compStat.size.toString(16)}-${Math.floor(compStat.mtimeMs).toString(16)}-${cand.enc}"`;
+
+          res.setHeader('Content-Type', contentType);
+          res.setHeader('Content-Encoding', cand.enc);
+          res.setHeader('ETag', etag);
+          res.setHeader('Last-Modified', compStat.mtime.toUTCString());
+
+          const ifNoneMatch = req.headers['if-none-match'];
+          if (typeof ifNoneMatch === 'string' && ifNoneMatch.split(',').map((s) => s.trim()).includes(etag)) {
+            res.status(304).end();
+            return true;
+          }
+
+          res.setHeader('Content-Length', String(compStat.size));
+          if (req.method === 'HEAD') {
+            res.status(200).end();
+            return true;
+          }
+          const stream = fs.createReadStream(compressedPath);
+          stream.on('error', () => {
+            if (!res.headersSent) res.status(500).end();
+            else res.end();
+          });
+          stream.pipe(res);
+          return true;
+        }
+      }
+
+      // Identity fallback or non-compressible binary asset (PNG/JPEG/WebP/MP4/WOFF2)
+      res.sendFile(absFilePath);
+      return true;
+    };
+
+    app.get('/sw.js', (req: Request, res: Response) => {
+      const sent = sendStaticAsset(req, res, path.join(resolvedDistPath, 'sw.js'), 'no-cache, no-store, must-revalidate', {
+        'Service-Worker-Allowed': '/',
+      });
+      if (!sent) res.status(404).end();
     });
 
-    app.get('/manifest.json', (_req: Request, res: Response) => {
-      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
-      res.sendFile(path.join(distPath, 'manifest.json'));
+    app.get('/manifest.json', (req: Request, res: Response) => {
+      const sent = sendStaticAsset(req, res, path.join(resolvedDistPath, 'manifest.json'), 'no-cache, must-revalidate');
+      if (!sent) res.status(404).end();
+    });
+
+    // Serve precompressed textual static assets safely within distPath (never exposing .br/.gz directly)
+    app.use((req: Request, res: Response, next) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+      let decodedPath: string;
+      try {
+        decodedPath = decodeURIComponent(req.path || '/');
+      } catch {
+        return res.status(400).end();
+      }
+      if (decodedPath === '/' || decodedPath.endsWith('/')) return next();
+      if (/\.(br|gz)$/i.test(decodedPath)) return res.status(404).end();
+      if (!COMPRESSIBLE_STATIC_RE.test(decodedPath)) return next();
+
+      const candidatePath = path.resolve(resolvedDistPath, `.${decodedPath.startsWith('/') ? decodedPath : `/${decodedPath}`}`);
+      if (!candidatePath.startsWith(`${resolvedDistPath}${path.sep}`)) {
+        return res.status(403).end();
+      }
+      const cacheControl = candidatePath.includes(`${path.sep}assets${path.sep}`)
+        ? 'public, max-age=31536000, immutable'
+        : candidatePath.endsWith('.html')
+        ? 'no-cache, must-revalidate'
+        : 'public, max-age=0';
+
+      if (sendStaticAsset(req, res, candidatePath, cacheControl)) {
+        return;
+      }
+      return next();
     });
 
     app.use(
-      express.static(distPath, {
+      express.static(resolvedDistPath, {
         index: false,
         setHeaders: (res, filePath) => {
           if (filePath.includes(`${path.sep}assets${path.sep}`)) {
@@ -1156,9 +1309,9 @@ OUTPUT FORMAT: Return raw JSON mapping each requested language code to its trans
       })
     );
 
-    app.use((_req: Request, res: Response) => {
-      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
-      res.sendFile(path.join(distPath, 'index.html'));
+    app.use((req: Request, res: Response) => {
+      const sent = sendStaticAsset(req, res, path.join(resolvedDistPath, 'index.html'), 'no-cache, must-revalidate');
+      if (!sent) res.status(404).end();
     });
   }
 
