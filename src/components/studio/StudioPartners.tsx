@@ -79,6 +79,7 @@ export function StudioPartners({ activeCountryCode = 'RS', targetPartnerId, sess
   const [adminPrivLoading, setAdminPrivLoading] = useState<boolean>(false);
   const [adminPrivError, setAdminPrivError] = useState<string | null>(null);
   const [adminPrivBusyId, setAdminPrivBusyId] = useState<string | null>(null);
+  const [adminPrivPartnerErrors, setAdminPrivPartnerErrors] = useState<Record<string, string>>({});
   const [messageText, setMessageText] = useState<string>('');
   const [requestChangesWithMsg, setRequestChangesWithMsg] = useState<boolean>(false);
   const [sendingMessage, setSendingMessage] = useState<boolean>(false);
@@ -91,6 +92,12 @@ export function StudioPartners({ activeCountryCode = 'RS', targetPartnerId, sess
       setSelectedPartnerId(targetPartnerId);
     }
   }, [targetPartnerId]);
+
+  useEffect(() => {
+    if (initialSubTab) {
+      setActiveSubTab(initialSubTab);
+    }
+  }, [initialSubTab]);
 
   // Load full authorized partner & candidate application pool for Studio Curators
   useEffect(() => {
@@ -498,9 +505,10 @@ export function StudioPartners({ activeCountryCode = 'RS', targetPartnerId, sess
                 {adminPrivPartners.map((p) => {
                   const busy = adminPrivBusyId === p.id;
                   const isActivePartner = String(p.status || '').toLowerCase() === 'active';
+                  const rowError = adminPrivPartnerErrors[p.id];
                   return (
-                    <div key={p.id} className="py-3 flex items-center justify-between gap-3">
-                      <div className="min-w-0">
+                    <div key={p.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
+                      <div className="min-w-0 flex-1">
                         <div className="font-serif text-sm font-bold text-[#1E2E20] truncate">
                           {p.name}
                         </div>
@@ -509,28 +517,61 @@ export function StudioPartners({ activeCountryCode = 'RS', targetPartnerId, sess
                           {p.can_publish_privileges ? 'Trusted for Private Openings' : 'Standard partner'}
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        disabled={busy || (!p.can_publish_privileges && !isActivePartner)}
-                        onClick={async () => {
-                          setAdminPrivBusyId(p.id);
-                          const res = await togglePartnerPrivilegePermissionAdmin({
-                            partnerId: p.id,
-                            publicCode: p.public_code || undefined,
-                            canPublishPrivileges: !p.can_publish_privileges,
-                          });
-                          setAdminPrivBusyId(null);
-                          if (!res.success) setAdminPrivError(res.error || 'Could not update permission.');
-                          else await loadAdminPrivileges();
-                        }}
-                        className={`min-h-[38px] px-3.5 py-1.5 rounded-xl font-mono text-[11px] font-bold uppercase cursor-pointer disabled:opacity-40 shrink-0 ${
-                          p.can_publish_privileges
-                            ? 'bg-[#800020] hover:bg-[#66001A] text-white'
-                            : 'bg-[#23251E] hover:bg-[#34372D] text-white'
-                        }`}
-                      >
-                        {busy ? 'Saving...' : p.can_publish_privileges ? 'Revoke' : 'Grant Trusted'}
-                      </button>
+                      <div className="flex flex-wrap items-center justify-end gap-2.5 shrink-0">
+                        {rowError && (
+                          <span
+                            role="alert"
+                            className="max-w-[240px] text-[11px] font-mono font-medium text-[#800020] bg-[#FDF2F2] border border-[#F5C2C7] rounded-lg px-2.5 py-1 leading-snug"
+                          >
+                            {rowError}
+                          </span>
+                        )}
+                        <div className="flex flex-col items-end gap-0.5">
+                          <button
+                            type="button"
+                            title={
+                              p.can_publish_privileges
+                                ? 'Click to revoke Private Openings access'
+                                : 'Grant Private Openings access'
+                            }
+                            disabled={busy || (!p.can_publish_privileges && !isActivePartner)}
+                            onClick={async () => {
+                              setAdminPrivBusyId(p.id);
+                              setAdminPrivPartnerErrors((prev) => {
+                                const next = { ...prev };
+                                delete next[p.id];
+                                return next;
+                              });
+                              const res = await togglePartnerPrivilegePermissionAdmin({
+                                partnerId: p.id,
+                                publicCode: p.public_code || undefined,
+                                canPublishPrivileges: !p.can_publish_privileges,
+                              });
+                              setAdminPrivBusyId(null);
+                              if (!res.success || typeof res.canPublishPrivileges !== 'boolean') {
+                                const msg = res.error || 'Could not update permission.';
+                                setAdminPrivPartnerErrors((prev) => ({ ...prev, [p.id]: msg }));
+                              } else {
+                                await loadAdminPrivileges();
+                              }
+                            }}
+                            className={`min-h-[40px] px-3.5 py-1.5 rounded-xl font-mono text-[11px] font-bold uppercase tracking-wide transition-colors cursor-pointer disabled:opacity-45 shrink-0 ${
+                              p.can_publish_privileges
+                                ? 'bg-[#2E7D32] hover:bg-[#1B5E20] text-white'
+                                : 'bg-[#23251E] hover:bg-[#34372D] text-white'
+                            }`}
+                          >
+                            {busy
+                              ? 'SAVING…'
+                              : p.can_publish_privileges
+                                ? 'GRANTED ✓'
+                                : 'GRANT ACCESS'}
+                          </button>
+                          {p.can_publish_privileges && !busy && (
+                            <span className="text-[10px] font-mono text-[#6B6A60]">Click to revoke</span>
+                          )}
+                        </div>
+                      </div>
                     </div>
                   );
                 })}

@@ -81,6 +81,7 @@ import { PrivateEscapeAnonymousCardPreview } from './PrivateEscapeAnonymousCardP
 
 export interface PartnerPrivateEscapesDemoState {
   canPublishPrivateEscapes: boolean;
+  countryPrivateEscapesEnabled?: boolean;
   hospitalityVerificationStatus: HospitalityVerificationStatus;
   hasPublishedHospitalityProfile: boolean;
   passportApproved: boolean;
@@ -95,6 +96,7 @@ export interface PartnerPrivateEscapesSectionProps {
   partnerId?: string | null;
   countryCode?: string;
   approvedHospitalityProfile?: HospitalityProfileDraft | null;
+  onOpenHospitalityPassport?: () => void;
   /** Strictly isolated in-memory demonstration state for visual approval captures */
   demoState?: PartnerPrivateEscapesDemoState;
 }
@@ -255,6 +257,7 @@ export function PartnerPrivateEscapesSection({
   partnerId,
   countryCode = 'RS',
   approvedHospitalityProfile,
+  onOpenHospitalityPassport,
   demoState,
 }: PartnerPrivateEscapesSectionProps) {
   const lang = normalizeSupportedLang(language);
@@ -266,10 +269,14 @@ export function PartnerPrivateEscapesSection({
 
   const [loading, setLoading] = useState(!demoState);
   const [canPublish, setCanPublish] = useState(Boolean(demoState?.canPublishPrivateEscapes));
+  const [countryPrivateEscapesEnabled, setCountryPrivateEscapesEnabled] = useState(
+    demoState ? Boolean(demoState.countryPrivateEscapesEnabled ?? true) : false
+  );
   const [hospStatus, setHospStatus] = useState<HospitalityVerificationStatus>(
     demoState?.hospitalityVerificationStatus || 'not_applicable'
   );
   const [hasPublishedHosp, setHasPublishedHosp] = useState(Boolean(demoState?.hasPublishedHospitalityProfile));
+  const [passportApproved, setPassportApproved] = useState(Boolean(demoState?.passportApproved));
   const [offers, setOffers] = useState<PrivateEscapeOffer[]>(demoState?.offers || []);
   const [partnerInquiries, setPartnerInquiries] = useState<PartnerPrivateEscapeInquiryView[]>([]);
   const [responseNotes, setResponseNotes] = useState<Record<string, string>>({});
@@ -335,13 +342,17 @@ export function PartnerPrivateEscapesSection({
     ]);
     if (res.success) {
       setCanPublish(res.canPublishPrivateEscapes);
+      setCountryPrivateEscapesEnabled(res.countryPrivateEscapesEnabled);
       setHospStatus(res.hospitalityVerificationStatus);
       setHasPublishedHosp(res.hasPublishedHospitalityProfile);
+      setPassportApproved(res.passportApproved);
       setOffers(res.offers);
       setPartnerInquiries(Array.isArray(inqList) ? inqList : []);
     } else {
       // Fail closed cleanly without breaking Partner Portal
       setCanPublish(false);
+      setCountryPrivateEscapesEnabled(false);
+      setPassportApproved(false);
       setPartnerInquiries([]);
     }
     setLoading(false);
@@ -351,6 +362,15 @@ export function PartnerPrivateEscapesSection({
     if (!demoState) {
       void loadOffers();
     }
+  }, [demoState, loadOffers]);
+
+  useEffect(() => {
+    if (demoState || typeof window === 'undefined') return;
+    const onHospitalityUpdated = () => {
+      void loadOffers();
+    };
+    window.addEventListener('idemo_partner_hospitality_updated', onHospitalityUpdated);
+    return () => window.removeEventListener('idemo_partner_hospitality_updated', onHospitalityUpdated);
   }, [demoState, loadOffers]);
 
   useEffect(() => {
@@ -401,7 +421,11 @@ export function PartnerPrivateEscapesSection({
     return null;
   }
 
-  const canCreateOrSubmit = hospStatus === 'verified' && hasPublishedHosp;
+  // Active partners with Private Escapes permission can prepare and save drafts immediately.
+  // Public publication strictly requires verified Hospitality Passport + approved Passport AND country activation.
+  const isHospitalityVerified = hospStatus === 'verified' && hasPublishedHosp && passportApproved;
+  const canCreateOrSubmit = isHospitalityVerified && countryPrivateEscapesEnabled;
+  const canPrepareDrafts = canPublish;
   const isDuplicateDraft = Boolean(form.duplicatedFromOfferId);
 
   const openCreateForm = () => {
@@ -635,7 +659,7 @@ export function PartnerPrivateEscapesSection({
               <button
                 type="button"
                 data-testid="private-escapes-create-btn"
-                disabled={!canCreateOrSubmit}
+                disabled={!canPrepareDrafts}
                 onClick={openCreateForm}
                 className="min-h-[44px] px-4 py-2 rounded-xl bg-[#800020] hover:bg-[#6A001A] text-[#FAF9F5] text-xs font-medium inline-flex items-center gap-1.5 disabled:opacity-45 cursor-pointer"
               >
@@ -660,11 +684,46 @@ export function PartnerPrivateEscapesSection({
         </div>
       </div>
 
-      {/* Hospitality Passport Prerequisite Notice */}
+      {/* Hospitality Verification & Country Activation Prerequisites Notice */}
       {!canCreateOrSubmit && (
-        <div className="px-3.5 py-3 rounded-xl bg-[#F3EFE6] border border-[#2D3025]/15 text-xs text-[#2D3025]/85 flex items-start gap-2.5">
-          <AlertCircle className="w-4 h-4 text-[#800020] shrink-0 mt-0.5" />
-          <span>{copy.atelierNeedsHospitalityVerification}</span>
+        <div
+          data-testid="private-escapes-publish-prerequisites"
+          className="px-3.5 py-3 rounded-xl bg-[#F3EFE6] border border-[#2D3025]/15 text-xs text-[#2D3025]/85 space-y-2"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertCircle className="w-4 h-4 text-[#800020] shrink-0 mt-0.5" />
+            <div className="space-y-1 min-w-0">
+              {!isHospitalityVerified && (
+                <p>{copy.atelierNeedsHospitalityVerification}</p>
+              )}
+              {!countryPrivateEscapesEnabled && (
+                <p>
+                  {lang === 'sr'
+                    ? `Private Escapes još nije aktiviran za ${normalizedCountry}. Možete pripremiti i sačuvati nacrte ponuda i završiti Hospitality Passport; javna objava biće dostupna kada IDEMO Studio aktivira zemlju.`
+                    : `Private Escapes is not yet activated for ${normalizedCountry}. You may prepare and save offer drafts and complete your Hospitality Passport now; public publication unlocks once IDEMO Studio verifies your Hospitality Passport and activates ${normalizedCountry}.`}
+                </p>
+              )}
+              {isHospitalityVerified && countryPrivateEscapesEnabled ? null : (
+                <p className="text-[11px] text-[#2D3025]/70">
+                  {lang === 'sr'
+                    ? 'Nacrti ponuda ostaju privatni i nisu vidljivi posetiocima dok ne budu objavljeni.'
+                    : 'Draft offers remain private and are never visible to visitors until published.'}
+                </p>
+              )}
+            </div>
+          </div>
+          {!isHospitalityVerified && onOpenHospitalityPassport && (
+            <div className="pl-6">
+              <button
+                type="button"
+                data-testid="private-escapes-open-hospitality-btn"
+                onClick={onOpenHospitalityPassport}
+                className="min-h-[38px] px-3 py-1.5 rounded-lg bg-white border border-[#800020]/30 text-[#800020] text-xs font-medium hover:bg-[#800020]/5 cursor-pointer"
+              >
+                {lang === 'sr' ? 'Otvori Hospitality Passport' : 'Complete Hospitality Passport'}
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -926,7 +985,7 @@ export function PartnerPrivateEscapesSection({
               const isStudioLocked = isStudioSuspended || isStudioWithdrawn;
 
               const canPauseNow = !isStudioLocked && (state === 'live' || state === 'scheduled');
-              const canResumeNow = !isStudioLocked && state === 'paused';
+              const canResumeNow = !isStudioLocked && state === 'paused' && canCreateOrSubmit;
               const canEditNow =
                 !isStudioLocked &&
                 (state === 'draft' || state === 'live' || state === 'scheduled' || state === 'paused');

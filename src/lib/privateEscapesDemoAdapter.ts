@@ -610,6 +610,7 @@ export async function uploadDemoHospitalityPhoto(file: File): Promise<{
 export function getDemoPartnerPrivateEscapes(countryCode: string): {
   success: boolean;
   canPublishPrivateEscapes: boolean;
+  countryPrivateEscapesEnabled: boolean;
   hospitalityVerificationStatus: HospitalityVerificationStatus;
   hasPublishedHospitalityProfile: boolean;
   passportApproved: boolean;
@@ -620,6 +621,7 @@ export function getDemoPartnerPrivateEscapes(countryCode: string): {
     return {
       success: true,
       canPublishPrivateEscapes: false,
+      countryPrivateEscapesEnabled: false,
       hospitalityVerificationStatus: 'not_applicable',
       hasPublishedHospitalityProfile: false,
       passportApproved: false,
@@ -630,6 +632,7 @@ export function getDemoPartnerPrivateEscapes(countryCode: string): {
   return {
     success: true,
     canPublishPrivateEscapes: store.canPublishPrivateEscapes,
+    countryPrivateEscapesEnabled: true,
     hospitalityVerificationStatus: store.hospitalityVerificationStatus,
     hasPublishedHospitalityProfile: Boolean(store.hospitalityProfilePublished?.enabled),
     passportApproved: true,

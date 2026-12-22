@@ -13,6 +13,7 @@ import {
   ChevronRight,
   ShieldCheck,
   Award,
+  Building2,
   X
 } from 'lucide-react';
 import { StudioTab, StudioUserSession, StudioNavSection } from './types';
@@ -41,6 +42,7 @@ export const NAV_ITEMS: StudioNavSection[] = [
   { id: 'made-in-serbia', label: 'Made in Serbia', iconName: 'Award', badge: 'Producers', group: 'Curation' },
   { id: 'editorial-review', label: 'Editorial Review', iconName: 'FileCheck', badge: 'Queue', group: 'Curation' },
   { id: 'partners', label: 'Partners', iconName: 'Users', badge: '5 Verified', group: 'Partners' },
+  { id: 'private-escapes', label: 'Private Escapes', iconName: 'Building2', badge: 'RS', group: 'Partners' },
   { id: 'partner-coverage', label: 'Partner Coverage', iconName: 'ShieldCheck', badge: 'Matrix', group: 'Partners' },
   { id: 'publications', label: 'Releases', iconName: 'PackageCheck', badge: 'v1.2.0', group: 'Publishing & System' },
   { id: 'operations', label: 'Operations', iconName: 'Activity', badge: 'Healthy', group: 'Publishing & System' },
@@ -67,6 +69,9 @@ export function StudioSidebar({
     }
     return true;
   }).map((item) => {
+    if (item.id === 'private-escapes') {
+      return { ...item, badge: activeCountryCode };
+    }
     if (activeCountryCode === 'RS') return item;
     if (item.id === 'destinations') {
       return { ...item, badge: `${activeCountryMeta.serviceAreas.length} Regions` };
@@ -90,6 +95,7 @@ export function StudioSidebar({
       case 'made-in-serbia': return <Award size={18} />;
       case 'editorial-review': return <FileCheck size={18} />;
       case 'partners': return <Users size={18} />;
+      case 'private-escapes': return <Building2 size={18} />;
       case 'partner-coverage': return <ShieldCheck size={18} />;
       case 'publications': return <PackageCheck size={18} />;
       case 'operations': return <Activity size={18} />;
@@ -231,6 +237,7 @@ export function StudioSidebar({
                 )}
                 <button
                   type="button"
+                  data-testid={`studio-nav-${item.id}`}
                   onClick={() => handleSelectSection(item.id)}
                   title={collapsed ? item.label : undefined}
                   aria-current={isActive ? 'page' : undefined}

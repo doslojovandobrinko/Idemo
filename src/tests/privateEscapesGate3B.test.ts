@@ -142,7 +142,7 @@ runTest('G3B-02', 'All 7 IDEMO languages (en, sr, de, es, hu, ru, zh) have compl
   }
 });
 
-runTest('G3B-03', 'Conditional Hospitality Passport hides hotel-only fields for standalone spas and restricts UI to Organisation partners', () => {
+runTest('G3B-03', 'Conditional Hospitality Passport hides hotel-only fields for standalone spas and shows UI to Organisation or Private-Escapes-permitted partners', () => {
   assert.equal(MAX_HOSPITALITY_PHOTOS, 4);
   assert.equal(isStandaloneSpaCategory('spa_wellness'), true);
   assert.equal(isStandaloneSpaCategory('luxury_hotel'), false);
@@ -155,9 +155,9 @@ runTest('G3B-03', 'Conditional Hospitality Passport hides hotel-only fields for 
   assert.ok(editorSrc.includes('passportApprovedSummaryTitle'));
 
   const workspaceSrc = readRepoFile('src/components/PartnerPassportWorkspace.tsx');
-  assert.ok(workspaceSrc.includes("passportPartnerType === 'Organisation'"));
+  assert.ok(workspaceSrc.includes("passportPartnerType === 'Organisation' || Boolean(canPublishPrivateEscapes)"));
   assert.ok(workspaceSrc.includes("id: 'hospitality_profile'"));
-  assert.ok(workspaceSrc.includes("section === 'hospitality_profile' && passportPartnerType === 'Organisation'"));
+  assert.ok(workspaceSrc.includes("section === 'hospitality_profile' && canAccessHospitalityPassport"));
 });
 
 runTest('G3B-04', 'Anonymous Visitor Card Preview strictly excludes public prices, hotel identity, property photos, and contacts', () => {

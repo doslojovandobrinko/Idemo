@@ -5,6 +5,7 @@ import { StudioDestinations } from './StudioDestinations';
 import { StudioRecommendations } from './StudioRecommendations';
 import { StudioEditorialReview } from './StudioEditorialReview';
 import { StudioPartners } from './StudioPartners';
+import { StudioPrivateEscapesPanel } from './StudioPrivateEscapesPanel';
 import { StudioPartnerCoverage } from './StudioPartnerCoverage';
 import { StudioPublications } from './StudioPublications';
 import { StudioOperations } from './StudioOperations';
@@ -48,6 +49,9 @@ export function StudioLayout({
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
   const [targetRecId, setTargetRecId] = useState<string | undefined>();
   const [targetPartnerId, setTargetPartnerId] = useState<string | undefined>();
+  const [partnersInitialSubTab, setPartnersInitialSubTab] = useState<
+    'directory' | 'passport-review' | 'gateway-carousel' | 'inquiry-monitor' | 'private-openings' | 'private-escapes'
+  >('directory');
 
   // Multi-country Studio scope (RS / ME / HR) bounded by IDEMO Group RBAC
   const [countryScope, setCountryScope] = useState<StudioCountryScopeResult>(() =>
@@ -247,7 +251,22 @@ export function StudioLayout({
             session={session}
             activeCountryCode={activeCountryCode}
             targetPartnerId={targetPartnerId}
+            initialSubTab={partnersInitialSubTab}
           />
+        );
+      case 'private-escapes':
+        return (
+          <div className="space-y-4">
+            <StudioPrivateEscapesPanel
+              activeCountryCode={activeCountryCode}
+              countryName={(COUNTRY_BY_CODE[activeCountryCode] || COUNTRY_BY_CODE.RS).name.en}
+              language="en"
+              onOpenHospitalityVerification={() => {
+                setPartnersInitialSubTab('passport-review');
+                setActiveTab('partners');
+              }}
+            />
+          </div>
         );
       case 'partner-coverage':
         return (

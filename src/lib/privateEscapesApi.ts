@@ -373,6 +373,7 @@ function buildLockedStage2Disclosure(
 export interface PartnerPrivateEscapesListResult {
   success: boolean;
   canPublishPrivateEscapes: boolean;
+  countryPrivateEscapesEnabled: boolean;
   hospitalityVerificationStatus: HospitalityVerificationStatus;
   hasPublishedHospitalityProfile: boolean;
   passportApproved: boolean;
@@ -402,6 +403,7 @@ export async function fetchPartnerPrivateEscapes(
     return {
       success: false,
       canPublishPrivateEscapes: false,
+      countryPrivateEscapesEnabled: false,
       hospitalityVerificationStatus: 'not_applicable',
       hasPublishedHospitalityProfile: false,
       passportApproved: false,
@@ -416,6 +418,7 @@ export async function fetchPartnerPrivateEscapes(
       cache: 'no-store',
       headers: {
         apikey: cfg.anonKey,
+        Authorization: `Bearer ${cfg.anonKey}`,
         'x-partner-session': session.sessionToken,
       },
     });
@@ -424,6 +427,7 @@ export async function fetchPartnerPrivateEscapes(
       return {
         success: false,
         canPublishPrivateEscapes: false,
+        countryPrivateEscapesEnabled: false,
         hospitalityVerificationStatus: 'not_applicable',
         hasPublishedHospitalityProfile: false,
         passportApproved: false,
@@ -435,6 +439,7 @@ export async function fetchPartnerPrivateEscapes(
     return {
       success: true,
       canPublishPrivateEscapes: Boolean(data.can_publish_private_escapes),
+      countryPrivateEscapesEnabled: Boolean(data.country_private_escapes_enabled),
       hospitalityVerificationStatus: (data.hospitality_verification_status || 'not_applicable') as HospitalityVerificationStatus,
       hasPublishedHospitalityProfile: Boolean(data.has_published_hospitality_profile),
       passportApproved: Boolean(data.passport_approved),
@@ -444,6 +449,7 @@ export async function fetchPartnerPrivateEscapes(
     return {
       success: false,
       canPublishPrivateEscapes: false,
+      countryPrivateEscapesEnabled: false,
       hospitalityVerificationStatus: 'not_applicable',
       hasPublishedHospitalityProfile: false,
       passportApproved: false,
@@ -476,6 +482,7 @@ export async function savePartnerPrivateEscapeOffer(
       headers: {
         'Content-Type': 'application/json',
         apikey: cfg.anonKey,
+        Authorization: `Bearer ${cfg.anonKey}`,
         'x-partner-session': session.sessionToken,
       },
       body: JSON.stringify(input),
@@ -521,6 +528,7 @@ export async function performPartnerPrivateEscapeAction(
       headers: {
         'Content-Type': 'application/json',
         apikey: cfg.anonKey,
+        Authorization: `Bearer ${cfg.anonKey}`,
         'x-partner-session': session.sessionToken,
       },
       body: JSON.stringify({ offer_id: offerId, action }),
@@ -585,6 +593,7 @@ export async function uploadPartnerHospitalityPhoto(
       method: 'POST',
       headers: {
         apikey: cfg.anonKey,
+        Authorization: `Bearer ${cfg.anonKey}`,
         'x-partner-session': session.sessionToken,
       },
       body: form,
@@ -603,16 +612,27 @@ export async function uploadPartnerHospitalityPhoto(
   }
 }
 
+export interface AdminPrivateEscapePartnerRow {
+  id: string;
+  public_code: string | null;
+  name: string;
+  status: string;
+  country_code: string;
+  can_publish_private_escapes: boolean;
+}
+
 export async function fetchAdminPrivateEscapes(countryCode: string): Promise<{
   success: boolean;
   countryPrivateEscapesEnabled?: boolean | null;
   offers: AdminPrivateEscapeOffer[];
+  partners: AdminPrivateEscapePartnerRow[];
   error?: string;
 }> {
   if (import.meta.env.DEV && isPrivateEscapesDevDemoEnabled()) {
     const demoRes = getDemoAdminPrivateEscapes(countryCode);
     return {
       ...demoRes,
+      partners: [],
       countryPrivateEscapesEnabled: String(countryCode || 'RS').trim().toUpperCase() === UNO1_DEMO_COUNTRY_CODE,
     };
   }
@@ -620,7 +640,7 @@ export async function fetchAdminPrivateEscapes(countryCode: string): Promise<{
   const cfg = getPrivateEscapesEdgeBase();
   const token = await getStudioBearerToken();
   if (!cfg || !token) {
-    return { success: false, offers: [], error: 'Studio Admin session required.' };
+    return { success: false, offers: [], partners: [], error: 'Studio Admin session required.' };
   }
 
   try {
@@ -637,7 +657,12 @@ export async function fetchAdminPrivateEscapes(countryCode: string): Promise<{
     );
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.success) {
-      return { success: false, offers: [], error: data.message || data.error || 'Could not load Private Escapes queue.' };
+      return {
+        success: false,
+        offers: [],
+        partners: [],
+        error: data.message || data.error || 'Could not load Private Escapes queue.',
+      };
     }
     return {
       success: true,
@@ -646,9 +671,10 @@ export async function fetchAdminPrivateEscapes(countryCode: string): Promise<{
           ? data.country_private_escapes_enabled
           : null,
       offers: Array.isArray(data.offers) ? (data.offers as AdminPrivateEscapeOffer[]) : [],
+      partners: Array.isArray(data.partners) ? (data.partners as AdminPrivateEscapePartnerRow[]) : [],
     };
   } catch (err: any) {
-    return { success: false, offers: [], error: err?.message || 'Network unavailable.' };
+    return { success: false, offers: [], partners: [], error: err?.message || 'Network unavailable.' };
   }
 }
 
@@ -738,12 +764,13 @@ export async function reviewAdminPrivateEscapeOffer(params: {
 
 export async function togglePartnerPrivateEscapesPermissionAdmin(params: {
   partnerId: string;
+  publicCode?: string;
   allowed: boolean;
 }): Promise<{ success: boolean; canPublishPrivateEscapes?: boolean; error?: string }> {
   if (
     import.meta.env.DEV &&
     isPrivateEscapesDevDemoEnabled() &&
-    isUno1PartnerIdentifier(params.partnerId)
+    (isUno1PartnerIdentifier(params.partnerId) || isUno1PartnerIdentifier(params.publicCode))
   ) {
     return toggleDemoPartnerPrivateEscapesPermission(params.partnerId, params.allowed);
   }
@@ -764,6 +791,7 @@ export async function togglePartnerPrivateEscapesPermissionAdmin(params: {
       },
       body: JSON.stringify({
         partner_id: params.partnerId,
+        public_code: params.publicCode,
         allowed: params.allowed,
       }),
     });
@@ -771,7 +799,17 @@ export async function togglePartnerPrivateEscapesPermissionAdmin(params: {
     if (!res.ok || !data.success) {
       return { success: false, error: data.message || data.error || 'Could not update Private Escapes eligibility.' };
     }
-    return { success: true, canPublishPrivateEscapes: Boolean(data.can_publish_private_escapes) };
+    const persisted =
+      typeof data.partner?.can_publish_private_escapes === 'boolean'
+        ? data.partner.can_publish_private_escapes
+        : data.can_publish_private_escapes;
+    if (typeof persisted !== 'boolean' || persisted !== params.allowed) {
+      return {
+        success: false,
+        error: 'Database did not confirm the updated Private Escapes eligibility.',
+      };
+    }
+    return { success: true, canPublishPrivateEscapes: persisted };
   } catch (err: any) {
     return { success: false, error: err?.message || 'Network unavailable.' };
   }
@@ -849,6 +887,7 @@ export async function fetchPublicPrivateEscapes(
         cache: 'no-store',
         headers: {
           apikey: cfg.anonKey,
+          Authorization: `Bearer ${cfg.anonKey}`,
         },
       }
     );
@@ -1019,6 +1058,7 @@ async function hydrateSingleLiveVisitorPrivateEscape(
 
   const headers = {
     apikey: cfg.anonKey,
+    Authorization: `Bearer ${cfg.anonKey}`,
     'x-visitor-token': token,
   };
 
@@ -1225,6 +1265,7 @@ export async function decideVisitorPrivateEscapeInquiry(
   const headers = {
     'Content-Type': 'application/json',
     apikey: cfg.anonKey,
+    Authorization: `Bearer ${cfg.anonKey}`,
     'x-visitor-token': token,
   };
 
@@ -1236,7 +1277,11 @@ export async function decideVisitorPrivateEscapeInquiry(
         {
           method: 'GET',
           cache: 'no-store',
-          headers: { apikey: cfg.anonKey, 'x-visitor-token': token },
+          headers: {
+            apikey: cfg.anonKey,
+            Authorization: `Bearer ${cfg.anonKey}`,
+            'x-visitor-token': token,
+          },
         }
       );
       const propData = propRes.ok ? await propRes.json().catch(() => ({})) : {};
@@ -1403,6 +1448,7 @@ export async function fetchPartnerPrivateEscapeInquiries(
   const countryCode = String(ctx?.countryCode || session.countryCode || 'RS').trim().toUpperCase();
   const headers = {
     apikey: cfg.anonKey,
+    Authorization: `Bearer ${cfg.anonKey}`,
     'x-partner-session': session.sessionToken,
   };
 
@@ -1477,6 +1523,7 @@ export async function respondPartnerPrivateEscapeInquiry(
       headers: {
         'Content-Type': 'application/json',
         apikey: cfg.anonKey,
+        Authorization: `Bearer ${cfg.anonKey}`,
         'x-partner-session': session.sessionToken,
       },
       body: JSON.stringify({

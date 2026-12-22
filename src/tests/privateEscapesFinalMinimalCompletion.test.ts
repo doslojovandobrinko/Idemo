@@ -203,12 +203,12 @@ async function runTests() {
     assert.match(createSrc, /x-idemo-worker-secret/);
     assert.match(createSrc, /AbortController/);
     assert.match(createSrc, /cron_scheduler/);
-    // No new tables introduced
+    // Supabase Edge Function secrets must stay out of root .env.example so AI Studio never prompts for them
     const envExample = readFile('.env.example');
-    assert.match(envExample, /^RESEND_API_KEY=$/m);
-    assert.match(envExample, /^EMAIL_FROM_ADDRESS=$/m);
-    assert.match(envExample, /^PARTNER_ATELIER_BASE_URL=$/m);
-    assert.match(envExample, /^NOTIFICATION_WORKER_SECRET=$/m);
+    assert.doesNotMatch(envExample, /RESEND_API_KEY/);
+    assert.doesNotMatch(envExample, /EMAIL_FROM_ADDRESS/);
+    assert.doesNotMatch(envExample, /PARTNER_ATELIER_BASE_URL/);
+    assert.doesNotMatch(envExample, /NOTIFICATION_WORKER_SECRET/);
   });
 
   // 2. Private photograph caching safeguard & offline asset preservation

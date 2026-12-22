@@ -526,7 +526,8 @@ export interface PartnerPassportWorkspaceProps {
   setPassportMedicalCredentials: (val: MedicalCredentialsDraft) => void;
   passportMedicalVerificationStatus: MedicalVerificationStatus;
 
-  // Conditional Hospitality Passport (Organisation partners only)
+  // Conditional Hospitality Passport (Organisation partners OR active partners granted Private Escapes permission)
+  canPublishPrivateEscapes?: boolean;
   passportHospitalityDraft?: HospitalityProfileDraft | null;
   setPassportHospitalityDraft?: (val: HospitalityProfileDraft | null) => void;
   passportHospitalityPublished?: HospitalityProfileDraft | null;
@@ -696,6 +697,7 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
     passportMedicalCredentials,
     setPassportMedicalCredentials,
     passportMedicalVerificationStatus,
+    canPublishPrivateEscapes = false,
     passportHospitalityDraft = null,
     setPassportHospitalityDraft,
     passportHospitalityPublished = null,
@@ -720,6 +722,8 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
   } = props;
 
   const edCopy = getPassportEditorCopy(activePassportLang || (isSr ? 'sr' : 'en'));
+  const canAccessHospitalityPassport =
+    passportPartnerType === 'Organisation' || Boolean(canPublishPrivateEscapes);
 
   const effectiveCapacities = resolveEffectiveTransportCapacities(
     passportTransportCapacities,
@@ -857,7 +861,7 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
             },
           ]
         : []),
-      ...(passportPartnerType === 'Organisation'
+      ...(canAccessHospitalityPassport
         ? [
             {
               id: 'hospitality_profile' as PassportSectionId,
@@ -2404,8 +2408,8 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
     );
   }
 
-  /* ======================== EDITOR 7: HOSPITALITY PROFILE (ORGANISATION ONLY) ======================== */
-  if (section === 'hospitality_profile' && passportPartnerType === 'Organisation') {
+  /* ======================== EDITOR 7: HOSPITALITY PROFILE (ORGANISATION OR PRIVATE ESCAPES ELIGIBLE) ======================== */
+  if (section === 'hospitality_profile' && canAccessHospitalityPassport) {
     const hCopy = getPrivateEscapesCopy(normalizeSupportedLang(activePassportLang));
     return (
       <div className="text-left space-y-5 animate-fade-in" data-testid="partner-hospitality-profile-editor">
@@ -2454,21 +2458,36 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
           </div>
         )}
 
-        <button
-          type="button"
-          data-testid="save-hospitality-profile-btn"
-          disabled={passportSaving}
-          onClick={() =>
-            onSaveDraft({
-              successMessage: isSr
-                ? 'Nacrt ugostiteljskog pasoša je sačuvan.'
-                : 'Hospitality Passport draft saved.',
-            })
-          }
-          className="w-full min-h-[52px] px-5 py-3 rounded-[12px] bg-[#800020] hover:bg-[#6A001A] text-white text-[16px] font-semibold transition-colors cursor-pointer disabled:opacity-55"
-        >
-          {passportSaving ? tPassport('partner_passport_saving') : tPassport('partner_passport_save_changes')}
-        </button>
+        <div className="flex flex-col sm:flex-row gap-2.5">
+          <button
+            type="button"
+            data-testid="save-hospitality-profile-btn"
+            disabled={passportSaving}
+            onClick={() =>
+              onSaveDraft({
+                successMessage: isSr
+                  ? 'Nacrt ugostiteljskog pasoša je sačuvan.'
+                  : 'Hospitality Passport draft saved.',
+              })
+            }
+            className="flex-1 min-h-[52px] px-5 py-3 rounded-[12px] border border-[#2D3025]/25 bg-white hover:bg-[#F3EFE6] text-[#2D3025] text-[15px] font-semibold transition-colors cursor-pointer disabled:opacity-55"
+          >
+            {passportSaving ? tPassport('partner_passport_saving') : tPassport('partner_passport_save_changes')}
+          </button>
+          <button
+            type="button"
+            data-testid="submit-hospitality-profile-btn"
+            disabled={passportSaving || !passportHospitalityDraft?.enabled}
+            onClick={() => void onSubmitForReview()}
+            className="flex-1 min-h-[52px] px-5 py-3 rounded-[12px] bg-[#800020] hover:bg-[#6A001A] text-white text-[15px] font-semibold transition-colors cursor-pointer disabled:opacity-45"
+          >
+            {passportSaving
+              ? tPassport('partner_passport_saving')
+              : isSr
+                ? 'Pošalji na Studio verifikaciju'
+                : 'Submit for Studio Verification'}
+          </button>
+        </div>
       </div>
     );
   }

@@ -3095,6 +3095,11 @@ export default function PartnersScreen({
 
     void loadEligibility();
 
+    const onHospitalityUpdated = () => {
+      void loadEligibility();
+    };
+    window.addEventListener('idemo_partner_hospitality_updated', onHospitalityUpdated);
+
     if (import.meta.env.DEV) {
       const onDemoUpdate = () => {
         void loadEligibility();
@@ -3102,12 +3107,14 @@ export default function PartnersScreen({
       window.addEventListener(PRIVATE_ESCAPES_DEMO_UPDATED_EVENT, onDemoUpdate);
       return () => {
         cancelled = true;
+        window.removeEventListener('idemo_partner_hospitality_updated', onHospitalityUpdated);
         window.removeEventListener(PRIVATE_ESCAPES_DEMO_UPDATED_EVENT, onDemoUpdate);
       };
     }
 
     return () => {
       cancelled = true;
+      window.removeEventListener('idemo_partner_hospitality_updated', onHospitalityUpdated);
     };
   }, [portalRole, activePartnerId, authenticatedPartnerProfile?.public_code, activeCountryId]);
 
@@ -4812,7 +4819,9 @@ export default function PartnersScreen({
           appliedRecRanks: countryScopedAppliedRecRanks,
           medicalCredentials: sanitizeMedicalCredentials(passportMedicalCredentials),
           hospitalityProfileDraft:
-            !isUno1DemoMode && passportPartnerType === 'Organisation' ? passportHospitalityDraft : null,
+            !isUno1DemoMode && (passportPartnerType === 'Organisation' || privateEscapesEligible)
+              ? passportHospitalityDraft
+              : null,
         }
       );
 
@@ -4823,6 +4832,12 @@ export default function PartnersScreen({
         sanitizedMedForSnapshot?.enabled && passportMedicalVerificationStatus === 'not_applicable'
           ? 'pending_review'
           : passportMedicalVerificationStatus;
+      const effectiveHospitalityDraft =
+        passportPartnerType === 'Organisation' || privateEscapesEligible ? passportHospitalityDraft : null;
+      const nextHospVerificationStatus: HospitalityVerificationStatus =
+        effectiveHospitalityDraft?.enabled && passportHospitalityVerificationStatus === 'not_applicable'
+          ? 'pending_review'
+          : passportHospitalityVerificationStatus;
 
       const snapshotPayload = {
         intro_draft: passportIntroDraft,
@@ -4847,9 +4862,9 @@ export default function PartnersScreen({
         notice_window: passportNoticeWindow,
         medical_credentials: sanitizedMedForSnapshot,
         medical_verification_status: nextMedVerificationStatus,
-        hospitality_profile_draft: passportPartnerType === 'Organisation' ? passportHospitalityDraft : null,
+        hospitality_profile_draft: effectiveHospitalityDraft,
         hospitality_profile_published: passportHospitalityPublished,
-        hospitality_verification_status: passportHospitalityVerificationStatus,
+        hospitality_verification_status: nextHospVerificationStatus,
         applied_recs: countryScopedAppliedRecs,
         applied_rec_ranks: countryScopedAppliedRecRanks,
         applied_recs_note: appliedRecsNote || null,
@@ -4858,6 +4873,10 @@ export default function PartnersScreen({
         service_coverage_regions: norm.service_coverage_regions,
       };
       setPassportMedicalVerificationStatus(nextMedVerificationStatus);
+      setPassportHospitalityVerificationStatus(nextHospVerificationStatus);
+      if (effectiveHospitalityDraft?.enabled && typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('idemo_partner_hospitality_updated'));
+      }
 
       const nextReviewStatus =
         options?.markEditorialDraft
@@ -4959,7 +4978,7 @@ export default function PartnersScreen({
                 targetId || authenticatedPartnerProfile?.public_code || null,
                 COUNTRY_BY_ID[activeCountryId]?.countryCode || 'RS'
               )
-            ) && passportPartnerType === 'Organisation'
+            ) && (passportPartnerType === 'Organisation' || privateEscapesEligible)
               ? passportHospitalityDraft
               : null,
         }
@@ -4981,6 +5000,12 @@ export default function PartnersScreen({
       if (activePartnerId !== targetId) return;
 
       const sanitizedMedForSubmit = sanitizeMedicalCredentials(passportMedicalCredentials);
+      const effectiveSubmitHospitalityDraft =
+        passportPartnerType === 'Organisation' || privateEscapesEligible ? passportHospitalityDraft : null;
+      const nextSubmitHospStatus: HospitalityVerificationStatus =
+        effectiveSubmitHospitalityDraft?.enabled && passportHospitalityVerificationStatus === 'not_applicable'
+          ? 'pending_review'
+          : passportHospitalityVerificationStatus;
       const snapshotPayload = {
         intro_draft: passportIntroDraft,
         photo_url: passportPhotoPreview || activePhotoUrl,
@@ -5004,9 +5029,9 @@ export default function PartnersScreen({
         notice_window: passportNoticeWindow,
         medical_credentials: sanitizedMedForSubmit,
         medical_verification_status: sanitizedMedForSubmit?.enabled ? 'pending_review' : passportMedicalVerificationStatus,
-        hospitality_profile_draft: passportPartnerType === 'Organisation' ? passportHospitalityDraft : null,
+        hospitality_profile_draft: effectiveSubmitHospitalityDraft,
         hospitality_profile_published: passportHospitalityPublished,
-        hospitality_verification_status: passportHospitalityVerificationStatus,
+        hospitality_verification_status: nextSubmitHospStatus,
         applied_recs: countryScopedAppliedRecs,
         applied_rec_ranks: countryScopedAppliedRecRanks,
         applied_recs_note: appliedRecsNote || null,
@@ -5014,6 +5039,10 @@ export default function PartnersScreen({
         service_coverage_scope: norm.service_coverage_scope,
         service_coverage_regions: norm.service_coverage_regions,
       };
+      setPassportHospitalityVerificationStatus(nextSubmitHospStatus);
+      if (effectiveSubmitHospitalityDraft?.enabled && typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('idemo_partner_hospitality_updated'));
+      }
 
       if (subRes.success && draftRes.success) {
         persistPassportSnapshotLocally(targetId, snapshotPayload);
@@ -7213,6 +7242,7 @@ export default function PartnersScreen({
                     setPassportMedicalCredentials={setPassportMedicalCredentials}
                     passportMedicalVerificationStatus={passportMedicalVerificationStatus}
                     partnerId={activePartnerId}
+                    canPublishPrivateEscapes={privateEscapesEligible}
                     passportHospitalityDraft={passportHospitalityDraft}
                     setPassportHospitalityDraft={setPassportHospitalityDraft}
                     passportHospitalityPublished={passportHospitalityPublished}
@@ -9274,6 +9304,11 @@ export default function PartnersScreen({
                             partnerId={activePartnerId || authenticatedPartnerProfile?.public_code || null}
                             countryCode={COUNTRY_BY_ID[activeCountryId]?.countryCode || 'RS'}
                             approvedHospitalityProfile={passportHospitalityPublished}
+                            onOpenHospitalityPassport={() => {
+                              setPartnerWorkspaceTab('profile');
+                              setPassportSection('hospitality_profile');
+                              triggerHaptic(8);
+                            }}
                           />
                         </PartnerPortalErrorBoundary>
                       </div>

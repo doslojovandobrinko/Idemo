@@ -39,8 +39,14 @@ import {
   reactivatePartnerAction 
 } from '../../lib/partnerLifecycleService';
 import { provisionNewPartnerOnServer, persistPartnerLifecycleToServer, PartnerDirectoryLifecycleAction } from '../../lib/partnerService';
-import { togglePartnerPrivilegePermissionAdmin } from '../../lib/partnerPrivilegesApi';
-import { togglePartnerPrivateEscapesPermissionAdmin } from '../../lib/privateEscapesApi';
+import {
+  fetchAdminPartnerPrivileges,
+  togglePartnerPrivilegePermissionAdmin,
+} from '../../lib/partnerPrivilegesApi';
+import {
+  fetchAdminPrivateEscapes,
+  togglePartnerPrivateEscapesPermissionAdmin,
+} from '../../lib/privateEscapesApi';
 import {
   getDemoHospitalityState,
   isUno1PrivateEscapesDemoActive,
@@ -177,9 +183,14 @@ export function PartnerEditorModal({
   const [isSyncingRemote, setIsSyncingRemote] = useState<boolean>(false);
   const [isTogglingPrivileges, setIsTogglingPrivileges] = useState<boolean>(false);
   const [isTogglingPrivateEscapes, setIsTogglingPrivateEscapes] = useState<boolean>(false);
+  const [isHydratingPermissions, setIsHydratingPermissions] = useState<boolean>(false);
+  const [privilegesError, setPrivilegesError] = useState<string | null>(null);
+  const [privateEscapesError, setPrivateEscapesError] = useState<string | null>(null);
 
   useEffect(() => {
     setSyncFeedback(null);
+    setPrivilegesError(null);
+    setPrivateEscapesError(null);
     setIsSyncingRemote(false);
     if (initialPartner) {
       const demoUno1Active =
@@ -249,6 +260,84 @@ export function PartnerEditorModal({
       setLinkedRecsInput(defaultRecExample);
     }
   }, [initialPartner, isOpen, effectiveCountryCode, isMontenegro]);
+
+  // Hydrate authoritative Supabase partner permission flags on modal open / refresh across all countries
+  useEffect(() => {
+    if (!isOpen || !initialPartner) {
+      setIsHydratingPermissions(false);
+      return;
+    }
+
+    let cancelled = false;
+    const partnerIdNorm = String(initialPartner.id || '').trim().toLowerCase();
+    const publicCodeNorm = String(initialPartner.publicCode || initialPartner.id || '').trim().toLowerCase();
+    const demoUno1Active =
+      import.meta.env.DEV &&
+      isUno1PrivateEscapesDemoActive(initialPartner.publicCode || initialPartner.id, effectiveCountryCode);
+
+    const matchesPartner = (row: { id?: string | null; public_code?: string | null }) => {
+      const rowId = String(row.id || '').trim().toLowerCase();
+      const rowCode = String(row.public_code || '').trim().toLowerCase();
+      return (
+        (partnerIdNorm && (rowId === partnerIdNorm || rowCode === partnerIdNorm)) ||
+        (publicCodeNorm && (rowId === publicCodeNorm || rowCode === publicCodeNorm))
+      );
+    };
+
+    const hydratePermissions = async () => {
+      setIsHydratingPermissions(true);
+      try {
+        const [privRes, peRes] = await Promise.all([
+          fetchAdminPartnerPrivileges(effectiveCountryCode),
+          demoUno1Active ? Promise.resolve(null) : fetchAdminPrivateEscapes(effectiveCountryCode),
+        ]);
+        if (cancelled) return;
+
+        let nextPriv: boolean | undefined;
+        let nextPe: boolean | undefined;
+
+        if (privRes.success) {
+          const matchedPriv = privRes.partners.find(matchesPartner);
+          if (matchedPriv) {
+            nextPriv = Boolean(matchedPriv.can_publish_privileges);
+          }
+        }
+
+        if (peRes && peRes.success) {
+          const matchedPe = peRes.partners.find(matchesPartner);
+          if (matchedPe) {
+            nextPe = Boolean(matchedPe.can_publish_private_escapes);
+          }
+        }
+
+        if (typeof nextPriv === 'boolean' || typeof nextPe === 'boolean') {
+          setForm((prev) => {
+            const updated: Partial<Partner> = {
+              ...prev,
+              ...(typeof nextPriv === 'boolean' ? { canPublishPrivileges: nextPriv } : {}),
+              ...(typeof nextPe === 'boolean' ? { canPublishPrivateEscapes: nextPe } : {}),
+            };
+            const changed =
+              (typeof nextPriv === 'boolean' && prev.canPublishPrivileges !== nextPriv) ||
+              (typeof nextPe === 'boolean' && prev.canPublishPrivateEscapes !== nextPe);
+            if (changed && updated.id) {
+              savePartnerProfile(updated as Partner);
+            }
+            return updated;
+          });
+        }
+      } finally {
+        if (!cancelled) {
+          setIsHydratingPermissions(false);
+        }
+      }
+    };
+
+    void hydratePermissions();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, initialPartner?.id, initialPartner?.publicCode, effectiveCountryCode]);
 
   if (!isOpen) return null;
 
@@ -384,60 +473,63 @@ export function PartnerEditorModal({
   const handleTogglePrivateOpeningsPermission = async (nextAllowed: boolean) => {
     if (!form.id) return;
     setIsTogglingPrivileges(true);
+    setPrivilegesError(null);
     setSyncFeedback(null);
-    const res = await togglePartnerPrivilegePermissionAdmin({
-      partnerId: form.id,
-      publicCode: form.publicCode || form.id,
-      canPublishPrivileges: nextAllowed,
-    });
-    setIsTogglingPrivileges(false);
-    if (!res.success) {
-      setSyncFeedback({
-        type: 'error',
-        text: res.error || 'Could not update Private Openings permission in Supabase.',
+    try {
+      const res = await togglePartnerPrivilegePermissionAdmin({
+        partnerId: form.id,
+        publicCode: form.publicCode || form.id,
+        canPublishPrivileges: nextAllowed,
       });
-      return;
+      if (!res.success || typeof res.canPublishPrivileges !== 'boolean') {
+        setPrivilegesError(res.error || 'Could not update Private Openings permission in Supabase.');
+        return;
+      }
+      const persistedVal = res.canPublishPrivileges;
+      const updatedPartner = { ...form, canPublishPrivileges: persistedVal } as Partner;
+      setForm(updatedPartner);
+      savePartnerProfile(updatedPartner);
+      onSave(updatedPartner, getPartnerLifecycleState(updatedPartner).stage);
+      setSyncFeedback({
+        type: 'success',
+        text: persistedVal
+          ? `Trusted Private Openings enabled for ${effectiveCountryCode} partner.`
+          : 'Trusted Private Openings permission revoked immediately.',
+      });
+    } finally {
+      setIsTogglingPrivileges(false);
     }
-    const nextVal = Boolean(res.canPublishPrivileges);
-    const updatedPartner = { ...form, canPublishPrivileges: nextVal } as Partner;
-    setForm(updatedPartner);
-    savePartnerProfile(updatedPartner);
-    onSave(updatedPartner, getPartnerLifecycleState(updatedPartner).stage);
-    setSyncFeedback({
-      type: 'success',
-      text: nextVal
-        ? `Trusted Private Openings enabled for ${effectiveCountryCode} partner.`
-        : 'Trusted Private Openings permission revoked immediately.',
-    });
   };
 
   const handleTogglePrivateEscapesPermission = async (nextAllowed: boolean) => {
     if (!form.id) return;
     setIsTogglingPrivateEscapes(true);
+    setPrivateEscapesError(null);
     setSyncFeedback(null);
-    const res = await togglePartnerPrivateEscapesPermissionAdmin({
-      partnerId: form.id,
-      allowed: nextAllowed,
-    });
-    setIsTogglingPrivateEscapes(false);
-    if (!res.success) {
-      setSyncFeedback({
-        type: 'error',
-        text: res.error || 'Could not update Private Escapes eligibility in Supabase.',
+    try {
+      const res = await togglePartnerPrivateEscapesPermissionAdmin({
+        partnerId: form.id,
+        publicCode: form.publicCode || form.id,
+        allowed: nextAllowed,
       });
-      return;
+      if (!res.success || typeof res.canPublishPrivateEscapes !== 'boolean') {
+        setPrivateEscapesError(res.error || 'Could not update Private Escapes eligibility in Supabase.');
+        return;
+      }
+      const persistedVal = res.canPublishPrivateEscapes;
+      const updatedPartner = { ...form, canPublishPrivateEscapes: persistedVal } as Partner;
+      setForm(updatedPartner);
+      savePartnerProfile(updatedPartner);
+      onSave(updatedPartner, getPartnerLifecycleState(updatedPartner).stage);
+      setSyncFeedback({
+        type: 'success',
+        text: persistedVal
+          ? `Private Escapes eligibility enabled for ${effectiveCountryCode} partner.`
+          : 'Private Escapes eligibility revoked immediately.',
+      });
+    } finally {
+      setIsTogglingPrivateEscapes(false);
     }
-    const nextVal = Boolean(res.canPublishPrivateEscapes);
-    const updatedPartner = { ...form, canPublishPrivateEscapes: nextVal } as Partner;
-    setForm(updatedPartner);
-    savePartnerProfile(updatedPartner);
-    onSave(updatedPartner, getPartnerLifecycleState(updatedPartner).stage);
-    setSyncFeedback({
-      type: 'success',
-      text: nextVal
-        ? `Private Escapes eligibility enabled for ${effectiveCountryCode} partner.`
-        : 'Private Escapes eligibility revoked immediately.',
-    });
   };
 
   const handleSyncLocalGovernanceToCloud = async () => {
@@ -1028,8 +1120,8 @@ export function PartnerEditorModal({
 
               {/* Trusted Partner Instant Publish for Private Openings (Option B) */}
               <div className="p-4 rounded-xl border border-[#E5E3DB] bg-[#FAF9F5] space-y-2.5">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
                     <span className="font-mono text-[10px] uppercase font-bold text-[#8C8A7D] block">
                       Urgent Limited-Time Openings ({effectiveCountryCode})
                     </span>
@@ -1040,23 +1132,55 @@ export function PartnerEditorModal({
                       Allows this active partner to publish up to 2 live last-minute openings (max 7 days) directly for {effectiveCountryCode} visitors, with instant Admin kill-switch control.
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    data-testid="studio-toggle-can-publish-privileges"
-                    disabled={isTogglingPrivileges || (!form.canPublishPrivileges && !lifecycleState.isActive)}
-                    onClick={() => handleTogglePrivateOpeningsPermission(!form.canPublishPrivileges)}
-                    className={`min-h-[40px] px-3.5 py-2 rounded-xl font-mono text-[11px] font-bold uppercase transition-colors shrink-0 cursor-pointer disabled:opacity-45 ${
-                      form.canPublishPrivileges
-                        ? 'bg-[#800020] hover:bg-[#66001A] text-white'
-                        : 'bg-[#23251E] hover:bg-[#34372D] text-white'
-                    }`}
-                  >
-                    {isTogglingPrivileges
-                      ? 'Saving...'
-                      : form.canPublishPrivileges
-                        ? 'Revoke Access'
-                        : 'Grant Access'}
-                  </button>
+                  <div className="flex flex-wrap items-center justify-end gap-2.5 shrink-0">
+                    {privilegesError && (
+                      <span
+                        role="alert"
+                        data-testid="studio-privileges-permission-error"
+                        className="max-w-[240px] text-[11px] font-mono font-medium text-[#800020] bg-[#FDF2F2] border border-[#F5C2C7] rounded-lg px-2.5 py-1.5 leading-snug"
+                      >
+                        {privilegesError}
+                      </span>
+                    )}
+                    <div className="flex flex-col items-end gap-1">
+                      <button
+                        type="button"
+                        data-testid="studio-toggle-can-publish-privileges"
+                        title={
+                          form.canPublishPrivileges
+                            ? 'Click to revoke Private Openings access'
+                            : 'Grant Private Openings access'
+                        }
+                        aria-label={
+                          isTogglingPrivileges
+                            ? 'Saving Private Openings access'
+                            : form.canPublishPrivileges
+                              ? 'Granted — click to revoke Private Openings access'
+                              : 'Grant Private Openings access'
+                        }
+                        disabled={
+                          isTogglingPrivileges ||
+                          isHydratingPermissions ||
+                          (!form.canPublishPrivileges && !lifecycleState.isActive)
+                        }
+                        onClick={() => handleTogglePrivateOpeningsPermission(!form.canPublishPrivileges)}
+                        className={`min-h-[44px] px-4 py-2 rounded-xl font-mono text-[11px] font-bold uppercase tracking-wide transition-colors shrink-0 cursor-pointer disabled:opacity-50 ${
+                          form.canPublishPrivileges
+                            ? 'bg-[#2E7D32] hover:bg-[#1B5E20] text-white'
+                            : 'bg-[#23251E] hover:bg-[#34372D] text-white'
+                        }`}
+                      >
+                        {isTogglingPrivileges
+                          ? 'SAVING…'
+                          : form.canPublishPrivileges
+                            ? 'GRANTED ✓'
+                            : 'GRANT ACCESS'}
+                      </button>
+                      {form.canPublishPrivileges && !isTogglingPrivileges && (
+                        <span className="text-[10px] font-mono text-[#6B6A60]">Click to revoke</span>
+                      )}
+                    </div>
+                  </div>
                 </div>
                 {!lifecycleState.isActive && !form.canPublishPrivileges && (
                   <p className="text-[11px] font-mono text-[#8C8A7D]">
@@ -1067,8 +1191,8 @@ export function PartnerEditorModal({
 
               {/* Discreet Percentage-Led Hospitality Offers: Private Escapes Eligibility */}
               <div className="p-4 rounded-xl border border-[#E5E3DB] bg-[#FAF9F5] space-y-2.5">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
                     <span className="font-mono text-[10px] uppercase font-bold text-[#8C8A7D] block">
                       Discreet Hospitality Channel ({effectiveCountryCode})
                     </span>
@@ -1079,23 +1203,55 @@ export function PartnerEditorModal({
                       Grants this invited hotel, resort, or standalone day spa access to submit percentage-led Private Escapes offers (20%–80%) for Studio approval.
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    data-testid="studio-toggle-can-publish-private-escapes"
-                    disabled={isTogglingPrivateEscapes || (!form.canPublishPrivateEscapes && !lifecycleState.isActive)}
-                    onClick={() => handleTogglePrivateEscapesPermission(!form.canPublishPrivateEscapes)}
-                    className={`min-h-[40px] px-3.5 py-2 rounded-xl font-mono text-[11px] font-bold uppercase transition-colors shrink-0 cursor-pointer disabled:opacity-45 ${
-                      form.canPublishPrivateEscapes
-                        ? 'bg-[#800020] hover:bg-[#66001A] text-white'
-                        : 'bg-[#23251E] hover:bg-[#34372D] text-white'
-                    }`}
-                  >
-                    {isTogglingPrivateEscapes
-                      ? 'Saving...'
-                      : form.canPublishPrivateEscapes
-                        ? 'Revoke Access'
-                        : 'Grant Access'}
-                  </button>
+                  <div className="flex flex-wrap items-center justify-end gap-2.5 shrink-0">
+                    {privateEscapesError && (
+                      <span
+                        role="alert"
+                        data-testid="studio-private-escapes-permission-error"
+                        className="max-w-[240px] text-[11px] font-mono font-medium text-[#800020] bg-[#FDF2F2] border border-[#F5C2C7] rounded-lg px-2.5 py-1.5 leading-snug"
+                      >
+                        {privateEscapesError}
+                      </span>
+                    )}
+                    <div className="flex flex-col items-end gap-1">
+                      <button
+                        type="button"
+                        data-testid="studio-toggle-can-publish-private-escapes"
+                        title={
+                          form.canPublishPrivateEscapes
+                            ? 'Click to revoke Private Escapes access'
+                            : 'Grant Private Escapes access'
+                        }
+                        aria-label={
+                          isTogglingPrivateEscapes
+                            ? 'Saving Private Escapes access'
+                            : form.canPublishPrivateEscapes
+                              ? 'Granted — click to revoke Private Escapes access'
+                              : 'Grant Private Escapes access'
+                        }
+                        disabled={
+                          isTogglingPrivateEscapes ||
+                          isHydratingPermissions ||
+                          (!form.canPublishPrivateEscapes && !lifecycleState.isActive)
+                        }
+                        onClick={() => handleTogglePrivateEscapesPermission(!form.canPublishPrivateEscapes)}
+                        className={`min-h-[44px] px-4 py-2 rounded-xl font-mono text-[11px] font-bold uppercase tracking-wide transition-colors shrink-0 cursor-pointer disabled:opacity-50 ${
+                          form.canPublishPrivateEscapes
+                            ? 'bg-[#2E7D32] hover:bg-[#1B5E20] text-white'
+                            : 'bg-[#23251E] hover:bg-[#34372D] text-white'
+                        }`}
+                      >
+                        {isTogglingPrivateEscapes
+                          ? 'SAVING…'
+                          : form.canPublishPrivateEscapes
+                            ? 'GRANTED ✓'
+                            : 'GRANT ACCESS'}
+                      </button>
+                      {form.canPublishPrivateEscapes && !isTogglingPrivateEscapes && (
+                        <span className="text-[10px] font-mono text-[#6B6A60]">Click to revoke</span>
+                      )}
+                    </div>
+                  </div>
                 </div>
                 {!lifecycleState.isActive && !form.canPublishPrivateEscapes && (
                   <p className="text-[11px] font-mono text-[#8C8A7D]">

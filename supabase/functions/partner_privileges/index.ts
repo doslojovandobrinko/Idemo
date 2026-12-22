@@ -152,9 +152,11 @@ async function verifyStudioAdmin(
   };
 }
 
-function isCountryWithinAdminScope(admin: { isSuperAdmin: boolean; countryScope: string | null }, targetCountryCode: string): boolean {
+function isCountryWithinAdminScope(admin: { isSuperAdmin: boolean; countryScope: string | null }, targetCountryCode: string | null | undefined): boolean {
   if (admin.isSuperAdmin || !admin.countryScope) return true;
-  return admin.countryScope === targetCountryCode.toUpperCase();
+  const target = String(targetCountryCode || "").trim().toUpperCase();
+  if (!target) return false;
+  return admin.countryScope === target;
 }
 
 async function verifyPartnerSession(
@@ -739,17 +741,29 @@ serve(async (req: Request) => {
           return jsonResponse(req, { success: false, error: "MISSING_PARTNER", message: "partner_id or public_code is required." }, 400, true);
         }
 
+        const lookupKey = publicCode || partnerId;
         const lookup = UUID_RE.test(partnerId)
-          ? supabase.from("partners").select("id, public_code, name, status, country_code, can_publish_privileges").eq("id", partnerId).maybeSingle()
-          : supabase.from("partners").select("id, public_code, name, status, country_code, can_publish_privileges").eq("public_code", publicCode || partnerId).maybeSingle();
+          ? supabase
+              .from("partners")
+              .select("id, public_code, name, status, country_code, can_publish_privileges")
+              .eq("id", partnerId)
+              .maybeSingle()
+          : supabase
+              .from("partners")
+              .select("id, public_code, name, status, country_code, can_publish_privileges")
+              .ilike("public_code", lookupKey)
+              .maybeSingle();
 
         const { data: targetPartner, error: lookupErr } = await lookup;
-        if (lookupErr || !targetPartner) {
+        if (lookupErr) {
+          return jsonResponse(req, { success: false, error: "DATABASE_ERROR", message: lookupErr.message }, 500, true);
+        }
+        if (!targetPartner) {
           return jsonResponse(req, { success: false, error: "PARTNER_NOT_FOUND", message: "Partner record not found in Supabase." }, 404, true);
         }
 
-        const targetCountry = String(targetPartner.country_code || "RS").toUpperCase();
-        if (!isCountryWithinAdminScope(admin, targetCountry)) {
+        const targetCountry = String(targetPartner.country_code || "").trim().toUpperCase();
+        if (!targetCountry || !isCountryWithinAdminScope(admin, targetCountry)) {
           return jsonResponse(req, { success: false, error: "FORBIDDEN_COUNTRY_SCOPE", message: "Cannot modify partners outside your country scope." }, 403, true);
         }
 
@@ -771,6 +785,18 @@ serve(async (req: Request) => {
         if (updateErr) {
           return jsonResponse(req, { success: false, error: "DATABASE_ERROR", message: updateErr.message }, 500, true);
         }
+        if (!updated || Boolean(updated.can_publish_privileges) !== allow) {
+          return jsonResponse(
+            req,
+            {
+              success: false,
+              error: "PERSISTENCE_VERIFICATION_FAILED",
+              message: "Database did not confirm the updated Private Openings permission.",
+            },
+            500,
+            true
+          );
+        }
 
         await supabase.from("audit_logs").insert({
           actor_auth_user_id: admin.userId,
@@ -782,7 +808,7 @@ serve(async (req: Request) => {
           safe_metadata: {
             country_code: targetCountry,
             public_code: targetPartner.public_code,
-            can_publish_privileges: allow,
+            can_publish_privileges: Boolean(updated.can_publish_privileges),
           },
         });
 

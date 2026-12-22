@@ -33,6 +33,7 @@ import {
   normalizeSupportedLang,
 } from '../../lib/privateEscapesConfig';
 import {
+  type AdminPrivateEscapePartnerRow,
   fetchAdminPrivateEscapes,
   reviewAdminPrivateEscapeOffer,
   toggleCountryPrivateEscapesAdmin,
@@ -71,6 +72,7 @@ interface StudioPrivateEscapesPanelProps {
   language?: string;
   countryScopedPartners?: Partner[];
   onPartnerEligibilityUpdated?: (partnerId: string, allowed: boolean) => void;
+  onOpenHospitalityVerification?: () => void;
   /** Strictly isolated in-memory demonstration state for visual approval captures */
   demoState?: StudioPrivateEscapesDemoState;
 }
@@ -94,6 +96,7 @@ export function StudioPrivateEscapesPanel({
   language = 'en',
   countryScopedPartners = [],
   onPartnerEligibilityUpdated,
+  onOpenHospitalityVerification,
   demoState,
 }: StudioPrivateEscapesPanelProps) {
   const lang = normalizeSupportedLang(language);
@@ -101,6 +104,7 @@ export function StudioPrivateEscapesPanel({
   const cc = String(activeCountryCode || 'RS').toUpperCase();
 
   const [offers, setOffers] = useState<AdminPrivateEscapeOffer[]>(demoState?.offers || []);
+  const [serverPartners, setServerPartners] = useState<AdminPrivateEscapePartnerRow[]>([]);
   const [loading, setLoading] = useState(!demoState);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
@@ -109,6 +113,7 @@ export function StudioPrivateEscapesPanel({
   );
   const [busyOfferId, setBusyOfferId] = useState<string | null>(null);
   const [busyPartnerId, setBusyPartnerId] = useState<string | null>(null);
+  const [partnerToggleErrors, setPartnerToggleErrors] = useState<Record<string, string>>({});
   const [countryEnabled, setCountryEnabled] = useState<boolean | null>(demoState ? true : null);
   const [busyCountryToggle, setBusyCountryToggle] = useState(false);
 
@@ -128,6 +133,7 @@ export function StudioPrivateEscapesPanel({
     const res = await fetchAdminPrivateEscapes(cc);
     if (res.success) {
       setOffers(res.offers);
+      setServerPartners(res.partners);
       setCountryEnabled(
         typeof res.countryPrivateEscapesEnabled === 'boolean'
           ? res.countryPrivateEscapesEnabled
@@ -237,24 +243,44 @@ export function StudioPrivateEscapesPanel({
     }
   };
 
-  const handleToggleEligibility = async (partnerId: string, nextAllowed: boolean) => {
+  const handleToggleEligibility = async (partnerId: string, publicCode: string | undefined, nextAllowed: boolean) => {
     setErrorMsg(null);
     setFeedbackMsg(null);
+    setPartnerToggleErrors((prev) => {
+      const next = { ...prev };
+      delete next[partnerId];
+      return next;
+    });
     if (demoState) return;
 
     setBusyPartnerId(partnerId);
     try {
       const res = await togglePartnerPrivateEscapesPermissionAdmin({
         partnerId,
+        publicCode,
         allowed: nextAllowed,
       });
-      if (!res.success) {
-        setErrorMsg(res.error || 'Could not update partner eligibility.');
+      if (!res.success || typeof res.canPublishPrivateEscapes !== 'boolean') {
+        const err = res.error || 'Could not update partner eligibility.';
+        setPartnerToggleErrors((prev) => ({ ...prev, [partnerId]: err }));
         return;
       }
-      onPartnerEligibilityUpdated?.(partnerId, Boolean(res.canPublishPrivateEscapes));
+      const persisted = res.canPublishPrivateEscapes;
+      setServerPartners((prev) =>
+        prev.map((sp) => {
+          const spId = String(sp.id || '').toLowerCase();
+          const spCode = String(sp.public_code || '').toLowerCase();
+          const targetId = partnerId.toLowerCase();
+          const targetCode = String(publicCode || '').toLowerCase();
+          if (spId === targetId || (targetCode && spCode === targetCode)) {
+            return { ...sp, can_publish_private_escapes: persisted };
+          }
+          return sp;
+        })
+      );
+      onPartnerEligibilityUpdated?.(partnerId, persisted);
       setFeedbackMsg(
-        res.canPublishPrivateEscapes
+        persisted
           ? 'Private Escapes eligibility granted.'
           : 'Private Escapes eligibility revoked.'
       );
@@ -292,6 +318,18 @@ export function StudioPrivateEscapesPanel({
 
   const eligibilityRows = useMemo(() => {
     if (demoState?.partners) return demoState.partners;
+
+    // Prefer authoritative Supabase country-scoped partners when loaded (preserves exact state after refresh)
+    if (!isDevDemoRs && serverPartners.length > 0) {
+      return serverPartners.map((sp) => ({
+        id: sp.id,
+        name: sp.name || sp.public_code || sp.id,
+        publicCode: sp.public_code || sp.id,
+        isActive: String(sp.status || '').toLowerCase() === 'active',
+        canPublishPrivateEscapes: Boolean(sp.can_publish_private_escapes),
+      }));
+    }
+
     const baseRows = countryScopedPartners.map((p) => {
       const st = getPartnerLifecycleState(p);
       const isUno1 =
@@ -326,7 +364,7 @@ export function StudioPrivateEscapesPanel({
       });
     }
     return baseRows;
-  }, [demoState?.partners, countryScopedPartners, isDevDemoRs, demoRefreshTick]);
+  }, [demoState?.partners, serverPartners, countryScopedPartners, isDevDemoRs, demoRefreshTick]);
 
   return (
     <div
@@ -368,15 +406,28 @@ export function StudioPrivateEscapesPanel({
           <p className="text-xs leading-relaxed text-[#2D3025]/70">{copy.studioSubtitle}</p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void loadOffers()}
-          disabled={loading}
-          className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#2D3025]/15 bg-[#FAF9F5] hover:bg-[#F1ECE2] text-xs font-medium text-[#2D3025] inline-flex items-center gap-1.5 cursor-pointer shrink-0"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          <span>{copy.refreshBtn}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {onOpenHospitalityVerification && (
+            <button
+              type="button"
+              data-testid="studio-pe-open-hospitality-review-btn"
+              onClick={onOpenHospitalityVerification}
+              className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#800020]/25 bg-[#FAF9F5] hover:bg-[#800020]/5 text-xs font-medium text-[#800020] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>Hospitality Verification Queue</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => void loadOffers()}
+            disabled={loading}
+            className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#2D3025]/15 bg-[#FAF9F5] hover:bg-[#F1ECE2] text-xs font-medium text-[#2D3025] inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>{copy.refreshBtn}</span>
+          </button>
+        </div>
       </div>
 
       {/* Country Activation Governance Bar */}
@@ -769,33 +820,54 @@ export function StudioPrivateEscapesPanel({
           <div className="divide-y divide-[#2D3025]/10">
             {eligibilityRows.slice(0, 25).map((row) => {
               const busy = busyPartnerId === row.id;
+              const rowError = partnerToggleErrors[row.id];
               return (
                 <div
                   key={row.id}
                   className="py-2.5 flex flex-wrap items-center justify-between gap-3"
                 >
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium text-[#2D3025] truncate">{row.name}</p>
                     <p className="text-xs text-[#2D3025]/60">
                       {row.publicCode} · {row.isActive ? 'Active' : 'Inactive'}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    disabled={busy || (!row.canPublishPrivateEscapes && !row.isActive)}
-                    onClick={() => void handleToggleEligibility(row.id, !row.canPublishPrivateEscapes)}
-                    className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-medium cursor-pointer disabled:opacity-45 ${
-                      row.canPublishPrivateEscapes
-                        ? 'bg-[#800020] hover:bg-[#6A001A] text-[#FAF9F5]'
-                        : 'bg-[#2D3025] hover:bg-[#1E2019] text-[#FAF9F5]'
-                    }`}
-                  >
-                    {busy
-                      ? '...'
-                      : row.canPublishPrivateEscapes
-                        ? 'Revoke'
-                        : 'Grant'}
-                  </button>
+                  <div className="flex flex-wrap items-center justify-end gap-2.5 shrink-0">
+                    {rowError && (
+                      <span
+                        role="alert"
+                        className="max-w-[240px] text-[11px] font-mono font-medium text-[#800020] bg-[#FDF2F2] border border-[#F5C2C7] rounded-lg px-2.5 py-1 leading-snug"
+                      >
+                        {rowError}
+                      </span>
+                    )}
+                    <div className="flex flex-col items-end gap-0.5">
+                      <button
+                        type="button"
+                        title={
+                          row.canPublishPrivateEscapes
+                            ? 'Click to revoke Private Escapes access'
+                            : 'Grant Private Escapes access'
+                        }
+                        disabled={busy || (!row.canPublishPrivateEscapes && !row.isActive)}
+                        onClick={() => void handleToggleEligibility(row.id, row.publicCode, !row.canPublishPrivateEscapes)}
+                        className={`min-h-[40px] px-3.5 py-1.5 rounded-xl font-mono text-[11px] font-bold uppercase tracking-wide transition-colors cursor-pointer disabled:opacity-45 ${
+                          row.canPublishPrivateEscapes
+                            ? 'bg-[#2E7D32] hover:bg-[#1B5E20] text-white'
+                            : 'bg-[#23251E] hover:bg-[#34372D] text-white'
+                        }`}
+                      >
+                        {busy
+                          ? 'SAVING…'
+                          : row.canPublishPrivateEscapes
+                            ? 'GRANTED ✓'
+                            : 'GRANT ACCESS'}
+                      </button>
+                      {row.canPublishPrivateEscapes && !busy && (
+                        <span className="text-[10px] font-mono text-[#6B6A60]">Click to revoke</span>
+                      )}
+                    </div>
+                  </div>
                 </div>
               );
             })}

@@ -86,7 +86,7 @@ async function verifyStudioAdmin(
   | { ok: true; userId: string; role: string; isSuperAdmin: boolean; countryScope: string | null }
   | { ok: false; status: number; error: string; message: string }
 > {
-  if (req.headers.has("x-partner-session") && !req.headers.has("authorization")) {
+  if (req.headers.has("x-partner-session")) {
     return {
       ok: false,
       status: 403,
@@ -173,10 +173,12 @@ async function verifyStudioAdmin(
 
 function isCountryWithinAdminScope(
   admin: { isSuperAdmin: boolean; countryScope: string | null },
-  targetCountryCode: string
+  targetCountryCode: string | null | undefined
 ): boolean {
   if (admin.isSuperAdmin || !admin.countryScope) return true;
-  return admin.countryScope === targetCountryCode.toUpperCase();
+  const target = String(targetCountryCode || "").trim().toUpperCase();
+  if (!target) return false;
+  return admin.countryScope === target;
 }
 
 async function verifyPartnerSession(
@@ -420,11 +422,18 @@ serve(async (req: Request) => {
         );
       }
 
-      const { data: offers, error: offersErr } = await supabase
-        .from("private_escape_offers")
-        .select("*")
-        .eq("partner_id", auth.partner.id)
-        .order("updated_at", { ascending: false });
+      const [{ data: offers, error: offersErr }, { data: countryRow }] = await Promise.all([
+        supabase
+          .from("private_escape_offers")
+          .select("*")
+          .eq("partner_id", auth.partner.id)
+          .order("updated_at", { ascending: false }),
+        supabase
+          .from("countries")
+          .select("private_escapes_enabled")
+          .eq("code", auth.partner.country_code)
+          .maybeSingle(),
+      ]);
 
       if (offersErr) {
         return jsonResponse(req, { success: false, error: "DATABASE_ERROR", message: offersErr.message }, 500, true);
@@ -437,11 +446,15 @@ serve(async (req: Request) => {
         public_card_preview: projectPublicPrivateEscapeCard(o),
       }));
 
+      const partnerEligibleForAtelier =
+        auth.partner.status === "active" && auth.partner.can_publish_private_escapes;
+
       return jsonResponse(
         req,
         {
           success: true,
-          can_publish_private_escapes: auth.partner.can_publish_private_escapes,
+          can_publish_private_escapes: partnerEligibleForAtelier,
+          country_private_escapes_enabled: Boolean(countryRow?.private_escapes_enabled),
           hospitality_verification_status: auth.partner.hospitality_verification_status,
           has_published_hospitality_profile: auth.partner.has_published_hospitality_profile,
           passport_approved: auth.partner.passport_approved,
@@ -453,8 +466,13 @@ serve(async (req: Request) => {
     }
 
     // ========================================================================
-    // 3. PARTNER PORTAL: POST /partner/offers (Create/Publish or Edit/Republish)
-    //    - Governance 1.2 Direct Hospitality Publication (verified venues only).
+    // 3. PARTNER PORTAL: POST /partner/offers (Create/Edit Draft or Publish/Republish)
+    //    - Active partners with can_publish_private_escapes may prepare & save drafts
+    //      before hospitality verification and before country activation.
+    //    - Public publication (publish_immediately === true) strictly requires:
+    //        (a) active partner + can_publish_private_escapes
+    //        (b) verified Hospitality Passport + published hospitality profile + approved Passport
+    //        (c) countries.private_escapes_enabled === true for partner's country
     //    - Rejects unrounded discounts < 20% or > 80% server-side.
     //    - Ignores any client-sent discount_percent / monetary_saving_minor.
     //    - Never fabricates Studio approval/review records.
@@ -468,19 +486,13 @@ serve(async (req: Request) => {
       if (auth.partner.must_change_pin) {
         return jsonResponse(req, { success: false, code: "PIN_CHANGE_REQUIRED", message: "Replace temporary PIN first." }, 403, true);
       }
-      if (
-        auth.partner.status !== "active" ||
-        !auth.partner.can_publish_private_escapes ||
-        auth.partner.hospitality_verification_status !== "verified" ||
-        !auth.partner.has_published_hospitality_profile ||
-        !auth.partner.passport_approved
-      ) {
+      if (auth.partner.status !== "active" || !auth.partner.can_publish_private_escapes) {
         return jsonResponse(
           req,
           {
             success: false,
-            error: "HOSPITALITY_PERMISSION_REQUIRED",
-            message: "Active partner status, verified Hospitality Passport, and explicit Private Escapes authorization are required.",
+            error: "PRIVATE_ESCAPES_PERMISSION_REQUIRED",
+            message: "Active partner status and explicit Private Escapes authorization are required.",
           },
           403,
           true
@@ -494,6 +506,44 @@ serve(async (req: Request) => {
       }
 
       const publishImmediately = body.publish_immediately === true;
+      if (publishImmediately) {
+        if (
+          auth.partner.hospitality_verification_status !== "verified" ||
+          !auth.partner.has_published_hospitality_profile ||
+          !auth.partner.passport_approved
+        ) {
+          return jsonResponse(
+            req,
+            {
+              success: false,
+              error: "HOSPITALITY_PERMISSION_REQUIRED",
+              message: "Verified Hospitality Passport and approved Partner Passport are required before public publication. Save as draft until verified.",
+            },
+            403,
+            true
+          );
+        }
+
+        const { data: countryRow, error: countryErr } = await supabase
+          .from("countries")
+          .select("private_escapes_enabled")
+          .eq("code", auth.partner.country_code)
+          .maybeSingle();
+
+        if (countryErr || !countryRow?.private_escapes_enabled) {
+          return jsonResponse(
+            req,
+            {
+              success: false,
+              error: "COUNTRY_PRIVATE_ESCAPES_DISABLED",
+              message: `Private Escapes is not yet activated for ${auth.partner.country_code}. Save your offer as a draft until IDEMO Studio activates this country.`,
+            },
+            403,
+            true
+          );
+        }
+      }
+
       const nowIso = new Date().toISOString();
       const offerId = typeof body.offer_id === "string" && body.offer_id.trim() ? body.offer_id.trim() : null;
 
@@ -660,6 +710,18 @@ serve(async (req: Request) => {
       }
 
       if (action === "duplicate") {
+        if (auth.partner.status !== "active" || !auth.partner.can_publish_private_escapes) {
+          return jsonResponse(
+            req,
+            {
+              success: false,
+              error: "PRIVATE_ESCAPES_PERMISSION_REQUIRED",
+              message: "Active partner status and explicit Private Escapes authorization are required.",
+            },
+            403,
+            true
+          );
+        }
         // Correction 2: Creates a new unpublished draft with new ID/public_code,
         // cleared approval state, zero inherited inquiries or publication authority.
         const newCode = generatePrivateEscapePublicCode(String(offer.country_code || auth.partner.country_code));
@@ -715,6 +777,23 @@ serve(async (req: Request) => {
               success: false,
               error: "HOSPITALITY_PERMISSION_REQUIRED",
               message: "Active partner status, verified Hospitality Passport, and Private Escapes authorization are required to publish.",
+            },
+            403,
+            true
+          );
+        }
+        const { data: pubCountryRow, error: pubCountryErr } = await supabase
+          .from("countries")
+          .select("private_escapes_enabled")
+          .eq("code", auth.partner.country_code)
+          .maybeSingle();
+        if (pubCountryErr || !pubCountryRow?.private_escapes_enabled) {
+          return jsonResponse(
+            req,
+            {
+              success: false,
+              error: "COUNTRY_PRIVATE_ESCAPES_DISABLED",
+              message: `Private Escapes is not yet activated for ${auth.partner.country_code}. Offers remain drafts until IDEMO Studio activates this country.`,
             },
             403,
             true
@@ -833,6 +912,23 @@ serve(async (req: Request) => {
             true
           );
         }
+        const { data: resumeCountryRow, error: resumeCountryErr } = await supabase
+          .from("countries")
+          .select("private_escapes_enabled")
+          .eq("code", auth.partner.country_code)
+          .maybeSingle();
+        if (resumeCountryErr || !resumeCountryRow?.private_escapes_enabled) {
+          return jsonResponse(
+            req,
+            {
+              success: false,
+              error: "COUNTRY_PRIVATE_ESCAPES_DISABLED",
+              message: `Private Escapes is not yet activated for ${auth.partner.country_code}. Offers cannot resume while country activation is disabled.`,
+            },
+            403,
+            true
+          );
+        }
         if (Date.parse(offer.publication_end_at) <= Date.now()) {
           return jsonResponse(req, { success: false, error: "OFFER_EXPIRED", message: "Cannot resume an offer whose publication window has ended." }, 400, true);
         }
@@ -896,6 +992,17 @@ serve(async (req: Request) => {
       }
 
       const requestedCode = String(url.searchParams.get("country_code") || "").trim().toUpperCase();
+      if (requestedCode && !COUNTRY_CODE_RE.test(requestedCode)) {
+        return jsonResponse(req, { success: false, error: "INVALID_COUNTRY_CODE", message: "Invalid country_code." }, 400, true);
+      }
+      if (requestedCode && !isCountryWithinAdminScope(admin, requestedCode)) {
+        return jsonResponse(
+          req,
+          { success: false, error: "FORBIDDEN_COUNTRY_SCOPE", message: "Your Studio account is scoped to another country." },
+          403,
+          true
+        );
+      }
       const effectiveCountry = !admin.isSuperAdmin && admin.countryScope ? admin.countryScope : requestedCode || null;
 
       let query = supabase
@@ -903,16 +1010,30 @@ serve(async (req: Request) => {
         .select("*, partners ( id, name, public_code, status, can_publish_private_escapes, country_code )")
         .order("updated_at", { ascending: false });
 
+      let partnersQuery = supabase
+        .from("partners")
+        .select("id, public_code, name, status, can_publish_private_escapes, country_code")
+        .order("name", { ascending: true });
+
       if (effectiveCountry) {
         if (!COUNTRY_CODE_RE.test(effectiveCountry)) {
           return jsonResponse(req, { success: false, error: "INVALID_COUNTRY_CODE", message: "Invalid country_code." }, 400, true);
         }
         query = query.eq("country_code", effectiveCountry);
+        partnersQuery = partnersQuery.eq("country_code", effectiveCountry);
       }
 
-      const { data: rows, error: listErr } = await query;
-      if (listErr) {
-        return jsonResponse(req, { success: false, error: "DATABASE_ERROR", message: listErr.message }, 500, true);
+      const [{ data: rows, error: listErr }, { data: partnerRows, error: partnerListErr }] = await Promise.all([
+        query,
+        partnersQuery,
+      ]);
+      if (listErr || partnerListErr) {
+        return jsonResponse(
+          req,
+          { success: false, error: "DATABASE_ERROR", message: (listErr || partnerListErr)?.message },
+          500,
+          true
+        );
       }
 
       let countryPrivateEscapesEnabled: boolean | null = null;
@@ -939,6 +1060,7 @@ serve(async (req: Request) => {
           country_code: effectiveCountry,
           country_private_escapes_enabled: countryPrivateEscapesEnabled,
           offers: enriched,
+          partners: partnerRows || [],
         },
         200,
         true
@@ -1108,46 +1230,112 @@ serve(async (req: Request) => {
       }
 
       const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
-      const partnerId = String(body.partner_id || "").trim();
+      const partnerId = typeof body.partner_id === "string" ? body.partner_id.trim() : "";
+      const publicCode = typeof body.public_code === "string" ? body.public_code.trim() : "";
       const allowed = Boolean(body.allowed);
 
-      if (!UUID_RE.test(partnerId)) {
-        return jsonResponse(req, { success: false, error: "INVALID_PARTNER_ID", message: "Valid partner_id is required." }, 400, true);
+      if (!partnerId && !publicCode) {
+        return jsonResponse(
+          req,
+          { success: false, error: "INVALID_PARTNER_ID", message: "Valid partner_id or public_code is required." },
+          400,
+          true
+        );
       }
 
-      const { data: partner } = await supabase
-        .from("partners")
-        .select("id, country_code")
-        .eq("id", partnerId)
-        .maybeSingle();
+      const lookupKey = publicCode || partnerId;
+      const lookup = UUID_RE.test(partnerId)
+        ? supabase
+            .from("partners")
+            .select("id, public_code, name, status, country_code, can_publish_private_escapes")
+            .eq("id", partnerId)
+            .maybeSingle()
+        : supabase
+            .from("partners")
+            .select("id, public_code, name, status, country_code, can_publish_private_escapes")
+            .ilike("public_code", lookupKey)
+            .maybeSingle();
 
+      const { data: partner, error: lookupErr } = await lookup;
+      if (lookupErr) {
+        return jsonResponse(req, { success: false, error: "DATABASE_ERROR", message: lookupErr.message }, 500, true);
+      }
       if (!partner) {
         return jsonResponse(req, { success: false, error: "PARTNER_NOT_FOUND", message: "Partner not found." }, 404, true);
       }
-      if (!isCountryWithinAdminScope(admin, String(partner.country_code || ""))) {
-        return jsonResponse(req, { success: false, error: "COUNTRY_SCOPE_FORBIDDEN", message: "Partner is outside your assigned country scope." }, 403, true);
+
+      const targetCountry = String(partner.country_code || "").trim().toUpperCase();
+      if (!targetCountry || !isCountryWithinAdminScope(admin, targetCountry)) {
+        return jsonResponse(
+          req,
+          { success: false, error: "COUNTRY_SCOPE_FORBIDDEN", message: "Partner is outside your assigned country scope." },
+          403,
+          true
+        );
       }
 
-      const { error: updateErr } = await supabase
+      if (allowed && String(partner.status || "").toLowerCase() !== "active") {
+        return jsonResponse(
+          req,
+          {
+            success: false,
+            error: "PARTNER_NOT_ACTIVE",
+            message: "Only Active, verified partners may be granted Private Escapes eligibility.",
+          },
+          400,
+          true
+        );
+      }
+
+      const { data: updated, error: updateErr } = await supabase
         .from("partners")
         .update({ can_publish_private_escapes: allowed })
-        .eq("id", partnerId);
+        .eq("id", partner.id)
+        .select("id, public_code, name, status, country_code, can_publish_private_escapes")
+        .single();
 
       if (updateErr) {
         return jsonResponse(req, { success: false, error: "DATABASE_ERROR", message: updateErr.message }, 500, true);
       }
+      if (!updated || Boolean(updated.can_publish_private_escapes) !== allowed) {
+        return jsonResponse(
+          req,
+          {
+            success: false,
+            error: "PERSISTENCE_VERIFICATION_FAILED",
+            message: "Database did not confirm the updated Private Escapes eligibility.",
+          },
+          500,
+          true
+        );
+      }
 
       await supabase.from("audit_logs").insert({
         actor_auth_user_id: admin.userId,
-        actor_role: "studio_admin",
-        action: "partner_private_escapes_permission_updated",
+        actor_role: admin.role,
+        action: allowed ? "partner_private_escapes_permission_granted" : "partner_private_escapes_permission_revoked",
         resource_type: "partners",
-        resource_id: partnerId,
+        resource_id: updated.id,
         result: "success",
-        safe_metadata: { partner_id: partnerId, can_publish_private_escapes: allowed },
+        safe_metadata: {
+          country_code: targetCountry,
+          public_code: updated.public_code,
+          partner_id: updated.id,
+          can_publish_private_escapes: Boolean(updated.can_publish_private_escapes),
+        },
       });
 
-      return jsonResponse(req, { success: true, partner_id: partnerId, can_publish_private_escapes: allowed }, 200, true);
+      return jsonResponse(
+        req,
+        {
+          success: true,
+          partner_id: updated.id,
+          can_publish_private_escapes: Boolean(updated.can_publish_private_escapes),
+          partner: updated,
+        },
+        200,
+        true
+      );
     }
 
     // ========================================================================

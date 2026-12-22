@@ -299,6 +299,7 @@ export async function fetchAdminPartnerPrivileges(countryCode: string): Promise<
   try {
     const res = await fetch(`${cfg.url}/admin/list?country_code=${encodeURIComponent(countryCode.toUpperCase())}`, {
       method: 'GET',
+      cache: 'no-store',
       headers: {
         apikey: cfg.anonKey,
         Authorization: `Bearer ${token}`,
@@ -352,7 +353,14 @@ export async function togglePartnerPrivilegePermissionAdmin(params: {
     if (!res.ok || !data.success) {
       return { success: false, error: data.message || data.error || 'Could not update partner permission.' };
     }
-    return { success: true, canPublishPrivileges: Boolean(data.partner?.can_publish_privileges) };
+    const persisted = data.partner?.can_publish_privileges;
+    if (typeof persisted !== 'boolean' || persisted !== params.canPublishPrivileges) {
+      return {
+        success: false,
+        error: 'Database did not confirm the updated Private Openings permission.',
+      };
+    }
+    return { success: true, canPublishPrivileges: persisted };
   } catch (err: any) {
     return { success: false, error: err?.message || 'Network error.' };
   }

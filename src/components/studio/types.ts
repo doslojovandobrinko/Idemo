@@ -30,6 +30,7 @@ export type StudioTab =
   | 'made-in-serbia'
   | 'editorial-review'
   | 'partners'
+  | 'private-escapes'
   | 'partner-coverage'
   | 'publications'
   | 'operations'
