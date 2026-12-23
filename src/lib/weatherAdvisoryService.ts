@@ -4,6 +4,8 @@
  */
 
 import type { Recommendation } from '../types';
+import { resolveKnownCountryId } from '../config/countries';
+import { getDestinationTodayIso } from './plannerDates';
 import { safeStorage } from './safeStorage';
 import { calculateRoadDistanceKm, locationService } from './locationService';
 
@@ -1047,6 +1049,7 @@ export function evaluateWeatherAdvisory(
     river?: RiverDischargeBundle | null;
     targetDate?: string | null; // YYYY-MM-DD
     language?: string;
+    countryId?: string | null;
   }
 ): EvaluatedWeatherAdvisory {
   const language = options?.language || 'en';
@@ -1140,10 +1143,24 @@ export function evaluateWeatherAdvisory(
   const coldWarningThreshold = isWinterResort ? -15 : -6;
 
   const seasonalProfile = getRecommendationSeasonalProfile(recommendation);
-  const resolvedDateStr = activeDay?.date || normalizedTargetDate || new Date().toISOString().slice(0, 10);
-  const seasonalDateStr = normalizedTargetDate || activeDay?.date || new Date().toISOString().slice(0, 10);
+  const recIdStr = String(recommendation.id || '').trim().toLowerCase();
+  const recIdCountryHint = recIdStr.startsWith('me-')
+    ? 'montenegro'
+    : recIdStr.startsWith('hr-')
+      ? 'croatia'
+      : recIdStr.startsWith('hu-')
+        ? 'hungary'
+        : null;
+  const resolvedCountry =
+    resolveKnownCountryId(options?.countryId) ??
+    resolveKnownCountryId(recommendation.countryCode) ??
+    resolveKnownCountryId((recommendation as any)?.countryId) ??
+    recIdCountryHint;
+  const fallbackTodayIso = getDestinationTodayIso(resolvedCountry);
+  const resolvedDateStr = activeDay?.date || normalizedTargetDate || fallbackTodayIso;
+  const seasonalDateStr = normalizedTargetDate || activeDay?.date || fallbackTodayIso;
   const parsedMonthMatch = seasonalDateStr.match(/^\d{4}-(\d{2})-\d{2}/);
-  const targetMonth = parsedMonthMatch ? Number(parsedMonthMatch[1]) : new Date().getMonth() + 1;
+  const targetMonth = parsedMonthMatch ? Number(parsedMonthMatch[1]) : Number(fallbackTodayIso.slice(5, 7));
   const isOutOfSeason = !isRecommendationInSeason(recommendation, targetMonth);
 
   // Indoor recommendations: never raise outdoor alarm; instead reassure when outside weather is poor
@@ -1512,6 +1529,7 @@ export async function loadRecommendationWeatherAdvisory(
     targetDate?: string | null;
     language?: string;
     lowSignalMode?: boolean;
+    countryId?: string | null;
   }
 ): Promise<EvaluatedWeatherAdvisory | null> {
   const coords =
@@ -1537,6 +1555,7 @@ export async function loadRecommendationWeatherAdvisory(
     river,
     targetDate: options?.targetDate,
     language: options?.language || 'en',
+    countryId: options?.countryId,
   });
 }
 

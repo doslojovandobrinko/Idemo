@@ -47,6 +47,7 @@ export interface CountryConfig {
   currencyCode: 'RSD' | 'EUR' | 'HUF';
   currencySymbol: string;
   phonePrefix: string;
+  ianaTimeZone: string;
   defaultCenter: { lat: number; lng: number };
   publicLaunchStatus: CountryLaunchStatus;
   allowFranchiseDirectPublishByDefault: boolean;
@@ -78,6 +79,7 @@ export const COUNTRIES: readonly CountryConfig[] = [
     currencyCode: 'RSD',
     currencySymbol: '€ / RSD',
     phonePrefix: '+381',
+    ianaTimeZone: 'Europe/Belgrade',
     defaultCenter: { lat: 44.8176, lng: 20.4633 },
     publicLaunchStatus: 'LIVE',
     allowFranchiseDirectPublishByDefault: true,
@@ -127,6 +129,7 @@ export const COUNTRIES: readonly CountryConfig[] = [
     currencyCode: 'EUR',
     currencySymbol: '€',
     phonePrefix: '+382',
+    ianaTimeZone: 'Europe/Podgorica',
     defaultCenter: { lat: 42.4410, lng: 19.2627 }, // Podgorica (Capital)
     publicLaunchStatus: 'LIVE',
     allowFranchiseDirectPublishByDefault: false,
@@ -176,6 +179,7 @@ export const COUNTRIES: readonly CountryConfig[] = [
     currencyCode: 'EUR',
     currencySymbol: '€',
     phonePrefix: '+385',
+    ianaTimeZone: 'Europe/Zagreb',
     defaultCenter: { lat: 45.8150, lng: 15.9819 }, // Zagreb (Capital)
     publicLaunchStatus: 'LIVE',
     allowFranchiseDirectPublishByDefault: false,
@@ -225,6 +229,7 @@ export const COUNTRIES: readonly CountryConfig[] = [
     currencyCode: 'HUF',
     currencySymbol: 'Ft / €',
     phonePrefix: '+36',
+    ianaTimeZone: 'Europe/Budapest',
     defaultCenter: { lat: 47.4979, lng: 19.0402 }, // Budapest
     publicLaunchStatus: 'LIVE',
     allowFranchiseDirectPublishByDefault: false,
@@ -277,8 +282,12 @@ export function isValidCountryId(value: unknown): value is CountryId {
   return value === 'serbia' || value === 'montenegro' || value === 'croatia' || value === 'hungary';
 }
 
-export function normalizeCountryId(raw: unknown): CountryId {
-  const clean = String(raw || '').trim().toLowerCase();
+export function resolveKnownCountryId(raw: unknown): CountryId | null {
+  const clean = String(raw ?? '').trim().toLowerCase();
+  if (!clean) return null;
+  if (clean === 'serbia' || clean === 'rs' || clean === 'srb' || clean === 'srbija') {
+    return 'serbia';
+  }
   if (clean === 'montenegro' || clean === 'me' || clean === 'mne' || clean === 'cg' || clean === 'crna gora') {
     return 'montenegro';
   }
@@ -288,7 +297,16 @@ export function normalizeCountryId(raw: unknown): CountryId {
   if (clean === 'hungary' || clean === 'hu' || clean === 'hun' || clean === 'magyarorszag' || clean === 'magyarország' || clean === 'madjarska' || clean === 'mađarska') {
     return 'hungary';
   }
-  return DEFAULT_COUNTRY_ID;
+  return null;
+}
+
+export function getCountryTimeZoneStrict(countryId?: CountryId | string | null): string | null {
+  const known = resolveKnownCountryId(countryId);
+  return known ? COUNTRY_BY_ID[known].ianaTimeZone : null;
+}
+
+export function normalizeCountryId(raw: unknown): CountryId {
+  return resolveKnownCountryId(raw) ?? DEFAULT_COUNTRY_ID;
 }
 
 export function getCountryConfig(countryId?: CountryId | string | null): CountryConfig {

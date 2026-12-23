@@ -18,6 +18,7 @@ import { ensureEnglishSync } from './inquiryTranslation';
 import { refreshPartnerOpportunitiesBackground, unmarkPartnerInquiriesAsSeen } from './partnerBadgeStorage';
 import { partnerSessionStorage } from './partnerSessionStorage';
 import { type CountryId, getPersistedCountryId } from '../config/countries';
+import { getDestinationTodayIso } from './plannerDates';
 import { inferCountryFromInquiry } from './destinationIsolation';
 import {
   hasAlternativeLanguageChoice,
@@ -125,31 +126,6 @@ export async function submitInquiry(params: SubmitInquiryParams): Promise<Submit
         : `${Date.now()}-${Math.random().toString(36).substring(2, 10)}`;
   const localQueueId = `local_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
 
-  // Convert preferredDate and preferredTime into ISO timestamps
-  let requestedStartAt: string;
-  let requestedEndAt: string;
-
-  try {
-    const datePart = preferredDate || new Date().toISOString().split('T')[0];
-    const timeMatch = (preferredTime || '10:00').match(/(\d{1,2}):(\d{2})/);
-    const hours = timeMatch ? parseInt(timeMatch[1], 10) : 10;
-    const minutes = timeMatch ? parseInt(timeMatch[2], 10) : 0;
-
-    const startDate = new Date(`${datePart}T${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:00.000Z`);
-    if (isNaN(startDate.getTime())) {
-      requestedStartAt = new Date().toISOString();
-    } else {
-      requestedStartAt = startDate.toISOString();
-    }
-
-    // Default duration window: start time + 2 hours for concierge matching
-    const endDate = new Date(new Date(requestedStartAt).getTime() + 2 * 60 * 60 * 1000);
-    requestedEndAt = endDate.toISOString();
-  } catch {
-    requestedStartAt = new Date().toISOString();
-    requestedEndAt = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
-  }
-
   const effectiveRecId =
     recommendation?.id ||
     (isPartnerPrivilege
@@ -180,6 +156,36 @@ export async function submitInquiry(params: SubmitInquiryParams): Promise<Submit
     (providedCountryCode && providedCountryCode.trim().toUpperCase()) ||
     countryCodeMap[inferredCountryId] ||
     'RS';
+
+  // Convert preferredDate and preferredTime into ISO timestamps
+  let requestedStartAt: string;
+  let requestedEndAt: string;
+
+  try {
+    const dateCountryHint =
+      providedCountryCode ||
+      (recommendation as any)?.countryCode ||
+      (recommendation as any)?.country_code ||
+      inferredCountryId;
+    const datePart = preferredDate || getDestinationTodayIso(dateCountryHint);
+    const timeMatch = (preferredTime || '10:00').match(/(\d{1,2}):(\d{2})/);
+    const hours = timeMatch ? parseInt(timeMatch[1], 10) : 10;
+    const minutes = timeMatch ? parseInt(timeMatch[2], 10) : 0;
+
+    const startDate = new Date(`${datePart}T${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:00.000Z`);
+    if (isNaN(startDate.getTime())) {
+      requestedStartAt = new Date().toISOString();
+    } else {
+      requestedStartAt = startDate.toISOString();
+    }
+
+    // Default duration window: start time + 2 hours for concierge matching
+    const endDate = new Date(new Date(requestedStartAt).getTime() + 2 * 60 * 60 * 1000);
+    requestedEndAt = endDate.toISOString();
+  } catch {
+    requestedStartAt = new Date().toISOString();
+    requestedEndAt = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+  }
 
   const initialRecord: InquiryRecordV2 = {
     local_queue_id: localQueueId,

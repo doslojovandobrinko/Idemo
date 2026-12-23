@@ -221,8 +221,11 @@ import {
 } from './lib/launchModeConfig';
 import { buildExploreSearchIndex, runExploreSearch } from './lib/exploreSearch';
 import {
+  buildIcsAllDayDateRange,
   computeItineraryFingerprint,
+  escapeIcsText,
   formatPlannerDisplayDate,
+  getDestinationTodayIso,
   parseLocalCalendarDate,
 } from './lib/plannerDates';
 import { NEARBY_TRAILS_BY_REC_ID } from './data/nearbyTrails';
@@ -3738,7 +3741,7 @@ export default function App() {
     }
   };
 
-  const addBundleToPlan = (bundleRecIds: string[]): boolean => {
+  const addBundleToPlan = (bundleRecIds: string[], targetDate?: string): boolean => {
     if (!Array.isArray(bundleRecIds) || bundleRecIds.length === 0) return false;
     const matchedRecs = bundleRecIds
       .map((id) => {
@@ -3749,9 +3752,10 @@ export default function App() {
 
     if (matchedRecs.length === 0) return false;
 
-    const tomorrow = new Date();
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    const dateStr = tomorrow.toISOString().split('T')[0];
+    const dateStr =
+      typeof targetDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(targetDate)
+        ? targetDate
+        : getDestinationTodayIso(selectedCountryId);
 
     const updated = [...scheduledItems];
     matchedRecs.forEach((rec) => {
@@ -4316,7 +4320,7 @@ export default function App() {
               onInquireRec={openDirectConciergeForRecommendation}
               onAddToPlanner={(rec) => {
                 triggerHaptic(10);
-                scheduleItem(rec, new Date().toISOString().split('T')[0], true);
+                scheduleItem(rec, getDestinationTodayIso(selectedCountryId), true);
               }}
               onOpenExplore={() => {
                 triggerHaptic(8);
@@ -4733,7 +4737,7 @@ export default function App() {
                       ...directConciergeTarget.recommendation,
                       scheduledDate:
                         directConciergeTarget.recommendation.scheduledDate ||
-                        new Date().toISOString().split('T')[0],
+                        getDestinationTodayIso(selectedCountryId),
                     }}
                     language={language}
                     onRemove={() => setDirectConciergeTarget(null)}
@@ -9435,7 +9439,7 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, 
   const handleAdd = () => {
     setIsAdding(true);
     setTimeout(() => {
-      onSchedule(new Date().toISOString(), true);
+      onSchedule(getDestinationTodayIso(selectedCountryId), true);
       setIsAdding(false);
       setShowSaveToast(true);
       if (toastTimeoutRef.current) {
@@ -11102,12 +11106,12 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
     const ids = plan.stops.map((s) => String(s.id).trim());
     if (typeof onAddBundle !== 'function') return false;
     try {
-      const result = onAddBundle(ids);
+      const result = onAddBundle(ids, getDestinationTodayIso(activeCountryId));
       return result !== false;
     } catch {
       return false;
     }
-  }, [onAddBundle]);
+  }, [onAddBundle, activeCountryId]);
 
   const handleViewInPlanner = React.useCallback((plan: CuratedTimeBoxedPlan) => {
     triggerHaptic(8);
@@ -11122,7 +11126,7 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
     triggerHaptic(15);
     const ids = plan.stops.map((s) => String(s.id).trim());
     if (typeof onAddBundle === 'function') {
-      onAddBundle(ids);
+      onAddBundle(ids, getDestinationTodayIso(activeCountryId));
     }
     setPendingTailorDraft({
       requestId: `tailor_${Date.now()}`,
@@ -11135,7 +11139,7 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
       const targetEl = document.getElementById(`planner-item-${plan.tailorDraft.primaryRecId}`);
       targetEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 180);
-  }, [onAddBundle]);
+  }, [onAddBundle, activeCountryId]);
 
   React.useEffect(() => {
     if (!exportHelpTopic) return;
@@ -11292,15 +11296,6 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
     setCopyItineraryFallbackText(formattedText);
   };
 
-  const escapeIcsText = (str: string): string => {
-    if (!str) return '';
-    return str
-      .replace(/\\/g, '\\\\')
-      .replace(/;/g, '\\;')
-      .replace(/,/g, '\\,')
-      .replace(/\r?\n/g, '\\n');
-  };
-
   const handleSyncCalendar = async () => {
     triggerHaptic(5);
     
@@ -11319,6 +11314,7 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
       : {
           en: 'Your Event Planner is empty. Find and save some Serbian wonders first!',
           sr: 'Vaš planer događaja je prazan. Pronađite i sačuvajte srpska čuda prvo!',
+          hu: 'Az útinaplója üres. Előbb fedezzen fel és mentsen el helyeket!',
           de: 'Ihr Event-Planer ist leer. Finden und speichern Sie zuerst serbische Wunder!',
           es: '¡Tu planificador está vacío. Encuentra y guarda maravillas serbias primero!',
           ru: 'Ваш планировщик пуст. Сначала найдите и сохраните сербские чудеса!',
@@ -11328,6 +11324,7 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
     const calendarErrorMsgs: Record<string, string> = {
       en: 'Failed to sync calendar. Please check browser permissions and try again.',
       sr: 'Greška pri sinhronizaciji kalendara. Proverite dozvole pretraživača i pokušajte ponovo.',
+      hu: 'Nem sikerült szinkronizálni a naptárat. Kérjük, ellenőrizze a böngésző engedélyeit és próbálja újra.',
       de: 'Fehler beim Synchronisieren des Kalenders. Bitte Browser-Berechtigungen prüfen und erneut versuchen.',
       es: 'Error al sincronizar el calendario. Revisa los permisos de tu navegador e inténtalo de nuevo.',
       ru: 'Ошибка синхронизации календаря. Проверьте разрешения браузера и попробуйте снова.',
@@ -11337,6 +11334,7 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
     const calendarSuccessMsgs: Record<string, string> = {
       en: 'Calendar sync (.ics) file generated successfully!',
       sr: 'Sinhronizacioni fajl (.ics) je uspešno generisan!',
+      hu: 'A naptárszinkronizáló (.ics) fájl sikeresen elkészült!',
       de: 'Kalender-Synchronisationsdatei (.ics) erfolgreich erstellt!',
       es: '¡Archivo de sincronización (.ics) creado con éxito!',
       ru: 'Файл синхронизации календаря (.ics) успешно создан!',
@@ -11364,19 +11362,7 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
 
       scheduledItems.forEach((item: any) => {
         if (item.isAvailable === false) return;
-        const startDate = parseLocalCalendarDate(item.scheduledDate) ?? new Date();
-        const startYear = startDate.getFullYear();
-        const startMonth = String(startDate.getMonth() + 1).padStart(2, '0');
-        const startDay = String(startDate.getDate()).padStart(2, '0');
-        const startDateStr = `${startYear}${startMonth}${startDay}`;
-
-        // RFC 5545 specifies DTEND for all-day events is exclusive (+1 day)
-        const endDate = new Date(startDate);
-        endDate.setDate(endDate.getDate() + 1);
-        const endYear = endDate.getFullYear();
-        const endMonth = String(endDate.getMonth() + 1).padStart(2, '0');
-        const endDay = String(endDate.getDate()).padStart(2, '0');
-        const endDateStr = `${endYear}${endMonth}${endDay}`;
+        const { startDateStr, endDateStr } = buildIcsAllDayDateRange(item.scheduledDate, activeCountryId);
 
         const itemTitle = getLocalizedValue(item, 'title', language) || item.title || 'IDEMO Experience';
         const itemLocation = getLocalizedValue(item, 'location', language) || item.location || 'Serbia';

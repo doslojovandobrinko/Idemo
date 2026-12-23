@@ -12,6 +12,7 @@ import {
   isOutdoorRecommendation,
   isRecommendationInSeason,
 } from './weatherAdvisoryService';
+import { getDestinationNowParts } from './plannerDates';
 
 export type PlanTimeWindowHours = 2 | 4 | 6 | 8;
 export type SerbiaStartHubId = 'new_belgrade' | 'expo_2027' | 'city_center' | 'zemun';
@@ -59,6 +60,7 @@ export const PLAN_START_HUBS: Record<Exclude<PlanStartHubId, 'live_gps'>, StartH
     labels: {
       en: 'New Belgrade',
       sr: 'Novi Beograd',
+      hu: 'Újbelgrád',
       es: 'Nuevo Belgrado',
       de: 'Neu-Belgrad',
       ru: 'Новый Белград',
@@ -72,6 +74,7 @@ export const PLAN_START_HUBS: Record<Exclude<PlanStartHubId, 'live_gps'>, StartH
     labels: {
       en: 'EXPO 2027',
       sr: 'EXPO 2027',
+      hu: 'EXPO 2027',
       es: 'EXPO 2027',
       de: 'EXPO 2027',
       ru: 'ЭКСПО 2027',
@@ -85,6 +88,7 @@ export const PLAN_START_HUBS: Record<Exclude<PlanStartHubId, 'live_gps'>, StartH
     labels: {
       en: 'City Center',
       sr: 'Centar grada',
+      hu: 'Belváros',
       es: 'Centro',
       de: 'Stadtzentrum',
       ru: 'Центр города',
@@ -98,6 +102,7 @@ export const PLAN_START_HUBS: Record<Exclude<PlanStartHubId, 'live_gps'>, StartH
     labels: {
       en: 'Zemun',
       sr: 'Zemun',
+      hu: 'Zimony',
       es: 'Zemun',
       de: 'Zemun',
       ru: 'Земун',
@@ -111,6 +116,7 @@ export const PLAN_START_HUBS: Record<Exclude<PlanStartHubId, 'live_gps'>, StartH
     labels: {
       en: 'Kotor Old Town',
       sr: 'Stari grad Kotor',
+      hu: 'Kotori óváros',
       es: 'Casco Antiguo de Kotor',
       de: 'Altstadt Kotor',
       ru: 'Старый город Котор',
@@ -124,6 +130,7 @@ export const PLAN_START_HUBS: Record<Exclude<PlanStartHubId, 'live_gps'>, StartH
     labels: {
       en: 'Budva Riviera',
       sr: 'Budvanska rivijera',
+      hu: 'Budvai riviéra',
       es: 'Riviera de Budva',
       de: 'Riviera von Budva',
       ru: 'Будванская ривьера',
@@ -137,6 +144,7 @@ export const PLAN_START_HUBS: Record<Exclude<PlanStartHubId, 'live_gps'>, StartH
     labels: {
       en: 'Tivat & Porto Montenegro',
       sr: 'Tivat i Porto Montenegro',
+      hu: 'Tivat és Porto Montenegro',
       es: 'Tivat y Porto Montenegro',
       de: 'Tivat & Porto Montenegro',
       ru: 'Тиват и Порто Монтенегро',
@@ -150,6 +158,7 @@ export const PLAN_START_HUBS: Record<Exclude<PlanStartHubId, 'live_gps'>, StartH
     labels: {
       en: 'Podgorica & Skadar',
       sr: 'Podgorica i Skadar',
+      hu: 'Podgorica és Shkodrai-tó',
       es: 'Podgorica y Skadar',
       de: 'Podgorica & Skadar',
       ru: 'Подгорица и Скадар',
@@ -163,6 +172,7 @@ export const PLAN_START_HUBS: Record<Exclude<PlanStartHubId, 'live_gps'>, StartH
     labels: {
       en: 'Žabljak & Durmitor',
       sr: 'Žabljak i Durmitor',
+      hu: 'Žabljak és Durmitor',
       es: 'Žabljak y Durmitor',
       de: 'Žabljak & Durmitor',
       ru: 'Жабляк и Дурмитор',
@@ -176,6 +186,7 @@ export const PLAN_START_HUBS: Record<Exclude<PlanStartHubId, 'live_gps'>, StartH
     labels: {
       en: 'Ulcinj & Bar Coast',
       sr: 'Ulcinj i Bar',
+      hu: 'Ulcinj és Bar partvidék',
       es: 'Costa de Ulcinj y Bar',
       de: 'Küste von Ulcinj & Bar',
       ru: 'Побережье Улциня и Бара',
@@ -189,6 +200,7 @@ export const PLAN_START_HUBS: Record<Exclude<PlanStartHubId, 'live_gps'>, StartH
     labels: {
       en: 'Dubrovnik Old Town',
       sr: 'Stari grad Dubrovnik',
+      hu: 'Dubrovniki óváros',
       es: 'Casco Antiguo de Dubrovnik',
       de: 'Altstadt Dubrovnik',
       ru: 'Старый город Дубровник',
@@ -202,6 +214,7 @@ export const PLAN_START_HUBS: Record<Exclude<PlanStartHubId, 'live_gps'>, StartH
     labels: {
       en: 'Split & Diocletian’s Palace',
       sr: 'Split i Riva',
+      hu: 'Split és Diocletianus-palota',
       es: 'Split y Palacio de Diocleciano',
       de: 'Split & Diokletianpalast',
       ru: 'Сплит и дворец Диоклетиана',
@@ -215,6 +228,7 @@ export const PLAN_START_HUBS: Record<Exclude<PlanStartHubId, 'live_gps'>, StartH
     labels: {
       en: 'Rovinj & Istria',
       sr: 'Rovinj i Istra',
+      hu: 'Rovinj és Isztria',
       es: 'Rovinj e Istria',
       de: 'Rovinj & Istrien',
       ru: 'Ровинь и Истрия',
@@ -228,6 +242,7 @@ export const PLAN_START_HUBS: Record<Exclude<PlanStartHubId, 'live_gps'>, StartH
     labels: {
       en: 'Zagreb City Centre',
       sr: 'Zagreb — Trg bana Jelačića',
+      hu: 'Zágráb belvárosa',
       es: 'Centro de Zagreb',
       de: 'Zentrum Zagreb',
       ru: 'Центр Загреба',
@@ -241,6 +256,7 @@ export const PLAN_START_HUBS: Record<Exclude<PlanStartHubId, 'live_gps'>, StartH
     labels: {
       en: 'Opatija & Kvarner Bay',
       sr: 'Opatija i Kvarner',
+      hu: 'Abbázia és Kvarner-öböl',
       es: 'Opatija y Bahía de Kvarner',
       de: 'Opatija & Kvarner Bucht',
       ru: 'Опатия и залив Кварнер',
@@ -254,6 +270,7 @@ export const PLAN_START_HUBS: Record<Exclude<PlanStartHubId, 'live_gps'>, StartH
     labels: {
       en: 'Zadar & Plitvice Gateway',
       sr: 'Zadar i Poluotok',
+      hu: 'Zára és Plitvice kapuja',
       es: 'Zadar y Puerta a Plitvice',
       de: 'Zadar & Tor zu Plitvice',
       ru: 'Задар и ворота Плитвиц',
@@ -267,6 +284,7 @@ export const PLAN_START_HUBS: Record<Exclude<PlanStartHubId, 'live_gps'>, StartH
     labels: {
       en: 'Budapest City Centre',
       sr: 'Budimpešta — Deák tér',
+      hu: 'Budapest belvárosa',
       es: 'Centro de Budapest',
       de: 'Zentrum Budapest',
       ru: 'Центр Будапешта',
@@ -280,6 +298,7 @@ export const PLAN_START_HUBS: Record<Exclude<PlanStartHubId, 'live_gps'>, StartH
     labels: {
       en: 'Tihany & Lake Balaton',
       sr: 'Tihanj i Balaton',
+      hu: 'Tihany és Balaton',
       es: 'Tihany y Lago Balatón',
       de: 'Tihany & Balaton',
       ru: 'Тихань и озеро Балатон',
@@ -293,6 +312,7 @@ export const PLAN_START_HUBS: Record<Exclude<PlanStartHubId, 'live_gps'>, StartH
     labels: {
       en: 'Tokaj Wine Country',
       sr: 'Tokaj — vinska regija',
+      hu: 'Tokaji borvidék',
       es: 'Tokaj y Zemplén',
       de: 'Weinregion Tokaj',
       ru: 'Токай и Земплен',
@@ -306,6 +326,7 @@ export const PLAN_START_HUBS: Record<Exclude<PlanStartHubId, 'live_gps'>, StartH
     labels: {
       en: 'Eger & Bükk Hills',
       sr: 'Eger i planine Bik',
+      hu: 'Eger és a Bükk',
       es: 'Eger y Montes Bükk',
       de: 'Eger & Bükk-Gebirge',
       ru: 'Эгер и горы Бюкк',
@@ -319,6 +340,7 @@ export const PLAN_START_HUBS: Record<Exclude<PlanStartHubId, 'live_gps'>, StartH
     labels: {
       en: 'Pécs & Villány South',
       sr: 'Pečuj i Vilanj',
+      hu: 'Pécs és Villány',
       es: 'Pécs y Villány',
       de: 'Pécs & Villány',
       ru: 'Печ и Виллань',
@@ -332,6 +354,7 @@ export const PLAN_START_HUBS: Record<Exclude<PlanStartHubId, 'live_gps'>, StartH
     labels: {
       en: 'Győr & Pannonhalma',
       sr: 'Đer i Panonhalma',
+      hu: 'Győr és Pannonhalma',
       es: 'Győr y Pannonhalma',
       de: 'Győr & Pannonhalma',
       ru: 'Дьёр и Паннонхальма',
@@ -434,7 +457,7 @@ export interface CuratedTimeBoxedPlan {
 
 function getLang(language: string): string {
   const l = String(language || 'en').toLowerCase();
-  return ['en', 'sr', 'es', 'de', 'ru', 'zh'].includes(l) ? l : 'en';
+  return ['en', 'sr', 'hu', 'es', 'de', 'ru', 'zh'].includes(l) ? l : 'en';
 }
 
 export function getStartHubOrigin(
@@ -520,7 +543,7 @@ export function parseEstimatedSpendEur(
   if (!rawCost || typeof rawCost !== 'string') return null;
   const text = rawCost.trim().toLowerCase();
   if (!text) return null;
-  if (/\bfree\b|besplatno|gratis|kostenlos|бесплатно|免费/.test(text)) {
+  if (/\bfree\b|besplatno|ingyenes|díjmentes|gratis|kostenlos|бесплатно|免费/.test(text)) {
     return { min: 0, max: 0, isFree: true };
   }
 
@@ -595,6 +618,7 @@ export function classifyAdvanceGuidance(
     spa: {
       en: 'Advance booking required',
       sr: 'Potrebna rezervacija termina unapred',
+      hu: 'Előzetes foglalás szükséges',
       es: 'Se requiere reserva previa',
       de: 'Vorherige Buchung erforderlich',
       ru: 'Требуется предварительная запись',
@@ -603,6 +627,7 @@ export function classifyAdvanceGuidance(
     host: {
       en: 'Advance confirmation required',
       sr: 'Potrebna potvrda unapred',
+      hu: 'Előzetes egyeztetés szükséges',
       es: 'Se requiere confirmación previa',
       de: 'Vorherige Bestätigung erforderlich',
       ru: 'Требуется предварительное подтверждение',
@@ -614,6 +639,7 @@ export function classifyAdvanceGuidance(
     spa: {
       en: 'Advance slot confirmation recommended for spa / wellness entry.',
       sr: 'Preporučena je potvrda termina unapred za spa / wellness.',
+      hu: 'A spa- és wellnessbelépéshez előzetes időpont-egyeztetés ajánlott.',
       es: 'Se recomienda confirmar horario previo para spa / bienestar.',
       de: 'Vorherige Terminbestätigung für Spa / Wellness empfohlen.',
       ru: 'Рекомендуется заранее подтвердить время для спа / велнеса.',
@@ -622,6 +648,7 @@ export function classifyAdvanceGuidance(
     host: {
       en: 'Advance confirmation with the local host, winery, or boat operator.',
       sr: 'Potrebna potvrda unapred sa lokalnim domaćinom, vinarijom ili vodičem.',
+      hu: 'Előzetes visszaigazolás ajánlott a helyi vendéglátóval, borászattal vagy hajóssal.',
       es: 'Confirmación previa con el anfitrión local, bodega o barco.',
       de: 'Vorabbestätigung beim lokalen Gastgeber, Weingut oder Bootsanbieter.',
       ru: 'Заранее подтвердите визит с местным гидом, винодельней или лодкой.',
@@ -630,6 +657,7 @@ export function classifyAdvanceGuidance(
     table: {
       en: 'Table reservation recommended',
       sr: 'Preporučena rezervacija stola',
+      hu: 'Asztalfoglalás ajánlott',
       es: 'Se recomienda reservar mesa',
       de: 'Tischreservierung empfohlen',
       ru: 'Рекомендуется бронь столика',
@@ -746,6 +774,11 @@ function formatTotalDuration(totalMinutes: number, language: string): string {
     if (hours > 0) return `~${hours} Std.`;
     return `~${mins} Min.`;
   }
+  if (lang === 'hu') {
+    if (hours > 0 && mins > 0) return `~${hours} ó ${mins} p`;
+    if (hours > 0) return `~${hours} óra`;
+    return `~${mins} perc`;
+  }
   if (hours > 0 && mins > 0) return `~${hours}h ${mins}m`;
   if (hours > 0) return `~${hours}h`;
   return `~${mins}m`;
@@ -771,6 +804,11 @@ function formatCompactDuration(totalMinutes: number, language: string): string {
     if (hours > 0 && mins > 0) return `${hours} Std. ${mins} Min.`;
     if (hours > 0) return `${hours} Std.`;
     return `${mins} Min.`;
+  }
+  if (lang === 'hu') {
+    if (hours > 0 && mins > 0) return `${hours} ó ${mins} p`;
+    if (hours > 0) return `${hours} óra`;
+    return `${mins} perc`;
   }
   if (lang === 'sr') {
     if (hours > 0 && mins > 0) return `${hours} h ${mins} min`;
@@ -807,6 +845,7 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     paired: {
       en: 'Rakija',
       sr: 'Rakija',
+      hu: 'Rakija',
       es: 'Rakija',
       de: 'Rakija',
       ru: 'Ракия',
@@ -815,6 +854,7 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     solo: {
       en: 'Artisan rakija tasting',
       sr: 'Degustacija domaće rakije',
+      hu: 'Kézműves rakijakóstoló',
       es: 'Cata de rakija artesanal',
       de: 'Handwerkliche Rakija-Verkostung',
       ru: 'Дегустация сербской ракии',
@@ -826,6 +866,7 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     paired: {
       en: 'a royal residence',
       sr: 'knežev konak',
+      hu: 'fejedelmi konak',
       es: 'una residencia real',
       de: 'eine Fürstenresidenz',
       ru: 'княжеский конак',
@@ -834,6 +875,7 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     solo: {
       en: 'Inside Princess Ljubica’s Residence',
       sr: 'Konak kneginje Ljubice',
+      hu: 'Ljubica hercegné palotája',
       es: 'La residencia de la princesa Ljubica',
       de: 'Residenz der Fürstin Ljubica',
       ru: 'Конак княгини Любицы',
@@ -845,6 +887,7 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     paired: {
       en: 'Savamala fine dining',
       sr: 'večera u Savamali',
+      hu: 'szavamalai fine dining',
       es: 'alta cocina en Savamala',
       de: 'Fine Dining in Savamala',
       ru: 'ужин в Савамале',
@@ -853,6 +896,7 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     solo: {
       en: 'Fine dining at Salon 1905',
       sr: 'Gastronomija u Salonu 1905',
+      hu: 'Fine dining a Salon 1905 étteremben',
       es: 'Alta cocina en Salon 1905',
       de: 'Fine Dining im Salon 1905',
       ru: 'Высокая кухня в Salon 1905',
@@ -864,6 +908,7 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     paired: {
       en: 'modern art at Ušće',
       sr: 'savremena umetnost na Ušću',
+      hu: 'kortárs művészet az Ušćén',
       es: 'arte moderno en Ušće',
       de: 'moderne Kunst am Ušće',
       ru: 'современное искусство на Ушче',
@@ -872,6 +917,7 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     solo: {
       en: 'Contemporary art at Ušće',
       sr: 'Savremena umetnost na Ušću',
+      hu: 'Kortárs művészet az Ušćén',
       es: 'Arte contemporáneo en Ušće',
       de: 'Zeitgenössische Kunst am Ušće',
       ru: 'Современное искусство на Ушче',
@@ -883,6 +929,7 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     paired: {
       en: 'the riverfront tower',
       sr: 'Kula Nebojša',
+      hu: 'a folyóparti Nebojša-torony',
       es: 'la torre junto al río',
       de: 'der Nebojša-Turm',
       ru: 'башня Небойша',
@@ -891,6 +938,7 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     solo: {
       en: 'History inside Nebojša Tower',
       sr: 'Istorija u Kuli Nebojša',
+      hu: 'Történelem a Nebojša-toronyban',
       es: 'Historia en la Torre Nebojša',
       de: 'Geschichte im Nebojša-Turm',
       ru: 'История в башне Небойша',
@@ -902,6 +950,7 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     paired: {
       en: 'Tesla’s legacy',
       sr: 'Teslino nasleđe',
+      hu: 'Tesla öröksége',
       es: 'el legado de Tesla',
       de: 'Teslas Erbe',
       ru: 'наследие Теслы',
@@ -910,6 +959,7 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     solo: {
       en: 'Inside the Nikola Tesla Museum',
       sr: 'Muzej Nikole Tesle',
+      hu: 'A Nikola Tesla Múzeum',
       es: 'Museo Nikola Tesla',
       de: 'Im Nikola-Tesla-Museum',
       ru: 'Музей Николы Теслы',
@@ -921,6 +971,7 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     paired: {
       en: 'Saint Sava’s dome',
       sr: 'Hram Svetog Save',
+      hu: 'a Szent Száva-székesegyház',
       es: 'la cúpula de San Sava',
       de: 'der Dom des Hl. Sava',
       ru: 'Храм Святого Саввы',
@@ -929,6 +980,7 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     solo: {
       en: 'Temple of Saint Sava',
       sr: 'Hram Svetog Save',
+      hu: 'Szent Száva-székesegyház',
       es: 'Templo de San Sava',
       de: 'Dom des Heiligen Sava',
       ru: 'Храм Святого Саввы',
@@ -940,6 +992,7 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     paired: {
       en: 'bohemian Skadarlija',
       sr: 'boemska Skadarlija',
+      hu: 'a bohém Skadarlija',
       es: 'la bohemia Skadarlija',
       de: 'das Künstlerviertel Skadarlija',
       ru: 'богемная Скадарлия',
@@ -948,6 +1001,7 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     solo: {
       en: 'Bohemian dining in Skadarlija',
       sr: 'Boemsko veče u Tri Šešira',
+      hu: 'Bohém vacsora a Skadarliján',
       es: 'Mesa bohemia en Skadarlija',
       de: 'Böhmische Küche in Skadarlija',
       ru: 'Богемный ужин в Скадарлии',
@@ -959,6 +1013,7 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     paired: {
       en: 'Balkan tapas at Beton Hala',
       sr: 'balkanski ukusi u Beton Hali',
+      hu: 'balkáni ízek a Beton Halában',
       es: 'tapas balcánicas en Beton Hala',
       de: 'Balkan-Tapas in der Beton Hala',
       ru: 'балканская кухня в Бетон Хале',
@@ -967,6 +1022,7 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     solo: {
       en: 'Balkan tapas at Beton Hala',
       sr: 'Balkanski ukusi u Ambaru',
+      hu: 'Balkáni ízek a Beton Halában',
       es: 'Tapas balcánicas en Beton Hala',
       de: 'Balkan-Tapas in der Beton Hala',
       ru: 'Балканский ужин в Ambar',
@@ -978,6 +1034,7 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     paired: {
       en: 'riverfront Italian dining',
       sr: 'italijanska trpeza na Savi',
+      hu: 'olasz vacsora a Száva-parton',
       es: 'cocina italiana frente al Sava',
       de: 'italienische Küche am Fluss',
       ru: 'итальянская кухня у Савы',
@@ -986,6 +1043,7 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     solo: {
       en: 'Italian dining at Beton Hala',
       sr: 'Comunale u Beton Hali',
+      hu: 'Olasz vacsora a Beton Halában',
       es: 'Cocina italiana en Beton Hala',
       de: 'Italienisch essen in der Beton Hala',
       ru: 'Итальянский ужин в Comunale',
@@ -997,6 +1055,7 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     paired: {
       en: 'Dorćol tasting menu',
       sr: 'degustacioni meni na Dorćolu',
+      hu: 'dorćoli kóstolómenü',
       es: 'menú degustación en Dorćol',
       de: 'Degustationsmenü in Dorćol',
       ru: 'дегустационный ужин в Дорчоле',
@@ -1005,6 +1064,7 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     solo: {
       en: 'Modern Serbian dining at Homa',
       sr: 'Moderna gastronomija u Homi',
+      hu: 'Modern szerb konyha a Homában',
       es: 'Cocina serbia moderna en Homa',
       de: 'Moderne serbische Küche im Homa',
       ru: 'Современная кухня в Homa',
@@ -1016,6 +1076,7 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     paired: {
       en: 'Yugoslav modernism',
       sr: 'jugoslovenski modernizam',
+      hu: 'jugoszláv modernizmus',
       es: 'modernismo yugoslavo',
       de: 'jugoslawische Moderne',
       ru: 'югославский модернизм',
@@ -1024,6 +1085,7 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     solo: {
       en: 'Modernist Belgrade on foot',
       sr: 'Modernistički Beograd peške',
+      hu: 'Modernista Belgrád gyalog',
       es: 'Belgrado modernista a pie',
       de: 'Das modernistische Belgrad zu Fuß',
       ru: 'Модернистский Белград пешком',
@@ -1035,6 +1097,7 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     paired: {
       en: 'Danube art silos',
       sr: 'umetnički silosi na Dunavu',
+      hu: 'dunai művészeti silók',
       es: 'los silos culturales del Danubio',
       de: 'die Kunstsilos an der Donau',
       ru: 'арт-силосы на Дунае',
@@ -1043,6 +1106,7 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     solo: {
       en: 'Art & river air at Silosi',
       sr: 'Umetnost i reka u Silosima',
+      hu: 'Művészet és Duna-part a Silosiban',
       es: 'Arte junto al río en Silosi',
       de: 'Kunst am Fluss in den Silosi',
       ru: 'Искусство у реки в Silosi',
@@ -1054,6 +1118,7 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     paired: {
       en: 'Belgrade Fortress',
       sr: 'Beogradska tvrđava',
+      hu: 'a belgrádi vár',
       es: 'la Fortaleza de Belgrado',
       de: 'die Festung von Belgrad',
       ru: 'Белградская крепость',
@@ -1062,6 +1127,7 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     solo: {
       en: 'Belgrade Fortress & confluence views',
       sr: 'Beogradska tvrđava i pogled na ušće',
+      hu: 'Belgrádi vár és panoráma a torkolatra',
       es: 'Fortaleza de Belgrado y el río',
       de: 'Festung Belgrad & Flussblick',
       ru: 'Белградская крепость и слияние рек',
@@ -1073,6 +1139,7 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     paired: {
       en: 'a thermal spa pause',
       sr: 'termalni spa predah',
+      hu: 'termálfürdős pihenő',
       es: 'una pausa termal',
       de: 'eine Thermal-Auszeit',
       ru: 'термальный спа-отдых',
@@ -1081,6 +1148,7 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     solo: {
       en: 'A quiet thermal spa pause',
       sr: 'Miran termalni spa predah',
+      hu: 'Nyugodt termálfürdős kikapcsolódás',
       es: 'Una pausa termal serena',
       de: 'Eine ruhige Thermal-Auszeit',
       ru: 'Спокойный термальный спа-отдых',
@@ -1092,6 +1160,7 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     paired: {
       en: 'Zemun by the Danube',
       sr: 'Zemun kraj Dunava',
+      hu: 'Zimony a Duna partján',
       es: 'Zemun junto al Danubio',
       de: 'Zemun an der Donau',
       ru: 'Земун у Дуная',
@@ -1100,6 +1169,7 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     solo: {
       en: 'Old Zemun & the Danube quay',
       sr: 'Stari Zemun i dunavski kej',
+      hu: 'Ó-Zimony és a Duna-part',
       es: 'El viejo Zemun y el Danubio',
       de: 'Alt-Zemun & Donauufer',
       ru: 'Старый Земун и набережная Дуная',
@@ -1111,6 +1181,7 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     paired: {
       en: 'Sava riverfront nightlife',
       sr: 'noćni život na Savi',
+      hu: 'száva-parti éjszakai élet',
       es: 'noche junto al río Sava',
       de: 'Nachtleben am Sava-Ufer',
       ru: 'ночная жизнь у Савы',
@@ -1119,6 +1190,7 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     solo: {
       en: 'After-hours on the Sava',
       sr: 'Veče na savskoj obali',
+      hu: 'Esti program a Száva partján',
       es: 'Noche junto al Sava',
       de: 'Abendkultur am Sava-Ufer',
       ru: 'Вечер на набережной Савы',
@@ -1130,6 +1202,7 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     paired: {
       en: 'historic Dorćol',
       sr: 'istorijski Dorćol',
+      hu: 'a történelmi Dorćol',
       es: 'el Dorćol histórico',
       de: 'das historische Dorćol',
       ru: 'исторический Дорчол',
@@ -1138,6 +1211,7 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     solo: {
       en: 'Ottoman heritage in Dorćol',
       sr: 'Bajrakli džamija na Dorćolu',
+      hu: 'Oszmán örökség Dorćolban',
       es: 'Patrimonio otomano en Dorćol',
       de: 'Osmanisches Erbe in Dorćol',
       ru: 'Историческая мечеть в Дорчоле',
@@ -1149,6 +1223,7 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     paired: {
       en: 'kayaking the confluence',
       sr: 'kajak pod tvrđavom',
+      hu: 'kajakozás a vár alatt',
       es: 'kayak bajo la fortaleza',
       de: 'Kajakfahren am Zusammenfluss',
       ru: 'каякинг у крепости',
@@ -1157,6 +1232,7 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     solo: {
       en: 'Sunset kayaking beneath the fortress',
       sr: 'Kajak u zalazak sunca pod tvrđavom',
+      hu: 'Naplementés kajakozás a vár alatt',
       es: 'Kayak al atardecer bajo la fortaleza',
       de: 'Sonnenuntergangs-Kajak unter der Festung',
       ru: 'Каякинг на закате у крепости',
@@ -1168,6 +1244,7 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     paired: {
       en: 'Ada Ciganlija lakeside',
       sr: 'šetnja kraj Ade Ciganlije',
+      hu: 'az Ada Ciganlija partja',
       es: 'la orilla de Ada Ciganlija',
       de: 'das Seeufer von Ada Ciganlija',
       ru: 'озеро Ада Циганлия',
@@ -1176,6 +1253,7 @@ const STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     solo: {
       en: 'Lakeside hours at Ada Ciganlija',
       sr: 'Opuštanje na Adi Ciganliji',
+      hu: 'Vízparti órák az Ada Ciganliján',
       es: 'Horas junto al lago en Ada Ciganlija',
       de: 'Stunden am See von Ada Ciganlija',
       ru: 'Отдых у воды на Аде Циганлии',
@@ -1190,6 +1268,7 @@ const MONTENEGRO_STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     paired: {
       en: 'Perast & the baroque bay',
       sr: 'Perast i Gospa od Škrpjela',
+      hu: 'Perast és a barokk öböl',
       es: 'Perast y la bahía barroca',
       de: 'Perast & die Barockbucht',
       ru: 'Пераст и барочная бухта',
@@ -1198,6 +1277,7 @@ const MONTENEGRO_STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     solo: {
       en: 'Baroque waterfront in Perast',
       sr: 'Barokna obala Perasta',
+      hu: 'Barokk tengerpart Perastban',
       es: 'Frente barroco de Perast',
       de: 'Barockes Ufer in Perast',
       ru: 'Барочная набережная Пераста',
@@ -1209,6 +1289,7 @@ const MONTENEGRO_STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     paired: {
       en: 'Kotor ramparts & Old Town',
       sr: 'kotorske zidine i Stari grad',
+      hu: 'Kotor várfalai és óvárosa',
       es: 'murallas y casco antiguo de Kotor',
       de: 'Festungsmauern & Altstadt Kotor',
       ru: 'крепостные стены Котора',
@@ -1217,6 +1298,7 @@ const MONTENEGRO_STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     solo: {
       en: 'Venetian stone & heights of Kotor',
       sr: 'Venecijanski kamen i visine Kotora',
+      hu: 'Velencei kövek és Kotor magasai',
       es: 'Piedra veneciana y alturas de Kotor',
       de: 'Venezianischer Stein über Kotor',
       ru: 'Венецианский камень Котора',
@@ -1228,6 +1310,7 @@ const MONTENEGRO_STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     paired: {
       en: 'the Lovćen mountain crest',
       sr: 'vrh Lovćena i serpentine',
+      hu: 'a Lovćen hegytetője',
       es: 'la cresta alpina de Lovćen',
       de: 'die Höhen des Lovćen',
       ru: 'вершина горы Ловчен',
@@ -1236,6 +1319,7 @@ const MONTENEGRO_STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     solo: {
       en: 'Above the bay on Mount Lovćen',
       sr: 'Iznad zaliva na Lovćenu',
+      hu: 'Az öböl felett a Lovćen-hegyen',
       es: 'Sobre la bahía en el Monte Lovćen',
       de: 'Über der Bucht am Berg Lovćen',
       ru: 'Над заливом на горе Ловчен',
@@ -1247,6 +1331,7 @@ const MONTENEGRO_STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     paired: {
       en: 'royal Cetinje & highland heritage',
       sr: 'kraljevsko Cetinje i Njeguši',
+      hu: 'a királyi Cetinje és hegyi hagyományok',
       es: 'Cetinje real y tradición de montaña',
       de: 'königliches Cetinje & Bergtradition',
       ru: 'королевский Цетине и Негуши',
@@ -1255,6 +1340,7 @@ const MONTENEGRO_STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     solo: {
       en: 'Montenegro’s old royal capital',
       sr: 'Stara prijestonica Cetinje',
+      hu: 'Montenegró régi királyi fővárosa',
       es: 'La antigua capital real de Montenegro',
       de: 'Montenegros alte Königsstadt',
       ru: 'Старая королевская столица Цетине',
@@ -1266,6 +1352,7 @@ const MONTENEGRO_STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     paired: {
       en: 'pine coves of Sveti Stefan',
       sr: 'borove uvale Svetog Stefana',
+      hu: 'Sveti Stefan fenyős öblei',
       es: 'calas de pinos en Sveti Stefan',
       de: 'Pinienbuchten von Sveti Stefan',
       ru: 'сосновые бухты Свети-Стефана',
@@ -1274,6 +1361,7 @@ const MONTENEGRO_STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     solo: {
       en: 'Coastal pines & Sveti Stefan',
       sr: 'Primorski borovi i Sveti Stefan',
+      hu: 'Part menti fenyvesek és Sveti Stefan',
       es: 'Pinos costeros y Sveti Stefan',
       de: 'Küstenpinien & Sveti Stefan',
       ru: 'Прибрежные сосны и Свети-Стефан',
@@ -1285,6 +1373,7 @@ const MONTENEGRO_STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     paired: {
       en: 'Budva Old Town & Adriatic coves',
       sr: 'Stari grad Budva i uvale',
+      hu: 'Budva óvárosa és adriai öblei',
       es: 'Budva antigua y calas del Adriático',
       de: 'Altstadt Budva & Adriabuchten',
       ru: 'Старый город Будвы и бухты',
@@ -1293,6 +1382,7 @@ const MONTENEGRO_STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     solo: {
       en: 'Adriatic stone & coves of Budva',
       sr: 'Jadranski kamen i uvale Budve',
+      hu: 'Adriai kövek és Budva öblei',
       es: 'Piedra adriática y calas de Budva',
       de: 'Adriastein & Buchten von Budva',
       ru: 'Адриатический камень Будвы',
@@ -1304,6 +1394,7 @@ const MONTENEGRO_STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     paired: {
       en: 'Skadar Lake water-lily channels',
       sr: 'lokvanji i kanali Skadarskog jezera',
+      hu: 'a Shkodrai-tó tavirózsás csatornái',
       es: 'canales de nenúfares en el lago Skadar',
       de: 'Seerosenkanäle des Skutarisees',
       ru: 'каналы Скадарского озера',
@@ -1312,6 +1403,7 @@ const MONTENEGRO_STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     solo: {
       en: 'Quiet waters of Lake Skadar',
       sr: 'Mirne vode Skadarskog jezera',
+      hu: 'A Shkodrai-tó csendes vizei',
       es: 'Aguas serenas del lago Skadar',
       de: 'Stille Wasser des Skutarisees',
       ru: 'Тихие воды Скадарского озера',
@@ -1323,6 +1415,7 @@ const MONTENEGRO_STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     paired: {
       en: 'glacial pines of Durmitor',
       sr: 'glečerski borovi Durmitora',
+      hu: 'a Durmitor gleccsertavai és fenyvesei',
       es: 'pinos glaciares de Durmitor',
       de: 'Gletscherkiefern im Durmitor',
       ru: 'ледниковые озёра Дурмитора',
@@ -1331,6 +1424,7 @@ const MONTENEGRO_STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     solo: {
       en: 'Alpine stillness at Durmitor',
       sr: 'Planinski mir Durmitora',
+      hu: 'Alpesi csend a Durmitorban',
       es: 'Quietud alpina en Durmitor',
       de: 'Alpine Stille im Durmitor',
       ru: 'Альпийская тишина Дурмитора',
@@ -1342,6 +1436,7 @@ const MONTENEGRO_STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     paired: {
       en: 'Tara Canyon & emerald gorges',
       sr: 'kanjon Tare i smaragdne rijeke',
+      hu: 'a Tara-kanyon és smaragdzöld szurdokok',
       es: 'cañón del Tara y aguas esmeralda',
       de: 'Tara-Schlucht & Smaragdflüsse',
       ru: 'каньон Тары и изумрудные воды',
@@ -1350,6 +1445,7 @@ const MONTENEGRO_STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     solo: {
       en: 'High over the Tara River Gorge',
       sr: 'Iznad kanjona rijeke Tare',
+      hu: 'Magasan a Tara-kanyon felett',
       es: 'Sobre el cañón del río Tara',
       de: 'Hoch über der Tara-Schlucht',
       ru: 'Над каньоном реки Тара',
@@ -1361,6 +1457,7 @@ const MONTENEGRO_STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     paired: {
       en: 'southern olive groves & Adriatic sands',
       sr: 'južni maslinjaci i obala',
+      hu: 'déli olajfaligetek és az Adria partja',
       es: 'olivares del sur y costa adriática',
       de: 'südliche Olivenhaine & Adriaküste',
       ru: 'южные оливковые рощи и побережье',
@@ -1369,6 +1466,7 @@ const MONTENEGRO_STOP_EDITORIAL_PHRASES: StopEditorialPhrase[] = [
     solo: {
       en: 'Ancient olives & southern coast',
       sr: 'Drevne masline i južna obala',
+      hu: 'Ősi olajfák és a déli partvidék',
       es: 'Olivos milenarios y costa sur',
       de: 'Uralte Olivenbäume & Südküste',
       ru: 'Древние оливы и южный берег',
@@ -1387,6 +1485,7 @@ const CROATIA_STOP_EDITORIAL_PHRASES: Array<{
     paired: {
       en: 'Dubrovnik stone ramparts & sea coves',
       sr: 'dubrovačke zidine i morske uvale',
+      hu: 'Dubrovnik kőfalai és tengeri öblei',
       es: 'murallas de Dubrovnik y calas turquesa',
       de: 'Dubrovniks Stadtmauern & Buchten',
       ru: 'стены Дубровника и бирюзовые бухты',
@@ -1395,6 +1494,7 @@ const CROATIA_STOP_EDITORIAL_PHRASES: Array<{
     solo: {
       en: 'Stone ramparts of Dubrovnik',
       sr: 'Kamene zidine Dubrovnika',
+      hu: 'Dubrovnik kővárfalai',
       es: 'Murallas de piedra de Dubrovnik',
       de: 'Steinerne Mauern von Dubrovnik',
       ru: 'Каменные стены Дубровника',
@@ -1406,6 +1506,7 @@ const CROATIA_STOP_EDITORIAL_PHRASES: Array<{
     paired: {
       en: 'Pelješac vineyards & Mali Ston bay',
       sr: 'vinogradi Pelješca i zaljev Malog Stona',
+      hu: 'a Pelješac szőlőhegyei és Mali Ston öble',
       es: 'viñedos de Pelješac y ostras de Ston',
       de: 'Pelješac-Weinberge & Bucht von Ston',
       ru: 'виноградники Пелешаца и бухта Стона',
@@ -1414,6 +1515,7 @@ const CROATIA_STOP_EDITORIAL_PHRASES: Array<{
     solo: {
       en: 'Oysters, salt & Pelješac wine country',
       sr: 'Kamenice, sol i vinogradi Pelješca',
+      hu: 'Osztriga, sólepárlók és a Pelješac borvidék',
       es: 'Ostras, salinas y vinos de Pelješac',
       de: 'Austern, Salinen & Pelješac-Wein',
       ru: 'Устрицы, соль и вина Пелешаца',
@@ -1425,6 +1527,7 @@ const CROATIA_STOP_EDITORIAL_PHRASES: Array<{
     paired: {
       en: 'Diocletian’s Roman stone & Dalmatian quays',
       sr: 'Dioklecijanov kamen i dalmatinska riva',
+      hu: 'Diocletianus római kövei és dalmát kikötők',
       es: 'piedra romana en Split y muelles de Trogir',
       de: 'Diokletians Palast & dalmatinische Kais',
       ru: 'римские своды Сплита и набережные',
@@ -1433,6 +1536,7 @@ const CROATIA_STOP_EDITORIAL_PHRASES: Array<{
     solo: {
       en: 'Roman vaults & marble lanes of Split',
       sr: 'Rimski svodovi i kamene ulice Splita',
+      hu: 'Római boltívek és Split kőutcái',
       es: 'Bóvedas romanas y piedra de Split',
       de: 'Römische Gewölbe & Gassen von Split',
       ru: 'Римские своды и улочки Сплита',
@@ -1444,6 +1548,7 @@ const CROATIA_STOP_EDITORIAL_PHRASES: Array<{
     paired: {
       en: 'Dalmatian islands & turquoise coves',
       sr: 'dalmatinski otoci i tirkizne uvale',
+      hu: 'dalmát szigetek és türkiz öblök',
       es: 'islas dálmatas y calas escondidas',
       de: 'dalmatinische Inseln & stille Buchten',
       ru: 'далматинские острова и тихие бухты',
@@ -1452,6 +1557,7 @@ const CROATIA_STOP_EDITORIAL_PHRASES: Array<{
     solo: {
       en: 'Island stone & coves of central Dalmatia',
       sr: 'Otočni kamen i uvale srednje Dalmacije',
+      hu: 'Közép-Dalmácia szigetei és öblei',
       es: 'Piedra isleña y calas de Dalmacia',
       de: 'Inselstein & Buchten Mitteldalmatiens',
       ru: 'Острова и бухты Средней Далмации',
@@ -1463,6 +1569,7 @@ const CROATIA_STOP_EDITORIAL_PHRASES: Array<{
     paired: {
       en: 'Istrian hilltops, truffles & Adriatic bays',
       sr: 'istarski brežuljci, tartufi i uvale',
+      hu: 'isztriai dombtetők, szarvasgomba és öblök',
       es: 'colinas de Istria, trufas y bahías',
       de: 'istrische Hügel, Trüffel & Küstenbuchten',
       ru: 'холмы Истрии, трюфели и бухты',
@@ -1471,6 +1578,7 @@ const CROATIA_STOP_EDITORIAL_PHRASES: Array<{
     solo: {
       en: 'Venetian harbours & hilltops of Istria',
       sr: 'Mletačke luke i brežuljci Istre',
+      hu: 'Velencei kikötők és Isztria dombvárosai',
       es: 'Puertos venecianos y colinas de Istria',
       de: 'Venezianische Häfen & Hügel Istriens',
       ru: 'Венецианские гавани и холмы Истрии',
@@ -1482,6 +1590,7 @@ const CROATIA_STOP_EDITORIAL_PHRASES: Array<{
     paired: {
       en: 'Zagreb café rituals & baroque hills',
       sr: 'zagrebačke kavane i barokni brežuljci',
+      hu: 'zágrábi kávéházak és barokk dombok',
       es: 'cafés de Zagreb y colinas barrocas',
       de: 'Zagreber Kaffeehäuser & Barockhügel',
       ru: 'кофейни Загреба и барочные холмы',
@@ -1490,6 +1599,7 @@ const CROATIA_STOP_EDITORIAL_PHRASES: Array<{
     solo: {
       en: 'Upper Town lanes & Zagorje castles',
       sr: 'Gornji grad, dvorci i vinogradi Zagorja',
+      hu: 'Zágráb Felsővárosa és Zagorje kastélyai',
       es: 'Ciudad Alta de Zagreb y castillos verdes',
       de: 'Oberstadt Zagreb & Schlösser im Zagorje',
       ru: 'Верхний город Загреба и замки Загорья',
@@ -1501,6 +1611,7 @@ const CROATIA_STOP_EDITORIAL_PHRASES: Array<{
     paired: {
       en: 'Kvarner Lungomare & island wine cliffs',
       sr: 'kvarnerski Lungomare i otočni podrumi',
+      hu: 'a kvarneri Lungomare és szigeti borpincék',
       es: 'paseo Lungomare y acantilados de Kvarner',
       de: 'Kvarner Lungomare & Inselweinkeller',
       ru: 'набережная Лунгомаре и скалы Кварнера',
@@ -1509,6 +1620,7 @@ const CROATIA_STOP_EDITORIAL_PHRASES: Array<{
     solo: {
       en: 'Seafront villas & pine islands of Kvarner',
       sr: 'Obalne vile i borovi otoci Kvarnera',
+      hu: 'Tengerparti villák és a Kvarner fenyős szigetei',
       es: 'Villas costeras e islas de Kvarner',
       de: 'Küstenvillen & Kieferninseln im Kvarner',
       ru: 'Виллы Опатии и хвойные острова Кварнера',
@@ -1520,6 +1632,7 @@ const CROATIA_STOP_EDITORIAL_PHRASES: Array<{
     paired: {
       en: 'Plitvice cascades & northern Dalmatia',
       sr: 'Plitvički slapovi i sjeverna Dalmacija',
+      hu: 'a Plitvicei vízesések és Észak-Dalmácia',
       es: 'cascadas de Plitvice y Dalmacia norte',
       de: 'Plitvicer Wasserfälle & Norddalmatien',
       ru: 'водопады Плитвиц и Северная Далмация',
@@ -1528,6 +1641,7 @@ const CROATIA_STOP_EDITORIAL_PHRASES: Array<{
     solo: {
       en: 'Travertine waterfalls & Zadar sea light',
       sr: 'Sedreni slapovi i zadarski zalazak',
+      hu: 'Mésztufa vízesések és zárai naplemente',
       es: 'Cascadas de travertino y costa de Zadar',
       de: 'Travertin-Wasserfälle & Zadar-Küste',
       ru: 'Травертиновые водопады и закат Задара',
@@ -1546,6 +1660,7 @@ const HUNGARY_STOP_EDITORIAL_PHRASES: Array<{
     paired: {
       en: 'Buda bastions & Danube thermal rituals',
       sr: 'budimski bedemi i termalne banje Dunava',
+      hu: 'a budai bástyák és dunai gyógyfürdők',
       es: 'bastiones de Buda y baños termales',
       de: 'Budaer Bastionen & Thermalbäder',
       ru: 'бастионы Буды и термальные купальни',
@@ -1554,6 +1669,7 @@ const HUNGARY_STOP_EDITORIAL_PHRASES: Array<{
     solo: {
       en: 'Danube skyline & grand thermal halls',
       sr: 'Panorama Dunava i carske termalne banje',
+      hu: 'Dunai panoráma és történelmi gyógyfürdők',
       es: 'Panorámica del Danubio y termas históricas',
       de: 'Donaupanorama & historische Thermalbäder',
       ru: 'Панорама Дуная и исторические термы',
@@ -1565,6 +1681,7 @@ const HUNGARY_STOP_EDITORIAL_PHRASES: Array<{
     paired: {
       en: 'Balaton volcanic hills & lakeside abbeys',
       sr: 'vulkanska brda Balatona i obala Tihanja',
+      hu: 'a Balaton tanúhegyei és vízparti apátságok',
       es: 'colinas volcánicas del Balatón y abadías',
       de: 'Vulkanhügel am Balaton & Tihany-Abtei',
       ru: 'вулканические холмы Балатона и Тихань',
@@ -1573,6 +1690,7 @@ const HUNGARY_STOP_EDITORIAL_PHRASES: Array<{
     solo: {
       en: 'Tihany lavender ridges & Balaton wine terraces',
       sr: 'Polja lavande Tihanja i vinogradi Balatona',
+      hu: 'Tihanyi levendulamezők és balatoni borteraszok',
       es: 'Lavanda de Tihany y terrazas del Balatón',
       de: 'Lavendel von Tihany & Balaton-Weinterrassen',
       ru: 'Лаванда Тихани и виноградники Балатона',
@@ -1584,6 +1702,7 @@ const HUNGARY_STOP_EDITORIAL_PHRASES: Array<{
     paired: {
       en: 'Tokaj cellar labyrinths & Zemplén valleys',
       sr: 'tokajski podrumi i doline Zemplena',
+      hu: 'tokaji pincelabirintusok és a Zemplén völgyei',
       es: 'bodegas de Tokaj y valles de Zemplén',
       de: 'Tokajer Kellerlabyrinthe & Zemplén-Täler',
       ru: 'погреба Токая и долины Земплена',
@@ -1592,6 +1711,7 @@ const HUNGARY_STOP_EDITORIAL_PHRASES: Array<{
     solo: {
       en: 'Noble-rot Furmint cellars & volcanic slopes',
       sr: 'Podrumi tokajskog asua i vulkanske padine',
+      hu: 'Tokaji aszúpincék és vulkáni dűlők',
       es: 'Bodegas de Aszú y laderas volcánicas',
       de: 'Aszú-Weinkeller & vulkanische Hänge',
       ru: 'Погреба токайского асу и вулканические склоны',
@@ -1603,6 +1723,7 @@ const HUNGARY_STOP_EDITORIAL_PHRASES: Array<{
     paired: {
       en: 'Eger baroque squares & Bükk forest valleys',
       sr: 'barokni trgovi Egera i šume Bika',
+      hu: 'Eger barokk terei és a Bükk erdei völgyei',
       es: 'plazas barrocas de Eger y bosques de Bükk',
       de: 'Barockes Eger & Wälder des Bükk',
       ru: 'барочный Эгер и лесные долины Бюкка',
@@ -1611,6 +1732,7 @@ const HUNGARY_STOP_EDITORIAL_PHRASES: Array<{
     solo: {
       en: 'Eger tuff cellars & Great Plain horizons',
       sr: 'Vinski podrumi Egera i prostranstva Hortobađa',
+      hu: 'Egri tufapincék és az Alföld távlatai',
       es: 'Bodegas de toba de Eger y llanura de Hortobágy',
       de: 'Tuffsteinkeller von Eger & Weite der Puszta',
       ru: 'Туфовые погреба Эгера и степь Хортобадь',
@@ -1622,6 +1744,7 @@ const HUNGARY_STOP_EDITORIAL_PHRASES: Array<{
     paired: {
       en: 'Pécs Zsolnay tiles & Villány red cellars',
       sr: 'pečujska Zsolnay keramika i podrumi Vilanja',
+      hu: 'pécsi Zsolnay-kerámia és villányi vörösborpincék',
       es: 'cerámica Zsolnay de Pécs y bodegas de Villány',
       de: 'Zsolnay-Keramik in Pécs & Villányer Keller',
       ru: 'керамика Жолнаи в Пече и погреба Вилланя',
@@ -1630,6 +1753,7 @@ const HUNGARY_STOP_EDITORIAL_PHRASES: Array<{
     solo: {
       en: 'Mediterranean Pécs squares & Villány slopes',
       sr: 'Mediteranski trgovi Pečuja i padine Vilanja',
+      hu: 'Mediterrán pécsi terek és villányi dűlők',
       es: 'Plazas mediterráneas de Pécs y viñas de Villány',
       de: 'Mediterranes Pécs & Weinberge von Villány',
       ru: 'Южный Печ и виноградники Вилланя',
@@ -1641,6 +1765,7 @@ const HUNGARY_STOP_EDITORIAL_PHRASES: Array<{
     paired: {
       en: 'Pannonhalma abbey hills & baroque Sopron',
       sr: 'opatija Panonhalma i barokni Šopron',
+      hu: 'a pannonhalmi apátság és a barokk Sopron',
       es: 'abadía de Pannonhalma y Sopron barroco',
       de: 'Erzabtei Pannonhalma & barockes Sopron',
       ru: 'аббатство Паннонхальма и барочный Шопрон',
@@ -1649,6 +1774,7 @@ const HUNGARY_STOP_EDITORIAL_PHRASES: Array<{
     solo: {
       en: 'Millennial Benedictine abbey & Esterházy palaces',
       sr: 'Milenijumska opatija i dvorac Esterhazi',
+      hu: 'Ezeréves bencés főapátság és Esterházy-kastélyok',
       es: 'Abadía benedictina milenaria y palacio Esterházy',
       de: 'Tausendjährige Benediktinerabtei & Schloss Esterházy',
       ru: 'Тысячелетнее аббатство и дворец Эстерхази',
@@ -1736,7 +1862,18 @@ export function buildGroundedEditorialTitle(
   countryId: CountryId = 'serbia'
 ): string {
   const lang = getLang(language);
-  const connector = lang === 'zh' ? '与' : lang === 'sr' ? 'i' : lang === 'es' ? 'y' : lang === 'ru' ? 'и' : '&';
+  const connector =
+    lang === 'zh'
+      ? '与'
+      : lang === 'sr'
+        ? 'i'
+        : lang === 'hu'
+          ? 'és'
+          : lang === 'es'
+            ? 'y'
+            : lang === 'ru'
+              ? 'и'
+              : '&';
 
   let title = '';
   if (stops.length >= 2) {
@@ -1754,13 +1891,21 @@ export function buildGroundedEditorialTitle(
   if (!title) {
     title = stops[0]
       ? getLocalizedStopName(stops[0], lang)
-      : countryId === 'montenegro'
-        ? 'Montenegro Outing'
-        : countryId === 'croatia'
-          ? 'Croatia Outing'
-          : countryId === 'hungary'
-            ? 'Hungary Outing'
-            : 'Serbia Outing';
+      : lang === 'hu'
+        ? countryId === 'montenegro'
+          ? 'Montenegrói kirándulás'
+          : countryId === 'croatia'
+            ? 'Horvátországi kirándulás'
+            : countryId === 'hungary'
+              ? 'Magyarországi kirándulás'
+              : 'Szerbiai kirándulás'
+        : countryId === 'montenegro'
+          ? 'Montenegro Outing'
+          : countryId === 'croatia'
+            ? 'Croatia Outing'
+            : countryId === 'hungary'
+              ? 'Hungary Outing'
+              : 'Serbia Outing';
   }
 
   // Guarantee uniqueness within the current plan list
@@ -1788,6 +1933,8 @@ function buildTravelReturnSummary(
     switch (lang) {
       case 'sr':
         return `~${avgMins} min peške u jednom pravcu od ${startHubLabel} · lagan povratak`;
+      case 'hu':
+        return `~${avgMins} perc séta irányonként (${startHubLabel}) · könnyű visszaút`;
       case 'es':
         return `~${avgMins} min a pie por trayecto desde ${startHubLabel} · regreso sencillo`;
       case 'de':
@@ -1806,6 +1953,8 @@ function buildTravelReturnSummary(
     switch (lang) {
       case 'sr':
         return `~${avgMins} min taksijem u jednom pravcu od ${startHubLabel} (~€${oneWayEur}/pravac) · jednostavan povratak`;
+      case 'hu':
+        return `~${avgMins} perc taxival irányonként (${startHubLabel}, ~€${oneWayEur}/út) · kényelmes visszaút`;
       case 'es':
         return `~${avgMins} min en taxi por trayecto desde ${startHubLabel} (~€${oneWayEur}/trayecto) · regreso fácil`;
       case 'de':
@@ -1822,6 +1971,8 @@ function buildTravelReturnSummary(
   switch (lang) {
     case 'sr':
       return `~${avgMins} min vožnje u jednom pravcu od ${startHubLabel} · direktan povratak autom`;
+    case 'hu':
+      return `~${avgMins} perc autóval irányonként (${startHubLabel}) · egyszerű visszaút`;
     case 'es':
       return `~${avgMins} min en coche por trayecto desde ${startHubLabel} · regreso directo`;
     case 'de':
@@ -1849,6 +2000,8 @@ function buildCompactTravelSummary(
     switch (lang) {
       case 'sr':
         return `Peške u oba pravca od ${startHubLabel} (~${avgMins} min)`;
+      case 'hu':
+        return `Gyalog oda-vissza: ${startHubLabel} (~${avgMins} perc)`;
       case 'es':
         return `A pie ida y vuelta desde ${startHubLabel} (~${avgMins} min)`;
       case 'de':
@@ -1866,6 +2019,8 @@ function buildCompactTravelSummary(
     switch (lang) {
       case 'sr':
         return `Taksi u oba pravca iz ${startHubLabel} (~${avgMins} min/pravac)`;
+      case 'hu':
+        return `Taxi oda-vissza: ${startHubLabel} (~${avgMins} perc/út)`;
       case 'es':
         return `Taxi ida y vuelta desde ${startHubLabel} (~${avgMins} min/trayecto)`;
       case 'de':
@@ -1882,6 +2037,8 @@ function buildCompactTravelSummary(
   switch (lang) {
     case 'sr':
       return `Autom u oba pravca iz ${startHubLabel} (~${avgMins} min/pravac)`;
+    case 'hu':
+      return `Autóval oda-vissza: ${startHubLabel} (~${avgMins} perc/út)`;
     case 'es':
       return `En coche ida y vuelta desde ${startHubLabel} (~${avgMins} min/trayecto)`;
     case 'de':
@@ -1934,6 +2091,7 @@ function buildEstimatedSpendBreakdown(
   const estPrefix: Record<string, string> = {
     en: 'Est. ',
     sr: 'Okvirno ',
+    hu: 'Kb. ',
     es: 'Est. ',
     de: 'Ca. ',
     ru: 'Около ',
@@ -1944,6 +2102,7 @@ function buildEstimatedSpendBreakdown(
   if (!hasAnyVenueCost && taxiTotal > 0) {
     const legacyByLang: Record<string, string> = {
       sr: `~€${taxiTotal} povratni taksi (ulaznice/trošak na mestu po izboru)`,
+      hu: `~€${taxiTotal} oda-vissza taxi (helyszíni költségek választás szerint)`,
       es: `~€${taxiTotal} taxi ida y vuelta (consumo en el lugar aparte)`,
       de: `~€${taxiTotal} Taxi hin & zurück (Ausgaben vor Ort variabel)`,
       ru: `~€${taxiTotal} такси туда и обратно (расходы на месте по выбору)`,
@@ -1952,6 +2111,7 @@ function buildEstimatedSpendBreakdown(
     };
     const includesByLang: Record<string, string> = {
       sr: `Povratni taksi (~€${taxiTotal}); trošak na mestu zavisi od izbora`,
+      hu: `Oda-vissza taxi (~€${taxiTotal}); a helyszíni költségek változhatnak`,
       es: `Taxi ida y vuelta (~€${taxiTotal}); consumo en el lugar aparte`,
       de: `Taxi hin & zurück (~€${taxiTotal}); Ausgaben vor Ort variabel`,
       ru: `Такси туда и обратно (~€${taxiTotal}); расходы на месте по выбору`,
@@ -1968,6 +2128,7 @@ function buildEstimatedSpendBreakdown(
   if (allParsedFree && taxiTotal <= 0) {
     const freeByLang: Record<string, string> = {
       sr: 'Besplatno',
+      hu: 'Ingyenes',
       es: 'Gratuito',
       de: 'Kostenfrei',
       ru: 'Бесплатно',
@@ -1986,6 +2147,7 @@ function buildEstimatedSpendBreakdown(
   if (taxiTotal > 0) {
     const legacyByLang: Record<string, string> = {
       sr: `${tildeRange} (uključujući ~€${taxiTotal} taksi)`,
+      hu: `${tildeRange} (~€${taxiTotal} oda-vissza taxival)`,
       es: `${tildeRange} (incl. ~€${taxiTotal} taxi)`,
       de: `${tildeRange} (inkl. ~€${taxiTotal} Taxi)`,
       ru: `${tildeRange} (вкл. ~€${taxiTotal} такси)`,
@@ -1994,6 +2156,7 @@ function buildEstimatedSpendBreakdown(
     };
     const includesByLang: Record<string, string> = {
       sr: `Uključuje povratni taksi (~€${taxiTotal}) i okvirne cene mesta`,
+      hu: `Tartalmazza az oda-vissza taxit (~€${taxiTotal}) és a becsült helyszíni költségeket`,
       es: `Incluye taxi ida y vuelta (~€${taxiTotal}) y gasto estimado en paradas`,
       de: `Inkl. Taxi hin & zurück (~€${taxiTotal}) und geschätzte Eintritt-/Verzehrkosten`,
       ru: `Включает такси туда и обратно (~€${taxiTotal}) и примерные расходы на местах`,
@@ -2009,6 +2172,7 @@ function buildEstimatedSpendBreakdown(
 
   const venueOnlyIncludes: Record<string, string> = {
     sr: 'Okvirni trošak na mestima (bez troška taksija)',
+    hu: 'Becsült helyszíni költség (üzemanyag és parkolás nélkül)',
     es: 'Gasto estimado en las paradas (sin coste de taxi)',
     de: 'Geschätzte Ausgaben vor Ort (ohne Taxikosten)',
     ru: 'Ориентировочные расходы на местах (без такси)',
@@ -2030,20 +2194,27 @@ function buildTailorBriefNote(
   mobility: PlanMobilityMode,
   language: string
 ): string {
+  const lang = getLang(language);
   const stopTitles = stops.map((s) => s.title).join(' + ');
   const mobilityText =
     mobility === 'no_car'
-      ? language === 'sr'
+      ? lang === 'sr'
         ? 'bez auta'
-        : 'no car'
-      : language === 'sr'
+        : lang === 'hu'
+          ? 'autó nélkül'
+          : 'no car'
+      : lang === 'sr'
         ? 'sopstveni auto'
-        : 'with car';
+        : lang === 'hu'
+          ? 'saját autóval'
+          : 'with car';
 
   const raw =
-    language === 'sr'
+    lang === 'sr'
       ? `${hours}h plan iz ${startHubLabel} (${mobilityText}): ${stopTitles}. Molim prilagodite tempo, prevoz i eventualne rezervacije.`
-      : `${hours}h plan from ${startHubLabel} (${mobilityText}): ${stopTitles}. Please tailor timing, transfers, and any confirmations.`;
+      : lang === 'hu'
+        ? `${hours} órás terv (${startHubLabel}, ${mobilityText}): ${stopTitles}. Kérjük, igazítsák hozzá az ütemezést, a transzfert és a foglalásokat.`
+        : `${hours}h plan from ${startHubLabel} (${mobilityText}): ${stopTitles}. Please tailor timing, transfers, and any confirmations.`;
 
   return raw.slice(0, 250);
 }
@@ -2152,7 +2323,7 @@ export function generateTimeBoxedPlans(
     const activeMonth =
       typeof request.targetMonth === 'number' && request.targetMonth >= 1 && request.targetMonth <= 12
         ? Math.round(request.targetMonth)
-        : new Date().getMonth() + 1;
+        : getDestinationNowParts(countryId).month;
 
     const engineScore = scoreRecommendation(rec, {
       budget: request.budget ?? 120,

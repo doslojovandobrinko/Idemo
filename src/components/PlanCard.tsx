@@ -30,8 +30,11 @@ import {
 } from '../lib/conciergeUnavailabilityCopy';
 import { formatMoodDurationLabel, formatMoodBudgetDisplay } from '../lib/moodOrbitRange';
 import {
+  buildIcsAllDayDateRange,
+  escapeIcsText,
   formatLocalCalendarDateIso,
   formatPlannerDisplayDate,
+  getDestinationTodayIso,
   parseLocalCalendarDate,
 } from '../lib/plannerDates';
 import { extractSingleEditorialSentence } from './HomeRecommendationCard';
@@ -51,6 +54,7 @@ function sanitizePhoneForWhatsApp(phone: string): string {
 const MONTH_NAMES: Record<string, string[]> = {
   en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
   sr: ['Januar', 'Februar', 'Mart', 'April', 'Maj', 'Jun', 'Jul', 'Avgust', 'Septembar', 'Oktobar', 'Novembar', 'Decembar'],
+  hu: ['Január', 'Február', 'Március', 'Április', 'Május', 'Június', 'Július', 'Augusztus', 'Szeptember', 'Október', 'November', 'December'],
   de: ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'],
   es: ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'],
   ru: ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'],
@@ -60,6 +64,7 @@ const MONTH_NAMES: Record<string, string[]> = {
 const WEEKDAY_NAMES: Record<string, string[]> = {
   en: ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'],
   sr: ['Ned', 'Pon', 'Uto', 'Sre', 'Čet', 'Pet', 'Sub'],
+  hu: ['Vas', 'Hét', 'Ked', 'Sze', 'Csü', 'Pén', 'Szo'],
   de: ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'],
   es: ['Do', 'Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá'],
   ru: ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'],
@@ -107,6 +112,13 @@ const CALENDAR_TR: Record<string, {
     apple_title: "iCalendar / Файл ICS",
     apple_desc: "Файл для Apple Календаря (iPhone/Mac) и Outlook.",
     help_text: "Выберите способ синхронизации:"
+  },
+  hu: {
+    google_title: "Google Naptár",
+    google_desc: "Közvetlen szinkronizálás Android, Chrome és Gmail rendszerhez.",
+    apple_title: "iCalendar / ICS fájl",
+    apple_desc: "Univerzális fájl Apple Naptárhoz (iPhone/Mac) és Outlookhoz.",
+    help_text: "Válassza ki az esemény hozzáadásának módját:"
   },
   zh: {
     google_title: "谷歌日历 (Google Calendar)",
@@ -164,6 +176,14 @@ const PLAN_CARD_TR: Record<string, {
     reschedule_item: "Выбрать дату",
     cancel: "Отмена",
     save: "Сохранить"
+  },
+  hu: {
+    set_date: "Dátum megadása",
+    add_to_calendar: "Naptárba",
+    reschedule: "Dátum megadása",
+    reschedule_item: "Dátum megadása",
+    cancel: "Mégse",
+    save: "Mentés"
   },
   zh: {
     set_date: "选择日期",
@@ -335,13 +355,14 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
   const [isInquiryPanelOpen, setIsInquiryPanelOpen] = React.useState(true);
   const bookingFormRef = React.useRef<HTMLDivElement | null>(null);
   const inquiryPanelRef = React.useRef<HTMLDivElement | null>(null);
+  const resolvedItemCountry = item.countryCode || (item as any).countryId || getPersistedCountryId();
   const cardDateIso = React.useMemo(() => {
     const parsed = parseLocalCalendarDate(item.scheduledDate);
     return parsed ? formatLocalCalendarDateIso(parsed) : (item.scheduledDate ? String(item.scheduledDate).trim().slice(0, 10) : '');
   }, [item.scheduledDate]);
   const [startDateInput, setStartDateInput] = React.useState<string>(() => {
     const parsed = parseLocalCalendarDate(item.scheduledDate);
-    return parsed ? formatLocalCalendarDateIso(parsed) : formatLocalCalendarDateIso(new Date());
+    return parsed ? formatLocalCalendarDateIso(parsed) : getDestinationTodayIso(resolvedItemCountry);
   });
   const [preferredTime, setPreferredTime] = React.useState('10:00');
   const [dateFlexibility, setDateFlexibility] = React.useState<'exact' | 'flexible'>('flexible');
@@ -728,7 +749,7 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
     setSubmissionError(null);
     setProgress(25);
 
-    const effectiveDate = startDateInput || (item.scheduledDate ? item.scheduledDate.split('T')[0] : new Date().toISOString().split('T')[0]);
+    const effectiveDate = startDateInput || (item.scheduledDate ? item.scheduledDate.split('T')[0] : getDestinationTodayIso(resolvedItemCountry));
     const effectiveTime = preferredTime.trim() || '10:00';
     if (effectiveDate && effectiveDate !== item.scheduledDate) {
       onUpdateDate(item.id, effectiveDate);
@@ -1777,7 +1798,7 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
         : `Sending a new request in your chosen service language (${altLang.name})...`
     );
 
-    const effectiveDate = startDateInput || (item.scheduledDate ? item.scheduledDate.split('T')[0] : new Date().toISOString().split('T')[0]);
+    const effectiveDate = startDateInput || (item.scheduledDate ? item.scheduledDate.split('T')[0] : getDestinationTodayIso(resolvedItemCountry));
     const effectiveTime = preferredTime.trim() || '10:00';
     const altStructuredNotes = buildStructuredVisitorNotes(notes, effectiveDate, effectiveTime).replace(
       /Lang:\s*[^|]+/i,
@@ -1946,7 +1967,7 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
   const handleRescheduleClick = () => {
     triggerHaptic(10);
     const parsed = parseLocalCalendarDate(item.scheduledDate);
-    const target = parsed ?? new Date();
+    const target = parsed ?? (parseLocalCalendarDate(getDestinationTodayIso(resolvedItemCountry)) ?? new Date());
     setSelectedDate(target);
     setViewYear(target.getFullYear());
     setViewMonth(target.getMonth());
@@ -1995,18 +2016,7 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
       handleRescheduleClick();
       return;
     }
-    const startDate = parseLocalCalendarDate(item.scheduledDate) ?? new Date();
-    const startYear = startDate.getFullYear();
-    const startMonth = String(startDate.getMonth() + 1).padStart(2, '0');
-    const startDay = String(startDate.getDate()).padStart(2, '0');
-    const startDateStr = `${startYear}${startMonth}${startDay}`;
-
-    const endDate = new Date(startDate);
-    endDate.setDate(endDate.getDate() + 1);
-    const endYear = endDate.getFullYear();
-    const endMonth = String(endDate.getMonth() + 1).padStart(2, '0');
-    const endDay = String(endDate.getDate()).padStart(2, '0');
-    const endDateStr = `${endYear}${endMonth}${endDay}`;
+    const { startDateStr, endDateStr } = buildIcsAllDayDateRange(item.scheduledDate, resolvedItemCountry);
 
     const itemTitle = getLocalizedValue(item, 'title', language) || item.title || 'IDEMO Experience';
     const itemLocation = getLocalizedValue(item, 'location', language) || item.location || 'Serbia';
@@ -2024,9 +2034,9 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
       `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').split('.')[0]}Z`,
       `DTSTART;VALUE=DATE:${startDateStr}`,
       `DTEND;VALUE=DATE:${endDateStr}`,
-      `SUMMARY:${itemTitle}`,
-      itemDesc ? `DESCRIPTION:${itemDesc}` : null,
-      `LOCATION:${itemLocation}`,
+      `SUMMARY:${escapeIcsText(itemTitle)}`,
+      itemDesc ? `DESCRIPTION:${escapeIcsText(itemDesc)}` : null,
+      `LOCATION:${escapeIcsText(itemLocation)}`,
       'STATUS:CONFIRMED',
       'TRANSP:TRANSPARENT',
       'END:VEVENT',
