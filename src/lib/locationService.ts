@@ -260,6 +260,137 @@ export interface TransitMetrics {
   distanceFromBelgradeKm: number | null;
 }
 
+export interface TransitOriginOverride {
+  coords: { lat: number; lng: number };
+  labelEn: string;
+  labelSr?: string;
+  labels?: Record<string, string>;
+  isLiveGps?: boolean;
+  isWatching?: boolean;
+  isAbroad?: boolean;
+  distanceFromCapitalKm?: number | null;
+}
+
+const LOCATION_HUB_ALIASES: Record<string, string> = {
+  city_center: 'republic_square',
+  republic_square: 'republic_square',
+  expo_2027: 'expo_hub',
+  expo_hub: 'expo_hub',
+  zemun: 'zemun',
+};
+
+/**
+ * Returns BASE_LOCATION_HUBS filtered by optional disabled hub IDs (supporting canonical
+ * aliases such as `expo_2027` / `expo_hub`) without mutating BASE_LOCATION_HUBS.
+ */
+export function getAvailableBaseLocationHubs(
+  disabledHubIds?: readonly string[]
+): HubDefinition[] {
+  if (!disabledHubIds || disabledHubIds.length === 0) {
+    return BASE_LOCATION_HUBS;
+  }
+  const disabledSet = new Set(
+    disabledHubIds
+      .map((id) => String(id || '').trim().toLowerCase())
+      .filter(Boolean)
+      .flatMap((id) => {
+        const mapped = LOCATION_HUB_ALIASES[id];
+        return mapped ? [id, mapped] : [id];
+      })
+  );
+  const active = BASE_LOCATION_HUBS.filter((hub) => {
+    const id = hub.id.toLowerCase();
+    const mapped = LOCATION_HUB_ALIASES[id] || id;
+    return !disabledSet.has(id) && !disabledSet.has(mapped);
+  });
+  return active.length > 0 ? active : BASE_LOCATION_HUBS;
+}
+
+/**
+ * Pure, stateless transit metrics calculation from an explicit origin to a destination.
+ * Never mutates global locationService state or local storage.
+ */
+export function calculateTransitMetricsFromOrigin(
+  origin: TransitOriginOverride,
+  destinationCoords?: { lat: number; lng: number } | null,
+  countryId: CountryId = 'serbia'
+): TransitMetrics {
+  const capitalDef = COUNTRY_CAPITAL_HUBS[countryId] || COUNTRY_CAPITAL_HUBS.serbia;
+  const defaultCoords = capitalDef.coords;
+  const dest =
+    destinationCoords &&
+    typeof destinationCoords.lat === 'number' &&
+    typeof destinationCoords.lng === 'number' &&
+    destinationCoords.lat !== 0
+      ? destinationCoords
+      : defaultCoords;
+
+  const { straightKm, roadKm } = calculateRoadDistanceKm(
+    origin.coords.lat,
+    origin.coords.lng,
+    dest.lat,
+    dest.lng
+  );
+
+  // Walking speed: ~4.6 km/h on city paths
+  const walkingMins = Math.max(2, Math.round((roadKm / 4.6) * 60));
+
+  // Driving speed calibrated by terrain:
+  // Adriatic/mountain corridors (Montenegro & Croatia): ~36 km/h urban, ~64 km/h coastal/mountain intercity
+  // Motorway corridors (Serbia & Hungary): ~38 km/h urban, ~78 km/h intercity/highway
+  const isAdriaticMountain = countryId === 'montenegro' || countryId === 'croatia';
+  const avgDrivingSpeed = isAdriaticMountain
+    ? roadKm > 35
+      ? 64
+      : 36
+    : roadKm > 35
+      ? 78
+      : 38;
+  const drivingMins = Math.max(4, Math.round((roadKm / avgDrivingSpeed) * 60));
+
+  let recommendedMode: 'walking' | 'taxi' | 'car' = 'taxi';
+  if (roadKm <= 1.8) {
+    recommendedMode = 'walking';
+  } else if (roadKm > 35) {
+    recommendedMode = 'car';
+  }
+
+  const taxi = calculateTaxiFare(roadKm, countryId);
+  const labelEn = origin.labelEn || capitalDef.hubLabels.en;
+  const labelSr = origin.labelSr || origin.labels?.sr || labelEn;
+  const originLabels: Record<string, string> = origin.labels
+    ? { ...origin.labels, en: origin.labels.en || labelEn, sr: origin.labels.sr || labelSr }
+    : {
+        en: labelEn,
+        sr: labelSr,
+        hu: labelEn,
+        es: labelEn,
+        de: labelEn,
+        ru: labelEn,
+        zh: labelEn,
+      };
+  const distFromCapital =
+    origin.distanceFromCapitalKm !== undefined ? origin.distanceFromCapitalKm : null;
+
+  return {
+    distanceKm: roadKm,
+    straightDistanceKm: straightKm,
+    walkingMins,
+    drivingMins,
+    recommendedMode,
+    taxi,
+    originLabelSr: labelSr,
+    originLabelEn: labelEn,
+    originLabels,
+    isLiveGps: Boolean(origin.isLiveGps),
+    isWatching: Boolean(origin.isWatching),
+    isAbroad: Boolean(origin.isAbroad),
+    activeCountryId: countryId,
+    distanceFromCapitalKm: distFromCapital,
+    distanceFromBelgradeKm: distFromCapital,
+  };
+}
+
 /**
  * Geographic bounding box covering all of Serbia (Subotica to Preševo, Tara/Drina to Stara Planina/Đerdap)
  * with slight border margin so travelers anywhere in Serbia receive live recalculated distances.
@@ -1150,70 +1281,39 @@ export const locationService = {
     countryOverride?: CountryId
   ): TransitMetrics {
     const countryId = countryOverride || currentState.activeCountryId || 'serbia';
-    const capitalDef = COUNTRY_CAPITAL_HUBS[countryId] || COUNTRY_CAPITAL_HUBS.serbia;
-    const defaultCoords = capitalDef.coords;
-    const dest =
-      destinationCoords &&
-      typeof destinationCoords.lat === 'number' &&
-      typeof destinationCoords.lng === 'number' &&
-      destinationCoords.lat !== 0
-        ? destinationCoords
-        : defaultCoords;
-
     const origin = this.getActiveOrigin(countryId);
-    const { straightKm, roadKm } = calculateRoadDistanceKm(
-      origin.coords.lat,
-      origin.coords.lng,
-      dest.lat,
-      dest.lng
-    );
-
-    // Walking speed: ~4.6 km/h on city paths
-    const walkingMins = Math.max(2, Math.round((roadKm / 4.6) * 60));
-
-    // Driving speed calibrated by terrain:
-    // Adriatic/mountain corridors (Montenegro & Croatia): ~36 km/h urban, ~64 km/h coastal/mountain intercity
-    // Motorway corridors (Serbia & Hungary): ~38 km/h urban, ~78 km/h intercity/highway
-    const isAdriaticMountain = countryId === 'montenegro' || countryId === 'croatia';
-    const avgDrivingSpeed = isAdriaticMountain
-      ? roadKm > 35
-        ? 64
-        : 36
-      : roadKm > 35
-        ? 78
-        : 38;
-    const drivingMins = Math.max(4, Math.round((roadKm / avgDrivingSpeed) * 60));
-
-    let recommendedMode: 'walking' | 'taxi' | 'car' = 'taxi';
-    if (roadKm <= 1.8) {
-      recommendedMode = 'walking';
-    } else if (roadKm > 35) {
-      recommendedMode = 'car';
-    }
-
-    const taxi = calculateTaxiFare(roadKm, countryId);
     const distFromCapital =
       countryOverride && countryOverride !== currentState.activeCountryId
         ? computeAbroadAndDistance(currentState.deviceCoords, countryId).distanceFromCapitalKm
         : currentState.distanceFromCapitalKm;
 
-    return {
-      distanceKm: roadKm,
-      straightDistanceKm: straightKm,
-      walkingMins,
-      drivingMins,
-      recommendedMode,
-      taxi,
-      originLabelSr: origin.labelSr,
-      originLabelEn: origin.labelEn,
-      originLabels: origin.labels,
-      isLiveGps: origin.isLiveGps,
-      isWatching: origin.isWatching,
-      isAbroad: origin.isAbroad,
-      activeCountryId: countryId,
-      distanceFromCapitalKm: distFromCapital,
-      distanceFromBelgradeKm: distFromCapital,
-    };
+    return calculateTransitMetricsFromOrigin(
+      {
+        coords: origin.coords,
+        labelEn: origin.labelEn,
+        labelSr: origin.labelSr,
+        labels: origin.labels,
+        isLiveGps: origin.isLiveGps,
+        isWatching: origin.isWatching,
+        isAbroad: origin.isAbroad,
+        distanceFromCapitalKm: distFromCapital,
+      },
+      destinationCoords,
+      countryId
+    );
+  },
+
+  /**
+   * Computes TransitMetrics from an explicit transient origin (e.g., Planner hub or
+   * previous itinerary stop) without mutating global active hub, GPS, or storage state.
+   */
+  calculateTransitFromOrigin(
+    origin: TransitOriginOverride,
+    destinationCoords?: { lat: number; lng: number } | null,
+    countryOverride?: CountryId
+  ): TransitMetrics {
+    const countryId = countryOverride || currentState.activeCountryId || 'serbia';
+    return calculateTransitMetricsFromOrigin(origin, destinationCoords, countryId);
   },
 
   /**

@@ -408,5 +408,11 @@ export const es: Record<string, any> = {
     "planner_tab_saved": "Guardados",
     "planner_tab_itinerary": "Itinerario",
     "planner_saved_empty_title": "Aún no tienes experiencias guardadas.",
-    "planner_saved_empty_desc": "Toca el icono de marcador en cualquier experiencia para coleccionarla aquí."
+    "planner_saved_empty_desc": "Toca el icono de marcador en cualquier experiencia para coleccionarla aquí.",
+    "journey_from_origin": "Desde {origin}",
+    "journey_from_previous_stop": "Desde la parada anterior: {stop}",
+    "journey_return_to_origin": "Regreso a {origin}",
+    "journey_departure_label": "Salida",
+    "journey_leg_label": "Trayecto",
+    "journey_pickup_confirm_note": "Por favor, indica o confirma tu lugar de recogida antes de enviar."
 };

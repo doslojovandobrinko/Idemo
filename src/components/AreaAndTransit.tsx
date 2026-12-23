@@ -28,9 +28,16 @@ import {
   getBaseHubsForCountry,
   isLocationInRegion,
   calculateDistance,
-  getTaxiEstimation
+  getTaxiEstimation,
+  resolveLocalTransitForRecommendation,
 } from '../lib/areaAndTransitHelper';
 import { CountryId } from '../config/countries';
+import {
+  resolveCanonicalHubId,
+  type HubAvailabilityConfig,
+  type JourneyOriginContext,
+} from '../lib/journeyOrigin';
+import { TRANSLATIONS } from '../data/translations';
 
 export type { Hub };
 export {
@@ -45,15 +52,20 @@ export function LocalTransitCard({
   recommendation, 
   language,
   countryId = 'serbia',
+  journeyOrigin = null,
+  hubAvailability,
 }: { 
   recommendation: Recommendation; 
   language: string;
   countryId?: CountryId;
+  journeyOrigin?: JourneyOriginContext | null;
+  hubAvailability?: HubAvailabilityConfig;
 }) {
   const isNonSerbia = countryId !== 'serbia';
-  const activeHubs = getBaseHubsForCountry(countryId);
+  const activeHubs = getBaseHubsForCountry(countryId, hubAvailability);
   const [selectedLocalHubId, setSelectedLocalHubId] = useState<string>(activeHubs[0]?.id || 'podgorica_center');
   const [locState, setLocState] = useState<LocationState>(() => locationService.getState());
+  const [hasManualHubOverride, setHasManualHubOverride] = useState(false);
   const [copied, setCopied] = useState(false);
   const [addressCopied, setAddressCopied] = useState(false);
 
@@ -63,9 +75,23 @@ export function LocalTransitCard({
 
   useEffect(() => {
     setSelectedLocalHubId(activeHubs[0]?.id || 'podgorica_center');
+    setHasManualHubOverride(false);
   }, [countryId]);
 
+  useEffect(() => {
+    setHasManualHubOverride(false);
+  }, [
+    journeyOrigin?.countryId,
+    journeyOrigin?.hubId,
+    journeyOrigin?.label,
+    journeyOrigin?.legKind,
+    journeyOrigin?.previousStopTitle,
+    journeyOrigin?.coords?.lat,
+    journeyOrigin?.coords?.lng,
+  ]);
+
   const handleRequestDeviceLocation = () => {
+    setHasManualHubOverride(true);
     triggerHaptic(20);
     locationService.requestDeviceLocation();
   };
@@ -78,20 +104,38 @@ export function LocalTransitCard({
       ? recommendation.coordinates
       : defaultCoords;
 
-  const transit = locationService.calculateTransitTo(recCoords, countryId);
+  const activeJourneyOrigin =
+    !hasManualHubOverride && journeyOrigin && journeyOrigin.countryId === countryId
+      ? journeyOrigin
+      : null;
+
   const selectedLocalHub = activeHubs.find((h) => h.id === selectedLocalHubId) || activeHubs[0];
+  const resolved = activeJourneyOrigin
+    ? resolveLocalTransitForRecommendation(recCoords, countryId, activeJourneyOrigin)
+    : null;
+
+  const transit = resolved
+    ? resolved.transit
+    : locationService.calculateTransitTo(recCoords, countryId);
   const isLiveGpsInCountry = transit.isLiveGps;
 
-  const distance = isNonSerbia && !isLiveGpsInCountry
-    ? calculateRoadDistanceKm(
-        selectedLocalHub.coordinates.lat,
-        selectedLocalHub.coordinates.lng,
-        recCoords.lat,
-        recCoords.lng
-      ).roadKm
-    : transit.distanceKm;
+  const distance = resolved
+    ? resolved.transit.distanceKm
+    : isNonSerbia && !isLiveGpsInCountry
+      ? calculateRoadDistanceKm(
+          selectedLocalHub.coordinates.lat,
+          selectedLocalHub.coordinates.lng,
+          recCoords.lat,
+          recCoords.lng
+        ).roadKm
+      : transit.distanceKm;
 
   const taxiEst = getTaxiEstimation(distance, countryId);
+  const activeJourneyCanonicalHubId = activeJourneyOrigin?.hubId
+    ? resolveCanonicalHubId(activeJourneyOrigin.hubId, countryId)
+    : undefined;
+  const tr: Record<string, string> =
+    TRANSLATIONS[String(language || 'en').toLowerCase()] || TRANSLATIONS.en;
 
   const handleCopyCoords = () => {
     const coordString = `${recCoords.lat}, ${recCoords.lng}`;
@@ -279,12 +323,29 @@ export function LocalTransitCard({
     : distance > 35
       ? 78
       : 38;
-  const estMinutes = isNonSerbia && !isLiveGpsInCountry
-    ? Math.max(4, Math.round((distance / avgDrivingSpeed) * 60))
-    : transit.drivingMins;
+  const estMinutes = resolved
+    ? resolved.transit.drivingMins
+    : isNonSerbia && !isLiveGpsInCountry
+      ? Math.max(4, Math.round((distance / avgDrivingSpeed) * 60))
+      : transit.drivingMins;
   const travelTimeString = estMinutes >= 60 
     ? `~${Math.floor(estMinutes / 60)}h ${estMinutes % 60}m`
     : `~${estMinutes} mins`;
+
+  const contextualOriginCaption = (() => {
+    if (!activeJourneyOrigin) return null;
+    const langKey = String(language || 'en').toLowerCase();
+    if (activeJourneyOrigin.legKind === 'previous_stop' && activeJourneyOrigin.previousStopTitle) {
+      const tpl = tr.journey_from_previous_stop || 'From previous stop: {stop}';
+      return tpl.replace('{stop}', activeJourneyOrigin.previousStopTitle);
+    }
+    const label =
+      activeJourneyOrigin.labels?.[langKey] ||
+      activeJourneyOrigin.labels?.en ||
+      activeJourneyOrigin.label;
+    const tpl = tr.journey_from_origin || 'From {origin}';
+    return tpl.replace('{origin}', label);
+  })();
 
   // Walkability algorithm based on computed distance
   const getWalkabilityInfo = () => {
@@ -341,13 +402,26 @@ export function LocalTransitCard({
                     : 'Set Current Hungary Hub:'
             : l.transit_from}
         </label>
-        <div className="grid grid-cols-4 gap-1.5">
+        <div
+          className={`grid gap-1.5 ${
+            activeHubs.length === 2 ? 'grid-cols-3' : 'grid-cols-4'
+          }`}
+        >
           {activeHubs.map((hub, idx) => {
-            const isSelected = isNonSerbia ? selectedLocalHubId === hub.id : locState.selectedHubId === hub.id;
+            const hubCanonical = resolveCanonicalHubId(hub.id, countryId);
+            const isSelected = activeJourneyOrigin
+              ? activeJourneyOrigin.legKind !== 'previous_stop' &&
+                activeJourneyOrigin.source !== 'live_gps' &&
+                Boolean(activeJourneyCanonicalHubId) &&
+                hubCanonical === activeJourneyCanonicalHubId
+              : isNonSerbia
+                ? selectedLocalHubId === hub.id
+                : locState.selectedHubId === hub.id;
             return (
               <button
                 key={hub.id}
                 onClick={() => {
+                  setHasManualHubOverride(true);
                   if (isNonSerbia) {
                     setSelectedLocalHubId(hub.id);
                   } else {
@@ -369,7 +443,9 @@ export function LocalTransitCard({
           <button
             onClick={handleRequestDeviceLocation}
             className={`p-2 rounded-xl border text-center font-bold text-[11px] uppercase tracking-wider transition-all cursor-pointer min-h-[46px] flex items-center justify-center gap-1 leading-none ${
-              locState.selectedHubId === 'live_gps' && locState.deviceCoords && !locState.isAbroad
+              (activeJourneyOrigin
+                ? activeJourneyOrigin.source === 'live_gps'
+                : locState.selectedHubId === 'live_gps' && locState.deviceCoords && !locState.isAbroad)
                 ? 'bg-[#155e5b] border-[#155e5b] text-white shadow-sm font-black scale-[1.02]' 
                 : 'bg-white border-[#E7E4DB] text-[#155e5b] hover:bg-brand-pearl font-extrabold'
             }`}
@@ -377,6 +453,14 @@ export function LocalTransitCard({
             {locState.isLocating ? '⏳...' : '🧭 GPS'}
           </button>
         </div>
+        {contextualOriginCaption && (
+          <p
+            data-testid="local-transit-journey-origin"
+            className="text-[12.5px] font-sans font-semibold text-[#5C5A4D] bg-white border border-[#E7E4DB] px-3 py-2 rounded-xl leading-snug"
+          >
+            {contextualOriginCaption}
+          </p>
+        )}
         {transit.isAbroad && (
           <div className="text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-300/40 p-2.5 rounded-xl flex items-center gap-1.5 leading-tight mt-2 select-none">
             <Info size={13} className="shrink-0 text-amber-700" />

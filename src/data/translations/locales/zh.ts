@@ -408,5 +408,11 @@ export const zh: Record<string, any> = {
     "planner_tab_saved": "已收藏",
     "planner_tab_itinerary": "日程",
     "planner_saved_empty_title": "暂无收藏的体验。",
-    "planner_saved_empty_desc": "点击任意体验上的书签图标即可收藏至此。"
+    "planner_saved_empty_desc": "点击任意体验上的书签图标即可收藏至此。",
+    "journey_from_origin": "出发地：{origin}",
+    "journey_from_previous_stop": "从上一站出发：{stop}",
+    "journey_return_to_origin": "返回：{origin}",
+    "journey_departure_label": "出发地",
+    "journey_leg_label": "行程",
+    "journey_pickup_confirm_note": "请在发送前输入或确认您的接送地点。"
 };

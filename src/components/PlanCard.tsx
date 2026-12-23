@@ -21,7 +21,7 @@ import { ensureEnglishSync } from '../lib/inquiryTranslation';
 import { badgingService } from '../lib/badgingService';
 import { unmarkPartnerInquiriesAsSeen } from '../lib/partnerBadgeStorage';
 import { inferCountryFromInquiry } from '../lib/destinationIsolation';
-import { getPersistedCountryId } from '../config/countries';
+import { getPersistedCountryId, normalizeCountryId } from '../config/countries';
 import {
   getConciergeUnavailabilityCopy,
   hasAlternativeLanguageChoice,
@@ -39,6 +39,19 @@ import {
 } from '../lib/plannerDates';
 import { extractSingleEditorialSentence } from './HomeRecommendationCard';
 import { getMedicalSubcategoryLabel } from '../lib/medicalTourismConfig';
+import {
+  buildJourneyOriginContextFromLeg,
+  buildPrivacySafeIcsJourneyLines,
+  containsRawCoordinates,
+  formatLegTravelSummary,
+  formatReturnLegSummary,
+  isLiveGpsOriginLabel,
+  isSensitiveMedicalLocationLabel,
+  sanitizeOriginForPartnerPrefill,
+  type JourneyOriginContext,
+  type PersistedJourneyOriginMeta,
+  type ResolvedJourneyLeg,
+} from '../lib/journeyOrigin';
 
 function getPartnerMonogram(name?: string): string {
   if (!name) return 'PTR';
@@ -305,6 +318,7 @@ const ARRANGE_TR: Record<string, any> = {
 
 export interface PlanCardItem extends Recommendation {
   isAvailable?: boolean;
+  journeyOrigin?: PersistedJourneyOriginMeta;
 }
 
 interface PlanCardProps {
@@ -312,7 +326,8 @@ interface PlanCardProps {
   language: string;
   onRemove: (id: string) => void;
   onUpdateDate: (id: string, date: string) => void;
-  onSelectRec?: (id: string) => void;
+  onSelectRec?: (id: string, journeyOrigin?: JourneyOriginContext) => void;
+  journeyLeg?: ResolvedJourneyLeg | null;
   orbTime?: number;
   orbBudget?: number;
   lowSignalMode?: boolean;
@@ -345,7 +360,7 @@ const LANGUAGE_REQ_OPTIONS = [
 const PARTY_SIZE_OPTIONS = ['1', '2', '3', '4', '5-7', '8+'];
 const QUICK_TIME_SLOTS = ['09:00', '11:00', '14:00', '18:00'];
 
-export default function PlanCard({ item, language, onRemove, onUpdateDate, onSelectRec, orbTime, orbBudget, lowSignalMode = false, autoOpenInquiry = false, initialNote, hideRemoveButton = false, onSubmissionSuccess, initialTailorDraft = null, onConsumeTailorDraft }: PlanCardProps) {
+export default function PlanCard({ item, language, onRemove, onUpdateDate, onSelectRec, journeyLeg = null, orbTime, orbBudget, lowSignalMode = false, autoOpenInquiry = false, initialNote, hideRemoveButton = false, onSubmissionSuccess, initialTailorDraft = null, onConsumeTailorDraft }: PlanCardProps) {
   if (!item || !item.id) return null;
 
   const t = TRANSLATIONS[language] || TRANSLATIONS['en'];
@@ -390,7 +405,18 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
   const [visitorNameInput, setVisitorNameInput] = React.useState('');
   const [contactInfoInput, setContactInfoInput] = React.useState('');
   const [submissionError, setSubmissionError] = React.useState<string | null>(null);
+  const [pickupNeedsConfirmation, setPickupNeedsConfirmation] = React.useState(false);
   const appliedTailorRequestIdRef = React.useRef<string | null>(null);
+
+  const partnerPickupPrefill = React.useMemo(
+    () =>
+      sanitizeOriginForPartnerPrefill(
+        item.journeyOrigin || null,
+        normalizeCountryId(resolvedItemCountry),
+        language
+      ),
+    [item.journeyOrigin, resolvedItemCountry, language]
+  );
 
   // Sync optional initial note when opening Direct Concierge sheet with context (e.g. trail guide)
   React.useEffect(() => {
@@ -404,12 +430,32 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
     if (!initialTailorDraft || appliedTailorRequestIdRef.current === initialTailorDraft.requestId) return;
     appliedTailorRequestIdRef.current = initialTailorDraft.requestId;
     setTransportMode(initialTailorDraft.transportMode);
-    setPickupPlace(initialTailorDraft.pickupPlace);
+    const rawDraftPickup = String(initialTailorDraft.pickupPlace || '').trim();
+    const draftBlockedForPrivacy =
+      Boolean(rawDraftPickup) &&
+      (containsRawCoordinates(rawDraftPickup) ||
+        isLiveGpsOriginLabel(rawDraftPickup) ||
+        isSensitiveMedicalLocationLabel(rawDraftPickup));
+    if (draftBlockedForPrivacy) {
+      setPickupPlace('');
+      setPickupNeedsConfirmation(true);
+    } else if (rawDraftPickup) {
+      setPickupPlace(rawDraftPickup);
+      setPickupNeedsConfirmation(false);
+    } else if (partnerPickupPrefill.pickupPlace && !partnerPickupPrefill.requiresConfirmation) {
+      setPickupPlace(partnerPickupPrefill.pickupPlace);
+      setPickupNeedsConfirmation(false);
+    } else {
+      setPickupPlace('');
+      setPickupNeedsConfirmation(
+        partnerPickupPrefill.requiresConfirmation || Boolean(item.journeyOrigin)
+      );
+    }
     setNotes(initialTailorDraft.notes.slice(0, 256));
     setIsBookingNewDate(true);
     setIsExpanded(true);
     onConsumeTailorDraft?.();
-  }, [initialTailorDraft, onConsumeTailorDraft]);
+  }, [initialTailorDraft, onConsumeTailorDraft, partnerPickupPrefill, item.journeyOrigin]);
 
   // Sync startDateInput when item.scheduledDate changes externally
   React.useEffect(() => {
@@ -2020,7 +2066,9 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
 
     const itemTitle = getLocalizedValue(item, 'title', language) || item.title || 'IDEMO Experience';
     const itemLocation = getLocalizedValue(item, 'location', language) || item.location || 'Serbia';
-    const itemDesc = getLocalizedValue(item, 'shortDescription', language) || item.shortDescription || item.longDescription || '';
+    const baseDesc = getLocalizedValue(item, 'shortDescription', language) || item.shortDescription || item.longDescription || '';
+    const journeyIcsLines = buildPrivacySafeIcsJourneyLines(journeyLeg, language, t);
+    const itemDesc = [baseDesc, ...journeyIcsLines].filter(Boolean).join('\n');
 
     const icsLines = [
       'BEGIN:VCALENDAR',
@@ -2090,7 +2138,8 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
   const handleOpenDetail = () => {
     if (item.isAvailable !== false && onSelectRec) {
       triggerHaptic(8);
-      onSelectRec(item.id);
+      const originCtx = buildJourneyOriginContextFromLeg(journeyLeg, language) || undefined;
+      onSelectRec(item.id, originCtx);
     }
   };
 
@@ -2107,6 +2156,14 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
       const willOpen = !isBookingFormVisible;
       if (willOpen && cardDateIso) {
         setStartDateInput(cardDateIso);
+      }
+      if (willOpen && !pickupPlace.trim()) {
+        if (partnerPickupPrefill.pickupPlace && !partnerPickupPrefill.requiresConfirmation) {
+          setPickupPlace(partnerPickupPrefill.pickupPlace);
+          setPickupNeedsConfirmation(false);
+        } else if (partnerPickupPrefill.requiresConfirmation) {
+          setPickupNeedsConfirmation(true);
+        }
       }
       setIsBookingNewDate(willOpen);
       setIsExpanded(willOpen);
@@ -2211,6 +2268,20 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
           </div>
         )}
 
+        {journeyLeg?.hasExplicitJourneyContext && (
+          <div
+            data-testid={`plan-card-journey-leg-${item.id}`}
+            className="text-[12.5px] font-sans font-medium text-[#5A584F] leading-snug space-y-0.5"
+          >
+            <p>{formatLegTravelSummary(journeyLeg, language, t)}</p>
+            {journeyLeg.returnLeg && (
+              <p className="text-[#6E6C60]">
+                {formatReturnLegSummary(journeyLeg, language, t)}
+              </p>
+            )}
+          </div>
+        )}
+
         {localizedEditorialLine && (
           <p className="text-[14px] leading-[1.42] text-[#2E3028] font-sans line-clamp-2">
             {localizedEditorialLine}
@@ -2238,9 +2309,12 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
                 <Clock size={10} className="text-[#2E7D32]" /> {getLocalizedValue(item, 'duration', language)}
               </span>
             )}
-            {item.travelTime && (
+            {(journeyLeg?.hasExplicitJourneyContext || item.travelTime) && (
               <span className="flex items-center gap-1 text-[10px] text-brand-charcoal/75 font-medium bg-[#F1EFE8] px-2 py-0.5 rounded leading-none select-none">
-                <Zap size={10} className="text-[#2E7D32]" /> {item.travelTime}
+                <Zap size={10} className="text-[#2E7D32]" />{' '}
+                {journeyLeg?.hasExplicitJourneyContext
+                  ? formatLegTravelSummary(journeyLeg, language, t)
+                  : item.travelTime}
               </span>
             )}
             {item.preferredTransport && (
@@ -2811,7 +2885,12 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
               type="text"
               maxLength={100}
               value={pickupPlace}
-              onChange={(e) => setPickupPlace(e.target.value)}
+              onChange={(e) => {
+                setPickupPlace(e.target.value);
+                if (e.target.value.trim()) {
+                  setPickupNeedsConfirmation(false);
+                }
+              }}
               placeholder={
                 transportMode === 'partner_pickup'
                   ? (language === 'sr' ? 'npr. Hotel Square Nine / Centar Beograda' : 'e.g. Hotel Lobby / City Center / Airport')
@@ -2819,6 +2898,12 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
               }
               className="w-full min-h-[46px] px-3.5 py-2.5 text-sm font-semibold bg-white border-2 border-brand-charcoal/20 rounded-xl focus:outline-none focus:border-[#3E5037] font-sans text-brand-charcoal placeholder:text-brand-charcoal/40 transition-all"
             />
+            {pickupNeedsConfirmation && !pickupPlace.trim() && (
+              <p className="text-[11.5px] font-sans text-[#5A584F] leading-snug">
+                {t.journey_pickup_confirm_note ||
+                  'Please enter or confirm your pickup location before sending.'}
+              </p>
+            )}
           </div>
 
           {/* 9. Free-Enter Text Box (256 characters max) */}
@@ -3163,7 +3248,9 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
                             data-testid="concierge-unavailability-view-details"
                             onClick={() => {
                               triggerHaptic(8);
-                              onSelectRec(item.id);
+                              const originCtx =
+                                buildJourneyOriginContextFromLeg(journeyLeg, language) || undefined;
+                              onSelectRec(item.id, originCtx);
                             }}
                             className="min-h-[44px] px-4 py-2 rounded-xl bg-[#23251E] hover:bg-[#36392E] text-white font-sans text-[13px] font-semibold transition-colors cursor-pointer"
                           >

@@ -408,5 +408,11 @@ export const de: Record<string, any> = {
     "planner_tab_saved": "Gespeichert",
     "planner_tab_itinerary": "Reiseplan",
     "planner_saved_empty_title": "Noch keine gespeicherten Erlebnisse.",
-    "planner_saved_empty_desc": "Tippen Sie bei einem Erlebnis auf das Lesezeichen, um es hier zu sammeln."
+    "planner_saved_empty_desc": "Tippen Sie bei einem Erlebnis auf das Lesezeichen, um es hier zu sammeln.",
+    "journey_from_origin": "Ab {origin}",
+    "journey_from_previous_stop": "Vom vorherigen Halt: {stop}",
+    "journey_return_to_origin": "Rückfahrt nach {origin}",
+    "journey_departure_label": "Abfahrt",
+    "journey_leg_label": "Etappe",
+    "journey_pickup_confirm_note": "Bitte geben Sie Ihren Abholort vor dem Absenden ein oder bestätigen Sie ihn."
 };

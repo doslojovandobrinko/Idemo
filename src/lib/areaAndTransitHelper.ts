@@ -3,8 +3,14 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { calculateTaxiFare } from './locationService';
-import { normalizeCountryId } from '../config/countries';
+import { calculateTaxiFare, locationService, type TransitMetrics } from './locationService';
+import { normalizeCountryId, type CountryId } from '../config/countries';
+import {
+  isHubIdActive,
+  resolveCanonicalHub,
+  type HubAvailabilityConfig,
+  type JourneyOriginContext,
+} from './journeyOrigin';
 
 export interface Hub {
   id: string;
@@ -200,11 +206,22 @@ export const HUNGARY_REGIONS = [
   { id: 'hu_gyor', name: { en: 'Győr, Pannonhalma & Sopron', hu: 'Győr, Pannonhalma és Sopron', sr: 'Đer, Panonhalma i Šopron', es: 'Győr, Pannonhalma y Sopron', de: 'Győr, Pannonhalma & Sopron', ru: 'Дьёр, Паннонхалма и Шопрон', zh: '杰尔、潘诺恩哈尔马与肖普朗' }, icon: '⛪', locations: ['Győr', 'Pannonhalma', 'Sopron', 'Fertőd', 'Esterházy', 'Fertő', 'Neusiedl'] },
 ];
 
-export function getBaseHubsForCountry(countryId?: string | null): Hub[] {
-  if (countryId === 'montenegro') return MONTENEGRO_BASE_HUBS;
-  if (countryId === 'croatia') return CROATIA_BASE_HUBS;
-  if (countryId === 'hungary') return HUNGARY_BASE_HUBS;
-  return BASE_HUBS;
+export function getBaseHubsForCountry(
+  countryId?: string | null,
+  hubAvailability?: HubAvailabilityConfig | readonly string[]
+): Hub[] {
+  const baseList =
+    countryId === 'montenegro'
+      ? MONTENEGRO_BASE_HUBS
+      : countryId === 'croatia'
+        ? CROATIA_BASE_HUBS
+        : countryId === 'hungary'
+          ? HUNGARY_BASE_HUBS
+          : BASE_HUBS;
+
+  if (!hubAvailability) return baseList;
+  const filtered = baseList.filter((hub) => isHubIdActive(hub.id, hubAvailability));
+  return filtered.length > 0 ? filtered : baseList;
 }
 
 export function getRegionsForCountry(countryId?: string | null) {
@@ -322,3 +339,110 @@ export function getTaxiEstimation(
     currencyCode: fare.currencyCode,
   };
 }
+
+export interface LocalTransitResolution {
+  transit: TransitMetrics;
+  usingJourneyOrigin: boolean;
+  effectiveOriginLabel: string;
+  effectiveOriginLabels: Record<string, string>;
+  effectiveHubId?: string;
+}
+
+/**
+ * Resolves transit metrics for a recommendation detail or LocalTransitCard view.
+ * When a transient JourneyOriginContext matches the active country, calculates transit
+ * statelessly from that origin (never mutating global locationService state).
+ * Otherwise calculates from the supplied fallback Hub or active locationService origin.
+ */
+export function resolveLocalTransitForRecommendation(
+  recCoords: { lat: number; lng: number } | null | undefined,
+  countryId?: string | null,
+  journeyOrigin?: JourneyOriginContext | null,
+  fallbackHub?: Hub | null
+): LocalTransitResolution {
+  const normalizedCountry: CountryId = normalizeCountryId(countryId);
+
+  if (
+    journeyOrigin &&
+    journeyOrigin.countryId === normalizedCountry &&
+    journeyOrigin.coords &&
+    Number.isFinite(journeyOrigin.coords.lat) &&
+    Number.isFinite(journeyOrigin.coords.lng)
+  ) {
+    const canonicalHub = journeyOrigin.hubId
+      ? resolveCanonicalHub(journeyOrigin.hubId, normalizedCountry)
+      : null;
+    const labels: Record<string, string> =
+      journeyOrigin.labels ||
+      canonicalHub?.labels || {
+        en: journeyOrigin.label,
+        sr: journeyOrigin.label,
+        hu: journeyOrigin.label,
+        es: journeyOrigin.label,
+        de: journeyOrigin.label,
+        ru: journeyOrigin.label,
+        zh: journeyOrigin.label,
+      };
+    const transit = locationService.calculateTransitFromOrigin(
+      {
+        coords: journeyOrigin.coords,
+        labelEn: labels.en || journeyOrigin.label,
+        labelSr: labels.sr || journeyOrigin.label,
+        labels,
+        isLiveGps: journeyOrigin.source === 'live_gps',
+        isWatching: false,
+        isAbroad: false,
+      },
+      recCoords,
+      normalizedCountry
+    );
+    return {
+      transit,
+      usingJourneyOrigin: true,
+      effectiveOriginLabel: journeyOrigin.label,
+      effectiveOriginLabels: labels,
+      effectiveHubId: journeyOrigin.hubId,
+    };
+  }
+
+  if (fallbackHub) {
+    const labels: Record<string, string> = {
+      en: fallbackHub.name.en,
+      sr: fallbackHub.name.sr,
+      hu: fallbackHub.name.hu || fallbackHub.name.en,
+      es: fallbackHub.name.es,
+      de: fallbackHub.name.de,
+      ru: fallbackHub.name.ru,
+      zh: fallbackHub.name.zh,
+    };
+    const transit = locationService.calculateTransitFromOrigin(
+      {
+        coords: fallbackHub.coordinates,
+        labelEn: labels.en,
+        labelSr: labels.sr,
+        labels,
+        isLiveGps: false,
+        isWatching: false,
+        isAbroad: false,
+      },
+      recCoords,
+      normalizedCountry
+    );
+    return {
+      transit,
+      usingJourneyOrigin: false,
+      effectiveOriginLabel: labels.en,
+      effectiveOriginLabels: labels,
+      effectiveHubId: fallbackHub.id,
+    };
+  }
+
+  const transit = locationService.calculateTransitTo(recCoords, normalizedCountry);
+  return {
+    transit,
+    usingJourneyOrigin: false,
+    effectiveOriginLabel: transit.originLabelEn,
+    effectiveOriginLabels: transit.originLabels,
+  };
+}
+

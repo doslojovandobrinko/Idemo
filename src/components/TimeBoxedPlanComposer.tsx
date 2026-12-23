@@ -20,6 +20,7 @@ import {
   getDefaultStartHubForCountry,
   getPlanStartHubsForCountry,
 } from '../lib/timeBoxedPlanEngine';
+import type { HubAvailabilityConfig, JourneyOriginContext } from '../lib/journeyOrigin';
 import {
   getDirectStaticImageUrl,
   getOptimizedImageUrl,
@@ -64,11 +65,12 @@ export interface TimeBoxedPlanComposerProps {
   currentWeather?: 'Sunny' | 'Rainy' | 'Snowy' | 'Cloudy';
   lowSignalMode?: boolean;
   recoveryAnchor?: MedicalRecoveryAnchor | null;
+  hubAvailability?: HubAvailabilityConfig;
   onClearRecoveryAnchor?: () => void;
   onSavePlan: (plan: CuratedTimeBoxedPlan) => boolean | Promise<boolean>;
   onViewInPlanner?: (plan: CuratedTimeBoxedPlan) => void;
   onAskLocalToTailor: (plan: CuratedTimeBoxedPlan) => void;
-  onSelectRec?: (recId: string) => void;
+  onSelectRec?: (recId: string, journeyOrigin?: JourneyOriginContext) => void;
   onOpenProducer?: (producerId: string) => void;
   onOpenMoodOrbit?: () => void;
 }
@@ -334,6 +336,7 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
   currentWeather,
   lowSignalMode = false,
   recoveryAnchor = null,
+  hubAvailability,
   onClearRecoveryAnchor,
   onSavePlan,
   onViewInPlanner,
@@ -345,7 +348,7 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
   const lang = String(language || 'en').toLowerCase();
   const t: Record<string, string> = TRANSLATIONS[lang] || TRANSLATIONS.en;
   const medicalCopy = useMemo(() => getMedicalLocalizedCopy(lang), [lang]);
-  const defaultHubId = getDefaultStartHubForCountry(selectedCountryId);
+  const defaultHubId = getDefaultStartHubForCountry(selectedCountryId, hubAvailability);
   const countryPersistedState = persistedTodayStateByCountry[selectedCountryId] || persistedTodayStateByCountry.serbia;
 
   const [hours, setHours] = useState<PlanTimeWindowHours>(countryPersistedState.hours);
@@ -373,11 +376,13 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
   // Sync browsing state cleanly when switching destination countries
   useEffect(() => {
     const nextState = persistedTodayStateByCountry[selectedCountryId] || persistedTodayStateByCountry.serbia;
-    const validIds = new Set(getPlanStartHubsForCountry(selectedCountryId).map((h) => h.id));
+    const validIds = new Set(
+      getPlanStartHubsForCountry(selectedCountryId, hubAvailability).map((h) => h.id)
+    );
     const safeHub =
       nextState.startHubId === 'live_gps' || validIds.has(nextState.startHubId)
         ? nextState.startHubId
-        : getDefaultStartHubForCountry(selectedCountryId);
+        : getDefaultStartHubForCountry(selectedCountryId, hubAvailability);
     setHours(nextState.hours);
     setStartHubId(safeHub);
     setMobility(nextState.mobility);
@@ -388,7 +393,7 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
     setDraftMobility(nextState.mobility);
     setIsSheetOpen(false);
     setSaveErrorPlanId(null);
-  }, [selectedCountryId]);
+  }, [selectedCountryId, hubAvailability]);
 
   useEffect(() => {
     const syncProducers = () => setMadeInSerbiaProducers(getMadeInSerbiaProducers());
@@ -425,11 +430,12 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
   const scrollRafRef = useRef<number | null>(null);
   const isProgrammaticScrollRef = useRef<boolean>(false);
 
-  const isLiveGpsAvailable = locationService.getActiveOrigin().isLiveGps;
+  const isLiveGpsAvailable = locationService.getActiveOrigin(selectedCountryId).isLiveGps;
 
   const startHubOptions: Array<{ id: PlanStartHubId; label: string }> = useMemo(() => {
     const base: Array<{ id: PlanStartHubId; label: string }> = getPlanStartHubsForCountry(
-      selectedCountryId
+      selectedCountryId,
+      hubAvailability
     ).map((hub) => ({
       id: hub.id,
       label: hub.labels[lang] || hub.labels.en,
@@ -441,7 +447,7 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
       });
     }
     return base;
-  }, [selectedCountryId, lang, isLiveGpsAvailable, t.planner_today_live_location]);
+  }, [selectedCountryId, hubAvailability, lang, isLiveGpsAvailable, t.planner_today_live_location]);
 
   // If live GPS was previously selected but is no longer active, fall back gracefully
   useEffect(() => {
@@ -489,6 +495,7 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
           ? { coords: recoveryAnchor.coords, label: recoveryAnchor.originLabel }
           : undefined,
         recoveryPace: recoveryAnchor?.recoveryPace,
+        hubAvailability,
       },
       3
     );
@@ -506,6 +513,7 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
     selectedCategories,
     currentWeather,
     recoveryAnchor,
+    hubAvailability,
   ]);
 
   // Clamp activeIndex if result count shrinks
@@ -1091,7 +1099,39 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
                                   persistedTodayStateByCountry[selectedCountryId] || persistedTodayStateByCountry.serbia;
                                 targetTodayState.activeIndex = idx;
                                 targetTodayState.expandedPlanId = plan.id;
-                                onSelectRec?.(stop.id);
+                                let stopOrigin: JourneyOriginContext | undefined = plan.originContext;
+                                if (sIdx > 0 && plan.originContext) {
+                                  const prevStop = plan.stops[sIdx - 1];
+                                  if (
+                                    prevStop?.coordinates &&
+                                    typeof prevStop.coordinates.lat === 'number' &&
+                                    prevStop.coordinates.lat !== 0
+                                  ) {
+                                    const prevTitle = getLocalizedStopTitle(prevStop, lang);
+                                    stopOrigin = {
+                                      source: plan.originContext.source,
+                                      countryId: selectedCountryId,
+                                      hubId: plan.originContext.hubId,
+                                      label: prevTitle,
+                                      coords: {
+                                        lat: prevStop.coordinates.lat,
+                                        lng: prevStop.coordinates.lng,
+                                      },
+                                      legKind: 'previous_stop',
+                                      previousStopTitle: prevTitle,
+                                      previousStopCoords: {
+                                        lat: prevStop.coordinates.lat,
+                                        lng: prevStop.coordinates.lng,
+                                      },
+                                      mobility,
+                                      planBundleId: plan.id,
+                                      stopIndex: sIdx,
+                                      visitorConfirmedDisclosure:
+                                        plan.originContext.visitorConfirmedDisclosure,
+                                    };
+                                  }
+                                }
+                                onSelectRec?.(stop.id, stopOrigin);
                               }}
                               className="w-full min-h-[44px] py-1.5 flex items-baseline gap-3 text-left group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#800020] rounded-md"
                             >

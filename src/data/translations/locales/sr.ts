@@ -408,5 +408,11 @@ export const sr: Record<string, any> = {
     "planner_tab_saved": "Sačuvano",
     "planner_tab_itinerary": "Plan puta",
     "planner_saved_empty_title": "Još uvek nemate sačuvanih iskustava.",
-    "planner_saved_empty_desc": "Dodirnite ikonu obeleživača na bilo kom iskustvu da ga sačuvate ovde."
+    "planner_saved_empty_desc": "Dodirnite ikonu obeleživača na bilo kom iskustvu da ga sačuvate ovde.",
+    "journey_from_origin": "Od: {origin}",
+    "journey_from_previous_stop": "Od prethodne stanice: {stop}",
+    "journey_return_to_origin": "Povratak do: {origin}",
+    "journey_departure_label": "Polazak",
+    "journey_leg_label": "Putovanje",
+    "journey_pickup_confirm_note": "Unesite ili potvrdite željeno mesto preuzimanja pre slanja."
 };

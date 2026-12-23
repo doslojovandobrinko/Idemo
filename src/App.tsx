@@ -166,6 +166,20 @@ import { fetchWeatherForecast, mapWmoCodeToWeatherCategory, isStrictlyNearbyDest
 import { TimeBoxedPlanComposer, type MedicalRecoveryAnchor } from './components/TimeBoxedPlanComposer';
 import type { CuratedTimeBoxedPlan } from './lib/timeBoxedPlanEngine';
 import {
+  buildPrivacySafeIcsJourneyLines,
+  formatContextualTravelTime,
+  formatLegTravelSummary,
+  formatReturnLegSummary,
+  readSanitizedPersistedOrigin,
+  resolveConsecutiveJourneyLegs,
+  resolvePrivacySafeExportTravelTime,
+  sanitizeOriginForPersistence,
+  sanitizeSharedUrlForPrivacy,
+  type JourneyOriginContext,
+  type PersistedJourneyOriginMeta,
+  type ScheduledJourneyItem,
+} from './lib/journeyOrigin';
+import {
   MEDICAL_SUBCATEGORIES,
   type MedicalSubcategoryId,
   getMedicalLocalizedCopy,
@@ -1245,7 +1259,11 @@ function getInitialSchedule(): Recommendation[] {
   }
 }
 
-function resolvePlannerItems(storedItems: Recommendation[], userFacingRecs: Recommendation[]): Recommendation[] {
+function resolvePlannerItems(
+  storedItems: ScheduledJourneyItem[],
+  userFacingRecs: Recommendation[],
+  activeCountryId?: CountryId
+): ScheduledJourneyItem[] {
   const recMap = new Map<string, Recommendation>();
   for (const r of userFacingRecs) {
     if (r && r.id) {
@@ -1256,18 +1274,29 @@ function resolvePlannerItems(storedItems: Recommendation[], userFacingRecs: Reco
   return storedItems.map(item => {
     const normId = String(item.id).trim();
     const liveRec = recMap.get(normId);
+    const safeOrigin = readSanitizedPersistedOrigin(item, activeCountryId);
 
     if (liveRec) {
-      return {
+      const resolved: ScheduledJourneyItem = {
         ...liveRec,
         scheduledDate: item.scheduledDate,
-        isAvailable: true
+        isAvailable: true,
       };
+      if (safeOrigin) {
+        resolved.journeyOrigin = safeOrigin;
+      }
+      return resolved;
     } else {
-      return {
+      const unavailable: ScheduledJourneyItem = {
         ...item,
-        isAvailable: false
+        isAvailable: false,
       };
+      if (safeOrigin) {
+        unavailable.journeyOrigin = safeOrigin;
+      } else if ('journeyOrigin' in unavailable) {
+        delete unavailable.journeyOrigin;
+      }
+      return unavailable;
     }
   });
 }
@@ -3050,6 +3079,12 @@ export default function App() {
   const [showEverything, setShowEverything] = useState<boolean>(false);
   const [openQuickPlansSignal, setOpenQuickPlansSignal] = useState<number>(0);
   const [medicalRecoveryAnchor, setMedicalRecoveryAnchor] = useState<MedicalRecoveryAnchor | null>(null);
+  const [activeJourneyOrigin, setActiveJourneyOrigin] = useState<JourneyOriginContext | null>(null);
+
+  // Strict country isolation: clear transient journey origin whenever the destination country changes
+  useEffect(() => {
+    setActiveJourneyOrigin(null);
+  }, [selectedCountryId]);
 
   const [ratings, setRatings] = useState<Record<string, { vibe: 'like' | 'intrigue' | 'dislike', tags: string[] }>>(() => {
     try {
@@ -3146,9 +3181,14 @@ export default function App() {
     setLpeProfile(getPreferenceProfile());
   };
 
-  const handleSelectRec = useCallback((id: string) => {
+  const handleSelectRec = useCallback((id: string, journeyOrigin?: JourneyOriginContext | null) => {
     const fromScreen = currentScreenRef.current === 'details' ? previewPreviousScreenRef.current : currentScreenRef.current;
     setPreviewPreviousScreen(fromScreen);
+    if (journeyOrigin && journeyOrigin.countryId === selectedCountryIdRef.current) {
+      setActiveJourneyOrigin(journeyOrigin);
+    } else {
+      setActiveJourneyOrigin(null);
+    }
     setSelectedRecId(id);
     const rec = allRecommendations.find(r => r.id === id || r.dbId === id);
     if (rec) {
@@ -3447,8 +3487,12 @@ export default function App() {
   }, [allRecommendations, editorialStatuses, liveIdsSet, selectedCountryId]);
 
   const resolvedScheduledItems = React.useMemo(() => {
-    return resolvePlannerItems(scheduledItems, userFacingRecommendations);
-  }, [scheduledItems, userFacingRecommendations]);
+    return resolvePlannerItems(
+      scheduledItems as ScheduledJourneyItem[],
+      userFacingRecommendations,
+      selectedCountryId
+    );
+  }, [scheduledItems, userFacingRecommendations, selectedCountryId]);
 
   const rankedRecommendations = getRankedRecommendations(userFacingRecommendations, prefs);
 
@@ -3741,7 +3785,11 @@ export default function App() {
     }
   };
 
-  const addBundleToPlan = (bundleRecIds: string[], targetDate?: string): boolean => {
+  const addBundleToPlanWithOrigin = (
+    bundleRecIds: string[],
+    targetDate?: string,
+    persistedOrigin?: PersistedJourneyOriginMeta | null
+  ): boolean => {
     if (!Array.isArray(bundleRecIds) || bundleRecIds.length === 0) return false;
     const matchedRecs = bundleRecIds
       .map((id) => {
@@ -3757,11 +3805,16 @@ export default function App() {
         ? targetDate
         : getDestinationTodayIso(selectedCountryId);
 
-    const updated = [...scheduledItems];
+    const safeOrigin = sanitizeOriginForPersistence(persistedOrigin, selectedCountryId);
+    const updated: ScheduledJourneyItem[] = [...(scheduledItems as ScheduledJourneyItem[])];
     matchedRecs.forEach((rec) => {
       const normId = String(rec.id).trim();
       if (!updated.find((item) => String(item.id).trim() === normId)) {
-        updated.push({ ...rec, id: normId, scheduledDate: dateStr });
+        const nextItem: ScheduledJourneyItem = { ...rec, id: normId, scheduledDate: dateStr };
+        if (safeOrigin) {
+          nextItem.journeyOrigin = safeOrigin;
+        }
+        updated.push(nextItem);
         recordCalendarExportSignal(rec);
       }
     });
@@ -3779,6 +3832,9 @@ export default function App() {
     }
     return true;
   };
+
+  const addBundleToPlan = (bundleRecIds: string[], targetDate?: string): boolean =>
+    addBundleToPlanWithOrigin(bundleRecIds, targetDate, null);
 
   const updateScheduledDate = (id: string, date: string) => {
     const normId = String(id).trim();
@@ -4335,6 +4391,8 @@ export default function App() {
             key="details"
             selectedCountryId={selectedCountryId}
             recommendation={selectedRec}
+            journeyOrigin={activeJourneyOrigin}
+            onClearJourneyOrigin={() => setActiveJourneyOrigin(null)}
             language={language}
             isLiked={activeCountryLikedIds.has(String(selectedRec.id).trim())}
             onToggleLike={() => toggleLike(selectedRec.id)}
@@ -4411,6 +4469,7 @@ export default function App() {
             onRemove={removeScheduledItem}
             onExplore={() => { triggerHaptic(8); navigateToScreen('explore'); }}
             onAddBundle={addBundleToPlan}
+            onAddBundleWithOrigin={addBundleToPlanWithOrigin}
             lowSignalMode={lowSignalMode}
             allRecommendations={userFacingRecommendations}
             budget={budget}
@@ -9254,7 +9313,7 @@ function DetailsCTA({
   );
 }
 
-function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, onToggleLike, onBack, onSchedule, onNavigate, onRemove, language, rating, onSaveRating, vibeSettings, onSelectRec, lowSignalMode, allRecommendations, isAdminPreview = false, onOpenConcierge, onConfirmAccuracy, onNestedModalStateChange, onExploreRecoveryPlans, madeInSerbiaProducers = [], onOpenMadeInSerbiaProducer, publicPrivileges = [], onOpenPrivatePrivileges, triggerHaptic: propHaptic }: any) {
+function DetailsScreen({ selectedCountryId = 'serbia', recommendation, journeyOrigin = null, onClearJourneyOrigin, isLiked, onToggleLike, onBack, onSchedule, onNavigate, onRemove, language, rating, onSaveRating, vibeSettings, onSelectRec, lowSignalMode, allRecommendations, isAdminPreview = false, onOpenConcierge, onConfirmAccuracy, onNestedModalStateChange, onExploreRecoveryPlans, madeInSerbiaProducers = [], onOpenMadeInSerbiaProducer, publicPrivileges = [], onOpenPrivatePrivileges, triggerHaptic: propHaptic }: any) {
   const activeCountryId: CountryId =
     recommendation?.countryCode === 'ME'
       ? 'montenegro'
@@ -9530,12 +9589,14 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, 
                       const loc = getLocalizedValue(recommendation, 'location', language);
                       const coords = recommendation.coordinates ? `${recommendation.coordinates.lat},${recommendation.coordinates.lng}` : '';
                       const shareText = `${title}\n${desc}\n📍 ${loc}\n🛰️ Coordinates: ${coords}`;
-                      const canonicalShareUrl = buildCanonicalRecommendationUrl({
-                        origin: window.location.origin,
-                        countryId: activeCountryId,
-                        lang: language,
-                        recId: String(recommendation.id),
-                      });
+                      const canonicalShareUrl = sanitizeSharedUrlForPrivacy(
+                        buildCanonicalRecommendationUrl({
+                          origin: window.location.origin,
+                          countryId: activeCountryId,
+                          lang: language,
+                          recId: String(recommendation.id),
+                        })
+                      );
                       
                       if (navigator.share) {
                         try {
@@ -9635,7 +9696,36 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, 
           const isCalibrated = recommendation.coordinates && typeof recommendation.coordinates.lat === 'number' && typeof recommendation.coordinates.lng === 'number' && recommendation.coordinates.lat !== 0 && recommendation.coordinates.lng !== 0 && !(recommendation.id && recommendation.id.toString().startsWith('draft-'));
           const recCoords = recommendation.coordinates || getCountryConfig(activeCountryId).defaultCenter;
           const locState = locationService.getState();
-          const transit = locationService.calculateTransitTo(isCalibrated ? recCoords : null, activeCountryId);
+          const validJourneyOrigin: JourneyOriginContext | null =
+            journeyOrigin &&
+            journeyOrigin.countryId === activeCountryId &&
+            journeyOrigin.coords &&
+            Number.isFinite(journeyOrigin.coords.lat) &&
+            Number.isFinite(journeyOrigin.coords.lng)
+              ? journeyOrigin
+              : null;
+          const transit =
+            validJourneyOrigin && validJourneyOrigin.coords
+              ? locationService.calculateTransitFromOrigin(
+                  {
+                    coords: validJourneyOrigin.coords,
+                  labelEn: validJourneyOrigin.labels?.en || validJourneyOrigin.label,
+                  labelSr: validJourneyOrigin.labels?.sr || validJourneyOrigin.label,
+                  labels: validJourneyOrigin.labels || {
+                    en: validJourneyOrigin.label,
+                    sr: validJourneyOrigin.label,
+                    hu: validJourneyOrigin.label,
+                    es: validJourneyOrigin.label,
+                    de: validJourneyOrigin.label,
+                    ru: validJourneyOrigin.label,
+                    zh: validJourneyOrigin.label,
+                  },
+                  isLiveGps: validJourneyOrigin.source === 'live_gps',
+                },
+                isCalibrated ? recCoords : null,
+                activeCountryId
+              )
+            : locationService.calculateTransitTo(isCalibrated ? recCoords : null, activeCountryId);
           const dist = transit.distanceKm;
           const localizedError = getLocalizedLocationError(locState.locErrorCode, language, activeCountryId);
 
@@ -9658,14 +9748,22 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, 
             return `${mins}m`;
           };
 
-          // Determine transport display: if live GPS is active, dynamically recommend walk vs taxi vs car
-          const dynamicTransportLabel = transit.isLiveGps
+          // Determine transport display: if live GPS or explicit journey origin is active, dynamically recommend walk vs taxi vs car
+          const dynamicTransportLabel = (transit.isLiveGps || Boolean(validJourneyOrigin))
             ? (transit.recommendedMode === 'walking'
                 ? (language === 'sr' ? `Peške (~${formatShortMins(transit.walkingMins)})` : language === 'hu' ? `Gyalog (~${formatShortMins(transit.walkingMins)})` : language === 'es' ? `A pie (~${formatShortMins(transit.walkingMins)})` : language === 'de' ? `Zu Fuß (~${formatShortMins(transit.walkingMins)})` : language === 'ru' ? `Пешком (~${formatShortMins(transit.walkingMins)})` : language === 'zh' ? `步行 (~${transit.walkingMins}分)` : `Walk (~${formatShortMins(transit.walkingMins)})`)
                 : transit.recommendedMode === 'car'
                   ? (language === 'sr' ? `Auto (~${formatShortMins(transit.drivingMins)})` : language === 'hu' ? `Autó (~${formatShortMins(transit.drivingMins)})` : language === 'es' ? `Coche (~${formatShortMins(transit.drivingMins)})` : language === 'de' ? `Auto (~${formatShortMins(transit.drivingMins)})` : language === 'ru' ? `Авто (~${formatShortMins(transit.drivingMins)})` : language === 'zh' ? `车程 (~${formatShortMins(transit.drivingMins)})` : `Drive (~${formatShortMins(transit.drivingMins)})`)
                   : (language === 'sr' ? `Taksi (~${formatShortMins(transit.drivingMins)})` : language === 'hu' ? `Taxi (~${formatShortMins(transit.drivingMins)})` : language === 'es' ? `Taxi (~${formatShortMins(transit.drivingMins)})` : language === 'de' ? `Taxi (~${formatShortMins(transit.drivingMins)})` : language === 'ru' ? `Такси (~${formatShortMins(transit.drivingMins)})` : language === 'zh' ? `出租车 (~${transit.drivingMins}分)` : `Taxi (~${formatShortMins(transit.drivingMins)})`))
             : (getCompactTransportIndicator(recommendation.preferredTransport, language) || (language === 'sr' ? `Taksi (~${formatShortMins(transit.drivingMins)})` : `Taxi (~${formatShortMins(transit.drivingMins)})`));
+
+          const resolvedOriginDisplay =
+            validJourneyOrigin?.legKind === 'previous_stop' && validJourneyOrigin.previousStopTitle
+              ? (t.journey_from_previous_stop || 'From previous stop: {stop}').replace(
+                  '{stop}',
+                  validJourneyOrigin.previousStopTitle
+                )
+              : transit.originLabels[language] || transit.originLabelEn;
 
           return (
             <div className="space-y-2.5 mt-4">
@@ -9677,7 +9775,7 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, 
                     {originPrefix}
                   </span>
                   <span data-testid="details-origin-label" className="text-brand-charcoal font-black truncate text-[10.5px]">
-                    {transit.originLabels[language] || transit.originLabelEn}
+                    {resolvedOriginDisplay}
                   </span>
                 </div>
                 <div className="flex items-center gap-0.5 shrink-0">
@@ -9686,6 +9784,9 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, 
                     data-testid="details-gps-toggle"
                     disabled={locState.isLocating}
                     onClick={() => {
+                      if (typeof onClearJourneyOrigin === 'function') {
+                        onClearJourneyOrigin();
+                      }
                       if (locationService.getState().selectedHubId === 'live_gps') {
                         locationService.setSelectedHub('republic_square');
                       } else {
@@ -10117,16 +10218,57 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, 
                 }
               }
               const recCoords = recommendation.coordinates || getCountryConfig(activeCountryId).defaultCenter;
-              const transit = locationService.calculateTransitTo(recCoords, activeCountryId);
+              const validJourneyOrigin: JourneyOriginContext | null =
+                journeyOrigin &&
+                journeyOrigin.countryId === activeCountryId &&
+                journeyOrigin.coords &&
+                Number.isFinite(journeyOrigin.coords.lat) &&
+                Number.isFinite(journeyOrigin.coords.lng)
+                  ? journeyOrigin
+                  : null;
+              const transit =
+                validJourneyOrigin && validJourneyOrigin.coords
+                  ? locationService.calculateTransitFromOrigin(
+                      {
+                        coords: validJourneyOrigin.coords,
+                      labelEn: validJourneyOrigin.labels?.en || validJourneyOrigin.label,
+                      labelSr: validJourneyOrigin.labels?.sr || validJourneyOrigin.label,
+                      labels: validJourneyOrigin.labels || {
+                        en: validJourneyOrigin.label,
+                        sr: validJourneyOrigin.label,
+                        hu: validJourneyOrigin.label,
+                        es: validJourneyOrigin.label,
+                        de: validJourneyOrigin.label,
+                        ru: validJourneyOrigin.label,
+                        zh: validJourneyOrigin.label,
+                      },
+                      isLiveGps: validJourneyOrigin.source === 'live_gps',
+                    },
+                    recCoords,
+                    activeCountryId
+                  )
+                : locationService.calculateTransitTo(recCoords, activeCountryId);
               const dist = transit.distanceKm;
               const taxi = transit.taxi;
               const capitalDef = COUNTRY_CAPITAL_HUBS[activeCountryId] || COUNTRY_CAPITAL_HUBS.serbia;
               const capName = capitalDef.capitalName[language] || capitalDef.capitalName.en;
-              const fromLabel = transit.isLiveGps
-                ? (language === 'sr' ? 'od Vas' : language === 'hu' ? 'Öntől' : language === 'es' ? 'desde ti' : language === 'de' ? 'ab Standort' : language === 'ru' ? 'от вас' : language === 'zh' ? '距您' : 'from you')
-                : activeCountryId === 'serbia'
-                  ? (language === 'sr' ? 'od centra' : language === 'hu' ? 'Belgrád központjától' : language === 'es' ? 'desde el centro' : language === 'de' ? 'ab Zentrum' : language === 'ru' ? 'от центра' : language === 'zh' ? '距市中心' : 'from Center')
-                  : (language === 'sr' ? `od ${capName}` : language === 'hu' ? `${capName} központjától` : language === 'es' ? `desde ${capName}` : language === 'de' ? `ab ${capName}` : language === 'ru' ? `от ${capName}` : language === 'zh' ? `距${capName}` : `from ${capName}`);
+              const fromLabel = validJourneyOrigin
+                ? validJourneyOrigin.legKind === 'previous_stop' && validJourneyOrigin.previousStopTitle
+                  ? (t.journey_from_previous_stop || 'From previous stop: {stop}').replace(
+                      '{stop}',
+                      validJourneyOrigin.previousStopTitle
+                    )
+                  : (t.journey_from_origin || 'From {origin}').replace(
+                      '{origin}',
+                      validJourneyOrigin.labels?.[language] ||
+                        validJourneyOrigin.labels?.en ||
+                        validJourneyOrigin.label
+                    )
+                : transit.isLiveGps
+                  ? (language === 'sr' ? 'od Vas' : language === 'hu' ? 'Öntől' : language === 'es' ? 'desde ti' : language === 'de' ? 'ab Standort' : language === 'ru' ? 'от вас' : language === 'zh' ? '距您' : 'from you')
+                  : activeCountryId === 'serbia'
+                    ? (language === 'sr' ? 'od centra' : language === 'hu' ? 'Belgrád központjától' : language === 'es' ? 'desde el centro' : language === 'de' ? 'ab Zentrum' : language === 'ru' ? 'от центра' : language === 'zh' ? '距市中心' : 'from Center')
+                    : (language === 'sr' ? `od ${capName}` : language === 'hu' ? `${capName} központjától` : language === 'es' ? `desde ${capName}` : language === 'de' ? `ab ${capName}` : language === 'ru' ? `от ${capName}` : language === 'zh' ? `距${capName}` : `from ${capName}`);
               const fareStr = taxi.localDisplay;
               
               if (language === 'sr') {
@@ -10154,12 +10296,47 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, 
                 <DetailStatSmall 
                   icon={<MapIcon size={14} />} 
                   label={t.travel_time} 
-                  value={locationService.resolveDisplayTravelTime(
-                    recommendation.coordinates,
-                    getLocalizedValue(recommendation, 'travelTime', language) || recommendation.travelTime,
-                    language,
-                    activeCountryId
-                  )} 
+                  value={(() => {
+                    const validJourneyOrigin: JourneyOriginContext | null =
+                      journeyOrigin &&
+                      journeyOrigin.countryId === activeCountryId &&
+                      journeyOrigin.coords &&
+                      Number.isFinite(journeyOrigin.coords.lat) &&
+                      Number.isFinite(journeyOrigin.coords.lng)
+                        ? journeyOrigin
+                        : null;
+                    const isCalibratedCoords =
+                      Boolean(recommendation.coordinates) &&
+                      typeof recommendation.coordinates?.lat === 'number' &&
+                      recommendation.coordinates.lat !== 0;
+                    if (validJourneyOrigin && validJourneyOrigin.coords && isCalibratedCoords) {
+                      const ctxTransit = locationService.calculateTransitFromOrigin(
+                        {
+                          coords: validJourneyOrigin.coords,
+                          labelEn: validJourneyOrigin.labels?.en || validJourneyOrigin.label,
+                          labelSr: validJourneyOrigin.labels?.sr || validJourneyOrigin.label,
+                          labels: validJourneyOrigin.labels,
+                          isLiveGps: validJourneyOrigin.source === 'live_gps',
+                        },
+                        recommendation.coordinates,
+                        activeCountryId
+                      );
+                      const originName =
+                        validJourneyOrigin.legKind === 'previous_stop' &&
+                        validJourneyOrigin.previousStopTitle
+                          ? validJourneyOrigin.previousStopTitle
+                          : validJourneyOrigin.labels?.[language] ||
+                            validJourneyOrigin.labels?.en ||
+                            validJourneyOrigin.label;
+                      return formatContextualTravelTime(ctxTransit, originName, language);
+                    }
+                    return locationService.resolveDisplayTravelTime(
+                      recommendation.coordinates,
+                      getLocalizedValue(recommendation, 'travelTime', language) || recommendation.travelTime,
+                      language,
+                      activeCountryId
+                    );
+                  })()} 
                 />
                 <DetailStatSmall 
                   icon={<Compass size={14} />} 
@@ -10243,6 +10420,11 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, 
                   recommendation={recommendation}
                   language={language}
                   countryId={activeCountryId}
+                  journeyOrigin={
+                    journeyOrigin && journeyOrigin.countryId === activeCountryId
+                      ? journeyOrigin
+                      : null
+                  }
                 />
               </React.Suspense>
             </div>
@@ -11043,7 +11225,7 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, isLiked, 
   );
 }
 
-function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, onToggleLike, onSelectRec, onUpdateDate, onRemove, language, setLanguage, onEmblemTap, onExplore, currentArchetype, sortedMonths, onAddBundle, lowSignalMode, allRecommendations, budget, time, days, timeOfDay, selectedCats = [], orbitX, orbitY, hasAppliedMoodOrbit = false, currentWeather = 'Sunny', openQuickPlansSignal = 0, recoveryAnchor = null, onClearRecoveryAnchor, onApplyMoodOrbit, onOpenMadeInSerbiaProducer, onOpenIntroCards, personalRequestsEnabled = false, onOpenPersonalRequest, personalRequestRevision = 0, visitorPrivateEscapeInquiries = [], onOpenPrivateEscapeInquiry, initialPlanTab = 'itinerary', initialPlanTabNonce = 0, triggerHaptic: propHaptic }: any) {
+function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, onToggleLike, onSelectRec, onUpdateDate, onRemove, language, setLanguage, onEmblemTap, onExplore, currentArchetype, sortedMonths, onAddBundle, onAddBundleWithOrigin, lowSignalMode, allRecommendations, budget, time, days, timeOfDay, selectedCats = [], orbitX, orbitY, hasAppliedMoodOrbit = false, currentWeather = 'Sunny', openQuickPlansSignal = 0, recoveryAnchor = null, onClearRecoveryAnchor, onApplyMoodOrbit, onOpenMadeInSerbiaProducer, onOpenIntroCards, personalRequestsEnabled = false, onOpenPersonalRequest, personalRequestRevision = 0, visitorPrivateEscapeInquiries = [], onOpenPrivateEscapeInquiry, initialPlanTab = 'itinerary', initialPlanTabNonce = 0, triggerHaptic: propHaptic }: any) {
   const activeCountryId: CountryId =
     selectedCountryId === 'montenegro' || selectedCountryId === 'croatia' || selectedCountryId === 'hungary'
       ? selectedCountryId
@@ -11087,6 +11269,11 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
     [scheduledItems]
   );
 
+  const resolvedLegsByItemId = React.useMemo(
+    () => resolveConsecutiveJourneyLegs((scheduledItems || []) as ScheduledJourneyItem[], activeCountryId, language),
+    [scheduledItems, activeCountryId, language]
+  );
+
   // Country-scoped saved experiences reusing existing likedIds + userFacingRecommendations (zero duplicate storage)
   const savedCountryRecs = React.useMemo(() => {
     if (!likedIds || typeof likedIds.has !== 'function' || likedIds.size === 0) return [];
@@ -11106,12 +11293,19 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
     const ids = plan.stops.map((s) => String(s.id).trim());
     if (typeof onAddBundle !== 'function') return false;
     try {
-      const result = onAddBundle(ids, getDestinationTodayIso(activeCountryId));
+      const result =
+        plan.persistedOriginMeta && typeof onAddBundleWithOrigin === 'function'
+          ? onAddBundleWithOrigin(
+              ids,
+              getDestinationTodayIso(activeCountryId),
+              plan.persistedOriginMeta
+            )
+          : onAddBundle(ids, getDestinationTodayIso(activeCountryId));
       return result !== false;
     } catch {
       return false;
     }
-  }, [onAddBundle, activeCountryId]);
+  }, [onAddBundle, onAddBundleWithOrigin, activeCountryId]);
 
   const handleViewInPlanner = React.useCallback((plan: CuratedTimeBoxedPlan) => {
     triggerHaptic(8);
@@ -11125,7 +11319,13 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
   const handleAskLocalToTailorPlan = React.useCallback((plan: CuratedTimeBoxedPlan) => {
     triggerHaptic(15);
     const ids = plan.stops.map((s) => String(s.id).trim());
-    if (typeof onAddBundle === 'function') {
+    if (plan.persistedOriginMeta && typeof onAddBundleWithOrigin === 'function') {
+      onAddBundleWithOrigin(
+        ids,
+        getDestinationTodayIso(activeCountryId),
+        plan.persistedOriginMeta
+      );
+    } else if (typeof onAddBundle === 'function') {
       onAddBundle(ids, getDestinationTodayIso(activeCountryId));
     }
     setPendingTailorDraft({
@@ -11139,7 +11339,7 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
       const targetEl = document.getElementById(`planner-item-${plan.tailorDraft.primaryRecId}`);
       targetEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 180);
-  }, [onAddBundle, activeCountryId]);
+  }, [onAddBundle, onAddBundleWithOrigin, activeCountryId]);
 
   React.useEffect(() => {
     if (!exportHelpTopic) return;
@@ -11368,13 +11568,20 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
         const itemLocation = getLocalizedValue(item, 'location', language) || item.location || 'Serbia';
         const itemCategory = formatCategory(item.category, t);
         const itemDesc = getLocalizedValue(item, 'shortDescription', language) || getLocalizedValue(item, 'longDescription', language) || item.shortDescription || item.longDescription || '';
+        const itemLeg = resolvedLegsByItemId.get(String(item.id).trim()) || null;
+        const journeyIcsLines = buildPrivacySafeIcsJourneyLines(itemLeg, language, t);
         const itemTransit = item.preferredTransport ? `Transport: ${item.preferredTransport}` : '';
-        const itemDuration = item.travelTime ? `Duration: ${item.travelTime}` : '';
+        const safeIcsStaticDuration = resolvePrivacySafeExportTravelTime(null, item.travelTime);
+        const itemDuration =
+          !itemLeg?.hasExplicitJourneyContext && safeIcsStaticDuration
+            ? `Duration: ${safeIcsStaticDuration}`
+            : '';
 
         const descriptionParts = [
           t.event_description ? t.event_description(itemCategory, itemLocation) : `IDEMO Experience: ${itemCategory} at ${itemLocation}`,
           itemDesc ? `Overview: ${itemDesc}` : '',
           itemTransit,
+          ...journeyIcsLines,
           itemDuration,
           'IDEMO Curated Travel — Private & Offline-Ready'
         ].filter(Boolean);
@@ -12487,6 +12694,11 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
     await ensureUiTranslationLoaded(pdfLang);
     const activeT = TRANSLATIONS[pdfLang] || TRANSLATIONS['en'];
     const pL = pdfLabels[pdfLang] || pdfLabels['en'];
+    const pdfLegs = resolveConsecutiveJourneyLegs(
+      (scheduledItems || []) as ScheduledJourneyItem[],
+      activeCountryId,
+      pdfLang
+    );
 
     const drawMoodField = (x: number, y: number, w: number, plotX: number, plotY: number, dotColor: number[], caption: string, lang: string, isUserMoodField: boolean = false) => {
       // 1. Draw outer border
@@ -12778,6 +12990,14 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
       doc.text(sanitizePdfText(`📍 ${locationVal}`), 111, 48 + titleHeightOffset);
 
       // 4-item Key Metrics Grid (2 columns x 2 rows)
+      const pdfItemLeg = pdfLegs.get(String(item.id).trim()) || null;
+      const pdfLegSummary = pdfItemLeg?.hasExplicitJourneyContext
+        ? formatLegTravelSummary(pdfItemLeg, pdfLang, activeT, true)
+        : '';
+      const pdfReturnSummary =
+        pdfItemLeg?.hasExplicitJourneyContext && pdfItemLeg.returnLeg
+          ? formatReturnLegSummary(pdfItemLeg, pdfLang, activeT, true)
+          : '';
       const metricsStartY = 54 + titleHeightOffset;
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(6.2);
@@ -12788,10 +13008,9 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
       doc.setFont('helvetica', 'normal');
       doc.setTextColor(92, 94, 84);
       doc.text(sanitizePdfText(item.preferredTransport || 'Car / Regional Transit'), 111, metricsStartY + 4);
+      const safePdfTravelTime = resolvePrivacySafeExportTravelTime(pdfLegSummary, item.travelTime);
       doc.text(
-        sanitizePdfText(
-          locationService.resolveDisplayTravelTime(item.coordinates, item.travelTime, pdfLang, activeCountryId) || 'Flexible'
-        ),
+        sanitizePdfText(safePdfTravelTime || 'Flexible'),
         153,
         metricsStartY + 4
       );
@@ -12843,9 +13062,10 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
       const companionDistance = companionData?.distance;
 
       // Durations
-      const dynamicItemTravelTime = locationService.resolveDisplayTravelTime(item.coordinates, item.travelTime, pdfLang, activeCountryId);
+      const dynamicItemTravelTime = safePdfTravelTime;
       const hasTravelTime = !!dynamicItemTravelTime && dynamicItemTravelTime.trim().length > 0;
       const travelTimeText = hasTravelTime ? dynamicItemTravelTime : pL.notSpecified;
+      const returnTravelTimeText = pdfReturnSummary || travelTimeText;
       const hasVisitDuration = (typeof item.recommendedVisitDuration === 'number' && item.recommendedVisitDuration > 0) || (!!item.duration && item.duration.trim().length > 0);
       const visitDurationText = (typeof item.recommendedVisitDuration === 'number' && item.recommendedVisitDuration > 0)
         ? formatDuration(item.recommendedVisitDuration, pdfLang)
@@ -12928,7 +13148,13 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
       doc.setFont('helvetica', 'bold');
       doc.text(sanitizePdfText(`${pL.gettingBackLabel}:`), 15, budgetStartY + 16);
       doc.setFont('helvetica', 'normal');
-      doc.text(sanitizePdfText(`${pL.allowApprox} ${travelTimeText}`), 45, budgetStartY + 16);
+      doc.text(
+        sanitizePdfText(
+          pdfReturnSummary ? returnTravelTimeText : `${pL.allowApprox} ${returnTravelTimeText}`
+        ),
+        45,
+        budgetStartY + 16
+      );
 
       const hasNumericDurations = typeof item.travelTimeMinutes === 'number' && typeof item.recommendedVisitDuration === 'number' && item.travelTimeMinutes > 0 && item.recommendedVisitDuration > 0;
       if (hasNumericDurations) {
@@ -13674,6 +13900,7 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
                      onRemove={onRemove} 
                      onUpdateDate={onUpdateDate}
                      onSelectRec={onSelectRec}
+                     journeyLeg={resolvedLegsByItemId.get(String(item.id).trim()) || null}
                      orbTime={time}
                      orbBudget={budget}
                      lowSignalMode={lowSignalMode}
@@ -13804,6 +14031,12 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
                         const caption1 = pL.captionUserOrb;
                         const caption2 = pL.captionDestinationOrb;
 
+                        const previewLegs = resolveConsecutiveJourneyLegs(
+                          (scheduledItems || []) as ScheduledJourneyItem[],
+                          activeCountryId,
+                          previewLang
+                        );
+
                         return scheduledItems.map((item: any, idx: number) => {
                           const testDate = parseLocalCalendarDate(item.scheduledDate) ?? new Date(2027, 5, 15);
                           const year = testDate.getFullYear();
@@ -13837,9 +14070,21 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
                           const companionItem = companionData?.item;
                           const companionDistance = companionData?.distance;
 
-                          const dynamicPreviewTravelTime = locationService.resolveDisplayTravelTime(item.coordinates, item.travelTime, previewLang, activeCountryId);
+                          const previewItemLeg = previewLegs.get(String(item.id).trim()) || null;
+                          const previewLegSummary = previewItemLeg?.hasExplicitJourneyContext
+                            ? formatLegTravelSummary(previewItemLeg, previewLang, activeT, true)
+                            : '';
+                          const previewReturnSummary =
+                            previewItemLeg?.hasExplicitJourneyContext && previewItemLeg.returnLeg
+                              ? formatReturnLegSummary(previewItemLeg, previewLang, activeT, true)
+                              : '';
+                          const dynamicPreviewTravelTime = resolvePrivacySafeExportTravelTime(
+                            previewLegSummary,
+                            item.travelTime
+                          );
                           const hasTravelTime = !!dynamicPreviewTravelTime && dynamicPreviewTravelTime.trim().length > 0;
                           const travelTimeText = hasTravelTime ? dynamicPreviewTravelTime : pL.notSpecified;
+                          const returnTravelTimeText = previewReturnSummary || travelTimeText;
                           const visitDurationText = (typeof item.recommendedVisitDuration === 'number' && item.recommendedVisitDuration > 0)
                             ? formatDuration(item.recommendedVisitDuration, previewLang)
                             : (getLocalizedValue(item, 'duration', previewLang) || item.duration || pL.notSpecified);
@@ -14031,7 +14276,11 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
                                       </div>
                                       <div className="flex justify-between">
                                         <span className="font-bold">{pL.gettingBackLabel}:</span>
-                                        <span>{pL.allowApprox} {travelTimeText}</span>
+                                        <span>
+                                          {previewReturnSummary
+                                            ? returnTravelTimeText
+                                            : `${pL.allowApprox} ${returnTravelTimeText}`}
+                                        </span>
                                       </div>
                                       {totalDurationText && (
                                         <div className="flex justify-between text-[#1E2E20] font-bold pt-0.5 border-t border-[#ECEAE2]">

@@ -13,6 +13,18 @@ import {
   isRecommendationInSeason,
 } from './weatherAdvisoryService';
 import { getDestinationNowParts } from './plannerDates';
+import {
+  type HubAvailabilityConfig,
+  type JourneyOriginContext,
+  type PersistedJourneyOriginMeta,
+  getGenericStartingAreaLabel,
+  isHubIdActive,
+  isSensitiveMedicalLocationLabel,
+  isSensitiveMedicalRecommendation,
+  resolveCanonicalHub,
+  sanitizeOriginForPartnerPrefill,
+  sanitizeOriginForPersistence,
+} from './journeyOrigin';
 
 export type PlanTimeWindowHours = 2 | 4 | 6 | 8;
 export type SerbiaStartHubId = 'new_belgrade' | 'expo_2027' | 'city_center' | 'zemun';
@@ -364,51 +376,60 @@ export const PLAN_START_HUBS: Record<Exclude<PlanStartHubId, 'live_gps'>, StartH
 };
 
 export function getDefaultStartHubForCountry(
-  countryId: CountryId = 'serbia'
+  countryId: CountryId = 'serbia',
+  hubAvailability?: HubAvailabilityConfig | readonly string[]
 ): Exclude<PlanStartHubId, 'live_gps'> {
+  const candidates = getPlanStartHubsForCountry(countryId, hubAvailability);
+  if (candidates.length > 0 && candidates[0].id !== 'live_gps') {
+    return candidates[0].id as Exclude<PlanStartHubId, 'live_gps'>;
+  }
   if (countryId === 'montenegro') return 'podgorica_hub';
   if (countryId === 'croatia') return 'zagreb_ban_jelacic';
   if (countryId === 'hungary') return 'budapest_deak';
   return 'new_belgrade';
 }
 
-export function getPlanStartHubsForCountry(countryId: CountryId = 'serbia'): StartHubOption[] {
-  if (countryId === 'montenegro') {
-    return [
-      PLAN_START_HUBS.podgorica_hub,
-      PLAN_START_HUBS.kotor_old_town,
-      PLAN_START_HUBS.budva_riviera,
-      PLAN_START_HUBS.tivat_porto,
-      PLAN_START_HUBS.zabljak_durmitor,
-      PLAN_START_HUBS.ulcinj_bar,
-    ];
-  }
-  if (countryId === 'croatia') {
-    return [
-      PLAN_START_HUBS.zagreb_ban_jelacic,
-      PLAN_START_HUBS.dubrovnik_old_town,
-      PLAN_START_HUBS.split_riva,
-      PLAN_START_HUBS.rovinj_harbour,
-      PLAN_START_HUBS.opatija_lungomare,
-      PLAN_START_HUBS.zadar_peninsula,
-    ];
-  }
-  if (countryId === 'hungary') {
-    return [
-      PLAN_START_HUBS.budapest_deak,
-      PLAN_START_HUBS.balaton_tihany_hub,
-      PLAN_START_HUBS.tokaj_square,
-      PLAN_START_HUBS.eger_dobo_square,
-      PLAN_START_HUBS.pecs_szechenyi,
-      PLAN_START_HUBS.gyor_baroque_center,
-    ];
-  }
-  return [
-    PLAN_START_HUBS.new_belgrade,
-    PLAN_START_HUBS.expo_2027,
-    PLAN_START_HUBS.city_center,
-    PLAN_START_HUBS.zemun,
-  ];
+export function getPlanStartHubsForCountry(
+  countryId: CountryId = 'serbia',
+  hubAvailability?: HubAvailabilityConfig | readonly string[]
+): StartHubOption[] {
+  const allForCountry: StartHubOption[] =
+    countryId === 'montenegro'
+      ? [
+          PLAN_START_HUBS.podgorica_hub,
+          PLAN_START_HUBS.kotor_old_town,
+          PLAN_START_HUBS.budva_riviera,
+          PLAN_START_HUBS.tivat_porto,
+          PLAN_START_HUBS.zabljak_durmitor,
+          PLAN_START_HUBS.ulcinj_bar,
+        ]
+      : countryId === 'croatia'
+        ? [
+            PLAN_START_HUBS.zagreb_ban_jelacic,
+            PLAN_START_HUBS.dubrovnik_old_town,
+            PLAN_START_HUBS.split_riva,
+            PLAN_START_HUBS.rovinj_harbour,
+            PLAN_START_HUBS.opatija_lungomare,
+            PLAN_START_HUBS.zadar_peninsula,
+          ]
+        : countryId === 'hungary'
+          ? [
+              PLAN_START_HUBS.budapest_deak,
+              PLAN_START_HUBS.balaton_tihany_hub,
+              PLAN_START_HUBS.tokaj_square,
+              PLAN_START_HUBS.eger_dobo_square,
+              PLAN_START_HUBS.pecs_szechenyi,
+              PLAN_START_HUBS.gyor_baroque_center,
+            ]
+          : [
+              PLAN_START_HUBS.new_belgrade,
+              PLAN_START_HUBS.expo_2027,
+              PLAN_START_HUBS.city_center,
+              PLAN_START_HUBS.zemun,
+            ];
+
+  const active = allForCountry.filter((hub) => isHubIdActive(hub.id, hubAvailability));
+  return active.length > 0 ? active : allForCountry;
 }
 
 export interface TimeBoxedPlanRequest {
@@ -426,6 +447,17 @@ export interface TimeBoxedPlanRequest {
   targetMonth?: number; // 1..12 calendar month for seasonal mountain & indoor/outdoor suitability
   customOrigin?: { coords: { lat: number; lng: number }; label: string };
   recoveryPace?: 'gentle_calm' | 'indoor_uv_safe';
+  hubAvailability?: HubAvailabilityConfig;
+}
+
+export interface CuratedTimeBoxedPlanLeg {
+  stopId: string;
+  legKind: 'departure' | 'previous_stop';
+  originLabel: string;
+  roadKm: number;
+  mins: number;
+  mode: 'walk' | 'taxi' | 'car';
+  taxiEur: number;
 }
 
 export interface CuratedTimeBoxedPlan {
@@ -447,6 +479,20 @@ export interface CuratedTimeBoxedPlan {
   beforeYouGoNote: string | null;
   moodOrbitEnhanced: boolean;
   startHubLabel: string;
+  /** Transient runtime journey origin context (never persisted directly when sensitive/GPS) */
+  originContext?: JourneyOriginContext;
+  /** Allowlist-sanitized metadata safe for optional storage on saved idemo_schedule items */
+  persistedOriginMeta?: PersistedJourneyOriginMeta;
+  /** Consecutive leg breakdown: stop 1 from departure origin, stop 2 from stop 1 */
+  legSummaries?: CuratedTimeBoxedPlanLeg[];
+  /** Return leg back to the original departure location */
+  returnLegSummary?: {
+    destinationLabel: string;
+    roadKm: number;
+    mins: number;
+    mode: 'walk' | 'taxi' | 'car';
+    taxiEur: number;
+  };
   tailorDraft: {
     primaryRecId: string;
     pickupPlace: string;
@@ -463,25 +509,38 @@ function getLang(language: string): string {
 export function getStartHubOrigin(
   startHubId: PlanStartHubId,
   language: string,
-  countryId: CountryId = 'serbia'
-): { coords: { lat: number; lng: number }; label: string } {
+  countryId: CountryId = 'serbia',
+  hubAvailability?: HubAvailabilityConfig | readonly string[]
+): { coords: { lat: number; lng: number }; label: string; resolvedHubId: PlanStartHubId; isLiveGps: boolean } {
   const lang = getLang(language);
-  const defaultHubId = getDefaultStartHubForCountry(countryId);
+  const defaultHubId = getDefaultStartHubForCountry(countryId, hubAvailability);
   if (startHubId === 'live_gps') {
-    const active = locationService.getActiveOrigin();
+    const active = locationService.getActiveOrigin(countryId);
     if (active.isLiveGps) {
       return {
         coords: active.coords,
         label: active.labels[lang] || active.labelEn,
+        resolvedHubId: 'live_gps',
+        isLiveGps: true,
       };
     }
   }
+  const activeHubs = getPlanStartHubsForCountry(countryId, hubAvailability);
+  const canonicalRequested = resolveCanonicalHub(startHubId, countryId)?.canonicalId || startHubId;
+  const matchedActive =
+    startHubId === 'live_gps'
+      ? null
+      : activeHubs.find((h) => h.id === startHubId || h.id === canonicalRequested) || null;
   const hub =
-    PLAN_START_HUBS[startHubId === 'live_gps' ? defaultHubId : startHubId] ||
-    PLAN_START_HUBS[defaultHubId];
+    matchedActive ||
+    PLAN_START_HUBS[defaultHubId] ||
+    activeHubs[0] ||
+    PLAN_START_HUBS.new_belgrade;
   return {
     coords: hub.coords,
     label: hub.labels[lang] || hub.labels.en,
+    resolvedHubId: hub.id,
+    isLiveGps: false,
   };
 }
 
@@ -2231,9 +2290,15 @@ export function generateTimeBoxedPlans(
   if (!Array.isArray(allRecommendations) || allRecommendations.length === 0) return [];
 
   const countryId: CountryId = request.countryId || 'serbia';
+  const resolvedHubOrigin = request.customOrigin
+    ? null
+    : getStartHubOrigin(request.startHubId, request.language, countryId, request.hubAvailability);
   const origin = request.customOrigin
     ? request.customOrigin
-    : getStartHubOrigin(request.startHubId, request.language, countryId);
+    : { coords: resolvedHubOrigin!.coords, label: resolvedHubOrigin!.label };
+  const effectiveHubIdForId: PlanStartHubId = request.customOrigin
+    ? request.startHubId
+    : resolvedHubOrigin!.resolvedHubId;
   const windowMinutes = request.hours * 60;
   const isRecoveryMode = Boolean(request.recoveryPace);
   const isCoastalMountain = countryId === 'montenegro' || countryId === 'croatia';
@@ -2413,6 +2478,7 @@ export function generateTimeBoxedPlans(
     let totalMinutes = primary.roundTripTotalMins;
     let returnLeg = primary.outbound;
     let hopTaxiEur = 0;
+    let interStopLeg: { roadKm: number; mins: number; mode: 'walk' | 'taxi' | 'car'; taxiEur: number } | null = null;
 
     // For 4h+ windows, opportunistically pair with a nearby complementary stop (different category)
     if (request.hours >= 4) {
@@ -2454,6 +2520,7 @@ export function generateTimeBoxedPlans(
         totalMinutes = bestPair.combinedMins;
         returnLeg = bestPair.ret;
         hopTaxiEur = bestPair.hop.taxiEur;
+        interStopLeg = bestPair.hop;
       }
     }
 
@@ -2468,9 +2535,86 @@ export function generateTimeBoxedPlans(
       request.language
     );
     const guidance = classifyAdvanceGuidance(stops, request.language);
+    const planId = `tbplan_${effectiveHubIdForId}_${request.hours}h_${stops.map((s) => s.id).join('_')}`;
+
+    const isLiveGpsOrigin = Boolean(resolvedHubOrigin?.isLiveGps);
+    const resolvedCanonicalHub =
+      !request.customOrigin && !isLiveGpsOrigin
+        ? resolveCanonicalHub(effectiveHubIdForId, countryId)
+        : null;
+
+    const isMedicalOrSensitiveOrigin =
+      isRecoveryMode ||
+      (Boolean(request.customOrigin) && isSensitiveMedicalLocationLabel(origin.label));
+    const genericOriginLabel = getGenericStartingAreaLabel(request.language);
+    const safeDisplayOriginLabel = isMedicalOrSensitiveOrigin ? genericOriginLabel : origin.label;
+
+    const originContext: JourneyOriginContext = request.customOrigin
+      ? {
+          source: isMedicalOrSensitiveOrigin ? 'medical_recovery' : 'custom_pickup',
+          countryId,
+          label: safeDisplayOriginLabel,
+          coords: origin.coords,
+          mobility: request.mobility,
+          isSensitive: true,
+          visitorConfirmedDisclosure: false,
+          planBundleId: planId,
+        }
+      : isLiveGpsOrigin
+        ? {
+            source: 'live_gps',
+            countryId,
+            label: origin.label,
+            coords: origin.coords,
+            mobility: request.mobility,
+            isSensitive: true,
+            visitorConfirmedDisclosure: false,
+            planBundleId: planId,
+          }
+        : {
+            source: 'hub',
+            countryId,
+            hubId: resolvedCanonicalHub?.canonicalId || effectiveHubIdForId,
+            label: origin.label,
+            labels: resolvedCanonicalHub?.labels,
+            coords: origin.coords,
+            mobility: request.mobility,
+            isSensitive: false,
+            planBundleId: planId,
+          };
+
+    const persistedOriginMeta = sanitizeOriginForPersistence(originContext, countryId);
+    const partnerPickup = sanitizeOriginForPartnerPrefill(originContext, countryId, request.language);
+    const safeNotesOriginLabel = partnerPickup.pickupPlace || genericOriginLabel;
+
+    const legSummaries: CuratedTimeBoxedPlanLeg[] = [
+      {
+        stopId: primary.rec.id,
+        legKind: 'departure',
+        originLabel: safeDisplayOriginLabel,
+        roadKm: primary.outbound.roadKm,
+        mins: primary.outbound.mins,
+        mode: primary.outbound.mode,
+        taxiEur: primary.outbound.taxiEur,
+      },
+    ];
+    if (stops.length > 1 && interStopLeg) {
+      const safePrevStopLabel = isSensitiveMedicalRecommendation(primary.rec)
+        ? genericOriginLabel
+        : getLocalizedStopName(primary.rec, request.language);
+      legSummaries.push({
+        stopId: stops[1].id,
+        legKind: 'previous_stop',
+        originLabel: safePrevStopLabel,
+        roadKm: interStopLeg.roadKm,
+        mins: interStopLeg.mins,
+        mode: interStopLeg.mode,
+        taxiEur: interStopLeg.taxiEur,
+      });
+    }
 
     plans.push({
-      id: `tbplan_${request.startHubId}_${request.hours}h_${stops.map((s) => s.id).join('_')}`,
+      id: planId,
       editorialTitle: buildGroundedEditorialTitle(stops, request.language, usedTitles, countryId),
       stops,
       totalMinutes,
@@ -2481,14 +2625,14 @@ export function generateTimeBoxedPlans(
       travelAndReturnSummary: buildTravelReturnSummary(
         primary.outbound,
         returnLeg,
-        origin.label,
+        safeDisplayOriginLabel,
         request.mobility,
         request.language
       ),
       compactTravelSummary: buildCompactTravelSummary(
         primary.outbound,
         returnLeg,
-        origin.label,
+        safeDisplayOriginLabel,
         request.mobility,
         request.language
       ),
@@ -2499,12 +2643,22 @@ export function generateTimeBoxedPlans(
       materialNotice: guidance.materialNotice,
       beforeYouGoNote: guidance.beforeYouGoNote,
       moodOrbitEnhanced: Boolean(request.hasAppliedMoodOrbit),
-      startHubLabel: origin.label,
+      startHubLabel: safeDisplayOriginLabel,
+      originContext,
+      persistedOriginMeta,
+      legSummaries,
+      returnLegSummary: {
+        destinationLabel: safeDisplayOriginLabel,
+        roadKm: returnLeg.roadKm,
+        mins: returnLeg.mins,
+        mode: returnLeg.mode,
+        taxiEur: returnLeg.taxiEur,
+      },
       tailorDraft: {
         primaryRecId: primary.rec.id,
-        pickupPlace: origin.label,
+        pickupPlace: partnerPickup.pickupPlace,
         transportMode: request.mobility === 'no_car' ? 'partner_pickup' : 'own_car',
-        notes: buildTailorBriefNote(stops, request.hours, origin.label, request.mobility, request.language),
+        notes: buildTailorBriefNote(stops, request.hours, safeNotesOriginLabel, request.mobility, request.language),
       },
     });
   }

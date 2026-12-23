@@ -408,5 +408,11 @@ export const ru: Record<string, any> = {
     "planner_tab_saved": "Сохранённые",
     "planner_tab_itinerary": "Маршрут",
     "planner_saved_empty_title": "Пока нет сохранённых впечатлений.",
-    "planner_saved_empty_desc": "Нажмите значок закладки на любом впечатлении, чтобы собрать его здесь."
+    "planner_saved_empty_desc": "Нажмите значок закладки на любом впечатлении, чтобы собрать его здесь.",
+    "journey_from_origin": "От: {origin}",
+    "journey_from_previous_stop": "От предыдущей точки: {stop}",
+    "journey_return_to_origin": "Возвращение в: {origin}",
+    "journey_departure_label": "Отправление",
+    "journey_leg_label": "Маршрут",
+    "journey_pickup_confirm_note": "Пожалуйста, укажите или подтвердите место подачи перед отправкой."
 };

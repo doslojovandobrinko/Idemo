@@ -411,5 +411,11 @@ export const hu: Record<string, any> = {
     "planner_tab_saved": "Mentett",
     "planner_tab_itinerary": "Útiterv",
     "planner_saved_empty_title": "Még nincsenek mentett élményei.",
-    "planner_saved_empty_desc": "Érintse meg a könyvjelző ikont bármely élménynél, hogy ide gyűjtse."
+    "planner_saved_empty_desc": "Érintse meg a könyvjelző ikont bármely élménynél, hogy ide gyűjtse.",
+    "journey_from_origin": "Innen: {origin}",
+    "journey_from_previous_stop": "Az előző megállótól: {stop}",
+    "journey_return_to_origin": "Visszaút ide: {origin}",
+    "journey_departure_label": "Indulás",
+    "journey_leg_label": "Útszakasz",
+    "journey_pickup_confirm_note": "Kérjük, küldés előtt adja meg vagy erősítse meg a felvételi helyszínt."
 };
