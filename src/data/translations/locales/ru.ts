@@ -414,5 +414,16 @@ export const ru: Record<string, any> = {
     "journey_return_to_origin": "Возвращение в: {origin}",
     "journey_departure_label": "Отправление",
     "journey_leg_label": "Маршрут",
-    "journey_pickup_confirm_note": "Пожалуйста, укажите или подтвердите место подачи перед отправкой."
+    "journey_pickup_confirm_note": "Пожалуйста, укажите или подтвердите место подачи перед отправкой.",
+    "planner_budget_mode_label": "Режим бюджета",
+    "planner_budget_mode_preferred": "Предпочтительно",
+    "planner_budget_mode_strict": "Строго",
+    "planner_budget_mode_helper": "Предпочтительно отдаёт приоритет маршрутам в рамках бюджета. Строго показывает только маршруты, чья полная оценка укладывается в бюджет.",
+    "planner_budget_status_within": "В рамках ориентировочного бюджета",
+    "planner_budget_status_may_exceed": "Может превысить бюджет",
+    "planner_budget_status_above": "Выше бюджета",
+    "planner_budget_status_confirm": "Стоимость требует уточнения",
+    "planner_budget_strict_empty": "При этих параметрах нет маршрутов строго в пределах €{budget}. Переключитесь на Предпочтительно или измените параметры.",
+    "planner_budget_switch_preferred": "Переключить на Предпочтительно",
+    "planner_budget_strict_summary": "Строго (€{budget})"
 };

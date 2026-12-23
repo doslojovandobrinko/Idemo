@@ -414,5 +414,16 @@ export const en: Record<string, any> = {
     "journey_return_to_origin": "Return to {origin}",
     "journey_departure_label": "Departure",
     "journey_leg_label": "Journey",
-    "journey_pickup_confirm_note": "Please enter or confirm your pickup location before sending."
+    "journey_pickup_confirm_note": "Please enter or confirm your pickup location before sending.",
+    "planner_budget_mode_label": "Budget preference",
+    "planner_budget_mode_preferred": "Preferred",
+    "planner_budget_mode_strict": "Strict",
+    "planner_budget_mode_helper": "Preferred prioritises outings within budget. Strict shows only outings whose estimated total fits your budget.",
+    "planner_budget_status_within": "Within estimated budget",
+    "planner_budget_status_may_exceed": "May exceed budget",
+    "planner_budget_status_above": "Above budget",
+    "planner_budget_status_confirm": "Cost requires confirmation",
+    "planner_budget_strict_empty": "No outings fit strictly within €{budget} for these preferences. Switch to Preferred or adjust your preferences.",
+    "planner_budget_switch_preferred": "Switch to Preferred",
+    "planner_budget_strict_summary": "Strict (€{budget})"
 };

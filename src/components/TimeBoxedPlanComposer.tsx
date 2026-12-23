@@ -11,6 +11,7 @@ import type { CountryId } from '../config/countries';
 import { locationService } from '../lib/locationService';
 import { CompanionHelpButton } from './travellersCompanion/CompanionHelpButton';
 import {
+  BudgetMode,
   CuratedTimeBoxedPlan,
   PLAN_START_HUBS,
   PlanMobilityMode,
@@ -86,6 +87,7 @@ interface PersistedTodayState {
   hours: PlanTimeWindowHours;
   startHubId: PlanStartHubId;
   mobility: PlanMobilityMode;
+  budgetMode: BudgetMode;
   activeIndex: number;
   expandedPlanId: string | null;
 }
@@ -95,6 +97,7 @@ const persistedTodayStateByCountry: Record<CountryId, PersistedTodayState> = {
     hours: 4,
     startHubId: 'new_belgrade',
     mobility: 'no_car',
+    budgetMode: 'preferred',
     activeIndex: 0,
     expandedPlanId: null,
   },
@@ -102,6 +105,7 @@ const persistedTodayStateByCountry: Record<CountryId, PersistedTodayState> = {
     hours: 4,
     startHubId: 'kotor_old_town',
     mobility: 'no_car',
+    budgetMode: 'preferred',
     activeIndex: 0,
     expandedPlanId: null,
   },
@@ -109,6 +113,7 @@ const persistedTodayStateByCountry: Record<CountryId, PersistedTodayState> = {
     hours: 4,
     startHubId: 'zagreb_ban_jelacic',
     mobility: 'no_car',
+    budgetMode: 'preferred',
     activeIndex: 0,
     expandedPlanId: null,
   },
@@ -116,6 +121,7 @@ const persistedTodayStateByCountry: Record<CountryId, PersistedTodayState> = {
     hours: 4,
     startHubId: 'budapest_deak',
     mobility: 'no_car',
+    budgetMode: 'preferred',
     activeIndex: 0,
     expandedPlanId: null,
   },
@@ -354,6 +360,7 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
   const [hours, setHours] = useState<PlanTimeWindowHours>(countryPersistedState.hours);
   const [startHubId, setStartHubId] = useState<PlanStartHubId>(countryPersistedState.startHubId);
   const [mobility, setMobility] = useState<PlanMobilityMode>(countryPersistedState.mobility);
+  const [budgetMode, setBudgetMode] = useState<BudgetMode>(countryPersistedState.budgetMode);
   const [activeIndex, setActiveIndex] = useState<number>(countryPersistedState.activeIndex);
   const [expandedPlanId, setExpandedPlanId] = useState<string | null>(countryPersistedState.expandedPlanId);
 
@@ -362,6 +369,7 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
   const [draftHours, setDraftHours] = useState<PlanTimeWindowHours>(hours);
   const [draftStartHubId, setDraftStartHubId] = useState<PlanStartHubId>(startHubId);
   const [draftMobility, setDraftMobility] = useState<PlanMobilityMode>(mobility);
+  const [draftBudgetMode, setDraftBudgetMode] = useState<BudgetMode>(budgetMode);
 
   // Per-plan save error state (keeps card usable with concise retry message if save fails)
   const [saveErrorPlanId, setSaveErrorPlanId] = useState<string | null>(null);
@@ -386,11 +394,13 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
     setHours(nextState.hours);
     setStartHubId(safeHub);
     setMobility(nextState.mobility);
+    setBudgetMode(nextState.budgetMode);
     setActiveIndex(nextState.activeIndex);
     setExpandedPlanId(nextState.expandedPlanId);
     setDraftHours(nextState.hours);
     setDraftStartHubId(safeHub);
     setDraftMobility(nextState.mobility);
+    setDraftBudgetMode(nextState.budgetMode);
     setIsSheetOpen(false);
     setSaveErrorPlanId(null);
   }, [selectedCountryId, hubAvailability]);
@@ -489,6 +499,7 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
         orbitY,
         hasAppliedMoodOrbit,
         budget,
+        budgetMode,
         selectedCategories,
         currentWeather,
         customOrigin: recoveryAnchor
@@ -510,6 +521,7 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
     orbitY,
     hasAppliedMoodOrbit,
     budget,
+    budgetMode,
     selectedCategories,
     currentWeather,
     recoveryAnchor,
@@ -537,9 +549,10 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
     countryPersistedState.hours = hours;
     countryPersistedState.startHubId = effectiveStartHubId;
     countryPersistedState.mobility = mobility;
+    countryPersistedState.budgetMode = budgetMode;
     countryPersistedState.activeIndex = activeIndex;
     countryPersistedState.expandedPlanId = expandedPlanId;
-  }, [countryPersistedState, hours, effectiveStartHubId, mobility, activeIndex, expandedPlanId]);
+  }, [countryPersistedState, hours, effectiveStartHubId, mobility, budgetMode, activeIndex, expandedPlanId]);
 
   const scrollToSlide = useCallback((index: number, behavior: ScrollBehavior = 'smooth') => {
     const track = carouselRef.current;
@@ -624,8 +637,9 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
     setDraftHours(hours);
     setDraftStartHubId(effectiveStartHubId);
     setDraftMobility(mobility);
+    setDraftBudgetMode(budgetMode);
     setIsSheetOpen(true);
-  }, [hours, effectiveStartHubId, mobility]);
+  }, [hours, effectiveStartHubId, mobility, budgetMode]);
 
   const dismissFilterSheet = useCallback(() => {
     // Discard uncommitted draft changes
@@ -636,19 +650,32 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
     setHours(draftHours);
     setStartHubId(draftStartHubId);
     setMobility(draftMobility);
+    setBudgetMode(draftBudgetMode);
     setExpandedPlanId(null);
     setSaveErrorPlanId(null);
     setActiveIndex(0);
     countryPersistedState.hours = draftHours;
     countryPersistedState.startHubId = draftStartHubId;
     countryPersistedState.mobility = draftMobility;
+    countryPersistedState.budgetMode = draftBudgetMode;
     countryPersistedState.activeIndex = 0;
     countryPersistedState.expandedPlanId = null;
     setIsSheetOpen(false);
     window.requestAnimationFrame(() => {
       carouselRef.current?.scrollTo({ left: 0, behavior: 'auto' });
     });
-  }, [countryPersistedState, draftHours, draftStartHubId, draftMobility]);
+  }, [countryPersistedState, draftHours, draftStartHubId, draftMobility, draftBudgetMode]);
+
+  const switchToPreferredBudgetMode = useCallback(() => {
+    setBudgetMode('preferred');
+    setDraftBudgetMode('preferred');
+    setExpandedPlanId(null);
+    setSaveErrorPlanId(null);
+    setActiveIndex(0);
+    countryPersistedState.budgetMode = 'preferred';
+    countryPersistedState.activeIndex = 0;
+    countryPersistedState.expandedPlanId = null;
+  }, [countryPersistedState]);
 
   const formatTimeLabel = useCallback(
     (w: PlanTimeWindowHours): string => {
@@ -676,15 +703,24 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
       mobility === 'no_car'
         ? t.planner_today_no_car || 'No car'
         : t.planner_today_with_car || 'With car';
-    return `${timePart} · ${areaPart} · ${transportPart}`;
+    const strictPart =
+      budgetMode === 'strict' && typeof budget === 'number' && Number.isFinite(budget) && budget > 0
+        ? ` · ${interpolate(t.planner_budget_strict_summary || 'Strict (€{budget})', {
+            budget: Math.round(budget),
+          })}`
+        : '';
+    return `${timePart} · ${areaPart} · ${transportPart}${strictPart}`;
   }, [
     hours,
     formatTimeLabel,
     currentHubLabel,
     mobility,
+    budgetMode,
+    budget,
     t.planner_today_from_area,
     t.planner_today_no_car,
     t.planner_today_with_car,
+    t.planner_budget_strict_summary,
   ]);
 
   const handlePrimarySaveAction = async (plan: CuratedTimeBoxedPlan, alreadySaved: boolean) => {
@@ -840,6 +876,45 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
                   </div>
                 </fieldset>
 
+                {/* 4. Budget preference selector (Preferred / Strict) */}
+                <fieldset className="space-y-2">
+                  <legend className="text-[13px] font-sans font-semibold text-[#2D3025]">
+                    {t.planner_budget_mode_label || 'Budget preference'}
+                  </legend>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      data-testid="timeboxed-budget-mode-preferred"
+                      aria-pressed={draftBudgetMode === 'preferred'}
+                      onClick={() => setDraftBudgetMode('preferred')}
+                      className={`min-h-[46px] px-3 rounded-[10px] text-[14.5px] font-sans font-medium border transition-colors cursor-pointer ${
+                        draftBudgetMode === 'preferred'
+                          ? 'bg-[#2D3025] text-[#FAF9F5] border-[#2D3025]'
+                          : 'bg-white text-[#2D3025] border-[#DDD7C8] hover:bg-[#F3EFE6]'
+                      }`}
+                    >
+                      {t.planner_budget_mode_preferred || 'Preferred'}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="timeboxed-budget-mode-strict"
+                      aria-pressed={draftBudgetMode === 'strict'}
+                      onClick={() => setDraftBudgetMode('strict')}
+                      className={`min-h-[46px] px-3 rounded-[10px] text-[14.5px] font-sans font-medium border transition-colors cursor-pointer ${
+                        draftBudgetMode === 'strict'
+                          ? 'bg-[#2D3025] text-[#FAF9F5] border-[#2D3025]'
+                          : 'bg-white text-[#2D3025] border-[#DDD7C8] hover:bg-[#F3EFE6]'
+                      }`}
+                    >
+                      {t.planner_budget_mode_strict || 'Strict'}
+                    </button>
+                  </div>
+                  <p className="text-[12.5px] font-sans text-[#5A584F] leading-snug">
+                    {t.planner_budget_mode_helper ||
+                      'Preferred prioritises outings within budget. Strict shows only outings whose estimated total fits your budget.'}
+                  </p>
+                </fieldset>
+
                 {/* Preserved optional Mood Orbit preference shortcut */}
                 {onOpenMoodOrbit && (
                   <div className="pt-3 border-t border-[#E7E2D6] flex items-center justify-between gap-3">
@@ -962,16 +1037,38 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
           className="mt-4 py-7 px-4 border-t border-b border-[#E5E0D4] text-left space-y-3"
         >
           <p className="font-sans text-[15px] text-[#45433A] leading-relaxed">
-            {t.planner_today_empty_title || 'No outings match these preferences yet.'}
+            {budgetMode === 'strict' && typeof budget === 'number' && Number.isFinite(budget) && budget > 0
+              ? interpolate(
+                  t.planner_budget_strict_empty ||
+                    'No outings fit strictly within €{budget} for these preferences. Switch to Preferred or adjust your preferences.',
+                  { budget: Math.round(budget) }
+                )
+              : t.planner_today_empty_title || 'No outings match these preferences yet.'}
           </p>
-          <button
-            type="button"
-            data-testid="timeboxed-empty-adjust-btn"
-            onClick={openFilterSheet}
-            className="min-h-[44px] px-5 rounded-[10px] bg-[#800020] hover:bg-[#6A001A] text-[#FAF9F5] font-sans text-[14.5px] font-semibold transition-colors cursor-pointer"
-          >
-            {t.planner_today_adjust_preferences || 'Adjust preferences'}
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            {budgetMode === 'strict' && typeof budget === 'number' && Number.isFinite(budget) && budget > 0 && (
+              <button
+                type="button"
+                data-testid="timeboxed-empty-switch-preferred-btn"
+                onClick={switchToPreferredBudgetMode}
+                className="min-h-[44px] px-5 rounded-[10px] bg-[#800020] hover:bg-[#6A001A] text-[#FAF9F5] font-sans text-[14.5px] font-semibold transition-colors cursor-pointer"
+              >
+                {t.planner_budget_switch_preferred || 'Switch to Preferred'}
+              </button>
+            )}
+            <button
+              type="button"
+              data-testid="timeboxed-empty-adjust-btn"
+              onClick={openFilterSheet}
+              className={`min-h-[44px] px-5 rounded-[10px] font-sans text-[14.5px] font-semibold transition-colors cursor-pointer ${
+                budgetMode === 'strict' && typeof budget === 'number' && Number.isFinite(budget) && budget > 0
+                  ? 'border border-[#2D3025] bg-transparent text-[#2D3025] hover:bg-[#EFECE3]'
+                  : 'bg-[#800020] hover:bg-[#6A001A] text-[#FAF9F5]'
+              }`}
+            >
+              {t.planner_today_adjust_preferences || 'Adjust preferences'}
+            </button>
+          </div>
         </div>
       ) : (
         <div className="mt-3">
@@ -1045,6 +1142,22 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
                   >
                     {metaLine}
                   </p>
+
+                  {/* 4b. Restrained Editorial Budget Status (when visitor budget is active) */}
+                  {plan.budgetStatusLabel && (
+                    <p
+                      data-testid={`timeboxed-plan-budget-status-${idx}`}
+                      className={`mt-0.5 font-sans text-[13px] font-medium leading-snug ${
+                        plan.budgetStatus === 'within_budget'
+                          ? 'text-[#315037]'
+                          : plan.budgetStatus === 'above_budget'
+                            ? 'text-[#7A2E1D]'
+                            : 'text-[#6E4716]'
+                      }`}
+                    >
+                      {plan.budgetStatusLabel}
+                    </p>
+                  )}
 
                   {/* 5. Material Booking Notice (ONLY when requirement materially affects doing the outing) */}
                   {plan.materialNotice && (
@@ -1155,12 +1268,35 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
                           <dd className="text-[#45433A]">{plan.compactTravelSummary}</dd>
                         </div>
 
-                        {plan.spendIncludesNote && (
-                          <div className="grid grid-cols-[minmax(108px,36%)_1fr] gap-x-3 items-baseline">
+                        {(plan.spendBreakdownLines?.venueLine ||
+                          plan.spendBreakdownLines?.transportLine ||
+                          plan.spendIncludesNote) && (
+                          <div
+                            data-testid={`timeboxed-plan-spend-breakdown-${idx}`}
+                            className="grid grid-cols-[minmax(108px,36%)_1fr] gap-x-3 items-baseline"
+                          >
                             <dt className="font-semibold text-[#2D3025]">
                               {t.planner_today_spend_includes || 'Estimated spend'}
                             </dt>
-                            <dd className="text-[#45433A]">{plan.spendIncludesNote}</dd>
+                            <dd className="text-[#45433A] space-y-0.5">
+                              {plan.spendBreakdownLines?.venueLine || plan.spendBreakdownLines?.transportLine ? (
+                                <>
+                                  {plan.spendBreakdownLines.venueLine && (
+                                    <span className="block">{plan.spendBreakdownLines.venueLine}</span>
+                                  )}
+                                  {plan.spendBreakdownLines.transportLine && (
+                                    <span className="block">{plan.spendBreakdownLines.transportLine}</span>
+                                  )}
+                                  {plan.spendBreakdownLines.disclosureLine && (
+                                    <span className="block text-[12.5px] text-[#5A584F]">
+                                      {plan.spendBreakdownLines.disclosureLine}
+                                    </span>
+                                  )}
+                                </>
+                              ) : (
+                                plan.spendIncludesNote
+                              )}
+                            </dd>
                           </div>
                         )}
 

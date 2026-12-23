@@ -9,8 +9,14 @@ import path from 'node:path';
 import type { Recommendation } from '../types';
 import {
   CANONICAL_JOURNEY_HUBS,
+  PLANNER_APPROVAL_STORAGE_KEY,
+  SESSION_ITINERARY_ORIGIN_REF_KEY,
   buildJourneyOriginContextFromLeg,
   buildPrivacySafeIcsJourneyLines,
+  canPersistSessionItineraryOriginRef,
+  clearApprovedFingerprintForCountry,
+  clearSessionItineraryOriginRef,
+  computeCountryItineraryFingerprint,
   containsRawCoordinates,
   formatContextualTravelTime,
   formatLegOriginHeadline,
@@ -21,21 +27,36 @@ import {
   getLocalizedHubLabel,
   isHubIdActive,
   isLiveGpsOriginLabel,
+  isScheduledItemInCountry,
   isSensitiveMedicalLocationLabel,
   isSensitiveMedicalRecommendation,
+  makeScheduledItemStorageKey,
+  readApprovedFingerprintForCountry,
   readSanitizedPersistedOrigin,
+  readSessionItineraryOriginRef,
+  reconstructJourneyOriginFromSavedItinerary,
   resolveCanonicalHub,
   resolveCanonicalHubId,
   resolveConsecutiveJourneyLegs,
   resolvePrivacySafeExportTravelTime,
+  resolveScheduledItemCountry,
   sanitizeOriginForExport,
   sanitizeOriginForPartnerPrefill,
   sanitizeOriginForPersistence,
   sanitizeSharedUrlForPrivacy,
+  saveSessionItineraryOriginRef,
+  selectScheduledItemsForCountry,
+  writeApprovedFingerprintForCountry,
   type JourneyOriginContext,
   type PersistedJourneyOriginMeta,
   type ScheduledJourneyItem,
+  type SessionItineraryOriginRef,
 } from '../lib/journeyOrigin';
+import {
+  buildCanonicalAppScreenPath,
+  buildCanonicalRecommendationPath,
+  parseCampaignDeepLink,
+} from '../lib/canonicalLinks';
 import {
   BASE_LOCATION_HUBS,
   getAvailableBaseLocationHubs,
@@ -1240,6 +1261,839 @@ function runAllGate3BTests(): void {
       assert.ok(
         previewSlice.includes('resolvePrivacySafeExportTravelTime('),
         'Print Preview must use resolvePrivacySafeExportTravelTime'
+      );
+    }
+  );
+
+  // =========================================================================
+  // K. GATE 3B.2 — COUNTRY ISOLATION REGRESSION TESTS (RS / ME / HR / HU)
+  // =========================================================================
+  function createMemoryStorage() {
+    const map = new Map<string, string>();
+    return {
+      getItem: (key: string) => (map.has(key) ? map.get(key)! : null),
+      setItem: (key: string, value: string) => {
+        map.set(key, String(value));
+      },
+      removeItem: (key: string) => {
+        map.delete(key);
+      },
+      snapshot: () => Object.fromEntries(map.entries()),
+    };
+  }
+
+  runCase(
+    'K1. Country Isolation E2E: Save 2 RS recs -> switch to ME/HU/HR -> save 2 ME recs -> return to RS intact without cross-country bleed',
+    () => {
+      const rsBundle: PersistedJourneyOriginMeta = {
+        schemaVersion: 1,
+        source: 'hub',
+        countryId: 'serbia',
+        hubId: 'new_belgrade',
+        publicLabel: 'New Belgrade',
+        planBundleId: 'tbplan_rs_new_belgrade_k1',
+      };
+      const meBundle: PersistedJourneyOriginMeta = {
+        schemaVersion: 1,
+        source: 'hub',
+        countryId: 'montenegro',
+        hubId: 'kotor_old_town',
+        publicLabel: 'Kotor Old Town',
+        planBundleId: 'tbplan_me_kotor_k1',
+      };
+
+      const allCatalog: Recommendation[] = [
+        ...SERBIA_RECS,
+        ...MONTENEGRO_RECS,
+        ...CROATIA_RECS,
+        ...HUNGARY_RECS,
+      ];
+
+      // 1. Save 2 Serbian recommendations into shared idemo_schedule storage
+      let rawSchedule: ScheduledJourneyItem[] = [
+        { ...SERBIA_RECS[0], scheduledDate: '2026-12-23', isAvailable: true, journeyOrigin: rsBundle },
+        { ...SERBIA_RECS[1], scheduledDate: '2026-12-23', isAvailable: true, journeyOrigin: rsBundle },
+      ];
+
+      // 2. Switch to Montenegro, Hungary, Croatia -> zero Serbia items visible, zero Unavailable/Archived ghost entries
+      for (const otherCountry of ['montenegro', 'hungary', 'croatia'] as const) {
+        const scoped = selectScheduledItemsForCountry(rawSchedule, otherCountry, allCatalog);
+        assert.equal(scoped.length, 0, `${otherCountry} must see 0 Serbia items`);
+        const legs = resolveConsecutiveJourneyLegs(scoped, otherCountry, 'en');
+        assert.equal(legs.size, 0, `${otherCountry} must compute 0 legs from Serbia items`);
+      }
+
+      // 3. Save 2 Montenegro recommendations -> Montenegro sees ONLY its 2 items (NOT 4)
+      rawSchedule = [
+        ...rawSchedule,
+        { ...MONTENEGRO_RECS[0], scheduledDate: '2026-12-24', isAvailable: true, journeyOrigin: meBundle },
+        { ...MONTENEGRO_RECS[1], scheduledDate: '2026-12-24', isAvailable: true, journeyOrigin: meBundle },
+      ];
+      const meScoped = selectScheduledItemsForCountry(rawSchedule, 'montenegro', allCatalog);
+      assert.equal(meScoped.length, 2);
+      assert.deepEqual(
+        meScoped.map((i) => i.id),
+        ['me-perast', 'me-budva-citadel']
+      );
+
+      // Montenegro legs / copy / ICS / PDF payloads contain zero Serbian items
+      const meLegs = resolveConsecutiveJourneyLegs(meScoped, 'montenegro', 'en');
+      assert.equal(meLegs.size, 2);
+      assert.equal(meLegs.has('rs-kalemegdan'), false);
+      assert.equal(meLegs.has('rs-zemun-quay'), false);
+      const meExportText = meScoped
+        .map((item) => {
+          const leg = meLegs.get(item.id);
+          return [
+            item.title,
+            leg ? formatLegTravelSummary(leg, 'en', EN_LOCALE, true) || '' : '',
+            buildPrivacySafeIcsJourneyLines(leg, 'en', EN_LOCALE).join('\n'),
+          ].join('\n');
+        })
+        .join('\n');
+      assert.ok(meExportText.includes('Perast'));
+      assert.ok(meExportText.includes('Kotor'));
+      assert.ok(!meExportText.includes('Kalemegdan'));
+      assert.ok(!meExportText.includes('New Belgrade'));
+
+      // 4. Add 1 Hungary and 1 Croatia stop -> each country stays strictly isolated
+      rawSchedule = [
+        ...rawSchedule,
+        { ...HUNGARY_RECS[0], scheduledDate: '2026-12-25', isAvailable: true },
+        { ...CROATIA_RECS[0], scheduledDate: '2026-12-26', isAvailable: true },
+      ];
+      assert.deepEqual(
+        selectScheduledItemsForCountry(rawSchedule, 'hungary', allCatalog).map((i) => i.id),
+        ['hu-szentendre']
+      );
+      assert.deepEqual(
+        selectScheduledItemsForCountry(rawSchedule, 'croatia', allCatalog).map((i) => i.id),
+        ['hr-lokrum']
+      );
+
+      // 5. Return to Serbia -> both original Serbian items, dates, and journeyOrigin intact
+      const rsScoped = selectScheduledItemsForCountry(rawSchedule, 'serbia', allCatalog);
+      assert.equal(rsScoped.length, 2);
+      assert.deepEqual(
+        rsScoped.map((i) => i.id),
+        ['rs-kalemegdan', 'rs-zemun-quay']
+      );
+      assert.equal(rsScoped[0].scheduledDate, '2026-12-23');
+      assert.equal(rsScoped[1].scheduledDate, '2026-12-23');
+      assert.equal(rsScoped[0].journeyOrigin?.hubId, 'new_belgrade');
+      assert.equal(rsScoped[1].journeyOrigin?.planBundleId, 'tbplan_rs_new_belgrade_k1');
+    }
+  );
+
+  runCase(
+    'K2. Cross-Country Identical Recommendation IDs: zero storage-key collision, edit isolation & delete isolation',
+    () => {
+      const rsSharedId = makeRec({
+        id: '1',
+        title: 'Princess Ljubica Residence',
+        location: 'Belgrade, Serbia',
+        countryCode: 'RS',
+      });
+      const meSharedId = makeRec({
+        id: '1',
+        title: 'Kotor Maritime Museum',
+        location: 'Kotor, Montenegro',
+        countryCode: 'ME',
+      });
+      const huSharedId = makeRec({
+        id: '1',
+        title: 'Budapest Parliament Walk',
+        location: 'Budapest, Hungary',
+        countryCode: 'HU',
+      });
+
+      const rsItem: ScheduledJourneyItem = { ...rsSharedId, scheduledDate: '2026-12-23', isAvailable: true };
+      const meItem: ScheduledJourneyItem = { ...meSharedId, scheduledDate: '2026-12-24', isAvailable: true };
+      const huItem: ScheduledJourneyItem = { ...huSharedId, scheduledDate: '2026-12-25', isAvailable: true };
+
+      // Distinct country-scoped deduplication keys
+      assert.equal(makeScheduledItemStorageKey(rsItem), 'RS::1');
+      assert.equal(makeScheduledItemStorageKey(meItem), 'ME::1');
+      assert.equal(makeScheduledItemStorageKey(huItem), 'HU::1');
+
+      const combined: ScheduledJourneyItem[] = [rsItem, meItem, huItem];
+      assert.equal(selectScheduledItemsForCountry(combined, 'serbia')[0].title, 'Princess Ljubica Residence');
+      assert.equal(selectScheduledItemsForCountry(combined, 'montenegro')[0].title, 'Kotor Maritime Museum');
+      assert.equal(selectScheduledItemsForCountry(combined, 'hungary')[0].title, 'Budapest Parliament Walk');
+      assert.equal(selectScheduledItemsForCountry(combined, 'croatia').length, 0);
+
+      // Country-scoped date edit on Montenegro id='1' never alters Serbia or Hungary id='1'
+      const afterMeDateEdit = combined.map((item) =>
+        String(item.id) === '1' && isScheduledItemInCountry(item, 'montenegro')
+          ? { ...item, scheduledDate: '2026-12-29' }
+          : item
+      );
+      assert.equal(selectScheduledItemsForCountry(afterMeDateEdit, 'montenegro')[0].scheduledDate, '2026-12-29');
+      assert.equal(selectScheduledItemsForCountry(afterMeDateEdit, 'serbia')[0].scheduledDate, '2026-12-23');
+      assert.equal(selectScheduledItemsForCountry(afterMeDateEdit, 'hungary')[0].scheduledDate, '2026-12-25');
+
+      // Country-scoped removal of Montenegro id='1' preserves Serbia and Hungary id='1'
+      const afterMeDelete = afterMeDateEdit.filter(
+        (item) => !(String(item.id) === '1' && isScheduledItemInCountry(item, 'montenegro'))
+      );
+      assert.equal(selectScheduledItemsForCountry(afterMeDelete, 'montenegro').length, 0);
+      assert.equal(selectScheduledItemsForCountry(afterMeDelete, 'serbia').length, 1);
+      assert.equal(selectScheduledItemsForCountry(afterMeDelete, 'hungary').length, 1);
+    }
+  );
+
+  runCase(
+    'K3. Genuine Active-Country Archived Items vs Foreign Items & Fail-Closed Preservation of Ambiguous Legacy Records',
+    () => {
+      // Genuine archived Serbia item still belongs to Serbia (so Planner can show Unavailable/Archived only in Serbia)
+      const archivedSerbiaItem: ScheduledJourneyItem = {
+        ...makeRec({
+          id: 'rs-archived-legacy',
+          title: 'Old Savamala Gallery',
+          location: 'Belgrade, Serbia',
+          countryCode: 'RS',
+        }),
+        scheduledDate: '2026-12-23',
+        isAvailable: false,
+      };
+      // Ambiguous legacy record with missing countryCode, neutral numeric ID, and neutral location
+      const ambiguousLegacyItem = {
+        id: '999',
+        title: 'Mystery Café Stop',
+        location: 'Old Town',
+        scheduledDate: '2026-12-23',
+      } as unknown as ScheduledJourneyItem;
+
+      const rawStore: ScheduledJourneyItem[] = [
+        archivedSerbiaItem,
+        { ...MONTENEGRO_RECS[0], scheduledDate: '2026-12-24', isAvailable: true },
+        ambiguousLegacyItem,
+      ];
+      const rawSnapshotBefore = JSON.stringify(rawStore);
+
+      // Serbia sees its own archived item, NOT Montenegro, NOT ambiguous legacy
+      const rsScoped = selectScheduledItemsForCountry(rawStore, 'serbia');
+      assert.equal(rsScoped.length, 1);
+      assert.equal(rsScoped[0].id, 'rs-archived-legacy');
+      assert.equal(rsScoped[0].isAvailable, false);
+
+      // Montenegro sees ONLY its own item, NOT archived Serbia, NOT ambiguous legacy
+      const meScoped = selectScheduledItemsForCountry(rawStore, 'montenegro');
+      assert.equal(meScoped.length, 1);
+      assert.equal(meScoped[0].id, 'me-perast');
+
+      // Ambiguous legacy item fails closed (null country owner) and is NEVER mutated or deleted from rawStore
+      assert.equal(resolveScheduledItemCountry(ambiguousLegacyItem), null);
+      assert.equal(makeScheduledItemStorageKey(ambiguousLegacyItem), '__LEGACY__::999');
+      for (const country of ['serbia', 'montenegro', 'croatia', 'hungary'] as const) {
+        assert.equal(
+          selectScheduledItemsForCountry(rawStore, country).some((i) => i.id === '999'),
+          false
+        );
+      }
+      assert.equal(JSON.stringify(rawStore), rawSnapshotBefore);
+    }
+  );
+
+  runCase(
+    'K4. Country-Scoped Approval Isolation: approving Serbia never authorises Montenegro/Croatia/Hungary & legacy unscoped approval fails closed',
+    () => {
+      const storage = createMemoryStorage();
+      const identicalItems = [{ id: '1', scheduledDate: '2026-12-23' }];
+
+      const rsFp = computeCountryItineraryFingerprint('serbia', identicalItems);
+      const meFp = computeCountryItineraryFingerprint('montenegro', identicalItems);
+      const huFp = computeCountryItineraryFingerprint('hungary', identicalItems);
+      const hrFp = computeCountryItineraryFingerprint('croatia', identicalItems);
+
+      assert.ok(rsFp.startsWith('RS::'));
+      assert.ok(meFp.startsWith('ME::'));
+      assert.notEqual(rsFp, meFp);
+      assert.notEqual(rsFp, huFp);
+      assert.notEqual(rsFp, hrFp);
+
+      // Approve Serbia
+      writeApprovedFingerprintForCountry(storage, 'serbia', rsFp);
+      assert.equal(readApprovedFingerprintForCountry(storage, 'serbia'), rsFp);
+      assert.equal(readApprovedFingerprintForCountry(storage, 'montenegro'), '');
+      assert.equal(readApprovedFingerprintForCountry(storage, 'hungary'), '');
+      assert.equal(readApprovedFingerprintForCountry(storage, 'croatia'), '');
+
+      // Approve Montenegro -> preserves Serbia approval independently
+      writeApprovedFingerprintForCountry(storage, 'montenegro', meFp);
+      assert.equal(readApprovedFingerprintForCountry(storage, 'serbia'), rsFp);
+      assert.equal(readApprovedFingerprintForCountry(storage, 'montenegro'), meFp);
+
+      // Clearing Montenegro does not clear Serbia
+      clearApprovedFingerprintForCountry(storage, 'montenegro');
+      assert.equal(readApprovedFingerprintForCountry(storage, 'serbia'), rsFp);
+      assert.equal(readApprovedFingerprintForCountry(storage, 'montenegro'), '');
+
+      // Legacy plain-string approval fails closed across all countries
+      storage.setItem(PLANNER_APPROVAL_STORAGE_KEY, '1@2026-12-23');
+      for (const country of ['serbia', 'montenegro', 'croatia', 'hungary'] as const) {
+        assert.equal(readApprovedFingerprintForCountry(storage, country), '');
+      }
+    }
+  );
+
+  runCase(
+    'K5. Source-Level Country Isolation Guards in App.tsx (Planner, Print, Schedule Mutations, Approval)',
+    () => {
+      const appSource = fs.readFileSync(path.join(process.cwd(), 'src/App.tsx'), 'utf8');
+      assert.ok(
+        appSource.includes('selectScheduledItemsForCountry(storedItems, activeCountryId'),
+        'resolvePlannerItems must scope storedItems via selectScheduledItemsForCountry'
+      );
+      assert.ok(
+        appSource.includes('makeScheduledItemStorageKey({ ...item, id: normId })'),
+        'getInitialSchedule must deduplicate with country-scoped makeScheduledItemStorageKey'
+      );
+      assert.ok(
+        appSource.includes('computeCountryItineraryFingerprint(activeCountryId,'),
+        'PlanScreen must compute country-scoped approval fingerprints'
+      );
+      assert.ok(
+        appSource.includes('readApprovedFingerprintForCountry(safeStorage, activeCountryId)'),
+        'PlanScreen must read country-scoped approval state'
+      );
+      assert.ok(
+        appSource.includes('writeApprovedFingerprintForCountry(safeStorage, activeCountryId,'),
+        'PlanScreen must persist country-scoped approval state'
+      );
+      const printBlockIdx = appSource.indexOf('const printLegs = resolveConsecutiveJourneyLegs(');
+      assert.ok(printBlockIdx > 0, 'Expected printLegs itinerary block in App.tsx');
+      const printSlice = appSource.slice(printBlockIdx, printBlockIdx + 5000);
+      assert.ok(
+        printSlice.includes('resolvedScheduledItems'),
+        'Print itinerary block must render country-scoped resolvedScheduledItems'
+      );
+      assert.ok(
+        !printSlice.includes('locationService.resolveDisplayTravelTime'),
+        'Print itinerary block must not invoke live-GPS locationService.resolveDisplayTravelTime'
+      );
+      assert.ok(
+        printSlice.includes('resolvePrivacySafeExportTravelTime('),
+        'Print itinerary block must use privacy-safe export travel time helper'
+      );
+    }
+  );
+
+  // =========================================================================
+  // L. GATE 3B.2 — NAVIGATION & JOURNEY ORIGIN CONTINUITY ACROSS REFRESH
+  // =========================================================================
+  const PRINCESS_LJUBICA = makeRec({
+    id: '58',
+    title: "Princess Ljubica's Residence",
+    category: 'History',
+    location: 'Kosančićev Venac, Belgrade',
+    coordinates: { lat: 44.8174, lng: 20.4521 },
+    travelTime: '10 min walk from Republic Square',
+    countryCode: 'RS',
+  });
+  const ZEMUN_KAFANAS = makeRec({
+    id: '74',
+    title: 'Kafanas of Old Zemun',
+    category: 'Gastronomy',
+    location: 'Zemun, Belgrade',
+    coordinates: { lat: 44.8453, lng: 20.4136 },
+    travelTime: '22 min from Republic Square',
+    countryCode: 'RS',
+  });
+
+  runCase(
+    'L1. Live Reproduction — Saved New Belgrade 2-Stop Itinerary Preserves Stop 1 (~3.7 km) & Stop 2 (~5.1 km) Origins Across Refresh',
+    () => {
+      const sessionStore = createMemoryStorage();
+      // Global user preference remains Republic Square (default) and must NOT be mutated
+      locationService.setSelectedHub('republic_square');
+      const globalBefore = { ...locationService.getActiveOrigin('serbia') };
+
+      const nbBundle: PersistedJourneyOriginMeta = {
+        schemaVersion: 1,
+        source: 'hub',
+        countryId: 'serbia',
+        hubId: 'new_belgrade',
+        publicLabel: 'New Belgrade',
+        mobility: 'no_car',
+        planBundleId: 'tbplan_nb_live_repro',
+      };
+
+      const savedTwoStops: ScheduledJourneyItem[] = [
+        { ...PRINCESS_LJUBICA, scheduledDate: '2026-12-23', isAvailable: true, journeyOrigin: nbBundle },
+        { ...ZEMUN_KAFANAS, scheduledDate: '2026-12-23', isAvailable: true, journeyOrigin: nbBundle },
+      ];
+
+      // Initial Planner legs before refresh
+      const initialLegs = resolveConsecutiveJourneyLegs(savedTwoStops, 'serbia', 'en');
+      const stop1Leg = initialLegs.get('58')!;
+      const stop2Leg = initialLegs.get('74')!;
+      assert.equal(stop1Leg.legKind, 'departure');
+      assert.ok(stop1Leg.originLabel.includes('New Belgrade'));
+      assert.equal(stop2Leg.legKind, 'previous_stop');
+      assert.equal(stop2Leg.previousStopId, '58');
+
+      // --- STOP 1: Open from Planner -> persist minimal session ref -> simulate full browser refresh ---
+      const stop1InitialCtx = buildJourneyOriginContextFromLeg(stop1Leg, 'en')!;
+      assert.equal(canPersistSessionItineraryOriginRef(stop1InitialCtx), true);
+      saveSessionItineraryOriginRef(
+        {
+          recId: '58',
+          countryId: 'serbia',
+          planBundleId: stop1InitialCtx.planBundleId,
+          scheduledDate: '2026-12-23',
+        },
+        sessionStore
+      );
+
+      // Verify minimal non-sensitive payload in sessionStorage (zero coords/labels/addresses)
+      const rawRefStop1 = sessionStore.getItem(SESSION_ITINERARY_ORIGIN_REF_KEY)!;
+      assert.ok(!rawRefStop1.includes('44.'));
+      assert.ok(!rawRefStop1.includes('New Belgrade'));
+
+      // After refresh: in-memory activeJourneyOrigin is null, reconstruct from sessionRef + savedTwoStops
+      const restoredRef1 = readSessionItineraryOriginRef(sessionStore);
+      const reconstructed1 = reconstructJourneyOriginFromSavedItinerary({
+        recId: '58',
+        countryId: 'serbia',
+        resolvedScheduledItems: savedTwoStops,
+        language: 'en',
+        sessionRef: restoredRef1,
+      });
+      assert.ok(reconstructed1, 'Stop 1 journey origin must reconstruct across refresh');
+      assert.equal(reconstructed1.hubId, 'new_belgrade');
+      assert.equal(reconstructed1.legKind, 'departure');
+      const stop1Transit = resolveLocalTransitForRecommendation(
+        PRINCESS_LJUBICA.coordinates,
+        'serbia',
+        reconstructed1
+      );
+      assert.equal(stop1Transit.usingJourneyOrigin, true);
+      assert.ok(stop1Transit.transit.originLabelEn.includes('New Belgrade'));
+      assert.ok(!stop1Transit.transit.originLabelEn.includes('Republic Square'));
+      assert.ok(
+        stop1Transit.transit.distanceKm >= 2.8 && stop1Transit.transit.distanceKm <= 4.6,
+        `Expected Stop 1 road distance near ~3.7 km from New Belgrade, got ${stop1Transit.transit.distanceKm}`
+      );
+
+      // --- STOP 2: Open from Planner -> persist minimal session ref -> simulate full browser refresh ---
+      const stop2InitialCtx = buildJourneyOriginContextFromLeg(stop2Leg, 'en')!;
+      assert.equal(canPersistSessionItineraryOriginRef(stop2InitialCtx), true);
+      saveSessionItineraryOriginRef(
+        {
+          recId: '74',
+          countryId: 'serbia',
+          planBundleId: stop2InitialCtx.planBundleId,
+          scheduledDate: '2026-12-23',
+        },
+        sessionStore
+      );
+
+      const restoredRef2 = readSessionItineraryOriginRef(sessionStore);
+      const reconstructed2 = reconstructJourneyOriginFromSavedItinerary({
+        recId: '74',
+        countryId: 'serbia',
+        resolvedScheduledItems: savedTwoStops,
+        language: 'en',
+        sessionRef: restoredRef2,
+      });
+      assert.ok(reconstructed2, 'Stop 2 journey origin must reconstruct across refresh');
+      assert.equal(reconstructed2.legKind, 'previous_stop');
+      assert.equal(reconstructed2.previousStopTitle, "Princess Ljubica's Residence");
+      const stop2Transit = resolveLocalTransitForRecommendation(
+        ZEMUN_KAFANAS.coordinates,
+        'serbia',
+        reconstructed2
+      );
+      assert.equal(stop2Transit.usingJourneyOrigin, true);
+      assert.ok(stop2Transit.transit.originLabelEn.includes("Princess Ljubica's Residence"));
+      assert.ok(!stop2Transit.transit.originLabelEn.includes('Republic Square'));
+      assert.ok(
+        stop2Transit.transit.distanceKm >= 4.0 && stop2Transit.transit.distanceKm <= 5.8,
+        `Expected Stop 2 road distance near ~5.1 km from Stop 1, got ${stop2Transit.transit.distanceKm}`
+      );
+
+      // Global locationService preference remained completely untouched
+      assert.deepEqual(locationService.getActiveOrigin('serbia'), globalBefore);
+    }
+  );
+
+  runCase(
+    'L2. Dynamic Recalculation Across Refresh: Rescheduled, Reordered, Removed & Archived Itinerary Stops Never Use Stale Origins',
+    () => {
+      const nbBundle: PersistedJourneyOriginMeta = {
+        schemaVersion: 1,
+        source: 'hub',
+        countryId: 'serbia',
+        hubId: 'new_belgrade',
+        publicLabel: 'New Belgrade',
+        planBundleId: 'tbplan_nb_dynamic_l2',
+      };
+      const baseStops: ScheduledJourneyItem[] = [
+        { ...PRINCESS_LJUBICA, scheduledDate: '2026-12-23', isAvailable: true, journeyOrigin: nbBundle },
+        { ...ZEMUN_KAFANAS, scheduledDate: '2026-12-23', isAvailable: true, journeyOrigin: nbBundle },
+      ];
+      const stop2Ref: SessionItineraryOriginRef = {
+        recId: '74',
+        countryId: 'serbia',
+        planBundleId: 'tbplan_nb_dynamic_l2',
+        scheduledDate: '2026-12-23',
+      };
+
+      // 1. Stop 2 rescheduled to a different day -> dynamically recalculates as fresh departure from New Belgrade
+      const rescheduled: ScheduledJourneyItem[] = [
+        baseStops[0],
+        { ...baseStops[1], scheduledDate: '2026-12-24' },
+      ];
+      const afterReschedule = reconstructJourneyOriginFromSavedItinerary({
+        recId: '74',
+        countryId: 'serbia',
+        resolvedScheduledItems: rescheduled,
+        language: 'en',
+        sessionRef: stop2Ref,
+      });
+      assert.ok(afterReschedule);
+      assert.equal(afterReschedule.legKind, 'departure');
+      assert.equal(afterReschedule.previousStopTitle, undefined);
+      assert.ok(afterReschedule.label.includes('New Belgrade'));
+
+      // 2. Stops reordered (Stop 2 moved before Stop 1) -> Stop 2 departs New Belgrade, Stop 1 chains from Stop 2
+      const reordered: ScheduledJourneyItem[] = [baseStops[1], baseStops[0]];
+      const reorderedStop2 = reconstructJourneyOriginFromSavedItinerary({
+        recId: '74',
+        countryId: 'serbia',
+        resolvedScheduledItems: reordered,
+        language: 'en',
+        sessionRef: stop2Ref,
+      });
+      assert.equal(reorderedStop2?.legKind, 'departure');
+      assert.ok(reorderedStop2?.label.includes('New Belgrade'));
+
+      const reorderedStop1 = reconstructJourneyOriginFromSavedItinerary({
+        recId: '58',
+        countryId: 'serbia',
+        resolvedScheduledItems: reordered,
+        language: 'en',
+        sessionRef: { recId: '58', countryId: 'serbia', planBundleId: 'tbplan_nb_dynamic_l2' },
+      });
+      assert.equal(reorderedStop1?.legKind, 'previous_stop');
+      assert.equal(reorderedStop1?.previousStopTitle, 'Kafanas of Old Zemun');
+
+      // 3. Stop 1 removed -> Stop 2 becomes departure from New Belgrade; removed Stop 1 returns null
+      const stop1Removed: ScheduledJourneyItem[] = [baseStops[1]];
+      const afterRemovalStop2 = reconstructJourneyOriginFromSavedItinerary({
+        recId: '74',
+        countryId: 'serbia',
+        resolvedScheduledItems: stop1Removed,
+        language: 'en',
+        sessionRef: stop2Ref,
+      });
+      assert.equal(afterRemovalStop2?.legKind, 'departure');
+      assert.ok(afterRemovalStop2?.label.includes('New Belgrade'));
+
+      const afterRemovalStop1 = reconstructJourneyOriginFromSavedItinerary({
+        recId: '58',
+        countryId: 'serbia',
+        resolvedScheduledItems: stop1Removed,
+        language: 'en',
+        sessionRef: { recId: '58', countryId: 'serbia', planBundleId: 'tbplan_nb_dynamic_l2' },
+      });
+      assert.equal(afterRemovalStop1, null);
+
+      // 4. Stop 1 archived (`isAvailable: false`) -> Stop 2 becomes departure from New Belgrade; archived Stop 1 returns null
+      const stop1Archived: ScheduledJourneyItem[] = [
+        { ...baseStops[0], isAvailable: false },
+        baseStops[1],
+      ];
+      assert.equal(
+        reconstructJourneyOriginFromSavedItinerary({
+          recId: '58',
+          countryId: 'serbia',
+          resolvedScheduledItems: stop1Archived,
+          language: 'en',
+          sessionRef: { recId: '58', countryId: 'serbia', planBundleId: 'tbplan_nb_dynamic_l2' },
+        }),
+        null
+      );
+      const afterArchiveStop2 = reconstructJourneyOriginFromSavedItinerary({
+        recId: '74',
+        countryId: 'serbia',
+        resolvedScheduledItems: stop1Archived,
+        language: 'en',
+        sessionRef: stop2Ref,
+      });
+      assert.equal(afterArchiveStop2?.legKind, 'departure');
+      assert.ok(afterArchiveStop2?.label.includes('New Belgrade'));
+    }
+  );
+
+  runCase(
+    'L3. Navigation URL Consistency: Leaving Details & Country Switching Clear Stale ?rec= While Preserving Valid Deep Links & Language',
+    () => {
+      // 1. Valid direct recommendation URL still parses cleanly
+      const recPath = buildCanonicalRecommendationPath({
+        countryId: 'serbia',
+        lang: 'en',
+        recId: '58',
+      });
+      assert.equal(recPath, '/?country=rs&lang=en&rec=58');
+      const parsedRec = parseCampaignDeepLink(recPath.slice(1));
+      assert.equal(parsedRec.countryId, 'serbia');
+      assert.equal(parsedRec.langParam, 'en');
+      assert.equal(parsedRec.recIdParam, '58');
+
+      // 2. Details -> Planner clears rec & preserves country/lang/screen=plan
+      const plannerPath = buildCanonicalAppScreenPath({
+        screen: 'plan',
+        countryId: 'serbia',
+        lang: 'en',
+        currentSearch: '?country=rs&lang=en&rec=58&src=qr_hotel',
+      });
+      assert.equal(plannerPath, '/?country=rs&lang=en&screen=plan');
+      const parsedPlanner = parseCampaignDeepLink(plannerPath.slice(1));
+      assert.equal(parsedPlanner.recIdParam, null);
+      assert.equal(parsedPlanner.collectionParam, null);
+      assert.equal(parsedPlanner.countryId, 'serbia');
+      assert.equal(parsedPlanner.screenParam, 'plan');
+
+      // 3. Details -> Home clears rec & preserves country/lang/screen=home
+      const homePath = buildCanonicalAppScreenPath({
+        screen: 'home',
+        countryId: 'serbia',
+        lang: 'sr',
+        currentSearch: '?country=rs&lang=sr&rec=58',
+      });
+      assert.equal(homePath, '/?country=rs&lang=sr&screen=home');
+      assert.equal(parseCampaignDeepLink(homePath.slice(1)).recIdParam, null);
+
+      // 4. Serbian Details -> Switch to Hungary -> Hungarian Planner refresh NEVER reopens Serbian rec 58
+      const huPlannerPath = buildCanonicalAppScreenPath({
+        screen: 'plan',
+        countryId: 'hungary',
+        lang: 'en',
+        currentSearch: '?country=rs&lang=en&rec=58',
+      });
+      assert.equal(huPlannerPath, '/?country=hu&lang=en&screen=plan');
+      const parsedHuRefresh = parseCampaignDeepLink(huPlannerPath.slice(1));
+      assert.equal(parsedHuRefresh.countryId, 'hungary');
+      assert.equal(parsedHuRefresh.recIdParam, null);
+      assert.equal(parsedHuRefresh.screenParam, 'plan');
+
+      // 5. Country Selector clears obsolete country & rec
+      const selectorPath = buildCanonicalAppScreenPath({
+        screen: 'country-selector',
+        countryId: 'serbia',
+        lang: 'hu',
+        currentSearch: '?country=rs&lang=hu&rec=58&preview=true',
+        includePreview: true,
+      });
+      assert.equal(selectorPath, '/?lang=hu&screen=country-selector&preview=true');
+      const parsedSelector = parseCampaignDeepLink(selectorPath.slice(1));
+      assert.equal(parsedSelector.countryId, null);
+      assert.equal(parsedSelector.recIdParam, null);
+      assert.equal(parsedSelector.screenParam, 'country-selector');
+      assert.equal(parsedSelector.isPreviewParam, true);
+
+      // 6. Preserves explicit launch flag while stripping private/GPS/origin/collection params
+      const cleanWithLaunch = buildCanonicalAppScreenPath({
+        screen: 'explore',
+        countryId: 'montenegro',
+        lang: 'en',
+        currentSearch: '?country=rs&rec=58&collection=top&lat=44.8&lng=20.4&pickup=Clinic&launch=home',
+      });
+      assert.equal(cleanWithLaunch, '/?country=me&lang=en&screen=explore&launch=home');
+      assert.ok(!cleanWithLaunch.includes('lat='));
+      assert.ok(!cleanWithLaunch.includes('Clinic'));
+      assert.ok(!cleanWithLaunch.includes('rec='));
+      assert.ok(!cleanWithLaunch.includes('collection='));
+    }
+  );
+
+  runCase(
+    'L4. External Deep Links & Independent Browsing Remain Unaffected (Global Origin Preference, No False Itinerary Context)',
+    () => {
+      const sessionStore = createMemoryStorage();
+      const nbBundle: PersistedJourneyOriginMeta = {
+        schemaVersion: 1,
+        source: 'hub',
+        countryId: 'serbia',
+        hubId: 'new_belgrade',
+        publicLabel: 'New Belgrade',
+        planBundleId: 'tbplan_nb_l4',
+      };
+      const savedStops: ScheduledJourneyItem[] = [
+        { ...PRINCESS_LJUBICA, scheduledDate: '2026-12-23', isAvailable: true, journeyOrigin: nbBundle },
+      ];
+
+      // 1. Direct external deep link (no session ref) -> returns null -> uses normal global origin preference
+      assert.equal(readSessionItineraryOriginRef(sessionStore), null);
+      assert.equal(
+        reconstructJourneyOriginFromSavedItinerary({
+          recId: '58',
+          countryId: 'serbia',
+          resolvedScheduledItems: savedStops,
+          language: 'en',
+          sessionRef: null,
+        }),
+        null
+      );
+
+      // 2. Session ref cleared when leaving Planner / opening from Home/Explore -> returns null
+      saveSessionItineraryOriginRef({ recId: '58', countryId: 'serbia', planBundleId: 'tbplan_nb_l4' }, sessionStore);
+      clearSessionItineraryOriginRef(sessionStore);
+      assert.equal(readSessionItineraryOriginRef(sessionStore), null);
+
+      // 3. Independent saved recommendation without explicit journeyOrigin -> returns null even if sessionRef exists
+      const independentSaved: ScheduledJourneyItem[] = [
+        { ...PRINCESS_LJUBICA, scheduledDate: '2026-12-23', isAvailable: true },
+      ];
+      assert.equal(
+        reconstructJourneyOriginFromSavedItinerary({
+          recId: '58',
+          countryId: 'serbia',
+          resolvedScheduledItems: independentSaved,
+          language: 'en',
+          sessionRef: { recId: '58', countryId: 'serbia' },
+        }),
+        null
+      );
+    }
+  );
+
+  runCase(
+    'L5. Session Continuity Privacy Exclusions & App.tsx Navigation/History Guards',
+    () => {
+      // 1. Live GPS, medical recovery, sensitive previous stops, raw coords & unconfirmed custom pickups are strictly excluded
+      assert.equal(
+        canPersistSessionItineraryOriginRef({
+          source: 'live_gps',
+          countryId: 'serbia',
+          label: 'Your Live Location',
+          coords: { lat: 44.812345, lng: 20.456789 },
+        }),
+        false
+      );
+      assert.equal(
+        canPersistSessionItineraryOriginRef({
+          source: 'medical_recovery',
+          countryId: 'serbia',
+          label: 'Your starting area',
+          coords: { lat: 44.8012, lng: 20.4612 },
+          isSensitive: true,
+        }),
+        false
+      );
+      assert.equal(
+        canPersistSessionItineraryOriginRef({
+          source: 'custom_pickup',
+          countryId: 'serbia',
+          label: 'Private Apartment 4B',
+          coords: { lat: 44.81, lng: 20.45 },
+          visitorConfirmedDisclosure: false,
+        }),
+        false
+      );
+      assert.equal(
+        canPersistSessionItineraryOriginRef({
+          source: 'hub',
+          countryId: 'serbia',
+          hubId: 'new_belgrade',
+          label: '44.812345, 20.456789',
+          coords: { lat: 44.812345, lng: 20.456789 },
+        }),
+        false
+      );
+      assert.equal(
+        canPersistSessionItineraryOriginRef({
+          source: 'hub',
+          countryId: 'serbia',
+          hubId: 'new_belgrade',
+          label: 'New Belgrade',
+          coords: { lat: 44.8125, lng: 20.4152 },
+        }),
+        true
+      );
+
+      // 2. Sensitive medical previous stop NEVER reconstructs across refresh
+      const medBundle: PersistedJourneyOriginMeta = {
+        schemaVersion: 1,
+        source: 'hub',
+        countryId: 'serbia',
+        hubId: 'new_belgrade',
+        publicLabel: 'New Belgrade',
+        planBundleId: 'tbplan_med_l5',
+      };
+      const medStop = makeRec({
+        id: 'rs-clinic-l5',
+        title: 'Belgrade Dental Aesthetics Clinic',
+        category: 'Medical',
+        coordinates: { lat: 44.8012, lng: 20.4612 },
+        countryCode: 'RS',
+      });
+      const reconstructedAfterMed = reconstructJourneyOriginFromSavedItinerary({
+        recId: '58',
+        countryId: 'serbia',
+        resolvedScheduledItems: [
+          { ...medStop, scheduledDate: '2026-12-23', isAvailable: true, journeyOrigin: medBundle },
+          { ...PRINCESS_LJUBICA, scheduledDate: '2026-12-23', isAvailable: true, journeyOrigin: medBundle },
+        ],
+        language: 'en',
+        sessionRef: { recId: '58', countryId: 'serbia', planBundleId: 'tbplan_med_l5' },
+      });
+      assert.equal(reconstructedAfterMed, null);
+
+      // 3. Cross-country or mismatched-bundle session ref fails closed
+      const nbBundle: PersistedJourneyOriginMeta = {
+        schemaVersion: 1,
+        source: 'hub',
+        countryId: 'serbia',
+        hubId: 'new_belgrade',
+        publicLabel: 'New Belgrade',
+        planBundleId: 'tbplan_nb_actual',
+      };
+      assert.equal(
+        reconstructJourneyOriginFromSavedItinerary({
+          recId: '58',
+          countryId: 'hungary',
+          resolvedScheduledItems: [
+            { ...PRINCESS_LJUBICA, scheduledDate: '2026-12-23', isAvailable: true, journeyOrigin: nbBundle },
+          ],
+          language: 'en',
+          sessionRef: { recId: '58', countryId: 'serbia', planBundleId: 'tbplan_nb_actual' },
+        }),
+        null
+      );
+      assert.equal(
+        reconstructJourneyOriginFromSavedItinerary({
+          recId: '58',
+          countryId: 'serbia',
+          resolvedScheduledItems: [
+            { ...PRINCESS_LJUBICA, scheduledDate: '2026-12-23', isAvailable: true, journeyOrigin: nbBundle },
+          ],
+          language: 'en',
+          sessionRef: { recId: '58', countryId: 'serbia', planBundleId: 'tbplan_nb_stale_other' },
+        }),
+        null
+      );
+
+      // 4. App.tsx source guards for URL synchronization, session ref cleanup, and Back/Forward restoration
+      const appSource = fs.readFileSync(path.join(process.cwd(), 'src/App.tsx'), 'utf8');
+      assert.ok(
+        appSource.includes('buildCanonicalAppScreenPath({'),
+        'App.tsx must update browser URL via buildCanonicalAppScreenPath on screen/country transitions'
+      );
+      assert.ok(
+        appSource.includes('reconstructJourneyOriginFromSavedItinerary({'),
+        'App.tsx must reconstruct journey origin dynamically across refresh'
+      );
+      assert.ok(
+        appSource.includes('saveSessionItineraryOriginRef(') &&
+          appSource.includes('clearSessionItineraryOriginRef('),
+        'App.tsx must manage minimal session-only itinerary origin reference'
+      );
+      assert.ok(
+        appSource.includes("state?.screen === 'details' && (state.recId || parsedUrl.recIdParam)"),
+        'handlePopState must support browser Forward/Back restoration into Recommendation Details'
       );
     }
   );

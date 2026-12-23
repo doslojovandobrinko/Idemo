@@ -414,5 +414,16 @@ export const de: Record<string, any> = {
     "journey_return_to_origin": "Rückfahrt nach {origin}",
     "journey_departure_label": "Abfahrt",
     "journey_leg_label": "Etappe",
-    "journey_pickup_confirm_note": "Bitte geben Sie Ihren Abholort vor dem Absenden ein oder bestätigen Sie ihn."
+    "journey_pickup_confirm_note": "Bitte geben Sie Ihren Abholort vor dem Absenden ein oder bestätigen Sie ihn.",
+    "planner_budget_mode_label": "Budget-Präferenz",
+    "planner_budget_mode_preferred": "Bevorzugt",
+    "planner_budget_mode_strict": "Strikt",
+    "planner_budget_mode_helper": "Bevorzugt priorisiert Ausflüge im Budget. Strikt zeigt nur Ausflüge, deren geschätzte Gesamtkosten in Ihr Budget passen.",
+    "planner_budget_status_within": "Im geschätzten Budget",
+    "planner_budget_status_may_exceed": "Kann das Budget überschreiten",
+    "planner_budget_status_above": "Über dem Budget",
+    "planner_budget_status_confirm": "Kosten vorab bestätigen",
+    "planner_budget_strict_empty": "Für diese Auswahl passt kein Ausflug strikt in €{budget}. Wechseln Sie zu Bevorzugt oder passen Sie Ihre Auswahl an.",
+    "planner_budget_switch_preferred": "Zu Bevorzugt wechseln",
+    "planner_budget_strict_summary": "Strikt (€{budget})"
 };

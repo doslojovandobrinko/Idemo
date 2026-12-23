@@ -25,6 +25,17 @@ import {
   sanitizeOriginForPartnerPrefill,
   sanitizeOriginForPersistence,
 } from './journeyOrigin';
+import {
+  type BudgetMode,
+  type BudgetStatus,
+  type OutingBudgetEvaluation,
+  type ParsedCost,
+  evaluateOutingBudget,
+  parseCost,
+  toLegacySpendEur,
+} from './costParser';
+
+export type { BudgetMode, BudgetStatus, OutingBudgetEvaluation, ParsedCost };
 
 export type PlanTimeWindowHours = 2 | 4 | 6 | 8;
 export type SerbiaStartHubId = 'new_belgrade' | 'expo_2027' | 'city_center' | 'zemun';
@@ -442,12 +453,20 @@ export interface TimeBoxedPlanRequest {
   orbitY?: number;
   hasAppliedMoodOrbit?: boolean;
   budget?: number;
+  budgetMode?: BudgetMode;
   selectedCategories?: string[];
   currentWeather?: 'Sunny' | 'Rainy' | 'Snowy' | 'Cloudy';
   targetMonth?: number; // 1..12 calendar month for seasonal mountain & indoor/outdoor suitability
   customOrigin?: { coords: { lat: number; lng: number }; label: string };
   recoveryPace?: 'gentle_calm' | 'indoor_uv_safe';
   hubAvailability?: HubAvailabilityConfig;
+}
+
+export interface OutingSpendBreakdownLines {
+  totalLine: string | null;
+  venueLine: string | null;
+  transportLine: string | null;
+  disclosureLine: string | null;
 }
 
 export interface CuratedTimeBoxedPlanLeg {
@@ -474,6 +493,10 @@ export interface CuratedTimeBoxedPlan {
   estimatedSpendLabel: string | null;
   compactSpendLabel: string | null;
   spendIncludesNote: string | null;
+  budgetStatus?: BudgetStatus | null;
+  budgetStatusLabel?: string | null;
+  budgetEvaluation?: OutingBudgetEvaluation;
+  spendBreakdownLines?: OutingSpendBreakdownLines;
   advanceConfirmationNote: string | null;
   materialNotice: string | null;
   beforeYouGoNote: string | null;
@@ -594,48 +617,13 @@ export function parseVisitDurationMinutes(rec: Partial<Recommendation>): number 
 
 /**
  * Parses numeric EUR spend range from a recommendation's real `estimatedCost` field.
- * Returns null if no reliable numeric figure exists (never fabricates spend!).
+ * Delegates to the single authoritative parser in `src/lib/costParser.ts`.
+ * Returns null if no reliable numeric figure exists (never fabricates spend).
  */
 export function parseEstimatedSpendEur(
   rawCost: string | undefined | null
 ): { min: number; max: number; isFree: boolean } | null {
-  if (!rawCost || typeof rawCost !== 'string') return null;
-  const text = rawCost.trim().toLowerCase();
-  if (!text) return null;
-  if (/\bfree\b|besplatno|ingyenes|díjmentes|gratis|kostenlos|бесплатно|免费/.test(text)) {
-    return { min: 0, max: 0, isFree: true };
-  }
-
-  const matches = text.match(/\d+(?:[.,]\d+)?/g);
-  if (!matches || matches.length === 0) return null;
-
-  const nums = matches
-    .map((m) => parseFloat(m.replace(',', '.')))
-    .filter((n) => Number.isFinite(n) && n >= 0 && n <= 2000);
-
-  if (nums.length === 0) return null;
-
-  // Guard against RSD or HUF values accidentally parsed as EUR if explicitly stated without €
-  if ((text.includes('rsd') || text.includes('din')) && !text.includes('€') && !text.includes('eur')) {
-    const minEur = Math.round(nums[0] / 117);
-    const maxEur = Math.round((nums[1] ?? nums[0]) / 117);
-    return { min: minEur, max: Math.max(minEur, maxEur), isFree: false };
-  }
-  if ((text.includes('huf') || /\bft\b/.test(text)) && !text.includes('€') && !text.includes('eur')) {
-    const rawMatches = text.match(/\d[\d\s,.]*/g) || [];
-    const hufNums = rawMatches
-      .map((m) => parseFloat(m.replace(/[\s,]/g, '')))
-      .filter((n) => Number.isFinite(n) && n >= 100);
-    if (hufNums.length > 0) {
-      const minEur = Math.round(hufNums[0] / 395);
-      const maxEur = Math.round((hufNums[1] ?? hufNums[0]) / 395);
-      return { min: minEur, max: Math.max(minEur, maxEur), isFree: false };
-    }
-  }
-
-  const min = Math.round(nums[0]);
-  const max = Math.round(nums[1] ?? nums[0]);
-  return { min, max: Math.max(min, max), isFree: false };
+  return toLegacySpendEur(parseCost(rawCost));
 }
 
 interface ConfirmationClassification {
@@ -2111,41 +2099,154 @@ function buildCompactTravelSummary(
   }
 }
 
+export function getBudgetStatusLabel(
+  status: BudgetStatus | null,
+  language: string
+): string | null {
+  if (!status) return null;
+  const lang = getLang(language);
+  const labels: Record<BudgetStatus, Record<string, string>> = {
+    within_budget: {
+      en: 'Within estimated budget',
+      sr: 'U okviru procenjenog budžeta',
+      hu: 'A becsült költségkereten belül',
+      de: 'Im geschätzten Budget',
+      es: 'Dentro del presupuesto estimado',
+      ru: 'В рамках ориентировочного бюджета',
+      zh: '在预计预算内',
+    },
+    may_exceed_budget: {
+      en: 'May exceed budget',
+      sr: 'Može premašiti budžet',
+      hu: 'Túllépheti a költségkeretet',
+      de: 'Kann das Budget überschreiten',
+      es: 'Puede superar el presupuesto',
+      ru: 'Может превысить бюджет',
+      zh: '可能超出预算',
+    },
+    above_budget: {
+      en: 'Above budget',
+      sr: 'Iznad budžeta',
+      hu: 'A költségkeret felett',
+      de: 'Über dem Budget',
+      es: 'Por encima del presupuesto',
+      ru: 'Выше бюджета',
+      zh: '超出预算',
+    },
+    requires_confirmation: {
+      en: 'Cost requires confirmation',
+      sr: 'Potrebna provera cene',
+      hu: 'Az ár megerősítést igényel',
+      de: 'Kosten vorab bestätigen',
+      es: 'Coste sujeto a confirmación',
+      ru: 'Стоимость требует уточнения',
+      zh: '费用需提前确认',
+    },
+  };
+  return labels[status][lang] || labels[status].en;
+}
+
 interface SpendBreakdown {
   legacyLabel: string | null;
   compactLabel: string | null;
   includesNote: string | null;
+  lines: OutingSpendBreakdownLines;
+}
+
+function formatEurDisplayRange(
+  minEur: number,
+  maxEur: number | null,
+  isOpenEnded: boolean,
+  statedAnchorEur: number | null
+): string {
+  const minR = Math.round(minEur);
+  if (!isOpenEnded && maxEur !== null) {
+    const maxR = Math.max(minR, Math.round(maxEur));
+    return minR === maxR ? `€${minR}` : `€${minR}–€${maxR}`;
+  }
+  const anchorR = statedAnchorEur !== null ? Math.round(statedAnchorEur) : null;
+  if (anchorR !== null && anchorR > minR) {
+    return `€${minR}–€${anchorR}+`;
+  }
+  return `€${minR}+`;
+}
+
+function buildTransportBreakdownLine(
+  budgetEval: OutingBudgetEvaluation,
+  lang: string
+): string {
+  if (budgetEval.isAllWalk) {
+    const map: Record<string, string> = {
+      sr: 'Peške (bez troška prevoza)',
+      hu: 'Gyalogosan (közlekedési költség nélkül)',
+      es: 'A pie (sin coste de transporte)',
+      de: 'Zu Fuß (keine Transportkosten)',
+      ru: 'Пешком (без затрат на транспорт)',
+      zh: '步行往返（无交通费用）',
+      en: 'Walking (no transport cost)',
+    };
+    return map[lang] || map.en;
+  }
+  if (budgetEval.excludesFuelAndParking) {
+    const map: Record<string, string> = {
+      sr: 'Sopstveno vozilo (bez goriva i parkinga)',
+      hu: 'Saját autó (üzemanyag és parkolás nélkül)',
+      es: 'Vehículo propio (sin combustible ni aparcamiento)',
+      de: 'Eigenes Fahrzeug (ohne Kraftstoff und Parken)',
+      ru: 'Личный автомобиль (без учёта топлива и парковки)',
+      zh: '自驾（不含燃油及停车费）',
+      en: 'Own vehicle (excluding fuel and parking)',
+    };
+    return map[lang] || map.en;
+  }
+  if (budgetEval.hasUnknownTransportCost || budgetEval.transportTotalEur === null) {
+    const map: Record<string, string> = {
+      sr: 'Cena prevoza zahteva potvrdu',
+      hu: 'A közlekedési költség megerősítést igényel',
+      es: 'El transporte requiere confirmación',
+      de: 'Transportkosten erfordern Bestätigung',
+      ru: 'Стоимость транспорта требует уточнения',
+      zh: '交通费用需提前确认',
+      en: 'Transport cost requires confirmation',
+    };
+    return map[lang] || map.en;
+  }
+  const taxiR = Math.round(budgetEval.transportTotalEur);
+  if (taxiR > 0) {
+    const map: Record<string, string> = {
+      sr: `Oko €${taxiR} zajednički povratni taksi`,
+      hu: `Kb. €${taxiR} megosztott oda-vissza taxi`,
+      es: `Aprox. €${taxiR} en taxi compartido ida y vuelta`,
+      de: `Ca. €${taxiR} gemeinsames Taxi hin & zurück`,
+      ru: `Около €${taxiR} за общее такси туда и обратно`,
+      zh: `往返合乘出租车约 €${taxiR}`,
+      en: `Approximately €${taxiR} shared return taxi`,
+    };
+    return map[lang] || map.en;
+  }
+  const noneMap: Record<string, string> = {
+    sr: 'Bez troška prevoza',
+    hu: 'Közlekedési költség nélkül',
+    es: 'Sin coste de transporte',
+    de: 'Keine Transportkosten',
+    ru: 'Без затрат на транспорт',
+    zh: '无交通费用',
+    en: 'No transport cost',
+  };
+  return noneMap[lang] || noneMap.en;
 }
 
 function buildEstimatedSpendBreakdown(
-  stops: Recommendation[],
-  roundTripTaxiEur: number,
-  mobility: PlanMobilityMode,
+  budgetEval: OutingBudgetEvaluation,
   language: string
 ): SpendBreakdown {
   const lang = getLang(language);
-  let venueMin = 0;
-  let venueMax = 0;
-  let hasAnyVenueCost = false;
-  let allParsedFree = true;
-
-  for (const s of stops) {
-    const parsed = parseEstimatedSpendEur(s.estimatedCost);
-    if (parsed) {
-      hasAnyVenueCost = true;
-      venueMin += parsed.min;
-      venueMax += parsed.max;
-      if (!parsed.isFree) allParsedFree = false;
-    } else {
-      allParsedFree = false;
-    }
-  }
-
-  const taxiTotal = mobility === 'no_car' ? Math.round(roundTripTaxiEur) : 0;
-
-  if (!hasAnyVenueCost && taxiTotal <= 0) {
-    return { legacyLabel: null, compactLabel: null, includesNote: null };
-  }
+  const taxiTotal =
+    !budgetEval.excludesFuelAndParking &&
+    !budgetEval.isAllWalk &&
+    budgetEval.transportTotalEur !== null
+      ? Math.round(budgetEval.transportTotalEur)
+      : 0;
 
   const estPrefix: Record<string, string> = {
     en: 'Est. ',
@@ -2158,50 +2259,248 @@ function buildEstimatedSpendBreakdown(
   };
   const prefix = estPrefix[lang] || estPrefix.en;
 
-  if (!hasAnyVenueCost && taxiTotal > 0) {
-    const legacyByLang: Record<string, string> = {
-      sr: `~€${taxiTotal} povratni taksi (ulaznice/trošak na mestu po izboru)`,
-      hu: `~€${taxiTotal} oda-vissza taxi (helyszíni költségek választás szerint)`,
-      es: `~€${taxiTotal} taxi ida y vuelta (consumo en el lugar aparte)`,
-      de: `~€${taxiTotal} Taxi hin & zurück (Ausgaben vor Ort variabel)`,
-      ru: `~€${taxiTotal} такси туда и обратно (расходы на месте по выбору)`,
-      zh: `往返出租车约 €${taxiTotal}（现场消费视个人选择）`,
-      en: `~€${taxiTotal} return taxi (on-site spend varies)`,
-    };
-    const includesByLang: Record<string, string> = {
-      sr: `Povratni taksi (~€${taxiTotal}); trošak na mestu zavisi od izbora`,
-      hu: `Oda-vissza taxi (~€${taxiTotal}); a helyszíni költségek változhatnak`,
-      es: `Taxi ida y vuelta (~€${taxiTotal}); consumo en el lugar aparte`,
-      de: `Taxi hin & zurück (~€${taxiTotal}); Ausgaben vor Ort variabel`,
-      ru: `Такси туда и обратно (~€${taxiTotal}); расходы на месте по выбору`,
-      zh: `含往返出租车约 €${taxiTotal}，现场消费视个人选择`,
-      en: `Return taxi (~€${taxiTotal}); on-site spend varies`,
-    };
+  const freeByLang: Record<string, string> = {
+    sr: 'Besplatno',
+    hu: 'Ingyenes',
+    es: 'Gratuito',
+    de: 'Kostenfrei',
+    ru: 'Бесплатно',
+    zh: '免费',
+    en: 'Free',
+  };
+  const freeWord = freeByLang[lang] || freeByLang.en;
+
+  const transportLine = buildTransportBreakdownLine(budgetEval, lang);
+
+  // Case 1: Any stop or required transport has unknown expenditure — NEVER imply a bounded cap
+  if (budgetEval.hasUnknownVenueCost || budgetEval.hasUnknownTransportCost) {
+    const confirmLabel = getBudgetStatusLabel('requires_confirmation', lang)!;
+    const knownFloor = budgetEval.totalMinEur !== null ? Math.round(budgetEval.totalMinEur) : 0;
+
+    if (!budgetEval.hasAnyKnownVenueCost && taxiTotal > 0) {
+      const legacyByLang: Record<string, string> = {
+        sr: `~€${taxiTotal} povratni taksi (trošak na mestu zahteva proveru)`,
+        hu: `~€${taxiTotal} oda-vissza taxi (helyszíni ár megerősítést igényel)`,
+        es: `~€${taxiTotal} taxi ida y vuelta (coste en el lugar por confirmar)`,
+        de: `~€${taxiTotal} Taxi hin & zurück (Kosten vor Ort zu bestätigen)`,
+        ru: `~€${taxiTotal} такси туда и обратно (расходы на месте требуют уточнения)`,
+        zh: `往返出租车约 €${taxiTotal}（现场费用需提前确认）`,
+        en: `~€${taxiTotal} return taxi (venue cost requires confirmation)`,
+      };
+      const venueUnknownByLang: Record<string, string> = {
+        sr: 'Mesta: cena zahteva proveru',
+        hu: 'Helyszínek: az ár megerősítést igényel',
+        es: 'Paradas: coste sujeto a confirmación',
+        de: 'Orte: Kosten vorab bestätigen',
+        ru: 'Локации: стоимость требует уточнения',
+        zh: '景点消费：需提前确认',
+        en: 'Venues: cost requires confirmation',
+      };
+      const venueLine = venueUnknownByLang[lang] || venueUnknownByLang.en;
+      const totalLine = legacyByLang[lang] || legacyByLang.en;
+      return {
+        legacyLabel: totalLine,
+        compactLabel: `${prefix}€${taxiTotal}+`,
+        includesNote: `${transportLine} · ${venueLine}`,
+        lines: {
+          totalLine,
+          venueLine,
+          transportLine,
+          disclosureLine: confirmLabel,
+        },
+      };
+    }
+
+    if (knownFloor > 0) {
+      const fromPrefixByLang: Record<string, string> = {
+        en: 'From ',
+        sr: 'Od ',
+        hu: 'Min. ',
+        es: 'Desde ',
+        de: 'Ab ',
+        ru: 'От ',
+        zh: '起价 ',
+      };
+      const fromPrefix = fromPrefixByLang[lang] || fromPrefixByLang.en;
+      const partialNoteByLang: Record<string, string> = {
+        sr: `Poznati minimum €${knownFloor}+; deo troška zahteva proveru`,
+        hu: `Ismert minimum €${knownFloor}+; egyes költségek megerősítést igényelnek`,
+        es: `Mínimo conocido €${knownFloor}+; una parada requiere confirmación`,
+        de: `Bekanntes Minimum €${knownFloor}+; weitere Kosten vorab bestätigen`,
+        ru: `Известный минимум €${knownFloor}+; часть расходов требует уточнения`,
+        zh: `已知最低费用 €${knownFloor}+；部分费用需提前确认`,
+        en: `Known minimum €${knownFloor}+; unpriced portion requires confirmation`,
+      };
+      const disclosureLine = partialNoteByLang[lang] || partialNoteByLang.en;
+      const venuePart =
+        budgetEval.venueMinEur !== null
+          ? formatEurDisplayRange(
+              budgetEval.venueMinEur,
+              null,
+              true,
+              budgetEval.venueStatedUpperAnchorEur
+            )
+          : null;
+      const venueLine = venuePart
+        ? `${
+            lang === 'sr'
+              ? 'Poznata mesta'
+              : lang === 'hu'
+                ? 'Ismert helyszínek'
+                : lang === 'es'
+                  ? 'Paradas conocidas'
+                  : lang === 'de'
+                    ? 'Bekannte Orte'
+                    : lang === 'ru'
+                      ? 'Известные локации'
+                      : lang === 'zh'
+                        ? '已知景点费用'
+                        : 'Known venues'
+          }: ${venuePart}`
+        : confirmLabel;
+      return {
+        legacyLabel: `${fromPrefix}€${knownFloor}+ (${confirmLabel})`,
+        compactLabel: `${fromPrefix}€${knownFloor}+`,
+        includesNote: `${disclosureLine} · ${transportLine}`,
+        lines: {
+          totalLine: `${fromPrefix}€${knownFloor}+`,
+          venueLine,
+          transportLine,
+          disclosureLine,
+        },
+      };
+    }
+
     return {
-      legacyLabel: legacyByLang[lang] || legacyByLang.en,
-      compactLabel: `${prefix}€${taxiTotal}`,
-      includesNote: includesByLang[lang] || includesByLang.en,
+      legacyLabel: confirmLabel,
+      compactLabel: confirmLabel,
+      includesNote: `${confirmLabel} · ${transportLine}`,
+      lines: {
+        totalLine: confirmLabel,
+        venueLine: confirmLabel,
+        transportLine,
+        disclosureLine: null,
+      },
     };
   }
 
-  if (allParsedFree && taxiTotal <= 0) {
-    const freeByLang: Record<string, string> = {
-      sr: 'Besplatno',
-      hu: 'Ingyenes',
-      es: 'Gratuito',
-      de: 'Kostenfrei',
-      ru: 'Бесплатно',
-      zh: '免费',
-      en: 'Free',
+  // Case 2: All stops genuinely free and zero transport cost
+  if (budgetEval.allStopsFree && taxiTotal <= 0) {
+    const donationNoteByLang: Record<string, string> = {
+      sr: 'Dobrovoljna donacija po želji',
+      hu: 'Önkéntes adomány lehetséges',
+      es: 'Donación voluntaria opcional',
+      de: 'Freiwillige Spende möglich',
+      ru: 'Добровольное пожертвование по желанию',
+      zh: '可自愿捐赠',
+      en: 'Optional voluntary donation',
     };
-    const freeStr = freeByLang[lang] || freeByLang.en;
-    return { legacyLabel: freeStr, compactLabel: freeStr, includesNote: null };
+    const donationLine = budgetEval.hasVoluntaryDonation
+      ? donationNoteByLang[lang] || donationNoteByLang.en
+      : null;
+    const venueLine = donationLine ? `${freeWord} (${donationLine})` : freeWord;
+    return {
+      legacyLabel: freeWord,
+      compactLabel: freeWord,
+      includesNote: `${venueLine} · ${transportLine}`,
+      lines: {
+        totalLine: freeWord,
+        venueLine,
+        transportLine,
+        disclosureLine: donationLine,
+      },
+    };
   }
 
-  const totalMin = venueMin + taxiTotal;
-  const totalMax = Math.max(totalMin, venueMax + taxiTotal);
-  const rawRange = totalMin === totalMax ? `€${totalMin}` : `€${totalMin}–€${totalMax}`;
-  const tildeRange = `~${rawRange}`;
+  // Case 3: All venue and transport floors known (bounded range/exact OR open-ended)
+  const totalMin = budgetEval.totalMinEur ?? 0;
+  const rawTotalRange = formatEurDisplayRange(
+    totalMin,
+    budgetEval.totalMaxEur,
+    budgetEval.hasOpenEndedVenueCost,
+    budgetEval.totalStatedUpperAnchorEur
+  );
+  const tildeRange = `~${rawTotalRange}`;
+
+  const venueRangeStr = budgetEval.allStopsFree
+    ? freeWord
+    : formatEurDisplayRange(
+        budgetEval.venueMinEur ?? 0,
+        budgetEval.venueMaxEur,
+        budgetEval.hasOpenEndedVenueCost,
+        budgetEval.venueStatedUpperAnchorEur
+      );
+
+  const venueUnitSuffix = budgetEval.allStopsFree
+    ? budgetEval.hasVoluntaryDonation
+      ? lang === 'sr'
+        ? ' (dobrovoljna donacija)'
+        : lang === 'hu'
+          ? ' (önkéntes adomány)'
+          : lang === 'es'
+            ? ' (donación voluntaria)'
+            : lang === 'de'
+              ? ' (freiwillige Spende)'
+              : lang === 'ru'
+                ? ' (добровольное пожертвование)'
+                : lang === 'zh'
+                  ? '（自愿捐赠）'
+                  : ' (voluntary donation)'
+      : ''
+    : budgetEval.hasGroupPricing
+      ? lang === 'sr'
+        ? ' (uključuje grupnu cenu)'
+        : lang === 'hu'
+          ? ' (csoportos árazással)'
+          : lang === 'es'
+            ? ' (incluye tarifa por grupo)'
+            : lang === 'de'
+              ? ' (inkl. Gruppenpreis)'
+              : lang === 'ru'
+                ? ' (включает групповой тариф)'
+                : lang === 'zh'
+                  ? '（含团体计价）'
+                  : ' (includes group-based pricing)'
+      : lang === 'sr'
+        ? ' po osobi'
+        : lang === 'hu'
+          ? ' / fő'
+          : lang === 'es'
+            ? ' por persona'
+            : lang === 'de'
+              ? ' pro Person'
+              : lang === 'ru'
+                ? ' на человека'
+                : lang === 'zh'
+                  ? ' / 人'
+                  : ' per person';
+
+  const venuePrefixByLang: Record<string, string> = {
+    en: 'Venues',
+    sr: 'Mesta',
+    hu: 'Helyszínek',
+    es: 'Paradas',
+    de: 'Orte',
+    ru: 'Локации',
+    zh: '景点消费',
+  };
+  const venueLine = `${venuePrefixByLang[lang] || venuePrefixByLang.en}: ${venueRangeStr}${venueUnitSuffix}`;
+
+  const openEndedNoteByLang: Record<string, string> = {
+    sr: 'Gornji iznos zavisi od izbora na mestu',
+    hu: 'A felső összeg a helyszíni választástól függ',
+    es: 'El importe superior depende de la elección en el lugar',
+    de: 'Der obere Betrag hängt von der Auswahl vor Ort ab',
+    ru: 'Верхняя граница зависит от выбора на месте',
+    zh: '上限费用视现场具体选择而定',
+    en: 'Upper spend is open-ended and depends on selections',
+  };
+  const disclosureLine = budgetEval.hasOpenEndedVenueCost
+    ? openEndedNoteByLang[lang] || openEndedNoteByLang.en
+    : null;
+
+  const totalLine = `${prefix}${rawTotalRange}`;
+  const includesParts = [venueLine, transportLine, disclosureLine].filter(Boolean);
 
   if (taxiTotal > 0) {
     const legacyByLang: Record<string, string> = {
@@ -2213,36 +2512,29 @@ function buildEstimatedSpendBreakdown(
       zh: `${tildeRange}（含约 €${taxiTotal} 出租车）`,
       en: `${tildeRange} (incl. ~€${taxiTotal} return taxi)`,
     };
-    const includesByLang: Record<string, string> = {
-      sr: `Uključuje povratni taksi (~€${taxiTotal}) i okvirne cene mesta`,
-      hu: `Tartalmazza az oda-vissza taxit (~€${taxiTotal}) és a becsült helyszíni költségeket`,
-      es: `Incluye taxi ida y vuelta (~€${taxiTotal}) y gasto estimado en paradas`,
-      de: `Inkl. Taxi hin & zurück (~€${taxiTotal}) und geschätzte Eintritt-/Verzehrkosten`,
-      ru: `Включает такси туда и обратно (~€${taxiTotal}) и примерные расходы на местах`,
-      zh: `包含往返出租车（约 €${taxiTotal}）及各站预计消费`,
-      en: `Includes ~€${taxiTotal} return taxi and venue estimates`,
-    };
     return {
       legacyLabel: legacyByLang[lang] || legacyByLang.en,
-      compactLabel: `${prefix}${rawRange}`,
-      includesNote: includesByLang[lang] || includesByLang.en,
+      compactLabel: totalLine,
+      includesNote: includesParts.join(' · '),
+      lines: {
+        totalLine,
+        venueLine,
+        transportLine,
+        disclosureLine,
+      },
     };
   }
 
-  const venueOnlyIncludes: Record<string, string> = {
-    sr: 'Okvirni trošak na mestima (bez troška taksija)',
-    hu: 'Becsült helyszíni költség (üzemanyag és parkolás nélkül)',
-    es: 'Gasto estimado en las paradas (sin coste de taxi)',
-    de: 'Geschätzte Ausgaben vor Ort (ohne Taxikosten)',
-    ru: 'Ориентировочные расходы на местах (без такси)',
-    zh: '各站预计消费（不含出租车费用）',
-    en: 'Estimated venue spend (excluding fuel or parking)',
-  };
-
   return {
     legacyLabel: tildeRange,
-    compactLabel: `${prefix}${rawRange}`,
-    includesNote: venueOnlyIncludes[lang] || venueOnlyIncludes.en,
+    compactLabel: totalLine,
+    includesNote: includesParts.join(' · '),
+    lines: {
+      totalLine,
+      venueLine,
+      transportLine,
+      disclosureLine,
+    },
   };
 }
 
@@ -2338,6 +2630,12 @@ export function generateTimeBoxedPlans(
               : 150;
   const maxOneWayMinutes = request.customOrigin ? Math.max(baseMaxOneWay, 45) : baseMaxOneWay;
 
+  const activeBudgetEur =
+    typeof request.budget === 'number' && Number.isFinite(request.budget) && request.budget > 0
+      ? request.budget
+      : null;
+  const budgetMode: BudgetMode = request.budgetMode === 'strict' ? 'strict' : 'preferred';
+
   interface ScoredCandidate {
     rec: Recommendation;
     coords: { lat: number; lng: number };
@@ -2347,6 +2645,8 @@ export function generateTimeBoxedPlans(
     score: number;
     primaryCat: string;
     inSeason: boolean;
+    parsedCost: ParsedCost;
+    soloBudgetEval: OutingBudgetEvaluation;
   }
 
   const eligible: ScoredCandidate[] = [];
@@ -2449,6 +2749,19 @@ export function generateTimeBoxedPlans(
       }
     }
 
+    const parsedCost = parseCost(rec.estimatedCost);
+    const soloBudgetEval = evaluateOutingBudget({
+      stopCosts: [parsedCost],
+      transport: {
+        mobility: request.mobility,
+        outboundEur: outbound.taxiEur,
+        interStopEur: 0,
+        returnEur: outbound.taxiEur,
+        isAllWalk: outbound.mode === 'walk',
+      },
+      budgetEur: activeBudgetEur,
+    });
+
     eligible.push({
       rec,
       coords,
@@ -2458,6 +2771,8 @@ export function generateTimeBoxedPlans(
       score: engineScore + proximityBonus + evergreenPenalty + seasonalAdjustment + recoveryAdjustment,
       primaryCat,
       inSeason,
+      parsedCost,
+      soloBudgetEval,
     });
   }
 
@@ -2469,198 +2784,247 @@ export function generateTimeBoxedPlans(
   const usedAllIds = new Set<string>();
   const usedTitles = new Set<string>();
 
-  for (const primary of eligible) {
+  // Gate 3C: Budget-aware tier passes BEFORE selecting final top outings.
+  // - Strict mode: ONLY Tier 1 outings with verified complete upper expenditure <= budgetEur (never silently relaxes).
+  // - Preferred mode: prioritize Tier 1 (within budget) before Tier 2 (may exceed / confirm) before Tier 3 (above budget).
+  // - When request.budget is omitted, preserve legacy single-pass selection.
+  const allowedPasses: Array<1 | 2 | 3> =
+    activeBudgetEur === null
+      ? [1]
+      : budgetMode === 'strict'
+        ? [1]
+        : [1, 2, 3];
+
+  for (const targetTier of allowedPasses) {
     if (plans.length >= maxPlans) break;
-    if (hasInSeasonCandidate && !primary.inSeason) continue;
-    if (usedPrimaryIds.has(primary.rec.id) || usedAllIds.has(primary.rec.id)) continue;
 
-    let stops: Recommendation[] = [primary.rec];
-    let totalMinutes = primary.roundTripTotalMins;
-    let returnLeg = primary.outbound;
-    let hopTaxiEur = 0;
-    let interStopLeg: { roadKm: number; mins: number; mode: 'walk' | 'taxi' | 'car'; taxiEur: number } | null = null;
+    for (const primary of eligible) {
+      if (plans.length >= maxPlans) break;
+      if (hasInSeasonCandidate && !primary.inSeason) continue;
+      if (usedPrimaryIds.has(primary.rec.id) || usedAllIds.has(primary.rec.id)) continue;
 
-    // For 4h+ windows, opportunistically pair with a nearby complementary stop (different category)
-    if (request.hours >= 4) {
-      let bestPair: {
-        cand: ScoredCandidate;
-        hop: { roadKm: number; mins: number; mode: 'walk' | 'taxi' | 'car'; taxiEur: number };
-        ret: { roadKm: number; mins: number; mode: 'walk' | 'taxi' | 'car'; taxiEur: number };
-        combinedMins: number;
-      } | null = null;
-
-      for (const second of eligible) {
-        if (second.rec.id === primary.rec.id || usedAllIds.has(second.rec.id)) continue;
-        if (!second.inSeason) continue;
-        if (second.primaryCat === primary.primaryCat) continue;
-
-        const hop = estimateLegMinutes(primary.coords, second.coords, request.mobility, countryId);
-        const maxHopMins = isCoastalMountain
-          ? request.hours <= 4
-            ? 24
-            : 40
-          : request.hours <= 4
-            ? 15
-            : 30;
-        if (hop.mins > maxHopMins) continue;
-
-        const ret = estimateLegMinutes(second.coords, origin.coords, request.mobility, countryId);
-        const adjustedVisit1 = Math.min(primary.visitMins, request.hours <= 4 ? 95 : primary.visitMins);
-        const adjustedVisit2 = Math.min(second.visitMins, request.hours <= 4 ? 85 : second.visitMins);
-        const combinedMins = primary.outbound.mins + adjustedVisit1 + hop.mins + adjustedVisit2 + ret.mins;
-
-        if (combinedMins <= windowMinutes + 10) {
-          bestPair = { cand: second, hop, ret, combinedMins };
-          break; // Already sorted by highest score!
+      if (activeBudgetEur !== null) {
+        if (targetTier === 1) {
+          if (!primary.soloBudgetEval.qualifiesForStrict) continue;
+        } else if (primary.soloBudgetEval.tier !== targetTier) {
+          continue;
         }
       }
 
-      if (bestPair) {
-        stops = [primary.rec, bestPair.cand.rec];
-        totalMinutes = bestPair.combinedMins;
-        returnLeg = bestPair.ret;
-        hopTaxiEur = bestPair.hop.taxiEur;
-        interStopLeg = bestPair.hop;
-      }
-    }
+      let stops: Recommendation[] = [primary.rec];
+      let totalMinutes = primary.roundTripTotalMins;
+      let returnLeg = primary.outbound;
+      let interStopLeg: { roadKm: number; mins: number; mode: 'walk' | 'taxi' | 'car'; taxiEur: number } | null = null;
+      let outingBudgetEval: OutingBudgetEvaluation = primary.soloBudgetEval;
 
-    stops.forEach((s) => usedAllIds.add(s.id));
-    usedPrimaryIds.add(primary.rec.id);
+      // For 4h+ windows, opportunistically pair with a nearby complementary stop (different category)
+      // while preserving the active budget tier so an expensive/unknown neighbor never pushes an affordable primary over budget.
+      if (request.hours >= 4) {
+        let bestPair: {
+          cand: ScoredCandidate;
+          hop: { roadKm: number; mins: number; mode: 'walk' | 'taxi' | 'car'; taxiEur: number };
+          ret: { roadKm: number; mins: number; mode: 'walk' | 'taxi' | 'car'; taxiEur: number };
+          combinedMins: number;
+          budgetEval: OutingBudgetEvaluation;
+        } | null = null;
 
-    const roundTripTaxiEur = primary.outbound.taxiEur + hopTaxiEur + returnLeg.taxiEur;
-    const spend = buildEstimatedSpendBreakdown(
-      stops,
-      roundTripTaxiEur,
-      request.mobility,
-      request.language
-    );
-    const guidance = classifyAdvanceGuidance(stops, request.language);
-    const planId = `tbplan_${effectiveHubIdForId}_${request.hours}h_${stops.map((s) => s.id).join('_')}`;
+        for (const second of eligible) {
+          if (second.rec.id === primary.rec.id || usedAllIds.has(second.rec.id)) continue;
+          if (!second.inSeason) continue;
+          if (second.primaryCat === primary.primaryCat) continue;
 
-    const isLiveGpsOrigin = Boolean(resolvedHubOrigin?.isLiveGps);
-    const resolvedCanonicalHub =
-      !request.customOrigin && !isLiveGpsOrigin
-        ? resolveCanonicalHub(effectiveHubIdForId, countryId)
-        : null;
+          const hop = estimateLegMinutes(primary.coords, second.coords, request.mobility, countryId);
+          const maxHopMins = isCoastalMountain
+            ? request.hours <= 4
+              ? 24
+              : 40
+            : request.hours <= 4
+              ? 15
+              : 30;
+          if (hop.mins > maxHopMins) continue;
 
-    const isMedicalOrSensitiveOrigin =
-      isRecoveryMode ||
-      (Boolean(request.customOrigin) && isSensitiveMedicalLocationLabel(origin.label));
-    const genericOriginLabel = getGenericStartingAreaLabel(request.language);
-    const safeDisplayOriginLabel = isMedicalOrSensitiveOrigin ? genericOriginLabel : origin.label;
+          const ret = estimateLegMinutes(second.coords, origin.coords, request.mobility, countryId);
+          const adjustedVisit1 = Math.min(primary.visitMins, request.hours <= 4 ? 95 : primary.visitMins);
+          const adjustedVisit2 = Math.min(second.visitMins, request.hours <= 4 ? 85 : second.visitMins);
+          const combinedMins = primary.outbound.mins + adjustedVisit1 + hop.mins + adjustedVisit2 + ret.mins;
 
-    const originContext: JourneyOriginContext = request.customOrigin
-      ? {
-          source: isMedicalOrSensitiveOrigin ? 'medical_recovery' : 'custom_pickup',
-          countryId,
-          label: safeDisplayOriginLabel,
-          coords: origin.coords,
-          mobility: request.mobility,
-          isSensitive: true,
-          visitorConfirmedDisclosure: false,
-          planBundleId: planId,
+          if (combinedMins > windowMinutes + 10) continue;
+
+          const pairBudgetEval = evaluateOutingBudget({
+            stopCosts: [primary.parsedCost, second.parsedCost],
+            transport: {
+              mobility: request.mobility,
+              outboundEur: primary.outbound.taxiEur,
+              interStopEur: hop.taxiEur,
+              returnEur: ret.taxiEur,
+              isAllWalk:
+                primary.outbound.mode === 'walk' &&
+                hop.mode === 'walk' &&
+                ret.mode === 'walk',
+            },
+            budgetEur: activeBudgetEur,
+          });
+
+          if (activeBudgetEur !== null) {
+            if (targetTier === 1 && !pairBudgetEval.qualifiesForStrict) continue;
+            if (targetTier === 2 && pairBudgetEval.tier > 2) continue;
+          }
+
+          bestPair = { cand: second, hop, ret, combinedMins, budgetEval: pairBudgetEval };
+          break; // Eligible is already sorted by highest score
         }
-      : isLiveGpsOrigin
+
+        if (bestPair) {
+          stops = [primary.rec, bestPair.cand.rec];
+          totalMinutes = bestPair.combinedMins;
+          returnLeg = bestPair.ret;
+          interStopLeg = bestPair.hop;
+          outingBudgetEval = bestPair.budgetEval;
+        }
+      }
+
+      // Defensive Strict guard: never emit an outing that does not strictly qualify
+      if (activeBudgetEur !== null && budgetMode === 'strict' && !outingBudgetEval.qualifiesForStrict) {
+        continue;
+      }
+
+      stops.forEach((s) => usedAllIds.add(s.id));
+      usedPrimaryIds.add(primary.rec.id);
+
+      const spend = buildEstimatedSpendBreakdown(outingBudgetEval, request.language);
+      const budgetStatusLabel = getBudgetStatusLabel(outingBudgetEval.status, request.language);
+      const guidance = classifyAdvanceGuidance(stops, request.language);
+      const planId = `tbplan_${effectiveHubIdForId}_${request.hours}h_${stops.map((s) => s.id).join('_')}`;
+
+      const isLiveGpsOrigin = Boolean(resolvedHubOrigin?.isLiveGps);
+      const resolvedCanonicalHub =
+        !request.customOrigin && !isLiveGpsOrigin
+          ? resolveCanonicalHub(effectiveHubIdForId, countryId)
+          : null;
+
+      const isMedicalOrSensitiveOrigin =
+        isRecoveryMode ||
+        (Boolean(request.customOrigin) && isSensitiveMedicalLocationLabel(origin.label));
+      const genericOriginLabel = getGenericStartingAreaLabel(request.language);
+      const safeDisplayOriginLabel = isMedicalOrSensitiveOrigin ? genericOriginLabel : origin.label;
+
+      const originContext: JourneyOriginContext = request.customOrigin
         ? {
-            source: 'live_gps',
+            source: isMedicalOrSensitiveOrigin ? 'medical_recovery' : 'custom_pickup',
             countryId,
-            label: origin.label,
+            label: safeDisplayOriginLabel,
             coords: origin.coords,
             mobility: request.mobility,
             isSensitive: true,
             visitorConfirmedDisclosure: false,
             planBundleId: planId,
           }
-        : {
-            source: 'hub',
-            countryId,
-            hubId: resolvedCanonicalHub?.canonicalId || effectiveHubIdForId,
-            label: origin.label,
-            labels: resolvedCanonicalHub?.labels,
-            coords: origin.coords,
-            mobility: request.mobility,
-            isSensitive: false,
-            planBundleId: planId,
-          };
+        : isLiveGpsOrigin
+          ? {
+              source: 'live_gps',
+              countryId,
+              label: origin.label,
+              coords: origin.coords,
+              mobility: request.mobility,
+              isSensitive: true,
+              visitorConfirmedDisclosure: false,
+              planBundleId: planId,
+            }
+          : {
+              source: 'hub',
+              countryId,
+              hubId: resolvedCanonicalHub?.canonicalId || effectiveHubIdForId,
+              label: origin.label,
+              labels: resolvedCanonicalHub?.labels,
+              coords: origin.coords,
+              mobility: request.mobility,
+              isSensitive: false,
+              planBundleId: planId,
+            };
 
-    const persistedOriginMeta = sanitizeOriginForPersistence(originContext, countryId);
-    const partnerPickup = sanitizeOriginForPartnerPrefill(originContext, countryId, request.language);
-    const safeNotesOriginLabel = partnerPickup.pickupPlace || genericOriginLabel;
+      const persistedOriginMeta = sanitizeOriginForPersistence(originContext, countryId);
+      const partnerPickup = sanitizeOriginForPartnerPrefill(originContext, countryId, request.language);
+      const safeNotesOriginLabel = partnerPickup.pickupPlace || genericOriginLabel;
 
-    const legSummaries: CuratedTimeBoxedPlanLeg[] = [
-      {
-        stopId: primary.rec.id,
-        legKind: 'departure',
-        originLabel: safeDisplayOriginLabel,
-        roadKm: primary.outbound.roadKm,
-        mins: primary.outbound.mins,
-        mode: primary.outbound.mode,
-        taxiEur: primary.outbound.taxiEur,
-      },
-    ];
-    if (stops.length > 1 && interStopLeg) {
-      const safePrevStopLabel = isSensitiveMedicalRecommendation(primary.rec)
-        ? genericOriginLabel
-        : getLocalizedStopName(primary.rec, request.language);
-      legSummaries.push({
-        stopId: stops[1].id,
-        legKind: 'previous_stop',
-        originLabel: safePrevStopLabel,
-        roadKm: interStopLeg.roadKm,
-        mins: interStopLeg.mins,
-        mode: interStopLeg.mode,
-        taxiEur: interStopLeg.taxiEur,
+      const legSummaries: CuratedTimeBoxedPlanLeg[] = [
+        {
+          stopId: primary.rec.id,
+          legKind: 'departure',
+          originLabel: safeDisplayOriginLabel,
+          roadKm: primary.outbound.roadKm,
+          mins: primary.outbound.mins,
+          mode: primary.outbound.mode,
+          taxiEur: primary.outbound.taxiEur,
+        },
+      ];
+      if (stops.length > 1 && interStopLeg) {
+        const safePrevStopLabel = isSensitiveMedicalRecommendation(primary.rec)
+          ? genericOriginLabel
+          : getLocalizedStopName(primary.rec, request.language);
+        legSummaries.push({
+          stopId: stops[1].id,
+          legKind: 'previous_stop',
+          originLabel: safePrevStopLabel,
+          roadKm: interStopLeg.roadKm,
+          mins: interStopLeg.mins,
+          mode: interStopLeg.mode,
+          taxiEur: interStopLeg.taxiEur,
+        });
+      }
+
+      plans.push({
+        id: planId,
+        editorialTitle: buildGroundedEditorialTitle(stops, request.language, usedTitles, countryId),
+        stops,
+        totalMinutes,
+        totalTimeLabel: formatTotalDuration(totalMinutes, request.language),
+        compactTimeLabel: formatCompactDuration(totalMinutes, request.language),
+        outboundMinutes: primary.outbound.mins,
+        returnMinutes: returnLeg.mins,
+        travelAndReturnSummary: buildTravelReturnSummary(
+          primary.outbound,
+          returnLeg,
+          safeDisplayOriginLabel,
+          request.mobility,
+          request.language
+        ),
+        compactTravelSummary: buildCompactTravelSummary(
+          primary.outbound,
+          returnLeg,
+          safeDisplayOriginLabel,
+          request.mobility,
+          request.language
+        ),
+        estimatedSpendLabel: spend.legacyLabel,
+        compactSpendLabel: spend.compactLabel,
+        spendIncludesNote: spend.includesNote,
+        budgetStatus: outingBudgetEval.status,
+        budgetStatusLabel,
+        budgetEvaluation: outingBudgetEval,
+        spendBreakdownLines: spend.lines,
+        advanceConfirmationNote: guidance.legacyNote,
+        materialNotice: guidance.materialNotice,
+        beforeYouGoNote: guidance.beforeYouGoNote,
+        moodOrbitEnhanced: Boolean(request.hasAppliedMoodOrbit),
+        startHubLabel: safeDisplayOriginLabel,
+        originContext,
+        persistedOriginMeta,
+        legSummaries,
+        returnLegSummary: {
+          destinationLabel: safeDisplayOriginLabel,
+          roadKm: returnLeg.roadKm,
+          mins: returnLeg.mins,
+          mode: returnLeg.mode,
+          taxiEur: returnLeg.taxiEur,
+        },
+        tailorDraft: {
+          primaryRecId: primary.rec.id,
+          pickupPlace: partnerPickup.pickupPlace,
+          transportMode: request.mobility === 'no_car' ? 'partner_pickup' : 'own_car',
+          notes: buildTailorBriefNote(stops, request.hours, safeNotesOriginLabel, request.mobility, request.language),
+        },
       });
     }
-
-    plans.push({
-      id: planId,
-      editorialTitle: buildGroundedEditorialTitle(stops, request.language, usedTitles, countryId),
-      stops,
-      totalMinutes,
-      totalTimeLabel: formatTotalDuration(totalMinutes, request.language),
-      compactTimeLabel: formatCompactDuration(totalMinutes, request.language),
-      outboundMinutes: primary.outbound.mins,
-      returnMinutes: returnLeg.mins,
-      travelAndReturnSummary: buildTravelReturnSummary(
-        primary.outbound,
-        returnLeg,
-        safeDisplayOriginLabel,
-        request.mobility,
-        request.language
-      ),
-      compactTravelSummary: buildCompactTravelSummary(
-        primary.outbound,
-        returnLeg,
-        safeDisplayOriginLabel,
-        request.mobility,
-        request.language
-      ),
-      estimatedSpendLabel: spend.legacyLabel,
-      compactSpendLabel: spend.compactLabel,
-      spendIncludesNote: spend.includesNote,
-      advanceConfirmationNote: guidance.legacyNote,
-      materialNotice: guidance.materialNotice,
-      beforeYouGoNote: guidance.beforeYouGoNote,
-      moodOrbitEnhanced: Boolean(request.hasAppliedMoodOrbit),
-      startHubLabel: safeDisplayOriginLabel,
-      originContext,
-      persistedOriginMeta,
-      legSummaries,
-      returnLegSummary: {
-        destinationLabel: safeDisplayOriginLabel,
-        roadKm: returnLeg.roadKm,
-        mins: returnLeg.mins,
-        mode: returnLeg.mode,
-        taxiEur: returnLeg.taxiEur,
-      },
-      tailorDraft: {
-        primaryRecId: primary.rec.id,
-        pickupPlace: partnerPickup.pickupPlace,
-        transportMode: request.mobility === 'no_car' ? 'partner_pickup' : 'own_car',
-        notes: buildTailorBriefNote(stops, request.hours, safeNotesOriginLabel, request.mobility, request.language),
-      },
-    });
   }
 
   return plans;

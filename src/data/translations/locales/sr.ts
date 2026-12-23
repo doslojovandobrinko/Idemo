@@ -414,5 +414,16 @@ export const sr: Record<string, any> = {
     "journey_return_to_origin": "Povratak do: {origin}",
     "journey_departure_label": "Polazak",
     "journey_leg_label": "Putovanje",
-    "journey_pickup_confirm_note": "Unesite ili potvrdite željeno mesto preuzimanja pre slanja."
+    "journey_pickup_confirm_note": "Unesite ili potvrdite željeno mesto preuzimanja pre slanja.",
+    "planner_budget_mode_label": "Odnos prema budžetu",
+    "planner_budget_mode_preferred": "Preporučeno",
+    "planner_budget_mode_strict": "Strogo",
+    "planner_budget_mode_helper": "Preporučeno daje prednost predlozima u budžetu. Strogo prikazuje samo predloge čiji ukupni procenjeni trošak staje u budžet.",
+    "planner_budget_status_within": "U okviru procenjenog budžeta",
+    "planner_budget_status_may_exceed": "Može premašiti budžet",
+    "planner_budget_status_above": "Iznad budžeta",
+    "planner_budget_status_confirm": "Potrebna provera cene",
+    "planner_budget_strict_empty": "Nema predloga koji se strogo uklapaju u €{budget} za ove izbore. Pređite na Preporučeno ili izmenite izbore.",
+    "planner_budget_switch_preferred": "Pređi na Preporučeno",
+    "planner_budget_strict_summary": "Strogo (€{budget})"
 };

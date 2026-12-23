@@ -142,3 +142,54 @@ export function buildCanonicalRecommendationUrl(params: {
   const cleanOrigin = String(params.origin || '').replace(/\/+$/, '');
   return `${cleanOrigin}${buildCanonicalRecommendationPath(params)}`;
 }
+
+const URL_RESTORABLE_SCREENS = new Set<string>([
+  'country-selector',
+  'landing',
+  'home',
+  'explore',
+  'plan',
+  'profile',
+]);
+
+/**
+ * Builds a clean canonical URL for non-detail, non-collection app screens.
+ * Strips obsolete recommendation (`rec`), collection (`collection`), attribution,
+ * and non-public parameters while preserving active destination country,
+ * interface language, preview flag, and restorable screen context.
+ */
+export function buildCanonicalAppScreenPath(params: {
+  screen: string;
+  countryId: CountryId | string;
+  lang: string;
+  includePreview?: boolean;
+  currentSearch?: string;
+}): string {
+  const search = new URLSearchParams();
+  const cleanScreen = String(params.screen || '').trim().toLowerCase();
+  const cleanLang = normalizeInterfaceLang(params.lang) || 'en';
+
+  if (cleanScreen !== 'country-selector') {
+    search.set('country', countryIdToUrlCode(params.countryId));
+  }
+  search.set('lang', cleanLang);
+  if (URL_RESTORABLE_SCREENS.has(cleanScreen)) {
+    search.set('screen', cleanScreen);
+  }
+  if (params.includePreview) {
+    search.set('preview', 'true');
+  }
+  if (params.currentSearch) {
+    try {
+      const existing = new URLSearchParams(params.currentSearch);
+      const launch = (existing.get('launch') || '').trim().toLowerCase();
+      if (launch === 'landing' || launch === 'home') {
+        search.set('launch', launch);
+      }
+    } catch {
+      // Ignore malformed search strings
+    }
+  }
+  return `/?${search.toString()}`;
+}
+

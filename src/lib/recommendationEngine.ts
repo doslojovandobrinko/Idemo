@@ -5,6 +5,7 @@ import {
   getRecommendationSeasonalProfile,
   isRecommendationInSeason,
 } from './weatherAdvisoryService';
+import { parseCost } from './costParser';
 
 export interface UserPreferences {
   budget: number;
@@ -172,23 +173,35 @@ export function scoreRecommendation(rec: Recommendation, prefs: UserPreferences)
     ? Math.min(1.0, 0.7 + 0.3 * (matchingCatsCount / Math.max(1, selectedCategories.length))) 
     : 0.0;
 
-  // 2. Budget Match (Strong matching with Mood Orb)
-  const userBudget = typeof prefs.budget === 'number' ? prefs.budget : 100;
-  let minCost = 0;
-  const costMatch = rec.estimatedCost.match(/\d+/);
-  if (costMatch) {
-    minCost = parseInt(costMatch[0]);
-  }
-  
-  // Normalized Budget score
+  // 2. Budget Match (Gate 3C: evaluate parsed min/max/open-ended/unknown expenditure without treating unknown as €0)
+  const userBudget =
+    typeof prefs.budget === 'number' && Number.isFinite(prefs.budget) && prefs.budget > 0
+      ? prefs.budget
+      : 100;
+  const parsedCost = parseCost(rec.estimatedCost);
+
+  // Normalized Budget score (0..1)
   let budgetScore = 0;
-  if (minCost <= userBudget) {
-    // High score for being within budget; higher for being closer to the target budget (optimal luxury utilization)
-    budgetScore = 0.8 + 0.2 * (minCost / Math.max(1, userBudget));
+  if (parsedCost.kind === 'unknown' || parsedCost.minEur === null) {
+    // Unknown expenditure is never silently treated as Free (€0); rank conservatively below verified affordable options
+    budgetScore = 0.35;
+  } else if (
+    !parsedCost.isOpenEnded &&
+    parsedCost.maxEur !== null &&
+    parsedCost.maxEur <= userBudget
+  ) {
+    // Complete known venue cost fits within budget; reward thoughtful budget utilization
+    budgetScore = 0.8 + 0.2 * (parsedCost.maxEur / Math.max(1, userBudget));
+  } else if (parsedCost.minEur <= userBudget) {
+    // Floor fits within budget, but maximum exceeds budget or is open-ended
+    const upperRef =
+      parsedCost.maxEur ?? parsedCost.statedUpperAnchorEur ?? Math.max(parsedCost.minEur * 2, userBudget + 50);
+    const excessRatio = Math.max(0, (upperRef - userBudget) / Math.max(50, userBudget));
+    budgetScore = Math.max(0.1, 0.55 - Math.min(0.45, excessRatio * 0.25));
   } else {
-    // Over budget: score decays rapidly down to 0
-    const excess = minCost - userBudget;
-    budgetScore = Math.max(0, 1.0 - (excess / Math.max(50, userBudget)));
+    // Even minimum venue expenditure exceeds budget: decay rapidly toward 0
+    const excess = parsedCost.minEur - userBudget;
+    budgetScore = Math.max(0, 0.15 * (1 - excess / Math.max(50, userBudget)));
   }
 
   // 3. Time Available Match (Free Time)

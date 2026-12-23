@@ -417,5 +417,16 @@ export const hu: Record<string, any> = {
     "journey_return_to_origin": "Visszaút ide: {origin}",
     "journey_departure_label": "Indulás",
     "journey_leg_label": "Útszakasz",
-    "journey_pickup_confirm_note": "Kérjük, küldés előtt adja meg vagy erősítse meg a felvételi helyszínt."
+    "journey_pickup_confirm_note": "Kérjük, küldés előtt adja meg vagy erősítse meg a felvételi helyszínt.",
+    "planner_budget_mode_label": "Költségkeret kezelése",
+    "planner_budget_mode_preferred": "Ajánlott",
+    "planner_budget_mode_strict": "Szigorú",
+    "planner_budget_mode_helper": "Az Ajánlott előnyben részesíti a kereten belüli programokat. A Szigorú csak azokat mutatja, amelyek teljes becsült költsége belefér a keretbe.",
+    "planner_budget_status_within": "A becsült költségkereten belül",
+    "planner_budget_status_may_exceed": "Túllépheti a költségkeretet",
+    "planner_budget_status_above": "A költségkeret felett",
+    "planner_budget_status_confirm": "Az ár megerősítést igényel",
+    "planner_budget_strict_empty": "Ezekkel a beállításokkal egyetlen program sem fér bele szigorúan €{budget} keretbe. Váltson Ajánlott módra, vagy módosítsa a beállításokat.",
+    "planner_budget_switch_preferred": "Váltás Ajánlott módra",
+    "planner_budget_strict_summary": "Szigorú (€{budget})"
 };

@@ -414,5 +414,16 @@ export const zh: Record<string, any> = {
     "journey_return_to_origin": "返回：{origin}",
     "journey_departure_label": "出发地",
     "journey_leg_label": "行程",
-    "journey_pickup_confirm_note": "请在发送前输入或确认您的接送地点。"
+    "journey_pickup_confirm_note": "请在发送前输入或确认您的接送地点。",
+    "planner_budget_mode_label": "预算偏好",
+    "planner_budget_mode_preferred": "优先匹配",
+    "planner_budget_mode_strict": "严格限定",
+    "planner_budget_mode_helper": "优先匹配会优先展示预算内行程；严格限定仅展示预计总费用在预算内的行程。",
+    "planner_budget_status_within": "在预计预算内",
+    "planner_budget_status_may_exceed": "可能超出预算",
+    "planner_budget_status_above": "超出预算",
+    "planner_budget_status_confirm": "费用需提前确认",
+    "planner_budget_strict_empty": "当前偏好下没有严格控制在 €{budget} 以内的行程。可切换为优先匹配或调整偏好。",
+    "planner_budget_switch_preferred": "切换为优先匹配",
+    "planner_budget_strict_summary": "严格（€{budget}）"
 };

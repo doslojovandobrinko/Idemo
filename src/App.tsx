@@ -59,6 +59,7 @@ import {
   EditorialPillar
 } from './types';
 import {
+  buildCanonicalAppScreenPath,
   buildCanonicalCollectionPath,
   buildCanonicalRecommendationPath,
   buildCanonicalRecommendationUrl,
@@ -167,17 +168,30 @@ import { TimeBoxedPlanComposer, type MedicalRecoveryAnchor } from './components/
 import type { CuratedTimeBoxedPlan } from './lib/timeBoxedPlanEngine';
 import {
   buildPrivacySafeIcsJourneyLines,
+  canPersistSessionItineraryOriginRef,
+  clearApprovedFingerprintForCountry,
+  clearSessionItineraryOriginRef,
+  computeCountryItineraryFingerprint,
   formatContextualTravelTime,
   formatLegTravelSummary,
   formatReturnLegSummary,
+  isScheduledItemInCountry,
+  makeScheduledItemStorageKey,
+  readApprovedFingerprintForCountry,
   readSanitizedPersistedOrigin,
+  readSessionItineraryOriginRef,
+  reconstructJourneyOriginFromSavedItinerary,
   resolveConsecutiveJourneyLegs,
   resolvePrivacySafeExportTravelTime,
   sanitizeOriginForPersistence,
   sanitizeSharedUrlForPrivacy,
+  saveSessionItineraryOriginRef,
+  selectScheduledItemsForCountry,
+  writeApprovedFingerprintForCountry,
   type JourneyOriginContext,
   type PersistedJourneyOriginMeta,
   type ScheduledJourneyItem,
+  type SessionItineraryOriginRef,
 } from './lib/journeyOrigin';
 import {
   MEDICAL_SUBCATEGORIES,
@@ -236,7 +250,6 @@ import {
 import { buildExploreSearchIndex, runExploreSearch } from './lib/exploreSearch';
 import {
   buildIcsAllDayDateRange,
-  computeItineraryFingerprint,
   escapeIcsText,
   formatPlannerDisplayDate,
   getDestinationTodayIso,
@@ -1228,7 +1241,7 @@ function getInitialSchedule(): Recommendation[] {
     if (!Array.isArray(parsed)) return [];
 
     const result: Recommendation[] = [];
-    const seenIds = new Set<string>();
+    const seenKeys = new Set<string>();
 
     for (const item of parsed) {
       if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
@@ -1238,8 +1251,9 @@ function getInitialSchedule(): Recommendation[] {
       const normId = String(item.id).trim();
       if (!normId || normId === '[object Object]') continue;
 
-      if (seenIds.has(normId)) continue;
-      seenIds.add(normId);
+      const dedupKey = makeScheduledItemStorageKey({ ...item, id: normId });
+      if (!dedupKey || seenKeys.has(dedupKey)) continue;
+      seenKeys.add(dedupKey);
 
       const validDate = typeof item.scheduledDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.scheduledDate)
         ? item.scheduledDate
@@ -1262,8 +1276,13 @@ function getInitialSchedule(): Recommendation[] {
 function resolvePlannerItems(
   storedItems: ScheduledJourneyItem[],
   userFacingRecs: Recommendation[],
-  activeCountryId?: CountryId
+  activeCountryId?: CountryId,
+  allCatalogRecs?: readonly Recommendation[]
 ): ScheduledJourneyItem[] {
+  const scopedItems = activeCountryId
+    ? selectScheduledItemsForCountry(storedItems, activeCountryId, allCatalogRecs)
+    : storedItems;
+
   const recMap = new Map<string, Recommendation>();
   for (const r of userFacingRecs) {
     if (r && r.id) {
@@ -1271,7 +1290,7 @@ function resolvePlannerItems(
     }
   }
 
-  return storedItems.map(item => {
+  return scopedItems.map(item => {
     const normId = String(item.id).trim();
     const liveRec = recMap.get(normId);
     const safeOrigin = readSanitizedPersistedOrigin(item, activeCountryId);
@@ -1279,6 +1298,7 @@ function resolvePlannerItems(
     if (liveRec) {
       const resolved: ScheduledJourneyItem = {
         ...liveRec,
+        countryCode: liveRec.countryCode || (activeCountryId ? countryIdToIsoCode(activeCountryId) : undefined),
         scheduledDate: item.scheduledDate,
         isAvailable: true,
       };
@@ -1303,9 +1323,12 @@ function resolvePlannerItems(
 
 interface NavigationHistoryEntry {
   screen: AppScreen;
+  countryId?: CountryId;
   recId?: string | null;
   collectionId?: string | null;
   previousScreen?: AppScreen;
+  fromItinerary?: boolean;
+  itineraryBundleId?: string | null;
   modal?: 'accuracy' | 'externalLink' | 'adminLogin' | 'detailNested' | null;
   depth: number;
 }
@@ -1379,6 +1402,8 @@ export default function App() {
   } | null>(null);
   directConciergeTargetRef.current = directConciergeTarget;
   const [isPreviewMode, setIsPreviewMode] = useState<boolean>(false);
+  const isPreviewModeRef = useRef<boolean>(isPreviewMode);
+  isPreviewModeRef.current = isPreviewMode;
   const [previewPreviousScreen, setPreviewPreviousScreen] = useState<AppScreen>('home');
   const [isAdmin, setIsAdmin] = useState(false);
   const [showAdminLogin, setShowAdminLogin] = useState(false);
@@ -1460,13 +1485,22 @@ export default function App() {
   const onboardingBackHandlerRef = useRef<(() => boolean) | null>(null);
   const isPoppingStateRef = useRef<boolean>(false);
 
-  const navigateToScreen = useCallback((screen: AppScreen, options?: { replace?: boolean }) => {
-    if (currentScreenRef.current === screen && !selectedRecIdRef.current) {
+  const navigateToScreen = useCallback((screen: AppScreen, options?: { replace?: boolean; countryIdOverride?: CountryId }) => {
+    const targetCountry = options?.countryIdOverride || selectedCountryIdRef.current;
+    if (currentScreenRef.current === screen && !selectedRecIdRef.current && !options?.countryIdOverride) {
       return;
     }
 
     if (selectedRecIdRef.current) {
       setSelectedRecId(null);
+    }
+    if (screen !== 'details') {
+      setActiveJourneyOrigin(null);
+      setSessionItineraryOriginRef(null);
+      clearSessionItineraryOriginRef();
+    }
+    if (screen !== 'collection') {
+      setSelectedCollectionId(null);
     }
 
     setCurrentScreen(screen);
@@ -1476,12 +1510,20 @@ export default function App() {
       const nextDepth = screen === 'home' && currentDepth > 0 ? 0 : currentDepth + 1;
       const entry: NavigationHistoryEntry = {
         screen,
+        countryId: targetCountry,
         depth: nextDepth
       };
+      const canonicalScreenUrl = buildCanonicalAppScreenPath({
+        screen,
+        countryId: targetCountry,
+        lang: languageRef.current,
+        includePreview: isPreviewModeRef.current,
+        currentSearch: typeof window !== 'undefined' ? window.location.search : '',
+      });
       if (options?.replace) {
-        window.history.replaceState(entry, document.title);
+        window.history.replaceState(entry, document.title, canonicalScreenUrl);
       } else {
-        window.history.pushState(entry, document.title);
+        window.history.pushState(entry, document.title, canonicalScreenUrl);
       }
     }
   }, []);
@@ -1490,8 +1532,28 @@ export default function App() {
     if (typeof window.history.state?.depth === 'number' && window.history.state.depth > 0) {
       window.history.back();
     } else {
+      const targetScreen = previewPreviousScreenRef.current || 'home';
       setSelectedRecId(null);
-      setCurrentScreen(previewPreviousScreenRef.current || 'home');
+      setActiveJourneyOrigin(null);
+      setSessionItineraryOriginRef(null);
+      clearSessionItineraryOriginRef();
+      setCurrentScreen(targetScreen);
+      const canonicalScreenUrl = buildCanonicalAppScreenPath({
+        screen: targetScreen,
+        countryId: selectedCountryIdRef.current,
+        lang: languageRef.current,
+        includePreview: isPreviewModeRef.current,
+        currentSearch: typeof window !== 'undefined' ? window.location.search : '',
+      });
+      window.history.replaceState(
+        {
+          screen: targetScreen,
+          countryId: selectedCountryIdRef.current,
+          depth: 0,
+        } as NavigationHistoryEntry,
+        document.title,
+        canonicalScreenUrl
+      );
     }
   }, []);
 
@@ -1830,10 +1892,26 @@ export default function App() {
     hasCampaignLangOverrideRef.current = false;
     setLanguageState((prev) => {
       const resolved = typeof next === 'function' ? next(prev) : next;
+      languageRef.current = resolved;
       try {
         safeStorage.setItem(PREFERRED_LANGUAGE_STORAGE_KEY, resolved);
       } catch {
         // Ignore storage failures
+      }
+      if (typeof window !== 'undefined' && window.location.search) {
+        try {
+          const url = new URL(window.location.href);
+          if (url.searchParams.has('lang')) {
+            url.searchParams.set('lang', resolved);
+            window.history.replaceState(
+              window.history.state,
+              '',
+              `${url.pathname}${url.search}${url.hash}`
+            );
+          }
+        } catch {
+          // Ignore History API failures
+        }
       }
       return resolved;
     });
@@ -2070,12 +2148,14 @@ export default function App() {
         const requestedConfig = getCountryConfig(parsedCountryId);
         if (requestedConfig.publicLaunchStatus === 'LIVE' || isPreviewParam || selectorPreviewParam) {
           resolvedCountry = parsedCountryId;
+          selectedCountryIdRef.current = parsedCountryId;
           setSelectedCountryId(parsedCountryId);
         }
       }
 
       if (langParam) {
         hasCampaignLangOverrideRef.current = true;
+        languageRef.current = langParam;
         setLanguageState(langParam);
       }
 
@@ -2133,6 +2213,19 @@ export default function App() {
       }
 
       if (recIdParam) {
+        const existingSessionRef = readSessionItineraryOriginRef();
+        const matchingSessionRef =
+          existingSessionRef &&
+          existingSessionRef.recId === recIdParam &&
+          existingSessionRef.countryId === resolvedCountry
+            ? existingSessionRef
+            : null;
+        if (!matchingSessionRef) {
+          setSessionItineraryOriginRef(null);
+          clearSessionItineraryOriginRef();
+        } else {
+          setSessionItineraryOriginRef(matchingSessionRef);
+        }
         setSelectedRecId(recIdParam);
         if (isPreviewParam) {
           setIsPreviewMode(true);
@@ -2143,9 +2236,12 @@ export default function App() {
         window.history.replaceState(
           {
             screen: 'details',
+            countryId: resolvedCountry,
             recId: recIdParam,
             previousScreen: collectionParam ? 'collection' : 'home',
             collectionId: collectionParam || null,
+            fromItinerary: Boolean(matchingSessionRef),
+            itineraryBundleId: matchingSessionRef?.planBundleId || null,
             depth: 0,
           } as NavigationHistoryEntry,
           document.title,
@@ -2718,6 +2814,9 @@ export default function App() {
     likedIdsRef.current = emptyFavorites;
     setLikedIds(emptyFavorites);
     setScheduledItems([]);
+    setActiveJourneyOrigin(null);
+    setSessionItineraryOriginRef(null);
+    clearSessionItineraryOriginRef();
     setRatings({});
     setImplicitTastes({});
     setBudget(100);
@@ -2918,7 +3017,11 @@ export default function App() {
   }, []);
 
   const parsedDates = React.useMemo(() => {
-    return scheduledItems
+    return selectScheduledItemsForCountry(
+      scheduledItems as ScheduledJourneyItem[],
+      selectedCountryId,
+      allRecommendations
+    )
       .map((item: any) => item.scheduledDate)
       .filter((d: any) => !!d)
       .map((dStr: string) => {
@@ -2929,7 +3032,7 @@ export default function App() {
           day: parseInt(parts[2], 10)
         };
       });
-  }, [scheduledItems]);
+  }, [scheduledItems, selectedCountryId, allRecommendations]);
 
   const sortedMonths = React.useMemo(() => {
     const monthsMap: Record<string, { year: number, month: number, days: number[] }> = {};
@@ -3080,10 +3183,22 @@ export default function App() {
   const [openQuickPlansSignal, setOpenQuickPlansSignal] = useState<number>(0);
   const [medicalRecoveryAnchor, setMedicalRecoveryAnchor] = useState<MedicalRecoveryAnchor | null>(null);
   const [activeJourneyOrigin, setActiveJourneyOrigin] = useState<JourneyOriginContext | null>(null);
+  const [sessionItineraryOriginRef, setSessionItineraryOriginRef] = useState<SessionItineraryOriginRef | null>(() =>
+    readSessionItineraryOriginRef()
+  );
+  const prevJourneyCountryRef = useRef<CountryId>(selectedCountryId);
 
-  // Strict country isolation: clear transient journey origin whenever the destination country changes
+  // Strict country isolation: clear transient & mismatched session journey origin whenever the destination country changes
   useEffect(() => {
-    setActiveJourneyOrigin(null);
+    if (prevJourneyCountryRef.current !== selectedCountryId) {
+      prevJourneyCountryRef.current = selectedCountryId;
+      setActiveJourneyOrigin(null);
+      const existingRef = readSessionItineraryOriginRef();
+      if (!existingRef || existingRef.countryId !== selectedCountryId) {
+        setSessionItineraryOriginRef(null);
+        clearSessionItineraryOriginRef();
+      }
+    }
   }, [selectedCountryId]);
 
   const [ratings, setRatings] = useState<Record<string, { vibe: 'like' | 'intrigue' | 'dislike', tags: string[] }>>(() => {
@@ -3184,13 +3299,40 @@ export default function App() {
   const handleSelectRec = useCallback((id: string, journeyOrigin?: JourneyOriginContext | null) => {
     const fromScreen = currentScreenRef.current === 'details' ? previewPreviousScreenRef.current : currentScreenRef.current;
     setPreviewPreviousScreen(fromScreen);
-    if (journeyOrigin && journeyOrigin.countryId === selectedCountryIdRef.current) {
+    const activeCountry = selectedCountryIdRef.current;
+    const rec =
+      allRecommendations.find(
+        r => (r.id === id || r.dbId === id) && isScheduledItemInCountry(r, activeCountry)
+      ) || allRecommendations.find(r => r.id === id || r.dbId === id);
+    const canonicalRecId = String(rec?.id || id).trim();
+
+    const canPersistSessionRef = Boolean(
+      journeyOrigin &&
+      journeyOrigin.countryId === activeCountry &&
+      canPersistSessionItineraryOriginRef(journeyOrigin)
+    );
+
+    if (journeyOrigin && journeyOrigin.countryId === activeCountry) {
       setActiveJourneyOrigin(journeyOrigin);
+      if (canPersistSessionRef) {
+        const nextSessionRef: SessionItineraryOriginRef = {
+          recId: canonicalRecId,
+          countryId: activeCountry,
+          planBundleId: journeyOrigin.planBundleId,
+        };
+        setSessionItineraryOriginRef(nextSessionRef);
+        saveSessionItineraryOriginRef(nextSessionRef);
+      } else {
+        setSessionItineraryOriginRef(null);
+        clearSessionItineraryOriginRef();
+      }
     } else {
       setActiveJourneyOrigin(null);
+      setSessionItineraryOriginRef(null);
+      clearSessionItineraryOriginRef();
     }
+
     setSelectedRecId(id);
-    const rec = allRecommendations.find(r => r.id === id || r.dbId === id);
     if (rec) {
       trackImplicitInterest(rec.id, rec.category);
       trackRecView(rec.id); // Track recommendation views for privacy analytics
@@ -3201,17 +3343,20 @@ export default function App() {
     if (!isPoppingStateRef.current) {
       const currentDepth = typeof window.history.state?.depth === 'number' ? window.history.state.depth : 0;
       const canonicalRecUrl = buildCanonicalRecommendationPath({
-        countryId: selectedCountryIdRef.current,
+        countryId: activeCountry,
         lang: languageRef.current,
-        recId: rec?.id || id,
+        recId: canonicalRecId,
         includePreview: isPreviewMode,
       });
       window.history.pushState(
         {
           screen: 'details',
-          recId: rec?.id || id,
+          countryId: activeCountry,
+          recId: canonicalRecId,
           collectionId: fromScreen === 'collection' ? selectedCollectionId : null,
           previousScreen: fromScreen,
+          fromItinerary: canPersistSessionRef,
+          itineraryBundleId: canPersistSessionRef ? (journeyOrigin?.planBundleId || null) : null,
           depth: currentDepth + 1,
         } as NavigationHistoryEntry,
         document.title,
@@ -3346,9 +3491,58 @@ export default function App() {
         return;
       }
 
-      // 6. DetailsScreen -> return to previous screen (preserving collection context if applicable)
+      const parsedUrl = parseCampaignDeepLink(window.location.search);
+      const popCountry = state?.countryId || parsedUrl.countryId || null;
+      if (popCountry && popCountry !== selectedCountryIdRef.current) {
+        selectedCountryIdRef.current = popCountry;
+        setSelectedCountryId(popCountry);
+        setPersistedCountryId(popCountry);
+      }
+      const effectivePopCountry = popCountry || selectedCountryIdRef.current;
+
+      // 6a. Browser Forward / Back into Recommendation Details
+      if (state?.screen === 'details' && (state.recId || parsedUrl.recIdParam)) {
+        const popRecId = String(state.recId || parsedUrl.recIdParam || '').trim();
+        setSelectedRecId(popRecId);
+        setActiveJourneyOrigin(null);
+        if (state.fromItinerary) {
+          const restoredRef: SessionItineraryOriginRef = {
+            recId: popRecId,
+            countryId: effectivePopCountry,
+            planBundleId: state.itineraryBundleId || undefined,
+          };
+          setSessionItineraryOriginRef(restoredRef);
+          saveSessionItineraryOriginRef(restoredRef);
+        } else {
+          setSessionItineraryOriginRef(null);
+          clearSessionItineraryOriginRef();
+        }
+        if (state.previousScreen) {
+          setPreviewPreviousScreen(state.previousScreen);
+        }
+        setCurrentScreen('details');
+        setTimeout(() => { isPoppingStateRef.current = false; }, 50);
+        return;
+      }
+
+      // 6b. Browser Forward / Back into Collection View
+      if (state?.screen === 'collection' && (state.collectionId || parsedUrl.collectionParam)) {
+        setSelectedRecId(null);
+        setActiveJourneyOrigin(null);
+        setSessionItineraryOriginRef(null);
+        clearSessionItineraryOriginRef();
+        setSelectedCollectionId(state.collectionId || parsedUrl.collectionParam || null);
+        setCurrentScreen('collection');
+        setTimeout(() => { isPoppingStateRef.current = false; }, 50);
+        return;
+      }
+
+      // 6c. DetailsScreen -> return to previous screen (preserving collection context if applicable)
       if (currentScreenRef.current === 'details') {
         setSelectedRecId(null);
+        setActiveJourneyOrigin(null);
+        setSessionItineraryOriginRef(null);
+        clearSessionItineraryOriginRef();
         const targetScreen = (state?.screen && state.screen !== 'details')
           ? state.screen
           : (previewPreviousScreenRef.current || 'home');
@@ -3362,15 +3556,34 @@ export default function App() {
 
       // 7. Country Home -> return to Country Selector when popping back from a country welcome page
       if (currentScreenRef.current === 'home' && (state?.screen === 'country-selector' || (HIDE_COUNTRY_LANDING_CARDS && state?.screen === 'landing'))) {
+        setActiveJourneyOrigin(null);
+        setSessionItineraryOriginRef(null);
+        clearSessionItineraryOriginRef();
         setCurrentScreen('country-selector');
         setTimeout(() => { isPoppingStateRef.current = false; }, 50);
         return;
       }
 
-      // 8. Subscreen/Tab (explore, plan, partners, profile, studio) -> return to home or target screen
+      // 8. Browser Forward / Back between top-level screens (home, explore, plan, partners, profile, studio, country-selector)
+      if (state?.screen && state.screen !== currentScreenRef.current) {
+        const rawTarget = state.screen;
+        const targetScreen = HIDE_COUNTRY_LANDING_CARDS && rawTarget === 'landing' ? 'country-selector' : rawTarget;
+        setSelectedRecId(null);
+        setActiveJourneyOrigin(null);
+        setSessionItineraryOriginRef(null);
+        clearSessionItineraryOriginRef();
+        setCurrentScreen(targetScreen);
+        setTimeout(() => { isPoppingStateRef.current = false; }, 50);
+        return;
+      }
+
       if (currentScreenRef.current !== 'home' && currentScreenRef.current !== 'landing' && currentScreenRef.current !== 'country-selector') {
         const rawTarget = state?.screen || 'home';
         const targetScreen = HIDE_COUNTRY_LANDING_CARDS && rawTarget === 'landing' ? 'country-selector' : rawTarget;
+        setSelectedRecId(null);
+        setActiveJourneyOrigin(null);
+        setSessionItineraryOriginRef(null);
+        clearSessionItineraryOriginRef();
         setCurrentScreen(targetScreen);
         setTimeout(() => { isPoppingStateRef.current = false; }, 50);
         return;
@@ -3490,9 +3703,34 @@ export default function App() {
     return resolvePlannerItems(
       scheduledItems as ScheduledJourneyItem[],
       userFacingRecommendations,
-      selectedCountryId
+      selectedCountryId,
+      allRecommendations
     );
-  }, [scheduledItems, userFacingRecommendations, selectedCountryId]);
+  }, [scheduledItems, userFacingRecommendations, selectedCountryId, allRecommendations]);
+
+  const effectiveJourneyOrigin = React.useMemo<JourneyOriginContext | null>(() => {
+    if (activeJourneyOrigin && activeJourneyOrigin.countryId === selectedCountryId) {
+      return activeJourneyOrigin;
+    }
+    if (currentScreen !== 'details' || !selectedRecId || !sessionItineraryOriginRef) {
+      return null;
+    }
+    return reconstructJourneyOriginFromSavedItinerary({
+      recId: selectedRecId,
+      countryId: selectedCountryId,
+      resolvedScheduledItems,
+      language,
+      sessionRef: sessionItineraryOriginRef,
+    });
+  }, [
+    activeJourneyOrigin,
+    selectedCountryId,
+    currentScreen,
+    selectedRecId,
+    sessionItineraryOriginRef,
+    resolvedScheduledItems,
+    language,
+  ]);
 
   const rankedRecommendations = getRankedRecommendations(userFacingRecommendations, prefs);
 
@@ -3767,13 +4005,23 @@ export default function App() {
     const normId = String(rec.id).trim();
     if (!normId || normId === '[object Object]') return;
 
-    if (scheduledItems.find(item => String(item.id).trim() === normId)) return;
+    const activeCountry = selectedCountryId;
+    const activeIso = countryIdToIsoCode(activeCountry);
+    if (
+      scheduledItems.find(
+        (item) =>
+          String(item.id).trim() === normId &&
+          isScheduledItemInCountry(item as ScheduledJourneyItem, activeCountry, allRecommendations)
+      )
+    ) {
+      return;
+    }
     trackRecSave(normId);
     recordCalendarExportSignal(rec);
 
     const validDate = typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : undefined;
 
-    const updated = [...scheduledItems, { ...rec, id: normId, scheduledDate: validDate }];
+    const updated = [...scheduledItems, { ...rec, id: normId, countryCode: activeIso, scheduledDate: validDate }];
     setScheduledItems(updated);
     try {
       safeStorage.setItem('idemo_schedule', JSON.stringify(updated));
@@ -3781,7 +4029,7 @@ export default function App() {
       console.warn('Could not save schedule locally:', e);
     }
     if (!preventRedirect) {
-      setCurrentScreen('plan');
+      navigateToScreen('plan');
     }
   };
 
@@ -3800,17 +4048,30 @@ export default function App() {
 
     if (matchedRecs.length === 0) return false;
 
+    const activeCountry = selectedCountryId;
+    const activeIso = countryIdToIsoCode(activeCountry);
     const dateStr =
       typeof targetDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(targetDate)
         ? targetDate
-        : getDestinationTodayIso(selectedCountryId);
+        : getDestinationTodayIso(activeCountry);
 
-    const safeOrigin = sanitizeOriginForPersistence(persistedOrigin, selectedCountryId);
+    const safeOrigin = sanitizeOriginForPersistence(persistedOrigin, activeCountry);
     const updated: ScheduledJourneyItem[] = [...(scheduledItems as ScheduledJourneyItem[])];
     matchedRecs.forEach((rec) => {
       const normId = String(rec.id).trim();
-      if (!updated.find((item) => String(item.id).trim() === normId)) {
-        const nextItem: ScheduledJourneyItem = { ...rec, id: normId, scheduledDate: dateStr };
+      if (
+        !updated.find(
+          (item) =>
+            String(item.id).trim() === normId &&
+            isScheduledItemInCountry(item, activeCountry, allRecommendations)
+        )
+      ) {
+        const nextItem: ScheduledJourneyItem = {
+          ...rec,
+          id: normId,
+          countryCode: activeIso,
+          scheduledDate: dateStr,
+        };
         if (safeOrigin) {
           nextItem.journeyOrigin = safeOrigin;
         }
@@ -3828,7 +4089,7 @@ export default function App() {
 
     setScheduledItems(updated);
     if (currentScreenRef.current !== 'plan') {
-      setCurrentScreen('plan');
+      navigateToScreen('plan');
     }
     return true;
   };
@@ -3838,10 +4099,16 @@ export default function App() {
 
   const updateScheduledDate = (id: string, date: string) => {
     const normId = String(id).trim();
+    const activeCountry = selectedCountryId;
     const validDate = typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : undefined;
 
     setScheduledItems(prev => {
-      const updated = prev.map(item => String(item.id).trim() === normId ? { ...item, scheduledDate: validDate } : item);
+      const updated = prev.map(item =>
+        String(item.id).trim() === normId &&
+        isScheduledItemInCountry(item as ScheduledJourneyItem, activeCountry, allRecommendations)
+          ? { ...item, scheduledDate: validDate }
+          : item
+      );
       try {
         safeStorage.setItem('idemo_schedule', JSON.stringify(updated));
       } catch (e) {
@@ -3853,8 +4120,15 @@ export default function App() {
 
   const removeScheduledItem = (id: string) => {
     const normId = String(id).trim();
+    const activeCountry = selectedCountryId;
     setScheduledItems(prev => {
-      const updated = prev.filter(item => String(item.id).trim() !== normId);
+      const updated = prev.filter(
+        item =>
+          !(
+            String(item.id).trim() === normId &&
+            isScheduledItemInCountry(item as ScheduledJourneyItem, activeCountry, allRecommendations)
+          )
+      );
       try {
         safeStorage.setItem('idemo_schedule', JSON.stringify(updated));
       } catch (e) {
@@ -3862,6 +4136,15 @@ export default function App() {
       }
       return updated;
     });
+    if (
+      sessionItineraryOriginRef &&
+      sessionItineraryOriginRef.recId === normId &&
+      sessionItineraryOriginRef.countryId === activeCountry
+    ) {
+      setActiveJourneyOrigin(null);
+      setSessionItineraryOriginRef(null);
+      clearSessionItineraryOriginRef();
+    }
   };
 
   const selectedRec = React.useMemo(() => {
@@ -4193,8 +4476,14 @@ export default function App() {
             onEmblemTap={handleStudioEmblemTap}
             triggerHaptic={triggerHaptic}
             onSelectCountry={(countryId) => {
+              selectedCountryIdRef.current = countryId;
               setSelectedCountryId(countryId);
               setPersistedCountryId(countryId);
+              setSelectedRecId(null);
+              setSelectedCollectionId(null);
+              setActiveJourneyOrigin(null);
+              setSessionItineraryOriginRef(null);
+              clearSessionItineraryOriginRef();
               const hasSavedLang = (() => {
                 try {
                   return Boolean(safeStorage.getItem(PREFERRED_LANGUAGE_STORAGE_KEY));
@@ -4203,9 +4492,10 @@ export default function App() {
                 }
               })();
               if (countryId === 'hungary' && language === 'sr' && !hasSavedLang && !hasCampaignLangOverrideRef.current) {
+                languageRef.current = 'hu';
                 setLanguageState('hu');
               }
-              navigateToScreen('home');
+              navigateToScreen('home', { countryIdOverride: countryId });
             }}
           />
         )}
@@ -4262,8 +4552,15 @@ export default function App() {
             }}
             onSwitchToSerbia={() => {
               triggerHaptic(8);
+              selectedCountryIdRef.current = 'serbia';
               setSelectedCountryId('serbia');
               setPersistedCountryId('serbia');
+              setSelectedRecId(null);
+              setSelectedCollectionId(null);
+              setActiveJourneyOrigin(null);
+              setSessionItineraryOriginRef(null);
+              clearSessionItineraryOriginRef();
+              navigateToScreen('home', { replace: true, countryIdOverride: 'serbia' });
             }}
             likedIds={activeCountryLikedIds}
             onToggleLike={toggleLike}
@@ -4391,8 +4688,12 @@ export default function App() {
             key="details"
             selectedCountryId={selectedCountryId}
             recommendation={selectedRec}
-            journeyOrigin={activeJourneyOrigin}
-            onClearJourneyOrigin={() => setActiveJourneyOrigin(null)}
+            journeyOrigin={effectiveJourneyOrigin}
+            onClearJourneyOrigin={() => {
+              setActiveJourneyOrigin(null);
+              setSessionItineraryOriginRef(null);
+              clearSessionItineraryOriginRef();
+            }}
             language={language}
             isLiked={activeCountryLikedIds.has(String(selectedRec.id).trim())}
             onToggleLike={() => toggleLike(selectedRec.id)}
@@ -6060,7 +6361,13 @@ export default function App() {
         </h2>
         
         <div className="space-y-3">
-          {[...scheduledItems]
+          {(() => {
+            const printLegs = resolveConsecutiveJourneyLegs(
+              resolvedScheduledItems,
+              selectedCountryId,
+              language
+            );
+            return [...resolvedScheduledItems]
             .sort((a: any, b: any) => {
               if (!a.scheduledDate) return 1;
               if (!b.scheduledDate) return -1;
@@ -6091,6 +6398,11 @@ export default function App() {
                 : pUi.flex;
               const localizedPrintDuration = item.duration ? getLocalizedValue(item, 'duration', language) : '';
               const localizedPrintCost = item.estimatedCost ? getLocalizedValue(item, 'estimatedCost', language) : '';
+              const itemPrintLeg = printLegs.get(String(item.id).trim()) || null;
+              const printLegSummary =
+                itemPrintLeg && itemPrintLeg.hasExplicitJourneyContext
+                  ? formatLegTravelSummary(itemPrintLeg, language, t, true)
+                  : null;
               
               return (
                 <div key={item.id} className="bg-white border border-[#E5E3DB] rounded-xl overflow-hidden itinerary-card">
@@ -6111,15 +6423,13 @@ export default function App() {
                           </span>
                         )}
                         {(() => {
-                          const dynamicCardTravelTime = locationService.resolveDisplayTravelTime(
-                            item.coordinates,
-                            item.travelTime,
-                            language,
-                            selectedCountryId
+                          const exportSafePrintTravelTime = resolvePrivacySafeExportTravelTime(
+                            printLegSummary,
+                            item.travelTime
                           );
-                          return dynamicCardTravelTime ? (
+                          return exportSafePrintTravelTime ? (
                             <span className="bg-[#F3F1ED] border border-[#E5E3DB] rounded px-2 py-0.5 text-[8.5px] font-medium text-[#5C5E54]">
-                              ⚡ {pUi.transit}: {dynamicCardTravelTime}
+                              ⚡ {pUi.transit}: {exportSafePrintTravelTime}
                             </span>
                           ) : null;
                         })()}
@@ -6159,7 +6469,8 @@ export default function App() {
                   </div>
                 </div>
               );
-            })}
+            });
+          })()}
         </div>
       </div>
 
@@ -11351,17 +11662,17 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [exportHelpTopic]);
-  const [approvedFingerprint, setApprovedFingerprint] = React.useState<string>(() => {
-    try {
-      return safeStorage.getItem('idemo_planner_approved_fingerprint_v1') || '';
-    } catch {
-      return '';
-    }
-  });
+  const [approvedFingerprint, setApprovedFingerprint] = React.useState<string>(() =>
+    readApprovedFingerprintForCountry(safeStorage, activeCountryId)
+  );
+
+  React.useEffect(() => {
+    setApprovedFingerprint(readApprovedFingerprintForCountry(safeStorage, activeCountryId));
+  }, [activeCountryId]);
 
   const currentItineraryFingerprint = React.useMemo(
-    () => computeItineraryFingerprint(scheduledItems),
-    [scheduledItems]
+    () => computeCountryItineraryFingerprint(activeCountryId, scheduledItems),
+    [activeCountryId, scheduledItems]
   );
 
   const isItineraryApproved = Boolean(
@@ -11373,18 +11684,14 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
   const handleApproveItinerary = () => {
     triggerHaptic(12);
     setApprovedFingerprint(currentItineraryFingerprint);
-    try {
-      safeStorage.setItem('idemo_planner_approved_fingerprint_v1', currentItineraryFingerprint);
-    } catch {}
+    writeApprovedFingerprintForCountry(safeStorage, activeCountryId, currentItineraryFingerprint);
     setShowReviewModal(false);
   };
 
   const handleReturnToDraft = () => {
     triggerHaptic(8);
     setApprovedFingerprint('');
-    try {
-      safeStorage.removeItem('idemo_planner_approved_fingerprint_v1');
-    } catch {}
+    clearApprovedFingerprintForCountry(safeStorage, activeCountryId);
     setShowReviewModal(false);
   };
 

@@ -6,6 +6,12 @@
 import type { CountryId } from '../config/countries';
 import { normalizeCountryId } from '../config/countries';
 import type { Recommendation } from '../types';
+import { countryIdToIsoCode } from './canonicalLinks';
+import {
+  checkExplicitCountryDestination,
+  isRecordForCountry,
+} from './destinationIsolation';
+import { computeItineraryFingerprint } from './plannerDates';
 import {
   COUNTRY_CAPITAL_HUBS,
   type TaxiFareEstimate,
@@ -117,6 +123,10 @@ export interface ResolvedJourneyLeg {
   previousStopId?: string;
   /** True when the immediately preceding stop is a sensitive medical recommendation whose name must not be reproduced */
   previousStopIsSensitive?: boolean;
+  /** Non-sensitive bundle identifier when part of an explicit itinerary outing */
+  planBundleId?: string;
+  /** Scheduled calendar date (YYYY-MM-DD) when present */
+  scheduledDate?: string;
   isAvailable: boolean;
   /** True when this leg carries an explicit non-default origin or consecutive previous-stop chain */
   hasExplicitJourneyContext: boolean;
@@ -1110,6 +1120,7 @@ export function buildJourneyOriginContextFromLeg(
       : { [lang]: leg.originLabel, en: leg.originLabel },
     coords: leg.originCoords,
     mobility: leg.transportMode,
+    planBundleId: leg.planBundleId,
     stopIndex: leg.stopIndex,
     legKind: leg.legKind,
     previousStopTitle: leg.previousStopTitle,
@@ -1378,6 +1389,8 @@ export function resolveConsecutiveJourneyLegs(
       previousStopTitle: isConsecutiveStop && !prevStopSensitive ? chain.lastAvailableTitle! : undefined,
       previousStopId: isConsecutiveStop ? chain.lastAvailableId! : undefined,
       previousStopIsSensitive: prevStopSensitive ? true : undefined,
+      planBundleId: validBundleId || undefined,
+      scheduledDate: hasValidDate ? dateBucket : undefined,
       isAvailable: true,
       hasExplicitJourneyContext: chain.hasExplicitOrigin,
     };
@@ -1668,3 +1681,541 @@ export function buildPrivacySafeIcsJourneyLines(
   }
   return lines;
 }
+
+// ============================================================================
+// COUNTRY-SCOPED ITINERARY ISOLATION & APPROVAL (GATE 3B.2)
+// ============================================================================
+
+const SUPPORTED_ITINERARY_COUNTRIES: readonly CountryId[] = [
+  'serbia',
+  'montenegro',
+  'croatia',
+  'hungary',
+];
+
+const SCHEDULED_ID_PREFIX_BY_COUNTRY: Record<CountryId, RegExp> = {
+  serbia: /^(?:sa-)?(rs|srb)(?:[-_]|o?\d)/i,
+  montenegro: /^(?:sa-)?(me|mne|cg)(?:[-_]|o?\d)/i,
+  croatia: /^(?:sa-)?(hr|cro|hrv)(?:[-_]|o?\d)/i,
+  hungary: /^(?:sa-)?(hu|hun)(?:[-_]|o?\d)/i,
+};
+
+const EXPLICIT_SERBIA_GEO_MARKERS: readonly string[] = [
+  'serbia',
+  'srbija',
+  'belgrade',
+  'beograd',
+  'zemun',
+  'novi sad',
+  'vojvodina',
+  'zlatibor',
+  'kopaonik',
+  'niš',
+  'nis',
+  'subotica',
+  'tara',
+  'uvac',
+  'šumadija',
+  'sumadija',
+  'đerdap',
+  'djerdap',
+  'fruška gora',
+  'fruska gora',
+  'sremski karlovci',
+  'vrnjačka',
+  'vrnjacka',
+  'sokobanja',
+  'pirot',
+  'valjevo',
+  'kragujevac',
+  'čačak',
+  'cacak',
+  'užice',
+  'uzice',
+  'mokra gora',
+  'golubac',
+  'lepenski vir',
+  'viminacium',
+  'studenica',
+  'oplenac',
+  'guča',
+  'guca',
+  'rtanj',
+  'avala',
+  'kalemegdan',
+  'skadarlija',
+  'dorćol',
+  'dorcol',
+  'vračar',
+  'vracar',
+  'sjenica',
+  'zasavica',
+  'stara planina',
+  'sirogojno',
+  'kovačica',
+  'kovacica',
+  'zlakusa',
+  'petrovaradin',
+  'ada ciganlija',
+];
+
+function matchesSerbiaGeoMarker(text: string | null | undefined): boolean {
+  if (!text) return false;
+  const normalized = String(text).toLowerCase();
+  return EXPLICIT_SERBIA_GEO_MARKERS.some((marker) => {
+    const escaped = marker.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(`(^|[^a-zčćžšđа-яáéíóöőúüű])${escaped}($|[^a-zčćžšđа-яáéíóöőúüű])`, 'i');
+    return regex.test(normalized);
+  });
+}
+
+function resolveExplicitCountryFromRawValue(raw: unknown): CountryId | null {
+  if (typeof raw !== 'string') return null;
+  const clean = raw.trim().toLowerCase();
+  if (!clean) return null;
+  for (const country of SUPPORTED_ITINERARY_COUNTRIES) {
+    if (checkExplicitCountryDestination(country, { country_code: clean }) === true) {
+      return country;
+    }
+  }
+  return null;
+}
+
+function resolveCatalogRecordCountry(rec: Record<string, any>): CountryId | null {
+  for (const country of SUPPORTED_ITINERARY_COUNTRIES) {
+    if (checkExplicitCountryDestination(country, rec) === true) {
+      return country;
+    }
+  }
+  const idStr = String(rec.id ?? '').trim();
+  for (const country of SUPPORTED_ITINERARY_COUNTRIES) {
+    if (idStr && SCHEDULED_ID_PREFIX_BY_COUNTRY[country].test(idStr)) {
+      return country;
+    }
+  }
+  const textCandidates = [rec.location, rec.region, rec.title];
+  for (const nonSerbia of ['montenegro', 'croatia', 'hungary'] as const) {
+    if (isRecordForCountry(nonSerbia, rec, { idCandidates: [idStr], textCandidates })) {
+      return nonSerbia;
+    }
+  }
+  if (!rec.countryCode && !rec.country_code && !rec.destination_id && !rec.destinationId) {
+    return 'serbia';
+  }
+  return null;
+}
+
+/**
+ * Deterministically resolves the destination country owner for a saved `idemo_schedule` item.
+ *
+ * Fail-closed legacy rule:
+ * - Explicit country fields (`countryCode`, `country_code`, `countryId`, `destination_id`, etc.)
+ *   and persisted `journeyOrigin.countryId` always take precedence.
+ * - Legacy records without explicit country identity are resolved ONLY when unambiguous
+ *   evidence exists (country ID prefix, unambiguous catalog match, or clear geographic markers).
+ * - Legacy records with missing or ambiguous country identity return `null` so they are
+ *   NEVER silently assigned to the wrong country and NEVER destructively removed from storage.
+ */
+export function resolveScheduledItemCountry(
+  item: ScheduledJourneyItem | Record<string, any> | null | undefined,
+  catalogRecommendations?: readonly Recommendation[]
+): CountryId | null {
+  if (!item || typeof item !== 'object') return null;
+  const rec = item as Record<string, any>;
+
+  // 1. Explicit country / destination field on the saved item
+  for (const country of SUPPORTED_ITINERARY_COUNTRIES) {
+    if (checkExplicitCountryDestination(country, rec) === true) {
+      return country;
+    }
+  }
+
+  // 2. Explicit persisted journeyOrigin.countryId
+  const persistedOriginCountry = resolveExplicitCountryFromRawValue(rec.journeyOrigin?.countryId);
+  if (persistedOriginCountry) {
+    return persistedOriginCountry;
+  }
+
+  // 3. Explicit country ID prefix (RS-, ME-, MNE-, HR-, HU-, etc.)
+  const normId = String(rec.id ?? '').trim();
+  if (normId) {
+    for (const country of SUPPORTED_ITINERARY_COUNTRIES) {
+      if (SCHEDULED_ID_PREFIX_BY_COUNTRY[country].test(normId)) {
+        return country;
+      }
+    }
+  }
+
+  // 4. Geographic markers on the saved item itself (strong non-Serbia markers checked first)
+  const itemTextCandidates = [rec.location, rec.region, rec.title, rec.locationEn, rec.locationSr];
+  const matchedNonSerbiaByGeo: CountryId[] = [];
+  for (const nonSerbia of ['montenegro', 'croatia', 'hungary'] as const) {
+    if (isRecordForCountry(nonSerbia, rec, { idCandidates: [normId], textCandidates: itemTextCandidates })) {
+      matchedNonSerbiaByGeo.push(nonSerbia);
+    }
+  }
+  if (matchedNonSerbiaByGeo.length === 1) {
+    return matchedNonSerbiaByGeo[0];
+  }
+  if (matchedNonSerbiaByGeo.length > 1) {
+    return null;
+  }
+
+  // 5. Catalog disambiguation for legacy items lacking explicit countryCode
+  if (normId && Array.isArray(catalogRecommendations) && catalogRecommendations.length > 0) {
+    const matchingRecs = catalogRecommendations.filter((r) => r && String(r.id).trim() === normId);
+    if (matchingRecs.length > 0) {
+      const owners = new Set<CountryId>();
+      const recByCountry = new Map<CountryId, Recommendation[]>();
+      for (const candidate of matchingRecs) {
+        const owner = resolveCatalogRecordCountry(candidate as Record<string, any>);
+        if (owner) {
+          owners.add(owner);
+          const list = recByCountry.get(owner) || [];
+          list.push(candidate);
+          recByCountry.set(owner, list);
+        }
+      }
+
+      if (owners.size === 1) {
+        const [soleOwner] = Array.from(owners);
+        return soleOwner;
+      }
+
+      // Identical ID exists in multiple countries: attempt exact title match disambiguation
+      if (owners.size > 1 && typeof rec.title === 'string' && rec.title.trim()) {
+        const normTitle = rec.title.trim().toLowerCase();
+        const titleMatchedOwners = new Set<CountryId>();
+        for (const [owner, list] of recByCountry.entries()) {
+          if (list.some((c) => String(c.title || '').trim().toLowerCase() === normTitle)) {
+            titleMatchedOwners.add(owner);
+          }
+        }
+        if (titleMatchedOwners.size === 1) {
+          const [soleTitleOwner] = Array.from(titleMatchedOwners);
+          return soleTitleOwner;
+        }
+      }
+      // Ambiguous cross-country ID with no distinguishing metadata -> fail closed
+      return null;
+    }
+  }
+
+  // 6. Explicit Serbia geographic marker fallback (e.g. archived legacy Serbia item)
+  if (itemTextCandidates.some((txt) => matchesSerbiaGeoMarker(typeof txt === 'string' ? txt : null))) {
+    return 'serbia';
+  }
+
+  // Missing or ambiguous country identity: fail closed (preserve in storage, assign to no country)
+  return null;
+}
+
+/**
+ * Returns true if a saved `idemo_schedule` item belongs strictly to `activeCountryId`.
+ */
+export function isScheduledItemInCountry(
+  item: ScheduledJourneyItem | Record<string, any> | null | undefined,
+  activeCountryId: CountryId,
+  catalogRecommendations?: readonly Recommendation[]
+): boolean {
+  const target = normalizeCountryId(activeCountryId);
+  return resolveScheduledItemCountry(item, catalogRecommendations) === target;
+}
+
+/**
+ * Single shared country-scoped selection helper for saved itinerary items.
+ * Never mutates the source array and never discards foreign or legacy items from persistence.
+ */
+export function selectScheduledItemsForCountry<T extends ScheduledJourneyItem>(
+  storedItems: readonly T[],
+  activeCountryId: CountryId,
+  catalogRecommendations?: readonly Recommendation[]
+): T[] {
+  if (!Array.isArray(storedItems) || storedItems.length === 0) return [];
+  const target = normalizeCountryId(activeCountryId);
+  return storedItems.filter((item) => resolveScheduledItemCountry(item, catalogRecommendations) === target);
+}
+
+/**
+ * Builds a country-scoped deduplication key for `idemo_schedule` loading so identical
+ * recommendation IDs in different countries (e.g. RS::1 and ME::1) never collide.
+ */
+export function makeScheduledItemStorageKey(
+  item: ScheduledJourneyItem | Record<string, any>,
+  catalogRecommendations?: readonly Recommendation[]
+): string {
+  const normId = String((item as any)?.id ?? '').trim();
+  if (!normId) return '';
+  const owner = resolveScheduledItemCountry(item, catalogRecommendations);
+  const scope = owner ? countryIdToIsoCode(owner) : '__LEGACY__';
+  return `${scope}::${normId}`;
+}
+
+export const PLANNER_APPROVAL_STORAGE_KEY = 'idemo_planner_approved_fingerprint_v1';
+
+interface MinimalKeyValueStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+/**
+ * Computes a country-scoped deterministic itinerary approval fingerprint so
+ * identical recommendation IDs and dates in different countries can never share approval.
+ */
+export function computeCountryItineraryFingerprint(
+  countryId: CountryId,
+  items: Array<{ id?: string | number; scheduledDate?: string | null }>
+): string {
+  const base = computeItineraryFingerprint(items);
+  if (!base) return '';
+  const iso = countryIdToIsoCode(normalizeCountryId(countryId));
+  return `${iso}::${base}`;
+}
+
+function readApprovalMap(storage: MinimalKeyValueStorage): Record<string, string> {
+  try {
+    const raw = storage.getItem(PLANNER_APPROVAL_STORAGE_KEY);
+    if (!raw || !raw.trim().startsWith('{')) {
+      // Fail closed on legacy unscoped plain-string fingerprints so approval never bleeds across countries
+      return {};
+    }
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return {};
+    }
+    const clean: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (typeof v === 'string' && v.trim()) {
+        clean[String(k).trim().toUpperCase()] = v.trim();
+      }
+    }
+    return clean;
+  } catch {
+    return {};
+  }
+}
+
+export function readApprovedFingerprintForCountry(
+  storage: MinimalKeyValueStorage,
+  countryId: CountryId
+): string {
+  const iso = countryIdToIsoCode(normalizeCountryId(countryId));
+  const map = readApprovalMap(storage);
+  const val = map[iso] || '';
+  return val.startsWith(`${iso}::`) ? val : '';
+}
+
+export function writeApprovedFingerprintForCountry(
+  storage: MinimalKeyValueStorage,
+  countryId: CountryId,
+  fingerprint: string
+): void {
+  const iso = countryIdToIsoCode(normalizeCountryId(countryId));
+  const map = readApprovalMap(storage);
+  const cleanFp = String(fingerprint || '').trim();
+  if (cleanFp && cleanFp.startsWith(`${iso}::`)) {
+    map[iso] = cleanFp;
+  } else {
+    delete map[iso];
+  }
+  try {
+    if (Object.keys(map).length === 0) {
+      storage.removeItem(PLANNER_APPROVAL_STORAGE_KEY);
+    } else {
+      storage.setItem(PLANNER_APPROVAL_STORAGE_KEY, JSON.stringify(map));
+    }
+  } catch {
+    // Ignore storage write failures
+  }
+}
+
+export function clearApprovedFingerprintForCountry(
+  storage: MinimalKeyValueStorage,
+  countryId: CountryId
+): void {
+  writeApprovedFingerprintForCountry(storage, countryId, '');
+}
+
+// ============================================================================
+// SESSION-ONLY JOURNEY ORIGIN CONTINUITY ACROSS BROWSER REFRESH (GATE 3B.2)
+// ============================================================================
+
+export const SESSION_ITINERARY_ORIGIN_REF_KEY = 'idemo_active_itinerary_detail_ctx_v1';
+
+/**
+ * Minimal non-sensitive session-only pointer distinguishing a Recommendation Details
+ * view opened from a saved Planner itinerary stop vs. independent browsing / deep links.
+ *
+ * PRIVACY INVARIANT:
+ * - Stored strictly in sessionStorage (never URL, never localStorage).
+ * - Contains ONLY non-sensitive identifiers (`recId`, `countryId`, optional `planBundleId`, optional `scheduledDate`).
+ * - Never stores GPS coordinates, addresses, medical labels, custom pickups, or full journey objects.
+ */
+export interface SessionItineraryOriginRef {
+  recId: string;
+  countryId: CountryId;
+  planBundleId?: string;
+  scheduledDate?: string;
+}
+
+function getDefaultSessionStorage(): MinimalKeyValueStorage | null {
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      return window.sessionStorage;
+    }
+  } catch {
+    // Ignore restricted sessionStorage contexts
+  }
+  return null;
+}
+
+/**
+ * Returns true only when a Planner journey origin is non-sensitive and safely
+ * reconstructable from sanitized `idemo_schedule` metadata across a browser refresh.
+ */
+export function canPersistSessionItineraryOriginRef(
+  origin: JourneyOriginContext | null | undefined
+): boolean {
+  if (!origin) return false;
+  if (origin.isSensitive === true) return false;
+  if (origin.source === 'live_gps' || origin.source === 'medical_recovery') return false;
+  if (origin.source === 'custom_pickup' && origin.visitorConfirmedDisclosure !== true) return false;
+  if (isLiveGpsOriginLabel(origin.label) || isSensitiveMedicalLocationLabel(origin.label)) return false;
+  if (containsRawCoordinates(origin.label)) return false;
+  return true;
+}
+
+export function saveSessionItineraryOriginRef(
+  ref: SessionItineraryOriginRef,
+  storage?: MinimalKeyValueStorage | null
+): void {
+  const target = storage === undefined ? getDefaultSessionStorage() : storage;
+  if (!target) return;
+  const normRecId = String(ref.recId || '').trim();
+  if (!normRecId) return;
+  const payload: SessionItineraryOriginRef = {
+    recId: normRecId,
+    countryId: normalizeCountryId(ref.countryId),
+  };
+  if (typeof ref.planBundleId === 'string' && ref.planBundleId.trim()) {
+    payload.planBundleId = ref.planBundleId.trim().slice(0, 80);
+  }
+  if (typeof ref.scheduledDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(ref.scheduledDate.trim())) {
+    payload.scheduledDate = ref.scheduledDate.trim();
+  }
+  try {
+    target.setItem(SESSION_ITINERARY_ORIGIN_REF_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota or privacy-mode errors
+  }
+}
+
+export function readSessionItineraryOriginRef(
+  storage?: MinimalKeyValueStorage | null
+): SessionItineraryOriginRef | null {
+  const target = storage === undefined ? getDefaultSessionStorage() : storage;
+  if (!target) return null;
+  try {
+    const raw = target.getItem(SESSION_ITINERARY_ORIGIN_REF_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    const normRecId = String(parsed.recId || '').trim();
+    const countryId = resolveExplicitCountryFromRawValue(parsed.countryId);
+    if (!normRecId || !countryId) return null;
+    const result: SessionItineraryOriginRef = {
+      recId: normRecId,
+      countryId,
+    };
+    if (typeof parsed.planBundleId === 'string' && parsed.planBundleId.trim()) {
+      result.planBundleId = parsed.planBundleId.trim().slice(0, 80);
+    }
+    if (typeof parsed.scheduledDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.scheduledDate.trim())) {
+      result.scheduledDate = parsed.scheduledDate.trim();
+    }
+    return result;
+  } catch {
+    return null;
+  }
+}
+
+export function clearSessionItineraryOriginRef(
+  storage?: MinimalKeyValueStorage | null
+): void {
+  const target = storage === undefined ? getDefaultSessionStorage() : storage;
+  if (!target) return;
+  try {
+    target.removeItem(SESSION_ITINERARY_ORIGIN_REF_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+/**
+ * Reconstructs a fresh, live-calculated `JourneyOriginContext` for a saved itinerary
+ * recommendation across a browser refresh using ONLY:
+ * 1. The minimal non-sensitive `sessionRef` proving the view originated from Planner, AND
+ * 2. Live recalculation of `resolveConsecutiveJourneyLegs` over the current country-scoped
+ *    `resolvedScheduledItems` (so reordered, removed, or rescheduled stops always recalculate accurately).
+ *
+ * Returns `null` (honest neutral fallback to normal global origin preference) whenever:
+ * - No matching `sessionRef` exists (independent browsing or external shared link),
+ * - Country or recommendation ID does not match,
+ * - The stop was removed or archived,
+ * - The bundle reference no longer matches the saved stop, OR
+ * - The resolved origin is sensitive (live GPS, medical recovery, sensitive previous stop, or unconfirmed custom pickup).
+ */
+export function reconstructJourneyOriginFromSavedItinerary(params: {
+  recId: string | null | undefined;
+  countryId: CountryId;
+  resolvedScheduledItems: readonly ScheduledJourneyItem[];
+  language?: string;
+  sessionRef: SessionItineraryOriginRef | null | undefined;
+}): JourneyOriginContext | null {
+  const { recId, countryId, resolvedScheduledItems, language = 'en', sessionRef } = params;
+  if (!sessionRef || !recId) return null;
+
+  const normRecId = String(recId).trim();
+  const activeCountry = normalizeCountryId(countryId);
+  if (!normRecId || sessionRef.recId !== normRecId || normalizeCountryId(sessionRef.countryId) !== activeCountry) {
+    return null;
+  }
+
+  const scopedItems = selectScheduledItemsForCountry(resolvedScheduledItems, activeCountry);
+  const matchingItem = scopedItems.find(
+    (item) => String(item.id).trim() === normRecId && item.isAvailable !== false
+  );
+  if (!matchingItem) {
+    return null;
+  }
+
+  if (sessionRef.planBundleId) {
+    const persisted = readSanitizedPersistedOrigin(matchingItem, activeCountry);
+    if (!persisted?.planBundleId || persisted.planBundleId.trim() !== sessionRef.planBundleId) {
+      return null;
+    }
+  }
+
+  const legs = resolveConsecutiveJourneyLegs(scopedItems, activeCountry, language);
+  const leg = legs.get(normRecId);
+  if (!leg || !leg.isAvailable || !leg.hasExplicitJourneyContext) {
+    return null;
+  }
+
+  // Non-negotiable privacy boundary: never reconstruct sensitive, medical, live GPS, or unconfirmed origins
+  if (
+    leg.originSource === 'live_gps' ||
+    leg.originSource === 'medical_recovery' ||
+    leg.previousStopIsSensitive === true ||
+    !leg.exportSafeOriginLabel ||
+    containsRawCoordinates(leg.originLabel) ||
+    isLiveGpsOriginLabel(leg.originLabel) ||
+    isSensitiveMedicalLocationLabel(leg.originLabel)
+  ) {
+    return null;
+  }
+
+  return buildJourneyOriginContextFromLeg(leg, language);
+}
+
