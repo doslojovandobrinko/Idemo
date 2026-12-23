@@ -2462,30 +2462,18 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
           <button
             type="button"
             data-testid="save-hospitality-profile-btn"
-            disabled={passportSaving}
-            onClick={() =>
+            disabled={passportSaving || passportHospitalityVerificationStatus === 'suspended'}
+            onClick={() => {
+              const hospCopy = getPrivateEscapesCopy(normalizeSupportedLang(activePassportLang));
               onSaveDraft({
-                successMessage: isSr
-                  ? 'Nacrt ugostiteljskog pasoša je sačuvan.'
-                  : 'Hospitality Passport draft saved.',
-              })
-            }
-            className="flex-1 min-h-[52px] px-5 py-3 rounded-[12px] border border-[#2D3025]/25 bg-white hover:bg-[#F3EFE6] text-[#2D3025] text-[15px] font-semibold transition-colors cursor-pointer disabled:opacity-55"
-          >
-            {passportSaving ? tPassport('partner_passport_saving') : tPassport('partner_passport_save_changes')}
-          </button>
-          <button
-            type="button"
-            data-testid="submit-hospitality-profile-btn"
-            disabled={passportSaving || !passportHospitalityDraft?.enabled}
-            onClick={() => void onSubmitForReview()}
+                successMessage: hospCopy.passportProfileCompleteBadge,
+              });
+            }}
             className="flex-1 min-h-[52px] px-5 py-3 rounded-[12px] bg-[#800020] hover:bg-[#6A001A] text-white text-[15px] font-semibold transition-colors cursor-pointer disabled:opacity-45"
           >
             {passportSaving
               ? tPassport('partner_passport_saving')
-              : isSr
-                ? 'Pošalji na Studio verifikaciju'
-                : 'Submit for Studio Verification'}
+              : getPrivateEscapesCopy(normalizeSupportedLang(activePassportLang)).passportSaveProfileBtn}
           </button>
         </div>
       </div>

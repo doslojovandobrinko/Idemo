@@ -114,6 +114,7 @@ export const FORBIDDEN_PUBLIC_KEYS = [
   "longitude",
   "address",
   "locality",
+  "creator_test_auth_user_id",
 ] as const;
 
 export interface ExactDiscountResult {
@@ -232,6 +233,7 @@ export interface PublicPrivateEscapeCard {
   stay_window_start: string;
   stay_window_end: string;
   availability_pattern: string;
+  publication_end_at?: string;
 }
 
 /**
@@ -242,6 +244,10 @@ export function projectPublicPrivateEscapeCard(row: Record<string, unknown>): Pu
   const inclusions = Array.isArray(row.inclusions)
     ? row.inclusions.map((item) => String(item || "").trim()).filter((c) => ALLOWED_INCLUSION_CODES.has(c)).slice(0, 6)
     : [];
+  const publicationEndAt =
+    typeof row.publication_end_at === "string" && row.publication_end_at.trim()
+      ? row.publication_end_at.trim()
+      : undefined;
 
   return {
     offer_id: String(row.id || row.offer_id || ""),
@@ -266,7 +272,38 @@ export function projectPublicPrivateEscapeCard(row: Record<string, unknown>): Pu
     stay_window_start: String(row.stay_window_start || ""),
     stay_window_end: String(row.stay_window_end || ""),
     availability_pattern: String(row.availability_pattern || "selected_dates"),
+    ...(publicationEndAt ? { publication_end_at: publicationEndAt } : {}),
   };
+}
+
+/**
+ * Server-side visibility gate for Stage 1 public escape discovery.
+ *
+ * Rules:
+ *  - Offers with `creator_test_auth_user_id == null` are normal commercial offers:
+ *    visible ONLY when `countryEnabled === true`.
+ *  - Offers with `creator_test_auth_user_id != null` are Creator-test-only offers:
+ *    NEVER visible to ordinary visitors (even if `countryEnabled === true`), and visible
+ *    exclusively when `verifiedSuperAdminUserId === row.creator_test_auth_user_id`.
+ */
+export function isPrivateEscapeOfferVisibleToCaller(params: {
+  creatorTestAuthUserId: string | null | undefined;
+  verifiedSuperAdminUserId: string | null | undefined;
+  countryEnabled: boolean;
+}): boolean {
+  const testOwnerId =
+    typeof params.creatorTestAuthUserId === "string" && params.creatorTestAuthUserId.trim()
+      ? params.creatorTestAuthUserId.trim()
+      : null;
+
+  if (testOwnerId !== null) {
+    return (
+      typeof params.verifiedSuperAdminUserId === "string" &&
+      params.verifiedSuperAdminUserId.trim() === testOwnerId
+    );
+  }
+
+  return params.countryEnabled === true;
 }
 
 export type DerivedOfferDisplayState =

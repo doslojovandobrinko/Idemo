@@ -1532,7 +1532,7 @@ export function StudioPassportReviewView({ session, activeCountryCode = 'RS' }: 
                   (selectedProfile.hospitality_verification_status as HospitalityVerificationStatus) || 'not_applicable';
                 const isSpa = isStandaloneSpaCategory(hActive.property_category);
 
-                const handleHospitalityAction = async (nextStatus: 'verified' | 'suspended') => {
+                const handleHospitalityAction = async (nextStatus: 'profile_complete' | 'suspended') => {
                   setHospitalityActionLoading(true);
                   setActionFeedback(null);
                   const res = await verifyPartnerHospitalityProfileAdmin({
@@ -1544,7 +1544,7 @@ export function StudioPassportReviewView({ session, activeCountryCode = 'RS' }: 
                   if (!res.success) {
                     setActionFeedback({
                       type: 'error',
-                      message: res.error || 'Could not update Hospitality Passport verification.',
+                      message: res.error || 'Could not update Hospitality Profile status.',
                     });
                     return;
                   }
@@ -1554,9 +1554,11 @@ export function StudioPassportReviewView({ session, activeCountryCode = 'RS' }: 
                         ? {
                             ...item,
                             hospitality_verification_status: nextStatus,
-                            ...(nextStatus === 'verified' && hDraft?.enabled
+                            ...(nextStatus === 'profile_complete' && hDraft?.enabled
                               ? { hospitality_profile_published: hDraft }
-                              : {}),
+                              : nextStatus === 'suspended'
+                                ? { hospitality_profile_published: null }
+                                : {}),
                           }
                         : item
                     )
@@ -1564,9 +1566,9 @@ export function StudioPassportReviewView({ session, activeCountryCode = 'RS' }: 
                   setActionFeedback({
                     type: 'success',
                     message:
-                      nextStatus === 'verified'
-                        ? 'Hospitality Passport verified and promoted to live published profile.'
-                        : 'Hospitality Passport suspended.',
+                      nextStatus === 'profile_complete'
+                        ? 'Hospitality Profile suspension lifted and active profile restored.'
+                        : 'Hospitality Profile suspended by IDEMO Studio.',
                   });
                 };
 
@@ -1683,24 +1685,28 @@ export function StudioPassportReviewView({ session, activeCountryCode = 'RS' }: 
                     )}
 
                     <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#E5E3DB]">
-                      <button
-                        type="button"
-                        data-testid="studio-verify-hospitality-btn"
-                        disabled={!isAuthorized || hospitalityActionLoading}
-                        onClick={() => void handleHospitalityAction('verified')}
-                        className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#800020] hover:bg-[#66001A] text-white text-xs font-semibold cursor-pointer disabled:opacity-45"
-                      >
-                        {hCopy.studioApproveHospitalityBtn}
-                      </button>
-                      <button
-                        type="button"
-                        data-testid="studio-suspend-hospitality-btn"
-                        disabled={!isAuthorized || hospitalityActionLoading}
-                        onClick={() => void handleHospitalityAction('suspended')}
-                        className="min-h-[40px] px-3.5 py-2 rounded-xl border border-[#800020]/30 bg-white hover:bg-[#800020]/5 text-[#800020] text-xs font-semibold cursor-pointer disabled:opacity-45"
-                      >
-                        {hCopy.studioSuspendHospitalityBtn}
-                      </button>
+                      {hStatus === 'suspended' && (
+                        <button
+                          type="button"
+                          data-testid="studio-restore-hospitality-btn"
+                          disabled={!isAuthorized || hospitalityActionLoading}
+                          onClick={() => void handleHospitalityAction('profile_complete')}
+                          className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#2E6B42] hover:bg-[#235434] text-white text-xs font-semibold cursor-pointer disabled:opacity-45"
+                        >
+                          Lift Suspension & Restore Profile
+                        </button>
+                      )}
+                      {hStatus !== 'suspended' && (
+                        <button
+                          type="button"
+                          data-testid="studio-suspend-hospitality-btn"
+                          disabled={!isAuthorized || hospitalityActionLoading}
+                          onClick={() => void handleHospitalityAction('suspended')}
+                          className="min-h-[40px] px-3.5 py-2 rounded-xl border border-[#800020]/30 bg-white hover:bg-[#800020]/5 text-[#800020] text-xs font-semibold cursor-pointer disabled:opacity-45"
+                        >
+                          {hCopy.studioSuspendHospitalityBtn}
+                        </button>
+                      )}
                     </div>
                   </div>
                 );

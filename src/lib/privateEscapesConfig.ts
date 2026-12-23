@@ -28,6 +28,7 @@ export type StarClassification =
 export type HospitalityVerificationStatus =
   | 'not_applicable'
   | 'pending_review'
+  | 'profile_complete'
   | 'verified'
   | 'suspended';
 
@@ -91,6 +92,7 @@ export interface PublicPrivateEscapeCardPreview {
   stay_window_start: string;
   stay_window_end: string;
   availability_pattern: AvailabilityPattern | string;
+  publication_end_at?: string;
 }
 
 export interface PrivateEscapeOffer {
@@ -720,6 +722,9 @@ export interface PrivateEscapesUiCopy {
   passportUploadPhotoBtn: string;
   passportRemovePhotoBtn: string;
   passportApprovedSummaryTitle: string;
+  passportSaveProfileBtn: string;
+  passportProfileCompleteBadge: string;
+  passportSuspendedNotice: string;
 
   // Partner Atelier (Private Escapes Overview)
   atelierTitle: string;
@@ -932,17 +937,18 @@ const EN_COPY: PrivateEscapesUiCopy = {
   },
   verificationStatuses: {
     not_applicable: 'Not enabled',
-    pending_review: 'Pending Studio verification',
-    verified: 'Verified hospitality passport',
-    suspended: 'Suspended',
+    pending_review: 'Incomplete — save to validate',
+    profile_complete: 'Profile complete ✓',
+    verified: 'Profile complete ✓',
+    suspended: 'Suspended by Studio',
   },
 
   passportSectionTitle: 'Hospitality Profile (Private Escapes)',
   passportSectionSubtitle: 'Only for luxury hotels, boutique stays, resorts, and standalone premium day spas.',
   passportEnableToggle: 'This organisation is a hospitality property or day spa',
-  passportEnableHint: 'Draft changes remain separate from approved visitor-visible details until verified by IDEMO Studio.',
+  passportEnableHint: 'Complete your hospitality details once. Your profile is validated automatically on save — no second Studio approval required.',
   passportStandaloneSpaNotice: 'Standalone day spa selected — hotel star ratings and room categories are not required.',
-  passportDraftVsApprovedNote: 'Edits save to your private draft. Visitors only see Studio-verified content after you accept their inquiry.',
+  passportDraftVsApprovedNote: 'Your Hospitality Profile is validated and saved directly. Details remain private and are disclosed to travellers only after you respond positively to an inquiry.',
   passportPropertyCategoryLabel: 'Property category',
   passportClassificationLabel: 'Applicable official classification',
   passportAccommodationLabel: 'Accommodation categories (comma-separated)',
@@ -957,12 +963,15 @@ const EN_COPY: PrivateEscapesUiCopy = {
   passportPhotosHint: 'Never shown publicly. Revealed privately only after you positively respond to a traveller inquiry.',
   passportUploadPhotoBtn: 'Upload property photo',
   passportRemovePhotoBtn: 'Remove',
-  passportApprovedSummaryTitle: 'Currently approved (live) hospitality details',
+  passportApprovedSummaryTitle: 'Profile complete ✓ — Active hospitality profile',
+  passportSaveProfileBtn: 'Save Hospitality Profile',
+  passportProfileCompleteBadge: 'Profile complete ✓',
+  passportSuspendedNotice: 'Your Hospitality Profile has been suspended by IDEMO Studio. Profile updates and Private Escapes publication are paused until Studio lifts the suspension.',
 
   atelierTitle: 'Private Escapes',
-  atelierSubtitle: 'Discreet percentage-led offers published directly by verified hospitality properties. Zero commission.',
+  atelierSubtitle: 'Discreet percentage-led offers published directly by authorised hospitality properties. Zero commission.',
   atelierNotEligibleNotice: 'Private Escapes access is granted selectively by IDEMO Studio to invited hospitality properties.',
-  atelierNeedsHospitalityVerification: 'Complete and verify your Hospitality Passport above before publishing Private Escapes.',
+  atelierNeedsHospitalityVerification: 'Complete and save your Hospitality Profile above before publishing Private Escapes.',
   atelierEmptyNotice: 'No Private Escapes created yet. Prepare and publish your first discreet offer in under two minutes.',
   createOfferBtn: 'Create offer',
   editOfferBtn: 'Edit',
@@ -1170,17 +1179,18 @@ const SR_COPY: PrivateEscapesUiCopy = {
   },
   verificationStatuses: {
     not_applicable: 'Nije uključeno',
-    pending_review: 'Čeka proveru Studija',
-    verified: 'Verifikovan ugostiteljski pasoš',
-    suspended: 'Suspendovano',
+    pending_review: 'Nepotpuno — sačuvajte radi provere',
+    profile_complete: 'Profil kompletiran ✓',
+    verified: 'Profil kompletiran ✓',
+    suspended: 'Suspendovano od Studija',
   },
 
   passportSectionTitle: 'Ugostiteljski profil (Privatni begovi)',
   passportSectionSubtitle: 'Samo za luksuzne hotele, butik smeštaje, rizorte i samostalne premijum dnevne spa centre.',
   passportEnableToggle: 'Ova organizacija je hotel, rizort ili dnevni spa centar',
-  passportEnableHint: 'Izmene u nacrtu ostaju odvojene od odobrenog profila dok ih IDEMO Studio ne verifikuje.',
+  passportEnableHint: 'Popunite ugostiteljske podatke. Profil se automatski proverava pri čuvanju — nije potrebno dodatno odobrenje Studija.',
   passportStandaloneSpaNotice: 'Izabran je samostalni dnevni spa — hotelske zvezdice i tipovi soba nisu potrebni.',
-  passportDraftVsApprovedNote: 'Izmene se čuvaju kao privatni nacrt. Posetioci vide samo odobreni sadržaj nakon vašeg pozitivnog odgovora.',
+  passportDraftVsApprovedNote: 'Vaš ugostiteljski profil se odmah proverava i čuva. Podaci ostaju privatni i otkrivaju se putniku tek nakon vašeg pozitivnog odgovora na upit.',
   passportPropertyCategoryLabel: 'Kategorija objekta',
   passportClassificationLabel: 'Zvanična kategorizacija',
   passportAccommodationLabel: 'Kategorije smeštaja (odvojene zarezom)',
@@ -1195,12 +1205,15 @@ const SR_COPY: PrivateEscapesUiCopy = {
   passportPhotosHint: 'Nikada nisu javno vidljive. Otkrivaju se privatno tek kada pozitivno odgovorite na upit gosta.',
   passportUploadPhotoBtn: 'Dodaj fotografiju objekta',
   passportRemovePhotoBtn: 'Ukloni',
-  passportApprovedSummaryTitle: 'Trenutno odobreni (aktivni) ugostiteljski podaci',
+  passportApprovedSummaryTitle: 'Profil kompletiran ✓ — Aktivan ugostiteljski profil',
+  passportSaveProfileBtn: 'Sačuvaj ugostiteljski profil',
+  passportProfileCompleteBadge: 'Profil kompletiran ✓',
+  passportSuspendedNotice: 'IDEMO Studio je suspendovao vaš ugostiteljski profil. Izmene i objava ponuda su pauzirane dok Studio ne ukine suspenziju.',
 
   atelierTitle: 'Privatni begovi',
-  atelierSubtitle: 'Diskretne ponude koje verifikovani ugostiteljski objekti objavljuju direktno. Bez provizije.',
+  atelierSubtitle: 'Diskretne ponude koje ovlašćeni ugostiteljski objekti objavljuju direktno. Bez provizije.',
   atelierNotEligibleNotice: 'Pristup Privatnim begovima odobrava IDEMO Studio odabranim hotelima i spa centrima.',
-  atelierNeedsHospitalityVerification: 'Popunite i verifikujte Ugostiteljski pasoš iznad pre objave Privatnih begova.',
+  atelierNeedsHospitalityVerification: 'Popunite i sačuvajte Ugostiteljski profil iznad pre objave Privatnih begova.',
   atelierEmptyNotice: 'Još nemate kreiranih Privatnih begova. Pripremite i objavite prvu diskretnu ponudu za manje od dva minuta.',
   createOfferBtn: 'Nova ponuda',
   editOfferBtn: 'Izmeni',
@@ -1357,8 +1370,19 @@ const DE_COPY: PrivateEscapesUiCopy = makeLocalizedOverlay({
     expired: 'Zeitraum beendet',
     archived: 'Geschlossen',
   },
+  verificationStatuses: {
+    not_applicable: 'Nicht aktiviert',
+    pending_review: 'Unvollständig — bitte speichern',
+    profile_complete: 'Profil vollständig ✓',
+    verified: 'Profil vollständig ✓',
+    suspended: 'Durch Studio ausgesetzt',
+  },
   passportSectionTitle: 'Gastgeber-Profil (Private Escapes)',
   passportEnableToggle: 'Dieser Betrieb ist ein Hotel, Resort oder Day-Spa',
+  passportSaveProfileBtn: 'Gastgeber-Profil speichern',
+  passportProfileCompleteBadge: 'Profil vollständig ✓',
+  passportSuspendedNotice: 'Ihr Gastgeber-Profil wurde von IDEMO Studio ausgesetzt. Aktualisierungen und Veröffentlichungen sind bis zur Aufhebung pausiert.',
+  atelierNeedsHospitalityVerification: 'Vervollständigen und speichern Sie oben Ihr Gastgeber-Profil, bevor Sie Private Escapes veröffentlichen.',
   atelierTitle: 'Private Escapes',
   atelierSubtitle: 'Diskrete prozentbasierte Angebote für ausgewählte Termine. Keine Provision.',
   createOfferBtn: 'Angebot erstellen',
@@ -1419,8 +1443,19 @@ const ES_COPY: PrivateEscapesUiCopy = makeLocalizedOverlay({
     expired: 'Finalizada',
     archived: 'Cerrada',
   },
+  verificationStatuses: {
+    not_applicable: 'No activado',
+    pending_review: 'Incompleto — guardar para validar',
+    profile_complete: 'Perfil completo ✓',
+    verified: 'Perfil completo ✓',
+    suspended: 'Suspendido por Studio',
+  },
   passportSectionTitle: 'Perfil de Hospitalidad (Escapadas Privadas)',
   passportEnableToggle: 'Esta organización es un hotel, resort o spa de día',
+  passportSaveProfileBtn: 'Guardar Perfil de Hospitalidad',
+  passportProfileCompleteBadge: 'Perfil completo ✓',
+  passportSuspendedNotice: 'Su Perfil de Hospitalidad ha sido suspendido por IDEMO Studio. Las actualizaciones y publicaciones permanecen pausadas.',
+  atelierNeedsHospitalityVerification: 'Complete y guarde su Perfil de Hospitalidad arriba antes de publicar Escapadas Privadas.',
   atelierTitle: 'Escapadas Privadas',
   atelierSubtitle: 'Ofertas discretas con ahorro porcentual para fechas seleccionadas. Sin comisiones.',
   createOfferBtn: 'Crear oferta',
@@ -1481,8 +1516,19 @@ const HU_COPY: PrivateEscapesUiCopy = makeLocalizedOverlay({
     expired: 'Lejárt',
     archived: 'Lezárva',
   },
+  verificationStatuses: {
+    not_applicable: 'Nincs aktiválva',
+    pending_review: 'Hiányos — mentés szükséges',
+    profile_complete: 'Profil teljes ✓',
+    verified: 'Profil teljes ✓',
+    suspended: 'Studio által felfüggesztve',
+  },
   passportSectionTitle: 'Vendéglátó profil (Privát kikapcsolódások)',
   passportEnableToggle: 'Ez a szervezet szálloda, resort vagy nappali spa',
+  passportSaveProfileBtn: 'Vendéglátó profil mentése',
+  passportProfileCompleteBadge: 'Profil teljes ✓',
+  passportSuspendedNotice: 'A vendéglátó profilt az IDEMO Studio felfüggesztette. A frissítések és közzétételek a feloldásig szünetelnek.',
+  atelierNeedsHospitalityVerification: 'Töltse ki és mentse el a fenti Vendéglátó profilt a Privát kikapcsolódások közzététele előtt.',
   atelierTitle: 'Privát kikapcsolódások',
   atelierSubtitle: 'Diszkrét, százalékos kedvezményű ajánlatok kiválasztott dátumokra. Jutalék nélkül.',
   createOfferBtn: 'Új ajánlat',
@@ -1543,8 +1589,19 @@ const RU_COPY: PrivateEscapesUiCopy = makeLocalizedOverlay({
     expired: 'Срок завершён',
     archived: 'Закрыто',
   },
+  verificationStatuses: {
+    not_applicable: 'Не включено',
+    pending_review: 'Не заполнено — сохраните для проверки',
+    profile_complete: 'Профиль заполнен ✓',
+    verified: 'Профиль заполнен ✓',
+    suspended: 'Приостановлено Studio',
+  },
   passportSectionTitle: 'Профиль отеля / спа (Private Escapes)',
   passportEnableToggle: 'Эта организация — отель, курорт или дневной спа-центр',
+  passportSaveProfileBtn: 'Сохранить профиль объекта',
+  passportProfileCompleteBadge: 'Профиль заполнен ✓',
+  passportSuspendedNotice: 'Ваш профиль объекта приостановлен IDEMO Studio. Обновления и публикация предложений приостановлены.',
+  atelierNeedsHospitalityVerification: 'Заполните и сохраните профиль объекта выше перед публикацией Private Escapes.',
   atelierTitle: 'Private Escapes',
   atelierSubtitle: 'Дискретные предложения с приватной скидкой на выбранные даты. Без комиссии.',
   createOfferBtn: 'Создать предложение',
@@ -1605,8 +1662,19 @@ const ZH_COPY: PrivateEscapesUiCopy = makeLocalizedOverlay({
     expired: '已到期',
     archived: '已关闭',
   },
+  verificationStatuses: {
+    not_applicable: '未启用',
+    pending_review: '未完成 — 请保存以验证',
+    profile_complete: '档案已完成 ✓',
+    verified: '档案已完成 ✓',
+    suspended: '已由 Studio 暂停',
+  },
   passportSectionTitle: '酒店与水疗档案（私密礼遇）',
   passportEnableToggle: '本机构为酒店、度假村或独立日间水疗中心',
+  passportSaveProfileBtn: '保存酒店与水疗档案',
+  passportProfileCompleteBadge: '档案已完成 ✓',
+  passportSuspendedNotice: '您的酒店与水疗档案已被 IDEMO Studio 暂停。解除暂停前无法更新档案或发布礼遇。',
+  atelierNeedsHospitalityVerification: '请先完善并保存上方的酒店与水疗档案，再发布私密礼遇。',
   atelierTitle: '私密礼遇 (Private Escapes)',
   atelierSubtitle: '面向选定日期的低调百分比礼遇。零佣金，直接与酒店确认预订。',
   createOfferBtn: '创建礼遇',

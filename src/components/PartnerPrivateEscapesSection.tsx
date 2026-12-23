@@ -421,11 +421,13 @@ export function PartnerPrivateEscapesSection({
     return null;
   }
 
-  // Active partners with Private Escapes permission can prepare and save drafts immediately.
-  // Public publication strictly requires verified Hospitality Passport + approved Passport AND country activation.
-  const isHospitalityVerified = hospStatus === 'verified' && hasPublishedHosp && passportApproved;
-  const canCreateOrSubmit = isHospitalityVerified && countryPrivateEscapesEnabled;
-  const canPrepareDrafts = canPublish;
+  // Active partners with Private Escapes permission can prepare and save drafts immediately (unless suspended by Studio).
+  // Instant public publication requires a complete Hospitality Profile AND commercial country activation.
+  const isHospitalitySuspended = hospStatus === 'suspended';
+  const isHospitalityProfileComplete =
+    (hospStatus === 'profile_complete' || hospStatus === 'verified') && hasPublishedHosp;
+  const canCreateOrSubmit = isHospitalityProfileComplete && countryPrivateEscapesEnabled;
+  const canPrepareDrafts = canPublish && !isHospitalitySuspended;
   const isDuplicateDraft = Boolean(form.duplicatedFromOfferId);
 
   const openCreateForm = () => {
@@ -684,7 +686,7 @@ export function PartnerPrivateEscapesSection({
         </div>
       </div>
 
-      {/* Hospitality Verification & Country Activation Prerequisites Notice */}
+      {/* Hospitality Profile & Country Activation Prerequisites Notice */}
       {!canCreateOrSubmit && (
         <div
           data-testid="private-escapes-publish-prerequisites"
@@ -693,17 +695,19 @@ export function PartnerPrivateEscapesSection({
           <div className="flex items-start gap-2.5">
             <AlertCircle className="w-4 h-4 text-[#800020] shrink-0 mt-0.5" />
             <div className="space-y-1 min-w-0">
-              {!isHospitalityVerified && (
+              {isHospitalitySuspended ? (
+                <p>{copy.passportSuspendedNotice}</p>
+              ) : !isHospitalityProfileComplete ? (
                 <p>{copy.atelierNeedsHospitalityVerification}</p>
-              )}
-              {!countryPrivateEscapesEnabled && (
+              ) : null}
+              {!isHospitalitySuspended && !countryPrivateEscapesEnabled && (
                 <p>
                   {lang === 'sr'
-                    ? `Private Escapes još nije aktiviran za ${normalizedCountry}. Možete pripremiti i sačuvati nacrte ponuda i završiti Hospitality Passport; javna objava biće dostupna kada IDEMO Studio aktivira zemlju.`
-                    : `Private Escapes is not yet activated for ${normalizedCountry}. You may prepare and save offer drafts and complete your Hospitality Passport now; public publication unlocks once IDEMO Studio verifies your Hospitality Passport and activates ${normalizedCountry}.`}
+                    ? `Private Escapes još nije aktiviran za ${normalizedCountry}. Možete završiti Ugostiteljski profil i sačuvati nacrte ponuda odmah; javna objava biće dostupna čim IDEMO Studio aktivira zemlju.`
+                    : `Private Escapes is not yet activated for ${normalizedCountry}. You may complete your Hospitality Profile and save offer drafts now; public publication unlocks once IDEMO Studio activates ${normalizedCountry}.`}
                 </p>
               )}
-              {isHospitalityVerified && countryPrivateEscapesEnabled ? null : (
+              {!isHospitalitySuspended && (
                 <p className="text-[11px] text-[#2D3025]/70">
                   {lang === 'sr'
                     ? 'Nacrti ponuda ostaju privatni i nisu vidljivi posetiocima dok ne budu objavljeni.'
@@ -712,7 +716,7 @@ export function PartnerPrivateEscapesSection({
               )}
             </div>
           </div>
-          {!isHospitalityVerified && onOpenHospitalityPassport && (
+          {!isHospitalitySuspended && !isHospitalityProfileComplete && onOpenHospitalityPassport && (
             <div className="pl-6">
               <button
                 type="button"
@@ -720,7 +724,7 @@ export function PartnerPrivateEscapesSection({
                 onClick={onOpenHospitalityPassport}
                 className="min-h-[38px] px-3 py-1.5 rounded-lg bg-white border border-[#800020]/30 text-[#800020] text-xs font-medium hover:bg-[#800020]/5 cursor-pointer"
               >
-                {lang === 'sr' ? 'Otvori Hospitality Passport' : 'Complete Hospitality Passport'}
+                {lang === 'sr' ? 'Popuni Ugostiteljski profil' : 'Complete Hospitality Profile'}
               </button>
             </div>
           )}

@@ -74,8 +74,8 @@ async function main() {
     );
     assert.ok(workspaceSrc.includes('...(canAccessHospitalityPassport'), 'Overview row must use canAccessHospitalityPassport');
     assert.ok(workspaceSrc.includes("if (section === 'hospitality_profile' && canAccessHospitalityPassport)"), 'Editor must use canAccessHospitalityPassport');
-    assert.ok(workspaceSrc.includes('data-testid="save-hospitality-profile-btn"'), 'Save draft button must exist');
-    assert.ok(workspaceSrc.includes('data-testid="submit-hospitality-profile-btn"'), 'Submit for Studio verification button must exist');
+    assert.ok(workspaceSrc.includes('data-testid="save-hospitality-profile-btn"'), 'Save Hospitality Profile button must exist');
+    assert.equal(workspaceSrc.includes('data-testid="submit-hospitality-profile-btn"'), false, 'Redundant Submit for Studio Verification button must be removed');
 
     assert.ok(partnersScreenSrc.includes('canPublishPrivateEscapes={privateEscapesEligible}'), 'PartnersScreen must pass privateEscapesEligible into PartnerPassportWorkspace');
     assert.ok(
@@ -131,13 +131,13 @@ async function main() {
     const sectionSrc = readRepoFile('src/components/PartnerPrivateEscapesSection.tsx');
     const edgeSrc = readRepoFile('supabase/functions/private_escapes/index.ts');
 
-    // UI: Create Offer enabled for permitted active partner; Publish requires verified hospitality AND country activation
-    assert.ok(sectionSrc.includes("const isHospitalityVerified = hospStatus === 'verified' && hasPublishedHosp && passportApproved;"));
-    assert.ok(sectionSrc.includes('const canCreateOrSubmit = isHospitalityVerified && countryPrivateEscapesEnabled;'));
-    assert.ok(sectionSrc.includes('const canPrepareDrafts = canPublish;'));
+    // UI: Create Offer enabled for permitted active partner (unless suspended); Publish requires complete hospitality profile AND country activation
+    assert.ok(sectionSrc.includes("const isHospitalityProfileComplete =\n    (hospStatus === 'profile_complete' || hospStatus === 'verified') && hasPublishedHosp;"));
+    assert.ok(sectionSrc.includes('const canCreateOrSubmit = isHospitalityProfileComplete && countryPrivateEscapesEnabled;'));
+    assert.ok(sectionSrc.includes('const canPrepareDrafts = canPublish && !isHospitalitySuspended;'));
     assert.ok(sectionSrc.includes('disabled={!canPrepareDrafts}'), 'Create Offer button must allow draft preparation');
-    assert.ok(sectionSrc.includes('disabled={saving || !canCreateOrSubmit || !discountCalc.valid}'), 'Publish button must require verified hospitality + country activation');
-    assert.ok(sectionSrc.includes("const canResumeNow = !isStudioLocked && state === 'paused' && canCreateOrSubmit;"), 'Resume must require verified hospitality + country activation');
+    assert.ok(sectionSrc.includes('disabled={saving || !canCreateOrSubmit || !discountCalc.valid}'), 'Publish button must require complete hospitality profile + country activation');
+    assert.ok(sectionSrc.includes("const canResumeNow = !isStudioLocked && state === 'paused' && canCreateOrSubmit;"), 'Resume must require complete hospitality profile + country activation');
     assert.ok(sectionSrc.includes('data-testid="private-escapes-publish-prerequisites"'));
     assert.ok(sectionSrc.includes('data-testid="private-escapes-open-hospitality-btn"'));
 
@@ -148,7 +148,7 @@ async function main() {
     // Edge Function: POST /partner/offers separates draft permission from publish_immediately prerequisites
     assert.ok(edgeSrc.includes('error: "PRIVATE_ESCAPES_PERMISSION_REQUIRED"'));
     assert.ok(edgeSrc.includes('if (publishImmediately) {'));
-    assert.ok(edgeSrc.includes('error: "HOSPITALITY_PERMISSION_REQUIRED"'));
+    assert.ok(edgeSrc.includes('error: "HOSPITALITY_PROFILE_INCOMPLETE"'));
     assert.ok(edgeSrc.includes('error: "COUNTRY_PRIVATE_ESCAPES_DISABLED"'));
 
     // Edge Function: /admin/* unconditionally rejects x-partner-session

@@ -17,6 +17,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.8";
 import {
   buildDuplicatedDraftPayload,
   deriveOfferDisplayState,
+  isPrivateEscapeOfferVisibleToCaller,
   projectPublicPrivateEscapeCard,
   validatePrivateEscapeOfferInput,
 } from "./commercial.ts";
@@ -268,6 +269,10 @@ async function verifyPartnerSession(
   };
 }
 
+function isHospitalityProfileComplete(status: string, hasPublishedProfile: boolean): boolean {
+  return (status === "profile_complete" || status === "verified") && hasPublishedProfile;
+}
+
 serve(async (req: Request) => {
   const url = new URL(req.url);
   const pathname = url.pathname.replace(/\/+$/, "");
@@ -312,13 +317,31 @@ serve(async (req: Request) => {
         );
       }
 
+      // Optional authenticated Creator SuperAdmin verification (never trusted from URL/body; fails closed to anonymous)
+      let verifiedCreatorSuperAdminId: string | null = null;
+      const authHeader = req.headers.get("Authorization");
+      const anonKey = (Deno.env.get("SUPABASE_ANON_KEY") || "").trim();
+      const rawBearer = authHeader && authHeader.startsWith("Bearer ") ? authHeader.substring(7).trim() : "";
+      if (rawBearer && rawBearer !== anonKey) {
+        try {
+          const adminCheck = await verifyStudioAdmin(supabase, req);
+          if (adminCheck.ok && adminCheck.isSuperAdmin && /^[0-9a-f-]{36}$/i.test(adminCheck.userId)) {
+            verifiedCreatorSuperAdminId = adminCheck.userId;
+          }
+        } catch {
+          verifiedCreatorSuperAdminId = null;
+        }
+      }
+
       const { data: countryRow } = await supabase
         .from("countries")
         .select("code, private_escapes_enabled")
         .eq("code", requestedCode)
         .maybeSingle();
 
-      if (!countryRow || countryRow.private_escapes_enabled !== true) {
+      const countryEnabled = Boolean(countryRow && countryRow.private_escapes_enabled === true);
+
+      if (!countryEnabled && !verifiedCreatorSuperAdminId) {
         return jsonResponse(
           req,
           { success: true, country_code: requestedCode, enabled: false, offers: [] },
@@ -330,7 +353,7 @@ serve(async (req: Request) => {
       const nowIso = new Date().toISOString();
 
       // Explicit Stage 1 column allow-list (never fetches private prices or internal_hotel_ref!)
-      const { data: rows, error: listErr } = await supabase
+      let listQuery = supabase
         .from("private_escape_offers")
         .select(`
           id,
@@ -349,6 +372,8 @@ serve(async (req: Request) => {
           stay_window_start,
           stay_window_end,
           availability_pattern,
+          publication_end_at,
+          creator_test_auth_user_id,
           partners!inner (
             status,
             can_publish_private_escapes,
@@ -368,7 +393,19 @@ serve(async (req: Request) => {
         .gt("publication_end_at", nowIso)
         .eq("partners.status", "active")
         .eq("partners.can_publish_private_escapes", true)
-        .eq("partners.country_code", requestedCode)
+        .eq("partners.country_code", requestedCode);
+
+      if (!countryEnabled && verifiedCreatorSuperAdminId) {
+        listQuery = listQuery.eq("creator_test_auth_user_id", verifiedCreatorSuperAdminId);
+      } else if (countryEnabled && !verifiedCreatorSuperAdminId) {
+        listQuery = listQuery.is("creator_test_auth_user_id", null);
+      } else if (verifiedCreatorSuperAdminId) {
+        listQuery = listQuery.or(
+          `creator_test_auth_user_id.is.null,creator_test_auth_user_id.eq.${verifiedCreatorSuperAdminId}`
+        );
+      }
+
+      const { data: rows, error: listErr } = await listQuery
         .order("discount_percent", { ascending: false })
         .order("stay_window_start", { ascending: true });
 
@@ -383,23 +420,36 @@ serve(async (req: Request) => {
 
       const safeOffers = (rows || [])
         .filter((r: any) => {
+          if (
+            !isPrivateEscapeOfferVisibleToCaller({
+              creatorTestAuthUserId: r.creator_test_auth_user_id,
+              verifiedSuperAdminUserId: verifiedCreatorSuperAdminId,
+              countryEnabled,
+            })
+          ) {
+            return false;
+          }
           const ppc = Array.isArray(r.partners?.partner_profile_content)
             ? r.partners.partner_profile_content[0]
             : r.partners?.partner_profile_content;
           return (
             ppc &&
-            ppc.review_status === "approved" &&
-            typeof ppc.intro_published === "string" &&
-            ppc.intro_published.trim().length > 0 &&
-            ppc.hospitality_verification_status === "verified" &&
-            ppc.hospitality_profile_published !== null
+            isHospitalityProfileComplete(
+              String(ppc.hospitality_verification_status || "not_applicable"),
+              ppc.hospitality_profile_published !== null && ppc.hospitality_profile_published !== undefined
+            )
           );
         })
         .map((r: any) => projectPublicPrivateEscapeCard(r));
 
       return jsonResponse(
         req,
-        { success: true, country_code: requestedCode, enabled: true, offers: safeOffers },
+        {
+          success: true,
+          country_code: requestedCode,
+          enabled: countryEnabled || (Boolean(verifiedCreatorSuperAdminId) && safeOffers.length > 0),
+          offers: safeOffers,
+        },
         200,
         false
       );
@@ -448,6 +498,10 @@ serve(async (req: Request) => {
 
       const partnerEligibleForAtelier =
         auth.partner.status === "active" && auth.partner.can_publish_private_escapes;
+      const hospitalityComplete = isHospitalityProfileComplete(
+        auth.partner.hospitality_verification_status,
+        auth.partner.has_published_hospitality_profile
+      );
 
       return jsonResponse(
         req,
@@ -457,6 +511,7 @@ serve(async (req: Request) => {
           country_private_escapes_enabled: Boolean(countryRow?.private_escapes_enabled),
           hospitality_verification_status: auth.partner.hospitality_verification_status,
           has_published_hospitality_profile: auth.partner.has_published_hospitality_profile,
+          hospitality_profile_complete: hospitalityComplete,
           passport_approved: auth.partner.passport_approved,
           offers: enriched,
         },
@@ -499,6 +554,19 @@ serve(async (req: Request) => {
         );
       }
 
+      if (auth.partner.hospitality_verification_status === "suspended") {
+        return jsonResponse(
+          req,
+          {
+            success: false,
+            error: "HOSPITALITY_SUSPENDED_BY_STUDIO",
+            message: "Your Hospitality Profile is suspended by IDEMO Studio. Offers cannot be created, edited, or published while suspended.",
+          },
+          403,
+          true
+        );
+      }
+
       const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
       const validation = validatePrivateEscapeOfferInput(body);
       if (!validation.ok) {
@@ -508,16 +576,17 @@ serve(async (req: Request) => {
       const publishImmediately = body.publish_immediately === true;
       if (publishImmediately) {
         if (
-          auth.partner.hospitality_verification_status !== "verified" ||
-          !auth.partner.has_published_hospitality_profile ||
-          !auth.partner.passport_approved
+          !isHospitalityProfileComplete(
+            auth.partner.hospitality_verification_status,
+            auth.partner.has_published_hospitality_profile
+          )
         ) {
           return jsonResponse(
             req,
             {
               success: false,
-              error: "HOSPITALITY_PERMISSION_REQUIRED",
-              message: "Verified Hospitality Passport and approved Partner Passport are required before public publication. Save as draft until verified.",
+              error: "HOSPITALITY_PROFILE_INCOMPLETE",
+              message: "Complete and save your Hospitality Profile before publishing Private Escapes. You may save as a draft first.",
             },
             403,
             true
@@ -764,19 +833,32 @@ serve(async (req: Request) => {
       }
 
       if (action === "publish") {
+        if (auth.partner.hospitality_verification_status === "suspended") {
+          return jsonResponse(
+            req,
+            {
+              success: false,
+              error: "HOSPITALITY_SUSPENDED_BY_STUDIO",
+              message: "Your Hospitality Profile is suspended by IDEMO Studio and offers cannot be published.",
+            },
+            403,
+            true
+          );
+        }
         if (
           auth.partner.status !== "active" ||
           !auth.partner.can_publish_private_escapes ||
-          auth.partner.hospitality_verification_status !== "verified" ||
-          !auth.partner.has_published_hospitality_profile ||
-          !auth.partner.passport_approved
+          !isHospitalityProfileComplete(
+            auth.partner.hospitality_verification_status,
+            auth.partner.has_published_hospitality_profile
+          )
         ) {
           return jsonResponse(
             req,
             {
               success: false,
-              error: "HOSPITALITY_PERMISSION_REQUIRED",
-              message: "Active partner status, verified Hospitality Passport, and Private Escapes authorization are required to publish.",
+              error: "HOSPITALITY_PROFILE_INCOMPLETE",
+              message: "Active partner status, Private Escapes authorization, and a complete Hospitality Profile are required to publish.",
             },
             403,
             true
@@ -894,19 +976,32 @@ serve(async (req: Request) => {
             true
           );
         }
+        if (auth.partner.hospitality_verification_status === "suspended") {
+          return jsonResponse(
+            req,
+            {
+              success: false,
+              error: "HOSPITALITY_SUSPENDED_BY_STUDIO",
+              message: "Your Hospitality Profile is suspended by IDEMO Studio and offers cannot be resumed.",
+            },
+            403,
+            true
+          );
+        }
         if (
           auth.partner.status !== "active" ||
           !auth.partner.can_publish_private_escapes ||
-          auth.partner.hospitality_verification_status !== "verified" ||
-          !auth.partner.has_published_hospitality_profile ||
-          !auth.partner.passport_approved
+          !isHospitalityProfileComplete(
+            auth.partner.hospitality_verification_status,
+            auth.partner.has_published_hospitality_profile
+          )
         ) {
           return jsonResponse(
             req,
             {
               success: false,
-              error: "HOSPITALITY_PERMISSION_REQUIRED",
-              message: "Active partner status, verified Hospitality Passport, and Private Escapes authorization are required to resume.",
+              error: "HOSPITALITY_PROFILE_INCOMPLETE",
+              message: "Active partner status, Private Escapes authorization, and a complete Hospitality Profile are required to resume.",
             },
             403,
             true

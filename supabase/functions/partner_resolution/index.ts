@@ -1960,12 +1960,58 @@ serve(async (req: Request) => {
         }
       }
 
-      // Hospitality Passport Draft (Correction 6): writes ONLY to hospitality_profile_draft.
-      // NEVER mutates hospitality_profile_published; promotion occurs exclusively via
-      // explicit Studio Admin verification (set_partner_hospitality_verification_secure).
+      // Hospitality Profile (Single Studio Authorisation — Governance 1.2 Amendment):
+      // - Studio -> Partners -> Lifecycle & Verification -> Grant Access to Private Escapes
+      //   (partners.status = 'active' AND partners.can_publish_private_escapes = TRUE)
+      //   is the single explicit Studio authorisation for the hospitality partner.
+      // - Explicit Studio suspension (hospitality_verification_status = 'suspended')
+      //   cannot be bypassed or cleared by partner profile saves.
+      // - Server validates mandatory fields & correctness before persisting both
+      //   hospitality_profile_draft and hospitality_profile_published with status
+      //   'profile_complete' (NEVER fabricating human verification records).
+      let hospitalitySaveMeta: {
+        hospitality_verification_status?: string;
+        hospitality_profile_published?: Record<string, unknown> | null;
+        profile_complete?: boolean;
+      } | null = null;
+
       if (hospitality_profile_draft !== undefined) {
+        const [{ data: partnerAuthRow }, { data: currRow }] = await Promise.all([
+          supabase
+            .from("partners")
+            .select("status, can_publish_private_escapes")
+            .eq("id", partnerId)
+            .maybeSingle(),
+          supabase
+            .from("partner_profile_content")
+            .select("hospitality_verification_status, published_contact_phone, published_contact_email, draft_contact_phone, draft_contact_email")
+            .eq("partner_id", partnerId)
+            .maybeSingle(),
+        ]);
+
+        const currentHospStatus = String(currRow?.hospitality_verification_status || "not_applicable");
+        const isAuthorisedHospitalityPartner =
+          String(partnerAuthRow?.status || "").toLowerCase() === "active" &&
+          Boolean(partnerAuthRow?.can_publish_private_escapes);
+
+        // Preserve explicit Studio suspensions unconditionally
+        if (currentHospStatus === "suspended") {
+          return jsonResponse({
+            success: false,
+            error: "HOSPITALITY_SUSPENDED_BY_STUDIO",
+            message: "Your Hospitality Profile is currently suspended by IDEMO Studio and cannot be updated until Studio lifts the suspension.",
+          }, 403);
+        }
+
         if (hospitality_profile_draft === null) {
           upsertPayload.hospitality_profile_draft = null;
+          upsertPayload.hospitality_profile_published = null;
+          upsertPayload.hospitality_verification_status = "not_applicable";
+          hospitalitySaveMeta = {
+            hospitality_verification_status: "not_applicable",
+            hospitality_profile_published: null,
+            profile_complete: false,
+          };
         } else if (typeof hospitality_profile_draft === "object" && !Array.isArray(hospitality_profile_draft)) {
           const allowedPropCats = new Set([
             "luxury_hotel",
@@ -1991,6 +2037,7 @@ serve(async (req: Request) => {
             "helipad_or_valet",
           ]);
           const unsafePattern = /<script|javascript:|Bearer\s|sk_live_|AIzaSy|BEGIN PRIVATE KEY/i;
+          const emailPattern = /^[^\s@<>"]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
           const cleanStr = (v: unknown, maxLen: number): string | null => {
             if (typeof v !== "string") return null;
             const trimmed = v.trim().slice(0, maxLen);
@@ -2004,7 +2051,7 @@ serve(async (req: Request) => {
             return jsonResponse({
               success: false,
               error: "INVALID_PROPERTY_CATEGORY",
-              message: "Unsupported hospitality property_category.",
+              message: "Select a valid property category for your Hospitality Profile.",
             }, 400);
           }
 
@@ -2037,25 +2084,71 @@ serve(async (req: Request) => {
               return jsonResponse({
                 success: false,
                 error: "INVALID_WEBSITE",
-                message: "official_website must be a valid https:// URL.",
+                message: "Official website must be a valid https:// URL.",
               }, 400);
             }
             safeWebsite = candidate;
           }
 
+          const safeResEmail = cleanStr(rawHosp.reservation_email, 160);
+          if (rawHosp.reservation_email !== undefined && rawHosp.reservation_email !== null && String(rawHosp.reservation_email).trim() !== "") {
+            if (!safeResEmail || !emailPattern.test(safeResEmail)) {
+              return jsonResponse({
+                success: false,
+                error: "INVALID_RESERVATION_EMAIL",
+                message: "Provide a valid reservation desk email address.",
+              }, 400);
+            }
+          }
+
+          const safeResPhone = cleanStr(rawHosp.reservation_phone, 40);
+          if (rawHosp.reservation_phone !== undefined && rawHosp.reservation_phone !== null && String(rawHosp.reservation_phone).trim() !== "") {
+            const digitCount = (safeResPhone || "").replace(/\D/g, "").length;
+            if (!safeResPhone || digitCount < 6) {
+              return jsonResponse({
+                success: false,
+                error: "INVALID_RESERVATION_PHONE",
+                message: "Provide a valid reservation desk phone number (at least 6 digits).",
+              }, 400);
+            }
+          }
+
+          const isDaySpa = propCat === "spa_wellness";
           const rawStar = String(rawHosp.star_classification || "boutique_unrated").trim();
-          upsertPayload.hospitality_profile_draft = {
+          if (!isDaySpa && !allowedStars.has(rawStar)) {
+            return jsonResponse({
+              success: false,
+              error: "INVALID_STAR_CLASSIFICATION",
+              message: "Select a valid official classification for your property.",
+            }, 400);
+          }
+
+          const effectivePhone =
+            safeResPhone ||
+            cleanStr(draft_contact_phone, 40) ||
+            cleanStr(currRow?.published_contact_phone, 40) ||
+            cleanStr(currRow?.draft_contact_phone, 40);
+          const effectiveEmail =
+            safeResEmail ||
+            cleanStr(draft_contact_email, 160) ||
+            cleanStr(currRow?.published_contact_email, 160) ||
+            cleanStr(currRow?.draft_contact_email, 160);
+
+          const validatedHospitalityProfile: Record<string, unknown> = {
+            enabled: true,
             property_category: propCat,
-            star_classification: allowedStars.has(rawStar) ? rawStar : "boutique_unrated",
-            accommodation_categories: Array.isArray(rawHosp.accommodation_categories)
-              ? Array.from(
-                  new Set(
-                    rawHosp.accommodation_categories
-                      .map((c) => cleanStr(c, 60))
-                      .filter((c): c is string => Boolean(c))
-                  )
-                ).slice(0, 8)
-              : [],
+            star_classification: isDaySpa ? "boutique_unrated" : rawStar,
+            accommodation_categories: isDaySpa
+              ? []
+              : Array.isArray(rawHosp.accommodation_categories)
+                ? Array.from(
+                    new Set(
+                      rawHosp.accommodation_categories
+                        .map((c) => cleanStr(c, 60))
+                        .filter((c): c is string => Boolean(c))
+                    )
+                  ).slice(0, 8)
+                : [],
             facilities: Array.isArray(rawHosp.facilities)
               ? Array.from(
                   new Set(
@@ -2065,21 +2158,38 @@ serve(async (req: Request) => {
                   )
                 ).slice(0, 12)
               : [],
-            reservation_email: cleanStr(rawHosp.reservation_email, 160),
-            reservation_phone: cleanStr(rawHosp.reservation_phone, 40),
+            reservation_email: safeResEmail,
+            reservation_phone: safeResPhone,
             official_website: safeWebsite,
             reservation_instructions: cleanStr(rawHosp.reservation_instructions, 300),
             property_photo_paths: safePhotoPaths,
           };
-          // Fail-safe Principle 39: editing draft enters 'pending_review' unless already 'verified'
-          // (existing verified partners keep published snapshot intact while draft awaits Studio re-review)
-          const { data: currRow } = await supabase
-            .from("partner_profile_content")
-            .select("hospitality_verification_status")
-            .eq("partner_id", partnerId)
-            .maybeSingle();
-          if (!currRow || currRow.hospitality_verification_status === "not_applicable") {
-            upsertPayload.hospitality_verification_status = "pending_review";
+
+          if (isAuthorisedHospitalityPartner) {
+            if (!effectivePhone && !effectiveEmail) {
+              return jsonResponse({
+                success: false,
+                error: "RESERVATION_CONTACT_REQUIRED",
+                message: "Provide at least one direct reservation contact channel (phone or email) to save your Hospitality Profile.",
+              }, 400);
+            }
+
+            // Single-approval server-validated persistence (NEVER fabricates reviewed_by / reviewed_at / 'verified')
+            upsertPayload.hospitality_profile_draft = validatedHospitalityProfile;
+            upsertPayload.hospitality_profile_published = validatedHospitalityProfile;
+            upsertPayload.hospitality_verification_status = "profile_complete";
+            hospitalitySaveMeta = {
+              hospitality_verification_status: "profile_complete",
+              hospitality_profile_published: validatedHospitalityProfile,
+              profile_complete: true,
+            };
+          } else {
+            // Fail-safe Principle 39: partners without explicit Studio Grant Access remain draft-only
+            upsertPayload.hospitality_profile_draft = validatedHospitalityProfile;
+            hospitalitySaveMeta = {
+              hospitality_verification_status: currentHospStatus,
+              profile_complete: false,
+            };
           }
         } else {
           return jsonResponse({
@@ -2102,7 +2212,14 @@ serve(async (req: Request) => {
       // from an unapproved Partner Passport draft. Operational country synchronization occurs strictly
       // on explicit Admin approval inside public.review_partner_profile_secure.
 
-      return jsonResponse({ success: true, status: "draft_saved", message: "Draft saved successfully." });
+      return jsonResponse({
+        success: true,
+        status: hospitalitySaveMeta?.profile_complete ? "hospitality_profile_complete" : "draft_saved",
+        ...(hospitalitySaveMeta || {}),
+        message: hospitalitySaveMeta?.profile_complete
+          ? "Hospitality Profile validated and saved."
+          : "Draft saved successfully.",
+      });
     }
 
     // ENDPOINT: /profile-content/submit (POST)

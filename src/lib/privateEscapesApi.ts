@@ -880,6 +880,7 @@ export async function fetchPublicPrivateEscapes(
   if (!cfg) return [];
 
   try {
+    const studioToken = await getStudioBearerToken();
     const res = await fetch(
       `${cfg.url}/public?country_code=${encodeURIComponent(cc)}`,
       {
@@ -887,7 +888,7 @@ export async function fetchPublicPrivateEscapes(
         cache: 'no-store',
         headers: {
           apikey: cfg.anonKey,
-          Authorization: `Bearer ${cfg.anonKey}`,
+          Authorization: `Bearer ${studioToken || cfg.anonKey}`,
         },
       }
     );
@@ -936,11 +937,12 @@ export async function submitVisitorPrivateEscapeInquiry(
       : `Private Escape inquiry (${input.requestedAdults} adults${input.requestedChildren > 0 ? `, ${input.requestedChildren} children` : ''})`;
 
   try {
+    const studioToken = await getStudioBearerToken();
     const res = await fetch(`${cfg.baseUrl}/create_public_inquiry`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${cfg.anonKey}`,
+        Authorization: `Bearer ${studioToken || cfg.anonKey}`,
         apikey: cfg.anonKey,
       },
       body: JSON.stringify({

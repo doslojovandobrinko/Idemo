@@ -67,6 +67,7 @@ import {
 } from './lib/canonicalLinks';
 import { PersonalRequestModal } from './components/PersonalRequestModal';
 import { PersonalRequestPlannerSection } from './components/PersonalRequestPlannerSection';
+import { PrivateEscapesHomeCard } from './components/PrivateEscapesHomeCard';
 import { PrivateEscapesVisitorModal } from './components/PrivateEscapesVisitorModal';
 import { PrivateEscapeVisitorInquiriesPanel } from './components/PrivateEscapeVisitorInquiriesPanel';
 import {
@@ -7097,46 +7098,6 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
           </button>
         )}
 
-        {/* Quiet Private Escapes Visitor Entry alongside Private Openings (renders 0 pixels when no eligible offers exist) */}
-        {Array.isArray(publicPrivateEscapes) && publicPrivateEscapes.length > 0 && onOpenPrivateEscapes && (() => {
-          const peLang = normalizeSupportedLang(language);
-          const peCopy = getPrivateEscapesVisitorCopy(peLang);
-          const maxDiscount = Math.max(
-            ...publicPrivateEscapes.map((o: PublicPrivateEscapeCardPreview) => Number(o.discount_percent) || 0)
-          );
-          const hasPendingStage3 =
-            Array.isArray(visitorPrivateEscapeInquiries) &&
-            visitorPrivateEscapeInquiries.some(
-              (inq: VisitorPrivateEscapeDisclosure) => inq.disclosure_stage === 'stage_3_proposal'
-            );
-          return (
-            <button
-              type="button"
-              data-testid="home-private-escapes-trigger"
-              onClick={onOpenPrivateEscapes}
-              className="mt-2 w-full rounded-[12px] border border-[#800020]/30 bg-[#FAF9F5]/85 hover:bg-[#FAF9F5] px-3.5 py-2.5 flex items-center gap-3 text-left min-h-[48px] transition-colors cursor-pointer"
-            >
-              <span
-                className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                  hasPendingStage3 ? 'bg-[#800020] ring-4 ring-[#800020]/15' : 'bg-[#800020]'
-                }`}
-                aria-hidden="true"
-              />
-              <span className="min-w-0 flex-1">
-                <span className="block text-[13.5px] font-sans font-semibold text-[#1D1F19] leading-tight truncate">
-                  {peCopy.homeEntryTitle(publicPrivateEscapes.length)}
-                </span>
-                <span className="block text-[12px] font-sans text-[#5A5950] leading-tight mt-0.5 truncate">
-                  {hasPendingStage3
-                    ? peCopy.stage3Badge
-                    : peCopy.homeEntrySubtitle(maxDiscount, publicPrivateEscapes.length)}
-                </span>
-              </span>
-              <ChevronRight size={17} className="text-[#800020] shrink-0" aria-hidden="true" />
-            </button>
-          );
-        })()}
-
         {/* Secondary Personal Request CTA (Welcome Screen — compact outlined button immediately above discovery carousel, country-gated) */}
         {personalRequestsEnabled && typeof onOpenPersonalRequest === 'function' && (
           <div className="mt-2.5">
@@ -7153,6 +7114,24 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
               <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
             </button>
           </div>
+        )}
+
+        {/* Private Escapes Homepage Card — immediately below Make a personal request and above Curator's Picks (0px when no eligible offers exist) */}
+        {typeof onOpenPrivateEscapes === 'function' && (
+          <PrivateEscapesHomeCard
+            offers={Array.isArray(publicPrivateEscapes) ? publicPrivateEscapes : []}
+            language={language}
+            hasPendingStage3={
+              Array.isArray(visitorPrivateEscapeInquiries) &&
+              visitorPrivateEscapeInquiries.some(
+                (inq: VisitorPrivateEscapeDisclosure) => inq.disclosure_stage === 'stage_3_proposal'
+              )
+            }
+            onOpen={() => {
+              triggerHaptic(8);
+              onOpenPrivateEscapes();
+            }}
+          />
         )}
 
         {/* 3. Prominent Destination Carousel (or clean Editorial Curation Preview for non-Serbia draft countries) */}

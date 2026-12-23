@@ -105,6 +105,9 @@ export interface PartnerActionResult {
   status?: string;
   message?: string;
   error?: string;
+  hospitality_verification_status?: import('./privateEscapesConfig').HospitalityVerificationStatus;
+  hospitality_profile_published?: import('./privateEscapesConfig').HospitalityProfileDraft | null;
+  profile_complete?: boolean;
 }
 
 export interface PartnerProfileContent {
@@ -1319,7 +1322,22 @@ export async function savePartnerProfileDraft(
       success: remoteSucceeded,
       status: remoteSucceeded ? (data.status || 'draft_saved') : 'local_only',
       message: data.message,
-      error: remoteSucceeded ? undefined : (data.error || data.message || `REMOTE_SAVE_FAILED (HTTP ${res.status})`),
+      error: remoteSucceeded ? undefined : (data.message || data.error || `REMOTE_SAVE_FAILED (HTTP ${res.status})`),
+      ...(remoteSucceeded && data.hospitality_verification_status !== undefined
+        ? {
+            hospitality_verification_status:
+              data.hospitality_verification_status as import('./privateEscapesConfig').HospitalityVerificationStatus,
+          }
+        : {}),
+      ...(remoteSucceeded && data.hospitality_profile_published !== undefined
+        ? {
+            hospitality_profile_published:
+              data.hospitality_profile_published as import('./privateEscapesConfig').HospitalityProfileDraft | null,
+          }
+        : {}),
+      ...(remoteSucceeded && typeof data.profile_complete === 'boolean'
+        ? { profile_complete: data.profile_complete }
+        : {}),
     };
   } catch (err: any) {
     return {

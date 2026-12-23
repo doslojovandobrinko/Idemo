@@ -77,12 +77,13 @@ A perceived contradiction must be reported for review. It must not be resolved s
 
 ## Current Change Log
 
-### Version 1.2 — 21 December 2026
+### Version 1.2 — 21 December 2026 (Single-Approval Reconciliation)
 
-- Recorded the Creator-authorised narrow exception in `EDITORIAL_PUBLISHING_POLICY.md` establishing **Private Escapes** as the sole category within the editorially reviewed Recommendation framework permitting direct offer publication by verified and explicitly authorised hospitality partners (`partners.status = 'active'`, `partners.can_publish_private_escapes = TRUE`, Studio-verified Hospitality Passport).
-- Studio approves the hospitality venue once; individual Private Escape offers require no per-offer Studio pre-approval and must never fabricate Studio review or human approval records (`reviewed_by`, `reviewed_at`, `pricing_credibility_verified`).
-- Studio retains unilateral authority to suspend (`suspended_by_studio`), withdraw (`withdrawn_by_studio`), revoke partner eligibility, and perform retrospective pricing/anonymity audits. Partners cannot independently edit, resume, or republish Studio-moderated offers.
-- Confirmed zero weakening of editorial approval, publishing, media authority, or security controls for Recommendations, Private Openings, Made in Serbia, Editorial Collections, Translations, or any other category.
+- Recorded the Creator-authorised narrow exception in `EDITORIAL_PUBLISHING_POLICY.md` establishing **Private Escapes** as the sole category within the editorially reviewed Recommendation framework permitting direct offer publication by explicitly authorised hospitality partners (`partners.status = 'active'` AND `partners.can_publish_private_escapes = TRUE` granted via Studio → Partners → Lifecycle & Verification → Grant Access to Private Escapes).
+- **Single Studio Authorisation:** Granting Private Escapes access on an active partner constitutes the single explicit Studio authorisation for that hospitality partner; a redundant second Hospitality Passport approval is not required. Authorised partners save a server-validated Hospitality Profile (`hospitality_verification_status = 'profile_complete'`, preserving existing `'verified'` records) and may update it without individual Studio re-approval, while never fabricating human verification records (`reviewed_by`, `reviewed_at`, `pricing_credibility_verified`).
+- Individual Private Escape offers publish directly once the Hospitality Profile is complete and the partner's country is commercially activated (`countries.private_escapes_enabled = TRUE`), using Creator-approved generic category artwork automatically assigned by experience category (6 preserved assets; max 4 optional private property photos disclosed only at the authorised Stage 3/4 handshake).
+- Studio retains unilateral authority to suspend (`hospitality_verification_status = 'suspended'`, `suspended_by_studio`), withdraw (`withdrawn_by_studio`), revoke partner eligibility, toggle country activation independently across `RS`, `ME`, `HR`, `HU`, and perform retrospective pricing/anonymity audits. Partners cannot independently bypass Studio suspensions or edit/resume Studio-moderated offers.
+- Confirmed zero weakening of editorial approval, publishing, media authority, or security controls for Recommendations, Private Openings, Made in Serbia, Editorial Collections, Partner Passports, Translations, or any other category.
 
 ### Version 1.1 — 19 December 2026
 

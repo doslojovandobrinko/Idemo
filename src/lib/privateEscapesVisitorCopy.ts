@@ -204,6 +204,9 @@ export const STAGE_4_HANDOFF_EXACT_EN =
 export interface PrivateEscapesVisitorCopy {
   homeEntryTitle: (count: number) => string;
   homeEntrySubtitle: (maxDiscount: number, count: number) => string;
+  homeCardTitle: string;
+  homeCardSubtitle: string;
+  homeCardMeta: (count: number, maxDiscount: number) => string;
   modalEyebrow: string;
   modalTitle: string;
   modalSubtitle: string;
@@ -308,6 +311,9 @@ const EN_VISITOR: PrivateEscapesVisitorCopy = {
     count === 1
       ? `Up to ${maxDiscount}% private saving · Identity revealed upon hotel response`
       : `${count} discreet hospitality offers · Up to ${maxDiscount}% private saving`,
+  homeCardTitle: 'Private Escapes',
+  homeCardSubtitle: 'Exceptional stays. Privately offered.',
+  homeCardMeta: (count, maxDiscount) => `${count} available · Up to ${maxDiscount}% savings`,
   modalEyebrow: 'Discreet Hospitality Offers',
   modalTitle: 'Private Escapes',
   modalSubtitle:
@@ -419,6 +425,9 @@ const SR_VISITOR: PrivateEscapesVisitorCopy = {
     count === 1
       ? `Do ${maxDiscount}% privatne uštede · Identitet hotela nakon odgovora`
       : `${count} diskretne hotelske ponude · Do ${maxDiscount}% privatne uštede`,
+  homeCardTitle: 'Privatni begovi',
+  homeCardSubtitle: 'Izuzetni boravci. Ponuđeni privatno.',
+  homeCardMeta: (count, maxDiscount) => `${count} dostupno · Do ${maxDiscount}% uštede`,
   modalEyebrow: 'Diskretne ugostiteljske ponude',
   modalTitle: 'Privatni begovi',
   modalSubtitle:
@@ -537,6 +546,9 @@ const DE_VISITOR = makeVisitorOverlay({
     count === 1
       ? `Bis zu ${maxDiscount}% privater Vorteil · Hotelname nach Antwort`
       : `${count} diskrete Hotelangebote · Bis zu ${maxDiscount}% privater Vorteil`,
+  homeCardTitle: 'Private Escapes',
+  homeCardSubtitle: 'Außergewöhnliche Aufenthalte. Privat angeboten.',
+  homeCardMeta: (count, maxDiscount) => `${count} verfügbar · Bis zu ${maxDiscount}% Vorteil`,
   modalEyebrow: 'Diskrete Hotelangebote',
   modalTitle: 'Private Escapes',
   modalSubtitle:
@@ -593,6 +605,12 @@ const ES_VISITOR = makeVisitorOverlay({
     count === 1
       ? `Hasta ${maxDiscount}% de ahorro privado · Identidad revelada tras respuesta`
       : `${count} ofertas hoteleras discretas · Hasta ${maxDiscount}% de ahorro`,
+  homeCardTitle: 'Escapadas Privadas',
+  homeCardSubtitle: 'Estancias excepcionales. Ofrecidas en privado.',
+  homeCardMeta: (count, maxDiscount) =>
+    count === 1
+      ? `1 disponible · Hasta ${maxDiscount}% de ahorro`
+      : `${count} disponibles · Hasta ${maxDiscount}% de ahorro`,
   modalEyebrow: 'Ofertas hoteleras discretas',
   modalTitle: 'Escapadas Privadas',
   modalSubtitle:
@@ -649,6 +667,9 @@ const HU_VISITOR = makeVisitorOverlay({
     count === 1
       ? `Akár ${maxDiscount}% privát megtakarítás · Szállásnév válasz után`
       : `${count} diszkrét szállásajánlat · Akár ${maxDiscount}% privát megtakarítás`,
+  homeCardTitle: 'Privát kikapcsolódások',
+  homeCardSubtitle: 'Kivételes pihenések. Privát ajánlatként.',
+  homeCardMeta: (count, maxDiscount) => `${count} elérhető · Akár ${maxDiscount}% megtakarítás`,
   modalEyebrow: 'Diszkrét szálláshely-ajánlatok',
   modalTitle: 'Privát kikapcsolódások',
   modalSubtitle:
@@ -705,6 +726,9 @@ const RU_VISITOR = makeVisitorOverlay({
     count === 1
       ? `Приватная выгода до ${maxDiscount}% · Название после ответа отеля`
       : `${count} дискретных предложения · Выгода до ${maxDiscount}%`,
+  homeCardTitle: 'Private Escapes',
+  homeCardSubtitle: 'Исключительные отели. Приватное предложение.',
+  homeCardMeta: (count, maxDiscount) => `${count} доступно · Выгода до ${maxDiscount}%`,
   modalEyebrow: 'Дискретные предложения отелей и спа',
   modalTitle: 'Private Escapes',
   modalSubtitle:
@@ -761,6 +785,9 @@ const ZH_VISITOR = makeVisitorOverlay({
     count === 1
       ? `私享立省高达 ${maxDiscount}% · 酒店回应后揭晓`
       : `${count} 项低调精选礼遇 · 私享立省高达 ${maxDiscount}%`,
+  homeCardTitle: '私密礼遇',
+  homeCardSubtitle: '非凡居停，私密呈现。',
+  homeCardMeta: (count, maxDiscount) => `${count} 项可选 · 最高立省 ${maxDiscount}%`,
   modalEyebrow: '低调奢华酒店与水疗礼遇',
   modalTitle: '私密礼遇 (Private Escapes)',
   modalSubtitle:
