@@ -27,8 +27,6 @@ const COUNTRY_CODE_RE = /^[A-Z]{2,8}$/;
 
 const ALLOWED_STUDIO_ROLES = new Set([
   "superadmin",
-  "editoriallead",
-  "curator",
   "partnermanager",
 ]);
 
@@ -118,7 +116,7 @@ async function verifyStudioAdmin(
   }
 
   const user = authData.user;
-  const rawMetaRoles = user.app_metadata?.role || user.role || "";
+  const rawMetaRoles = user.app_metadata?.role || "";
   const metaRoles = (Array.isArray(rawMetaRoles) ? rawMetaRoles : [rawMetaRoles])
     .map(normalizeRoleKey)
     .filter(Boolean);
@@ -176,7 +174,8 @@ function isCountryWithinAdminScope(
   admin: { isSuperAdmin: boolean; countryScope: string | null },
   targetCountryCode: string | null | undefined
 ): boolean {
-  if (admin.isSuperAdmin || !admin.countryScope) return true;
+  if (admin.isSuperAdmin) return true;
+  if (!admin.countryScope) return false;
   const target = String(targetCountryCode || "").trim().toUpperCase();
   if (!target) return false;
   return admin.countryScope === target;
@@ -1084,6 +1083,15 @@ serve(async (req: Request) => {
       const admin = await verifyStudioAdmin(supabase, req);
       if (!admin.ok) {
         return jsonResponse(req, { success: false, error: admin.error, message: admin.message }, admin.status, true);
+      }
+
+      if (!admin.isSuperAdmin && !admin.countryScope) {
+        return jsonResponse(
+          req,
+          { success: false, error: "COUNTRY_SCOPE_FORBIDDEN", message: "No active country scope assigned for Private Escapes governance." },
+          403,
+          true
+        );
       }
 
       const requestedCode = String(url.searchParams.get("country_code") || "").trim().toUpperCase();

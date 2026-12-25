@@ -1,6 +1,6 @@
 # IDEMO — Package 2A.2a Gate 3 Containment Artifact
 **Governance Version:** 1.2 (Authoritative)  
-**Stage:** Gate 3 — Drafting & Isolated Verification ONLY (NOT DEPLOYED, NO LIVE WORKSPACE SOURCE EDITS)  
+**Stage:** Gate 3 — Workspace Synchronised & Verified (NOT DEPLOYED TO PRODUCTION)  
 **Approved Scope:** Critical Edge Function Fail-Open Containment (Creator Gate 2 Decisions D1 Option A & D2)
 
 ---
@@ -310,16 +310,27 @@ Authoritative machine-applicable patch: `docs/recovery/2a2/package_2a2a_containm
 
 ---
 
-## 4. Paired Recovery Instructions (If Rollback Needed After Future Gate 5 Deployment)
+## 4. Paired Emergency Recovery Instructions (If Rollback Needed After Future Gate 5 Deployment)
 
 Because Package 2A.2a modifies **only** four stateless Supabase Edge Functions (zero SQL schema or data changes):
 
-1. **Revert patch cleanly in workspace:**
+1. **Individually Downloadable Deployment & Recovery Copies (HTTP `403`-Protected in `docs/recovery/2a2/`):**
+   - **Deployment-Ready Replacements (`docs/recovery/2a2/deploy/`):**
+     - `editorial_workflow_engine.index.ts` → `supabase/functions/editorial_workflow_engine/index.ts`
+     - `private_escapes.index.ts` → `supabase/functions/private_escapes/index.ts`
+     - `partner_privileges.index.ts` → `supabase/functions/partner_privileges/index.ts`
+     - `personal_requests.index.ts` → `supabase/functions/personal_requests/index.ts`
+   - **Original Pre-2A.2a Recovery Copies (`docs/recovery/2a2/original/`):**
+     - `editorial_workflow_engine.original.index.ts`
+     - `private_escapes.original.index.ts`
+     - `partner_privileges.original.index.ts`
+     - `personal_requests.original.index.ts`
+2. **Revert patch cleanly in workspace (or restore from `docs/recovery/2a2/original/*.original.index.ts`):**
    ```bash
    git apply -R --check docs/recovery/2a2/package_2a2a_containment.patch
    git apply -R docs/recovery/2a2/package_2a2a_containment.patch
    ```
-2. **Confirm restored baseline checksums:**
+3. **Confirm restored baseline checksums:**
    ```bash
    sha256sum \
      supabase/functions/editorial_workflow_engine/index.ts \
@@ -328,21 +339,23 @@ Because Package 2A.2a modifies **only** four stateless Supabase Edge Functions (
      supabase/functions/personal_requests/index.ts
    ```
    All four must match the Untouched Workspace Baseline SHA-256 column in Section 1.
-3. **Redeploy reverted Edge Functions (only if previously deployed under Gate 5):**
+4. **Redeploy reverted Edge Functions (only if previously deployed under Gate 5):**
    - Redeploy only the affected function(s) (`editorial_workflow_engine`, `private_escapes`, `partner_privileges`, `personal_requests`) with their documented `--no-verify-jwt` gateway flags preserved.
-   - **Critical Warning:** Never roll back `editorial_workflow_engine` while `system_settings.editorial_workflow_engine_enabled = true` without either re-disabling that flag or enabling gateway `verify_jwt = true`, because baseline `/foundation/submit` had no authentication check.
+   - **CRITICAL SECURITY PROHIBITION ON `editorial_workflow_engine` ROLLBACK:**
+     - **Gateway JWT verification (`verify_jwt = true`) alone is NEVER sufficient Super Admin authorisation.** Supabase gateway JWT verification only checks that a caller holds *any* cryptographically valid Supabase JWT (including an ordinary visitor or non-Super-Admin authenticated account) and does **not** enforce `super_admin` role authority or server-derived accountable identity.
+     - Consequently, **never** roll back `editorial_workflow_engine` to its pre-2A.2a baseline while `system_settings.editorial_workflow_engine_enabled = true`.
+     - If emergency rollback of `editorial_workflow_engine` is ever required, you **must** first disable `system_settings.editorial_workflow_engine_enabled` (`false`) (or explicitly remove/disable the `/foundation/submit` handler) before deploying the reverted function, and never treat gateway `verify_jwt = true` as a substitute for in-function `super_admin` authorisation.
 
 ---
 
-## 5. Production Configuration Confirmation Checklist (Pre-Gate 5)
+## 5. Minimum Read-Only Production Configuration Verification Checklist (Pre-Gate 5)
 
-Repository evidence cannot verify live Supabase project settings. Before Gate 5 deployment approval, Creator must confirm the following live production settings:
+Repository evidence cannot verify live Supabase project settings. Before Gate 5 deployment approval, execute **strictly read-only** checks only:
 
-| # | Check | Why Required | Verification Method |
+| # | Read-Only Check | Why Required | Exact Read-Only Verification |
 |---|---|---|---|
-| C1 | Deployed `verify_jwt` setting for `editorial_workflow_engine`, `private_escapes`, `partner_privileges`, `personal_requests` | `supabase/config.toml` sets `verify_jwt = false` on `private_escapes`, `partner_privileges`, `personal_requests`, and omits `editorial_workflow_engine` (defaults to gateway-dependent). Public visitor & partner routes on these functions require `verify_jwt = false`, making in-function auth mandatory. | Supabase Dashboard → Edge Functions → Details for each of the 4 functions |
-| C2 | Live value of `system_settings.editorial_workflow_engine_enabled` | Determines whether `submit_foundation_work_item_secure` currently executes or returns `FEATURE_DISABLED` in production. | `SELECT key, value FROM public.system_settings WHERE key = 'editorial_workflow_engine_enabled';` |
-| C3 | Confirm `editorial_workflow_engine` `POST /foundation/submit` has zero active external/cron/automated callers | Repo search confirmed zero callers in `src/` and `supabase/`. Confirm no external webhook/scheduler calls `/foundation/submit` without a `super_admin` JWT. | Edge Function invocation logs (`editorial_workflow_engine`) |
-| C4 | Confirm Super Admin account JWT claim format (`app_metadata.role`) | `2A.2a` requires `app_metadata.role` normalising to `superadmin` (and removes `user.role` fallback). Confirm active Super Admin accounts have `raw_app_meta_data->>'role' = 'super_admin'`. | `SELECT id, raw_app_meta_data->>'role' AS app_role, raw_app_meta_data->>'country_scope' AS scope FROM auth.users WHERE raw_app_meta_data->>'role' IS NOT NULL;` |
-| C5 | Confirm non-Super-Admin onboarding remains frozen & `public.studio_users` table absence/state | `2A.2a` preserves Super Admin continuity and does not activate non-Super-Admin multi-country access yet (`2A.2b` unifies `studio_country_access`). | `SELECT to_regclass('public.studio_users') AS studio_users_table, count(*) AS active_country_grants FROM public.studio_country_access WHERE is_active = true;` |
-| C6 | Post-deploy smoke test (after Gate 5 approval) | Verify: (a) unauthenticated `POST /editorial_workflow_engine/foundation/submit` returns `401`, (b) Super Admin `GET /private_escapes/admin/offers`, `GET /partner_privileges/admin/list`, `GET /personal_requests/admin/list` return `200`, (c) public visitor endpoints (`/private_escapes/public`, `/partner_privileges/public`, `/personal_requests/config`) return `200`. | Creator smoke check |
+| R1 | Deployed `verify_jwt` setting for all 4 Edge Functions (`editorial_workflow_engine`, `private_escapes`, `partner_privileges`, `personal_requests`) | Confirms deployed gateway posture matches `supabase/config.toml` (`verify_jwt = false` is required for public visitor & partner routes on these functions; in-function auth is mandatory, and gateway `verify_jwt` never substitutes for role checks). | Supabase Dashboard → Edge Functions → Details (read-only inspection) |
+| R2 | Live value of `system_settings.editorial_workflow_engine_enabled` | Confirms whether `submit_foundation_work_item_secure` is currently active or feature-disabled in production. | `SELECT key, value FROM public.system_settings WHERE key = 'editorial_workflow_engine_enabled';` |
+| R3 | Recent invocations of `editorial_workflow_engine` `/foundation/submit` | Confirms zero external webhooks or scheduled jobs depend on unauthenticated `/foundation/submit`. | Supabase Dashboard → Edge Functions → `editorial_workflow_engine` → Logs (read-only) |
+| R4 | Active Super Admin JWT claim shape (`raw_app_meta_data->>'role'`) | `2A.2a` enforces `app_metadata.role` and removes the `user.role` fallback; confirms active Super Admin accounts have `raw_app_meta_data->>'role' = 'super_admin'`. | `SELECT id, raw_app_meta_data->>'role' AS app_role, raw_app_meta_data->>'country_scope' AS scope FROM auth.users WHERE raw_app_meta_data->>'role' IS NOT NULL;` |
+| R5 | Confirm `public.studio_users` state & active `studio_country_access` count | Confirms non-Super-Admin onboarding remains frozen and records exact live table posture before `2A.2b`. | `SELECT to_regclass('public.studio_users') AS studio_users_table, count(*) AS active_country_grants FROM public.studio_country_access WHERE is_active = true;` |

@@ -46,12 +46,45 @@ serve(async (req: Request) => {
   const supabase = createClient(supabaseUrl, serviceRoleKey);
 
   try {
-    // 1. ROUTE: POST /foundation/submit (WP-14B1 Foundation Route)
+    // 1. ROUTE: POST /foundation/submit (WP-14B1 Foundation Route — Super Admin Only)
     if (pathname.endsWith("/foundation/submit") && req.method === "POST") {
+      if (req.headers.has("x-partner-session")) {
+        return new Response(
+          JSON.stringify({ success: false, error: "FORBIDDEN", message: "Partner sessions cannot access Studio foundation routes." }),
+          { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      const authHeader = req.headers.get("Authorization") || "";
+      if (!authHeader.startsWith("Bearer ")) {
+        return new Response(
+          JSON.stringify({ success: false, error: "UNAUTHORIZED", message: "Super Admin authorization header is required." }),
+          { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      const token = authHeader.substring(7).trim();
+      const { data: { user }, error: userErr } = await supabase.auth.getUser(token);
+      if (userErr || !user) {
+        return new Response(
+          JSON.stringify({ success: false, error: "UNAUTHORIZED", message: "Invalid or expired access token." }),
+          { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      const rawRole = user.app_metadata?.role;
+      const isSuperAdmin = Array.isArray(rawRole)
+        ? rawRole.some((r) => typeof r === "string" && r.toLowerCase().replace(/[\s_-]+/g, "") === "superadmin")
+        : typeof rawRole === "string" && rawRole.toLowerCase().replace(/[\s_-]+/g, "") === "superadmin";
+      if (!isSuperAdmin) {
+        return new Response(
+          JSON.stringify({ success: false, error: "FORBIDDEN", message: "Verified Super Admin authority is required for foundation submissions." }),
+          { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
       const body = await req.json().catch(() => ({}));
       const {
-        actor_type = "system",
-        actor_id = null,
         scope_type = "global",
         scope_id = null,
         entity_type = "system_setting",
@@ -62,9 +95,10 @@ serve(async (req: Request) => {
         correlation_id = null,
       } = body;
 
+      // Accountable identity is strictly server-derived; client actor_type/actor_id are ignored.
       const { data, error } = await supabase.rpc("submit_foundation_work_item_secure", {
-        p_actor_type: actor_type,
-        p_actor_id: actor_id,
+        p_actor_type: "studio",
+        p_actor_id: user.id,
         p_scope_type: scope_type,
         p_scope_id: scope_id,
         p_entity_type: entity_type,
