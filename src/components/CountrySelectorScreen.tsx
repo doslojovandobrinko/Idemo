@@ -2,38 +2,82 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * IDEMO Group — Borderless Raised 3D Interactive Radial Country Selector Screen
+ * IDEMO Group — Borderless Raised 3D Interactive Eight-Country Radial Selector
+ * & 1.8s CSS Signature Opening Animation
  *
- * Renders on exact IDEMO agreed off-white (#FAF9F5) with zero outer card border
- * and zero bottom navigation bar. Uses the 4 permanent Supabase Storage CDN
- * country photographs (Serbia, Hungary, Croatia, Montenegro) inside sculpted 3D
- * tactile quadrants with a subtly pulsating 3D crystal half-sphere central GO dome.
- * Selecting a country fades the other three almost completely and launches
- * directly into that country's welcome/home screen (bypassing landing cards).
+ * Renders on exact IDEMO agreed ivory (#FAF9F5) with zero outer card border
+ * and zero bottom navigation bar. Uses eight optimised WebP derivatives
+ * (Serbia, Turkey, Hungary, Greece, Croatia, Italy, Montenegro, Spain —
+ * clockwise from 12 o'clock) inside sculpted 45-degree wedges with equal
+ * photographic prominence and a subtly pulsating 3D crystal half-sphere GO dome.
+ *
+ * Separation invariant:
+ * - Operational CountryId / COUNTRIES registries remain unchanged (4 live destinations).
+ * - Upcoming countries (Turkey, Greece, Italy, Spain) carry no operationalCountryId
+ *   and open a localized 7-language Coming Soon ivory modal without mutating active
+ *   destination, persisted preferences, or triggering data fetches.
  */
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import IdemoLogo from './IdemoLogo';
 import PrivacyPolicyContent from './PrivacyPolicyContent';
-import serbiaSelectorImg from '../assets/images/selector_serbia_uvac_1797010609626.jpg';
-import hungarySelectorImg from '../assets/images/selector_hungary_budapest_1797010613159.jpg';
-import croatiaSelectorImg from '../assets/images/selector_croatia_dubrovnik_clean_1797010636153.jpg';
-import montenegroSelectorImg from '../assets/images/selector_montenegro_kotor_1797010610272.jpg';
+import serbiaSelectorOptImg from '../assets/images/selector_opt/selector_serbia.webp';
+import turkeySelectorOptImg from '../assets/images/selector_opt/selector_turkey.webp';
+import hungarySelectorOptImg from '../assets/images/selector_opt/selector_hungary.webp';
+import greeceSelectorOptImg from '../assets/images/selector_opt/selector_greece.webp';
+import croatiaSelectorOptImg from '../assets/images/selector_opt/selector_croatia.webp';
+import italySelectorOptImg from '../assets/images/selector_opt/selector_italy.webp';
+import montenegroSelectorOptImg from '../assets/images/selector_opt/selector_montenegro.webp';
+import spainSelectorOptImg from '../assets/images/selector_opt/selector_spain.webp';
 import {
   COUNTRIES,
   CountryConfig,
   CountryId,
   DEFAULT_COUNTRY_ID,
 } from '../config/countries';
+import { type UpcomingCountryId } from '../lib/canonicalLinks';
+
+export type SelectorCountryId = CountryId | UpcomingCountryId;
+
+export interface SelectorCountryEntry {
+  id: SelectorCountryId;
+  /** Present only for operational destinations registered in src/config/countries.ts */
+  operationalCountryId?: CountryId;
+  imageUrl: string;
+  /** Image box inside 600x600 SVG centered cleanly over each 45-degree wedge */
+  imgBox: { x: number; y: number; w: number; h: number };
+  /** SVG preserveAspectRatio alignment for wedge framing */
+  preserveAspectRatio: string;
+}
+
+export function deriveSelectorSegmentAngles(
+  index: number,
+  total: number
+): { startDeg: number; endDeg: number; midDeg: number; reverseLabelArc: boolean } {
+  const stepDeg = 360 / total;
+  const midDeg = -90 + index * stepDeg;
+  return {
+    startDeg: midDeg - stepDeg / 2,
+    endDeg: midDeg + stepDeg / 2,
+    midDeg,
+    // Bottom-half segments (4:30, 6:00, 7:30) read upright counter-clockwise
+    reverseLabelArc: midDeg > 0 && midDeg < 180,
+  };
+}
 
 interface CountrySelectorScreenProps {
   initialCountryId?: CountryId;
+  initialUpcomingCountryId?: UpcomingCountryId | null;
+  onClearInitialUpcomingCountry?: () => void;
+  playOpeningAnimation?: boolean;
+  onOpeningAnimationComplete?: () => void;
   language: string;
   setLanguage: (lang: string) => void;
   onSelectCountry: (countryId: CountryId) => void;
   onEmblemTap?: () => void;
   triggerHaptic?: (pattern?: number | number[]) => void;
+  /** True ONLY when an authorised Studio session is actively previewing operational drafts */
   isPreviewMode?: boolean;
 }
 
@@ -41,11 +85,48 @@ const CX = 300;
 const CY = 300;
 const R_DOME = 66;
 const R_WHEEL = 208;
-const R_LABEL_TOP_SIDES = 244;
-const R_LABEL_BOTTOM = 266;
+const R_LABEL_UPPER = 242;
+const R_LABEL_LOWER = 262;
 const R_HIT_OUTER = 286;
+const LABEL_ARC_HALF_SPAN_DEG = 32;
+const OPENING_PREPARE_TIMEOUT_MS = 1200;
+const OPENING_SAFETY_FALLBACK_MS = 2400;
 
-const COUNTRY_DISPLAY_TITLE: Record<CountryId, Record<string, string>> = {
+type OpeningPhase = 'preparing' | 'playing' | 'done';
+
+function preloadAndDecodeImage(src: string): Promise<void> {
+  if (typeof window === 'undefined' || typeof Image === 'undefined') {
+    return Promise.resolve();
+  }
+  return new Promise<void>((resolve) => {
+    const img = new Image();
+    img.decoding = 'async';
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    };
+    img.onload = () => {
+      if (typeof img.decode === 'function') {
+        img.decode().then(finish, finish);
+      } else {
+        finish();
+      }
+    };
+    img.onerror = finish;
+    img.src = src;
+    if (img.complete) {
+      if (typeof img.decode === 'function') {
+        img.decode().then(finish, finish);
+      } else {
+        finish();
+      }
+    }
+  });
+}
+
+export const COUNTRY_DISPLAY_TITLE: Record<SelectorCountryId, Record<string, string>> = {
   serbia: {
     en: 'Serbia',
     sr: 'Srbija',
@@ -54,6 +135,15 @@ const COUNTRY_DISPLAY_TITLE: Record<CountryId, Record<string, string>> = {
     es: 'Serbia',
     ru: 'Сербия',
     zh: '塞尔维亚',
+  },
+  turkey: {
+    en: 'Turkey',
+    sr: 'Turska',
+    hu: 'Törökország',
+    de: 'Türkei',
+    es: 'Turquía',
+    ru: 'Турция',
+    zh: '土耳其',
   },
   hungary: {
     en: 'Hungary',
@@ -64,6 +154,15 @@ const COUNTRY_DISPLAY_TITLE: Record<CountryId, Record<string, string>> = {
     ru: 'Венгрия',
     zh: '匈牙利',
   },
+  greece: {
+    en: 'Greece',
+    sr: 'Grčka',
+    hu: 'Görögország',
+    de: 'Griechenland',
+    es: 'Grecia',
+    ru: 'Греция',
+    zh: '希腊',
+  },
   croatia: {
     en: 'Croatia',
     sr: 'Hrvatska',
@@ -72,6 +171,15 @@ const COUNTRY_DISPLAY_TITLE: Record<CountryId, Record<string, string>> = {
     es: 'Croacia',
     ru: 'Хорватия',
     zh: '克罗地亚',
+  },
+  italy: {
+    en: 'Italy',
+    sr: 'Italija',
+    hu: 'Olaszország',
+    de: 'Italien',
+    es: 'Italia',
+    ru: 'Италия',
+    zh: '意大利',
   },
   montenegro: {
     en: 'Montenegro',
@@ -82,53 +190,177 @@ const COUNTRY_DISPLAY_TITLE: Record<CountryId, Record<string, string>> = {
     ru: 'Черногория',
     zh: '黑山',
   },
+  spain: {
+    en: 'Spain',
+    sr: 'Španija',
+    hu: 'Spanyolország',
+    de: 'Spanien',
+    es: 'España',
+    ru: 'Испания',
+    zh: '西班牙',
+  },
 };
 
-const QUADRANT_DEFINITIONS: Array<{
-  id: CountryId;
-  imageUrl: string;
-  startDeg: number;
-  endDeg: number;
-  midDeg: number;
-  /** Image box inside 600x600 SVG centered cleanly over each wedge */
-  imgBox: { x: number; y: number; w: number; h: number };
-  /** Whether the curved label arc should read counter-clockwise (upright at bottom) */
-  reverseLabelArc?: boolean;
-}> = [
+/**
+ * Single ordered selector configuration (clockwise from 12 o'clock).
+ * Wedge angles and curved-label orientation are derived purely from array position.
+ * Operational availability is derived solely from COUNTRIES[operationalCountryId].publicLaunchStatus.
+ */
+export const SELECTOR_COUNTRIES: readonly SelectorCountryEntry[] = [
   {
     id: 'serbia',
-    imageUrl: serbiaSelectorImg,
-    startDeg: -135,
-    endDeg: -45,
-    midDeg: -90,
-    imgBox: { x: 145, y: 66, w: 310, h: 206 },
+    operationalCountryId: 'serbia',
+    imageUrl: serbiaSelectorOptImg,
+    imgBox: { x: 185, y: 86, w: 230, h: 156 },
+    preserveAspectRatio: 'xMidYMid slice',
+  },
+  {
+    id: 'turkey',
+    imageUrl: turkeySelectorOptImg,
+    imgBox: { x: 318, y: 100, w: 182, h: 182 },
+    preserveAspectRatio: 'xMidYMid slice',
   },
   {
     id: 'hungary',
-    imageUrl: hungarySelectorImg,
-    startDeg: -45,
-    endDeg: 45,
-    midDeg: 0,
-    imgBox: { x: 306, y: 132, w: 212, h: 336 },
+    operationalCountryId: 'hungary',
+    imageUrl: hungarySelectorOptImg,
+    imgBox: { x: 356, y: 194, w: 162, h: 214 },
+    preserveAspectRatio: 'xMidYMid slice',
+  },
+  {
+    id: 'greece',
+    imageUrl: greeceSelectorOptImg,
+    // Upper-frame crop isolates the Oia blue domes, bougainvillea, and Aegean caldera cleanly above the stairs
+    imgBox: { x: 320, y: 316, w: 182, h: 218 },
+    preserveAspectRatio: 'xMidYMin slice',
   },
   {
     id: 'croatia',
-    imageUrl: croatiaSelectorImg,
-    startDeg: 45,
-    endDeg: 135,
-    midDeg: 90,
-    imgBox: { x: 136, y: 314, w: 328, h: 204 },
-    reverseLabelArc: true,
+    operationalCountryId: 'croatia',
+    imageUrl: croatiaSelectorOptImg,
+    imgBox: { x: 185, y: 356, w: 230, h: 158 },
+    preserveAspectRatio: 'xMidYMid slice',
+  },
+  {
+    id: 'italy',
+    imageUrl: italySelectorOptImg,
+    imgBox: { x: 96, y: 318, w: 190, h: 190 },
+    preserveAspectRatio: 'xMidYMid slice',
   },
   {
     id: 'montenegro',
-    imageUrl: montenegroSelectorImg,
-    startDeg: 135,
-    endDeg: 225,
-    midDeg: 180,
-    imgBox: { x: 80, y: 130, w: 220, h: 340 },
+    operationalCountryId: 'montenegro',
+    imageUrl: montenegroSelectorOptImg,
+    imgBox: { x: 84, y: 196, w: 162, h: 214 },
+    preserveAspectRatio: 'xMidYMid slice',
+  },
+  {
+    id: 'spain',
+    imageUrl: spainSelectorOptImg,
+    imgBox: { x: 112, y: 104, w: 184, h: 184 },
+    preserveAspectRatio: 'xMidYMid slice',
   },
 ];
+
+const COUNTRY_CONFIG_BY_ID: ReadonlyMap<CountryId, CountryConfig> = new Map(
+  COUNTRIES.map((c) => [c.id, c])
+);
+
+/**
+ * Single availability control:
+ * - Upcoming countries (no operationalCountryId) are ALWAYS unavailable, even in preview mode.
+ * - Operational countries derive availability solely from COUNTRIES[].publicLaunchStatus.
+ */
+export function isSelectorCountryAvailable(
+  entry: Pick<SelectorCountryEntry, 'operationalCountryId'>,
+  isAuthorizedStudioPreview = false
+): boolean {
+  if (!entry.operationalCountryId) return false;
+  const config = COUNTRY_CONFIG_BY_ID.get(entry.operationalCountryId);
+  if (!config) return false;
+  return isAuthorizedStudioPreview || config.publicLaunchStatus === 'LIVE';
+}
+
+export function resolveOpeningAnimationEligibility(opts: {
+  playOpeningAnimation: boolean;
+  prefersReducedMotion: boolean;
+  hasInitialUpcomingModal: boolean;
+}): boolean {
+  if (!opts.playOpeningAnimation) return false;
+  if (opts.prefersReducedMotion) return false;
+  if (opts.hasInitialUpcomingModal) return false;
+  return true;
+}
+
+export interface ComingSoonModalCopy {
+  kicker: string;
+  title: string;
+  body: string;
+  dismissLabel: string;
+}
+
+export function getComingSoonCopy(
+  countryId: SelectorCountryId,
+  language: string
+): ComingSoonModalCopy {
+  const name =
+    COUNTRY_DISPLAY_TITLE[countryId]?.[language] ||
+    COUNTRY_DISPLAY_TITLE[countryId]?.en ||
+    countryId;
+
+  switch (language) {
+    case 'sr':
+      return {
+        kicker: 'Uskoro u IDEMO',
+        title: name,
+        body: `IDEMO ${name} se trenutno pažljivo kurira sa lokalnim stručnjacima i proverenim partnerima. U međuvremenu istražite Srbiju, Crnu Goru, Hrvatsku i Mađarsku.`,
+        dismissLabel: 'Nazad na destinacije',
+      };
+    case 'hu':
+      return {
+        kicker: 'Hamarosan az IDEMO-ban',
+        title: name,
+        body: `Az IDEMO ${name} jelenleg helyi szakértőkkel és ellenőrzött partnerekkel készül. Addig is fedezze fel Szerbiát, Montenegrót, Horvátországot és Magyarországot.`,
+        dismissLabel: 'Vissza az úti célokhoz',
+      };
+    case 'de':
+      return {
+        kicker: 'Demnächst bei IDEMO',
+        title: name,
+        body: `IDEMO ${name} wird derzeit gemeinsam mit lokalen Experten und geprüften Partnern kuratiert. Entdecken Sie in der Zwischenzeit Serbien, Montenegro, Kroatien und Ungarn.`,
+        dismissLabel: 'Zurück zu den Reisezielen',
+      };
+    case 'es':
+      return {
+        kicker: 'Próximamente en IDEMO',
+        title: name,
+        body: `IDEMO ${name} se está preparando actualmente junto con expertos locales y socios verificados. Mientras tanto, explore Serbia, Montenegro, Croacia y Hungría.`,
+        dismissLabel: 'Volver a destinos',
+      };
+    case 'ru':
+      return {
+        kicker: 'Скоро в IDEMO',
+        title: name,
+        body: `IDEMO ${name} сейчас бережно готовится вместе с местными экспертами и проверенными партнёрами. А пока откройте для себя Сербию, Черногорию, Хорватию и Венгрию.`,
+        dismissLabel: 'К списку стран',
+      };
+    case 'zh':
+      return {
+        kicker: '即将上线 IDEMO',
+        title: name,
+        body: `IDEMO ${name}正在与当地专家及严选合作伙伴共同策划中。在此期间，欢迎先探索塞尔维亚、黑山、克罗地亚和匈牙利。`,
+        dismissLabel: '返回目的地',
+      };
+    case 'en':
+    default:
+      return {
+        kicker: 'Coming Soon to IDEMO',
+        title: name,
+        body: `IDEMO ${name} is currently being curated with local experts and vetted partners. In the meantime, explore Serbia, Montenegro, Croatia, and Hungary.`,
+        dismissLabel: 'Back to Destinations',
+      };
+  }
+}
 
 function polarToCartesian(cx: number, cy: number, radius: number, angleDeg: number) {
   const rad = (angleDeg * Math.PI) / 180;
@@ -180,60 +412,197 @@ function describeArcPath(
 
 export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
   initialCountryId = DEFAULT_COUNTRY_ID,
+  initialUpcomingCountryId = null,
+  onClearInitialUpcomingCountry,
+  playOpeningAnimation = false,
+  onOpeningAnimationComplete,
   language,
   onSelectCountry,
   onEmblemTap,
   triggerHaptic,
   isPreviewMode = false,
 }) => {
-  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotion = Boolean(useReducedMotion());
 
-  // Starts null so all 4 countries shine in full splendor on entry;
-  // selecting any country immediately fades the other 3 almost completely.
+  const [openingPhase, setOpeningPhase] = useState<OpeningPhase>(() =>
+    resolveOpeningAnimationEligibility({
+      playOpeningAnimation,
+      prefersReducedMotion,
+      hasInitialUpcomingModal: Boolean(initialUpcomingCountryId),
+    })
+      ? 'preparing'
+      : 'done'
+  );
+  const [imagesReady, setImagesReady] = useState<boolean>(() => openingPhase === 'done');
+  const [isDocumentVisible, setIsDocumentVisible] = useState<boolean>(() =>
+    typeof document === 'undefined' ? true : document.visibilityState !== 'hidden'
+  );
+
+  const isOpeningAnimating = openingPhase !== 'done';
+  const isOpeningPaused = openingPhase === 'preparing';
+
+  // Starts null so all 8 countries shine with equal photographic prominence on entry;
+  // selecting an active country gently fades the other 7.
   const [selectedId, setSelectedId] = useState<CountryId | null>(null);
-  const [pressedWedgeId, setPressedWedgeId] = useState<CountryId | null>(null);
+  const [pressedWedgeId, setPressedWedgeId] = useState<SelectorCountryId | null>(null);
   const [isCenterPressed, setIsCenterPressed] = useState(false);
   const [isEntering, setIsEntering] = useState(false);
   const [showPrivacy, setShowPrivacy] = useState(false);
-  const [unavailableNotice, setUnavailableNotice] = useState<string | null>(null);
+  const [comingSoonCountryId, setComingSoonCountryId] = useState<SelectorCountryId | null>(
+    initialUpcomingCountryId
+  );
 
   const launchTimerRef = useRef<number | null>(null);
-  const noticeTimerRef = useRef<number | null>(null);
+  const openingTimerRef = useRef<number | null>(null);
+  const openingCompletedRef = useRef<boolean>(false);
+  const onOpeningAnimationCompleteRef = useRef(onOpeningAnimationComplete);
+
+  useEffect(() => {
+    onOpeningAnimationCompleteRef.current = onOpeningAnimationComplete;
+  }, [onOpeningAnimationComplete]);
+
+  const completeOpeningAnimation = useCallback(() => {
+    if (openingTimerRef.current !== null) {
+      window.clearTimeout(openingTimerRef.current);
+      openingTimerRef.current = null;
+    }
+    setImagesReady(true);
+    setOpeningPhase('done');
+    if (!openingCompletedRef.current) {
+      openingCompletedRef.current = true;
+      onOpeningAnimationCompleteRef.current?.();
+    }
+  }, []);
+
+  // Sync deep-linked upcoming country modal if provided after initial mount
+  useEffect(() => {
+    if (initialUpcomingCountryId) {
+      setComingSoonCountryId(initialUpcomingCountryId);
+      completeOpeningAnimation();
+    }
+  }, [initialUpcomingCountryId, completeOpeningAnimation]);
+
+  // Honor reduced motion immediately and notify parent if animation was skipped on mount
+  useEffect(() => {
+    if (openingPhase === 'done') {
+      if (playOpeningAnimation && !openingCompletedRef.current) {
+        openingCompletedRef.current = true;
+        onOpeningAnimationCompleteRef.current?.();
+      }
+      return;
+    }
+    if (prefersReducedMotion) {
+      completeOpeningAnimation();
+    }
+  }, [openingPhase, prefersReducedMotion, playOpeningAnimation, completeOpeningAnimation]);
+
+  // Track document visibility while preparing so opening never starts prematurely in a hidden tab/WebView
+  useEffect(() => {
+    if (openingPhase !== 'preparing') return;
+    if (typeof document === 'undefined') {
+      setIsDocumentVisible(true);
+      return;
+    }
+    const syncVisibility = () => {
+      setIsDocumentVisible(document.visibilityState !== 'hidden');
+    };
+    syncVisibility();
+    document.addEventListener('visibilitychange', syncVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', syncVisibility);
+    };
+  }, [openingPhase]);
+
+  // Preload & decode all 8 WebPs in parallel with a bounded cap so cold Android never paints blank wedges
+  useEffect(() => {
+    if (openingPhase !== 'preparing' || imagesReady) return;
+    let cancelled = false;
+    const capTimer = window.setTimeout(() => {
+      if (!cancelled) setImagesReady(true);
+    }, OPENING_PREPARE_TIMEOUT_MS);
+
+    Promise.allSettled(SELECTOR_COUNTRIES.map((entry) => preloadAndDecodeImage(entry.imageUrl))).then(
+      () => {
+        if (!cancelled) {
+          window.clearTimeout(capTimer);
+          setImagesReady(true);
+        }
+      }
+    );
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(capTimer);
+    };
+  }, [openingPhase, imagesReady]);
+
+  // Once decoded and visible, wait 2 painted frames (rAF -> rAF) before starting the 1.8s CSS clock
+  useEffect(() => {
+    if (openingPhase !== 'preparing' || !imagesReady || !isDocumentVisible || prefersReducedMotion) {
+      return;
+    }
+    let raf1 = 0;
+    let raf2 = 0;
+    raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        setOpeningPhase((prev) => (prev === 'preparing' ? 'playing' : prev));
+      });
+    });
+    return () => {
+      if (raf1) window.cancelAnimationFrame(raf1);
+      if (raf2) window.cancelAnimationFrame(raf2);
+    };
+  }, [openingPhase, imagesReady, isDocumentVisible, prefersReducedMotion]);
+
+  // Bounded safety fallback started ONLY once playing (primary completion is CSS animationend)
+  useEffect(() => {
+    if (openingPhase !== 'playing') return;
+
+    openingTimerRef.current = window.setTimeout(() => {
+      completeOpeningAnimation();
+    }, OPENING_SAFETY_FALLBACK_MS);
+
+    return () => {
+      if (openingTimerRef.current !== null) {
+        window.clearTimeout(openingTimerRef.current);
+        openingTimerRef.current = null;
+      }
+    };
+  }, [openingPhase, completeOpeningAnimation]);
+
+  // Close Coming Soon modal cleanly on Escape key
+  useEffect(() => {
+    if (!comingSoonCountryId) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setComingSoonCountryId(null);
+        onClearInitialUpcomingCountry?.();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [comingSoonCountryId, onClearInitialUpcomingCountry]);
 
   useEffect(() => {
     return () => {
       if (launchTimerRef.current !== null) {
         window.clearTimeout(launchTimerRef.current);
       }
-      if (noticeTimerRef.current !== null) {
-        window.clearTimeout(noticeTimerRef.current);
+      if (openingTimerRef.current !== null) {
+        window.clearTimeout(openingTimerRef.current);
       }
     };
   }, []);
 
-  const countryById = useMemo(() => {
-    const map = new Map<CountryId, CountryConfig>();
-    for (const c of COUNTRIES) {
-      map.set(c.id, c);
-    }
-    return map;
-  }, []);
-
-  const getDisplayName = (countryId: CountryId): string => {
-    const config = countryById.get(countryId);
+  const getDisplayName = (countryId: SelectorCountryId): string => {
+    const operationalConfig = COUNTRY_CONFIG_BY_ID.get(countryId as CountryId);
     return (
       COUNTRY_DISPLAY_TITLE[countryId]?.[language] ||
       COUNTRY_DISPLAY_TITLE[countryId]?.en ||
-      config?.name[language] ||
-      config?.name.en ||
+      operationalConfig?.name[language] ||
+      operationalConfig?.name.en ||
       countryId
     );
-  };
-
-  const isCountrySelectable = (countryId: CountryId): boolean => {
-    const config = countryById.get(countryId);
-    if (!config) return false;
-    return isPreviewMode || config.publicLaunchStatus === 'LIVE';
   };
 
   const triggerDestinationEntry = (targetId: CountryId, delayMs: number) => {
@@ -251,46 +620,36 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
     }, prefersReducedMotion ? Math.min(delayMs, 120) : delayMs);
   };
 
-  const handleQuadrantSelect = (countryId: CountryId) => {
-    if (isEntering) return;
+  const handleSegmentSelect = (entry: SelectorCountryEntry) => {
+    if (isOpeningAnimating || isEntering) return;
 
-    if (!isCountrySelectable(countryId)) {
+    if (!isSelectorCountryAvailable(entry, isPreviewMode) || !entry.operationalCountryId) {
       triggerHaptic?.(6);
-      const name = getDisplayName(countryId);
-      setUnavailableNotice(
-        language === 'sr'
-          ? `${name} uskoro stiže u IDEMO.`
-          : language === 'hu'
-            ? `${name} hamarosan érkezik az IDEMO-ba.`
-            : `${name} is coming soon to IDEMO.`
-      );
-      if (noticeTimerRef.current !== null) {
-        window.clearTimeout(noticeTimerRef.current);
-      }
-      noticeTimerRef.current = window.setTimeout(() => setUnavailableNotice(null), 2600);
+      setComingSoonCountryId(entry.id);
       return;
     }
 
-    setUnavailableNotice(null);
+    const operationalId = entry.operationalCountryId;
 
-    // If this country is already selected and isolated, tapping it again confirms direct entry.
-    if (selectedId === countryId) {
-      triggerDestinationEntry(countryId, 160);
+    // If this active country is already selected and isolated, tapping it again confirms direct entry.
+    if (selectedId === operationalId) {
+      triggerDestinationEntry(operationalId, 160);
       return;
     }
 
-    // First tap selects the country & smoothly fades the other 3 almost completely;
-    // pressing the pulsating central GO dome (or tapping the selected country again)
-    // enters directly into that country's welcome/home screen.
+    // First tap selects the country & smoothly fades the other 7;
+    // pressing the pulsating central GO dome (or tapping again) enters directly.
     triggerHaptic?.(10);
-    setSelectedId(countryId);
+    setSelectedId(operationalId);
   };
 
   const handleCenterGoClick = () => {
-    if (isEntering) return;
-    const fallbackId = isCountrySelectable(initialCountryId)
-      ? initialCountryId
-      : DEFAULT_COUNTRY_ID;
+    if (isOpeningAnimating || isEntering) return;
+    const fallbackConfig = COUNTRY_CONFIG_BY_ID.get(initialCountryId);
+    const canUseInitial = Boolean(
+      fallbackConfig && (isPreviewMode || fallbackConfig.publicLaunchStatus === 'LIVE')
+    );
+    const fallbackId = canUseInitial ? initialCountryId : DEFAULT_COUNTRY_ID;
     const targetId = selectedId ?? fallbackId;
 
     if (!selectedId) {
@@ -300,13 +659,28 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
     }
   };
 
-  const quadrants = useMemo(() => {
-    return QUADRANT_DEFINITIONS.map((q) => {
-      const rad = (q.midDeg * Math.PI) / 180;
+  const closeComingSoonModal = () => {
+    triggerHaptic?.(6);
+    setComingSoonCountryId(null);
+    onClearInitialUpcomingCountry?.();
+  };
+
+  const segments = useMemo(() => {
+    const total = SELECTOR_COUNTRIES.length;
+    return SELECTOR_COUNTRIES.map((seg, index) => {
+      const { startDeg, endDeg, midDeg, reverseLabelArc } = deriveSelectorSegmentAngles(
+        index,
+        total
+      );
+      const rad = (midDeg * Math.PI) / 180;
       const liftDist = 7;
-      const labelRadius = q.reverseLabelArc ? R_LABEL_BOTTOM : R_LABEL_TOP_SIDES;
+      const labelRadius = reverseLabelArc ? R_LABEL_LOWER : R_LABEL_UPPER;
       return {
-        ...q,
+        ...seg,
+        startDeg,
+        endDeg,
+        midDeg,
+        reverseLabelArc,
         liftX: Math.cos(rad) * liftDist,
         liftY: Math.sin(rad) * liftDist,
         pressX: -Math.cos(rad) * 2.5,
@@ -316,31 +690,31 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
           CY,
           R_DOME + 2,
           R_WHEEL,
-          q.startDeg + 1.35,
-          q.endDeg - 1.35
+          startDeg + 0.9,
+          endDeg - 0.9
         ),
         hitSectorPath: describeAnnularWedge(
           CX,
           CY,
           R_DOME,
           R_HIT_OUTER,
-          q.startDeg,
-          q.endDeg
+          startDeg,
+          endDeg
         ),
         rimHighlightArc: describeArcPath(
           CX,
           CY,
           R_WHEEL + 4,
-          q.startDeg + 4,
-          q.endDeg - 4
+          startDeg + 3,
+          endDeg - 3
         ),
         labelArcPath: describeArcPath(
           CX,
           CY,
           labelRadius,
-          q.startDeg + 1,
-          q.endDeg - 1,
-          Boolean(q.reverseLabelArc)
+          midDeg - LABEL_ARC_HALF_SPAN_DEG,
+          midDeg + LABEL_ARC_HALF_SPAN_DEG,
+          reverseLabelArc
         ),
       };
     });
@@ -348,6 +722,12 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
 
   const activePrivacyCountryId: CountryId = selectedId ?? initialCountryId;
   const activeTargetLabel = getDisplayName(selectedId ?? initialCountryId);
+  const comingSoonEntry = comingSoonCountryId
+    ? SELECTOR_COUNTRIES.find((entry) => entry.id === comingSoonCountryId) ?? null
+    : null;
+  const comingSoonCopy = comingSoonCountryId
+    ? getComingSoonCopy(comingSoonCountryId, language)
+    : null;
 
   const taglineText =
     language === 'sr'
@@ -411,17 +791,55 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
 
   return (
     <motion.div
-      initial={{ opacity: 0 }}
+      initial={isOpeningAnimating ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      transition={{ duration: 0.28 }}
+      transition={{ duration: isOpeningAnimating ? 0 : 0.24 }}
       data-testid="country-selector-screen"
-      className="fixed inset-0 z-[130] h-full w-full flex flex-col items-center justify-between bg-[#FAF9F5] overflow-hidden select-none border-0 px-5 pt-6 pb-5 sm:py-8"
+      data-opening-animating={isOpeningAnimating ? 'true' : 'false'}
+      data-opening-phase={openingPhase}
+      data-opening-paused={isOpeningPaused ? 'true' : 'false'}
+      className={`fixed inset-0 z-[130] h-full w-full flex flex-col items-center justify-between bg-[#FAF9F5] overflow-hidden select-none border-0 px-5 pt-6 pb-5 sm:py-8 ${
+        isOpeningPaused ? 'idemo-opening-paused' : ''
+      }`}
     >
+      {/* Tap-to-complete capture layer during the 1.8s opening sequence:
+          immediately settles the selector without accidental destination selection */}
+      {isOpeningAnimating && (
+        <div
+          role="presentation"
+          data-testid="opening-animation-capture"
+          className="fixed inset-0 z-[140] bg-transparent cursor-pointer"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            completeOpeningAnimation();
+          }}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            completeOpeningAnimation();
+          }}
+        />
+      )}
+
       {/* Centered Borderless Editorial Column on Exact IDEMO Off-White (#FAF9F5) */}
       <div className="w-full max-w-[390px] h-full flex flex-col items-center justify-between">
         {/* 1. Top Header: Official IDEMO Logo + Oxblood Tagline (Preserves Hidden 7-Tap Studio Access) */}
-        <div className="flex flex-col items-center text-center shrink-0 pt-1">
+        <div
+          onAnimationEnd={(e) => {
+            if (
+              openingPhase === 'playing' &&
+              e.target === e.currentTarget &&
+              e.animationName === 'idemo-opening-chrome-reveal'
+            ) {
+              completeOpeningAnimation();
+            }
+          }}
+          className={`flex flex-col items-center text-center shrink-0 pt-1 ${
+            isOpeningAnimating ? 'idemo-opening-chrome' : ''
+          }`}
+        >
           <button
             type="button"
             onClick={onEmblemTap}
@@ -440,543 +858,583 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
           </p>
         </div>
 
-        {/* 2. Center Interactive Raised 3D 4-Country Medallion + Subtly Pulsating Central GO Dome */}
-        <div className="relative flex-1 w-full flex items-center justify-center min-h-0 my-1">
+        {/* 2. Center Interactive Raised 3D 8-Country Medallion + Signature Opening Wordmark */}
+        <div
+          className={`relative flex-1 w-full flex items-center justify-center min-h-0 my-1 ${
+            openingPhase === 'preparing' && !imagesReady ? 'opacity-0' : 'opacity-100'
+          }`}
+        >
           <div className="relative w-full max-w-[360px] aspect-square max-h-[58dvh]">
-            <svg
-              viewBox="0 0 600 600"
-              className="w-full h-full overflow-visible"
-              role="group"
-              aria-label="IDEMO Country Selector"
+            {/* Opening Wordmark Letters "I [▶] E M" aligned pixel-for-pixel to the scaled wheel acting as "O" */}
+            {isOpeningAnimating && (
+              <div
+                aria-hidden="true"
+                data-testid="opening-idem-wordmark"
+                className="idemo-opening-idem-wordmark absolute inset-0 flex items-center justify-center pointer-events-none z-0"
+              >
+                <svg
+                  viewBox="50 46 750 208"
+                  className="w-[85.4625%] h-auto block"
+                  xmlns="http://www.w3.org/2000/svg"
+                >
+                  {/* Letter I */}
+                  <rect x="50" y="70" width="36" height="160" fill="#0D0E0C" />
+                  {/* Letter D (Official Oxblood Geometric Triangle with centered cutout) */}
+                  <path
+                    d="M 130 46 L 290 150 L 130 254 Z M 175 128.92 L 207.43 150 L 175 171.08 Z"
+                    fill="#800020"
+                    fillRule="evenodd"
+                  />
+                  {/* Letter E */}
+                  <path
+                    d="M 320 70 H 430 V 106 H 356 V 132 H 415 V 168 H 356 V 194 H 430 V 230 H 320 Z"
+                    fill="#0D0E0C"
+                  />
+                  {/* Letter M */}
+                  <path
+                    d="M 460 230 V 70 H 496 L 535 165 L 574 70 H 610 V 230 H 574 V 115 L 535 210 L 496 115 V 230 Z"
+                    fill="#0D0E0C"
+                  />
+                </svg>
+              </div>
+            )}
+
+            {/* Single Shared Eight-Country Wheel SVG (serves as "O" at 0-0.5s, expands to full medallion at 0.5-1.3s) */}
+            <div
+              className={`relative z-10 w-full h-full ${isOpeningAnimating ? 'idemo-opening-wheel' : ''}`}
             >
-              <defs>
-                {/* Raised 3D multi-layer ambient shadow beneath the full circular medallion */}
-                <filter id="wheel-3d-base-shadow" x="-20%" y="-20%" width="140%" height="145%">
-                  <feDropShadow dx="0" dy="14" stdDeviation="14" floodColor="#231D15" floodOpacity="0.22" />
-                  <feDropShadow dx="0" dy="5" stdDeviation="5" floodColor="#2C2218" floodOpacity="0.14" />
-                </filter>
+              <svg
+                viewBox="0 0 600 600"
+                className="w-full h-full overflow-visible"
+                role="group"
+                aria-label="IDEMO Country Selector"
+              >
+                <defs>
+                  {/* Raised 3D multi-layer ambient shadow beneath the full circular medallion */}
+                  <filter id="wheel-3d-base-shadow" x="-20%" y="-20%" width="140%" height="145%">
+                    <feDropShadow dx="0" dy="14" stdDeviation="14" floodColor="#231D15" floodOpacity="0.22" />
+                    <feDropShadow dx="0" dy="5" stdDeviation="5" floodColor="#2C2218" floodOpacity="0.14" />
+                  </filter>
 
-                {/* Elevated 3D lift shadow for the active/selected country quadrant */}
-                <filter id="quadrant-3d-raised" x="-24%" y="-24%" width="148%" height="152%">
-                  <feDropShadow dx="0" dy="16" stdDeviation="14" floodColor="#201610" floodOpacity="0.34" />
-                  <feDropShadow dx="0" dy="4" stdDeviation="5" floodColor="#800020" floodOpacity="0.2" />
-                </filter>
+                  {/* Elevated 3D lift shadow for the active/selected country wedge */}
+                  <filter id="quadrant-3d-raised" x="-24%" y="-24%" width="148%" height="152%">
+                    <feDropShadow dx="0" dy="16" stdDeviation="14" floodColor="#201610" floodOpacity="0.34" />
+                    <feDropShadow dx="0" dy="4" stdDeviation="5" floodColor="#800020" floodOpacity="0.2" />
+                  </filter>
 
-                {/* Compressed tactile shadow when a quadrant is actively pressed down */}
-                <filter id="quadrant-3d-pressed" x="-18%" y="-18%" width="136%" height="140%">
-                  <feDropShadow dx="0" dy="3" stdDeviation="4" floodColor="#201610" floodOpacity="0.28" />
-                </filter>
+                  {/* Compressed tactile shadow when a wedge is actively pressed down */}
+                  <filter id="quadrant-3d-pressed" x="-18%" y="-18%" width="136%" height="140%">
+                    <feDropShadow dx="0" dy="3" stdDeviation="4" floodColor="#201610" floodOpacity="0.28" />
+                  </filter>
 
-                {/* Deep 3D floating elevation + refracted base shadow for the central crystal half-sphere */}
-                <filter id="center-dome-3d-raised" x="-42%" y="-42%" width="184%" height="192%">
-                  <feDropShadow dx="0" dy="13" stdDeviation="11" floodColor="#1E1814" floodOpacity="0.34" />
-                  <feDropShadow dx="0" dy="4" stdDeviation="4" floodColor="#6E2634" floodOpacity="0.18" />
-                </filter>
+                  {/* Deep 3D floating elevation + refracted base shadow for the central crystal half-sphere */}
+                  <filter id="center-dome-3d-raised" x="-42%" y="-42%" width="184%" height="192%">
+                    <feDropShadow dx="0" dy="13" stdDeviation="11" floodColor="#1E1814" floodOpacity="0.34" />
+                    <feDropShadow dx="0" dy="4" stdDeviation="4" floodColor="#6E2634" floodOpacity="0.18" />
+                  </filter>
 
-                {/* Compressed tactile shadow when the central crystal dome is pressed */}
-                <filter id="center-dome-3d-pressed" x="-28%" y="-28%" width="156%" height="156%">
-                  <feDropShadow dx="0" dy="2.5" stdDeviation="3.5" floodColor="#1E1814" floodOpacity="0.32" />
-                </filter>
+                  {/* Compressed tactile shadow when the central crystal dome is pressed */}
+                  <filter id="center-dome-3d-pressed" x="-28%" y="-28%" width="156%" height="156%">
+                    <feDropShadow dx="0" dy="2.5" stdDeviation="3.5" floodColor="#1E1814" floodOpacity="0.32" />
+                  </filter>
 
-                {/* Soft internal optical blur for crystal caustic bounce light */}
-                <filter id="crystal-caustic-blur" x="-40%" y="-40%" width="180%" height="180%">
-                  <feGaussianBlur stdDeviation="4.5" />
-                </filter>
+                  {/* Soft internal optical blur for crystal caustic bounce light */}
+                  <filter id="crystal-caustic-blur" x="-40%" y="-40%" width="180%" height="180%">
+                    <feGaussianBlur stdDeviation="4.5" />
+                  </filter>
 
-                {/* Crisp optical lift shadow for prominent curved country typography */}
-                <filter id="country-label-depth" x="-15%" y="-15%" width="130%" height="130%">
-                  <feDropShadow dx="0" dy="1.4" stdDeviation="1.1" floodColor="#231D15" floodOpacity="0.16" />
-                </filter>
+                  {/* Crisp optical lift shadow for prominent curved country typography */}
+                  <filter id="country-label-depth" x="-15%" y="-15%" width="130%" height="130%">
+                    <feDropShadow dx="0" dy="1.4" stdDeviation="1.1" floodColor="#231D15" floodOpacity="0.16" />
+                  </filter>
 
-                {/* Subtle recessed depth shadow for the oxblood play mark suspended inside the crystal */}
-                <filter id="crystal-icon-depth" x="-25%" y="-25%" width="150%" height="150%">
-                  <feDropShadow dx="0" dy="2" stdDeviation="2.2" floodColor="#3A0A14" floodOpacity="0.3" />
-                </filter>
+                  {/* Subtle recessed depth shadow for the oxblood play mark suspended inside the crystal */}
+                  <filter id="crystal-icon-depth" x="-25%" y="-25%" width="150%" height="150%">
+                    <feDropShadow dx="0" dy="2" stdDeviation="2.2" floodColor="#3A0A14" floodOpacity="0.3" />
+                  </filter>
 
-                {/* Raised 3D champagne-stone pedestal lip beneath the circular wheel */}
-                <linearGradient id="pedestal-3d-lip" x1="18%" y1="0%" x2="82%" y2="100%">
-                  <stop offset="0%" stopColor="#FFFFFF" />
-                  <stop offset="48%" stopColor="#DED7C8" />
-                  <stop offset="100%" stopColor="#A79C88" />
-                </linearGradient>
+                  {/* Raised 3D champagne-stone pedestal lip beneath the circular wheel */}
+                  <linearGradient id="pedestal-3d-lip" x1="18%" y1="0%" x2="82%" y2="100%">
+                    <stop offset="0%" stopColor="#FFFFFF" />
+                    <stop offset="48%" stopColor="#DED7C8" />
+                    <stop offset="100%" stopColor="#A79C88" />
+                  </linearGradient>
 
-                {/* Top-left directional 3D specular bevel across the sculpted quadrant rim */}
-                <linearGradient id="medallion-3d-bevel" x1="15%" y1="10%" x2="85%" y2="90%">
-                  <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.82" />
-                  <stop offset="35%" stopColor="#FAF9F5" stopOpacity="0.28" />
-                  <stop offset="70%" stopColor="#6B6252" stopOpacity="0.18" />
-                  <stop offset="100%" stopColor="#2A241C" stopOpacity="0.46" />
-                </linearGradient>
+                  {/* Top-left directional 3D specular bevel across the sculpted wedge rim */}
+                  <linearGradient id="medallion-3d-bevel" x1="15%" y1="10%" x2="85%" y2="90%">
+                    <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.86" />
+                    <stop offset="35%" stopColor="#FAF9F5" stopOpacity="0.32" />
+                    <stop offset="70%" stopColor="#6B6252" stopOpacity="0.16" />
+                    <stop offset="100%" stopColor="#2A241C" stopOpacity="0.42" />
+                  </linearGradient>
 
-                {/* Ultra-subtle glass highlight glaze preserving vivid, crystal-clear wedge artwork */}
-                <linearGradient id="wedge-specular-glaze" x1="18%" y1="0%" x2="82%" y2="100%">
-                  <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.08" />
-                  <stop offset="45%" stopColor="#FFFFFF" stopOpacity="0" />
-                  <stop offset="100%" stopColor="#1E1912" stopOpacity="0.06" />
-                </linearGradient>
+                  {/* Ultra-subtle glass highlight glaze preserving vivid, crystal-clear wedge artwork */}
+                  <linearGradient id="wedge-specular-glaze" x1="18%" y1="0%" x2="82%" y2="100%">
+                    <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.07" />
+                    <stop offset="45%" stopColor="#FFFFFF" stopOpacity="0" />
+                    <stop offset="100%" stopColor="#1E1912" stopOpacity="0.05" />
+                  </linearGradient>
 
-                {/* Clip path for interior crystal refraction layers */}
-                <clipPath id="crystal-dome-clip">
-                  <circle cx={CX} cy={CY} r={R_DOME - 1} />
-                </clipPath>
+                  {/* Clip path for interior crystal refraction layers */}
+                  <clipPath id="crystal-dome-clip">
+                    <circle cx={CX} cy={CY} r={R_DOME - 1} />
+                  </clipPath>
 
-                {/* Translucent 3D optical crystal half-sphere body gradient */}
-                <radialGradient id="crystal-dome-body" cx="35%" cy="30%" r="72%" fx="32%" fy="26%">
-                  <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.96" />
-                  <stop offset="30%" stopColor="#F6FAFD" stopOpacity="0.86" />
-                  <stop offset="62%" stopColor="#E1ECF4" stopOpacity="0.78" />
-                  <stop offset="86%" stopColor="#BCCCD9" stopOpacity="0.82" />
-                  <stop offset="96%" stopColor="#8EA0B0" stopOpacity="0.72" />
-                  <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.88" />
-                </radialGradient>
+                  {/* Translucent 3D optical crystal half-sphere body gradient */}
+                  <radialGradient id="crystal-dome-body" cx="35%" cy="30%" r="72%" fx="32%" fy="26%">
+                    <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.96" />
+                    <stop offset="30%" stopColor="#F6FAFD" stopOpacity="0.86" />
+                    <stop offset="62%" stopColor="#E1ECF4" stopOpacity="0.78" />
+                    <stop offset="86%" stopColor="#BCCCD9" stopOpacity="0.82" />
+                    <stop offset="96%" stopColor="#8EA0B0" stopOpacity="0.72" />
+                    <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.88" />
+                  </radialGradient>
 
-                {/* Subtle spherical inner ambient vignette giving cabochon glass curvature */}
-                <radialGradient id="crystal-dome-curvature" cx="50%" cy="50%" r="50%">
-                  <stop offset="56%" stopColor="#FFFFFF" stopOpacity="0" />
-                  <stop offset="82%" stopColor="#6E8294" stopOpacity="0.16" />
-                  <stop offset="95%" stopColor="#2E3A46" stopOpacity="0.32" />
-                  <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.55" />
-                </radialGradient>
+                  {/* Subtle spherical inner ambient vignette giving cabochon glass curvature */}
+                  <radialGradient id="crystal-dome-curvature" cx="50%" cy="50%" r="50%">
+                    <stop offset="56%" stopColor="#FFFFFF" stopOpacity="0" />
+                    <stop offset="82%" stopColor="#6E8294" stopOpacity="0.16" />
+                    <stop offset="95%" stopColor="#2E3A46" stopOpacity="0.32" />
+                    <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.55" />
+                  </radialGradient>
 
-                {/* Internal refracted bottom-right caustic glow (light focused through convex glass) */}
-                <radialGradient id="crystal-caustic-glow" cx="55%" cy="62%" r="52%">
-                  <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.92" />
-                  <stop offset="48%" stopColor="#FFF7EA" stopOpacity="0.58" />
-                  <stop offset="82%" stopColor="#D7E9F7" stopOpacity="0.22" />
-                  <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
-                </radialGradient>
+                  {/* Internal refracted bottom-right caustic glow (light focused through convex glass) */}
+                  <radialGradient id="crystal-caustic-glow" cx="55%" cy="62%" r="52%">
+                    <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.92" />
+                    <stop offset="48%" stopColor="#FFF7EA" stopOpacity="0.58" />
+                    <stop offset="82%" stopColor="#D7E9F7" stopOpacity="0.22" />
+                    <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+                  </radialGradient>
 
-                {/* Sharp upper-left glass window specular reflection crescent */}
-                <linearGradient id="crystal-specular-crescent" x1="18%" y1="5%" x2="72%" y2="95%">
-                  <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.98" />
-                  <stop offset="55%" stopColor="#FFFFFF" stopOpacity="0.62" />
-                  <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.06" />
-                </linearGradient>
+                  {/* Sharp upper-left glass window specular reflection crescent */}
+                  <linearGradient id="crystal-specular-crescent" x1="18%" y1="5%" x2="72%" y2="95%">
+                    <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.98" />
+                    <stop offset="55%" stopColor="#FFFFFF" stopOpacity="0.62" />
+                    <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.06" />
+                  </linearGradient>
 
-                {/* Secondary skylight sheen across upper crystal curve */}
-                <linearGradient id="crystal-dome-gloss" x1="25%" y1="0%" x2="75%" y2="100%">
-                  <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.86" />
-                  <stop offset="60%" stopColor="#FFFFFF" stopOpacity="0.2" />
-                  <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
-                </linearGradient>
+                  {/* Secondary skylight sheen across upper crystal curve */}
+                  <linearGradient id="crystal-dome-gloss" x1="25%" y1="0%" x2="75%" y2="100%">
+                    <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.86" />
+                    <stop offset="60%" stopColor="#FFFFFF" stopOpacity="0.2" />
+                    <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+                  </linearGradient>
 
-                {/* Fresnel beveled crystal rim gradient */}
-                <linearGradient id="crystal-fresnel-rim" x1="12%" y1="8%" x2="88%" y2="92%">
-                  <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.98" />
-                  <stop offset="35%" stopColor="#DCE8F2" stopOpacity="0.85" />
-                  <stop offset="72%" stopColor="#800020" stopOpacity="0.52" />
-                  <stop offset="100%" stopColor="#F5EFE6" stopOpacity="0.92" />
-                </linearGradient>
+                  {/* Fresnel beveled crystal rim gradient */}
+                  <linearGradient id="crystal-fresnel-rim" x1="12%" y1="8%" x2="88%" y2="92%">
+                    <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.98" />
+                    <stop offset="35%" stopColor="#DCE8F2" stopOpacity="0.85" />
+                    <stop offset="72%" stopColor="#800020" stopOpacity="0.52" />
+                    <stop offset="100%" stopColor="#F5EFE6" stopOpacity="0.92" />
+                  </linearGradient>
 
-                {/* Jewel-like oxblood gradient for the GO icon suspended inside the crystal */}
-                <linearGradient id="crystal-play-fill" x1="15%" y1="10%" x2="85%" y2="90%">
-                  <stop offset="0%" stopColor="#9E0B2F" />
-                  <stop offset="55%" stopColor="#800020" />
-                  <stop offset="100%" stopColor="#580015" />
-                </linearGradient>
+                  {/* Luminous crystal refraction halo behind the central half-sphere */}
+                  <radialGradient id="center-pulse-halo" cx="50%" cy="50%" r="50%">
+                    <stop offset="52%" stopColor="#FFFFFF" stopOpacity="0.58" />
+                    <stop offset="72%" stopColor="#800020" stopOpacity="0.28" />
+                    <stop offset="88%" stopColor="#B8D4E8" stopOpacity="0.22" />
+                    <stop offset="100%" stopColor="#C8A97E" stopOpacity="0" />
+                  </radialGradient>
 
-                {/* Luminous crystal refraction halo behind the central half-sphere */}
-                <radialGradient id="center-pulse-halo" cx="50%" cy="50%" r="50%">
-                  <stop offset="52%" stopColor="#FFFFFF" stopOpacity="0.58" />
-                  <stop offset="72%" stopColor="#800020" stopOpacity="0.28" />
-                  <stop offset="88%" stopColor="#B8D4E8" stopOpacity="0.22" />
-                  <stop offset="100%" stopColor="#C8A97E" stopOpacity="0" />
-                </radialGradient>
+                  {/* Selected wedge oxblood-gold rim highlight */}
+                  <linearGradient id="selected-rim-accent" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor="#D6B585" />
+                    <stop offset="50%" stopColor="#800020" />
+                    <stop offset="100%" stopColor="#C79F6A" />
+                  </linearGradient>
 
-                {/* Selected quadrant oxblood-gold rim highlight */}
-                <linearGradient id="selected-rim-accent" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#D6B585" />
-                  <stop offset="50%" stopColor="#800020" />
-                  <stop offset="100%" stopColor="#C79F6A" />
-                </linearGradient>
+                  {/* Clip paths & curved label text paths for all 8 country segments */}
+                  {segments.map((seg) => (
+                    <React.Fragment key={`defs-${seg.id}`}>
+                      <clipPath id={`country-wedge-clip-${seg.id}`}>
+                        <path d={seg.wedgePath} />
+                      </clipPath>
+                      <path id={`country-label-arc-${seg.id}`} d={seg.labelArcPath} fill="none" />
+                    </React.Fragment>
+                  ))}
+                </defs>
 
-                {/* Clip paths & curved label text paths for each country quadrant */}
-                {quadrants.map((q) => (
-                  <React.Fragment key={`defs-${q.id}`}>
-                    <clipPath id={`country-wedge-clip-${q.id}`}>
-                      <path d={q.wedgePath} />
-                    </clipPath>
-                    <path id={`country-label-arc-${q.id}`} d={q.labelArcPath} fill="none" />
-                  </React.Fragment>
-                ))}
-              </defs>
+                {/* Raised 3D Ground Elevation Pedestal under the Circular Medallion */}
+                <circle
+                  cx={CX}
+                  cy={CY + 7}
+                  r={R_WHEEL + 4}
+                  fill="url(#pedestal-3d-lip)"
+                  opacity={selectedId ? 0.22 : 0.96}
+                  filter="url(#wheel-3d-base-shadow)"
+                  style={{ transition: 'opacity 320ms ease' }}
+                  pointerEvents="none"
+                />
 
-              {/* Raised 3D Ground Elevation Pedestal under the Circular Medallion */}
-              <circle
-                cx={CX}
-                cy={CY + 7}
-                r={R_WHEEL + 4}
-                fill="url(#pedestal-3d-lip)"
-                opacity={selectedId ? 0.22 : 0.96}
-                filter="url(#wheel-3d-base-shadow)"
-                style={{ transition: 'opacity 320ms ease' }}
-                pointerEvents="none"
-              />
+                {/* Outer Sculpted Cream Bezel Ring */}
+                <circle
+                  cx={CX}
+                  cy={CY}
+                  r={R_WHEEL + 4}
+                  fill="#FAF9F5"
+                  stroke="#E4DFD2"
+                  strokeWidth="2.5"
+                  opacity={selectedId ? 0.18 : 1}
+                  style={{ transition: 'opacity 320ms ease' }}
+                  pointerEvents="none"
+                />
 
-              {/* Outer Sculpted Cream Bezel Ring */}
-              <circle
-                cx={CX}
-                cy={CY}
-                r={R_WHEEL + 4}
-                fill="#FAF9F5"
-                stroke="#E4DFD2"
-                strokeWidth="2.5"
-                opacity={selectedId ? 0.18 : 1}
-                style={{ transition: 'opacity 320ms ease' }}
-                pointerEvents="none"
-              />
+                {/* 8 Independently Sculpted 3D Country Wedges (Equal Photographic Prominence) */}
+                {segments.map((seg) => {
+                  const isSelected =
+                    selectedId !== null && seg.operationalCountryId === selectedId;
+                  const isOtherFaded = selectedId !== null && !isSelected;
+                  const isPressed = pressedWedgeId === seg.id;
+                  const displayName = getDisplayName(seg.id);
+                  const selectable = isSelectorCountryAvailable(seg, isPreviewMode);
 
-              {/* 4 Independently Sculpted 3D Country Quadrants */}
-              {quadrants.map((q) => {
-                const isSelected = selectedId === q.id;
-                const isOtherFaded = selectedId !== null && !isSelected;
-                const isPressed = pressedWedgeId === q.id;
-                const displayName = getDisplayName(q.id);
-                const selectable = isCountrySelectable(q.id);
+                  const targetX = isPressed ? seg.pressX : isSelected ? seg.liftX : 0;
+                  const targetY = isPressed ? seg.pressY : isSelected ? seg.liftY : 0;
+                  const targetScale = isPressed ? 0.966 : isSelected ? 1.028 : isOtherFaded ? 0.985 : 1;
+                  // Equal photographic prominence: all 8 destinations shine at opacity 1 in resting state
+                  const targetOpacity = isOtherFaded ? 0.1 : 1;
+                  const baseFontSize = displayName.length >= 11 ? 23.5 : 26.5;
 
-                const targetX = isPressed ? q.pressX : isSelected ? q.liftX : 0;
-                const targetY = isPressed ? q.pressY : isSelected ? q.liftY : 0;
-                const targetScale = isPressed ? 0.966 : isSelected ? 1.028 : isOtherFaded ? 0.985 : 1;
-                const targetOpacity = isOtherFaded ? 0.1 : selectable ? 1 : 0.58;
-
-                return (
-                  <motion.g
-                    key={q.id}
-                    role="button"
-                    tabIndex={0}
-                    data-testid={`country-quadrant-${q.id}`}
-                    aria-label={isSelected ? `Enter ${displayName}` : `Select ${displayName}`}
-                    aria-pressed={isSelected}
-                    className="cursor-pointer focus:outline-none"
-                    style={{
-                      transformOrigin: `${CX}px ${CY}px`,
-                      touchAction: 'manipulation',
-                    }}
-                    animate={{
-                      x: targetX,
-                      y: targetY,
-                      scale: targetScale,
-                      opacity: targetOpacity,
-                    }}
-                    transition={{
-                      opacity: { duration: 0.36, ease: [0.22, 1, 0.36, 1] },
-                      x: { type: 'spring', stiffness: 420, damping: 28 },
-                      y: { type: 'spring', stiffness: 420, damping: 28 },
-                      scale: { type: 'spring', stiffness: 440, damping: 28 },
-                    }}
-                    onPointerDown={() => setPressedWedgeId(q.id)}
-                    onPointerUp={() => setPressedWedgeId(null)}
-                    onPointerLeave={() => setPressedWedgeId(null)}
-                    onPointerCancel={() => setPressedWedgeId(null)}
-                    onClick={() => handleQuadrantSelect(q.id)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        handleQuadrantSelect(q.id);
+                  return (
+                    <motion.g
+                      key={seg.id}
+                      role="button"
+                      tabIndex={isOpeningAnimating ? -1 : 0}
+                      data-testid={`country-quadrant-${seg.id}`}
+                      data-country-available={selectable ? 'true' : 'false'}
+                      aria-label={
+                        selectable
+                          ? isSelected
+                            ? `Enter ${displayName}`
+                            : `Select ${displayName}`
+                          : `${displayName} — Coming Soon`
                       }
-                    }}
-                  >
-                    {/* 3D Shadow Carrier & Base Depth Under the Photographic Wedge */}
-                    <path
-                      d={q.wedgePath}
-                      fill="#2F261D"
-                      fillOpacity={isOtherFaded ? 0.08 : 0.92}
-                      filter={
-                        isPressed
-                          ? 'url(#quadrant-3d-pressed)'
-                          : isSelected
-                            ? 'url(#quadrant-3d-raised)'
-                            : 'url(#wheel-3d-base-shadow)'
-                      }
-                      pointerEvents="none"
-                    />
-
-                    {/* Permanent Supabase CDN Country Photograph Clipped to Sculpted Wedge */}
-                    <g clipPath={`url(#country-wedge-clip-${q.id})`}>
-                      <image
-                        href={q.imageUrl}
-                        x={q.imgBox.x}
-                        y={q.imgBox.y}
-                        width={q.imgBox.w}
-                        height={q.imgBox.h}
-                        preserveAspectRatio="xMidYMid slice"
-                      />
-                    </g>
-
-                    {/* 3D Specular Glass Glaze, Tactile Press Shade & Raised Bevel Edge */}
-                    <path
-                      d={q.wedgePath}
-                      fill={isPressed ? 'rgba(28, 18, 12, 0.18)' : 'url(#wedge-specular-glaze)'}
-                      stroke="url(#medallion-3d-bevel)"
-                      strokeWidth={isSelected ? 4 : 3}
-                      pointerEvents="none"
-                    />
-
-                    {/* Luminous Champagne-Oxblood Outer Rim Highlight when Selected */}
-                    {isSelected && (
-                      <motion.path
-                        d={q.rimHighlightArc}
-                        fill="none"
-                        stroke="url(#selected-rim-accent)"
-                        strokeWidth="5"
-                        strokeLinecap="round"
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 0.95 }}
-                        transition={{ duration: 0.24 }}
+                      aria-pressed={selectable ? isSelected : undefined}
+                      className="cursor-pointer focus:outline-none"
+                      style={{
+                        transformOrigin: `${CX}px ${CY}px`,
+                        touchAction: 'manipulation',
+                      }}
+                      animate={{
+                        x: targetX,
+                        y: targetY,
+                        scale: targetScale,
+                        opacity: targetOpacity,
+                      }}
+                      transition={{
+                        opacity: { duration: 0.36, ease: [0.22, 1, 0.36, 1] },
+                        x: { type: 'spring', stiffness: 420, damping: 28 },
+                        y: { type: 'spring', stiffness: 420, damping: 28 },
+                        scale: { type: 'spring', stiffness: 440, damping: 28 },
+                      }}
+                      onPointerDown={() => {
+                        if (!isOpeningAnimating) setPressedWedgeId(seg.id);
+                      }}
+                      onPointerUp={() => setPressedWedgeId(null)}
+                      onPointerLeave={() => setPressedWedgeId(null)}
+                      onPointerCancel={() => setPressedWedgeId(null)}
+                      onClick={() => handleSegmentSelect(seg)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleSegmentSelect(seg);
+                        }
+                      }}
+                    >
+                      {/* 3D Shadow Carrier & Base Depth Under the Photographic Wedge */}
+                      <path
+                        d={seg.wedgePath}
+                        fill="#2F261D"
+                        fillOpacity={isOtherFaded ? 0.08 : 0.92}
+                        filter={
+                          isPressed
+                            ? 'url(#quadrant-3d-pressed)'
+                            : isSelected
+                              ? 'url(#quadrant-3d-raised)'
+                              : 'url(#wheel-3d-base-shadow)'
+                        }
                         pointerEvents="none"
                       />
-                    )}
 
-                    {/* Prominent Curved Country Title Along the Medallion Rim */}
-                    <text
-                      fill={isSelected ? '#800020' : '#1A1C15'}
-                      fontSize={isSelected ? 33 : 30}
-                      fontWeight={isSelected ? '900' : '800'}
-                      letterSpacing="0.065em"
-                      filter="url(#country-label-depth)"
-                      style={{
-                        fontFamily: 'var(--font-serif)',
-                        transition: 'fill 220ms ease, font-size 220ms ease',
-                      }}
+                      {/* Optimised Destination Photograph Clipped to Sculpted 45-Degree Wedge */}
+                      <g clipPath={`url(#country-wedge-clip-${seg.id})`}>
+                        <image
+                          href={seg.imageUrl}
+                          x={seg.imgBox.x}
+                          y={seg.imgBox.y}
+                          width={seg.imgBox.w}
+                          height={seg.imgBox.h}
+                          preserveAspectRatio={seg.preserveAspectRatio}
+                        />
+                      </g>
+
+                      {/* 3D Specular Glass Glaze, Tactile Press Shade & Raised Bevel Edge */}
+                      <path
+                        d={seg.wedgePath}
+                        fill={isPressed ? 'rgba(28, 18, 12, 0.18)' : 'url(#wedge-specular-glaze)'}
+                        stroke="url(#medallion-3d-bevel)"
+                        strokeWidth={isSelected ? 3.8 : 2.6}
+                        pointerEvents="none"
+                      />
+
+                      {/* Luminous Champagne-Oxblood Outer Rim Highlight when Selected */}
+                      {isSelected && (
+                        <motion.path
+                          d={seg.rimHighlightArc}
+                          fill="none"
+                          stroke="url(#selected-rim-accent)"
+                          strokeWidth="5"
+                          strokeLinecap="round"
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: 0.95 }}
+                          transition={{ duration: 0.24 }}
+                          pointerEvents="none"
+                        />
+                      )}
+
+                      {/* Prominent Curved Country Title Along the Medallion Rim (revealed at 1.3-1.8s) */}
+                      <g className={isOpeningAnimating ? 'idemo-opening-labels' : ''}>
+                        <text
+                          fill={isSelected ? '#800020' : '#1A1C15'}
+                          fontSize={isSelected ? baseFontSize + 2 : baseFontSize}
+                          fontWeight={isSelected ? '900' : '800'}
+                          letterSpacing="0.045em"
+                          filter="url(#country-label-depth)"
+                          style={{
+                            fontFamily: 'var(--font-serif)',
+                            transition: 'fill 220ms ease, font-size 220ms ease',
+                          }}
+                          pointerEvents="none"
+                        >
+                          <textPath
+                            href={`#country-label-arc-${seg.id}`}
+                            startOffset="50%"
+                            textAnchor="middle"
+                          >
+                            {displayName}
+                          </textPath>
+                        </text>
+                      </g>
+
+                      {/* Generous Full-Sector Hit Area (Wedge + Curved Label) */}
+                      <path d={seg.hitSectorPath} fill="transparent" />
+                    </motion.g>
+                  );
+                })}
+
+                {/* Central 3D Crystal Half-Sphere GO Button — Faint Until Selection, Then Prominent */}
+                <motion.g
+                  role="button"
+                  tabIndex={isOpeningAnimating ? -1 : 0}
+                  data-testid="country-selector-confirm"
+                  aria-label={`Enter ${activeTargetLabel}`}
+                  className="cursor-pointer focus:outline-none"
+                  style={{
+                    transformOrigin: `${CX}px ${CY}px`,
+                    touchAction: 'manipulation',
+                  }}
+                  initial={false}
+                  animate={{
+                    opacity: selectedId ? 1 : 0.22,
+                  }}
+                  transition={{
+                    opacity: { duration: 0.36, ease: [0.22, 1, 0.36, 1] },
+                  }}
+                  onPointerDown={() => {
+                    if (!isOpeningAnimating) setIsCenterPressed(true);
+                  }}
+                  onPointerUp={() => setIsCenterPressed(false)}
+                  onPointerLeave={() => setIsCenterPressed(false)}
+                  onPointerCancel={() => setIsCenterPressed(false)}
+                  onClick={handleCenterGoClick}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleCenterGoClick();
+                    }
+                  }}
+                >
+                  {/* Luminous Pulsating Crystal Halo Behind the Half-Sphere */}
+                  {!prefersReducedMotion && !isOpeningAnimating && (
+                    <motion.circle
+                      cx={CX}
+                      cy={CY}
+                      r={R_DOME + 18}
+                      fill="url(#center-pulse-halo)"
+                      style={{ transformOrigin: `${CX}px ${CY}px` }}
+                      initial={false}
+                      animate={
+                        isCenterPressed
+                          ? { scale: 0.94, opacity: 0.22 }
+                          : !selectedId
+                            ? { scale: [0.96, 1.07, 0.96], opacity: [0.25, 0.55, 0.25] }
+                            : { scale: [1, 1.17, 1], opacity: [0.46, 0.88, 0.46] }
+                      }
+                      transition={
+                        isCenterPressed
+                          ? { duration: 0.18 }
+                          : {
+                              duration: selectedId ? 2.1 : 2.8,
+                              repeat: Infinity,
+                              ease: 'easeInOut',
+                            }
+                      }
                       pointerEvents="none"
-                    >
-                      <textPath
-                        href={`#country-label-arc-${q.id}`}
-                        startOffset="50%"
-                        textAnchor="middle"
-                      >
-                        {displayName}
-                      </textPath>
-                    </text>
+                    />
+                  )}
 
-                    {/* Generous Full-Sector Hit Area (Wedge + Curved Label) */}
-                    <path d={q.hitSectorPath} fill="transparent" />
-                  </motion.g>
-                );
-              })}
-
-              {/* Central 3D Crystal Half-Sphere GO Button — Slightly Pulsating, Faint Until Selection, Then Prominent */}
-              <motion.g
-                role="button"
-                tabIndex={0}
-                data-testid="country-selector-confirm"
-                aria-label={`Enter ${activeTargetLabel}`}
-                className="cursor-pointer focus:outline-none"
-                style={{
-                  transformOrigin: `${CX}px ${CY}px`,
-                  touchAction: 'manipulation',
-                }}
-                initial={false}
-                animate={{
-                  opacity: selectedId ? 1 : 0.2,
-                }}
-                transition={{
-                  opacity: { duration: 0.36, ease: [0.22, 1, 0.36, 1] },
-                }}
-                onPointerDown={() => setIsCenterPressed(true)}
-                onPointerUp={() => setIsCenterPressed(false)}
-                onPointerLeave={() => setIsCenterPressed(false)}
-                onPointerCancel={() => setIsCenterPressed(false)}
-                onClick={handleCenterGoClick}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    handleCenterGoClick();
-                  }
-                }}
-              >
-                {/* Luminous Pulsating Crystal Halo Behind the Half-Sphere */}
-                {!prefersReducedMotion && (
-                  <motion.circle
-                    cx={CX}
-                    cy={CY}
-                    r={R_DOME + 18}
-                    fill="url(#center-pulse-halo)"
+                  {/* Sculpted 3D Crystal Half-Sphere with Gentle Organic Pulsation */}
+                  <motion.g
                     style={{ transformOrigin: `${CX}px ${CY}px` }}
                     initial={false}
                     animate={
                       isCenterPressed
-                        ? { scale: 0.94, opacity: 0.22 }
-                        : !selectedId
-                          ? { scale: [0.96, 1.07, 0.96], opacity: [0.25, 0.55, 0.25] }
-                          : { scale: [1, 1.17, 1], opacity: [0.46, 0.88, 0.46] }
+                        ? { scale: 0.93, y: 3.5 }
+                        : prefersReducedMotion || isOpeningAnimating
+                          ? { scale: selectedId ? 1.04 : 0.97, y: 0 }
+                          : !selectedId
+                            ? { scale: [0.96, 0.992, 0.96], y: [0, -0.8, 0] }
+                            : { scale: [1.015, 1.06, 1.015], y: [0, -1.8, 0] }
                     }
                     transition={
                       isCenterPressed
-                        ? { duration: 0.18 }
-                        : {
-                            duration: selectedId ? 2.1 : 2.8,
-                            repeat: Infinity,
-                            ease: 'easeInOut',
-                          }
+                        ? { type: 'spring', stiffness: 560, damping: 28 }
+                        : prefersReducedMotion || isOpeningAnimating
+                          ? { type: 'spring', stiffness: 360, damping: 28 }
+                          : {
+                              duration: selectedId ? 2.1 : 2.8,
+                              repeat: Infinity,
+                              ease: 'easeInOut',
+                            }
                     }
-                    pointerEvents="none"
-                  />
-                )}
-
-                {/* Sculpted 3D Crystal Half-Sphere with Gentle Organic Pulsation */}
-                <motion.g
-                  style={{ transformOrigin: `${CX}px ${CY}px` }}
-                  initial={false}
-                  animate={
-                    isCenterPressed
-                      ? { scale: 0.93, y: 3.5 }
-                      : prefersReducedMotion
-                        ? { scale: selectedId ? 1.04 : 0.97, y: 0 }
-                        : !selectedId
-                          ? { scale: [0.96, 0.992, 0.96], y: [0, -0.8, 0] }
-                          : { scale: [1.015, 1.06, 1.015], y: [0, -1.8, 0] }
-                  }
-                  transition={
-                    isCenterPressed
-                      ? { type: 'spring', stiffness: 560, damping: 28 }
-                      : prefersReducedMotion
-                        ? { type: 'spring', stiffness: 360, damping: 28 }
-                        : {
-                            duration: selectedId ? 2.1 : 2.8,
-                            repeat: Infinity,
-                            ease: 'easeInOut',
-                          }
-                  }
-                >
-                  {/* 1. Outer Crystal Base Carrier with 3D Elevation Drop Shadow */}
-                  <circle
-                    cx={CX}
-                    cy={CY}
-                    r={R_DOME}
-                    fill="url(#crystal-dome-body)"
-                    filter={
-                      !selectedId
-                        ? undefined
-                        : isCenterPressed
-                          ? 'url(#center-dome-3d-pressed)'
-                          : 'url(#center-dome-3d-raised)'
-                    }
-                  />
-
-                  {/* 2. Interior Crystal Optical Layers (Clipped to Hemisphere) */}
-                  <g clipPath="url(#crystal-dome-clip)" pointerEvents="none">
-                    {/* Spherical Glass Curvature & Internal Edge Refraction */}
+                  >
+                    {/* 1. Outer Crystal Base Carrier with 3D Elevation Drop Shadow */}
                     <circle
                       cx={CX}
                       cy={CY}
                       r={R_DOME}
-                      fill="url(#crystal-dome-curvature)"
-                    />
-
-                    {/* Refracted Bottom-Right Internal Caustic Glow (Gently Breathing) */}
-                    <motion.ellipse
-                      cx={CX + 13}
-                      cy={CY + 30}
-                      rx={44}
-                      ry={24}
-                      transform={`rotate(-18 ${CX + 13} ${CY + 30})`}
-                      fill="url(#crystal-caustic-glow)"
-                      filter="url(#crystal-caustic-blur)"
-                      animate={
-                        prefersReducedMotion
-                          ? { opacity: 0.78 }
-                          : { opacity: [0.58, 0.96, 0.58] }
-                      }
-                      transition={
-                        prefersReducedMotion
+                      fill="url(#crystal-dome-body)"
+                      filter={
+                        !selectedId
                           ? undefined
-                          : { duration: selectedId ? 2.1 : 2.8, repeat: Infinity, ease: 'easeInOut' }
+                          : isCenterPressed
+                            ? 'url(#center-dome-3d-pressed)'
+                            : 'url(#center-dome-3d-raised)'
                       }
                     />
 
-                    {/* Official IDEMO Red Geometric Triangle Mark Suspended Inside the Crystal Half-Sphere */}
-                    <path
-                      d="M 285 271.92 L 328.2 300 L 285 328.08 Z M 297.15 294.31 L 305.91 300 L 297.15 305.69 Z"
-                      fill="#800020"
-                      fillRule="evenodd"
-                      filter="url(#crystal-icon-depth)"
-                    />
+                    {/* 2. Interior Crystal Optical Layers (Clipped to Hemisphere) */}
+                    <g clipPath="url(#crystal-dome-clip)" pointerEvents="none">
+                      {/* Spherical Glass Curvature & Internal Edge Refraction */}
+                      <circle
+                        cx={CX}
+                        cy={CY}
+                        r={R_DOME}
+                        fill="url(#crystal-dome-curvature)"
+                      />
 
-                    {/* Primary Curved Upper-Left Crystal Window Specular Reflection */}
-                    <path
-                      d="M 246.5 276 A 58 58 0 0 1 335 251.5 Q 290 264.5 246.5 276 Z"
-                      fill="url(#crystal-specular-crescent)"
-                    />
+                      {/* Refracted Bottom-Right Internal Caustic Glow */}
+                      <motion.ellipse
+                        cx={CX + 13}
+                        cy={CY + 30}
+                        rx={44}
+                        ry={24}
+                        transform={`rotate(-18 ${CX + 13} ${CY + 30})`}
+                        fill="url(#crystal-caustic-glow)"
+                        filter="url(#crystal-caustic-blur)"
+                        animate={
+                          prefersReducedMotion || isOpeningAnimating
+                            ? { opacity: 0.78 }
+                            : { opacity: [0.58, 0.96, 0.58] }
+                        }
+                        transition={
+                          prefersReducedMotion || isOpeningAnimating
+                            ? undefined
+                            : { duration: selectedId ? 2.1 : 2.8, repeat: Infinity, ease: 'easeInOut' }
+                        }
+                      />
 
-                    {/* Secondary Soft Skylight Reflection Across Upper Hemisphere */}
-                    <ellipse
-                      cx={CX - 13}
-                      cy={CY - 27}
-                      rx={30}
-                      ry={13}
-                      transform={`rotate(-22 ${CX - 13} ${CY - 27})`}
-                      fill="url(#crystal-dome-gloss)"
-                    />
+                      {/* Official IDEMO Red Geometric Triangle Mark Suspended Inside the Crystal Half-Sphere */}
+                      <path
+                        d="M 285 271.92 L 328.2 300 L 285 328.08 Z M 297.15 294.31 L 305.91 300 L 297.15 305.69 Z"
+                        fill="#800020"
+                        fillRule="evenodd"
+                        filter="url(#crystal-icon-depth)"
+                      />
 
-                    {/* Pinpoint Diamond Catchlights on Top-Left Glass Curve */}
-                    <circle cx={CX - 35} cy={CY - 23} r={4.2} fill="#FFFFFF" opacity={0.95} />
-                    <circle cx={CX - 25} cy={CY - 33} r={2.2} fill="#FFFFFF" opacity={0.85} />
+                      {/* Primary Curved Upper-Left Crystal Window Specular Reflection */}
+                      <path
+                        d="M 246.5 276 A 58 58 0 0 1 335 251.5 Q 290 264.5 246.5 276 Z"
+                        fill="url(#crystal-specular-crescent)"
+                      />
 
-                    {/* Lower-Right Rim Exit-Light Fresnel Glint */}
-                    <path
-                      d="M 353.5 322 A 59 59 0 0 1 286 357"
-                      fill="none"
-                      stroke="#FFFFFF"
-                      strokeWidth="3.2"
-                      strokeLinecap="round"
-                      opacity="0.72"
-                    />
+                      {/* Secondary Soft Skylight Reflection Across Upper Hemisphere */}
+                      <ellipse
+                        cx={CX - 13}
+                        cy={CY - 27}
+                        rx={30}
+                        ry={13}
+                        transform={`rotate(-22 ${CX - 13} ${CY - 27})`}
+                        fill="url(#crystal-dome-gloss)"
+                      />
 
-                    {/* Tactile Press-In Shadow Tint */}
+                      {/* Pinpoint Diamond Catchlights on Top-Left Glass Curve */}
+                      <circle cx={CX - 35} cy={CY - 23} r={4.2} fill="#FFFFFF" opacity={0.95} />
+                      <circle cx={CX - 25} cy={CY - 33} r={2.2} fill="#FFFFFF" opacity={0.85} />
+
+                      {/* Lower-Right Rim Exit-Light Fresnel Glint */}
+                      <path
+                        d="M 353.5 322 A 59 59 0 0 1 286 357"
+                        fill="none"
+                        stroke="#FFFFFF"
+                        strokeWidth="3.2"
+                        strokeLinecap="round"
+                        opacity="0.72"
+                      />
+
+                      {/* Tactile Press-In Shadow Tint */}
+                      <circle
+                        cx={CX}
+                        cy={CY}
+                        r={R_DOME - 1}
+                        fill={isCenterPressed ? 'rgba(28, 22, 18, 0.14)' : 'transparent'}
+                        style={{ transition: 'fill 120ms ease' }}
+                      />
+                    </g>
+
+                    {/* 3. Crisp Fresnel Glass Rim Bevel + Inner Crystal Thickness Ring */}
                     <circle
                       cx={CX}
                       cy={CY}
-                      r={R_DOME - 1}
-                      fill={isCenterPressed ? 'rgba(28, 22, 18, 0.14)' : 'transparent'}
-                      style={{ transition: 'fill 120ms ease' }}
+                      r={R_DOME}
+                      fill="none"
+                      stroke={selectedId ? 'url(#crystal-fresnel-rim)' : '#CBD6E0'}
+                      strokeWidth={selectedId ? 3.2 : 2.2}
+                      pointerEvents="none"
                     />
-                  </g>
-
-                  {/* 3. Crisp Fresnel Glass Rim Bevel + Inner Crystal Thickness Ring */}
-                  <circle
-                    cx={CX}
-                    cy={CY}
-                    r={R_DOME}
-                    fill="none"
-                    stroke={selectedId ? 'url(#crystal-fresnel-rim)' : '#CBD6E0'}
-                    strokeWidth={selectedId ? 3.2 : 2.2}
-                    pointerEvents="none"
-                  />
-                  <circle
-                    cx={CX}
-                    cy={CY}
-                    r={R_DOME - 2.6}
-                    fill="none"
-                    stroke="#FFFFFF"
-                    strokeOpacity={0.62}
-                    strokeWidth="1.2"
-                    pointerEvents="none"
-                  />
+                    <circle
+                      cx={CX}
+                      cy={CY}
+                      r={R_DOME - 2.6}
+                      fill="none"
+                      stroke="#FFFFFF"
+                      strokeOpacity={0.62}
+                      strokeWidth="1.2"
+                      pointerEvents="none"
+                    />
+                  </motion.g>
                 </motion.g>
-              </motion.g>
-            </svg>
-
-            {/* Subtle Non-Blocking Notice Only if an Unlaunched Country is Tapped Outside Preview */}
-            <AnimatePresence>
-              {unavailableNotice && (
-                <motion.div
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 8 }}
-                  className="absolute inset-x-4 -bottom-4 z-30 flex justify-center pointer-events-none"
-                >
-                  <span className="px-3.5 py-1.5 rounded-full bg-[#23251E]/90 text-[#FAF9F5] text-[11px] font-medium tracking-wide shadow-lg">
-                    {unavailableNotice}
-                  </span>
-                </motion.div>
-              )}
-            </AnimatePresence>
+              </svg>
+            </div>
           </div>
         </div>
 
-        {/* 3. Bottom Editorial Disclaimer & Privacy Policy Link (Exact Parity with Landing Cards, No Border) */}
-        <div className="shrink-0 w-full max-w-[330px] text-center flex flex-col items-center gap-1.5 pb-1">
+        {/* 3. Bottom Editorial Disclaimer & Privacy Policy Link (Exact Parity with Existing Layout) */}
+        <div
+          className={`shrink-0 w-full max-w-[330px] text-center flex flex-col items-center gap-1.5 pb-1 ${
+            isOpeningAnimating ? 'idemo-opening-chrome' : ''
+          }`}
+        >
           <p className="text-[9.5px] font-medium uppercase tracking-[0.08em] text-[#7A776B] leading-relaxed">
             {disclaimerLine1}
           </p>
@@ -998,6 +1456,71 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Localized 7-Language Ivory Coming Soon Modal for Upcoming Destinations */}
+      <AnimatePresence>
+        {comingSoonCountryId && comingSoonCopy && comingSoonEntry && (
+          <React.Fragment key="country-selector-coming-soon-modal">
+            <motion.div
+              className="fixed inset-0 bg-black/45 backdrop-blur-sm z-[600]"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={closeComingSoonModal}
+            />
+            <div className="fixed inset-0 z-[610] flex items-center justify-center p-5 pointer-events-none">
+              <motion.div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="coming-soon-modal-title"
+                data-testid="country-coming-soon-modal"
+                data-upcoming-country={comingSoonCountryId}
+                initial={{ opacity: 0, scale: 0.96, y: 14 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.96, y: 10 }}
+                transition={{ duration: prefersReducedMotion ? 0.08 : 0.22, ease: [0.22, 1, 0.36, 1] }}
+                className="pointer-events-auto w-full max-w-[360px] bg-[#FAF9F5] rounded-[28px] border border-[#E5E3DB] p-6 shadow-[0_24px_56px_rgba(35,29,21,0.22)] text-center flex flex-col items-center"
+              >
+                <div className="w-full h-[148px] rounded-[20px] overflow-hidden border border-[#E7E4DB] mb-5 bg-[#EFECE3]">
+                  <img
+                    src={comingSoonEntry.imageUrl}
+                    alt={comingSoonCopy.title}
+                    referrerPolicy="no-referrer"
+                    className={`w-full h-full object-cover ${
+                      comingSoonCountryId === 'greece' ? 'object-top' : 'object-center'
+                    }`}
+                  />
+                </div>
+
+                <p className="text-[10.5px] font-sans font-bold uppercase tracking-[0.16em] text-[#800020] mb-1.5">
+                  {comingSoonCopy.kicker}
+                </p>
+
+                <h3
+                  id="coming-soon-modal-title"
+                  className="font-serif text-[26px] font-bold text-[#1A1C15] leading-tight mb-3"
+                >
+                  {comingSoonCopy.title}
+                </h3>
+
+                <p className="font-sans text-[14px] leading-relaxed text-[#4C4E45] mb-6 max-w-[300px]">
+                  {comingSoonCopy.body}
+                </p>
+
+                <button
+                  type="button"
+                  data-testid="coming-soon-modal-dismiss"
+                  onClick={closeComingSoonModal}
+                  className="w-full min-h-[44px] h-11 rounded-xl bg-[#800020] hover:bg-[#660019] text-[#FAF9F5] font-sans font-bold text-[11.5px] uppercase tracking-[0.12em] active:translate-y-[1px] transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#800020]/50"
+                  style={{ touchAction: 'manipulation' }}
+                >
+                  {comingSoonCopy.dismissLabel}
+                </button>
+              </motion.div>
+            </div>
+          </React.Fragment>
+        )}
+      </AnimatePresence>
 
       {/* Exact Privacy Policy Modal — 100% Parity with LandingScreen */}
       <AnimatePresence>

@@ -232,7 +232,30 @@ Applied after hard filtering: Tier assignment (`PRIMARY` / `SECONDARY` / `TERTIA
 
 ---
 
-## 14. Engineering Continuity Rule
+## 14. Package 2A.1 Production Closeout & Workspace Synchronisation
+
+* **Work Package**: Package `2A.1` (`2A.1a` Database Security & Editorial Continuity + `2A.1b` `partner_resolution` Containment)
+* **Operational Status**: **COMPLETED** (25 December 2026) under Governance Version `1.2`
+* **Workspace Synchronisation (Repository-Verified)**:
+  * `supabase/functions/partner_resolution/index.ts` verified at pre-sync baseline SHA-256 `0807928f3edad26fcd87ef379f2023e69f4c0063022b688e2be6583d212c13e7`.
+  * Approved `2A.1b` unified diff (`docs/recovery/2a1/package_2a1b_partner_resolution_containment.md`) applied cleanly; resulting workspace SHA-256 verified verbatim as `5d49fa8f80f3feac1cbe5aaf8f605dfe03d4f027bf49f76a5651a6c9c49c0403`.
+  * Archived release-candidate SQL, rollback scripts, containment patch, runner, and SHA-256 manifest remain preserved in `docs/recovery/2a1/` (HTTP `403` blocked on dev server; excluded from production builds).
+* **Creator-Reported Production Verification (External Production Evidence — Not Directly Queried by Workspace Agent)**:
+  * Package `2A.1a` forward SQL executed in production.
+  * Post-execution verification returned `TRUE, TRUE, 17`.
+  * Package `2A.1b` `partner_resolution` Edge Function deployed to production.
+  * Production operational smoke checks passed with no observed regressions.
+* **Isolated Automated Verification (Workspace Agent-Executed Evidence)**:
+  * PGlite PostgreSQL 19.0 (`ver_num=190000`) + Node 22 / esbuild rehearsal (`docs/recovery/2a1/package_2a1_isolated_verification_runner.mjs`): **16/16 PASS, 0 FAIL** (`T0–T11`, `T12A–T12D`), including Section `6.5` exact 7-OID resolution + negative leak test and `Script 2A` `editorial_pillars` / `editorial_collections` continuity across anonymous visitor, ordinary authenticated user, HU editorial operator, super admin, and revoked operator.
+  * Post-synchronisation verbatim regression check directly against synchronised `supabase/functions/partner_resolution/index.ts` (`5d49fa8f80f3feac1cbe5aaf8f605dfe03d4f027bf49f76a5651a6c9c49c0403`, zero in-memory patching): **4/4 PASS** (`T12A–T12D`).
+* **Explicitly Deferred / Frozen Boundaries**:
+  * Non-Super-Admin onboarding remains frozen.
+  * International commercial activation remains deferred.
+  * Package `2A.5` remains deferred.
+
+---
+
+## 15. Engineering Continuity Rule
 
 Before issuing any implementation instruction affecting volatile state, the Engineering Office must:
 1. Read this document.

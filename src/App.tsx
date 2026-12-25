@@ -65,6 +65,7 @@ import {
   buildCanonicalRecommendationUrl,
   countryIdToIsoCode,
   parseCampaignDeepLink,
+  type UpcomingCountryId,
 } from './lib/canonicalLinks';
 import { PersonalRequestModal } from './components/PersonalRequestModal';
 import { PersonalRequestPlannerSection } from './components/PersonalRequestPlannerSection';
@@ -1381,6 +1382,45 @@ export default function App() {
   const isDirectToHomeLaunch = useMemo(() => resolveDirectToHomeLaunch(), []);
   const [currentScreen, setCurrentScreen] = useState<AppScreen>(() => resolveInitialScreen());
   const [selectedCountryId, setSelectedCountryId] = useState<CountryId>(() => getPersistedCountryId());
+  const [deepLinkedUpcomingCountryId, setDeepLinkedUpcomingCountryId] = useState<UpcomingCountryId | null>(() => {
+    try {
+      return typeof window !== 'undefined'
+        ? parseCampaignDeepLink(window.location.search).upcomingCountryId
+        : null;
+    } catch {
+      return null;
+    }
+  });
+  const [openingAnimationPending, setOpeningAnimationPending] = useState<boolean>(() => {
+    try {
+      if (typeof window === 'undefined') return false;
+      const initial = resolveInitialScreen();
+      const landsOnSelector = HIDE_COUNTRY_LANDING_CARDS && initial === 'landing';
+      if (!landsOnSelector) return false;
+      const parsed = parseCampaignDeepLink(window.location.search);
+      const hasDeepLinkTarget = Boolean(
+        parsed.countryParam ||
+          parsed.upcomingCountryId ||
+          parsed.recIdParam ||
+          parsed.collectionParam ||
+          parsed.screenParam ||
+          parsed.proposalInquiryIdParam ||
+          parsed.misReviewParam ||
+          parsed.selectorPreviewParam
+      );
+      if (hasDeepLinkTarget) return false;
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  const handleOpeningAnimationComplete = useCallback(() => {
+    setOpeningAnimationPending(false);
+  }, []);
+  const deferStartupBackgroundWork =
+    openingAnimationPending &&
+    (currentScreen === 'country-selector' ||
+      (HIDE_COUNTRY_LANDING_CARDS && currentScreen === 'landing'));
   const [selectedRecId, setSelectedRecId] = useState<string | null>(null);
   const [selectedCollectionId, setSelectedCollectionId] = useState<string | null>(null);
   const [editorialCollections, setEditorialCollections] = useState<EditorialCollection[]>([]);
@@ -1427,6 +1467,7 @@ export default function App() {
   const [initialPlanTabNonce, setInitialPlanTabNonce] = useState<number>(0);
 
   useEffect(() => {
+    if (deferStartupBackgroundWork) return;
     let active = true;
     const iso = countryIdToIsoCode(selectedCountryId);
     setPersonalRequestsEnabled(false);
@@ -1436,7 +1477,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [selectedCountryId]);
+  }, [selectedCountryId, deferStartupBackgroundWork]);
 
   const handleOpenPersonalRequest = useCallback(() => {
     triggerHaptic(8);
@@ -1697,6 +1738,7 @@ export default function App() {
   const [lazyDraftExpansionPool, setLazyDraftExpansionPool] = useState<Recommendation[]>([]);
 
   useEffect(() => {
+    if (deferStartupBackgroundWork) return;
     let isMounted = true;
     loadRecommendations().then((res) => {
       if (isMounted) {
@@ -1715,7 +1757,7 @@ export default function App() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [deferStartupBackgroundWork]);
 
   const hasSavedDraftApproval = useMemo(
     () => Object.entries(editorialStatuses).some(([id, status]) => status === 'APPROVED' && id.startsWith('rec-draft-')),
@@ -2124,6 +2166,7 @@ export default function App() {
       const {
         countryParam,
         countryId: parsedCountryId,
+        upcomingCountryId,
         langParam,
         collectionParam,
         recIdParam,
@@ -2144,7 +2187,7 @@ export default function App() {
       }
 
       let resolvedCountry: CountryId = selectedCountryIdRef.current;
-      if (countryParam && parsedCountryId) {
+      if (countryParam && parsedCountryId && !upcomingCountryId) {
         const requestedConfig = getCountryConfig(parsedCountryId);
         if (requestedConfig.publicLaunchStatus === 'LIVE' || isPreviewParam || selectorPreviewParam) {
           resolvedCountry = parsedCountryId;
@@ -2159,9 +2202,17 @@ export default function App() {
         setLanguageState(langParam);
       }
 
-      if (proposalInquiryIdParam && getVisitorCredential(proposalInquiryIdParam)) {
+      if (upcomingCountryId) {
+        // Future destinations (Turkey, Greece, Italy, Spain) are never bypassed via
+        // direct links or ?preview=true; keep active destination and persisted storage untouched.
+        setOpeningAnimationPending(false);
+        setDeepLinkedUpcomingCountryId(upcomingCountryId);
+        setCurrentScreen('country-selector');
+        setShowOnboarding(false);
+      } else if (proposalInquiryIdParam && getVisitorCredential(proposalInquiryIdParam)) {
         // Notification tap navigation: open My Planner and focus the relevant proposal
         // using the existing visitor token authentication flow without marking it as read.
+        setOpeningAnimationPending(false);
         setCurrentScreen('plan');
         safeStorage.setItem('idemo_onboarded_v3', 'true');
         setShowOnboarding(false);
@@ -2172,14 +2223,17 @@ export default function App() {
           }
         }, 350);
       } else if (selectorPreviewParam) {
+        setOpeningAnimationPending(false);
         setIsPreviewMode(true);
         setCurrentScreen('country-selector');
         setShowOnboarding(false);
-      } else if (countryParam && isPreviewParam && !screenParam && !recIdParam && !collectionParam) {
+      } else if (countryParam && parsedCountryId && isPreviewParam && !screenParam && !recIdParam && !collectionParam) {
+        setOpeningAnimationPending(false);
         setIsPreviewMode(true);
         setCurrentScreen(HIDE_COUNTRY_LANDING_CARDS ? 'home' : 'landing');
         setShowOnboarding(false);
       } else if (misReviewParam) {
+        setOpeningAnimationPending(false);
         setIsPreviewMode(true);
         setCurrentScreen('mis-review');
         safeStorage.setItem('idemo_onboarded_v3', 'true');
@@ -2212,7 +2266,7 @@ export default function App() {
         }
       }
 
-      if (recIdParam) {
+      if (recIdParam && !upcomingCountryId) {
         const existingSessionRef = readSessionItineraryOriginRef();
         const matchingSessionRef =
           existingSessionRef &&
@@ -2263,6 +2317,36 @@ export default function App() {
       logSystemError('Failed to parse query string campaign/deep links', 'URL_PARSER_ERROR');
     }
   }, []);
+
+  // Verify existing Supabase Studio session on country-selector ONLY when preview mode is requested
+  // (zero Supabase calls for regular public visitors; fails closed).
+  React.useEffect(() => {
+    const onSelector =
+      currentScreen === 'country-selector' ||
+      (HIDE_COUNTRY_LANDING_CARDS && currentScreen === 'landing');
+    if (!onSelector || !isPreviewMode || isAdmin) return;
+    if (!isSupabaseConfigured()) return;
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+    let cancelled = false;
+    supabase.auth
+      .getSession()
+      .then(({ data: { session: sbSession } }) => {
+        if (cancelled) return;
+        const validatedRole = sbSession?.user
+          ? parseAndValidateStudioRole(sbSession.user.app_metadata?.role)
+          : null;
+        if (validatedRole) {
+          setHasAuthorizedStudioSession(true);
+        }
+      })
+      .catch(() => {
+        // Fail closed
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentScreen, isPreviewMode, isAdmin]);
 
   React.useEffect(() => {
     const shouldLoadCollections =
@@ -3141,7 +3225,7 @@ export default function App() {
 
   // Quietly auto-sync regional weather via keyless Open-Meteo (respects lowSignalMode & manual override)
   useEffect(() => {
-    if (lowSignalMode) return;
+    if (lowSignalMode || deferStartupBackgroundWork) return;
     let active = true;
 
     const syncRegionalWeather = () => {
@@ -3160,7 +3244,7 @@ export default function App() {
       active = false;
       unsub();
     };
-  }, [lowSignalMode]);
+  }, [lowSignalMode, deferStartupBackgroundWork]);
   const [currentDayOfWeek, setCurrentDayOfWeek] = useState<'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday' | 'Sunday'>(() => {
     try {
       const daysOfWeek = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const;
@@ -3660,24 +3744,44 @@ export default function App() {
     }
   }, [customOrbit, budget, time]);
 
-  const prefs: UserPreferences = {
-    budget,
-    time,
-    days,
-    timeOfDay,
-    selectedCategories: selectedCats,
-    ratings,
-    implicitTastes,
-    lpeProfile,
-    currentWeather,
-    currentDayOfWeek,
-    currentTimeMinutes,
-    proximityReference,
-    maxWalkingDistanceKm,
-    orbitX,
-    orbitY,
-    isCustomOrbit: customOrbit !== null
-  };
+  const prefs: UserPreferences = useMemo(
+    () => ({
+      budget,
+      time,
+      days,
+      timeOfDay,
+      selectedCategories: selectedCats,
+      ratings,
+      implicitTastes,
+      lpeProfile,
+      currentWeather,
+      currentDayOfWeek,
+      currentTimeMinutes,
+      proximityReference,
+      maxWalkingDistanceKm,
+      orbitX,
+      orbitY,
+      isCustomOrbit: customOrbit !== null,
+    }),
+    [
+      budget,
+      time,
+      days,
+      timeOfDay,
+      selectedCats,
+      ratings,
+      implicitTastes,
+      lpeProfile,
+      currentWeather,
+      currentDayOfWeek,
+      currentTimeMinutes,
+      proximityReference,
+      maxWalkingDistanceKm,
+      orbitX,
+      orbitY,
+      customOrbit,
+    ]
+  );
 
   const userFacingRecommendations = useMemo(() => {
     return allRecommendations.filter(r => {
@@ -3732,7 +3836,10 @@ export default function App() {
     language,
   ]);
 
-  const rankedRecommendations = getRankedRecommendations(userFacingRecommendations, prefs);
+  const rankedRecommendations = useMemo(
+    () => getRankedRecommendations(userFacingRecommendations, prefs),
+    [userFacingRecommendations, prefs]
+  );
 
   const welcomeCarouselRecommendations = useMemo(() => {
     if (selectedCountryId !== 'serbia' || hasRecalibratedInSession || customOrbit !== null) {
@@ -4470,12 +4577,17 @@ export default function App() {
           <CountrySelectorScreen
             key="country-selector"
             initialCountryId={selectedCountryId}
+            initialUpcomingCountryId={deepLinkedUpcomingCountryId}
+            onClearInitialUpcomingCountry={() => setDeepLinkedUpcomingCountryId(null)}
+            playOpeningAnimation={openingAnimationPending}
+            onOpeningAnimationComplete={handleOpeningAnimationComplete}
             language={language}
             setLanguage={setLanguage}
-            isPreviewMode={isPreviewMode || HIDE_COUNTRY_LANDING_CARDS}
+            isPreviewMode={isPreviewMode && (isAdmin || hasAuthorizedStudioSession)}
             onEmblemTap={handleStudioEmblemTap}
             triggerHaptic={triggerHaptic}
             onSelectCountry={(countryId) => {
+              setOpeningAnimationPending(false);
               selectedCountryIdRef.current = countryId;
               setSelectedCountryId(countryId);
               setPersistedCountryId(countryId);
@@ -15359,6 +15471,8 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
               triggerHaptic(8);
               setMoodOrbitModalOpen(true);
             }}
+            personalRequestsEnabled={personalRequestsEnabled}
+            onOpenPersonalRequest={onOpenPersonalRequest}
           />
         </>
       )}

@@ -38,9 +38,36 @@ export function countryIdToIsoCode(countryId: CountryId | string): 'RS' | 'ME' |
   return countryIdToUrlCode(countryId).toUpperCase() as 'RS' | 'ME' | 'HR' | 'HU';
 }
 
+export const UPCOMING_COUNTRY_IDS = ['turkey', 'greece', 'italy', 'spain'] as const;
+export type UpcomingCountryId = (typeof UPCOMING_COUNTRY_IDS)[number];
+
+const UPCOMING_COUNTRY_ALIAS_MAP: Record<string, UpcomingCountryId> = {
+  turkey: 'turkey',
+  tr: 'turkey',
+  turkiye: 'turkey',
+  'türkiye': 'turkey',
+  greece: 'greece',
+  gr: 'greece',
+  el: 'greece',
+  italy: 'italy',
+  it: 'italy',
+  italia: 'italy',
+  spain: 'spain',
+  es: 'spain',
+  espana: 'spain',
+  'españa': 'spain',
+};
+
+export function parseUpcomingCountryId(raw: string | null | undefined): UpcomingCountryId | null {
+  if (!raw) return null;
+  const cleaned = String(raw).trim().toLowerCase();
+  return UPCOMING_COUNTRY_ALIAS_MAP[cleaned] ?? null;
+}
+
 export interface ParsedCampaignDeepLink {
   countryParam: string | null;
   countryId: CountryId | null;
+  upcomingCountryId: UpcomingCountryId | null;
   langParam: SupportedInterfaceLang | null;
   collectionParam: string | null;
   recIdParam: string | null;
@@ -55,6 +82,7 @@ export interface ParsedCampaignDeepLink {
 export function parseCampaignDeepLink(search: string): ParsedCampaignDeepLink {
   const qParams = new URLSearchParams(search || '');
   const countryParam = qParams.get('country');
+  const upcomingCountryId = parseUpcomingCountryId(countryParam);
   const langRaw = qParams.get('lang');
   const collectionParam = qParams.get('collection')?.trim() || null;
   const recIdParam =
@@ -76,7 +104,8 @@ export function parseCampaignDeepLink(search: string): ParsedCampaignDeepLink {
 
   return {
     countryParam,
-    countryId: countryParam ? normalizeCountryId(countryParam) : null,
+    countryId: upcomingCountryId ? null : countryParam ? normalizeCountryId(countryParam) : null,
+    upcomingCountryId,
     langParam: normalizeInterfaceLang(langRaw),
     collectionParam,
     recIdParam,

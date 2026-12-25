@@ -606,8 +606,85 @@
   .idemo-lantern-pair-right,
   .idemo-moon-rise,
   .idemo-moon-cloud,
-  .idemo-seasonal-greeting-animated {
+  .idemo-seasonal-greeting-animated,
+  .idemo-opening-idem-wordmark,
+  .idemo-opening-wheel,
+  .idemo-opening-labels,
+  .idemo-opening-chrome {
     animation: none !important;
+  }
+}
+
+/* Signature Opening Animation (1.8s total: 0-0.5s IDEM[O], 0.5-1.3s glide & expand, 1.3-1.8s reveal) */
+.idemo-opening-idem-wordmark {
+  will-change: transform, opacity;
+  animation: idemo-opening-idem-slide 1800ms linear 0ms 1 both;
+}
+
+.idemo-opening-wheel {
+  transform-origin: 50% 50%;
+  will-change: transform;
+  animation: idemo-opening-wheel-expand 1800ms linear 0ms 1 both;
+}
+
+.idemo-opening-labels {
+  will-change: opacity;
+  animation: idemo-opening-labels-reveal 1800ms linear 0ms 1 both;
+}
+
+.idemo-opening-chrome {
+  will-change: transform, opacity;
+  animation: idemo-opening-chrome-reveal 1800ms linear 0ms 1 both;
+}
+
+.idemo-opening-paused .idemo-opening-idem-wordmark,
+.idemo-opening-paused .idemo-opening-wheel,
+.idemo-opening-paused .idemo-opening-labels,
+.idemo-opening-paused .idemo-opening-chrome {
+  animation-play-state: paused;
+}
+
+@keyframes idemo-opening-idem-slide {
+  0%, 27.78% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  60%, 100% {
+    opacity: 0;
+    transform: translate3d(-28%, 0, 0);
+  }
+}
+
+@keyframes idemo-opening-wheel-expand {
+  0%, 27.78% {
+    transform: translate3d(33.615%, 0, 0) scale(0.258);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  72.22%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes idemo-opening-labels-reveal {
+  0%, 72.22% {
+    opacity: 0;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes idemo-opening-chrome-reveal {
+  0%, 72.22% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
   }
 }
 

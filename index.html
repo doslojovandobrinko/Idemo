@@ -31,30 +31,17 @@
       <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;0,800;0,900;1,400;1,700&family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
     </noscript>
   </head>
-  <body class="bg-[#F5F4EE] text-brand-charcoal font-sans antialiased selection:bg-accent-red/20 selection:text-accent-red">
+  <body class="bg-[#FAF9F5] text-brand-charcoal font-sans antialiased selection:bg-accent-red/20 selection:text-accent-red">
     <div id="root">
-      <!-- Instant Native Startup Shell (0.05s First Paint Protection for iOS WKWebView) -->
-      <div id="idemo-initial-splash" style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#F5F4EE;z-index:9999;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;padding:24px;text-align:center;">
-        <div style="width:64px;height:64px;border-radius:18px;background:#23251E;display:flex;align-items:center;justify-content:center;box-shadow:0 12px 32px rgba(35,37,30,0.12);margin-bottom:18px;">
-          <span style="color:#F5F4EE;font-size:22px;font-weight:900;letter-spacing:1px;">ID</span>
-        </div>
-        <div style="font-size:18px;font-weight:900;letter-spacing:3px;color:#23251E;margin-bottom:6px;">IDEMO</div>
-        <div id="idemo-splash-subtitle" style="font-size:9.5px;font-weight:800;letter-spacing:2.5px;color:#800020;text-transform:uppercase;margin-bottom:24px;">SERBIA CONCIERGE</div>
-        <div id="idemo-splash-loader" style="width:48px;height:2.5px;background:#E2DFC2;border-radius:3px;overflow:hidden;position:relative;">
-          <div style="width:24px;height:100%;background:#800020;position:absolute;animation:idemo-pulse 1.2s infinite ease-in-out;"></div>
-        </div>
+      <!-- Clean Ivory First-Paint Shell (eliminates duplicate branded splash while preserving offline recovery) -->
+      <div id="idemo-initial-splash" style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#FAF9F5;z-index:9999;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;padding:24px;text-align:center;">
         <div id="idemo-offline-boot-notice" style="display:none;max-width:300px;margin-top:6px;">
+          <div style="font-size:18px;font-weight:900;letter-spacing:3px;color:#23251E;margin-bottom:6px;">IDEMO</div>
+          <div id="idemo-splash-subtitle" style="font-size:9.5px;font-weight:800;letter-spacing:2.5px;color:#800020;text-transform:uppercase;margin-bottom:18px;">CURATED TRAVEL COMPANION</div>
           <p style="font-size:15px;font-weight:700;line-height:1.45;color:#23251E;margin:0 0 10px;">Connect once to get IDEMO ready for offline use.</p>
-          <p id="idemo-offline-subcopy" style="font-size:12.5px;line-height:1.5;color:#55574E;margin:0 0 18px;">Once opened online, your Serbia recommendations and saved plans remain available without internet.</p>
+          <p id="idemo-offline-subcopy" style="font-size:12.5px;line-height:1.5;color:#55574E;margin:0 0 18px;">Once opened online, your IDEMO recommendations and saved plans remain available without internet.</p>
           <button type="button" onclick="window.location.reload()" style="background:#800020;color:#FFF;border:none;padding:11px 22px;border-radius:12px;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;cursor:pointer;">Try Again</button>
         </div>
-        <style>
-          @keyframes idemo-pulse {
-            0% { left: -24px; }
-            50% { left: 48px; }
-            100% { left: -24px; }
-          }
-        </style>
       </div>
     </div>
     <script>
@@ -62,34 +49,30 @@
         try {
           var qCountry = new URLSearchParams(window.location.search).get('country');
           var storedCountry = window.localStorage ? window.localStorage.getItem('idemo_selected_country_v1') : null;
-          var activeCountry = (qCountry || storedCountry || 'serbia').toLowerCase();
-          if (activeCountry === 'montenegro') {
-            var sub = document.getElementById('idemo-splash-subtitle');
-            var offCopy = document.getElementById('idemo-offline-subcopy');
+          var activeCountry = (qCountry || storedCountry || '').toLowerCase();
+          var sub = document.getElementById('idemo-splash-subtitle');
+          var offCopy = document.getElementById('idemo-offline-subcopy');
+          if (activeCountry === 'montenegro' || activeCountry === 'me') {
             if (sub) sub.textContent = 'MONTENEGRO CONCIERGE';
             if (offCopy) offCopy.textContent = 'Once opened online, your Montenegro recommendations and saved plans remain available without internet.';
             document.title = 'IDEMO Montenegro Concierge & Planner';
-          } else if (activeCountry === 'croatia') {
-            var subHr = document.getElementById('idemo-splash-subtitle');
-            var offCopyHr = document.getElementById('idemo-offline-subcopy');
-            if (subHr) subHr.textContent = 'CROATIA CONCIERGE';
-            if (offCopyHr) offCopyHr.textContent = 'Once opened online, your Croatia recommendations and saved plans remain available without internet.';
+          } else if (activeCountry === 'croatia' || activeCountry === 'hr') {
+            if (sub) sub.textContent = 'CROATIA CONCIERGE';
+            if (offCopy) offCopy.textContent = 'Once opened online, your Croatia recommendations and saved plans remain available without internet.';
             document.title = 'IDEMO Croatia Concierge & Planner';
-          } else if (activeCountry === 'hungary') {
-            var subHu = document.getElementById('idemo-splash-subtitle');
-            var offCopyHu = document.getElementById('idemo-offline-subcopy');
-            if (subHu) subHu.textContent = 'HUNGARY CONCIERGE';
-            if (offCopyHu) offCopyHu.textContent = 'Once opened online, your Hungary recommendations and saved plans remain available without internet.';
+          } else if (activeCountry === 'hungary' || activeCountry === 'hu') {
+            if (sub) sub.textContent = 'HUNGARY CONCIERGE';
+            if (offCopy) offCopy.textContent = 'Once opened online, your Hungary recommendations and saved plans remain available without internet.';
             document.title = 'IDEMO Hungary Concierge & Planner';
+          } else if (activeCountry === 'serbia' || activeCountry === 'rs') {
+            if (offCopy) offCopy.textContent = 'Once opened online, your Serbia recommendations and saved plans remain available without internet.';
           }
         } catch (e) {}
         function showOfflineSetupIfStillBooting() {
           var splash = document.getElementById('idemo-initial-splash');
           if (!splash) return;
           if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-            var loader = document.getElementById('idemo-splash-loader');
             var notice = document.getElementById('idemo-offline-boot-notice');
-            if (loader) loader.style.display = 'none';
             if (notice) notice.style.display = 'block';
           }
         }
@@ -97,6 +80,6 @@
         setTimeout(showOfflineSetupIfStillBooting, 3500);
       })();
     </script>
-    <script type="module" src="/src/main.tsx" onerror="(function(){var l=document.getElementById('idemo-splash-loader');var n=document.getElementById('idemo-offline-boot-notice');if(l)l.style.display='none';if(n)n.style.display='block';})()"></script>
+    <script type="module" src="/src/main.tsx" onerror="(function(){var n=document.getElementById('idemo-offline-boot-notice');if(n)n.style.display='block';})()"></script>
   </body>
 </html>

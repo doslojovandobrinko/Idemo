@@ -5,22 +5,35 @@
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, RotateCw, X } from 'lucide-react';
 import type { Recommendation } from '../types';
 import type { CountryId } from '../config/countries';
 import { locationService } from '../lib/locationService';
+import { safeStorage } from '../lib/safeStorage';
 import { CompanionHelpButton } from './travellersCompanion/CompanionHelpButton';
 import {
   BudgetMode,
   CuratedTimeBoxedPlan,
+  GATE_3D_PLANNING_CONSTANTS,
   PLAN_START_HUBS,
   PlanMobilityMode,
   PlanStartHubId,
   PlanTimeWindowHours,
-  generateTimeBoxedPlans,
+  PlannerEmptyStateEvaluation,
+  ReturnDeadlineEvaluation,
+  ReturnDeadlineInvalidReason,
+  StablePlannerProposalSnapshot,
+  TimeBoxedPlanRequest,
+  canOptionalStopFitStrictReturn,
+  evaluatePlannerEmptyStateAlternatives,
   getDefaultStartHubForCountry,
   getPlanStartHubsForCountry,
+  getSameDayReturnDeadlineAvailability,
+  resolveStableTimeBoxedPlans,
+  revalidateCuratedPlanFeasibility,
+  validateReturnDeadline,
 } from '../lib/timeBoxedPlanEngine';
+import { getDestinationNowParts, getDestinationTodayIso } from '../lib/plannerDates';
 import type { HubAvailabilityConfig, JourneyOriginContext } from '../lib/journeyOrigin';
 import {
   getDirectStaticImageUrl,
@@ -74,9 +87,255 @@ export interface TimeBoxedPlanComposerProps {
   onSelectRec?: (recId: string, journeyOrigin?: JourneyOriginContext) => void;
   onOpenProducer?: (producerId: string) => void;
   onOpenMoodOrbit?: () => void;
+  /** Existing Personal Request capability flag & handler (offered in empty state only when enabled) */
+  personalRequestsEnabled?: boolean;
+  onOpenPersonalRequest?: () => void;
+  /** Optional deterministic clock instant (used by automated revalidation/reload tests) */
+  now?: Date;
 }
 
 const TIME_WINDOWS: PlanTimeWindowHours[] = [2, 4, 6, 8];
+
+export interface BudgetModeStorageAdapter {
+  getItem: (key: string) => string | null;
+  setItem: (key: string, value: string) => void;
+}
+
+export const BUDGET_MODE_STORAGE_PREFIX = 'idemo_planner_budget_mode_v1_';
+
+export function getBudgetModeStorageKey(countryId: CountryId): string {
+  return `${BUDGET_MODE_STORAGE_PREFIX}${countryId}`;
+}
+
+export function parseStoredBudgetMode(raw: unknown): BudgetMode | null {
+  return raw === 'strict' || raw === 'preferred' ? raw : null;
+}
+
+export function readPersistedBudgetMode(
+  countryId: CountryId,
+  fallback: BudgetMode = 'preferred',
+  storage: Pick<BudgetModeStorageAdapter, 'getItem'> = safeStorage
+): BudgetMode {
+  try {
+    const stored = parseStoredBudgetMode(storage.getItem(getBudgetModeStorageKey(countryId)));
+    if (stored !== null) return stored;
+  } catch {
+    // Storage unavailable — fall back gracefully to in-memory selection or safe default
+  }
+  return parseStoredBudgetMode(fallback) ?? 'preferred';
+}
+
+export function writePersistedBudgetMode(
+  countryId: CountryId,
+  mode: BudgetMode,
+  storage: Pick<BudgetModeStorageAdapter, 'setItem'> = safeStorage
+): boolean {
+  const validated = parseStoredBudgetMode(mode);
+  if (!validated) return false;
+  try {
+    storage.setItem(getBudgetModeStorageKey(countryId), validated);
+    return true;
+  } catch {
+    // Storage unavailable — preserve in-memory selection without crashing
+    return false;
+  }
+}
+
+const inMemoryBudgetModeFallback: Partial<Record<CountryId, BudgetMode>> = {};
+
+export function resolveCountryBudgetMode(
+  countryId: CountryId,
+  storage: Pick<BudgetModeStorageAdapter, 'getItem'> = safeStorage
+): BudgetMode {
+  return readPersistedBudgetMode(
+    countryId,
+    inMemoryBudgetModeFallback[countryId] ?? 'preferred',
+    storage
+  );
+}
+
+export function commitCountryBudgetMode(
+  countryId: CountryId,
+  mode: BudgetMode,
+  storage: Pick<BudgetModeStorageAdapter, 'setItem'> = safeStorage
+): BudgetMode {
+  const validated: BudgetMode = parseStoredBudgetMode(mode) ?? 'preferred';
+  const persisted = writePersistedBudgetMode(countryId, validated, storage);
+  if (persisted) {
+    delete inMemoryBudgetModeFallback[countryId];
+  } else {
+    inMemoryBudgetModeFallback[countryId] = validated;
+  }
+  const targetState = persistedTodayStateByCountry[countryId];
+  if (targetState) {
+    targetState.budgetMode = validated;
+  }
+  return validated;
+}
+
+export interface ReturnDeadlineStorageAdapter {
+  getItem: (key: string) => string | null;
+  setItem: (key: string, value: string) => void;
+  removeItem: (key: string) => void;
+}
+
+export interface ReturnDeadlineSessionRecord {
+  time: string;
+  dateIso: string;
+}
+
+export const RETURN_DEADLINE_STORAGE_PREFIX = 'idemo_planner_return_deadline_v1_';
+
+const ISO_DATE_STRICT_RE = /^\d{4}-\d{2}-\d{2}$/;
+const HHMM_SESSION_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+function getDefaultSessionStorage(): ReturnDeadlineStorageAdapter | null {
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      return window.sessionStorage;
+    }
+  } catch {
+    // Session storage blocked (e.g. private mode / sandbox)
+  }
+  return null;
+}
+
+export function getReturnDeadlineStorageKey(countryId: CountryId): string {
+  return `${RETURN_DEADLINE_STORAGE_PREFIX}${countryId}`;
+}
+
+export function parseStoredReturnDeadline(raw: unknown): ReturnDeadlineSessionRecord | null {
+  if (typeof raw !== 'string' || !raw.trim()) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<ReturnDeadlineSessionRecord>;
+    if (
+      parsed &&
+      typeof parsed.time === 'string' &&
+      HHMM_SESSION_RE.test(parsed.time.trim()) &&
+      typeof parsed.dateIso === 'string' &&
+      ISO_DATE_STRICT_RE.test(parsed.dateIso.trim())
+    ) {
+      return { time: parsed.time.trim(), dateIso: parsed.dateIso.trim() };
+    }
+  } catch {
+    // Malformed payload
+  }
+  return null;
+}
+
+const inMemoryReturnDeadlineFallback: Partial<Record<CountryId, ReturnDeadlineSessionRecord | null>> = {};
+
+/**
+ * Reads a country-scoped, destination-date-scoped return deadline from sessionStorage.
+ * Automatically clears and returns null if the destination-local calendar date has rolled over.
+ * Same-day records (even if expired during the current day) are returned so the UI can
+ * explain the expiry instead of silently falling back to unrestricted flexible outings.
+ */
+export function readSessionReturnDeadline(
+  countryId: CountryId,
+  now: Date = new Date(),
+  storage?: ReturnDeadlineStorageAdapter | null
+): ReturnDeadlineSessionRecord | null {
+  const adapter = storage !== undefined ? storage : getDefaultSessionStorage();
+  const todayIso = getDestinationTodayIso(countryId, now);
+  const key = getReturnDeadlineStorageKey(countryId);
+
+  let record: ReturnDeadlineSessionRecord | null = null;
+  let readFromAdapter = false;
+  if (adapter) {
+    try {
+      record = parseStoredReturnDeadline(adapter.getItem(key));
+      readFromAdapter = true;
+    } catch {
+      // Fall back to in-memory record if storage throws
+    }
+  }
+  if (!readFromAdapter) {
+    record = inMemoryReturnDeadlineFallback[countryId] ?? null;
+  }
+
+  if (!record) return null;
+
+  // Destination-local calendar rollover clears yesterday's deadline cleanly to default Flexible
+  if (record.dateIso !== todayIso) {
+    delete inMemoryReturnDeadlineFallback[countryId];
+    if (adapter) {
+      try {
+        adapter.removeItem(key);
+      } catch {
+        // Ignore cleanup failure
+      }
+    }
+    return null;
+  }
+
+  return record;
+}
+
+/**
+ * Persists or clears a validated destination-local return deadline in sessionStorage
+ * (never localStorage, never GPS/location metadata). Refuses to commit invalid deadlines.
+ */
+export function commitCountryReturnDeadline(
+  countryId: CountryId,
+  deadlineTime: string | null,
+  now: Date = new Date(),
+  storage?: ReturnDeadlineStorageAdapter | null
+): {
+  ok: boolean;
+  record: ReturnDeadlineSessionRecord | null;
+  evaluation: ReturnDeadlineEvaluation | null;
+} {
+  const adapter = storage !== undefined ? storage : getDefaultSessionStorage();
+  const key = getReturnDeadlineStorageKey(countryId);
+
+  if (deadlineTime === null) {
+    delete inMemoryReturnDeadlineFallback[countryId];
+    if (adapter) {
+      try {
+        adapter.removeItem(key);
+      } catch {
+        // Ignore storage error
+      }
+    }
+    const targetState = persistedTodayStateByCountry[countryId];
+    if (targetState) targetState.returnDeadline = null;
+    return { ok: true, record: null, evaluation: null };
+  }
+
+  const evaluation = validateReturnDeadline(deadlineTime, countryId, now);
+  if (!evaluation.isValid || !evaluation.deadlineTime) {
+    return { ok: false, record: null, evaluation };
+  }
+
+  const record: ReturnDeadlineSessionRecord = {
+    time: evaluation.deadlineTime,
+    dateIso: evaluation.destinationIsoDate,
+  };
+
+  let persisted = false;
+  if (adapter) {
+    try {
+      adapter.setItem(key, JSON.stringify(record));
+      persisted = true;
+    } catch {
+      persisted = false;
+    }
+  }
+  if (persisted) {
+    delete inMemoryReturnDeadlineFallback[countryId];
+  } else {
+    inMemoryReturnDeadlineFallback[countryId] = record;
+  }
+
+  const targetState = persistedTodayStateByCountry[countryId];
+  if (targetState) targetState.returnDeadline = record;
+  return { ok: true, record, evaluation };
+}
+
+export function getSuggestedDefaultDeadlineTime(countryId: CountryId, now: Date): string | null {
+  return getSameDayReturnDeadlineAvailability(countryId, now).suggestedDeadlineTime;
+}
 
 /**
  * In-memory session snapshot (isolated per country) so navigating from a stop to
@@ -88,8 +347,11 @@ interface PersistedTodayState {
   startHubId: PlanStartHubId;
   mobility: PlanMobilityMode;
   budgetMode: BudgetMode;
+  returnDeadline: ReturnDeadlineSessionRecord | null;
   activeIndex: number;
   expandedPlanId: string | null;
+  /** Minimal proposal identifiers and frozen ranking context (no duplicated recommendation objects) */
+  proposalSnapshot: StablePlannerProposalSnapshot | null;
 }
 
 const persistedTodayStateByCountry: Record<CountryId, PersistedTodayState> = {
@@ -98,34 +360,67 @@ const persistedTodayStateByCountry: Record<CountryId, PersistedTodayState> = {
     startHubId: 'new_belgrade',
     mobility: 'no_car',
     budgetMode: 'preferred',
+    returnDeadline: null,
     activeIndex: 0,
     expandedPlanId: null,
+    proposalSnapshot: null,
   },
   montenegro: {
     hours: 4,
     startHubId: 'kotor_old_town',
     mobility: 'no_car',
     budgetMode: 'preferred',
+    returnDeadline: null,
     activeIndex: 0,
     expandedPlanId: null,
+    proposalSnapshot: null,
   },
   croatia: {
     hours: 4,
     startHubId: 'zagreb_ban_jelacic',
     mobility: 'no_car',
     budgetMode: 'preferred',
+    returnDeadline: null,
     activeIndex: 0,
     expandedPlanId: null,
+    proposalSnapshot: null,
   },
   hungary: {
     hours: 4,
     startHubId: 'budapest_deak',
     mobility: 'no_car',
     budgetMode: 'preferred',
+    returnDeadline: null,
     activeIndex: 0,
     expandedPlanId: null,
+    proposalSnapshot: null,
   },
 };
+
+export function getCountryProposalSnapshot(countryId: CountryId): StablePlannerProposalSnapshot | null {
+  return (persistedTodayStateByCountry[countryId] || persistedTodayStateByCountry.serbia).proposalSnapshot;
+}
+
+export function setCountryProposalSnapshot(
+  countryId: CountryId,
+  snapshot: StablePlannerProposalSnapshot | null
+): void {
+  const target = persistedTodayStateByCountry[countryId];
+  if (target) {
+    target.proposalSnapshot = snapshot;
+  }
+}
+
+export function resetCountryProposalSnapshot(countryId?: CountryId): void {
+  if (countryId) {
+    const target = persistedTodayStateByCountry[countryId];
+    if (target) target.proposalSnapshot = null;
+    return;
+  }
+  (Object.keys(persistedTodayStateByCountry) as CountryId[]).forEach((cid) => {
+    persistedTodayStateByCountry[cid].proposalSnapshot = null;
+  });
+}
 
 function interpolate(template: string, vars: Record<string, string | number>): string {
   return Object.entries(vars).reduce(
@@ -350,6 +645,9 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
   onSelectRec,
   onOpenProducer,
   onOpenMoodOrbit,
+  personalRequestsEnabled = false,
+  onOpenPersonalRequest,
+  now: nowProp,
 }) => {
   const lang = String(language || 'en').toLowerCase();
   const t: Record<string, string> = TRANSLATIONS[lang] || TRANSLATIONS.en;
@@ -357,10 +655,43 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
   const defaultHubId = getDefaultStartHubForCountry(selectedCountryId, hubAvailability);
   const countryPersistedState = persistedTodayStateByCountry[selectedCountryId] || persistedTodayStateByCountry.serbia;
 
+  const [revalidationNow, setRevalidationNow] = useState<Date>(() => nowProp ?? new Date());
+  const effectiveNow = nowProp ?? revalidationNow;
+
   const [hours, setHours] = useState<PlanTimeWindowHours>(countryPersistedState.hours);
   const [startHubId, setStartHubId] = useState<PlanStartHubId>(countryPersistedState.startHubId);
   const [mobility, setMobility] = useState<PlanMobilityMode>(countryPersistedState.mobility);
-  const [budgetMode, setBudgetMode] = useState<BudgetMode>(countryPersistedState.budgetMode);
+  // Restore persisted budget mode synchronously on initial render so Strict never flashes Preferred outings
+  const [budgetModeState, setBudgetModeState] = useState<{
+    countryId: CountryId;
+    mode: BudgetMode;
+  }>(() => ({
+    countryId: selectedCountryId,
+    mode: resolveCountryBudgetMode(selectedCountryId),
+  }));
+  const budgetMode: BudgetMode =
+    budgetModeState.countryId === selectedCountryId
+      ? budgetModeState.mode
+      : resolveCountryBudgetMode(selectedCountryId);
+
+  // Restore session-scoped return deadline synchronously per country + destination date
+  const [returnDeadlineState, setReturnDeadlineState] = useState<{
+    countryId: CountryId;
+    record: ReturnDeadlineSessionRecord | null;
+  }>(() => ({
+    countryId: selectedCountryId,
+    record: readSessionReturnDeadline(selectedCountryId, effectiveNow),
+  }));
+  const rawReturnDeadline: ReturnDeadlineSessionRecord | null =
+    returnDeadlineState.countryId === selectedCountryId
+      ? returnDeadlineState.record
+      : readSessionReturnDeadline(selectedCountryId, effectiveNow);
+  const todayDestinationIso = getDestinationTodayIso(selectedCountryId, effectiveNow);
+  const activeReturnDeadline: ReturnDeadlineSessionRecord | null =
+    rawReturnDeadline && rawReturnDeadline.dateIso === todayDestinationIso
+      ? rawReturnDeadline
+      : null;
+
   const [activeIndex, setActiveIndex] = useState<number>(countryPersistedState.activeIndex);
   const [expandedPlanId, setExpandedPlanId] = useState<string | null>(countryPersistedState.expandedPlanId);
 
@@ -370,9 +701,15 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
   const [draftStartHubId, setDraftStartHubId] = useState<PlanStartHubId>(startHubId);
   const [draftMobility, setDraftMobility] = useState<PlanMobilityMode>(mobility);
   const [draftBudgetMode, setDraftBudgetMode] = useState<BudgetMode>(budgetMode);
+  const [draftDeadlineEnabled, setDraftDeadlineEnabled] = useState<boolean>(Boolean(activeReturnDeadline));
+  const [draftDeadlineTime, setDraftDeadlineTime] = useState<string>(
+    activeReturnDeadline?.time || getSuggestedDefaultDeadlineTime(selectedCountryId, effectiveNow) || ''
+  );
+  const [draftDeadlineError, setDraftDeadlineError] = useState<string | null>(null);
 
-  // Per-plan save error state (keeps card usable with concise retry message if save fails)
+  // Per-plan save error and pre-action feasibility block state
   const [saveErrorPlanId, setSaveErrorPlanId] = useState<string | null>(null);
+  const [actionBlockError, setActionBlockError] = useState<{ planId: string; message: string } | null>(null);
   const [savingPlanId, setSavingPlanId] = useState<string | null>(null);
   const [madeInSerbiaProducers, setMadeInSerbiaProducers] = useState(() =>
     getMadeInSerbiaProducers()
@@ -383,6 +720,8 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
 
   // Sync browsing state cleanly when switching destination countries
   useEffect(() => {
+    const freshNow = nowProp ?? new Date();
+    setRevalidationNow(freshNow);
     const nextState = persistedTodayStateByCountry[selectedCountryId] || persistedTodayStateByCountry.serbia;
     const validIds = new Set(
       getPlanStartHubsForCountry(selectedCountryId, hubAvailability).map((h) => h.id)
@@ -391,19 +730,30 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
       nextState.startHubId === 'live_gps' || validIds.has(nextState.startHubId)
         ? nextState.startHubId
         : getDefaultStartHubForCountry(selectedCountryId, hubAvailability);
+    const restoredBudgetMode = resolveCountryBudgetMode(selectedCountryId);
+    const restoredDeadline = readSessionReturnDeadline(selectedCountryId, freshNow);
+    nextState.budgetMode = restoredBudgetMode;
+    nextState.returnDeadline = restoredDeadline;
     setHours(nextState.hours);
     setStartHubId(safeHub);
     setMobility(nextState.mobility);
-    setBudgetMode(nextState.budgetMode);
+    setBudgetModeState({ countryId: selectedCountryId, mode: restoredBudgetMode });
+    setReturnDeadlineState({ countryId: selectedCountryId, record: restoredDeadline });
     setActiveIndex(nextState.activeIndex);
     setExpandedPlanId(nextState.expandedPlanId);
     setDraftHours(nextState.hours);
     setDraftStartHubId(safeHub);
     setDraftMobility(nextState.mobility);
-    setDraftBudgetMode(nextState.budgetMode);
+    setDraftBudgetMode(restoredBudgetMode);
+    setDraftDeadlineEnabled(Boolean(restoredDeadline));
+    setDraftDeadlineTime(
+      restoredDeadline?.time || getSuggestedDefaultDeadlineTime(selectedCountryId, freshNow) || ''
+    );
+    setDraftDeadlineError(null);
     setIsSheetOpen(false);
     setSaveErrorPlanId(null);
-  }, [selectedCountryId, hubAvailability]);
+    setActionBlockError(null);
+  }, [selectedCountryId, hubAvailability, nowProp]);
 
   useEffect(() => {
     const syncProducers = () => setMadeInSerbiaProducers(getMadeInSerbiaProducers());
@@ -486,47 +836,130 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
     return valid ? startHubId : defaultHubId;
   }, [startHubId, isLiveGpsAvailable, startHubOptions, defaultHubId]);
 
-  const curatedPlans = useMemo(() => {
-    return generateTimeBoxedPlans(
-      allRecommendations,
-      {
-        countryId: selectedCountryId,
-        hours,
-        startHubId: effectiveStartHubId,
-        mobility,
-        language: lang,
-        orbitX,
-        orbitY,
-        hasAppliedMoodOrbit,
-        budget,
-        budgetMode,
-        selectedCategories,
-        currentWeather,
-        customOrigin: recoveryAnchor
-          ? { coords: recoveryAnchor.coords, label: recoveryAnchor.originLabel }
-          : undefined,
-        recoveryPace: recoveryAnchor?.recoveryPace,
-        hubAvailability,
-      },
-      3
+  const activeDeadlineEval: ReturnDeadlineEvaluation | null = useMemo(() => {
+    if (!activeReturnDeadline) return null;
+    return validateReturnDeadline(
+      activeReturnDeadline.time,
+      selectedCountryId,
+      effectiveNow,
+      activeReturnDeadline.dateIso
     );
-  }, [
-    allRecommendations,
-    selectedCountryId,
-    hours,
-    effectiveStartHubId,
-    mobility,
-    lang,
-    orbitX,
-    orbitY,
-    hasAppliedMoodOrbit,
-    budget,
-    budgetMode,
-    selectedCategories,
-    currentWeather,
-    recoveryAnchor,
-    hubAvailability,
-  ]);
+  }, [activeReturnDeadline, selectedCountryId, effectiveNow]);
+
+  const isDeadlineExpired = Boolean(
+    activeReturnDeadline && activeDeadlineEval && !activeDeadlineEval.isValid
+  );
+
+  // Revalidate when app becomes visible/focused again (handles calendar rollover & deadline expiry)
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof document === 'undefined' || nowProp) return;
+    const handleRevalidate = () => {
+      if (document.visibilityState && document.visibilityState !== 'visible') return;
+      const freshNow = new Date();
+      setRevalidationNow(freshNow);
+      const checked = readSessionReturnDeadline(selectedCountryId, freshNow);
+      setReturnDeadlineState({ countryId: selectedCountryId, record: checked });
+    };
+    document.addEventListener('visibilitychange', handleRevalidate);
+    window.addEventListener('focus', handleRevalidate);
+    return () => {
+      document.removeEventListener('visibilitychange', handleRevalidate);
+      window.removeEventListener('focus', handleRevalidate);
+    };
+  }, [selectedCountryId, nowProp]);
+
+  // Single lightweight expiry timer ONLY while a valid deadline is active (no continuous polling)
+  useEffect(() => {
+    if (
+      typeof window === 'undefined' ||
+      nowProp ||
+      !activeDeadlineEval ||
+      !activeDeadlineEval.isValid ||
+      activeDeadlineEval.deadlineTimestampMs === null
+    ) {
+      return;
+    }
+    const minWindowMs = GATE_3D_PLANNING_CONSTANTS.minimumReturnWindowMins * 60000;
+    const triggerAtMs = activeDeadlineEval.deadlineTimestampMs - minWindowMs + 1000;
+    const delayMs = Math.max(1000, Math.min(triggerAtMs - Date.now(), 2147483000));
+    const timerId = window.setTimeout(() => {
+      const freshNow = new Date();
+      setRevalidationNow(freshNow);
+      const checked = readSessionReturnDeadline(selectedCountryId, freshNow);
+      setReturnDeadlineState({ countryId: selectedCountryId, record: checked });
+    }, delayMs);
+    return () => window.clearTimeout(timerId);
+  }, [activeDeadlineEval, selectedCountryId, nowProp]);
+
+  const [refreshNonce, setRefreshNonce] = useState<number>(0);
+  const lastHandledRefreshNonceRef = useRef<number>(0);
+
+  const planRequest: TimeBoxedPlanRequest = useMemo(
+    () => ({
+      countryId: selectedCountryId,
+      hours,
+      startHubId: effectiveStartHubId,
+      mobility,
+      language: lang,
+      orbitX,
+      orbitY,
+      hasAppliedMoodOrbit,
+      budget,
+      budgetMode,
+      selectedCategories,
+      currentWeather,
+      customOrigin: recoveryAnchor
+        ? { coords: recoveryAnchor.coords, label: recoveryAnchor.originLabel }
+        : undefined,
+      recoveryPace: recoveryAnchor?.recoveryPace,
+      hubAvailability,
+      returnDeadlineTime: activeReturnDeadline?.time ?? null,
+      returnDeadlineDateIso: activeReturnDeadline?.dateIso ?? null,
+      now: effectiveNow,
+    }),
+    [
+      selectedCountryId,
+      hours,
+      effectiveStartHubId,
+      mobility,
+      lang,
+      orbitX,
+      orbitY,
+      hasAppliedMoodOrbit,
+      budget,
+      budgetMode,
+      selectedCategories,
+      currentWeather,
+      recoveryAnchor,
+      hubAvailability,
+      activeReturnDeadline,
+      effectiveNow,
+    ]
+  );
+
+  const stablePlanResolution = useMemo(() => {
+    const forceRefresh = refreshNonce !== lastHandledRefreshNonceRef.current;
+    return resolveStableTimeBoxedPlans(
+      allRecommendations,
+      planRequest,
+      countryPersistedState.proposalSnapshot,
+      { maxPlans: 3, forceRefresh }
+    );
+  }, [allRecommendations, planRequest, countryPersistedState, refreshNonce]);
+
+  const curatedPlans = stablePlanResolution.plans;
+
+  // Persist minimal proposal snapshot (identifiers + frozen ranking context) in country session state
+  useEffect(() => {
+    lastHandledRefreshNonceRef.current = refreshNonce;
+    countryPersistedState.proposalSnapshot = stablePlanResolution.snapshot;
+  }, [countryPersistedState, stablePlanResolution.snapshot, refreshNonce]);
+
+  // Evaluate empty-state alternatives ONLY when no outings qualify (zero work when plans exist)
+  const emptyStateEvaluation: PlannerEmptyStateEvaluation | null = useMemo(() => {
+    if (curatedPlans.length > 0) return null;
+    return evaluatePlannerEmptyStateAlternatives(allRecommendations, planRequest);
+  }, [curatedPlans.length, allRecommendations, planRequest]);
 
   // Clamp activeIndex if result count shrinks
   useEffect(() => {
@@ -550,9 +983,19 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
     countryPersistedState.startHubId = effectiveStartHubId;
     countryPersistedState.mobility = mobility;
     countryPersistedState.budgetMode = budgetMode;
+    countryPersistedState.returnDeadline = activeReturnDeadline;
     countryPersistedState.activeIndex = activeIndex;
     countryPersistedState.expandedPlanId = expandedPlanId;
-  }, [countryPersistedState, hours, effectiveStartHubId, mobility, budgetMode, activeIndex, expandedPlanId]);
+  }, [
+    countryPersistedState,
+    hours,
+    effectiveStartHubId,
+    mobility,
+    budgetMode,
+    activeReturnDeadline,
+    activeIndex,
+    expandedPlanId,
+  ]);
 
   const scrollToSlide = useCallback((index: number, behavior: ScrollBehavior = 'smooth') => {
     const track = carouselRef.current;
@@ -633,49 +1076,190 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
     return () => window.removeEventListener('keydown', handleKey);
   }, [isSheetOpen]);
 
+  const getDeadlineValidationErrorText = useCallback(
+    (reason: ReturnDeadlineInvalidReason | undefined, nowTimeLabel: string): string => {
+      if (reason === 'past_or_now') {
+        return interpolate(
+          t.planner_return_deadline_err_past ||
+            'Choose a return time later than the current local time ({now}).',
+          { now: nowTimeLabel }
+        );
+      }
+      if (reason === 'too_soon') {
+        return interpolate(
+          t.planner_return_deadline_err_too_soon ||
+            'Allow at least 60 minutes from the current local time ({now}).',
+          { now: nowTimeLabel }
+        );
+      }
+      if (reason === 'dst_nonexistent' || reason === 'dst_ambiguous') {
+        return (
+          t.planner_return_deadline_err_dst ||
+          "This clock time is unavailable during today's daylight-saving change. Choose another time."
+        );
+      }
+      return (
+        t.planner_return_deadline_err_invalid || 'Enter a valid local return time for today.'
+      );
+    },
+    [
+      t.planner_return_deadline_err_past,
+      t.planner_return_deadline_err_too_soon,
+      t.planner_return_deadline_err_dst,
+      t.planner_return_deadline_err_invalid,
+    ]
+  );
+
   const openFilterSheet = useCallback(() => {
+    const freshNow = nowProp ?? new Date();
+    setRevalidationNow(freshNow);
     setDraftHours(hours);
     setDraftStartHubId(effectiveStartHubId);
     setDraftMobility(mobility);
     setDraftBudgetMode(budgetMode);
+    setDraftDeadlineEnabled(Boolean(activeReturnDeadline));
+    setDraftDeadlineTime(
+      activeReturnDeadline?.time || getSuggestedDefaultDeadlineTime(selectedCountryId, freshNow) || ''
+    );
+    setDraftDeadlineError(null);
     setIsSheetOpen(true);
-  }, [hours, effectiveStartHubId, mobility, budgetMode]);
+  }, [hours, effectiveStartHubId, mobility, budgetMode, activeReturnDeadline, selectedCountryId, nowProp]);
 
   const dismissFilterSheet = useCallback(() => {
-    // Discard uncommitted draft changes
+    // Discard uncommitted draft changes (never persists unapplied budget mode or deadline)
+    setDraftDeadlineError(null);
     setIsSheetOpen(false);
   }, []);
 
   const applyFilterSheet = useCallback(() => {
+    const freshNow = nowProp ?? new Date();
+    // Keep displayed destination clock strictly synchronized with the validation instant
+    setRevalidationNow(freshNow);
+    let nextDeadlineRecord: ReturnDeadlineSessionRecord | null = null;
+    if (draftDeadlineEnabled) {
+      const availability = getSameDayReturnDeadlineAvailability(selectedCountryId, freshNow);
+      if (!availability.hasValidSameDayDeadline) {
+        setDraftDeadlineError(
+          t.planner_return_deadline_unavailable_today ||
+            'Too late today for a same-day return time. Flexible remains available.'
+        );
+        return;
+      }
+      const commitRes = commitCountryReturnDeadline(selectedCountryId, draftDeadlineTime, freshNow);
+      if (!commitRes.ok) {
+        const errText = getDeadlineValidationErrorText(
+          commitRes.evaluation?.reason,
+          commitRes.evaluation?.nowTimeLabel || availability.nowTimeLabel
+        );
+        setDraftDeadlineError(errText);
+        return;
+      }
+      nextDeadlineRecord = commitRes.record;
+    } else {
+      commitCountryReturnDeadline(selectedCountryId, null, freshNow);
+    }
+
+    const appliedBudgetMode = commitCountryBudgetMode(selectedCountryId, draftBudgetMode);
     setHours(draftHours);
     setStartHubId(draftStartHubId);
     setMobility(draftMobility);
-    setBudgetMode(draftBudgetMode);
+    setBudgetModeState({ countryId: selectedCountryId, mode: appliedBudgetMode });
+    setReturnDeadlineState({ countryId: selectedCountryId, record: nextDeadlineRecord });
+    setDraftDeadlineError(null);
     setExpandedPlanId(null);
     setSaveErrorPlanId(null);
+    setActionBlockError(null);
     setActiveIndex(0);
     countryPersistedState.hours = draftHours;
     countryPersistedState.startHubId = draftStartHubId;
     countryPersistedState.mobility = draftMobility;
-    countryPersistedState.budgetMode = draftBudgetMode;
+    countryPersistedState.budgetMode = appliedBudgetMode;
+    countryPersistedState.returnDeadline = nextDeadlineRecord;
     countryPersistedState.activeIndex = 0;
     countryPersistedState.expandedPlanId = null;
     setIsSheetOpen(false);
     window.requestAnimationFrame(() => {
       carouselRef.current?.scrollTo({ left: 0, behavior: 'auto' });
     });
-  }, [countryPersistedState, draftHours, draftStartHubId, draftMobility, draftBudgetMode]);
+  }, [
+    selectedCountryId,
+    countryPersistedState,
+    draftHours,
+    draftStartHubId,
+    draftMobility,
+    draftBudgetMode,
+    draftDeadlineEnabled,
+    draftDeadlineTime,
+    nowProp,
+    getDeadlineValidationErrorText,
+    t.planner_return_deadline_unavailable_today,
+  ]);
 
   const switchToPreferredBudgetMode = useCallback(() => {
-    setBudgetMode('preferred');
-    setDraftBudgetMode('preferred');
+    const appliedBudgetMode = commitCountryBudgetMode(selectedCountryId, 'preferred');
+    setBudgetModeState({ countryId: selectedCountryId, mode: appliedBudgetMode });
+    setDraftBudgetMode(appliedBudgetMode);
     setExpandedPlanId(null);
     setSaveErrorPlanId(null);
+    setActionBlockError(null);
     setActiveIndex(0);
-    countryPersistedState.budgetMode = 'preferred';
+    countryPersistedState.budgetMode = appliedBudgetMode;
     countryPersistedState.activeIndex = 0;
     countryPersistedState.expandedPlanId = null;
-  }, [countryPersistedState]);
+  }, [selectedCountryId, countryPersistedState]);
+
+  const clearReturnDeadline = useCallback(() => {
+    const freshNow = nowProp ?? new Date();
+    commitCountryReturnDeadline(selectedCountryId, null, freshNow);
+    setRevalidationNow(freshNow);
+    setReturnDeadlineState({ countryId: selectedCountryId, record: null });
+    setDraftDeadlineEnabled(false);
+    setDraftDeadlineError(null);
+    setExpandedPlanId(null);
+    setSaveErrorPlanId(null);
+    setActionBlockError(null);
+    setActiveIndex(0);
+    countryPersistedState.returnDeadline = null;
+    countryPersistedState.activeIndex = 0;
+    countryPersistedState.expandedPlanId = null;
+  }, [selectedCountryId, countryPersistedState, nowProp]);
+
+  const applyTimeWindowHours = useCallback(
+    (nextHours: PlanTimeWindowHours) => {
+      setHours(nextHours);
+      setDraftHours(nextHours);
+      setExpandedPlanId(null);
+      setSaveErrorPlanId(null);
+      setActionBlockError(null);
+      setActiveIndex(0);
+      countryPersistedState.hours = nextHours;
+      countryPersistedState.activeIndex = 0;
+      countryPersistedState.expandedPlanId = null;
+      window.requestAnimationFrame(() => {
+        carouselRef.current?.scrollTo({ left: 0, behavior: 'auto' });
+      });
+    },
+    [countryPersistedState]
+  );
+
+  const handleRefreshIdeas = useCallback(() => {
+    const freshNow = nowProp ?? new Date();
+    setRevalidationNow(freshNow);
+    const checkedDeadline = readSessionReturnDeadline(selectedCountryId, freshNow);
+    setReturnDeadlineState({ countryId: selectedCountryId, record: checkedDeadline });
+    countryPersistedState.returnDeadline = checkedDeadline;
+    countryPersistedState.proposalSnapshot = null;
+    countryPersistedState.activeIndex = 0;
+    countryPersistedState.expandedPlanId = null;
+    setExpandedPlanId(null);
+    setSaveErrorPlanId(null);
+    setActionBlockError(null);
+    setActiveIndex(0);
+    setRefreshNonce((n) => n + 1);
+    window.requestAnimationFrame(() => {
+      carouselRef.current?.scrollTo({ left: 0, behavior: 'auto' });
+    });
+  }, [selectedCountryId, countryPersistedState, nowProp]);
 
   const formatTimeLabel = useCallback(
     (w: PlanTimeWindowHours): string => {
@@ -694,8 +1278,24 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
     );
   }, [recoveryAnchor, startHubOptions, effectiveStartHubId, defaultHubId, lang]);
 
+  const destinationClockNowParts = useMemo(
+    () => getDestinationNowParts(selectedCountryId, effectiveNow),
+    [selectedCountryId, effectiveNow]
+  );
+  const destinationClockNowLabel = `${String(destinationClockNowParts.hour).padStart(2, '0')}:${String(destinationClockNowParts.minute).padStart(2, '0')}`;
+  const sameDayDeadlineAvailability = useMemo(
+    () => getSameDayReturnDeadlineAvailability(selectedCountryId, effectiveNow),
+    [selectedCountryId, effectiveNow]
+  );
+  const isNewDeadlineUnavailableToday = !sameDayDeadlineAvailability.hasValidSameDayDeadline;
+
   const summaryLineText = useMemo(() => {
     const timePart = formatTimeLabel(hours);
+    const deadlinePart = activeReturnDeadline
+      ? ` · ${interpolate(t.planner_return_deadline_summary || 'Be back by {time}', {
+          time: activeReturnDeadline.time,
+        })}`
+      : '';
     const areaPart = interpolate(t.planner_today_from_area || 'From {area}', {
       area: currentHubLabel,
     });
@@ -709,27 +1309,74 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
             budget: Math.round(budget),
           })}`
         : '';
-    return `${timePart} · ${areaPart} · ${transportPart}${strictPart}`;
+    return `${timePart}${deadlinePart} · ${areaPart} · ${transportPart}${strictPart}`;
   }, [
     hours,
     formatTimeLabel,
+    activeReturnDeadline,
     currentHubLabel,
     mobility,
     budgetMode,
     budget,
+    t.planner_return_deadline_summary,
     t.planner_today_from_area,
     t.planner_today_no_car,
     t.planner_today_with_car,
     t.planner_budget_strict_summary,
   ]);
 
+  const verifyPlanBeforeAction = useCallback(
+    (plan: CuratedTimeBoxedPlan): boolean => {
+      if (!activeReturnDeadline) return true;
+      const freshNow = nowProp ?? new Date();
+      const check = revalidateCuratedPlanFeasibility(
+        plan,
+        {
+          countryId: selectedCountryId,
+          hours,
+          returnDeadlineTime: activeReturnDeadline.time,
+          returnDeadlineDateIso: activeReturnDeadline.dateIso,
+        },
+        freshNow
+      );
+      if (check.feasible) {
+        setActionBlockError(null);
+        return true;
+      }
+      setRevalidationNow(freshNow);
+      const checkedSession = readSessionReturnDeadline(selectedCountryId, freshNow);
+      setReturnDeadlineState({ countryId: selectedCountryId, record: checkedSession });
+      setActionBlockError({
+        planId: plan.id,
+        message: interpolate(
+          t.planner_return_deadline_action_blocked ||
+            'This outing no longer fits before {time} or is no longer open for the full visit. Please adjust your time.',
+          { time: activeReturnDeadline.time }
+        ),
+      });
+      return false;
+    },
+    [
+      activeReturnDeadline,
+      selectedCountryId,
+      hours,
+      nowProp,
+      t.planner_return_deadline_action_blocked,
+    ]
+  );
+
   const handlePrimarySaveAction = async (plan: CuratedTimeBoxedPlan, alreadySaved: boolean) => {
     if (alreadySaved) {
       setSaveErrorPlanId(null);
+      setActionBlockError(null);
       onViewInPlanner?.(plan);
       return;
     }
+    if (!verifyPlanBeforeAction(plan)) {
+      return;
+    }
     setSaveErrorPlanId(null);
+    setActionBlockError(null);
     setSavingPlanId(plan.id);
     try {
       const ok = await onSavePlan(plan);
@@ -741,6 +1388,13 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
     } finally {
       setSavingPlanId(null);
     }
+  };
+
+  const handleTailorAction = (plan: CuratedTimeBoxedPlan) => {
+    if (!verifyPlanBeforeAction(plan)) {
+      return;
+    }
+    onAskLocalToTailor(plan);
   };
 
   const sheetPortal =
@@ -809,6 +1463,131 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
                       );
                     })}
                   </div>
+                </fieldset>
+
+                {/* 1b. Optional Be back by return deadline (destination-local time) */}
+                <fieldset className="space-y-2">
+                  <legend className="text-[13px] font-sans font-semibold text-[#2D3025]">
+                    {t.planner_return_deadline_label || 'Be back by'}
+                  </legend>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      data-testid="timeboxed-deadline-mode-flexible"
+                      aria-pressed={!draftDeadlineEnabled}
+                      onClick={() => {
+                        setRevalidationNow(nowProp ?? new Date());
+                        setDraftDeadlineEnabled(false);
+                        setDraftDeadlineError(null);
+                      }}
+                      className={`min-h-[46px] px-3 rounded-[10px] text-[14.5px] font-sans font-medium border transition-colors cursor-pointer ${
+                        !draftDeadlineEnabled
+                          ? 'bg-[#2D3025] text-[#FAF9F5] border-[#2D3025]'
+                          : 'bg-white text-[#2D3025] border-[#DDD7C8] hover:bg-[#F3EFE6]'
+                      }`}
+                    >
+                      {t.planner_return_deadline_flexible || 'Flexible'}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="timeboxed-deadline-mode-select"
+                      aria-pressed={draftDeadlineEnabled}
+                      disabled={isNewDeadlineUnavailableToday && !activeReturnDeadline}
+                      onClick={() => {
+                        const freshNow = nowProp ?? new Date();
+                        setRevalidationNow(freshNow);
+                        const avail = getSameDayReturnDeadlineAvailability(selectedCountryId, freshNow);
+                        if (!avail.hasValidSameDayDeadline && !activeReturnDeadline) {
+                          return;
+                        }
+                        setDraftDeadlineEnabled(true);
+                        if (!draftDeadlineTime && avail.suggestedDeadlineTime) {
+                          setDraftDeadlineTime(avail.suggestedDeadlineTime);
+                        }
+                        setDraftDeadlineError(null);
+                      }}
+                      className={`min-h-[46px] px-3 rounded-[10px] text-[14.5px] font-sans font-medium border transition-colors ${
+                        isNewDeadlineUnavailableToday && !activeReturnDeadline
+                          ? 'bg-[#F3EFE6] text-[#8A877D] border-[#E2DDD0] cursor-not-allowed opacity-70'
+                          : draftDeadlineEnabled
+                            ? 'bg-[#2D3025] text-[#FAF9F5] border-[#2D3025] cursor-pointer'
+                            : 'bg-white text-[#2D3025] border-[#DDD7C8] hover:bg-[#F3EFE6] cursor-pointer'
+                      }`}
+                    >
+                      {t.planner_return_deadline_select || 'Select time'}
+                    </button>
+                  </div>
+                  {isNewDeadlineUnavailableToday && !draftDeadlineEnabled && (
+                    <div className="space-y-1 pt-0.5">
+                      <p
+                        data-testid="timeboxed-return-deadline-unavailable-today"
+                        className="text-[12.5px] font-sans text-[#5A584F] leading-snug"
+                      >
+                        {t.planner_return_deadline_unavailable_today ||
+                          'Too late today for a same-day return time. Flexible remains available.'}
+                      </p>
+                      <p
+                        data-testid="timeboxed-return-deadline-local-now"
+                        className="text-[12.5px] font-sans text-[#5A584F] leading-snug tabular-nums"
+                      >
+                        {interpolate(
+                          t.planner_return_deadline_local_now || 'Local time now: {time}',
+                          { time: destinationClockNowLabel }
+                        )}
+                        {destinationClockNowParts.timeZone
+                          ? ` · ${destinationClockNowParts.timeZone}`
+                          : ''}
+                      </p>
+                    </div>
+                  )}
+                  {draftDeadlineEnabled && (
+                    <div className="space-y-1.5 pt-0.5">
+                      <input
+                        id="timeboxed-return-deadline-input"
+                        data-testid="timeboxed-return-deadline-input"
+                        type="time"
+                        disabled={isNewDeadlineUnavailableToday}
+                        aria-label={t.planner_return_deadline_label || 'Be back by'}
+                        value={draftDeadlineTime}
+                        onChange={(e) => {
+                          setRevalidationNow(nowProp ?? new Date());
+                          setDraftDeadlineTime(e.target.value);
+                          setDraftDeadlineError(null);
+                        }}
+                        className="w-full min-h-[46px] rounded-[10px] border border-[#DDD7C8] bg-white disabled:bg-[#F3EFE6] disabled:text-[#7A776E] disabled:cursor-not-allowed px-3.5 text-[15px] font-sans font-medium text-[#2D3025] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#800020]"
+                      />
+                      <p
+                        data-testid="timeboxed-return-deadline-local-now"
+                        className="text-[12.5px] font-sans text-[#5A584F] leading-snug tabular-nums"
+                      >
+                        {interpolate(
+                          t.planner_return_deadline_local_now || 'Local time now: {time}',
+                          { time: destinationClockNowLabel }
+                        )}
+                        {destinationClockNowParts.timeZone
+                          ? ` · ${destinationClockNowParts.timeZone}`
+                          : ''}
+                      </p>
+                      {isNewDeadlineUnavailableToday && !draftDeadlineError && (
+                        <p
+                          data-testid="timeboxed-return-deadline-unavailable-today"
+                          className="text-[12.5px] font-sans font-medium text-[#7A2E1D] leading-snug"
+                        >
+                          {t.planner_return_deadline_unavailable_today ||
+                            'Too late today for a same-day return time. Flexible remains available.'}
+                        </p>
+                      )}
+                      {draftDeadlineError && (
+                        <p
+                          role="alert"
+                          data-testid="timeboxed-return-deadline-error"
+                          className="text-[12.5px] font-sans font-medium text-[#7A2E1D] leading-snug"
+                        >
+                          {draftDeadlineError}
+                        </p>
+                      )}
+                    </div>
+                  )}
                 </fieldset>
 
                 {/* 2. Starting area dropdown */}
@@ -976,8 +1755,8 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
         <CompanionHelpButton context="time_boxed_planner" className="-mr-2 -my-1.5 shrink-0" />
       </div>
 
-      {/* Single Readable Filter Summary Line */}
-      <div className="mt-1">
+      {/* Single Readable Filter Summary Line + Discreet Refresh Action */}
+      <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
         <button
           type="button"
           data-testid="timeboxed-filter-summary-btn"
@@ -995,6 +1774,16 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
               isSheetOpen ? 'rotate-180' : ''
             }`}
           />
+        </button>
+
+        <button
+          type="button"
+          data-testid="timeboxed-refresh-ideas-btn"
+          onClick={handleRefreshIdeas}
+          className="min-h-[44px] -my-1.5 py-1.5 px-1 inline-flex items-center gap-1.5 font-sans text-[13.5px] font-medium text-[#5A584F] hover:text-[#2D3025] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#800020] rounded-md shrink-0"
+        >
+          <RotateCw size={13.5} strokeWidth={1.9} aria-hidden="true" />
+          <span>{t.planner_refresh_ideas || 'Refresh ideas'}</span>
         </button>
       </div>
 
@@ -1030,47 +1819,143 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
         </div>
       )}
 
-      {/* Carousel / Empty State */}
-      {curatedPlans.length === 0 ? (
-        <div
-          data-testid="timeboxed-empty-state"
-          className="mt-4 py-7 px-4 border-t border-b border-[#E5E0D4] text-left space-y-3"
-        >
-          <p className="font-sans text-[15px] text-[#45433A] leading-relaxed">
-            {budgetMode === 'strict' && typeof budget === 'number' && Number.isFinite(budget) && budget > 0
-              ? interpolate(
-                  t.planner_budget_strict_empty ||
-                    'No outings fit strictly within €{budget} for these preferences. Switch to Preferred or adjust your preferences.',
-                  { budget: Math.round(budget) }
-                )
-              : t.planner_today_empty_title || 'No outings match these preferences yet.'}
-          </p>
-          <div className="flex flex-wrap items-center gap-2.5">
-            {budgetMode === 'strict' && typeof budget === 'number' && Number.isFinite(budget) && budget > 0 && (
+      {/* Carousel / Actionable Empty State */}
+      {curatedPlans.length === 0 ? (() => {
+        const hasPositiveBudget =
+          typeof budget === 'number' && Number.isFinite(budget) && budget > 0;
+        const canClearDeadline = Boolean(activeReturnDeadline && emptyStateEvaluation?.canClearDeadline);
+        const canSwitchToPreferred = Boolean(
+          budgetMode === 'strict' && hasPositiveBudget && emptyStateEvaluation?.canSwitchToPreferred
+        );
+        const nextViableHours = emptyStateEvaluation?.nextViableHours ?? null;
+        const primaryConstraint = emptyStateEvaluation?.primaryConstraint ?? 'combined_or_location';
+        const hasDirectRecoveryAction =
+          canClearDeadline || canSwitchToPreferred || nextViableHours !== null;
+
+        let emptyExplanation: string;
+        if (primaryConstraint === 'deadline_expired' && activeReturnDeadline) {
+          emptyExplanation = interpolate(
+            t.planner_return_deadline_expired_empty ||
+              'Your {time} return time has passed or leaves too little time for an outing. Adjust or clear it.',
+            { time: activeReturnDeadline.time }
+          );
+        } else if (
+          primaryConstraint === 'budget_and_deadline' &&
+          activeReturnDeadline &&
+          hasPositiveBudget
+        ) {
+          emptyExplanation = interpolate(
+            t.planner_return_deadline_both_strict_empty ||
+              'No outings fit both €{budget} and a {time} return for these preferences. Adjust your preferences, switch budget mode, or clear the return time.',
+            { budget: Math.round(budget!), time: activeReturnDeadline.time }
+          );
+        } else if (primaryConstraint === 'budget_strict' && hasPositiveBudget) {
+          emptyExplanation = interpolate(
+            t.planner_budget_strict_empty ||
+              'No outings fit strictly within €{budget} for these preferences. Switch to Preferred or adjust your preferences.',
+            { budget: Math.round(budget!) }
+          );
+        } else if (primaryConstraint === 'return_deadline' && activeReturnDeadline) {
+          emptyExplanation = interpolate(
+            t.planner_return_deadline_strict_empty ||
+              'No outings fit before {time} for these preferences. Adjust your preferences or switch to Flexible time.',
+            { time: activeReturnDeadline.time }
+          );
+        } else if (primaryConstraint === 'time_window' && nextViableHours !== null) {
+          emptyExplanation = interpolate(
+            t.planner_empty_time_window ||
+              'No outings fit within {current} from {area}. Extending to {next} unlocks viable options.',
+            {
+              current: formatTimeLabel(hours),
+              area: currentHubLabel,
+              next: formatTimeLabel(nextViableHours),
+            }
+          );
+        } else {
+          emptyExplanation =
+            t.planner_empty_combined ||
+            'No outings qualify for this combination of time, starting area, and preferences. Adjust your preferences to broaden the options.';
+        }
+
+        const primaryAction: 'clear_deadline' | 'switch_preferred' | 'next_window' | 'adjust' =
+          canClearDeadline
+            ? 'clear_deadline'
+            : canSwitchToPreferred
+              ? 'switch_preferred'
+              : nextViableHours !== null
+                ? 'next_window'
+                : 'adjust';
+
+        const primaryBtnCls =
+          'min-h-[44px] px-5 rounded-[10px] bg-[#800020] hover:bg-[#6A001A] text-[#FAF9F5] font-sans text-[14.5px] font-semibold transition-colors cursor-pointer';
+        const secondaryBtnCls =
+          'min-h-[44px] px-5 rounded-[10px] border border-[#2D3025] bg-transparent text-[#2D3025] hover:bg-[#EFECE3] font-sans text-[14.5px] font-semibold transition-colors cursor-pointer';
+
+        return (
+          <div
+            data-testid="timeboxed-empty-state"
+            data-empty-constraint={primaryConstraint}
+            className="mt-4 py-7 px-4 border-t border-b border-[#E5E0D4] text-left space-y-3"
+          >
+            <p className="font-sans text-[15px] text-[#45433A] leading-relaxed">
+              {emptyExplanation}
+            </p>
+            <div className="flex flex-wrap items-center gap-2.5">
+              {canClearDeadline && (
+                <button
+                  type="button"
+                  data-testid="timeboxed-empty-clear-deadline-btn"
+                  onClick={clearReturnDeadline}
+                  className={primaryAction === 'clear_deadline' ? primaryBtnCls : secondaryBtnCls}
+                >
+                  {t.planner_return_deadline_clear || 'Use Flexible time'}
+                </button>
+              )}
+              {canSwitchToPreferred && (
+                <button
+                  type="button"
+                  data-testid="timeboxed-empty-switch-preferred-btn"
+                  onClick={switchToPreferredBudgetMode}
+                  className={primaryAction === 'switch_preferred' ? primaryBtnCls : secondaryBtnCls}
+                >
+                  {t.planner_budget_switch_preferred || 'Switch to Preferred'}
+                </button>
+              )}
+              {nextViableHours !== null && (
+                <button
+                  type="button"
+                  data-testid="timeboxed-empty-next-window-btn"
+                  data-next-hours={nextViableHours}
+                  onClick={() => applyTimeWindowHours(nextViableHours)}
+                  className={primaryAction === 'next_window' ? primaryBtnCls : secondaryBtnCls}
+                >
+                  {interpolate(t.planner_empty_try_window || 'Try {window}', {
+                    window: formatTimeLabel(nextViableHours),
+                  })}
+                </button>
+              )}
               <button
                 type="button"
-                data-testid="timeboxed-empty-switch-preferred-btn"
-                onClick={switchToPreferredBudgetMode}
-                className="min-h-[44px] px-5 rounded-[10px] bg-[#800020] hover:bg-[#6A001A] text-[#FAF9F5] font-sans text-[14.5px] font-semibold transition-colors cursor-pointer"
+                data-testid="timeboxed-empty-adjust-btn"
+                onClick={openFilterSheet}
+                className={hasDirectRecoveryAction ? secondaryBtnCls : primaryBtnCls}
               >
-                {t.planner_budget_switch_preferred || 'Switch to Preferred'}
+                {t.planner_today_adjust_preferences || 'Adjust preferences'}
               </button>
-            )}
-            <button
-              type="button"
-              data-testid="timeboxed-empty-adjust-btn"
-              onClick={openFilterSheet}
-              className={`min-h-[44px] px-5 rounded-[10px] font-sans text-[14.5px] font-semibold transition-colors cursor-pointer ${
-                budgetMode === 'strict' && typeof budget === 'number' && Number.isFinite(budget) && budget > 0
-                  ? 'border border-[#2D3025] bg-transparent text-[#2D3025] hover:bg-[#EFECE3]'
-                  : 'bg-[#800020] hover:bg-[#6A001A] text-[#FAF9F5]'
-              }`}
-            >
-              {t.planner_today_adjust_preferences || 'Adjust preferences'}
-            </button>
+              {personalRequestsEnabled && typeof onOpenPersonalRequest === 'function' && (
+                <button
+                  type="button"
+                  data-testid="timeboxed-empty-personal-request-btn"
+                  onClick={onOpenPersonalRequest}
+                  className={secondaryBtnCls}
+                >
+                  {t.planner_empty_personal_request || 'Send a Personal Request'}
+                </button>
+              )}
+            </div>
           </div>
-        </div>
-      ) : (
+        );
+      })() : (
         <div className="mt-3">
           {/* Horizontal Swipeable Carousel (Peek Next Photo on Right When > 1 Result) */}
           <div
@@ -1142,6 +2027,16 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
                   >
                     {metaLine}
                   </p>
+
+                  {/* 4a. Transparent Flexible Overrun Disclosure (when outing exceeds selected window within allowance) */}
+                  {plan.timing?.flexibleOverrunNote && (
+                    <p
+                      data-testid={`timeboxed-plan-overrun-note-${idx}`}
+                      className="mt-0.5 font-sans text-[12.5px] leading-snug text-[#5A584F]"
+                    >
+                      {plan.timing.flexibleOverrunNote}
+                    </p>
+                  )}
 
                   {/* 4b. Restrained Editorial Budget Status (when visitor budget is active) */}
                   {plan.budgetStatusLabel && (
@@ -1300,7 +2195,45 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
                           </div>
                         )}
 
-                        {plan.beforeYouGoNote && (
+                        {plan.timing?.mode === 'strict_return' &&
+                          plan.timing.estimatedReturnTimeLabel && (
+                            <>
+                              <div
+                                data-testid={`timeboxed-plan-estimated-return-${idx}`}
+                                className="grid grid-cols-[minmax(108px,36%)_1fr] gap-x-3 items-baseline"
+                              >
+                                <dt className="font-semibold text-[#2D3025]">
+                                  {t.planner_return_deadline_estimated_return || 'Estimated return'}
+                                </dt>
+                                <dd className="text-[#45433A] tabular-nums">
+                                  {plan.timing.estimatedReturnTimeLabel}
+                                </dd>
+                              </div>
+                              <div
+                                data-testid={`timeboxed-plan-return-buffer-${idx}`}
+                                className="grid grid-cols-[minmax(108px,36%)_1fr] gap-x-3 items-baseline"
+                              >
+                                <dt className="font-semibold text-[#2D3025]">
+                                  {t.planner_return_deadline_buffer || 'Return buffer'}
+                                </dt>
+                                <dd className="text-[#45433A] space-y-0.5">
+                                  <span className="block tabular-nums">
+                                    {interpolate(
+                                      t.planner_return_deadline_buffer_mins || '{mins} min',
+                                      { mins: plan.timing.contingencyBufferMinutes }
+                                    )}
+                                  </span>
+                                  {plan.timing.includesBufferReassurance && (
+                                    <span className="block text-[12.5px] text-[#5A584F]">
+                                      {plan.timing.includesBufferReassurance}
+                                    </span>
+                                  )}
+                                </dd>
+                              </div>
+                            </>
+                          )}
+
+                        {(plan.beforeYouGoNote || plan.timing?.openingHoursAdvisory) && (
                           <div
                             data-testid={`timeboxed-plan-before-you-go-${idx}`}
                             className="grid grid-cols-[minmax(108px,36%)_1fr] gap-x-3 items-baseline"
@@ -1308,12 +2241,24 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
                             <dt className="font-semibold text-[#2D3025]">
                               {t.planner_today_before_you_go || 'Before you go'}
                             </dt>
-                            <dd className="text-[#45433A]">{plan.beforeYouGoNote}</dd>
+                            <dd className="text-[#45433A] space-y-0.5">
+                              {plan.beforeYouGoNote && (
+                                <span className="block">{plan.beforeYouGoNote}</span>
+                              )}
+                              {plan.timing?.openingHoursAdvisory && (
+                                <span
+                                  data-testid={`timeboxed-plan-opening-hours-advisory-${idx}`}
+                                  className="block text-[12.5px] text-[#5A584F]"
+                                >
+                                  {plan.timing.openingHoursAdvisory}
+                                </span>
+                              )}
+                            </dd>
                           </div>
                         )}
                       </dl>
 
-                      {/* Optional Made in [Country] Producer Stop (when route & time window support it) */}
+                      {/* Optional Made in [Country] Producer Stop (suppressed in Strict Return unless confirmed to fit) */}
                       {(selectedCountryId === 'serbia' || selectedCountryId === 'montenegro' || selectedCountryId === 'croatia' || selectedCountryId === 'hungary') && (() => {
                         const suggestedProducer = findSuggestedProducerStopForPlan(
                           plan,
@@ -1321,9 +2266,20 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
                           hours
                         );
                         if (!suggestedProducer) return null;
+                        const stopMins = suggestedProducer.plannerStopDurationMins ?? 35;
+                        const confirmedExtraTravelMins = (
+                          suggestedProducer as { additionalTravelMins?: number | null }
+                        ).additionalTravelMins;
+                        if (
+                          !canOptionalStopFitStrictReturn(plan, {
+                            durationMins: stopMins,
+                            additionalTravelMins: confirmedExtraTravelMins,
+                          })
+                        ) {
+                          return null;
+                        }
                         const pLoc = getLocalizedProducerFields(suggestedProducer, lang);
                         const isAdded = savedProducerIds.has(suggestedProducer.id);
-                        const stopMins = suggestedProducer.plannerStopDurationMins ?? 35;
                         return (
                           <div
                             data-testid={`timeboxed-producer-stop-${idx}`}
@@ -1386,7 +2342,7 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
                         <button
                           type="button"
                           data-testid={`timeboxed-tailor-btn-${idx}`}
-                          onClick={() => onAskLocalToTailor(plan)}
+                          onClick={() => handleTailorAction(plan)}
                           className="min-h-[44px] -my-1 inline-flex items-center gap-1.5 font-sans text-[14.5px] font-semibold text-[#800020] hover:text-[#5E0017] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#800020] rounded-md"
                         >
                           <span>{t.planner_today_ask_local || 'Ask a local to tailor this plan'}</span>
@@ -1412,6 +2368,16 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
                         ? t.planner_today_view_in_planner || 'View in Planner'
                         : t.planner_today_save_to_planner || 'Save to Planner'}
                     </button>
+
+                    {actionBlockError?.planId === plan.id && (
+                      <p
+                        role="alert"
+                        data-testid={`timeboxed-action-blocked-${idx}`}
+                        className="mt-1.5 font-sans text-[13px] text-[#7A2E1D]"
+                      >
+                        {actionBlockError.message}
+                      </p>
+                    )}
 
                     {hasSaveError && (
                       <p

@@ -9,7 +9,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.8";
 const allowedStudioRoles = new Set(["editoriallead", "superadmin", "curator", "partnermanager"]);
 
 function hasAllowedStudioRole(user: any): boolean {
-  const rawRoles = user.app_metadata?.role || user.role || "";
+  const rawRoles = user.app_metadata?.role || "";
   const roles = Array.isArray(rawRoles) ? rawRoles : [rawRoles];
   return roles.some((role: unknown) =>
     typeof role === "string" &&
@@ -23,7 +23,7 @@ interface AdminCountryScope {
 }
 
 async function resolveAdminCountryScope(supabase: any, user: any): Promise<AdminCountryScope> {
-  const rawRoles = user.app_metadata?.role || user.role || "";
+  const rawRoles = user.app_metadata?.role || "";
   const roleList = (Array.isArray(rawRoles) ? rawRoles : [rawRoles])
     .filter((r): r is string => typeof r === "string")
     .map((r) => r.toLowerCase().replace(/[\s_-]+/g, ""));
@@ -59,7 +59,8 @@ async function resolveAdminCountryScope(supabase: any, user: any): Promise<Admin
 }
 
 function isCountryWithinAdminScope(admin: AdminCountryScope, targetCountryCode: string | null | undefined): boolean {
-  if (admin.isSuperAdmin || !admin.countryScope) return true;
+  if (admin.isSuperAdmin) return true;
+  if (!admin.countryScope) return false;
   const target = String(targetCountryCode || "").trim().toUpperCase();
   if (!target) return false;
   return admin.countryScope === target;
@@ -70,8 +71,11 @@ async function assertPartnerWithinAdminScope(
   admin: AdminCountryScope,
   partnerId: string
 ): Promise<{ allowed: boolean; partnerCountry: string | null }> {
-  if (admin.isSuperAdmin || !admin.countryScope) {
+  if (admin.isSuperAdmin) {
     return { allowed: true, partnerCountry: null };
+  }
+  if (!admin.countryScope) {
+    return { allowed: false, partnerCountry: null };
   }
   const { data: pRow } = await supabase
     .from("partners")
@@ -286,9 +290,12 @@ serve(async (req: Request) => {
       }
 
       const adminScope1 = await resolveAdminCountryScope(supabase, user);
-      const scopeCheck1 = await assertPartnerWithinAdminScope(supabase, adminScope1, String(partner_id));
-      if (!scopeCheck1.allowed) {
-        return jsonResponse({ success: false, error: "COUNTRY_SCOPE_FORBIDDEN", message: "Partner belongs to a country outside your assigned Studio scope." }, 403);
+      if (!adminScope1.isSuperAdmin) {
+        return jsonResponse({
+          success: false,
+          error: "FORBIDDEN",
+          message: "Insufficient permissions. Verified Super Admin authority is required for partner profile moderation.",
+        }, 403);
       }
 
       return invokeRpc(supabase, "review_partner_profile_secure", {
@@ -519,6 +526,13 @@ serve(async (req: Request) => {
       const boundedLimit = Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), 200) : 100;
 
       const adminScopeMonitor = await resolveAdminCountryScope(supabase, user);
+      if (!adminScopeMonitor.isSuperAdmin && !adminScopeMonitor.countryScope) {
+        return jsonResponse({
+          success: false,
+          error: "COUNTRY_SCOPE_FORBIDDEN",
+          message: "No active country scope assigned for inquiry monitor access.",
+        }, 403);
+      }
       if (rawPartnerId) {
         const monitorPartnerScope = await assertPartnerWithinAdminScope(supabase, adminScopeMonitor, rawPartnerId);
         if (!monitorPartnerScope.allowed) {
@@ -607,6 +621,13 @@ serve(async (req: Request) => {
         `);
 
       const adminScopeQueue = await resolveAdminCountryScope(supabase, user);
+      if (!adminScopeQueue.isSuperAdmin && !adminScopeQueue.countryScope) {
+        return jsonResponse({
+          success: false,
+          error: "COUNTRY_SCOPE_FORBIDDEN",
+          message: "No active country scope assigned for partner review queue access.",
+        }, 403);
+      }
       const requestedQueueCountry = (url.searchParams.get("country") || "").trim().toUpperCase();
       const effectiveQueueCountry = !adminScopeQueue.isSuperAdmin && adminScopeQueue.countryScope
         ? adminScopeQueue.countryScope

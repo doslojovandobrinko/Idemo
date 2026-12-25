@@ -414,7 +414,45 @@ export function scoreRecommendation(rec: Recommendation, prefs: UserPreferences)
 
 export function getRankedRecommendations(recs: Recommendation[], prefs: UserPreferences): Recommendation[] {
   if (!recs || recs.length === 0) return [];
-  const priorityIds = ['1', '12', '9', '19', '81'];
+  const priorityIds = new Set<string>(['1', '12', '9', '19', '81']);
+
+  const getBadgeWeight = (rec: Recommendation): number => {
+    const bType = (rec.badge || '').toLowerCase();
+    if (bType === 'platinum') return 3;
+    if (bType === 'gold') return 2;
+    if (bType === 'silver') return 1;
+    return 0;
+  };
+
+  const compareScored = (
+    a: Recommendation,
+    b: Recommendation,
+    scoreMap: Map<Recommendation, number>,
+    badgeMap: Map<Recommendation, number>
+  ): number => {
+    const scoreA = scoreMap.get(a) ?? 0;
+    const scoreB = scoreMap.get(b) ?? 0;
+    if (Math.abs(scoreB - scoreA) > 0.001) {
+      return scoreB - scoreA;
+    }
+
+    const badgeDiff = (badgeMap.get(b) ?? 0) - (badgeMap.get(a) ?? 0);
+    if (badgeDiff !== 0) {
+      return badgeDiff;
+    }
+
+    const isAFeatured = priorityIds.has(a.id) ? 1 : 0;
+    const isBFeatured = priorityIds.has(b.id) ? 1 : 0;
+    if (isBFeatured !== isAFeatured) {
+      return isBFeatured - isAFeatured;
+    }
+
+    // Deterministic final ID tie-breaker ensures identical output regardless of catalogue input order
+    const idA = String(a.id || '');
+    const idB = String(b.id || '');
+    if (idA !== idB) return idA < idB ? -1 : 1;
+    return 0;
+  };
 
   // Check if profile is in default uncalibrated state (before user explicitly customizes their Mood Orbit)
   const hasNoRatings = !prefs.ratings || Object.keys(prefs.ratings).length === 0;
@@ -429,6 +467,7 @@ export function getRankedRecommendations(recs: Recommendation[], prefs: UserPref
 
   if (isDefault) {
     const targetIds = ['1', '12', '9'];
+    const targetIdSet = new Set<string>(targetIds);
     const targetRecs: Recommendation[] = [];
     const otherRecs: Recommendation[] = [];
     
@@ -442,61 +481,30 @@ export function getRankedRecommendations(recs: Recommendation[], prefs: UserPref
     }
     
     for (const r of recs) {
-      if (!targetIds.includes(r.id)) {
+      if (!targetIdSet.has(r.id)) {
         otherRecs.push(r);
       }
     }
-    
-    // Sort other recommendations using standard rules
-    const sortedOthers = [...otherRecs].sort((a, b) => {
-      const scoreA = scoreRecommendation(a, prefs);
-      const scoreB = scoreRecommendation(b, prefs);
-      if (Math.abs(scoreB - scoreA) > 0.001) {
-        return scoreB - scoreA;
-      }
-      const getBadgeWeight = (rec: Recommendation): number => {
-        const bType = (rec.badge || '').toLowerCase();
-        if (bType === 'platinum') return 3;
-        if (bType === 'gold') return 2;
-        if (bType === 'silver') return 1;
-        return 0;
-      };
-      const badgeDiff = getBadgeWeight(b) - getBadgeWeight(a);
-      if (badgeDiff !== 0) return badgeDiff;
-      const isAFeatured = priorityIds.includes(a.id) ? 1 : 0;
-      const isBFeatured = priorityIds.includes(b.id) ? 1 : 0;
-      return isBFeatured - isAFeatured;
-    });
-    
+
+    // Precompute score and badge weight once per recommendation (O(N) instead of O(N log N))
+    const scoreMap = new Map<Recommendation, number>();
+    const badgeMap = new Map<Recommendation, number>();
+    for (const r of otherRecs) {
+      scoreMap.set(r, scoreRecommendation(r, prefs));
+      badgeMap.set(r, getBadgeWeight(r));
+    }
+
+    const sortedOthers = [...otherRecs].sort((a, b) => compareScored(a, b, scoreMap, badgeMap));
     return [...targetRecs, ...sortedOthers];
   }
 
-  return [...recs].sort((a, b) => {
-    // 1. Primary: Profile and Preference Scoring (determined by the user's Mood Orb settings)
-    const scoreA = scoreRecommendation(a, prefs);
-    const scoreB = scoreRecommendation(b, prefs);
+  // Precompute score and badge weight once per recommendation (O(N) instead of O(N log N))
+  const scoreMap = new Map<Recommendation, number>();
+  const badgeMap = new Map<Recommendation, number>();
+  for (const r of recs) {
+    scoreMap.set(r, scoreRecommendation(r, prefs));
+    badgeMap.set(r, getBadgeWeight(r));
+  }
 
-    if (Math.abs(scoreB - scoreA) > 0.001) {
-      return scoreB - scoreA; // Best daily concierge profile match first
-    }
-
-    // 2. Secondary: Badge Tier Sorting (Platinum -> Gold -> Silver -> None as a quality tie-breaker)
-    const getBadgeWeight = (rec: Recommendation): number => {
-      const bType = (rec.badge || '').toLowerCase();
-      if (bType === 'platinum') return 3;
-      if (bType === 'gold') return 2;
-      if (bType === 'silver') return 1;
-      return 0;
-    };
-
-    const badgeDiff = getBadgeWeight(b) - getBadgeWeight(a);
-    if (badgeDiff !== 0) {
-      return badgeDiff;
-    }
-
-    // 3. Tertiary: Editorial Priority Tie-Breaker
-    const isAFeatured = priorityIds.includes(a.id) ? 1 : 0;
-    const isBFeatured = priorityIds.includes(b.id) ? 1 : 0;
-    return isBFeatured - isAFeatured;
-  });
+  return [...recs].sort((a, b) => compareScored(a, b, scoreMap, badgeMap));
 }

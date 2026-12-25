@@ -12,7 +12,7 @@ import {
   isOutdoorRecommendation,
   isRecommendationInSeason,
 } from './weatherAdvisoryService';
-import { getDestinationNowParts } from './plannerDates';
+import { getDestinationNowParts, resolveDestinationTimeZone } from './plannerDates';
 import {
   type HubAvailabilityConfig,
   type JourneyOriginContext,
@@ -443,6 +443,91 @@ export function getPlanStartHubsForCountry(
   return active.length > 0 ? active : allForCountry;
 }
 
+export const GATE_3D_PLANNING_CONSTANTS = {
+  /** Provisional minimum visit floor ratio (65% of recommended visit duration). */
+  minimumVisitFloorRatio: 0.65,
+  /** Provisional absolute minimum visit floor in minutes (unless raw visit is shorter). */
+  absoluteMinimumVisitMins: 45,
+  /** Minimum remaining time window in minutes required for an active Strict Return deadline. */
+  minimumReturnWindowMins: 60,
+  /** Provisional no-car pickup and traffic contingency base in minutes. */
+  noCarBaseBufferMins: 15,
+  /** Provisional own-vehicle parking and traffic contingency base in minutes. */
+  withCarBaseBufferMins: 10,
+  /** Return-leg distance threshold (km) above which the long-leg buffer applies. */
+  longReturnLegThresholdKm: 15,
+  /** Additional contingency buffer in minutes for return legs >= longReturnLegThresholdKm. */
+  longReturnLegExtraBufferMins: 5,
+  /** Preserved existing flexible single-stop overrun allowance in minutes. */
+  flexibleSingleOverrunAllowanceMins: 15,
+  /** Preserved existing flexible combined-stop overrun allowance in minutes. */
+  flexibleCombinedOverrunAllowanceMins: 10,
+} as const;
+
+export type ReturnDeadlineInvalidReason =
+  | 'invalid_format'
+  | 'date_rolled_over'
+  | 'dst_nonexistent'
+  | 'dst_ambiguous'
+  | 'past_or_now'
+  | 'too_soon';
+
+export interface ReturnDeadlineEvaluation {
+  isValid: boolean;
+  reason?: ReturnDeadlineInvalidReason;
+  deadlineTime: string | null;
+  destinationIsoDate: string;
+  destinationTimeZone: string | null;
+  nowTimeLabel: string;
+  nowTimestampMs: number;
+  deadlineTimestampMs: number | null;
+  remainingMinutes: number | null;
+}
+
+export type OpeningHoursClassification =
+  | 'verified_compatible'
+  | 'known_closed_or_incompatible'
+  | 'unverified';
+
+export interface OpeningHoursEvaluation {
+  classification: OpeningHoursClassification;
+  reason: string;
+}
+
+export interface VisitDurationProfile {
+  rawVisitMins: number;
+  minimumVisitMins: number;
+  explicitMinVisitMins: number | null;
+  isFixedDuration: boolean;
+  isDurationReliable: boolean;
+}
+
+export interface ContingencyBufferResult {
+  bufferMins: number;
+  baseBufferMins: number;
+  longLegExtraMins: number;
+  bufferBasis: 'walk' | 'no_car' | 'with_car';
+}
+
+export interface CuratedTimeBoxedPlanTiming {
+  mode: 'flexible' | 'strict_return';
+  plannedVisitMinutesByStop: number[];
+  minimumVisitMinutesByStop: number[];
+  transitMinutesTotal: number;
+  contingencyBufferMinutes: number;
+  bufferBasis: 'none' | 'walk' | 'no_car' | 'with_car';
+  completeOutingMinutes: number;
+  availableMinutes: number;
+  flexibleOverrunMinutes: number;
+  flexibleOverrunNote: string | null;
+  returnDeadlineTime: string | null;
+  estimatedReturnTimestampMs: number | null;
+  estimatedReturnTimeLabel: string | null;
+  includesBufferReassurance: string | null;
+  openingHoursStatus: OpeningHoursClassification;
+  openingHoursAdvisory: string | null;
+}
+
 export interface TimeBoxedPlanRequest {
   countryId?: CountryId;
   hours: PlanTimeWindowHours;
@@ -460,6 +545,18 @@ export interface TimeBoxedPlanRequest {
   customOrigin?: { coords: { lat: number; lng: number }; label: string };
   recoveryPace?: 'gentle_calm' | 'indoor_uv_safe';
   hubAvailability?: HubAvailabilityConfig;
+  /** Optional destination-local 24h return deadline ("HH:MM") enabling Strict Return mode */
+  returnDeadlineTime?: string | null;
+  /** Optional destination-local YYYY-MM-DD when the deadline was applied (for rollover detection) */
+  returnDeadlineDateIso?: string | null;
+  /** Optional deterministic current instant for testing and action revalidation */
+  now?: Date;
+  /** Optional frozen destination-local hour (0..23) preserving ranking stability across hourly boundaries */
+  rankingHour?: number;
+  /** Optional frozen weather context preserving ranking stability across non-material weather updates */
+  rankingWeather?: 'Sunny' | 'Rainy' | 'Snowy' | 'Cloudy';
+  /** Optional stop IDs already claimed by preserved proposals during partial backfill */
+  excludeStopIds?: ReadonlySet<string> | readonly string[];
 }
 
 export interface OutingSpendBreakdownLines {
@@ -497,6 +594,7 @@ export interface CuratedTimeBoxedPlan {
   budgetStatusLabel?: string | null;
   budgetEvaluation?: OutingBudgetEvaluation;
   spendBreakdownLines?: OutingSpendBreakdownLines;
+  timing?: CuratedTimeBoxedPlanTiming;
   advanceConfirmationNote: string | null;
   materialNotice: string | null;
   beforeYouGoNote: string | null;
@@ -568,51 +666,977 @@ export function getStartHubOrigin(
 }
 
 /**
+ * Computes the approved Gate 3D realistic minimum visit duration in minutes.
+ * Never shortens explicitly fixed-duration experiences and respects explicit
+ * minimum visit metadata when present.
+ */
+export function calculateRealisticMinimumVisitMins(
+  rawVisitMins: number,
+  explicitMinVisitMins?: number | null,
+  isFixedDuration: boolean = false
+): number {
+  const safeRaw = Math.max(15, Math.round(rawVisitMins));
+  if (isFixedDuration) return safeRaw;
+  if (
+    typeof explicitMinVisitMins === 'number' &&
+    Number.isFinite(explicitMinVisitMins) &&
+    explicitMinVisitMins >= 15
+  ) {
+    return Math.min(safeRaw, Math.round(explicitMinVisitMins));
+  }
+  const scaled = Math.round(safeRaw * GATE_3D_PLANNING_CONSTANTS.minimumVisitFloorRatio);
+  return Math.min(
+    safeRaw,
+    Math.max(GATE_3D_PLANNING_CONSTANTS.absoluteMinimumVisitMins, scaled)
+  );
+}
+
+const FIXED_DURATION_TEXT_RE =
+  /\b(fixed[- ]duration|fixed\s+schedule|scheduled\s+performance|live\s+performance|theatre\s+performance|theater\s+performance|opera|symphony|concert|guided\s+tour|walking\s+tour|private\s+tour|boat\s+tour|boat\s+cruise|river\s+cruise)\b/i;
+
+const FIXED_DURATION_FIELD_RE =
+  /\b(fixed|scheduled|performance|guided\s+tour|cruise|concert|opera|show|session|workshop)\b/i;
+
+const AMBIGUOUS_DURATION_RE =
+  /\b(varies|variable|depends|flexible|tbd|unknown|seasonal|open[- ]ended|on\s+request|upon\s+request)\b/i;
+
+/**
+ * Resolves a recommendation's realistic visit duration, minimum visit floor,
+ * fixed-duration status, and whether duration metadata is reliable enough
+ * for Strict Return eligibility.
+ */
+export function resolveVisitDurationProfile(rec: Partial<Recommendation>): VisitDurationProfile {
+  const anyRec = rec as Record<string, unknown>;
+  const rawText = String(rec.duration || '').trim();
+  const rawLower = rawText.toLowerCase();
+
+  let explicitMinVisitMins: number | null = null;
+  for (const key of ['minimumVisitDuration', 'minVisitDuration', 'minVisitMinutes']) {
+    const val = anyRec[key];
+    if (typeof val === 'number' && Number.isFinite(val) && val >= 15) {
+      explicitMinVisitMins = Math.round(val);
+      break;
+    }
+  }
+  if (explicitMinVisitMins === null && rawLower) {
+    const minTextMatch = rawLower.match(
+      /\b(?:min(?:imum)?\.?|at\s+least)\s*(\d+(?:\.\d+)?)\s*(h|hr|hrs|hour|hours|sat|sata|sati|min|mins|minute|minutes|m\b)/i
+    );
+    if (minTextMatch) {
+      const num = parseFloat(minTextMatch[1]);
+      const unit = minTextMatch[2].toLowerCase();
+      if (Number.isFinite(num) && num > 0) {
+        const mins =
+          unit.startsWith('h') || unit.startsWith('sat')
+            ? Math.round(num * 60)
+            : Math.round(num);
+        if (mins >= 15) explicitMinVisitMins = mins;
+      }
+    }
+  }
+
+  const titleAndCat = `${rec.title || ''} ${rec.category || ''}`;
+  const isFixedDuration =
+    anyRec.fixedDuration === true ||
+    anyRec.isFixedDuration === true ||
+    (rawLower.length > 0 && FIXED_DURATION_FIELD_RE.test(rawLower)) ||
+    FIXED_DURATION_TEXT_RE.test(titleAndCat);
+
+  let rawVisitMins: number | null = null;
+  let isDurationReliable = false;
+
+  if (
+    typeof rec.recommendedVisitDuration === 'number' &&
+    Number.isFinite(rec.recommendedVisitDuration) &&
+    rec.recommendedVisitDuration >= 15
+  ) {
+    rawVisitMins = Math.round(rec.recommendedVisitDuration);
+    isDurationReliable = true;
+  } else if (rawLower) {
+    // Multi-day or weekend excursions must never be compressed into a short outing
+    const daysMatch = rawLower.match(/\b(\d+)\s*(?:[-–to]+\s*(\d+)\s*)?(?:days?|dana|nap)\b/);
+    if (daysMatch || rawLower.includes('weekend') || rawLower.includes('vikend') || rawLower.includes('overnight')) {
+      const daysNum = daysMatch ? Math.max(1, parseInt(daysMatch[1], 10)) : 2;
+      rawVisitMins = Math.max(480, daysNum * 480);
+      isDurationReliable = true;
+    } else if (rawLower.includes('full day') || rawLower.includes('ceo dan') || rawLower.includes('celodnev')) {
+      rawVisitMins = 300;
+      isDurationReliable = true;
+    } else if (rawLower.includes('half day') || rawLower.includes('pola dana')) {
+      rawVisitMins = 180;
+      isDurationReliable = true;
+    } else {
+      const hourRange = rawLower.match(
+        /(\d+(?:\.\d+)?)\s*[-–to]+\s*(\d+(?:\.\d+)?)\s*(?:h|hr|hrs|hour|hours|sat|sata|sati)\b/
+      );
+      if (hourRange) {
+        const low = parseFloat(hourRange[1]);
+        const high = parseFloat(hourRange[2]);
+        if (Number.isFinite(low) && Number.isFinite(high) && low > 0 && high >= low) {
+          rawVisitMins = Math.max(15, Math.round(((low + high) / 2) * 60));
+          isDurationReliable = true;
+        }
+      }
+
+      if (rawVisitMins === null) {
+        const singleHour = rawLower.match(/(\d+(?:\.\d+)?)\s*(?:h|hr|hrs|hour|hours|sat|sata|sati)\b/);
+        if (singleHour) {
+          const h = parseFloat(singleHour[1]);
+          if (Number.isFinite(h) && h > 0) {
+            rawVisitMins = Math.max(15, Math.round(h * 60));
+            isDurationReliable = true;
+          }
+        }
+      }
+
+      if (rawVisitMins === null) {
+        const minsRange = rawLower.match(/(\d+)\s*[-–to]+\s*(\d+)\s*(?:min|mins|minute|minutes|m\b)/);
+        if (minsRange) {
+          const low = parseInt(minsRange[1], 10);
+          const high = parseInt(minsRange[2], 10);
+          if (Number.isFinite(low) && Number.isFinite(high) && low >= 15 && high >= low) {
+            rawVisitMins = Math.round((low + high) / 2);
+            isDurationReliable = true;
+          }
+        }
+      }
+
+      if (rawVisitMins === null) {
+        const minsMatch = rawLower.match(/(\d+)\s*(?:min|mins|minute|minutes|m\b)/);
+        if (minsMatch) {
+          const m = parseInt(minsMatch[1], 10);
+          if (Number.isFinite(m) && m >= 15) {
+            rawVisitMins = m;
+            isDurationReliable = true;
+          }
+        }
+      }
+    }
+
+    if (isDurationReliable && AMBIGUOUS_DURATION_RE.test(rawLower)) {
+      isDurationReliable = false;
+    }
+  }
+
+  if (rawVisitMins === null) {
+    const cat = String(rec.category || '').toLowerCase();
+    if (cat.includes('gastronomy')) rawVisitMins = 95;
+    else if (cat.includes('wellbeing') || cat.includes('medical')) rawVisitMins = 110;
+    else if (cat.includes('history')) rawVisitMins = 85;
+    else if (cat.includes('nature')) rawVisitMins = 120;
+    else rawVisitMins = 90;
+    isDurationReliable = false;
+  }
+
+  const minimumVisitMins = calculateRealisticMinimumVisitMins(
+    rawVisitMins,
+    explicitMinVisitMins,
+    isFixedDuration
+  );
+
+  return {
+    rawVisitMins,
+    minimumVisitMins,
+    explicitMinVisitMins,
+    isFixedDuration,
+    isDurationReliable,
+  };
+}
+
+/**
  * Deterministically parses a recommendation's realistic visit duration in minutes.
  */
 export function parseVisitDurationMinutes(rec: Partial<Recommendation>): number {
-  if (typeof rec.recommendedVisitDuration === 'number' && rec.recommendedVisitDuration >= 20) {
-    return Math.min(360, Math.round(rec.recommendedVisitDuration));
+  return resolveVisitDurationProfile(rec).rawVisitMins;
+}
+
+/**
+ * Computes the single-outing contingency buffer using the approved Gate 2
+ * provisional constants. Applied once per complete outing.
+ * Walking-only outings always receive the consistent 15-minute contingency
+ * regardless of car availability.
+ */
+export function calculateContingencyBuffer(
+  mobility: PlanMobilityMode,
+  returnLegRoadKm: number,
+  isAllWalk: boolean
+): ContingencyBufferResult {
+  const baseBufferMins = isAllWalk
+    ? GATE_3D_PLANNING_CONSTANTS.noCarBaseBufferMins
+    : mobility === 'no_car'
+      ? GATE_3D_PLANNING_CONSTANTS.noCarBaseBufferMins
+      : GATE_3D_PLANNING_CONSTANTS.withCarBaseBufferMins;
+  const longLegExtraMins =
+    !isAllWalk && returnLegRoadKm >= GATE_3D_PLANNING_CONSTANTS.longReturnLegThresholdKm
+      ? GATE_3D_PLANNING_CONSTANTS.longReturnLegExtraBufferMins
+      : 0;
+  return {
+    bufferMins: baseBufferMins + longLegExtraMins,
+    baseBufferMins,
+    longLegExtraMins,
+    bufferBasis: isAllWalk ? 'walk' : mobility,
+  };
+}
+
+/**
+ * Evaluates whether an optional addition (e.g., an optional Made-in-Country stop)
+ * is confirmed to fit within the remaining time of a Strict Return outing,
+ * including both its visit duration and confirmed additional travel time.
+ * Unknown additional travel time fails conservatively in Strict Return mode.
+ */
+export function canOptionalStopFitStrictReturn(
+  plan: CuratedTimeBoxedPlan,
+  stop: { durationMins?: number | null; additionalTravelMins?: number | null }
+): boolean {
+  if (!plan.timing || plan.timing.mode !== 'strict_return') {
+    return true;
+  }
+  const durationMins = stop.durationMins;
+  const additionalTravelMins = stop.additionalTravelMins;
+  if (
+    typeof durationMins !== 'number' ||
+    !Number.isFinite(durationMins) ||
+    durationMins <= 0
+  ) {
+    return false;
+  }
+  if (
+    typeof additionalTravelMins !== 'number' ||
+    !Number.isFinite(additionalTravelMins) ||
+    additionalTravelMins < 0
+  ) {
+    return false;
+  }
+  return (
+    plan.timing.completeOutingMinutes + durationMins + additionalTravelMins <=
+    plan.timing.availableMinutes
+  );
+}
+
+const HHMM_STRICT_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+function pad2(n: number): string {
+  return String(Math.max(0, Math.floor(n))).padStart(2, '0');
+}
+
+/**
+ * Formats a UTC timestamp in destination-local 24-hour HH:MM clock notation using
+ * the authoritative Gate 3A destination timezone helper.
+ */
+export function formatDestinationClockTime(
+  timestampMs: number,
+  countryId: CountryId = 'serbia'
+): string {
+  const parts = getDestinationNowParts(countryId, new Date(timestampMs));
+  return `${pad2(parts.hour)}:${pad2(parts.minute)}`;
+}
+
+/**
+ * Validates an optional destination-local HH:MM return deadline against the exact
+ * current instant using actual elapsed time across DST boundaries.
+ * Rejects invalid formats, date rollover, nonexistent/ambiguous DST clock times,
+ * past/equal deadlines, midnight wraps, and remaining windows < 60 minutes.
+ */
+export function validateReturnDeadline(
+  deadlineTime: string | null | undefined,
+  countryId: CountryId = 'serbia',
+  now: Date = new Date(),
+  appliedDateIso?: string | null
+): ReturnDeadlineEvaluation {
+  const safeNow = Number.isNaN(now.getTime()) ? new Date() : now;
+  const nowMs = safeNow.getTime();
+  const nowParts = getDestinationNowParts(countryId, safeNow);
+  const nowTimeLabel = `${pad2(nowParts.hour)}:${pad2(nowParts.minute)}`;
+
+  const trimmed = typeof deadlineTime === 'string' ? deadlineTime.trim() : '';
+  const match = trimmed.match(HHMM_STRICT_RE);
+  if (!match) {
+    return {
+      isValid: false,
+      reason: 'invalid_format',
+      deadlineTime: trimmed || null,
+      destinationIsoDate: nowParts.isoDate,
+      destinationTimeZone: nowParts.timeZone,
+      nowTimeLabel,
+      nowTimestampMs: nowMs,
+      deadlineTimestampMs: null,
+      remainingMinutes: null,
+    };
   }
 
-  const raw = String(rec.duration || '').toLowerCase();
-  if (raw.includes('full day') || raw.includes('ceo dan') || raw.includes('celodnev')) {
-    return 300;
-  }
-  if (raw.includes('half day') || raw.includes('pola dana')) {
-    return 180;
+  if (appliedDateIso && appliedDateIso.trim() && appliedDateIso.trim() !== nowParts.isoDate) {
+    return {
+      isValid: false,
+      reason: 'date_rolled_over',
+      deadlineTime: trimmed,
+      destinationIsoDate: nowParts.isoDate,
+      destinationTimeZone: nowParts.timeZone,
+      nowTimeLabel,
+      nowTimestampMs: nowMs,
+      deadlineTimestampMs: null,
+      remainingMinutes: null,
+    };
   }
 
-  // Match ranges like "2-3 hours" or "1.5–2h" or "45 min"
-  const hourRange = raw.match(/(\d+(?:\.\d+)?)\s*[-–to]+\s*(\d+(?:\.\d+)?)\s*(h|hr|hour|sat)/);
-  if (hourRange) {
-    const low = parseFloat(hourRange[1]);
-    const high = parseFloat(hourRange[2]);
-    if (Number.isFinite(low) && Number.isFinite(high)) {
-      return Math.round(((low + high) / 2) * 60);
+  const targetHour = Number(match[1]);
+  const targetMinute = Number(match[2]);
+
+  // Compute exact UTC offset of `now` in destination timezone (in whole minutes)
+  const nowMinuteFlooredMs = Math.floor(nowMs / 60000) * 60000;
+  const nowLocalAsUtcMs = Date.UTC(
+    nowParts.year,
+    nowParts.month - 1,
+    nowParts.day,
+    nowParts.hour,
+    nowParts.minute,
+    0,
+    0
+  );
+  const nowOffsetMins = Math.round((nowLocalAsUtcMs - nowMinuteFlooredMs) / 60000);
+  const targetLocalAsUtcMs = Date.UTC(
+    nowParts.year,
+    nowParts.month - 1,
+    nowParts.day,
+    targetHour,
+    targetMinute,
+    0,
+    0
+  );
+
+  // Probe candidate UTC offsets around nowOffsetMins to detect exact DST transitions,
+  // nonexistent spring-forward wall times, and ambiguous fall-back wall times.
+  const matchingInstantsSet = new Set<number>();
+  for (const deltaOffsetMins of [-120, -60, -30, 0, 30, 60, 120]) {
+    const candOffsetMins = nowOffsetMins + deltaOffsetMins;
+    const candMs = targetLocalAsUtcMs - candOffsetMins * 60000;
+    const probe = getDestinationNowParts(countryId, new Date(candMs));
+    if (
+      probe.isoDate === nowParts.isoDate &&
+      probe.hour === targetHour &&
+      probe.minute === targetMinute
+    ) {
+      matchingInstantsSet.add(candMs);
     }
   }
 
-  const singleHour = raw.match(/(\d+(?:\.\d+)?)\s*(h|hr|hour|sat)/);
-  if (singleHour) {
-    const h = parseFloat(singleHour[1]);
-    if (Number.isFinite(h) && h > 0) {
-      return Math.min(360, Math.max(45, Math.round(h * 60)));
+  const matchingInstants = [...matchingInstantsSet].sort((a, b) => a - b);
+
+  if (matchingInstants.length === 0) {
+    return {
+      isValid: false,
+      reason: 'dst_nonexistent',
+      deadlineTime: trimmed,
+      destinationIsoDate: nowParts.isoDate,
+      destinationTimeZone: nowParts.timeZone,
+      nowTimeLabel,
+      nowTimestampMs: nowMs,
+      deadlineTimestampMs: null,
+      remainingMinutes: null,
+    };
+  }
+
+  if (matchingInstants.length > 1) {
+    return {
+      isValid: false,
+      reason: 'dst_ambiguous',
+      deadlineTime: trimmed,
+      destinationIsoDate: nowParts.isoDate,
+      destinationTimeZone: nowParts.timeZone,
+      nowTimeLabel,
+      nowTimestampMs: nowMs,
+      deadlineTimestampMs: null,
+      remainingMinutes: null,
+    };
+  }
+
+  const deadlineMs = matchingInstants[0];
+  if (deadlineMs <= nowMs) {
+    return {
+      isValid: false,
+      reason: 'past_or_now',
+      deadlineTime: trimmed,
+      destinationIsoDate: nowParts.isoDate,
+      destinationTimeZone: nowParts.timeZone,
+      nowTimeLabel,
+      nowTimestampMs: nowMs,
+      deadlineTimestampMs: deadlineMs,
+      remainingMinutes: Math.floor((deadlineMs - nowMs) / 60000),
+    };
+  }
+
+  const remainingMinutes = Math.floor((deadlineMs - nowMs) / 60000);
+  if (remainingMinutes < GATE_3D_PLANNING_CONSTANTS.minimumReturnWindowMins) {
+    return {
+      isValid: false,
+      reason: 'too_soon',
+      deadlineTime: trimmed,
+      destinationIsoDate: nowParts.isoDate,
+      destinationTimeZone: nowParts.timeZone,
+      nowTimeLabel,
+      nowTimestampMs: nowMs,
+      deadlineTimestampMs: deadlineMs,
+      remainingMinutes,
+    };
+  }
+
+  return {
+    isValid: true,
+    deadlineTime: trimmed,
+    destinationIsoDate: nowParts.isoDate,
+    destinationTimeZone: nowParts.timeZone,
+    nowTimeLabel,
+    nowTimestampMs: nowMs,
+    deadlineTimestampMs: deadlineMs,
+    remainingMinutes,
+  };
+}
+
+export interface SameDayReturnDeadlineAvailability {
+  hasValidSameDayDeadline: boolean;
+  suggestedDeadlineTime: string | null;
+  latestValidDeadlineTime: string | null;
+  destinationIsoDate: string;
+  destinationTimeZone: string | null;
+  nowTimeLabel: string;
+}
+
+function formatMinutesAsHHMM(totalMinutes: number): string {
+  const clamped = Math.max(0, Math.min(23 * 60 + 59, Math.floor(totalMinutes)));
+  return `${pad2(Math.floor(clamped / 60))}:${pad2(clamped % 60)}`;
+}
+
+/**
+ * Determines whether any valid same-day return deadline (>= 60 min from now,
+ * <= 23:59 destination-local time, valid across DST transitions) remains today,
+ * and computes a guaranteed-valid suggested default time (or null if none remains).
+ * Never rolls over to tomorrow and never suggests a past or invalid deadline.
+ */
+export function getSameDayReturnDeadlineAvailability(
+  countryId: CountryId = 'serbia',
+  now: Date = new Date()
+): SameDayReturnDeadlineAvailability {
+  const safeNow = Number.isNaN(now.getTime()) ? new Date() : now;
+  const nowParts = getDestinationNowParts(countryId, safeNow);
+  const nowTimeLabel = `${pad2(nowParts.hour)}:${pad2(nowParts.minute)}`;
+
+  // Find latest valid same-day wall time (normally 23:59; probes backwards if DST anomaly)
+  let latestValidDeadlineTime: string | null = null;
+  for (let m = 23 * 60 + 59; m >= nowParts.minutesSinceMidnight + GATE_3D_PLANNING_CONSTANTS.minimumReturnWindowMins; m--) {
+    const candidate = formatMinutesAsHHMM(m);
+    if (validateReturnDeadline(candidate, countryId, safeNow).isValid) {
+      latestValidDeadlineTime = candidate;
+      break;
+    }
+    // Outside rare late-night DST transitions, if 23:59 already failed too_soon/past_or_now,
+    // no earlier time today can be valid either.
+    const evalRes = validateReturnDeadline(candidate, countryId, safeNow);
+    if (evalRes.reason === 'too_soon' || evalRes.reason === 'past_or_now') {
+      break;
     }
   }
 
-  const minsMatch = raw.match(/(\d+)\s*(min|m\b)/);
-  if (minsMatch) {
-    const m = parseInt(minsMatch[1], 10);
-    if (Number.isFinite(m) && m >= 20) return Math.min(300, m);
+  if (!latestValidDeadlineTime) {
+    return {
+      hasValidSameDayDeadline: false,
+      suggestedDeadlineTime: null,
+      latestValidDeadlineTime: null,
+      destinationIsoDate: nowParts.isoDate,
+      destinationTimeZone: nowParts.timeZone,
+      nowTimeLabel,
+    };
   }
 
-  const cat = String(rec.category || '').toLowerCase();
-  if (cat.includes('gastronomy')) return 95;
-  if (cat.includes('wellbeing') || cat.includes('medical')) return 110;
-  if (cat.includes('history')) return 85;
-  if (cat.includes('nature')) return 120;
-  return 90;
+  // Prefer +2h rounded up to next 30-min mark (capped at 23:30), then 23:45, then latest valid same-day time.
+  // Every candidate is strictly verified via validateReturnDeadline so no past/invalid/DST time is ever suggested.
+  const preferredMinutes: number[] = [];
+  const rawTwoHours = nowParts.minutesSinceMidnight + 120;
+  const roundedThirty = Math.ceil(rawTwoHours / 30) * 30;
+  if (roundedThirty <= 23 * 60 + 30) preferredMinutes.push(roundedThirty);
+  preferredMinutes.push(23 * 60 + 30, 23 * 60 + 45, 23 * 60 + 59);
+
+  let suggestedDeadlineTime: string | null = null;
+  for (const mins of preferredMinutes) {
+    if (mins > 23 * 60 + 59) continue;
+    const candidate = formatMinutesAsHHMM(mins);
+    if (validateReturnDeadline(candidate, countryId, safeNow).isValid) {
+      suggestedDeadlineTime = candidate;
+      break;
+    }
+  }
+
+  if (!suggestedDeadlineTime) {
+    suggestedDeadlineTime = latestValidDeadlineTime;
+  }
+
+  return {
+    hasValidSameDayDeadline: true,
+    suggestedDeadlineTime,
+    latestValidDeadlineTime,
+    destinationIsoDate: nowParts.isoDate,
+    destinationTimeZone: nowParts.timeZone,
+    nowTimeLabel,
+  };
+}
+
+const WEEKDAY_TOKEN_MAP: Record<string, number> = {
+  sun: 0,
+  sunday: 0,
+  sundays: 0,
+  mon: 1,
+  monday: 1,
+  mondays: 1,
+  tue: 2,
+  tues: 2,
+  tuesday: 2,
+  tuesdays: 2,
+  wed: 3,
+  wednesday: 3,
+  wednesdays: 3,
+  thu: 4,
+  thur: 4,
+  thurs: 4,
+  thursday: 4,
+  thursdays: 4,
+  fri: 5,
+  friday: 5,
+  fridays: 5,
+  sat: 6,
+  saturday: 6,
+  saturdays: 6,
+};
+
+const MONTH_TOKEN_MAP: Record<string, number> = {
+  jan: 1,
+  january: 1,
+  feb: 2,
+  february: 2,
+  mar: 3,
+  march: 3,
+  apr: 4,
+  april: 4,
+  may: 5,
+  jun: 6,
+  june: 6,
+  jul: 7,
+  july: 7,
+  aug: 8,
+  august: 8,
+  sep: 9,
+  sept: 9,
+  september: 9,
+  oct: 10,
+  october: 10,
+  nov: 11,
+  november: 11,
+  dec: 12,
+  december: 12,
+};
+
+const AMBIGUOUS_OPENING_HOURS_RE =
+  /\b(outside\s+prayer|by\s+appointment|appointment\s+only|varies|variable|festival|weather\s+permitting|check\s+website|on\s+request|upon\s+request|irregular|seasonal\s+hours)\b/i;
+
+const weekdayDtfCache = new Map<string, Intl.DateTimeFormat>();
+
+function getDestinationWeekday(timestampMs: number, countryId: CountryId): number {
+  const tz = resolveDestinationTimeZone(countryId);
+  const key = tz || '__device_local__';
+  let fmt = weekdayDtfCache.get(key);
+  if (!fmt) {
+    const opts: Intl.DateTimeFormatOptions = { weekday: 'short' };
+    if (tz) opts.timeZone = tz;
+    fmt = new Intl.DateTimeFormat('en-US', opts);
+    weekdayDtfCache.set(key, fmt);
+  }
+  const label = fmt.format(new Date(timestampMs)).toLowerCase().slice(0, 3);
+  return WEEKDAY_TOKEN_MAP[label] ?? new Date(timestampMs).getDay();
+}
+
+function expandWeekdaySpec(spec: string): number[] | null {
+  const clean = spec.trim().toLowerCase();
+  if (!clean) return null;
+  if (clean === 'daily' || clean === 'every day' || clean === 'everyday' || clean === 'all days') {
+    return [0, 1, 2, 3, 4, 5, 6];
+  }
+  const rangeMatch = clean.match(/^([a-z]+)\s*[-–to]+\s*([a-z]+)$/);
+  if (rangeMatch) {
+    const start = WEEKDAY_TOKEN_MAP[rangeMatch[1]];
+    const end = WEEKDAY_TOKEN_MAP[rangeMatch[2]];
+    if (start === undefined || end === undefined) return null;
+    const days: number[] = [];
+    let cur = start;
+    for (let i = 0; i < 7; i++) {
+      days.push(cur);
+      if (cur === end) break;
+      cur = (cur + 1) % 7;
+    }
+    return days;
+  }
+  const single = WEEKDAY_TOKEN_MAP[clean];
+  if (single !== undefined) return [single];
+  return null;
+}
+
+function parseClockToMinutes(clockStr: string, allow24: boolean = false): number | null {
+  const m = clockStr.trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return null;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  if (!Number.isInteger(h) || !Number.isInteger(min) || min < 0 || min > 59) return null;
+  if (allow24 && h === 24 && min === 0) return 1440;
+  if (h < 0 || h > 23) return null;
+  return h * 60 + min;
+}
+
+function parseTimeInterval(rangeStr: string): { openMins: number; closeMins: number } | null {
+  const m = rangeStr.trim().match(/^(\d{1,2}:\d{2})\s*[-–]\s*(\d{1,2}:\d{2})$/);
+  if (!m) return null;
+  const openMins = parseClockToMinutes(m[1], false);
+  const closeMins = parseClockToMinutes(m[2], true);
+  if (openMins === null || closeMins === null || closeMins <= openMins) return null;
+  return { openMins, closeMins };
+}
+
+function isMonthInRange(month: number, startMonth: number, endMonth: number): boolean {
+  if (startMonth <= endMonth) return month >= startMonth && month <= endMonth;
+  return month >= startMonth || month <= endMonth;
+}
+
+/**
+ * Evaluates a recommendation's structured practicalInfo.opening_hours against the proposed
+ * destination-local arrival and visit-completion interval.
+ * Uses three honest classifications: verified_compatible, known_closed_or_incompatible,
+ * and unverified. Populated ambiguous text never falsely certifies availability,
+ * and descriptive prose fields (e.g. bestTimeToVisit) are never interpreted as opening hours.
+ *
+ * - `strict_immediate`: visit must begin at arrivalTimestampMs and finish before closing.
+ * - `flexible_today`: today must not be a closed weekday, arrival must remain on the same
+ *   destination calendar day, and the remaining same-day open window must fit plannedVisitMins.
+ */
+export function evaluateOpeningHoursForVisit(
+  rec: Partial<Recommendation>,
+  countryId: CountryId,
+  arrivalTimestampMs: number,
+  plannedVisitMins: number,
+  mode: 'strict_immediate' | 'flexible_today' = 'strict_immediate',
+  referenceIsoDate?: string
+): OpeningHoursEvaluation {
+  const rawField = rec.practicalInfo?.opening_hours as unknown;
+  if (!rawField) {
+    return { classification: 'unverified', reason: 'missing_opening_hours' };
+  }
+
+  const safeVisitMins = Math.max(0, Math.round(plannedVisitMins));
+  const arrivalParts = getDestinationNowParts(countryId, new Date(arrivalTimestampMs));
+  const visitEndTimestampMs = arrivalTimestampMs + safeVisitMins * 60000;
+  const endParts = getDestinationNowParts(countryId, new Date(visitEndTimestampMs));
+  const weekday = getDestinationWeekday(arrivalTimestampMs, countryId);
+  const crossesMidnight = endParts.isoDate !== arrivalParts.isoDate;
+  const arrivalRolledPastReferenceDay =
+    mode === 'flexible_today' && Boolean(referenceIsoDate) && arrivalParts.isoDate !== referenceIsoDate;
+
+  const fitsInterval = (interval: { openMins: number; closeMins: number }): boolean => {
+    if (mode === 'flexible_today') {
+      if (arrivalRolledPastReferenceDay) return false;
+      const earliestStartMins = Math.max(arrivalParts.minutesSinceMidnight, interval.openMins);
+      return earliestStartMins + safeVisitMins <= interval.closeMins;
+    }
+    return (
+      !crossesMidnight &&
+      arrivalParts.minutesSinceMidnight >= interval.openMins &&
+      endParts.minutesSinceMidnight <= interval.closeMins
+    );
+  };
+
+  // Support simple structured weekday-map object if present
+  if (typeof rawField === 'object' && rawField !== null && !Array.isArray(rawField)) {
+    const dayKeys = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+    const targetKey = dayKeys[weekday];
+    const obj = rawField as Record<string, unknown>;
+    const matchedVal = Object.entries(obj).find(
+      ([k]) => WEEKDAY_TOKEN_MAP[k.trim().toLowerCase()] === weekday || k.trim().toLowerCase() === targetKey
+    )?.[1];
+    if (typeof matchedVal === 'string') {
+      return evaluateOpeningHoursForVisit(
+        { practicalInfo: { opening_hours: `${targetKey}: ${matchedVal}` } },
+        countryId,
+        arrivalTimestampMs,
+        plannedVisitMins,
+        mode,
+        referenceIsoDate
+      );
+    }
+    return { classification: 'unverified', reason: 'unrecognized_structured_hours' };
+  }
+
+  if (typeof rawField !== 'string') {
+    return { classification: 'unverified', reason: 'unsupported_opening_hours_type' };
+  }
+
+  const raw = rawField.trim();
+  if (!raw) {
+    return { classification: 'unverified', reason: 'empty_opening_hours' };
+  }
+
+  if (AMBIGUOUS_OPENING_HOURS_RE.test(raw)) {
+    return { classification: 'unverified', reason: 'ambiguous_opening_hours' };
+  }
+
+  if (/^(?:24\/7|open\s+24\s+hours?|00:00\s*[-–]\s*24:00)$/i.test(raw)) {
+    return { classification: 'verified_compatible', reason: 'open_24_hours' };
+  }
+
+  // Handle unambiguous bare range (e.g. "09:00-18:00" or "Daily: 09:00–18:00")
+  const bareMatch = raw.match(/^(?:daily\s*:?\s*)?(\d{1,2}:\d{2}\s*[-–]\s*\d{1,2}:\d{2})$/i);
+  if (bareMatch) {
+    const interval = parseTimeInterval(bareMatch[1]);
+    if (!interval) return { classification: 'unverified', reason: 'unparseable_bare_range' };
+    if (fitsInterval(interval)) {
+      return { classification: 'verified_compatible', reason: 'within_daily_hours' };
+    }
+    return { classification: 'known_closed_or_incompatible', reason: 'outside_daily_hours' };
+  }
+
+  // Handle seasonal split: e.g. "Wed-Sun: 10:00–18:00 (May–Sep) / 10:00–16:00 (Oct–Apr)"
+  const seasonalMatch = raw.match(
+    /^([a-z\s\-–]+?)\s*:\s*(\d{1,2}:\d{2}\s*[-–]\s*\d{1,2}:\d{2})\s*\(([a-z]+)\s*[-–]\s*([a-z]+)\)\s*\/\s*(\d{1,2}:\d{2}\s*[-–]\s*\d{1,2}:\d{2})\s*\(([a-z]+)\s*[-–]\s*([a-z]+)\)$/i
+  );
+  if (seasonalMatch) {
+    const days = expandWeekdaySpec(seasonalMatch[1]);
+    const intA = parseTimeInterval(seasonalMatch[2]);
+    const mA1 = MONTH_TOKEN_MAP[seasonalMatch[3].toLowerCase()];
+    const mA2 = MONTH_TOKEN_MAP[seasonalMatch[4].toLowerCase()];
+    const intB = parseTimeInterval(seasonalMatch[5]);
+    const mB1 = MONTH_TOKEN_MAP[seasonalMatch[6].toLowerCase()];
+    const mB2 = MONTH_TOKEN_MAP[seasonalMatch[7].toLowerCase()];
+    if (days && intA && intB && mA1 && mA2 && mB1 && mB2) {
+      if (!days.includes(weekday)) {
+        return { classification: 'known_closed_or_incompatible', reason: 'outside_seasonal_open_days' };
+      }
+      const activeInterval = isMonthInRange(arrivalParts.month, mA1, mA2)
+        ? intA
+        : isMonthInRange(arrivalParts.month, mB1, mB2)
+          ? intB
+          : null;
+      if (!activeInterval) {
+        return { classification: 'unverified', reason: 'month_not_covered_by_seasonal_rule' };
+      }
+      if (fitsInterval(activeInterval)) {
+        return { classification: 'verified_compatible', reason: 'within_seasonal_hours' };
+      }
+      return { classification: 'known_closed_or_incompatible', reason: 'outside_seasonal_hours' };
+    }
+    return { classification: 'unverified', reason: 'unparseable_seasonal_hours' };
+  }
+
+  // Extract inline parenthetical day overrides (e.g., "(Thu: 12:00–20:00)") to apply after base clauses
+  const overrideClauses: string[] = [];
+  const withoutParens = raw.replace(/\(([^)]+)\)/g, (_m, inner: string) => {
+    overrideClauses.push(inner.trim());
+    return '';
+  });
+
+  const baseClauses = withoutParens
+    .split(/[,;]+/)
+    .map((c) => c.trim())
+    .filter(Boolean);
+
+  type DaySchedule = { closed: true } | { closed: false; openMins: number; closeMins: number };
+  const scheduleByDay = new Map<number, DaySchedule>();
+  let hasUnrecognizedClause = false;
+
+  const parseAndApplyClause = (clause: string) => {
+    // Pattern 1: "Closed Mon" / "Closed Mondays" / "Closed on Tue"
+    const closedPrefix = clause.match(/^closed\s+(?:on\s+)?([a-z\s\-–]+)$/i);
+    if (closedPrefix) {
+      const days = expandWeekdaySpec(closedPrefix[1]);
+      if (days) {
+        for (const d of days) scheduleByDay.set(d, { closed: true });
+        return;
+      }
+    }
+
+    // Pattern 2: "<DaySpec>: Closed" or "<DaySpec> Closed"
+    const closedSuffix = clause.match(/^([a-z\s\-–]+?)\s*:?\s*closed$/i);
+    if (closedSuffix) {
+      const days = expandWeekdaySpec(closedSuffix[1]);
+      if (days) {
+        for (const d of days) scheduleByDay.set(d, { closed: true });
+        return;
+      }
+    }
+
+    // Pattern 3: "<DaySpec>: HH:MM-HH:MM" or "<DaySpec> HH:MM-HH:MM"
+    const dayRange = clause.match(/^([a-z\s\-–]+?)\s*:?\s*(\d{1,2}:\d{2}\s*[-–]\s*\d{1,2}:\d{2})$/i);
+    if (dayRange) {
+      const days = expandWeekdaySpec(dayRange[1]);
+      const interval = parseTimeInterval(dayRange[2]);
+      if (days && interval) {
+        for (const d of days) {
+          scheduleByDay.set(d, { closed: false, ...interval });
+        }
+        return;
+      }
+    }
+
+    hasUnrecognizedClause = true;
+  };
+
+  for (const clause of baseClauses) parseAndApplyClause(clause);
+  for (const clause of overrideClauses) parseAndApplyClause(clause);
+
+  const todayEntry = scheduleByDay.get(weekday);
+  if (todayEntry?.closed) {
+    return { classification: 'known_closed_or_incompatible', reason: 'closed_weekday' };
+  }
+
+  if (hasUnrecognizedClause || !todayEntry) {
+    return { classification: 'unverified', reason: hasUnrecognizedClause ? 'unrecognized_clause' : 'weekday_not_specified' };
+  }
+
+  if (fitsInterval(todayEntry)) {
+    return { classification: 'verified_compatible', reason: 'within_opening_hours' };
+  }
+
+  return { classification: 'known_closed_or_incompatible', reason: 'outside_opening_hours' };
+}
+
+export function getOpeningHoursUnverifiedAdvisory(language: string): string {
+  const lang = getLang(language);
+  const map: Record<string, string> = {
+    en: 'Opening hours not verified. Confirm before departure.',
+    sr: 'Radno vreme nije potvrđeno. Proverite pre polaska.',
+    hu: 'A nyitvatartás nincs megerősítve. Indulás előtt ellenőrizze.',
+    de: 'Öffnungszeiten nicht bestätigt. Vor der Abreise prüfen.',
+    es: 'Horario no verificado. Confirma antes de salir.',
+    ru: 'Часы работы не подтверждены. Уточните перед выездом.',
+    zh: '开放时间未核实，出发前请先确认。',
+  };
+  return map[lang] || map.en;
+}
+
+export function getFlexibleOverrunDisclosure(overrunMins: number, language: string): string {
+  const mins = Math.max(1, Math.round(overrunMins));
+  const lang = getLang(language);
+  switch (lang) {
+    case 'sr':
+      return `Približno ${mins} minuta iznad izabranog vremena.`;
+    case 'hu':
+      return `Körülbelül ${mins} perccel hosszabb a választott időkeretnél.`;
+    case 'de':
+      return `Etwa ${mins} Minuten über Ihrer gewählten Zeit.`;
+    case 'es':
+      return `Aproximadamente ${mins} minutos más allá del tiempo seleccionado.`;
+    case 'ru':
+      return `Примерно на ${mins} мин дольше выбранного времени.`;
+    case 'zh':
+      return `预计超出所选时间约 ${mins} 分钟。`;
+    default:
+      return `Approximately ${mins} minutes beyond your selected time.`;
+  }
+}
+
+export function getReturnBufferReassurance(language: string): string {
+  const lang = getLang(language);
+  const map: Record<string, string> = {
+    en: 'Includes a return buffer. Arrival times are estimates.',
+    sr: 'Uključuje rezervu za povratak. Vremena povratka su okvirna.',
+    hu: 'Tartalmaz visszaúti tartalékidőt. Az érkezési idők becslések.',
+    de: 'Enthält einen Rückkehrpuffer. Ankunftszeiten sind Schätzwerte.',
+    es: 'Incluye margen de regreso. Las horas de llegada son estimaciones.',
+    ru: 'Включает запас времени на возврат. Время прибытия ориентировочное.',
+    zh: '已包含返程缓冲时间，到达时间为估算值。',
+  };
+  return map[lang] || map.en;
+}
+
+/**
+ * Revalidates a previously generated outing against a fresh clock instant
+ * immediately before saving or opening the partner tailoring flow.
+ */
+export function revalidateCuratedPlanFeasibility(
+  plan: CuratedTimeBoxedPlan,
+  request: Pick<
+    TimeBoxedPlanRequest,
+    'countryId' | 'hours' | 'returnDeadlineTime' | 'returnDeadlineDateIso'
+  >,
+  now: Date = new Date()
+): {
+  feasible: boolean;
+  reason?:
+    | ReturnDeadlineInvalidReason
+    | 'exceeds_remaining_time'
+    | 'closed_or_closing'
+    | 'unreliable_duration';
+  remainingMinutes?: number;
+} {
+  if (!request.returnDeadlineTime || !request.returnDeadlineTime.trim()) {
+    return { feasible: true };
+  }
+
+  const countryId: CountryId = request.countryId || 'serbia';
+  const deadlineEval = validateReturnDeadline(
+    request.returnDeadlineTime,
+    countryId,
+    now,
+    request.returnDeadlineDateIso
+  );
+  if (!deadlineEval.isValid || deadlineEval.remainingMinutes === null) {
+    return {
+      feasible: false,
+      reason: deadlineEval.reason || 'past_or_now',
+      remainingMinutes: deadlineEval.remainingMinutes ?? undefined,
+    };
+  }
+
+  const availableMinutes = Math.min(request.hours * 60, deadlineEval.remainingMinutes);
+  const completeMins = plan.timing?.completeOutingMinutes ?? plan.totalMinutes;
+  if (completeMins > availableMinutes) {
+    return {
+      feasible: false,
+      reason: 'exceeds_remaining_time',
+      remainingMinutes: deadlineEval.remainingMinutes,
+    };
+  }
+
+  // Re-check opening hours for each stop against the fresh clock instant
+  const nowMs = deadlineEval.nowTimestampMs;
+  const legSummaries = plan.legSummaries || [];
+  const plannedVisits = plan.timing?.plannedVisitMinutesByStop || [];
+  let cursorMins = 0;
+
+  for (let i = 0; i < plan.stops.length; i++) {
+    const stop = plan.stops[i];
+    const durProfile = resolveVisitDurationProfile(stop);
+    if (!durProfile.isDurationReliable) {
+      return {
+        feasible: false,
+        reason: 'unreliable_duration',
+        remainingMinutes: deadlineEval.remainingMinutes,
+      };
+    }
+    const legMins = i === 0 ? plan.outboundMinutes : (legSummaries[i]?.mins ?? 0);
+    cursorMins += legMins;
+    const visitMins = plannedVisits[i] ?? durProfile.minimumVisitMins;
+    const ohEval = evaluateOpeningHoursForVisit(
+      stop,
+      countryId,
+      nowMs + cursorMins * 60000,
+      visitMins
+    );
+    if (ohEval.classification === 'known_closed_or_incompatible') {
+      return {
+        feasible: false,
+        reason: 'closed_or_closing',
+        remainingMinutes: deadlineEval.remainingMinutes,
+      };
+    }
+    cursorMins += visitMins;
+  }
+
+  return {
+    feasible: true,
+    remainingMinutes: deadlineEval.remainingMinutes,
+  };
 }
 
 /**
@@ -802,9 +1826,10 @@ function estimateLegMinutes(
 
 function formatTotalDuration(totalMinutes: number, language: string): string {
   const lang = getLang(language);
-  const rounded = Math.round(totalMinutes / 15) * 15;
-  const hours = Math.floor(rounded / 60);
-  const mins = rounded % 60;
+  // Never round down below actual complete outing minutes (prevents disguising overruns)
+  const exactMins = Math.max(1, Math.ceil(totalMinutes));
+  const hours = Math.floor(exactMins / 60);
+  const mins = exactMins % 60;
 
   if (lang === 'zh') {
     if (hours > 0 && mins > 0) return `约 ${hours}小时${mins}分`;
@@ -833,9 +1858,10 @@ function formatTotalDuration(totalMinutes: number, language: string): string {
 
 function formatCompactDuration(totalMinutes: number, language: string): string {
   const lang = getLang(language);
-  const rounded = Math.round(totalMinutes / 15) * 15;
-  const hours = Math.floor(rounded / 60);
-  const mins = rounded % 60;
+  // Never round down below actual complete outing minutes (prevents disguising overruns)
+  const exactMins = Math.max(1, Math.ceil(totalMinutes));
+  const hours = Math.floor(exactMins / 60);
+  const mins = exactMins % 60;
 
   if (lang === 'zh') {
     if (hours > 0 && mins > 0) return `${hours}小时${mins}分`;
@@ -2594,6 +3620,32 @@ export function generateTimeBoxedPlans(
   const windowMinutes = request.hours * 60;
   const isRecoveryMode = Boolean(request.recoveryPace);
   const isCoastalMountain = countryId === 'montenegro' || countryId === 'croatia';
+  const nowDate = request.now && !Number.isNaN(request.now.getTime()) ? request.now : new Date();
+
+  // Optional Strict Return deadline mode (evaluated ONLY when returnDeadlineTime is provided)
+  const hasDeadlineInput =
+    typeof request.returnDeadlineTime === 'string' && request.returnDeadlineTime.trim().length > 0;
+  const deadlineEval: ReturnDeadlineEvaluation | null = hasDeadlineInput
+    ? validateReturnDeadline(
+        request.returnDeadlineTime,
+        countryId,
+        nowDate,
+        request.returnDeadlineDateIso
+      )
+    : null;
+  // Never silently replace an invalid or expired Strict Return deadline with unrestricted flexible outings
+  if (deadlineEval && !deadlineEval.isValid) {
+    return [];
+  }
+  const isStrictReturn = Boolean(deadlineEval && deadlineEval.isValid && deadlineEval.remainingMinutes !== null);
+  const availableMinutes = isStrictReturn
+    ? Math.min(windowMinutes, deadlineEval!.remainingMinutes!)
+    : windowMinutes;
+  const nowDestinationParts = getDestinationNowParts(countryId, nowDate);
+  const activeMonth =
+    typeof request.targetMonth === 'number' && request.targetMonth >= 1 && request.targetMonth <= 12
+      ? Math.round(request.targetMonth)
+      : nowDestinationParts.month;
 
   // Max practical one-way transit by time window & mobility so plans remain realistic & unhurried
   const baseMaxOneWay =
@@ -2636,10 +3688,44 @@ export function generateTimeBoxedPlans(
       : null;
   const budgetMode: BudgetMode = request.budgetMode === 'strict' ? 'strict' : 'preferred';
 
+  const COUNTRY_ISO_BY_ID: Record<CountryId, string> = {
+    serbia: 'RS',
+    montenegro: 'ME',
+    croatia: 'HR',
+    hungary: 'HU',
+  };
+  const WEEKDAY_NAMES = [
+    'Sunday',
+    'Monday',
+    'Tuesday',
+    'Wednesday',
+    'Thursday',
+    'Friday',
+    'Saturday',
+  ] as const;
+  const destinationWeekdayName = WEEKDAY_NAMES[getDestinationWeekday(nowDate.getTime(), countryId)] || 'Tuesday';
+  const effectiveRankingHour =
+    typeof request.rankingHour === 'number' &&
+    Number.isInteger(request.rankingHour) &&
+    request.rankingHour >= 0 &&
+    request.rankingHour <= 23
+      ? request.rankingHour
+      : nowDestinationParts.hour;
+  const effectiveRankingWeather: 'Sunny' | 'Rainy' | 'Snowy' | 'Cloudy' =
+    request.rankingWeather || request.currentWeather || 'Sunny';
+  const excludedStopSet: ReadonlySet<string> | null = request.excludeStopIds
+    ? request.excludeStopIds instanceof Set
+      ? request.excludeStopIds
+      : new Set(request.excludeStopIds)
+    : null;
+
   interface ScoredCandidate {
     rec: Recommendation;
     coords: { lat: number; lng: number };
-    visitMins: number;
+    durationProfile: VisitDurationProfile;
+    soloPlannedVisitMins: number;
+    soloBuffer: ContingencyBufferResult | null;
+    soloOpeningHours: OpeningHoursEvaluation | null;
     outbound: { roadKm: number; mins: number; mode: 'walk' | 'taxi' | 'car'; taxiEur: number };
     roundTripTotalMins: number;
     score: number;
@@ -2653,6 +3739,14 @@ export function generateTimeBoxedPlans(
 
   for (const rec of allRecommendations) {
     if (!rec || !rec.id) continue;
+    if (excludedStopSet && excludedStopSet.has(rec.id)) continue;
+
+    // Never allow an explicit wrong-country recommendation into another country's outings
+    const rawRecCountry = typeof rec.countryCode === 'string' ? rec.countryCode.trim().toUpperCase() : '';
+    if (rawRecCountry && rawRecCountry !== COUNTRY_ISO_BY_ID[countryId]) {
+      continue;
+    }
+
     const primaryCat = String(rec.category || '').split(',')[0].trim().toLowerCase();
 
     // When generating calm leisure plans between medical appointments, exclude clinical listings themselves
@@ -2673,22 +3767,65 @@ export function generateTimeBoxedPlans(
     const outbound = estimateLegMinutes(origin.coords, coords, request.mobility, countryId);
     if (outbound.mins > maxOneWayMinutes) continue;
 
-    // For short windows (2h/4h), cap visit duration reasonably for single/paired visits if needed
-    const rawVisitMins = parseVisitDurationMinutes(rec);
-    const visitMins =
-      request.hours <= 2
-        ? Math.min(rawVisitMins, 90)
-        : request.hours <= 4
-          ? Math.min(rawVisitMins, 165)
-          : rawVisitMins;
+    const durationProfile = resolveVisitDurationProfile(rec);
 
-    const roundTripTotalMins = outbound.mins * 2 + visitMins;
-    if (roundTripTotalMins > windowMinutes + 15) continue;
+    // Fail conservatively in Strict Return mode when visit duration cannot be reliably established
+    if (isStrictReturn && !durationProfile.isDurationReliable) {
+      continue;
+    }
 
-    const activeMonth =
-      typeof request.targetMonth === 'number' && request.targetMonth >= 1 && request.targetMonth <= 12
-        ? Math.round(request.targetMonth)
-        : getDestinationNowParts(countryId).month;
+    const soloAllWalk = outbound.mode === 'walk';
+    const soloBuffer: ContingencyBufferResult | null = isStrictReturn
+      ? calculateContingencyBuffer(request.mobility, outbound.roadKm, soloAllWalk)
+      : null;
+    const soloBufferMins = soloBuffer ? soloBuffer.bufferMins : 0;
+    const soloTransitAndBuffer = outbound.mins * 2 + soloBufferMins;
+
+    let soloPlannedVisitMins: number;
+    if (isStrictReturn) {
+      // Zero overrun allowance: completeOutingMinutes <= availableMinutes
+      const maxVisitFit = availableMinutes - soloTransitAndBuffer;
+      if (maxVisitFit < durationProfile.minimumVisitMins) continue;
+      soloPlannedVisitMins = durationProfile.isFixedDuration
+        ? durationProfile.rawVisitMins
+        : Math.min(durationProfile.rawVisitMins, maxVisitFit);
+      if (soloTransitAndBuffer + soloPlannedVisitMins > availableMinutes) continue;
+    } else {
+      // Flexible mode: preserve recommended visit duration when window allows, never compress below realistic minimum,
+      // and keep existing 15-min single-stop flexible allowance only when needed (transparently disclosed).
+      const fitWithinWindow = windowMinutes - soloTransitAndBuffer;
+      const fitWithAllowance =
+        windowMinutes + GATE_3D_PLANNING_CONSTANTS.flexibleSingleOverrunAllowanceMins - soloTransitAndBuffer;
+      if (fitWithAllowance < durationProfile.minimumVisitMins) continue;
+      if (durationProfile.isFixedDuration) {
+        if (durationProfile.rawVisitMins > fitWithAllowance) continue;
+        soloPlannedVisitMins = durationProfile.rawVisitMins;
+      } else if (fitWithinWindow >= durationProfile.rawVisitMins) {
+        soloPlannedVisitMins = durationProfile.rawVisitMins;
+      } else if (fitWithinWindow >= durationProfile.minimumVisitMins) {
+        soloPlannedVisitMins = fitWithinWindow;
+      } else {
+        soloPlannedVisitMins = durationProfile.minimumVisitMins;
+      }
+    }
+
+    const roundTripTotalMins = soloTransitAndBuffer + soloPlannedVisitMins;
+
+    // Structured opening-hours check:
+    // - Strict Return: must be open across exact arrival-to-completion interval.
+    // - Flexible: excludes venues whose structured opening_hours confirm they are closed today
+    //   or already past their last possible visit window today (never parses descriptive prose).
+    const soloOpeningHours = evaluateOpeningHoursForVisit(
+      rec,
+      countryId,
+      (isStrictReturn ? deadlineEval!.nowTimestampMs : nowDate.getTime()) + outbound.mins * 60000,
+      soloPlannedVisitMins,
+      isStrictReturn ? 'strict_immediate' : 'flexible_today',
+      nowDestinationParts.isoDate
+    );
+    if (soloOpeningHours.classification === 'known_closed_or_incompatible') {
+      continue;
+    }
 
     const engineScore = scoreRecommendation(rec, {
       budget: request.budget ?? 120,
@@ -2696,7 +3833,9 @@ export function generateTimeBoxedPlans(
       days: '1-2',
       timeOfDay: 'Any',
       selectedCategories: request.selectedCategories || [],
-      currentWeather: request.currentWeather || 'Sunny',
+      currentWeather: effectiveRankingWeather,
+      currentDayOfWeek: destinationWeekdayName,
+      currentTimeMinutes: effectiveRankingHour * 60,
       currentMonth: activeMonth,
       orbitX: request.orbitX,
       orbitY: request.orbitY,
@@ -2726,7 +3865,7 @@ export function generateTimeBoxedPlans(
     } else if (seasonalProfile.seasonWindow === 'mountain_may_sep') {
       seasonalAdjustment += 25;
     }
-    const isInclementWeather = request.currentWeather === 'Rainy' || request.currentWeather === 'Snowy';
+    const isInclementWeather = effectiveRankingWeather === 'Rainy' || effectiveRankingWeather === 'Snowy';
     const isCoolMonth = activeMonth >= 11 || activeMonth <= 3;
     if (!isOutdoor && (isInclementWeather || isCoolMonth)) {
       seasonalAdjustment += 25;
@@ -2757,7 +3896,7 @@ export function generateTimeBoxedPlans(
         outboundEur: outbound.taxiEur,
         interStopEur: 0,
         returnEur: outbound.taxiEur,
-        isAllWalk: outbound.mode === 'walk',
+        isAllWalk: soloAllWalk,
       },
       budgetEur: activeBudgetEur,
     });
@@ -2765,7 +3904,10 @@ export function generateTimeBoxedPlans(
     eligible.push({
       rec,
       coords,
-      visitMins,
+      durationProfile,
+      soloPlannedVisitMins,
+      soloBuffer,
+      soloOpeningHours,
       outbound,
       roundTripTotalMins,
       score: engineScore + proximityBonus + evergreenPenalty + seasonalAdjustment + recoveryAdjustment,
@@ -2776,7 +3918,13 @@ export function generateTimeBoxedPlans(
     });
   }
 
-  eligible.sort((a, b) => b.score - a.score);
+  eligible.sort((a, b) => {
+    if (Math.abs(b.score - a.score) > 0.001) return b.score - a.score;
+    const idA = String(a.rec.id || '');
+    const idB = String(b.rec.id || '');
+    if (idA !== idB) return idA < idB ? -1 : 1;
+    return 0;
+  });
   const hasInSeasonCandidate = eligible.some((c) => c.inSeason);
 
   const plans: CuratedTimeBoxedPlan[] = [];
@@ -2795,6 +3943,34 @@ export function generateTimeBoxedPlans(
         ? [1]
         : [1, 2, 3];
 
+  const allocatePairVisits = (
+    p1: VisitDurationProfile,
+    p2: VisitDurationProfile,
+    visitBudget: number
+  ): [number, number] | null => {
+    const minSum = p1.minimumVisitMins + p2.minimumVisitMins;
+    if (visitBudget < minSum) return null;
+    let v1 = p1.minimumVisitMins;
+    let v2 = p2.minimumVisitMins;
+    const slack = visitBudget - minSum;
+    const cap1 = p1.isFixedDuration ? 0 : Math.max(0, p1.rawVisitMins - v1);
+    const cap2 = p2.isFixedDuration ? 0 : Math.max(0, p2.rawVisitMins - v2);
+    const totalCap = cap1 + cap2;
+    if (slack > 0 && totalCap > 0) {
+      if (slack >= totalCap) {
+        v1 += cap1;
+        v2 += cap2;
+      } else {
+        const add1 = Math.min(cap1, Math.round((slack * cap1) / totalCap));
+        const add2 = Math.min(cap2, slack - add1);
+        const rem = slack - add1 - add2;
+        v1 += add1 + Math.min(cap1 - add1, rem);
+        v2 += add2;
+      }
+    }
+    return [v1, v2];
+  };
+
   for (const targetTier of allowedPasses) {
     if (plans.length >= maxPlans) break;
 
@@ -2812,19 +3988,28 @@ export function generateTimeBoxedPlans(
       }
 
       let stops: Recommendation[] = [primary.rec];
+      let plannedVisitMinsByStop: number[] = [primary.soloPlannedVisitMins];
+      let minimumVisitMinsByStop: number[] = [primary.durationProfile.minimumVisitMins];
       let totalMinutes = primary.roundTripTotalMins;
       let returnLeg = primary.outbound;
       let interStopLeg: { roadKm: number; mins: number; mode: 'walk' | 'taxi' | 'car'; taxiEur: number } | null = null;
       let outingBudgetEval: OutingBudgetEvaluation = primary.soloBudgetEval;
+      let activeBuffer: ContingencyBufferResult | null = primary.soloBuffer;
+      let openingHoursStatus: OpeningHoursClassification =
+        primary.soloOpeningHours?.classification ?? 'unverified';
 
       // For 4h+ windows, opportunistically pair with a nearby complementary stop (different category)
-      // while preserving the active budget tier so an expensive/unknown neighbor never pushes an affordable primary over budget.
+      // while preserving active budget tier, realistic visit minimums, Strict Return ceiling, and opening hours.
       if (request.hours >= 4) {
         let bestPair: {
           cand: ScoredCandidate;
           hop: { roadKm: number; mins: number; mode: 'walk' | 'taxi' | 'car'; taxiEur: number };
           ret: { roadKm: number; mins: number; mode: 'walk' | 'taxi' | 'car'; taxiEur: number };
+          visit1: number;
+          visit2: number;
           combinedMins: number;
+          buffer: ContingencyBufferResult | null;
+          openingHoursStatus: OpeningHoursClassification;
           budgetEval: OutingBudgetEvaluation;
         } | null = null;
 
@@ -2844,11 +4029,88 @@ export function generateTimeBoxedPlans(
           if (hop.mins > maxHopMins) continue;
 
           const ret = estimateLegMinutes(second.coords, origin.coords, request.mobility, countryId);
-          const adjustedVisit1 = Math.min(primary.visitMins, request.hours <= 4 ? 95 : primary.visitMins);
-          const adjustedVisit2 = Math.min(second.visitMins, request.hours <= 4 ? 85 : second.visitMins);
-          const combinedMins = primary.outbound.mins + adjustedVisit1 + hop.mins + adjustedVisit2 + ret.mins;
+          const pairAllWalk =
+            primary.outbound.mode === 'walk' && hop.mode === 'walk' && ret.mode === 'walk';
+          const pairBuffer: ContingencyBufferResult | null = isStrictReturn
+            ? calculateContingencyBuffer(request.mobility, ret.roadKm, pairAllWalk)
+            : null;
+          const pairBufferMins = pairBuffer ? pairBuffer.bufferMins : 0;
+          const pairTransitAndBuffer = primary.outbound.mins + hop.mins + ret.mins + pairBufferMins;
 
-          if (combinedMins > windowMinutes + 10) continue;
+          let allocated: [number, number] | null = null;
+          if (isStrictReturn) {
+            allocated = allocatePairVisits(
+              primary.durationProfile,
+              second.durationProfile,
+              availableMinutes - pairTransitAndBuffer
+            );
+          } else {
+            // Flexible mode: try fitting strictly within windowMinutes first; use preserved +10m allowance only if needed
+            allocated = allocatePairVisits(
+              primary.durationProfile,
+              second.durationProfile,
+              windowMinutes - pairTransitAndBuffer
+            );
+            if (!allocated) {
+              const withAllowance =
+                windowMinutes +
+                GATE_3D_PLANNING_CONSTANTS.flexibleCombinedOverrunAllowanceMins -
+                pairTransitAndBuffer;
+              if (
+                withAllowance >=
+                primary.durationProfile.minimumVisitMins + second.durationProfile.minimumVisitMins
+              ) {
+                allocated = [
+                  primary.durationProfile.minimumVisitMins,
+                  second.durationProfile.minimumVisitMins,
+                ];
+              }
+            }
+          }
+
+          if (!allocated) continue;
+          const [visit1, visit2] = allocated;
+          const combinedMins = pairTransitAndBuffer + visit1 + visit2;
+
+          if (isStrictReturn) {
+            if (combinedMins > availableMinutes) continue;
+          } else if (
+            combinedMins >
+            windowMinutes + GATE_3D_PLANNING_CONSTANTS.flexibleCombinedOverrunAllowanceMins
+          ) {
+            continue;
+          }
+
+          // Re-verify structured opening hours for both stops at their sequential arrival & finish intervals
+          const pairOhMode = isStrictReturn ? 'strict_immediate' : 'flexible_today';
+          const baseStartMs = isStrictReturn ? deadlineEval!.nowTimestampMs : nowDate.getTime();
+          const stop1ArrivalMs = baseStartMs + primary.outbound.mins * 60000;
+          const oh1 = evaluateOpeningHoursForVisit(
+            primary.rec,
+            countryId,
+            stop1ArrivalMs,
+            visit1,
+            pairOhMode,
+            nowDestinationParts.isoDate
+          );
+          if (oh1.classification === 'known_closed_or_incompatible') continue;
+
+          const stop2ArrivalMs = stop1ArrivalMs + (visit1 + hop.mins) * 60000;
+          const oh2 = evaluateOpeningHoursForVisit(
+            second.rec,
+            countryId,
+            stop2ArrivalMs,
+            visit2,
+            pairOhMode,
+            nowDestinationParts.isoDate
+          );
+          if (oh2.classification === 'known_closed_or_incompatible') continue;
+
+          const pairOhStatus: OpeningHoursClassification =
+            oh1.classification === 'verified_compatible' &&
+            oh2.classification === 'verified_compatible'
+              ? 'verified_compatible'
+              : 'unverified';
 
           const pairBudgetEval = evaluateOutingBudget({
             stopCosts: [primary.parsedCost, second.parsedCost],
@@ -2857,10 +4119,7 @@ export function generateTimeBoxedPlans(
               outboundEur: primary.outbound.taxiEur,
               interStopEur: hop.taxiEur,
               returnEur: ret.taxiEur,
-              isAllWalk:
-                primary.outbound.mode === 'walk' &&
-                hop.mode === 'walk' &&
-                ret.mode === 'walk',
+              isAllWalk: pairAllWalk,
             },
             budgetEur: activeBudgetEur,
           });
@@ -2870,26 +4129,85 @@ export function generateTimeBoxedPlans(
             if (targetTier === 2 && pairBudgetEval.tier > 2) continue;
           }
 
-          bestPair = { cand: second, hop, ret, combinedMins, budgetEval: pairBudgetEval };
+          bestPair = {
+            cand: second,
+            hop,
+            ret,
+            visit1,
+            visit2,
+            combinedMins,
+            buffer: pairBuffer,
+            openingHoursStatus: pairOhStatus,
+            budgetEval: pairBudgetEval,
+          };
           break; // Eligible is already sorted by highest score
         }
 
         if (bestPair) {
           stops = [primary.rec, bestPair.cand.rec];
+          plannedVisitMinsByStop = [bestPair.visit1, bestPair.visit2];
+          minimumVisitMinsByStop = [
+            primary.durationProfile.minimumVisitMins,
+            bestPair.cand.durationProfile.minimumVisitMins,
+          ];
           totalMinutes = bestPair.combinedMins;
           returnLeg = bestPair.ret;
           interStopLeg = bestPair.hop;
           outingBudgetEval = bestPair.budgetEval;
+          activeBuffer = bestPair.buffer;
+          openingHoursStatus = bestPair.openingHoursStatus;
         }
       }
 
-      // Defensive Strict guard: never emit an outing that does not strictly qualify
+      // Defensive Strict guards: never emit an outing that violates Strict budget OR Strict Return
       if (activeBudgetEur !== null && budgetMode === 'strict' && !outingBudgetEval.qualifiesForStrict) {
+        continue;
+      }
+      if (isStrictReturn && totalMinutes > availableMinutes) {
         continue;
       }
 
       stops.forEach((s) => usedAllIds.add(s.id));
       usedPrimaryIds.add(primary.rec.id);
+
+      const transitMinutesTotal =
+        primary.outbound.mins + (interStopLeg?.mins ?? 0) + returnLeg.mins;
+      const contingencyBufferMinutes = activeBuffer ? activeBuffer.bufferMins : 0;
+      const flexibleOverrunMinutes = !isStrictReturn ? Math.max(0, totalMinutes - windowMinutes) : 0;
+      const estimatedReturnTimestampMs = isStrictReturn
+        ? deadlineEval!.nowTimestampMs + totalMinutes * 60000
+        : null;
+      const estimatedReturnTimeLabel =
+        isStrictReturn && estimatedReturnTimestampMs !== null
+          ? formatDestinationClockTime(estimatedReturnTimestampMs, countryId)
+          : null;
+
+      const timing: CuratedTimeBoxedPlanTiming = {
+        mode: isStrictReturn ? 'strict_return' : 'flexible',
+        plannedVisitMinutesByStop: plannedVisitMinsByStop,
+        minimumVisitMinutesByStop: minimumVisitMinsByStop,
+        transitMinutesTotal,
+        contingencyBufferMinutes,
+        bufferBasis: activeBuffer ? activeBuffer.bufferBasis : 'none',
+        completeOutingMinutes: totalMinutes,
+        availableMinutes,
+        flexibleOverrunMinutes,
+        flexibleOverrunNote:
+          flexibleOverrunMinutes > 0
+            ? getFlexibleOverrunDisclosure(flexibleOverrunMinutes, request.language)
+            : null,
+        returnDeadlineTime: isStrictReturn ? deadlineEval!.deadlineTime : null,
+        estimatedReturnTimestampMs,
+        estimatedReturnTimeLabel,
+        includesBufferReassurance: isStrictReturn
+          ? getReturnBufferReassurance(request.language)
+          : null,
+        openingHoursStatus: isStrictReturn ? openingHoursStatus : 'unverified',
+        openingHoursAdvisory:
+          isStrictReturn && openingHoursStatus === 'unverified'
+            ? getOpeningHoursUnverifiedAdvisory(request.language)
+            : null,
+      };
 
       const spend = buildEstimatedSpendBreakdown(outingBudgetEval, request.language);
       const budgetStatusLabel = getBudgetStatusLabel(outingBudgetEval.status, request.language);
@@ -3002,6 +4320,7 @@ export function generateTimeBoxedPlans(
         budgetStatusLabel,
         budgetEvaluation: outingBudgetEval,
         spendBreakdownLines: spend.lines,
+        timing,
         advanceConfirmationNote: guidance.legacyNote,
         materialNotice: guidance.materialNotice,
         beforeYouGoNote: guidance.beforeYouGoNote,
@@ -3028,4 +4347,646 @@ export function generateTimeBoxedPlans(
   }
 
   return plans;
+}
+
+// ============================================================================
+// GATE 3E: PROPOSAL STABILITY, LIVE ELIGIBILITY PROTECTION & ACTIONABLE EMPTY STATES
+// ============================================================================
+
+export type PlannerWeatherContext = 'Sunny' | 'Rainy' | 'Snowy' | 'Cloudy';
+
+export interface StablePlannerProposalRef {
+  planId: string;
+  stopIds: string[];
+  budgetTier: number;
+  totalMinEur: number | null;
+  totalMaxEur: number | null;
+  totalMinutes: number;
+  hadFlexibleOverrun: boolean;
+}
+
+export interface StablePlannerProposalSnapshot {
+  countryId: CountryId;
+  destinationIsoDate: string;
+  preferenceSignature: string;
+  rankingHour: number;
+  rankingWeather: PlannerWeatherContext;
+  proposals: StablePlannerProposalRef[];
+  /**
+   * Optional in-memory stop IDs invalidated under an active inclement-weather
+   * restriction (Rainy/Snowy) for this snapshot context. Prevents invalidated
+   * stops from immediately re-entering via replacement backfill, repeated
+   * navigation, or explicit refresh while the same restriction remains active;
+   * cleared automatically once restrictions clear or country/date/preferences change.
+   */
+  weatherRestrictedStopIds?: string[];
+  weatherRestrictionCondition?: 'Rainy' | 'Snowy';
+}
+
+export interface StablePlannerResolutionResult {
+  plans: CuratedTimeBoxedPlan[];
+  snapshot: StablePlannerProposalSnapshot | null;
+  usedSnapshot: boolean;
+  invalidatedCount: number;
+}
+
+function serializeHubAvailabilitySignature(
+  hubAvailability?: HubAvailabilityConfig
+): string {
+  if (!hubAvailability) return '';
+  const disabled = Array.isArray(hubAvailability.disabledHubIds)
+    ? [...hubAvailability.disabledHubIds].map(String).sort().join(',')
+    : '';
+  return `d:${disabled}`;
+}
+
+/**
+ * Computes a deterministic preference signature for proposal stability.
+ * Deliberately excludes live clock (`now`), `rankingHour`, `currentWeather`,
+ * and UI `language` so navigation, hourly boundaries, non-material weather
+ * updates, and language toggles preserve active proposals without reshuffling.
+ */
+export function buildPlannerPreferenceSignature(request: TimeBoxedPlanRequest): string {
+  const countryId: CountryId = request.countryId || 'serbia';
+  const budgetKey =
+    typeof request.budget === 'number' && Number.isFinite(request.budget) && request.budget > 0
+      ? String(Math.round(request.budget))
+      : 'none';
+  const budgetMode: BudgetMode = request.budgetMode === 'strict' ? 'strict' : 'preferred';
+  const deadlineTime =
+    typeof request.returnDeadlineTime === 'string' && request.returnDeadlineTime.trim()
+      ? request.returnDeadlineTime.trim()
+      : 'flexible';
+  const deadlineDate =
+    deadlineTime !== 'flexible' && typeof request.returnDeadlineDateIso === 'string'
+      ? request.returnDeadlineDateIso.trim()
+      : '';
+  const orbitKey = request.hasAppliedMoodOrbit
+    ? `1:${typeof request.orbitX === 'number' ? request.orbitX.toFixed(3) : ''}:${
+        typeof request.orbitY === 'number' ? request.orbitY.toFixed(3) : ''
+      }`
+    : '0';
+  const catsKey = Array.isArray(request.selectedCategories)
+    ? [...request.selectedCategories].map(String).sort().join(',')
+    : '';
+  const customOriginKey = request.customOrigin
+    ? `${request.customOrigin.coords.lat.toFixed(3)},${request.customOrigin.coords.lng.toFixed(3)}:${request.customOrigin.label}`
+    : '';
+  const resolvedHubId = request.customOrigin
+    ? request.startHubId
+    : getStartHubOrigin(request.startHubId, 'en', countryId, request.hubAvailability).resolvedHubId;
+
+  return [
+    `c=${countryId}`,
+    `h=${request.hours}`,
+    `hub=${resolvedHubId}`,
+    `mob=${request.mobility}`,
+    `b=${budgetKey}:${budgetMode}`,
+    `dl=${deadlineTime}@${deadlineDate}`,
+    `orb=${orbitKey}`,
+    `cat=${catsKey}`,
+    `rec=${request.recoveryPace || ''}`,
+    `co=${customOriginKey}`,
+    `ha=${serializeHubAvailabilitySignature(request.hubAvailability)}`,
+  ].join('|');
+}
+
+function isStopUnsuitableUnderInclementWeather(
+  stop: Recommendation,
+  liveWeather: PlannerWeatherContext
+): boolean {
+  if (liveWeather !== 'Rainy' && liveWeather !== 'Snowy') return false;
+  if (!isOutdoorRecommendation(stop)) return false;
+  // Winter alpine resort remains suitable during Snowy conditions
+  if (liveWeather === 'Snowy') {
+    const lowerTitle = String(stop.title || '').toLowerCase();
+    const lowerLoc = String(stop.location || '').toLowerCase();
+    if (lowerTitle.includes('kopaonik') || lowerLoc.includes('kopaonik')) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Determines whether a live weather transition materially invalidates an outing's
+ * suitability (e.g., fair weather deteriorating to Rainy/Snowy for an outdoor stop).
+ * Non-material transitions (e.g., Sunny <-> Cloudy, or inclement -> fair for indoor stops)
+ * return false so active proposals remain stable.
+ */
+export function isWeatherTransitionMaterialForStops(
+  stops: Recommendation[],
+  frozenWeather: PlannerWeatherContext,
+  liveWeather: PlannerWeatherContext
+): boolean {
+  if (frozenWeather === liveWeather) return false;
+  if (liveWeather !== 'Rainy' && liveWeather !== 'Snowy') return false;
+  return stops.some((stop) => isStopUnsuitableUnderInclementWeather(stop, liveWeather));
+}
+
+function buildProposalRef(plan: CuratedTimeBoxedPlan): StablePlannerProposalRef {
+  return {
+    planId: plan.id,
+    stopIds: plan.stops.map((s) => s.id),
+    budgetTier: plan.budgetEvaluation?.tier ?? 1,
+    totalMinEur: plan.budgetEvaluation?.totalMinEur ?? null,
+    totalMaxEur: plan.budgetEvaluation?.totalMaxEur ?? null,
+    totalMinutes: plan.totalMinutes,
+    hadFlexibleOverrun: (plan.timing?.flexibleOverrunMinutes ?? 0) > 0,
+  };
+}
+
+function hasMaterialProposalChange(
+  previous: StablePlannerProposalRef,
+  rebuilt: CuratedTimeBoxedPlan
+): boolean {
+  const nextTier = rebuilt.budgetEvaluation?.tier ?? 1;
+  if (nextTier > previous.budgetTier) return true;
+
+  const nextMax = rebuilt.budgetEvaluation?.totalMaxEur ?? null;
+  if (previous.totalMaxEur !== null && nextMax === null) return true;
+  if (
+    previous.totalMaxEur !== null &&
+    nextMax !== null &&
+    nextMax - previous.totalMaxEur >= 20 &&
+    nextMax > previous.totalMaxEur * 1.25
+  ) {
+    return true;
+  }
+
+  const nextMin = rebuilt.budgetEvaluation?.totalMinEur ?? null;
+  if (
+    previous.totalMinEur !== null &&
+    nextMin !== null &&
+    nextMin - previous.totalMinEur >= 20 &&
+    nextMin > previous.totalMinEur * 1.25
+  ) {
+    return true;
+  }
+
+  if (Math.abs(rebuilt.totalMinutes - previous.totalMinutes) >= 20) return true;
+  const nextHasOverrun = (rebuilt.timing?.flexibleOverrunMinutes ?? 0) > 0;
+  if (!previous.hadFlexibleOverrun && nextHasOverrun) return true;
+
+  return false;
+}
+
+/**
+ * Resolves ordered outing proposals with session-level ranking stability while
+ * strictly enforcing live eligibility against the current authoritative catalogue
+ * and existing planning rules (no parallel eligibility engine).
+ */
+export function resolveStableTimeBoxedPlans(
+  allRecommendations: Recommendation[],
+  request: TimeBoxedPlanRequest,
+  previousSnapshot: StablePlannerProposalSnapshot | null | undefined,
+  options?: { maxPlans?: number; forceRefresh?: boolean }
+): StablePlannerResolutionResult {
+  const maxPlans = options?.maxPlans ?? 3;
+  const forceRefresh = Boolean(options?.forceRefresh);
+  const countryId: CountryId = request.countryId || 'serbia';
+  const nowDate = request.now && !Number.isNaN(request.now.getTime()) ? request.now : new Date();
+  const nowParts = getDestinationNowParts(countryId, nowDate);
+  const preferenceSignature = buildPlannerPreferenceSignature(request);
+  const liveWeather: PlannerWeatherContext = request.currentWeather || 'Sunny';
+
+  const liveIsInclement = liveWeather === 'Rainy' || liveWeather === 'Snowy';
+  const sameContextSnapshot =
+    Boolean(previousSnapshot) &&
+    previousSnapshot!.countryId === countryId &&
+    previousSnapshot!.destinationIsoDate === nowParts.isoDate &&
+    previousSnapshot!.preferenceSignature === preferenceSignature;
+
+  if (!Array.isArray(allRecommendations) || allRecommendations.length === 0) {
+    const preservedAbsentRestrictedIds =
+      sameContextSnapshot &&
+      liveIsInclement &&
+      Array.isArray(previousSnapshot!.weatherRestrictedStopIds)
+        ? previousSnapshot!.weatherRestrictedStopIds.filter(
+            (id): id is string => typeof id === 'string' && id.length > 0
+          )
+        : [];
+    const preservedEmptySnapshot: StablePlannerProposalSnapshot | null =
+      preservedAbsentRestrictedIds.length > 0
+        ? {
+            countryId,
+            destinationIsoDate: nowParts.isoDate,
+            preferenceSignature,
+            rankingHour: forceRefresh ? nowParts.hour : previousSnapshot!.rankingHour,
+            rankingWeather: liveWeather,
+            proposals: [],
+            weatherRestrictedStopIds: Array.from(new Set(preservedAbsentRestrictedIds)).sort(),
+            weatherRestrictionCondition: liveWeather as 'Rainy' | 'Snowy',
+          }
+        : null;
+    return { plans: [], snapshot: preservedEmptySnapshot, usedSnapshot: false, invalidatedCount: 0 };
+  }
+
+  // Never retain stale or expired outings when an active Strict Return deadline is invalid
+  const hasDeadlineInput =
+    typeof request.returnDeadlineTime === 'string' && request.returnDeadlineTime.trim().length > 0;
+  if (hasDeadlineInput) {
+    const deadlineCheck = validateReturnDeadline(
+      request.returnDeadlineTime,
+      countryId,
+      nowDate,
+      request.returnDeadlineDateIso
+    );
+    if (!deadlineCheck.isValid) {
+      return { plans: [], snapshot: null, usedSnapshot: false, invalidatedCount: 0 };
+    }
+  }
+
+  const recById = new Map<string, Recommendation>();
+  const activeMonth =
+    typeof request.targetMonth === 'number' && request.targetMonth >= 1 && request.targetMonth <= 12
+      ? Math.round(request.targetMonth)
+      : nowParts.month;
+
+  let catalogHasInSeason = false;
+  for (const rec of allRecommendations) {
+    if (!rec || !rec.id) continue;
+    recById.set(rec.id, rec);
+    if (!catalogHasInSeason && isRecommendationInSeason(rec, activeMonth)) {
+      catalogHasInSeason = true;
+    }
+  }
+
+  // Carry forward weather-restricted stop IDs ONLY within the same country/date/preference
+  // context while inclement weather persists. Temporarily absent IDs are preserved until they
+  // return to the catalogue, at which point their eligibility is re-evaluated against liveWeather.
+  const carriedWeatherRestrictedIds = new Set<string>();
+  if (
+    sameContextSnapshot &&
+    liveIsInclement &&
+    Array.isArray(previousSnapshot!.weatherRestrictedStopIds)
+  ) {
+    for (const stopId of previousSnapshot!.weatherRestrictedStopIds) {
+      if (typeof stopId !== 'string' || !stopId) continue;
+      const rec = recById.get(stopId);
+      if (!rec || isStopUnsuitableUnderInclementWeather(rec, liveWeather)) {
+        carriedWeatherRestrictedIds.add(stopId);
+      }
+    }
+  }
+
+  const hasPriorActiveWeatherRestriction =
+    sameContextSnapshot && liveIsInclement && carriedWeatherRestrictedIds.size > 0;
+
+  const canReuseSnapshot =
+    !forceRefresh &&
+    sameContextSnapshot &&
+    (previousSnapshot!.proposals.length > 0 || hasPriorActiveWeatherRestriction);
+
+  if (!canReuseSnapshot) {
+    const rankingHour = nowParts.hour;
+    const rankingWeather = liveWeather;
+    const refreshRestrictedIds = new Set<string>(carriedWeatherRestrictedIds);
+
+    // On explicit refresh in the same country/date/preference context during inclement weather,
+    // also honor any active material-weather invalidation from the prior snapshot so unsuitable
+    // outdoor stops cannot immediately re-enter while the same restriction remains active.
+    if (forceRefresh && sameContextSnapshot && liveIsInclement && previousSnapshot) {
+      for (const ref of previousSnapshot.proposals) {
+        const stops: Recommendation[] = [];
+        for (const stopId of ref.stopIds) {
+          const rec = recById.get(stopId);
+          if (rec) stops.push(rec);
+        }
+        if (
+          stops.length > 0 &&
+          isWeatherTransitionMaterialForStops(stops, previousSnapshot.rankingWeather, liveWeather)
+        ) {
+          for (const stop of stops) {
+            if (isStopUnsuitableUnderInclementWeather(stop, liveWeather)) {
+              refreshRestrictedIds.add(stop.id);
+            }
+          }
+        }
+      }
+    }
+
+    const applyRefreshWeatherExclusion =
+      forceRefresh && sameContextSnapshot && liveIsInclement && refreshRestrictedIds.size > 0;
+    const refreshExcludeStopIds = applyRefreshWeatherExclusion
+      ? new Set<string>(refreshRestrictedIds)
+      : undefined;
+    if (refreshExcludeStopIds) {
+      for (const rec of allRecommendations) {
+        if (rec?.id && isStopUnsuitableUnderInclementWeather(rec, liveWeather)) {
+          refreshExcludeStopIds.add(rec.id);
+        }
+      }
+    }
+
+    const freshPlans = generateTimeBoxedPlans(
+      allRecommendations,
+      {
+        ...request,
+        now: nowDate,
+        rankingHour,
+        rankingWeather,
+        ...(refreshExcludeStopIds ? { excludeStopIds: refreshExcludeStopIds } : {}),
+      },
+      maxPlans
+    );
+    const nextSnapshot: StablePlannerProposalSnapshot | null =
+      freshPlans.length > 0 || applyRefreshWeatherExclusion
+        ? {
+            countryId,
+            destinationIsoDate: nowParts.isoDate,
+            preferenceSignature,
+            rankingHour,
+            rankingWeather,
+            proposals: freshPlans.map(buildProposalRef),
+            ...(applyRefreshWeatherExclusion
+              ? {
+                  weatherRestrictedStopIds: Array.from(refreshRestrictedIds).sort(),
+                  weatherRestrictionCondition: liveWeather as 'Rainy' | 'Snowy',
+                }
+              : {}),
+          }
+        : null;
+    return {
+      plans: freshPlans,
+      snapshot: nextSnapshot,
+      usedSnapshot: false,
+      invalidatedCount: 0,
+    };
+  }
+
+  const snap = previousSnapshot!;
+  const preservedPlans: CuratedTimeBoxedPlan[] = [];
+  const preservedRefs: StablePlannerProposalRef[] = [];
+  const claimedStopIds = new Set<string>();
+  const activeWeatherRestrictedIds = new Set<string>(carriedWeatherRestrictedIds);
+  let invalidatedCount = 0;
+  let hadMaterialWeatherInvalidation = false;
+
+  for (const ref of snap.proposals) {
+    if (preservedPlans.length >= maxPlans) break;
+
+    const currentStops: Recommendation[] = [];
+    let allPresentAndUnused = ref.stopIds.length > 0;
+    for (const stopId of ref.stopIds) {
+      const rec = recById.get(stopId);
+      if (!rec || claimedStopIds.has(stopId)) {
+        allPresentAndUnused = false;
+        break;
+      }
+      currentStops.push(rec);
+    }
+
+    if (!allPresentAndUnused) {
+      invalidatedCount += 1;
+      continue;
+    }
+
+    // Seasonal eligibility protection
+    if (catalogHasInSeason && currentStops.some((s) => !isRecommendationInSeason(s, activeMonth))) {
+      invalidatedCount += 1;
+      continue;
+    }
+
+    // Material weather suitability protection (e.g., fair -> Rainy/Snowy invalidating outdoor stop)
+    if (isWeatherTransitionMaterialForStops(currentStops, snap.rankingWeather, liveWeather)) {
+      invalidatedCount += 1;
+      hadMaterialWeatherInvalidation = true;
+      for (const stop of currentStops) {
+        if (isStopUnsuitableUnderInclementWeather(stop, liveWeather)) {
+          activeWeatherRestrictedIds.add(stop.id);
+        }
+      }
+      continue;
+    }
+
+    // Revalidate using the single authoritative generateTimeBoxedPlans engine with frozen ranking context
+    const rebuiltList = generateTimeBoxedPlans(
+      currentStops,
+      {
+        ...request,
+        now: nowDate,
+        rankingHour: snap.rankingHour,
+        rankingWeather: snap.rankingWeather,
+      },
+      1
+    );
+
+    const rebuilt = rebuiltList[0];
+    const matchesExactStops =
+      Boolean(rebuilt) &&
+      rebuilt.stops.length === ref.stopIds.length &&
+      ref.stopIds.every((id, idx) => rebuilt.stops[idx]?.id === id);
+
+    if (!matchesExactStops || hasMaterialProposalChange(ref, rebuilt)) {
+      invalidatedCount += 1;
+      continue;
+    }
+
+    preservedPlans.push(rebuilt);
+    preservedRefs.push(buildProposalRef(rebuilt));
+    rebuilt.stops.forEach((s) => claimedStopIds.add(s.id));
+  }
+
+  const hasActiveWeatherRestriction =
+    liveIsInclement && (hadMaterialWeatherInvalidation || activeWeatherRestrictedIds.size > 0);
+  const weatherRestrictionCleared =
+    Boolean(snap.weatherRestrictionCondition) && !hasActiveWeatherRestriction;
+
+  // Backfill only vacated slots while strictly preserving unaffected proposals and their relative order.
+  // When an inclement-weather restriction is active, exclude invalidated stops and any candidate
+  // unsuitable under the same existing inclement-weather rule — preferring fewer valid proposals
+  // over invalid replacements.
+  if (preservedPlans.length < maxPlans) {
+    const remainingSlots = maxPlans - preservedPlans.length;
+    const backfillWeather =
+      hadMaterialWeatherInvalidation || weatherRestrictionCleared
+        ? liveWeather
+        : snap.rankingWeather;
+    const backfillExcludeStopIds = new Set<string>(claimedStopIds);
+    if (hasActiveWeatherRestriction) {
+      for (const stopId of activeWeatherRestrictedIds) {
+        backfillExcludeStopIds.add(stopId);
+      }
+      for (const rec of allRecommendations) {
+        if (rec?.id && isStopUnsuitableUnderInclementWeather(rec, liveWeather)) {
+          backfillExcludeStopIds.add(rec.id);
+        }
+      }
+    }
+    const backfillPlans = generateTimeBoxedPlans(
+      allRecommendations,
+      {
+        ...request,
+        now: nowDate,
+        rankingHour: snap.rankingHour,
+        rankingWeather: backfillWeather,
+        excludeStopIds: backfillExcludeStopIds,
+      },
+      remainingSlots
+    );
+    for (const bp of backfillPlans) {
+      if (preservedPlans.length >= maxPlans) break;
+      preservedPlans.push(bp);
+      preservedRefs.push(buildProposalRef(bp));
+      bp.stops.forEach((s) => claimedStopIds.add(s.id));
+    }
+  }
+
+  const nextRankingWeather =
+    hadMaterialWeatherInvalidation || weatherRestrictionCleared ? liveWeather : snap.rankingWeather;
+  const nextSnapshot: StablePlannerProposalSnapshot | null =
+    preservedPlans.length > 0 || hasActiveWeatherRestriction
+      ? {
+          countryId,
+          destinationIsoDate: nowParts.isoDate,
+          preferenceSignature,
+          rankingHour: snap.rankingHour,
+          rankingWeather: nextRankingWeather,
+          proposals: preservedRefs,
+          ...(hasActiveWeatherRestriction
+            ? {
+                weatherRestrictedStopIds: Array.from(activeWeatherRestrictedIds).sort(),
+                weatherRestrictionCondition: liveWeather as 'Rainy' | 'Snowy',
+              }
+            : {}),
+        }
+      : null;
+
+  return {
+    plans: preservedPlans,
+    snapshot: nextSnapshot,
+    usedSnapshot: true,
+    invalidatedCount,
+  };
+}
+
+export type PlannerEmptyConstraint =
+  | 'deadline_expired'
+  | 'budget_strict'
+  | 'return_deadline'
+  | 'budget_and_deadline'
+  | 'time_window'
+  | 'combined_or_location';
+
+export interface PlannerEmptyStateEvaluation {
+  primaryConstraint: PlannerEmptyConstraint;
+  isDeadlineExpired: boolean;
+  canClearDeadline: boolean;
+  canSwitchToPreferred: boolean;
+  nextViableHours: PlanTimeWindowHours | null;
+  probeCount: number;
+}
+
+const PLANNER_TIME_WINDOWS_ASC: readonly PlanTimeWindowHours[] = [2, 4, 6, 8];
+
+/**
+ * Evaluates empty-state alternatives ONLY when no outings qualify.
+ * Probes with maxPlans=1 and short-circuits as soon as viability is confirmed,
+ * ensuring the UI explains the true constraint honestly and offers only
+ * alternatives demonstrated to produce valid outings.
+ */
+export function evaluatePlannerEmptyStateAlternatives(
+  allRecommendations: Recommendation[],
+  request: TimeBoxedPlanRequest
+): PlannerEmptyStateEvaluation {
+  const countryId: CountryId = request.countryId || 'serbia';
+  const nowDate = request.now && !Number.isNaN(request.now.getTime()) ? request.now : new Date();
+  const hasDeadline =
+    typeof request.returnDeadlineTime === 'string' && request.returnDeadlineTime.trim().length > 0;
+  const deadlineEval = hasDeadline
+    ? validateReturnDeadline(
+        request.returnDeadlineTime,
+        countryId,
+        nowDate,
+        request.returnDeadlineDateIso
+      )
+    : null;
+  const isDeadlineExpired = Boolean(deadlineEval && !deadlineEval.isValid);
+  const hasStrictBudget =
+    request.budgetMode === 'strict' &&
+    typeof request.budget === 'number' &&
+    Number.isFinite(request.budget) &&
+    request.budget > 0;
+
+  let probeCount = 0;
+
+  // 1. Check whether clearing the optional return deadline yields at least one valid outing
+  let canClearDeadline = false;
+  if (hasDeadline && allRecommendations.length > 0) {
+    probeCount += 1;
+    const relaxedDeadline = generateTimeBoxedPlans(
+      allRecommendations,
+      {
+        ...request,
+        now: nowDate,
+        returnDeadlineTime: null,
+        returnDeadlineDateIso: null,
+      },
+      1
+    );
+    canClearDeadline = relaxedDeadline.length > 0;
+  }
+
+  // 2. Check whether switching Strict -> Preferred budget alone yields at least one valid outing
+  let canSwitchToPreferred = false;
+  if (hasStrictBudget && !isDeadlineExpired && allRecommendations.length > 0) {
+    probeCount += 1;
+    const relaxedBudget = generateTimeBoxedPlans(
+      allRecommendations,
+      {
+        ...request,
+        now: nowDate,
+        budgetMode: 'preferred',
+      },
+      1
+    );
+    canSwitchToPreferred = relaxedBudget.length > 0;
+  }
+
+  // 3. Find the smallest larger time window that yields at least one valid outing (stop on first hit)
+  let nextViableHours: PlanTimeWindowHours | null = null;
+  if (!isDeadlineExpired && request.hours < 8 && allRecommendations.length > 0) {
+    for (const candidateHours of PLANNER_TIME_WINDOWS_ASC) {
+      if (candidateHours <= request.hours) continue;
+      probeCount += 1;
+      const expanded = generateTimeBoxedPlans(
+        allRecommendations,
+        {
+          ...request,
+          now: nowDate,
+          hours: candidateHours,
+        },
+        1
+      );
+      if (expanded.length > 0) {
+        nextViableHours = candidateHours;
+        break;
+      }
+    }
+  }
+
+  let primaryConstraint: PlannerEmptyConstraint;
+  if (isDeadlineExpired) {
+    primaryConstraint = 'deadline_expired';
+  } else if (canSwitchToPreferred && canClearDeadline) {
+    primaryConstraint = 'budget_and_deadline';
+  } else if (canSwitchToPreferred) {
+    primaryConstraint = 'budget_strict';
+  } else if (canClearDeadline) {
+    primaryConstraint = 'return_deadline';
+  } else if (nextViableHours !== null) {
+    primaryConstraint = 'time_window';
+  } else {
+    primaryConstraint = 'combined_or_location';
+  }
+
+  return {
+    primaryConstraint,
+    isDeadlineExpired,
+    canClearDeadline,
+    canSwitchToPreferred,
+    nextViableHours,
+    probeCount,
+  };
 }
