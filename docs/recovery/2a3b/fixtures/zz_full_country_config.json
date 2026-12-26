@@ -1,0 +1,95 @@
+{
+  "code": "ZZ",
+  "slug": "zedland",
+  "name_en": "Zedland",
+  "name_local": "Zedland",
+  "currency_code": "EUR",
+  "phone_prefix": "+999",
+  "default_locale": "en",
+  "public_launch_status": "STUDIO_DRAFT",
+  "allow_franchise_direct_publish": false,
+  "is_test_country": true,
+  "config": {
+    "brandTitle": "IDEMO Zedland",
+    "invariantBrandSuffix": "ZEDLAND",
+    "localizedNames": {
+      "en": "ZEDLAND",
+      "sr": "ZEDLAND",
+      "de": "ZEDLAND",
+      "es": "ZEDLAND",
+      "hu": "ZEDLAND",
+      "ru": "ЗЕДЛАНД",
+      "zh": "泽德兰"
+    },
+    "currencySymbol": "€",
+    "ianaTimeZone": "Europe/Berlin",
+    "defaultCenter": {
+      "lat": 48.1351,
+      "lng": 11.5820
+    },
+    "bounds": {
+      "minLat": 47.0,
+      "maxLat": 49.5,
+      "minLng": 10.0,
+      "maxLng": 13.0
+    },
+    "capitalHub": {
+      "id": "zz_capital_hub",
+      "name": {
+        "en": "Zed City (Central Square)",
+        "sr": "Zed Siti (Centralni trg)",
+        "de": "Zed-Stadt (Zentralplatz)",
+        "es": "Ciudad Zed (Plaza Central)",
+        "hu": "Zedváros (Központi tér)",
+        "ru": "Зед-Сити (Центральная площадь)",
+        "zh": "泽德城（中心广场）"
+      },
+      "coords": {
+        "lat": 48.1351,
+        "lng": 11.5820
+      }
+    },
+    "wheelImage": "/assets/countries/serbia.jpg",
+    "wheelImageAlt": "ZZ Sandbox Test Destination (Internal Only)",
+    "heroHeadline": {
+      "en": "BECAUSE THE BEST OF ZEDLAND SHOULD BE EASY TO FIND",
+      "sr": "ZATO ŠTO NAJBOLJE IZ ZEDLANDA TREBA DA BUDE LAKO PRONAĆI",
+      "de": "WEIL DAS BESTE VON ZEDLAND LEICHT ZU FINDEN SEIN SOLLTE",
+      "es": "PORQUE LO MEJOR DE ZEDLAND DEBERÍA SER FÁCIL DE ENCONTRAR",
+      "hu": "MERT ZEDLAND LEGJAVÁT KÖNNYŰ KELL LEGYEN MEGTALÁLNI",
+      "ru": "ПОТОМУ ЧТО ЛУЧШЕЕ В ЗЕДЛАНДЕ ДОЛЖНО БЫТЬ ЛЕГКО НАЙТИ",
+      "zh": "因为泽德兰最美的体验应当触手可及"
+    },
+    "partnerMeta": {
+      "taxIdLabel": "TAX ID",
+      "taxIdDigits": "9",
+      "sampleDomain": "example.zz",
+      "defaultLanguageName": "English",
+      "ambulanceNumber": "112",
+      "partnerHeroFallback": "/assets/countries/serbia.jpg",
+      "sampleDestinations": "Zed City, North Ridge, Mirror Lake, Amber Valley"
+    }
+  },
+  "serviceAreas": [
+    {
+      "code": "sa-zz-central",
+      "name_en": "Zed City & Central Square",
+      "name_sr": "Zed Siti i centralni trg"
+    },
+    {
+      "code": "sa-zz-highlands",
+      "name_en": "North Ridge Highlands",
+      "name_sr": "Severni greben i visoravni"
+    },
+    {
+      "code": "sa-zz-lakefront",
+      "name_en": "Mirror Lake & Thermal Shore",
+      "name_sr": "Jezero Ogledalo i termalna obala"
+    },
+    {
+      "code": "sa-zz-valley",
+      "name_en": "Amber River Valley & Vineyards",
+      "name_sr": "Dolina reke Ćilibar i vinogradi"
+    }
+  ]
+}

@@ -32,7 +32,7 @@ export type RecommendationLifecycleStatus =
 export interface Recommendation {
   id: string;
   dbId?: string;
-  countryCode?: 'RS' | 'ME' | 'HR' | 'HU';
+  countryCode?: 'RS' | 'ME' | 'HR' | 'HU' | (string & {});
   draftReservationId?: string;
   workflowWorkItemId?: string;
   title: string;
@@ -145,7 +145,7 @@ export interface Recommendation {
 export interface Partner {
   id: string;
   publicCode?: string;
-  countryCode?: 'RS' | 'ME' | 'HR' | 'HU';
+  countryCode?: 'RS' | 'ME' | 'HR' | 'HU' | (string & {});
   pinHash: string;
   nameEn: string;
   nameSr: string;
@@ -302,8 +302,8 @@ export interface InquiryRecordV2 {
   client_request_id: string;
   cached_proposal?: CachedProposalRecord | null;
   confirmed_arrangement?: ConfirmedArrangementRecord | null;
-  country_id?: 'serbia' | 'montenegro' | 'croatia' | 'hungary';
-  country_code?: 'RS' | 'ME' | 'HR' | 'HU';
+  country_id?: 'serbia' | 'montenegro' | 'croatia' | 'hungary' | (string & {});
+  country_code?: 'RS' | 'ME' | 'HR' | 'HU' | (string & {});
   routing_reason?: string;
   requested_language_code?: string;
   requested_language_name?: string;

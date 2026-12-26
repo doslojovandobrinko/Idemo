@@ -1330,6 +1330,230 @@ serve(async (req: Request) => {
           { status, headers: { ...corsHeaders, "Content-Type": "application/json" } }
         );
       }
+
+      // ROUTE: POST /country-releases/publish (Creator-Only Atomic Country Publication + Media Promotion)
+      // Promotes ONLY Creator-approved WebPs from private `recommendation-media` to public
+      // `idemo-public-assets`, commits the release atomically, and cleans up every uploaded
+      // public object if ANY step fails so unapproved/draft assets are never left exposed.
+      if (pathname.endsWith("/country-releases/publish") && req.method === "POST") {
+        const body = await req.json().catch(() => ({}));
+        const countryCode = String(body.country_code || "").trim().toUpperCase();
+        const packageVersion = String(body.package_version || "").trim();
+        const releaseNotes = body.release_notes ? String(body.release_notes).trim() : null;
+        const selectedSourceIds = Array.isArray(body.selected_source_ids)
+          ? body.selected_source_ids.map((s: unknown) => String(s || "").trim()).filter(Boolean)
+          : null;
+        const activateCountry = body.activate_country !== false;
+
+        if (!/^[A-Z]{2,8}$/.test(countryCode) || !/^[0-9]+\.[0-9]+\.[0-9]+$/.test(packageVersion)) {
+          return new Response(
+            JSON.stringify({
+              success: false,
+              error: "INVALID_REQUEST",
+              message: "Valid country_code and semantic package_version (X.Y.Z) are required.",
+            }),
+            { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+
+        // 1. Server-side Creator-only prepare & validation gate
+        const { data: prepData, error: prepErr } = await supabase.rpc("idemo_prepare_country_release_secure", {
+          p_country_code: countryCode,
+          p_package_version: packageVersion,
+          p_release_notes: releaseNotes,
+          p_selected_source_ids: selectedSourceIds,
+          p_actor_id: user.id,
+        });
+
+        if (prepErr) {
+          return new Response(
+            JSON.stringify({ success: false, error: "DATABASE_ERROR", message: prepErr.message }),
+            { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+
+        if (!prepData?.success) {
+          const status = prepData?.error === "FORBIDDEN_CREATOR_ONLY" ? 403 : 400;
+          return new Response(
+            JSON.stringify(prepData),
+            { status, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+
+        const releaseId: string = prepData.release_id;
+        const mediaToPromote: Array<{
+          source_id: string;
+          role: "hero" | "gallery";
+          sort_order?: number;
+          private_object_path: string;
+          target_public_path: string;
+        }> = Array.isArray(prepData.media_to_promote) ? prepData.media_to_promote : [];
+
+        const uploadedPublicPaths: string[] = [];
+        const promotedMediaMap: Record<string, {
+          heroPublicUrl?: string;
+          heroPublicPath?: string;
+          galleryPublicUrls?: Record<string, string>;
+        }> = {};
+
+        const cleanupExposedPublicObjects = async (reason: string) => {
+          if (uploadedPublicPaths.length > 0) {
+            try {
+              await supabase.storage.from("idemo-public-assets").remove(uploadedPublicPaths);
+            } catch {
+              // Best-effort cleanup recorded in audit log below
+            }
+          }
+          try {
+            await supabase.rpc("idemo_mark_country_release_failed_secure", {
+              p_release_id: releaseId,
+              p_error_reason: reason,
+              p_actor_id: user.id,
+            });
+          } catch {
+            // Non-fatal
+          }
+        };
+
+        // 2. Copy each Creator-approved private WebP to `idemo-public-assets`
+        try {
+          for (const item of mediaToPromote) {
+            const { data: blobData, error: dlErr } = await supabase.storage
+              .from("recommendation-media")
+              .download(item.private_object_path);
+
+            if (dlErr || !blobData) {
+              throw new Error(`Failed reading approved private media for ${item.source_id}: ${dlErr?.message || "missing object"}`);
+            }
+
+            const bytes = new Uint8Array(await blobData.arrayBuffer());
+            const { error: upErr } = await supabase.storage
+              .from("idemo-public-assets")
+              .upload(item.target_public_path, bytes, {
+                contentType: "image/webp",
+                cacheControl: "31536000",
+                upsert: true,
+              });
+
+            if (upErr) {
+              throw new Error(`Failed promoting public media for ${item.source_id}: ${upErr.message}`);
+            }
+
+            uploadedPublicPaths.push(item.target_public_path);
+
+            const { data: pubUrlData } = supabase.storage
+              .from("idemo-public-assets")
+              .getPublicUrl(item.target_public_path);
+
+            const publicUrl = pubUrlData?.publicUrl;
+            if (!publicUrl) {
+              throw new Error(`Could not resolve public CDN URL for ${item.target_public_path}`);
+            }
+
+            if (!promotedMediaMap[item.source_id]) {
+              promotedMediaMap[item.source_id] = {};
+            }
+            if (item.role === "hero") {
+              promotedMediaMap[item.source_id].heroPublicUrl = publicUrl;
+              promotedMediaMap[item.source_id].heroPublicPath = item.target_public_path;
+            } else {
+              if (!promotedMediaMap[item.source_id].galleryPublicUrls) {
+                promotedMediaMap[item.source_id].galleryPublicUrls = {};
+              }
+              promotedMediaMap[item.source_id].galleryPublicUrls![String(item.sort_order || 1)] = publicUrl;
+            }
+          }
+
+          const releaseHash = await sha256Hex(JSON.stringify({
+            countryCode,
+            packageVersion,
+            releaseId,
+            promotedMediaMap,
+          }));
+
+          // 3. Atomic DB commit (publishes selected items, activates country LIVE, writes manifest)
+          const { data: commitData, error: commitErr } = await supabase.rpc("idemo_commit_country_release_secure", {
+            p_country_code: countryCode,
+            p_release_id: releaseId,
+            p_promoted_media_map: promotedMediaMap,
+            p_promoted_paths: uploadedPublicPaths,
+            p_sha256: releaseHash,
+            p_activate_country: activateCountry,
+            p_actor_id: user.id,
+          });
+
+          if (commitErr || !commitData?.success) {
+            const errMsg = commitErr?.message || commitData?.message || commitData?.error || "Atomic commit failed.";
+            await cleanupExposedPublicObjects(errMsg);
+            return new Response(
+              JSON.stringify({
+                success: false,
+                error: commitData?.error || "RELEASE_COMMIT_FAILED",
+                message: errMsg,
+                cleaned_public_objects: uploadedPublicPaths.length,
+              }),
+              { status: commitData?.error === "FORBIDDEN_CREATOR_ONLY" ? 403 : 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+            );
+          }
+
+          return new Response(
+            JSON.stringify({
+              ...commitData,
+              promoted_media_count: uploadedPublicPaths.length,
+            }),
+            { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        } catch (promoErr: any) {
+          const msg = promoErr?.message || "Media promotion failed.";
+          await cleanupExposedPublicObjects(msg);
+          return new Response(
+            JSON.stringify({
+              success: false,
+              error: "MEDIA_PROMOTION_FAILED",
+              message: msg,
+              cleaned_public_objects: uploadedPublicPaths.length,
+            }),
+            { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+      }
+
+      // ROUTE: POST /country-releases/rollback (Creator-Only Atomic Rollback)
+      if (pathname.endsWith("/country-releases/rollback") && req.method === "POST") {
+        const body = await req.json().catch(() => ({}));
+        const countryCode = String(body.country_code || "").trim().toUpperCase();
+        const targetReleaseId = body.target_release_id ? String(body.target_release_id).trim() : null;
+        const reason = body.reason ? String(body.reason).trim() : null;
+
+        if (!/^[A-Z]{2,8}$/.test(countryCode)) {
+          return new Response(
+            JSON.stringify({ success: false, error: "INVALID_REQUEST", message: "Valid country_code is required." }),
+            { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+
+        const { data, error } = await supabase.rpc("idemo_rollback_country_release_secure", {
+          p_country_code: countryCode,
+          p_target_release_id: targetReleaseId,
+          p_reason: reason,
+          p_actor_id: user.id,
+        });
+
+        if (error) {
+          return new Response(
+            JSON.stringify({ success: false, error: "DATABASE_ERROR", message: error.message }),
+            { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+
+        return new Response(
+          JSON.stringify(data),
+          {
+            status: data?.success ? 200 : (data?.error === "FORBIDDEN_CREATOR_ONLY" ? 403 : 400),
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          }
+        );
+      }
     }
 
     return new Response(

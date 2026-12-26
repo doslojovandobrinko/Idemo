@@ -170,24 +170,27 @@ export const PersonalRequestPlannerSection: React.FC<PersonalRequestPlannerSecti
       data-placement={placement}
       className="bg-white border border-[#E2DFD6] rounded-[20px] p-4 space-y-3"
     >
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 min-w-0">
           <Sparkles size={15} className="text-[#800020] shrink-0" aria-hidden="true" />
-          <h3 className="font-serif text-[18px] font-bold text-[#1D1F19] truncate">{copy.myRequestsTitle}</h3>
+          <h3 className="font-serif text-[18px] leading-snug font-bold text-[#1D1F19]">
+            {copy.myRequestsTitle}
+          </h3>
         </div>
-        <div className="flex items-center gap-1 shrink-0">
-          {showCreateButton && onCreateNew && (
-            <button
-              type="button"
-              onClick={onCreateNew}
-              className="min-h-[38px] px-3.5 rounded-full border border-[#800020]/35 bg-[#FAF9F5] text-[#800020] text-[12.5px] font-sans font-semibold hover:bg-[#800020]/6 active:scale-[0.98] transition-colors cursor-pointer shrink-0"
-            >
-              + {copy.ctaButton}
-            </button>
-          )}
-          <CompanionHelpButton context="received_proposals" className="-my-2 -mr-2 shrink-0" />
-        </div>
+        <CompanionHelpButton context="received_proposals" className="-my-2 shrink-0" />
       </div>
+
+      {showCreateButton && onCreateNew && (
+        <div className="flex flex-wrap items-center">
+          <button
+            type="button"
+            onClick={onCreateNew}
+            className="min-h-[44px] px-4 py-2 rounded-full border border-[#800020]/35 bg-[#FAF9F5] text-[#800020] text-[13px] font-sans font-semibold hover:bg-[#800020]/6 active:scale-[0.98] transition-colors cursor-pointer"
+          >
+            + {copy.ctaButton}
+          </button>
+        </div>
+      )}
 
       {refs.length === 0 ? (
         <p className="text-[13px] text-[#5C5A52] leading-relaxed">{copy.ctaPrompt}</p>

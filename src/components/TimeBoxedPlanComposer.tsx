@@ -11,6 +11,7 @@ import type { CountryId } from '../config/countries';
 import { locationService } from '../lib/locationService';
 import { safeStorage } from '../lib/safeStorage';
 import { CompanionHelpButton } from './travellersCompanion/CompanionHelpButton';
+import { CarouselIndicator } from './CarouselIndicator';
 import {
   BudgetMode,
   CuratedTimeBoxedPlan,
@@ -1273,8 +1274,10 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
     if (recoveryAnchor?.originLabel) return recoveryAnchor.originLabel;
     return (
       startHubOptions.find((opt) => opt.id === effectiveStartHubId)?.label ||
-      PLAN_START_HUBS[defaultHubId].labels[lang] ||
-      PLAN_START_HUBS[defaultHubId].labels.en
+      startHubOptions[0]?.label ||
+      PLAN_START_HUBS[defaultHubId]?.labels?.[lang] ||
+      PLAN_START_HUBS[defaultHubId]?.labels?.en ||
+      ''
     );
   }, [recoveryAnchor, startHubOptions, effectiveStartHubId, defaultHubId, lang]);
 
@@ -1743,8 +1746,8 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
       aria-labelledby="planner-today-heading"
       className="pt-1"
     >
-      {/* Editorial Heading */}
-      <div className="flex items-center justify-between gap-2">
+      {/* Editorial Heading — pr-[17px] aligns help orb center vertically with My Planner, Your itinerary, and Personal Requests */}
+      <div className="flex items-center justify-between gap-2 pr-[17px]">
         <h2
           id="planner-today-heading"
           data-testid="planner-today-heading"
@@ -1752,7 +1755,7 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
         >
           {t.planner_today_heading || 'What can I do today?'}
         </h2>
-        <CompanionHelpButton context="time_boxed_planner" className="-mr-2 -my-1.5 shrink-0" />
+        <CompanionHelpButton context="time_boxed_planner" className="-my-1.5 shrink-0" />
       </div>
 
       {/* Single Readable Filter Summary Line + Discreet Refresh Action */}
@@ -2394,46 +2397,27 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
             })}
           </div>
 
-          {/* Quiet Position Indicator with Accessible Prev/Next Controls (Hidden for Single Result) */}
+          {/* Universal Carousel Indicator with Accessible Prev/Next Controls (Hidden for Single Result) */}
           {curatedPlans.length > 1 && (
-            <nav
-              aria-label="Outing carousel navigation"
-              data-testid="timeboxed-carousel-controls"
-              className="mt-3 flex items-center justify-center gap-2"
-            >
-              <button
-                type="button"
-                data-testid="timeboxed-carousel-prev"
-                aria-label={t.planner_today_prev || 'Previous plan'}
-                disabled={activeIndex <= 0}
-                onClick={() => scrollToSlide(Math.max(0, activeIndex - 1))}
-                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-[#2D3025] hover:bg-[#EFECE3] disabled:opacity-25 disabled:pointer-events-none transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#800020]"
-              >
-                <ChevronLeft size={17} strokeWidth={1.8} />
-              </button>
-
-              <span
-                data-testid="timeboxed-carousel-counter"
-                aria-live="polite"
-                className="font-sans text-[14.5px] font-medium text-[#2D3025] tabular-nums select-none px-1"
-              >
-                {interpolate(t.planner_today_counter || '{current} of {total}', {
-                  current: activeIndex + 1,
-                  total: curatedPlans.length,
-                })}
-              </span>
-
-              <button
-                type="button"
-                data-testid="timeboxed-carousel-next"
-                aria-label={t.planner_today_next || 'Next plan'}
-                disabled={activeIndex >= curatedPlans.length - 1}
-                onClick={() => scrollToSlide(Math.min(curatedPlans.length - 1, activeIndex + 1))}
-                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-[#2D3025] hover:bg-[#EFECE3] disabled:opacity-25 disabled:pointer-events-none transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#800020]"
-              >
-                <ChevronRight size={17} strokeWidth={1.8} />
-              </button>
-            </nav>
+            <CarouselIndicator
+              total={curatedPlans.length}
+              activeIndex={activeIndex}
+              onChange={(nextIdx) => scrollToSlide(nextIdx)}
+              onPrev={() => scrollToSlide(Math.max(0, activeIndex - 1))}
+              onNext={() => scrollToSlide(Math.min(curatedPlans.length - 1, activeIndex + 1))}
+              ariaLabel="Outing carousel navigation"
+              prevLabel={t.planner_today_prev || 'Previous plan'}
+              nextLabel={t.planner_today_next || 'Next plan'}
+              testId="timeboxed-carousel-controls"
+              prevTestId="timeboxed-carousel-prev"
+              nextTestId="timeboxed-carousel-next"
+              counterTestId="timeboxed-carousel-counter"
+              counterText={interpolate(t.planner_today_counter || '{current} of {total}', {
+                current: activeIndex + 1,
+                total: curatedPlans.length,
+              })}
+              className="mt-3"
+            />
           )}
         </div>
       )}

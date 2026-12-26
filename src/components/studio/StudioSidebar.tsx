@@ -1,25 +1,27 @@
 import React from 'react';
-import { 
-  LayoutDashboard, 
-  MapPin, 
-  Compass, 
+import {
+  LayoutDashboard,
+  MapPin,
+  Compass,
   FileCheck,
-  Users, 
-  PackageCheck, 
-  Activity, 
-  Settings, 
-  LogOut, 
-  ChevronLeft, 
+  Users,
+  UserPlus,
+  Globe,
+  PackageCheck,
+  Activity,
+  Settings,
+  LogOut,
+  ChevronLeft,
   ChevronRight,
   ShieldCheck,
   Award,
   Building2,
-  X
+  X,
 } from 'lucide-react';
 import { StudioTab, StudioUserSession, StudioNavSection } from './types';
-import { CountryIsoCode, COUNTRY_BY_CODE } from '../../config/countries';
+import { CountryIsoCode, COUNTRY_BY_CODE, findCountryConfigStrict } from '../../config/countries';
 import { StudioCountryAccessEntry } from '../../lib/studioCountryScopeService';
-import IdemoLogo from '../IdemoLogo';
+import { getCountryFlagEmoji } from '../../lib/countryOnboardingSelfService';
 
 interface StudioSidebarProps {
   activeTab: StudioTab;
@@ -33,20 +35,23 @@ interface StudioSidebarProps {
   activeCountryCode?: CountryIsoCode;
   allowedCountries?: StudioCountryAccessEntry[];
   onSelectCountry?: (code: CountryIsoCode) => void;
+  isSuperAdmin?: boolean;
 }
 
 export const NAV_ITEMS: StudioNavSection[] = [
-  { id: 'dashboard', label: 'Dashboard', iconName: 'LayoutDashboard', group: 'Curation' },
-  { id: 'destinations', label: 'Destination Packages', iconName: 'MapPin', badge: '5 Active', group: 'Curation' },
-  { id: 'recommendations', label: 'Recommendations', iconName: 'Compass', badge: '113 Spots', group: 'Curation' },
-  { id: 'made-in-serbia', label: 'Made in Serbia', iconName: 'Award', badge: 'Producers', group: 'Curation' },
-  { id: 'editorial-review', label: 'Editorial Review', iconName: 'FileCheck', badge: 'Queue', group: 'Curation' },
-  { id: 'partners', label: 'Partners', iconName: 'Users', badge: '5 Verified', group: 'Partners' },
-  { id: 'private-escapes', label: 'Private Escapes', iconName: 'Building2', badge: 'RS', group: 'Partners' },
-  { id: 'partner-coverage', label: 'Partner Coverage', iconName: 'ShieldCheck', badge: 'Matrix', group: 'Partners' },
-  { id: 'publications', label: 'Releases', iconName: 'PackageCheck', badge: 'v1.2.0', group: 'Publishing & System' },
-  { id: 'operations', label: 'Operations', iconName: 'Activity', badge: 'Healthy', group: 'Publishing & System' },
-  { id: 'settings', label: 'Settings', iconName: 'Settings', group: 'Publishing & System' }
+  { id: 'dashboard', label: 'Workspace', iconName: 'LayoutDashboard', group: 'Workspace' },
+  { id: 'add-country', label: 'Add country', iconName: 'Globe', group: 'Workspace' },
+  { id: 'destinations', label: 'Destinations', iconName: 'MapPin', group: 'Curation' },
+  { id: 'recommendations', label: 'Recommendations', iconName: 'Compass', group: 'Curation' },
+  { id: 'made-in-serbia', label: 'Made in Serbia', iconName: 'Award', group: 'Curation' },
+  { id: 'editorial-review', label: 'Editorial Review', iconName: 'FileCheck', group: 'Curation' },
+  { id: 'team-access', label: 'Team & access', iconName: 'UserPlus', group: 'Team & Partners' },
+  { id: 'partners', label: 'Partners', iconName: 'Users', group: 'Team & Partners' },
+  { id: 'private-escapes', label: 'Private Escapes', iconName: 'Building2', group: 'Team & Partners' },
+  { id: 'partner-coverage', label: 'Partner Coverage', iconName: 'ShieldCheck', group: 'Team & Partners' },
+  { id: 'publications', label: 'Releases', iconName: 'PackageCheck', group: 'Publishing & System' },
+  { id: 'operations', label: 'Operations', iconName: 'Activity', group: 'Publishing & System' },
+  { id: 'settings', label: 'Settings', iconName: 'Settings', group: 'Publishing & System' },
 ];
 
 export function StudioSidebar({
@@ -60,47 +65,38 @@ export function StudioSidebar({
   onCloseMobileDrawer,
   activeCountryCode = 'RS',
   allowedCountries = [],
-  onSelectCountry
+  onSelectCountry,
+  isSuperAdmin = session.role === 'Super Admin',
 }: StudioSidebarProps) {
-  const activeCountryMeta = COUNTRY_BY_CODE[activeCountryCode] || COUNTRY_BY_CODE.RS;
+  const activeCountryAccess = allowedCountries.find((c) => c.countryCode === activeCountryCode);
+  const activeCountryMeta = findCountryConfigStrict(activeCountryCode) || COUNTRY_BY_CODE[activeCountryCode];
+
   const visibleNavItems = NAV_ITEMS.filter((item) => {
     if (item.id === 'made-in-serbia' && activeCountryCode !== 'RS') {
       return false;
     }
+    if (item.id === 'add-country' && !isSuperAdmin) {
+      return false;
+    }
     return true;
-  }).map((item) => {
-    if (item.id === 'private-escapes') {
-      return { ...item, badge: activeCountryCode };
-    }
-    if (activeCountryCode === 'RS') return item;
-    if (item.id === 'destinations') {
-      return { ...item, badge: `${activeCountryMeta.serviceAreas.length} Regions` };
-    }
-    if (item.id === 'recommendations') {
-      return { ...item, badge: activeCountryCode };
-    }
-    if (item.id === 'partners') {
-      return { ...item, badge: activeCountryCode };
-    }
-    if (item.id === 'publications') {
-      return { ...item, badge: 'Draft' };
-    }
-    return item;
   });
+
   const getIcon = (id: StudioTab) => {
     switch (id) {
-      case 'dashboard': return <LayoutDashboard size={18} />;
-      case 'destinations': return <MapPin size={18} />;
-      case 'recommendations': return <Compass size={18} />;
-      case 'made-in-serbia': return <Award size={18} />;
-      case 'editorial-review': return <FileCheck size={18} />;
-      case 'partners': return <Users size={18} />;
-      case 'private-escapes': return <Building2 size={18} />;
-      case 'partner-coverage': return <ShieldCheck size={18} />;
-      case 'publications': return <PackageCheck size={18} />;
-      case 'operations': return <Activity size={18} />;
-      case 'settings': return <Settings size={18} />;
-      default: return <LayoutDashboard size={18} />;
+      case 'dashboard': return <LayoutDashboard size={17} />;
+      case 'add-country': return <Globe size={17} />;
+      case 'destinations': return <MapPin size={17} />;
+      case 'recommendations': return <Compass size={17} />;
+      case 'made-in-serbia': return <Award size={17} />;
+      case 'editorial-review': return <FileCheck size={17} />;
+      case 'team-access': return <UserPlus size={17} />;
+      case 'partners': return <Users size={17} />;
+      case 'private-escapes': return <Building2 size={17} />;
+      case 'partner-coverage': return <ShieldCheck size={17} />;
+      case 'publications': return <PackageCheck size={17} />;
+      case 'operations': return <Activity size={17} />;
+      case 'settings': return <Settings size={17} />;
+      default: return <LayoutDashboard size={17} />;
     }
   };
 
@@ -123,24 +119,21 @@ export function StudioSidebar({
 
     return (
       <>
-        {/* Top Header (Fixed/Non-scrolling) */}
+        {/* Top Control Row */}
         <div className="shrink-0">
           <div
-            className={`border-b border-white/10 flex items-center ${
-              collapsed ? 'p-2 justify-center' : 'px-4 py-3 justify-between'
+            className={`border-b border-[#E4E0D6] flex items-center ${
+              collapsed ? 'p-2.5 justify-center' : 'px-4 py-3.5 justify-between'
             }`}
           >
             {!collapsed && (
-              <div className="flex items-center gap-2.5 min-w-0">
-                <IdemoLogo className="h-6 w-auto shrink-0" />
-                <div className="flex flex-col min-w-0">
-                  <span className="font-serif text-sm font-bold tracking-tight text-white leading-none truncate">
-                    IDEMO Studio
-                  </span>
-                  <span className="font-mono text-[8.5px] uppercase tracking-widest text-[#C5A059] font-bold mt-1 truncate">
-                    Ops Console
-                  </span>
-                </div>
+              <div className="min-w-0">
+                <span className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#6E7063] block">
+                  Workspace
+                </span>
+                <span className="font-serif text-[15px] font-bold text-[#1F2119] truncate block mt-0.5">
+                  {activeCountryAccess?.nameEn || activeCountryMeta?.nativeName || activeCountryCode}
+                </span>
               </div>
             )}
 
@@ -151,7 +144,7 @@ export function StudioSidebar({
                 aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
                 aria-expanded={!collapsed}
                 title={collapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
-                className="min-w-[44px] min-h-[44px] w-11 h-11 rounded-xl bg-white/5 hover:bg-white/15 active:bg-white/20 text-white/80 hover:text-white transition-colors cursor-pointer flex items-center justify-center shrink-0"
+                className="min-w-[38px] min-h-[38px] rounded-xl text-[#5B5D51] hover:text-[#1F2119] hover:bg-black/[0.04] transition-colors cursor-pointer flex items-center justify-center shrink-0"
               >
                 {collapsed ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
               </button>
@@ -161,35 +154,20 @@ export function StudioSidebar({
                 onClick={onCloseMobileDrawer}
                 aria-label="Close navigation menu"
                 title="Close Menu"
-                className="min-w-[44px] min-h-[44px] w-11 h-11 rounded-xl bg-white/10 hover:bg-white/20 active:bg-white/25 text-white transition-colors cursor-pointer flex items-center justify-center shrink-0"
+                className="min-w-[44px] min-h-[44px] rounded-xl bg-white border border-[#DFDBD0] text-[#1F2119] transition-colors cursor-pointer flex items-center justify-center shrink-0"
               >
                 <X size={18} />
               </button>
             )}
           </div>
 
-          {/* User Role Banner */}
-          {!collapsed && (
-            <div className="mx-3 mt-3 p-2.5 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between">
-              <div className="min-w-0">
-                <p className="text-[9px] font-mono uppercase tracking-wider text-[#C5A059] font-bold truncate">
-                  {session.role}
-                </p>
-                <p className="text-xs font-sans font-semibold text-white/90 truncate">
-                  {session.name}
-                </p>
-              </div>
-              <ShieldCheck size={16} className="text-[#C5A059] shrink-0" />
-            </div>
-          )}
-
-          {/* Active Country Workspace Quick Switcher */}
-          {!collapsed && allowedCountries.length > 0 && (
-            <div className="mx-3 mt-2 p-2 rounded-xl bg-white/5 border border-[#C5A059]/30">
-              <p className="text-[8.5px] font-mono uppercase tracking-widest text-[#C5A059] font-bold mb-1.5 px-1">
-                Country Workspace
+          {/* Mobile Country Switcher inside Drawer */}
+          {!collapsed && mode === 'mobile' && allowedCountries.length > 0 && (
+            <div className="mx-3 mt-3 p-3 rounded-xl bg-white border border-[#E4E0D6]">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.11em] text-[#6E7063] mb-2 px-0.5">
+                Country workspace
               </p>
-              <div className="grid grid-cols-3 gap-1">
+              <div className="flex flex-wrap gap-1.5">
                 {allowedCountries.map((entry) => {
                   const isSelected = entry.countryCode === activeCountryCode;
                   return (
@@ -197,13 +175,14 @@ export function StudioSidebar({
                       key={entry.countryCode}
                       type="button"
                       onClick={() => onSelectCountry?.(entry.countryCode)}
-                      className={`min-h-[34px] px-1.5 py-1 rounded-lg font-mono text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer ${
+                      className={`min-h-[36px] px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5 ${
                         isSelected
-                          ? 'bg-[#C5A059] text-[#23251E] shadow-xs'
-                          : 'bg-white/5 text-white/75 hover:bg-white/15 hover:text-white'
+                          ? 'bg-[#800020] text-white'
+                          : 'bg-[#FAF9F5] border border-[#E4E0D6] text-[#2D3025] hover:border-[#800020]'
                       }`}
                     >
-                      {entry.countryCode}
+                      <span>{getCountryFlagEmoji(entry.countryCode)}</span>
+                      <span>{entry.nameEn}</span>
                     </button>
                   );
                 })}
@@ -212,10 +191,10 @@ export function StudioSidebar({
           )}
         </div>
 
-        {/* Independently Vertically Scrollable Navigation Items */}
+        {/* Clean, Uncluttered, Badge-Free Navigation Items */}
         <nav
           aria-label={mode === 'mobile' ? 'Studio mobile navigation' : 'Studio desktop navigation'}
-          className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2 space-y-1 mt-1"
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-3.5 space-y-0.5"
         >
           {visibleNavItems.map((item, idx) => {
             const isActive = activeTab === item.id;
@@ -226,12 +205,12 @@ export function StudioSidebar({
               <React.Fragment key={item.id}>
                 {showGroupHeader && (
                   collapsed ? (
-                    idx > 0 && <div className="my-2 mx-2 border-t border-white/10" aria-hidden="true" />
+                    idx > 0 && <div className="my-2.5 mx-2 border-t border-[#E4E0D6]" aria-hidden="true" />
                   ) : (
                     <div
-                      className={`px-3 ${idx === 0 ? 'pt-1' : 'pt-3'} pb-1 text-[10px] font-mono font-bold uppercase tracking-widest text-[#C5A059]/80 select-none`}
+                      className={`px-3 ${idx === 0 ? 'pt-0.5' : 'pt-4'} pb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#75776A] select-none`}
                     >
-                      {item.group}
+                      {item.group === 'Publishing & System' ? 'Publishing' : item.group}
                     </div>
                   )
                 )}
@@ -241,29 +220,30 @@ export function StudioSidebar({
                   onClick={() => handleSelectSection(item.id)}
                   title={collapsed ? item.label : undefined}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`w-full min-h-[44px] flex items-center gap-2.5 px-3 py-2.5 rounded-xl font-mono text-xs font-semibold tracking-tight transition-all cursor-pointer ${
+                  className={`w-full min-h-[42px] flex items-center gap-3 px-3 py-2 rounded-xl text-[14px] tracking-[-0.005em] transition-all cursor-pointer ${
                     isActive
-                      ? 'bg-[#FAF9F5] text-[#23251E] shadow-xs font-bold'
-                      : 'text-white/75 hover:text-white hover:bg-white/10 active:bg-white/15'
+                      ? 'bg-[#800020] text-white shadow-xs font-semibold'
+                      : item.id === 'add-country'
+                        ? 'text-[#800020] hover:bg-[#800020]/[0.08] font-semibold'
+                        : 'text-[#2D3025] hover:bg-black/[0.04] font-medium'
                   } ${collapsed ? 'justify-center px-0' : ''}`}
                 >
-                  <div className={`shrink-0 ${isActive ? 'text-[#8A1F1F]' : 'text-[#C5A059]'}`}>
+                  <span
+                    className={`shrink-0 ${
+                      isActive
+                        ? 'text-white'
+                        : item.id === 'add-country'
+                          ? 'text-[#800020]'
+                          : 'text-[#5D6B3C]'
+                    }`}
+                  >
                     {getIcon(item.id)}
-                  </div>
+                  </span>
 
                   {!collapsed && (
-                    <div className="flex-1 flex items-center justify-between gap-2 min-w-0 text-left">
-                      <span className="leading-snug">{item.label}</span>
-                      {item.badge && (
-                        <span
-                          className={`text-[9px] px-1.5 py-0.5 rounded-md font-mono font-bold uppercase tracking-wider shrink-0 ${
-                            isActive ? 'bg-[#23251E] text-white' : 'bg-white/10 text-white/80'
-                          }`}
-                        >
-                          {item.badge}
-                        </span>
-                      )}
-                    </div>
+                    <span className="leading-snug whitespace-nowrap text-left">
+                      {item.label}
+                    </span>
                   )}
                 </button>
               </React.Fragment>
@@ -271,22 +251,22 @@ export function StudioSidebar({
           })}
         </nav>
 
-        {/* Footer / Sign Out (Pinned, Always Reachable) */}
+        {/* Footer / Sign Out */}
         <div
-          className={`shrink-0 p-3 border-t border-white/10 ${
+          className={`shrink-0 p-3 border-t border-[#E4E0D6] ${
             mode === 'mobile' ? 'pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]' : ''
           }`}
         >
           <button
             type="button"
             onClick={handleSignOut}
-            className={`w-full min-h-[44px] flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-white/70 hover:text-white hover:bg-white/10 active:bg-white/15 font-mono text-xs font-semibold transition-colors cursor-pointer ${
+            className={`w-full min-h-[42px] flex items-center gap-3 px-3 py-2 rounded-xl text-[#5B5D51] hover:text-[#800020] hover:bg-[#FBECEC]/70 text-sm font-medium transition-colors cursor-pointer ${
               collapsed ? 'justify-center px-0' : ''
             }`}
             title="Sign Out of Studio"
           >
-            <LogOut size={16} className="text-[#8A1F1F] shrink-0" />
-            {!collapsed && <span>Sign Out</span>}
+            <LogOut size={16} className="shrink-0" />
+            {!collapsed && <span className="whitespace-nowrap">Sign out</span>}
           </button>
         </div>
       </>
@@ -295,11 +275,11 @@ export function StudioSidebar({
 
   return (
     <>
-      {/* Mobile Overlay Backdrop & Drawer (< 768px) — Never shrinks or shifts workspace */}
+      {/* Mobile Overlay Drawer (< 768px) */}
       {isMobileDrawerOpen && (
         <div className="fixed inset-0 z-50 md:hidden flex">
           <div
-            className="fixed inset-0 bg-black/60 backdrop-blur-[1px] transition-opacity"
+            className="fixed inset-0 bg-[#2D3025]/45 backdrop-blur-[1px] transition-opacity"
             onClick={onCloseMobileDrawer}
             aria-hidden="true"
           />
@@ -308,17 +288,17 @@ export function StudioSidebar({
             role="dialog"
             aria-modal="true"
             aria-label="IDEMO Studio Navigation"
-            className="relative z-10 w-[min(88vw,320px)] max-w-full h-full max-h-dvh bg-[#23251E] text-white flex flex-col justify-between border-r border-[#32352B] shadow-2xl overflow-hidden pt-[env(safe-area-inset-top,0px)]"
+            className="relative z-10 w-[min(86vw,304px)] max-w-full h-full max-h-dvh bg-[#F4F2EA] text-[#2D3025] flex flex-col justify-between border-r border-[#E4E0D6] shadow-2xl overflow-hidden pt-[env(safe-area-inset-top,0px)]"
           >
             {renderSidebarContent('mobile')}
           </aside>
         </div>
       )}
 
-      {/* Desktop Inline Collapsible Sidebar (>= 768px) */}
+      {/* Desktop Collapsible Editorial Rail (>= 768px) */}
       <aside
-        className={`hidden md:flex bg-[#23251E] text-white flex-col justify-between border-r border-[#32352B] transition-all duration-300 relative shrink-0 h-full min-h-0 overflow-hidden ${
-          isCollapsed ? 'w-16' : 'w-[280px]'
+        className={`hidden md:flex bg-[#F4F2EA] text-[#2D3025] flex-col justify-between border-r border-[#E4E0D6] transition-all duration-200 relative shrink-0 h-full min-h-0 overflow-hidden ${
+          isCollapsed ? 'w-[68px]' : 'w-[248px]'
         }`}
       >
         {renderSidebarContent('desktop')}
@@ -326,4 +306,3 @@ export function StudioSidebar({
     </>
   );
 }
-

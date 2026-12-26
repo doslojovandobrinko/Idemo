@@ -1,0 +1,669 @@
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { StudioSidebar } from './StudioSidebar';
+import { StudioDashboard } from './StudioDashboard';
+import { StudioDestinations } from './StudioDestinations';
+import { StudioRecommendations } from './StudioRecommendations';
+import { StudioEditorialReview } from './StudioEditorialReview';
+import { StudioPartners } from './StudioPartners';
+import { StudioPrivateEscapesPanel } from './StudioPrivateEscapesPanel';
+import { StudioPartnerCoverage } from './StudioPartnerCoverage';
+import { StudioPublications } from './StudioPublications';
+import { StudioOperations } from './StudioOperations';
+import { StudioSettings } from './StudioSettings';
+import { StudioMadeInSerbia } from './StudioMadeInSerbia';
+import { StudioAddCountryWizard } from './StudioAddCountryWizard';
+import { StudioTeamAccessSection } from './StudioTeamAccessSection';
+import { StudioAdminGuideDrawer } from './StudioAdminGuideDrawer';
+import { StudioTab, StudioUserSession } from './types';
+import { Recommendation } from '../../types';
+import { CountryIsoCode, COUNTRY_BY_CODE, findCountryConfigStrict } from '../../config/countries';
+import {
+  StudioCountryScopeResult,
+  buildFallbackStudioCountryScope,
+  fetchMyStudioCountryScope,
+} from '../../lib/studioCountryScopeService';
+import { getCountryFlagEmoji } from '../../lib/countryOnboardingSelfService';
+import { loadRecommendations } from '../../lib/recommendationsLoader';
+import { safeStorage } from '../../lib/safeStorage';
+import IdemoLogo from '../IdemoLogo';
+import {
+  Menu,
+  Eye,
+  HelpCircle,
+  ChevronDown,
+  LogOut,
+  ArrowLeft,
+  Plus,
+} from 'lucide-react';
+
+const STUDIO_ACTIVE_COUNTRY_STORAGE_KEY = 'idemo_studio_active_country_v1';
+
+interface StudioLayoutProps {
+  session: StudioUserSession;
+  onLogout: () => void;
+  onReturnToApp?: () => void;
+  customRecommendations?: Recommendation[];
+  editorialStatuses?: Record<string, 'CANDIDATE' | 'NEEDS RESEARCH' | 'APPROVED' | 'MERGE CANDIDATE' | 'RETIRED'>;
+  onUpdateEditorialStatuses?: (statuses: Record<string, 'CANDIDATE' | 'NEEDS RESEARCH' | 'APPROVED' | 'MERGE CANDIDATE' | 'RETIRED'>) => void;
+  onPreviewInTravelerApp?: (recId: string) => void;
+}
+
+function getInitials(name: string, email: string): string {
+  const clean = (name || email || 'SA').trim();
+  const parts = clean.split(/[\s@._-]+/).filter(Boolean);
+  if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  return clean.slice(0, 2).toUpperCase();
+}
+
+export function StudioLayout({
+  session,
+  onLogout,
+  onReturnToApp,
+  customRecommendations = [],
+  editorialStatuses = {},
+  onUpdateEditorialStatuses,
+  onPreviewInTravelerApp,
+}: StudioLayoutProps) {
+  const [activeTab, setActiveTab] = useState<StudioTab>('dashboard');
+  const [wizardStep, setWizardStep] = useState<number>(1);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
+  const [isAdminGuideOpen, setIsAdminGuideOpen] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      return window.innerWidth >= 1024;
+    }
+    return true;
+  });
+  const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
+  const [targetRecId, setTargetRecId] = useState<string | undefined>();
+  const [targetPartnerId, setTargetPartnerId] = useState<string | undefined>();
+  const [partnersInitialSubTab, setPartnersInitialSubTab] = useState<
+    'directory' | 'passport-review' | 'gateway-carousel' | 'inquiry-monitor' | 'private-openings' | 'private-escapes'
+  >('directory');
+
+  // Multi-country Studio scope bounded by IDEMO Group RBAC
+  const [countryScope, setCountryScope] = useState<StudioCountryScopeResult>(() =>
+    buildFallbackStudioCountryScope(session.role)
+  );
+  const [activeCountryCode, setActiveCountryCode] = useState<CountryIsoCode>(() => {
+    try {
+      const saved = safeStorage.getItem(STUDIO_ACTIVE_COUNTRY_STORAGE_KEY);
+      if (saved && /^[A-Z]{2,8}$/.test(saved.trim().toUpperCase())) return saved.trim().toUpperCase();
+    } catch {
+      // ignore storage errors
+    }
+    return 'RS';
+  });
+
+  const isSuperAdmin = session.role === 'Super Admin' || Boolean(countryScope.isSuperAdmin);
+
+  const refreshCountryScope = useCallback(async (preferredCode?: CountryIsoCode) => {
+    const scope = await fetchMyStudioCountryScope(session.role);
+    setCountryScope(scope);
+    if (scope.allowedCountries.length > 0) {
+      setActiveCountryCode((prev) => {
+        if (preferredCode && scope.allowedCountries.some((c) => c.countryCode === preferredCode)) {
+          return preferredCode;
+        }
+        const stillAllowed = scope.allowedCountries.some((c) => c.countryCode === prev);
+        return stillAllowed ? prev : scope.allowedCountries[0].countryCode;
+      });
+    }
+  }, [session.role]);
+
+  // Authoritative live Supabase recommendations
+  const [liveSupabaseRecs, setLiveSupabaseRecs] = useState<Recommendation[]>([]);
+  // Scoped Studio draft recommendations loaded via includeDraftsForCountryCode (never written to visitor offline cache)
+  const [activeCountryDraftRecs, setActiveCountryDraftRecs] = useState<Recommendation[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const fetchLiveCatalog = () => {
+      loadRecommendations()
+        .then((res) => {
+          if (!cancelled && Array.isArray(res?.data)) {
+            setLiveSupabaseRecs(res.data);
+          }
+        })
+        .catch(() => {
+          // Keep existing recommendations if offline
+        });
+    };
+    fetchLiveCatalog();
+    window.addEventListener('idemo_recommendations_updated', fetchLiveCatalog);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('idemo_recommendations_updated', fetchLiveCatalog);
+    };
+  }, []);
+
+  const activeCountryAccess = countryScope.allowedCountries.find(
+    (c) => c.countryCode === activeCountryCode
+  );
+  const activeCountryMeta = findCountryConfigStrict(activeCountryCode) || COUNTRY_BY_CODE[activeCountryCode];
+  const activeCountryDisplayName =
+    activeCountryAccess?.nameEn ||
+    activeCountryMeta?.nativeName ||
+    activeCountryMeta?.name?.en ||
+    activeCountryCode;
+  const activeLaunchStatus =
+    activeCountryAccess?.publicLaunchStatus ||
+    activeCountryMeta?.publicLaunchStatus ||
+    'STUDIO_DRAFT';
+
+  const isDraftCountryActive = Boolean(
+    activeCountryCode !== 'RS' &&
+      (activeLaunchStatus !== 'LIVE' || activeCountryAccess?.isTestCountry)
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!isDraftCountryActive) {
+      setActiveCountryDraftRecs([]);
+      return;
+    }
+    loadRecommendations({ includeDraftsForCountryCode: activeCountryCode })
+      .then((res) => {
+        if (!cancelled && Array.isArray(res?.data)) {
+          setActiveCountryDraftRecs(res.data);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setActiveCountryDraftRecs([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeCountryCode, isDraftCountryActive]);
+
+  const handleDraftCatalogLoaded = useCallback(
+    (countryCode: CountryIsoCode, recs: Recommendation[]) => {
+      if (countryCode === activeCountryCode) {
+        setActiveCountryDraftRecs(recs);
+      }
+    },
+    [activeCountryCode]
+  );
+
+  const mergedStudioRecommendations = useMemo<Recommendation[]>(() => {
+    const map = new Map<string, Recommendation>();
+    activeCountryDraftRecs.forEach((r) => {
+      if (r && r.id) map.set(r.id, r);
+    });
+    customRecommendations.forEach((r) => {
+      if (r && r.id && !map.has(r.id)) map.set(r.id, r);
+    });
+    liveSupabaseRecs.forEach((r) => {
+      if (r && r.id && !map.has(r.id)) {
+        map.set(r.id, r);
+      }
+    });
+    return Array.from(map.values());
+  }, [activeCountryDraftRecs, customRecommendations, liveSupabaseRecs]);
+
+  useEffect(() => {
+    void refreshCountryScope();
+  }, [refreshCountryScope]);
+
+  const handleSelectCountry = (nextCode: CountryIsoCode) => {
+    const allowed = countryScope.allowedCountries.some((c) => c.countryCode === nextCode);
+    if (!allowed) return;
+    setActiveCountryCode(nextCode);
+    setTargetRecId(undefined);
+    setTargetPartnerId(undefined);
+    if (nextCode !== 'RS' && activeTab === 'made-in-serbia') {
+      setActiveTab('dashboard');
+    }
+    try {
+      safeStorage.setItem(STUDIO_ACTIVE_COUNTRY_STORAGE_KEY, nextCode);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  // Close mobile drawer when crossing to desktop breakpoint
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const desktopMediaQuery = window.matchMedia('(min-width: 768px)');
+    const handleViewportChange = (e: MediaQueryListEvent | MediaQueryList) => {
+      if (e.matches) {
+        setIsMobileDrawerOpen(false);
+      }
+    };
+    handleViewportChange(desktopMediaQuery);
+    if (typeof desktopMediaQuery.addEventListener === 'function') {
+      desktopMediaQuery.addEventListener('change', handleViewportChange);
+      return () => desktopMediaQuery.removeEventListener('change', handleViewportChange);
+    }
+  }, []);
+
+  // Close mobile drawer on Escape
+  useEffect(() => {
+    if (!isMobileDrawerOpen || typeof window === 'undefined') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsMobileDrawerOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isMobileDrawerOpen]);
+
+  const handleSelectTab = (tab: StudioTab) => {
+    setActiveTab(tab);
+    setIsMobileDrawerOpen(false);
+  };
+
+  const handleNavigateTab = (tab: StudioTab, itemId?: string) => {
+    if ((tab === 'recommendations' || tab === 'editorial-review') && itemId) {
+      setTargetRecId(itemId);
+    } else if (tab === 'partners' && itemId) {
+      setTargetPartnerId(itemId);
+    }
+    setActiveTab(tab);
+    setIsMobileDrawerOpen(false);
+  };
+
+  const guideContextKey = useMemo(() => {
+    if (activeTab === 'add-country') return `add-country:${wizardStep}`;
+    return activeTab;
+  }, [activeTab, wizardStep]);
+
+  const renderTabContent = () => {
+    switch (activeTab) {
+      case 'dashboard':
+        return (
+          <StudioDashboard
+            session={session}
+            activeCountryCode={activeCountryCode}
+            countryScope={countryScope}
+            onNavigateTab={handleNavigateTab}
+            customRecommendations={mergedStudioRecommendations}
+            editorialStatuses={editorialStatuses}
+          />
+        );
+      case 'add-country':
+        return (
+          <StudioAddCountryWizard
+            isSuperAdmin={isSuperAdmin}
+            onStepChange={setWizardStep}
+            onCountryCreatedOrUpdated={async (code) => {
+              await refreshCountryScope(code);
+            }}
+            onDraftCatalogLoaded={handleDraftCatalogLoaded}
+            onExitToWorkspace={() => setActiveTab('dashboard')}
+            onFinishOpenCountry={async (code) => {
+              await refreshCountryScope(code);
+              setActiveCountryCode(code);
+              try {
+                safeStorage.setItem(STUDIO_ACTIVE_COUNTRY_STORAGE_KEY, code);
+              } catch {
+                // ignore
+              }
+              setActiveTab('recommendations');
+            }}
+          />
+        );
+      case 'team-access':
+        return (
+          <StudioTeamAccessSection
+            countryCode={activeCountryCode}
+            countryName={activeCountryDisplayName}
+            isSuperAdmin={isSuperAdmin}
+            onBackToWorkspace={() => setActiveTab('dashboard')}
+          />
+        );
+      case 'destinations':
+        return (
+          <StudioDestinations
+            session={session}
+            activeCountryCode={activeCountryCode}
+            countryScope={countryScope}
+            onSelectCountry={handleSelectCountry}
+            onRefreshCountryScope={() => refreshCountryScope()}
+            onDraftCatalogLoaded={handleDraftCatalogLoaded}
+            onNavigateTab={handleNavigateTab}
+            customRecommendations={mergedStudioRecommendations}
+          />
+        );
+      case 'recommendations':
+        return (
+          <StudioRecommendations
+            activeCountryCode={activeCountryCode}
+            countryScope={countryScope}
+            isSuperAdmin={isSuperAdmin}
+            customRecommendations={mergedStudioRecommendations}
+            editorialStatuses={editorialStatuses}
+            onUpdateEditorialStatuses={onUpdateEditorialStatuses}
+            targetRecId={targetRecId}
+            onPreviewInTravelerApp={onPreviewInTravelerApp}
+            onNavigateTab={handleNavigateTab}
+            onDraftCatalogLoaded={handleDraftCatalogLoaded}
+            onRefreshCountryScope={() => refreshCountryScope()}
+          />
+        );
+      case 'made-in-serbia':
+        return <StudioMadeInSerbia customRecommendations={mergedStudioRecommendations} />;
+      case 'editorial-review':
+        return (
+          <StudioEditorialReview
+            activeCountryCode={activeCountryCode}
+            customRecommendations={mergedStudioRecommendations}
+            editorialStatuses={editorialStatuses}
+            onUpdateEditorialStatuses={onUpdateEditorialStatuses}
+            onNavigateTab={handleNavigateTab}
+            targetRecId={targetRecId}
+            onPreviewInTravelerApp={onPreviewInTravelerApp}
+          />
+        );
+      case 'partners':
+        return (
+          <StudioPartners
+            session={session}
+            activeCountryCode={activeCountryCode}
+            targetPartnerId={targetPartnerId}
+            initialSubTab={partnersInitialSubTab}
+          />
+        );
+      case 'private-escapes':
+        return (
+          <div className="space-y-4">
+            <StudioPrivateEscapesPanel
+              activeCountryCode={activeCountryCode}
+              countryName={activeCountryDisplayName}
+              language="en"
+              onOpenHospitalityVerification={() => {
+                setPartnersInitialSubTab('passport-review');
+                setActiveTab('partners');
+              }}
+            />
+          </div>
+        );
+      case 'partner-coverage':
+        return (
+          <StudioPartnerCoverage
+            session={session}
+            activeCountryCode={activeCountryCode}
+            customRecommendations={mergedStudioRecommendations}
+          />
+        );
+      case 'publications':
+        return (
+          <StudioPublications
+            activeCountryCode={activeCountryCode}
+            customRecommendations={mergedStudioRecommendations}
+            onNavigateTab={handleNavigateTab}
+          />
+        );
+      case 'operations':
+        return <StudioOperations />;
+      case 'settings':
+        return (
+          <StudioSettings
+            session={session}
+            activeCountryCode={activeCountryCode}
+            countryScope={countryScope}
+            onSelectCountry={handleSelectCountry}
+            onRefreshCountryScope={() => refreshCountryScope()}
+          />
+        );
+      default:
+        return (
+          <StudioDashboard
+            session={session}
+            activeCountryCode={activeCountryCode}
+            countryScope={countryScope}
+            onNavigateTab={handleNavigateTab}
+            customRecommendations={mergedStudioRecommendations}
+            editorialStatuses={editorialStatuses}
+          />
+        );
+    }
+  };
+
+  return (
+    <div className="h-dvh max-h-dvh w-full max-w-full overflow-hidden bg-[#FAF9F5] text-[#2D3025] flex flex-col font-sans">
+      {/* Editorial Top Bar (Matches Approved Renders 01–03) */}
+      <header className="bg-[#FAF9F5] text-[#2D3025] min-h-[64px] px-2.5 sm:px-6 pt-[env(safe-area-inset-top,0px)] flex items-center justify-between gap-2 sm:gap-3 border-b border-[#E4E0D6] shrink-0 z-30">
+        <div className="flex items-center gap-1.5 sm:gap-3.5 min-w-0 flex-1">
+          {/* Mobile Navigation Drawer Trigger (< 768px) */}
+          <button
+            type="button"
+            onClick={() => setIsMobileDrawerOpen((prev) => !prev)}
+            aria-label={isMobileDrawerOpen ? 'Close Studio navigation' : 'Open Studio navigation'}
+            aria-expanded={isMobileDrawerOpen}
+            aria-controls="studio-mobile-drawer"
+            className="md:hidden min-w-[40px] min-h-[40px] w-10 h-10 rounded-xl bg-white border border-[#E4E0D6] hover:border-[#2D3025] text-[#2D3025] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+          >
+            <Menu size={19} />
+          </button>
+
+          {/* Authentic IDEMO Triangular Logo | Studio Wordmark */}
+          <button
+            type="button"
+            data-testid="studio-brand-home-btn"
+            onClick={() => setActiveTab('dashboard')}
+            className="flex items-center gap-2 sm:gap-3 cursor-pointer shrink-0 group py-1"
+            aria-label="IDEMO Studio Home"
+          >
+            <IdemoLogo
+              showBg={false}
+              tight
+              className="h-[19px] sm:h-[23px] w-auto shrink-0"
+            />
+            <span className="h-4 sm:h-5 w-px bg-[#CFCAC0]" aria-hidden="true" />
+            <span className="font-serif text-[17px] sm:text-[23px] font-bold tracking-tight text-[#1F2119] leading-none group-hover:text-[#800020] transition-colors">
+              Studio
+            </span>
+          </button>
+
+          {/* Country Selector Pill + Status Chip */}
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+            <div className="relative flex items-center rounded-xl bg-[#FAF6EC] border border-[#E2DBC7] hover:border-[#C5B99A] transition-colors shrink-0">
+              <span className="pl-2.5 sm:pl-3 pr-1 text-sm sm:text-base leading-none select-none shrink-0" aria-hidden="true">
+                {getCountryFlagEmoji(activeCountryCode)}
+              </span>
+              {countryScope.allowedCountries.length > 1 ? (
+                <>
+                  {/* Compact mobile label (no ellipsis truncation on 390px) */}
+                  <span className="sm:hidden min-h-[36px] pl-0.5 pr-6 py-1 text-xs font-semibold text-[#2D3025] inline-flex items-center whitespace-nowrap pointer-events-none">
+                    {activeCountryCode}
+                  </span>
+                  <ChevronDown
+                    size={13}
+                    className="sm:hidden absolute right-2 text-[#5B5D51] pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <select
+                    aria-label="Active IDEMO Country Workspace"
+                    data-testid="studio-header-country-select"
+                    value={activeCountryCode}
+                    onChange={(e) => {
+                      if (e.target.value === '__ADD_COUNTRY__') {
+                        setActiveTab('add-country');
+                        return;
+                      }
+                      handleSelectCountry(e.target.value as CountryIsoCode);
+                    }}
+                    className="absolute inset-0 opacity-0 sm:static sm:opacity-100 min-h-[36px] sm:min-h-[38px] bg-transparent pl-1 pr-3 py-1 text-sm font-semibold text-[#2D3025] outline-none cursor-pointer sm:max-w-[170px]"
+                  >
+                    {countryScope.allowedCountries.map((c) => (
+                      <option key={c.countryCode} value={c.countryCode} className="bg-white text-[#2D3025]">
+                        {c.nameEn}
+                      </option>
+                    ))}
+                    {isSuperAdmin && (
+                      <option value="__ADD_COUNTRY__" className="bg-white text-[#800020] font-semibold">
+                        + Add country...
+                      </option>
+                    )}
+                  </select>
+                </>
+              ) : (
+                <span className="min-h-[38px] px-2.5 py-1.5 text-sm font-semibold text-[#2D3025] flex items-center whitespace-nowrap">
+                  <span className="sm:hidden">{activeCountryCode}</span>
+                  <span className="hidden sm:inline truncate max-w-[160px]">{activeCountryDisplayName}</span>
+                </span>
+              )}
+            </div>
+
+            <span
+              data-testid="studio-header-status-chip"
+              className={`hidden sm:inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold shrink-0 ${
+                activeLaunchStatus === 'LIVE'
+                  ? 'bg-[#EBF2E4] text-[#3B5728]'
+                  : 'bg-[#EFE6C8] text-[#7A5A1A]'
+              }`}
+            >
+              {activeLaunchStatus === 'LIVE' ? 'Live' : 'Draft'}
+            </span>
+          </div>
+        </div>
+
+        {/* Right Controls: Visitor preview + Sage Help Guide Button + Oxblood Role Avatar */}
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          {onReturnToApp && (
+            <button
+              type="button"
+              data-testid="studio-visitor-preview-btn"
+              onClick={() => {
+                setIsMobileDrawerOpen(false);
+                onReturnToApp();
+              }}
+              className="hidden sm:inline-flex min-h-[40px] px-2.5 lg:px-3.5 py-1.5 rounded-xl bg-white border border-[#2D3025]/55 hover:border-[#800020] hover:text-[#800020] text-[#2D3025] text-xs lg:text-sm font-medium items-center gap-1.5 lg:gap-2 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Eye size={16} className="text-[#800020]" />
+              <span>Visitor preview</span>
+            </button>
+          )}
+
+          {/* Sage-Green Admin Guide Help Button (Accessible on Desktop, Tablet & Mobile) */}
+          <button
+            type="button"
+            data-testid="studio-admin-guide-toggle-btn"
+            onClick={() => setIsAdminGuideOpen((prev) => !prev)}
+            aria-expanded={isAdminGuideOpen}
+            aria-label={isAdminGuideOpen ? 'Hide Admin Guide' : 'Open Admin Guide'}
+            className={`min-h-[38px] min-w-[38px] sm:min-h-[40px] px-2 sm:px-3 py-1.5 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
+              isAdminGuideOpen
+                ? 'bg-[#5D6B3C] text-white shadow-xs'
+                : 'bg-[#5D6B3C]/12 text-[#4D5A2F] border border-[#5D6B3C]/35 hover:bg-[#5D6B3C] hover:text-white'
+            }`}
+          >
+            <HelpCircle size={17} />
+            <span className="hidden md:inline">Guide</span>
+          </button>
+
+          {/* Oxblood Super Admin Avatar Menu */}
+          <div className="relative">
+            <button
+              type="button"
+              data-testid="studio-account-menu-btn"
+              onClick={() => setIsAccountMenuOpen((prev) => !prev)}
+              className="min-h-[40px] pl-1 pr-2 py-1 rounded-full hover:bg-black/[0.04] inline-flex items-center gap-2 transition-colors cursor-pointer"
+            >
+              <span className="w-9 h-9 rounded-full bg-[#800020] text-white text-xs font-bold tracking-wide flex items-center justify-center shrink-0">
+                {getInitials(session.name, session.email)}
+              </span>
+              <span className="hidden md:inline text-sm font-medium text-[#2D3025] max-w-[120px] truncate">
+                {session.role}
+              </span>
+              <ChevronDown size={15} className="hidden md:inline text-[#5B5D51]" />
+            </button>
+
+            {isAccountMenuOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-30"
+                  onClick={() => setIsAccountMenuOpen(false)}
+                  aria-hidden="true"
+                />
+                <div className="absolute right-0 mt-2 w-60 bg-white border border-[#E4E0D6] rounded-2xl shadow-xl py-2 z-40 text-sm">
+                  <div className="px-4 py-2.5 border-b border-[#ECE8DE]">
+                    <p className="font-serif font-bold text-[#2D3025] truncate">{session.name}</p>
+                    <p className="text-xs text-[#6B6D61] truncate">{session.email}</p>
+                    <span className="inline-block mt-1.5 px-2 py-0.5 rounded-md bg-[#FAF6EC] text-[#800020] text-[11px] font-semibold">
+                      {session.role}
+                    </span>
+                  </div>
+
+                  {isSuperAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsAccountMenuOpen(false);
+                        setActiveTab('add-country');
+                      }}
+                      className="w-full text-left px-4 py-2.5 hover:bg-[#FAF9F5] text-[#800020] font-semibold flex items-center gap-2 cursor-pointer"
+                    >
+                      <Plus size={15} />
+                      <span>Add a new country</span>
+                    </button>
+                  )}
+
+                  {onReturnToApp && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsAccountMenuOpen(false);
+                        onReturnToApp();
+                      }}
+                      className="w-full text-left px-4 py-2.5 hover:bg-[#FAF9F5] text-[#2D3025] flex items-center gap-2 cursor-pointer"
+                    >
+                      <ArrowLeft size={15} className="text-[#5D6B3C]" />
+                      <span>Return to Visitor App</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsAccountMenuOpen(false);
+                      onLogout();
+                    }}
+                    className="w-full text-left px-4 py-2.5 hover:bg-[#FBECEC] text-[#800020] flex items-center gap-2 cursor-pointer"
+                  >
+                    <LogOut size={15} />
+                    <span>Sign out</span>
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* Main Studio Body: Left Editorial Rail + Center Canvas + Right Context Admin Guide */}
+      <div className="flex-1 min-h-0 flex overflow-hidden relative w-full max-w-full">
+        <StudioSidebar
+          activeTab={activeTab}
+          onSelectTab={handleSelectTab}
+          session={session}
+          onLogout={onLogout}
+          isCollapsed={isSidebarCollapsed}
+          onToggleCollapse={() => setIsSidebarCollapsed((prev) => !prev)}
+          isMobileDrawerOpen={isMobileDrawerOpen}
+          onCloseMobileDrawer={() => setIsMobileDrawerOpen(false)}
+          activeCountryCode={activeCountryCode}
+          allowedCountries={countryScope.allowedCountries}
+          onSelectCountry={handleSelectCountry}
+          isSuperAdmin={isSuperAdmin}
+        />
+
+        <main
+          className={`flex-1 min-w-0 w-full max-w-full bg-[#FAF9F5] px-4 py-5 sm:px-7 sm:py-6 lg:px-8 lg:py-7 pb-[max(2rem,env(safe-area-inset-bottom,0px))] overflow-x-hidden overscroll-y-contain ${
+            isMobileDrawerOpen ? 'overflow-y-hidden md:overflow-y-auto' : 'overflow-y-auto'
+          }`}
+        >
+          <div className="max-w-[1140px] mx-auto w-full min-w-0">
+            {renderTabContent()}
+          </div>
+        </main>
+
+        <StudioAdminGuideDrawer
+          isOpen={isAdminGuideOpen}
+          onClose={() => setIsAdminGuideOpen(false)}
+          contextKey={guideContextKey}
+        />
+      </div>
+    </div>
+  );
+}

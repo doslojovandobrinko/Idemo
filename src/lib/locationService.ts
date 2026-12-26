@@ -4,7 +4,7 @@
  */
 
 import { safeStorage } from './safeStorage';
-import type { CountryId } from '../config/countries';
+import { type CountryId, findCountryConfigStrict } from '../config/countries';
 
 export type LocationHubId = 'republic_square' | 'expo_hub' | 'zemun' | 'live_gps';
 
@@ -67,7 +67,31 @@ export interface CountryCapitalDefinition {
   bounds: { minLat: number; maxLat: number; minLng: number; maxLng: number };
 }
 
-export const COUNTRY_CAPITAL_HUBS: Record<CountryId, CountryCapitalDefinition> = {
+export function getCountryCapitalDefinition(countryId: CountryId): CountryCapitalDefinition {
+  const builtIn = COUNTRY_CAPITAL_HUBS[countryId];
+  if (builtIn) return builtIn;
+  const cfg = findCountryConfigStrict(countryId);
+  if (cfg) {
+    const center = cfg.capitalHub?.coords || cfg.defaultCenter || { lat: 0, lng: 0 };
+    const enLabel = cfg.capitalHub?.name?.en || cfg.nativeName || cfg.countryCode;
+    return {
+      countryId: cfg.id,
+      coords: center,
+      capitalName: { en: enLabel, ...(cfg.capitalHub?.name || {}) },
+      countryName: { en: cfg.nativeName, ...(cfg.name || {}) },
+      hubLabels: { en: enLabel, sr: enLabel, ...(cfg.capitalHub?.name || {}) },
+      bounds: cfg.bounds || {
+        minLat: center.lat - 1.5,
+        maxLat: center.lat + 1.5,
+        minLng: center.lng - 1.5,
+        maxLng: center.lng + 1.5,
+      },
+    };
+  }
+  return COUNTRY_CAPITAL_HUBS.serbia;
+}
+
+export const COUNTRY_CAPITAL_HUBS: Record<string, CountryCapitalDefinition> = {
   serbia: {
     countryId: 'serbia',
     coords: { lat: 44.8154, lng: 20.4607 },
@@ -315,7 +339,7 @@ export function calculateTransitMetricsFromOrigin(
   destinationCoords?: { lat: number; lng: number } | null,
   countryId: CountryId = 'serbia'
 ): TransitMetrics {
-  const capitalDef = COUNTRY_CAPITAL_HUBS[countryId] || COUNTRY_CAPITAL_HUBS.serbia;
+  const capitalDef = getCountryCapitalDefinition(countryId);
   const defaultCoords = capitalDef.coords;
   const dest =
     destinationCoords &&
@@ -412,7 +436,7 @@ export function isWithinCountryBounds(
   countryId: CountryId = 'serbia'
 ): boolean {
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
-  const bounds = (COUNTRY_CAPITAL_HUBS[countryId] || COUNTRY_CAPITAL_HUBS.serbia).bounds;
+  const bounds = getCountryCapitalDefinition(countryId).bounds;
   return (
     lat >= bounds.minLat &&
     lat <= bounds.maxLat &&
@@ -1263,7 +1287,7 @@ export const locationService = {
       };
     }
 
-    const capital = COUNTRY_CAPITAL_HUBS[countryId] || COUNTRY_CAPITAL_HUBS.serbia;
+    const capital = getCountryCapitalDefinition(countryId);
     return {
       coords: capital.coords,
       labelSr: capital.hubLabels.sr,

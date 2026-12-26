@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { HorizontalScrollNav } from '../HorizontalScrollNav';
 import { 
   FileCheck, 
   Search, 
@@ -853,7 +854,12 @@ export function StudioEditorialReview({
             </div>
 
             {/* Sub-Tab Navigation Bar */}
-            <div className="flex items-center gap-1 border-b border-[#E5E3DB] pb-2 overflow-x-auto no-scrollbar font-mono text-xs font-bold">
+            <HorizontalScrollNav
+              className="border-b border-[#E5E3DB]"
+              fadeBg="#FFFFFF"
+              ariaLabel="Editorial review sections"
+              trackClassName="flex items-center gap-1 pb-2 font-mono text-xs font-bold"
+            >
               {[
                 { id: 'overview', label: 'Overview', icon: BookOpen },
                 { id: 'content', label: 'Content', icon: Edit3 },
@@ -870,7 +876,7 @@ export function StudioEditorialReview({
                   <button
                     key={tab.id}
                     onClick={() => setActiveSubTab(tab.id as ReviewSubTab)}
-                    className={`px-3 py-2 rounded-xl flex items-center gap-2 whitespace-nowrap transition-all cursor-pointer ${
+                    className={`px-3 py-2 rounded-xl flex items-center gap-2 whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                       isActive
                         ? 'bg-[#23251E] text-white shadow-xs'
                         : 'text-[#8C8A7D] hover:text-[#1E2E20] hover:bg-[#FAF9F5]'
@@ -881,7 +887,7 @@ export function StudioEditorialReview({
                   </button>
                 );
               })}
-            </div>
+            </HorizontalScrollNav>
 
             {/* Sub-Tab Content Rendering */}
             <div className="flex-1 space-y-6">

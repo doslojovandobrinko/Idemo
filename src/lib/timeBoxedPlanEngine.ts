@@ -4,7 +4,7 @@
  */
 
 import type { Recommendation } from '../types';
-import type { CountryId } from '../config/countries';
+import { type CountryId, findCountryConfigStrict } from '../config/countries';
 import { calculateRoadDistanceKm, calculateTaxiFare, locationService } from './locationService';
 import { scoreRecommendation } from './recommendationEngine';
 import {
@@ -386,6 +386,33 @@ export const PLAN_START_HUBS: Record<Exclude<PlanStartHubId, 'live_gps'>, StartH
   },
 };
 
+function buildDynamicStartHubsForCountry(countryId: CountryId): StartHubOption[] {
+  const cfg = findCountryConfigStrict(countryId);
+  if (!cfg) return [];
+  const cap = cfg.capitalHub;
+  const coords = cap?.coords || cfg.defaultCenter;
+  if (!coords || !Number.isFinite(coords.lat) || !Number.isFinite(coords.lng)) return [];
+  const hubId = (cap?.id || `${cfg.countryCode.toLowerCase()}_capital_hub`) as Exclude<PlanStartHubId, 'live_gps'>;
+  const enLabel = cap?.name?.en || `${cfg.name?.en || cfg.countryCode} Central`;
+  const labels: Record<string, string> = {
+    en: enLabel,
+    sr: cap?.name?.sr || enLabel,
+    hu: cap?.name?.hu || enLabel,
+    es: cap?.name?.es || enLabel,
+    de: cap?.name?.de || enLabel,
+    ru: cap?.name?.ru || enLabel,
+    zh: cap?.name?.zh || enLabel,
+  };
+  return [
+    {
+      id: hubId,
+      coords: { lat: coords.lat, lng: coords.lng },
+      labels,
+      shortLabels: labels,
+    },
+  ];
+}
+
 export function getDefaultStartHubForCountry(
   countryId: CountryId = 'serbia',
   hubAvailability?: HubAvailabilityConfig | readonly string[]
@@ -397,7 +424,8 @@ export function getDefaultStartHubForCountry(
   if (countryId === 'montenegro') return 'podgorica_hub';
   if (countryId === 'croatia') return 'zagreb_ban_jelacic';
   if (countryId === 'hungary') return 'budapest_deak';
-  return 'new_belgrade';
+  if (countryId === 'serbia') return 'new_belgrade';
+  return '' as Exclude<PlanStartHubId, 'live_gps'>;
 }
 
 export function getPlanStartHubsForCountry(
@@ -405,39 +433,41 @@ export function getPlanStartHubsForCountry(
   hubAvailability?: HubAvailabilityConfig | readonly string[]
 ): StartHubOption[] {
   const allForCountry: StartHubOption[] =
-    countryId === 'montenegro'
+    countryId === 'serbia'
       ? [
-          PLAN_START_HUBS.podgorica_hub,
-          PLAN_START_HUBS.kotor_old_town,
-          PLAN_START_HUBS.budva_riviera,
-          PLAN_START_HUBS.tivat_porto,
-          PLAN_START_HUBS.zabljak_durmitor,
-          PLAN_START_HUBS.ulcinj_bar,
+          PLAN_START_HUBS.new_belgrade,
+          PLAN_START_HUBS.expo_2027,
+          PLAN_START_HUBS.city_center,
+          PLAN_START_HUBS.zemun,
         ]
-      : countryId === 'croatia'
+      : countryId === 'montenegro'
         ? [
-            PLAN_START_HUBS.zagreb_ban_jelacic,
-            PLAN_START_HUBS.dubrovnik_old_town,
-            PLAN_START_HUBS.split_riva,
-            PLAN_START_HUBS.rovinj_harbour,
-            PLAN_START_HUBS.opatija_lungomare,
-            PLAN_START_HUBS.zadar_peninsula,
+            PLAN_START_HUBS.podgorica_hub,
+            PLAN_START_HUBS.kotor_old_town,
+            PLAN_START_HUBS.budva_riviera,
+            PLAN_START_HUBS.tivat_porto,
+            PLAN_START_HUBS.zabljak_durmitor,
+            PLAN_START_HUBS.ulcinj_bar,
           ]
-        : countryId === 'hungary'
+        : countryId === 'croatia'
           ? [
-              PLAN_START_HUBS.budapest_deak,
-              PLAN_START_HUBS.balaton_tihany_hub,
-              PLAN_START_HUBS.tokaj_square,
-              PLAN_START_HUBS.eger_dobo_square,
-              PLAN_START_HUBS.pecs_szechenyi,
-              PLAN_START_HUBS.gyor_baroque_center,
+              PLAN_START_HUBS.zagreb_ban_jelacic,
+              PLAN_START_HUBS.dubrovnik_old_town,
+              PLAN_START_HUBS.split_riva,
+              PLAN_START_HUBS.rovinj_harbour,
+              PLAN_START_HUBS.opatija_lungomare,
+              PLAN_START_HUBS.zadar_peninsula,
             ]
-          : [
-              PLAN_START_HUBS.new_belgrade,
-              PLAN_START_HUBS.expo_2027,
-              PLAN_START_HUBS.city_center,
-              PLAN_START_HUBS.zemun,
-            ];
+          : countryId === 'hungary'
+            ? [
+                PLAN_START_HUBS.budapest_deak,
+                PLAN_START_HUBS.balaton_tihany_hub,
+                PLAN_START_HUBS.tokaj_square,
+                PLAN_START_HUBS.eger_dobo_square,
+                PLAN_START_HUBS.pecs_szechenyi,
+                PLAN_START_HUBS.gyor_baroque_center,
+              ]
+            : buildDynamicStartHubsForCountry(countryId);
 
   const active = allForCountry.filter((hub) => isHubIdActive(hub.id, hubAvailability));
   return active.length > 0 ? active : allForCountry;
@@ -654,9 +684,18 @@ export function getStartHubOrigin(
       : activeHubs.find((h) => h.id === startHubId || h.id === canonicalRequested) || null;
   const hub =
     matchedActive ||
+    activeHubs.find((h) => h.id === defaultHubId) ||
     PLAN_START_HUBS[defaultHubId] ||
     activeHubs[0] ||
-    PLAN_START_HUBS.new_belgrade;
+    (countryId === 'serbia' ? PLAN_START_HUBS.new_belgrade : null);
+  if (!hub) {
+    return {
+      coords: { lat: 0, lng: 0 },
+      label: '',
+      resolvedHubId: defaultHubId,
+      isLiveGps: false,
+    };
+  }
   return {
     coords: hub.coords,
     label: hub.labels[lang] || hub.labels.en,
@@ -3688,12 +3727,8 @@ export function generateTimeBoxedPlans(
       : null;
   const budgetMode: BudgetMode = request.budgetMode === 'strict' ? 'strict' : 'preferred';
 
-  const COUNTRY_ISO_BY_ID: Record<CountryId, string> = {
-    serbia: 'RS',
-    montenegro: 'ME',
-    croatia: 'HR',
-    hungary: 'HU',
-  };
+  const activeCountryIso =
+    findCountryConfigStrict(countryId)?.countryCode?.toUpperCase() || '';
   const WEEKDAY_NAMES = [
     'Sunday',
     'Monday',
@@ -3743,7 +3778,7 @@ export function generateTimeBoxedPlans(
 
     // Never allow an explicit wrong-country recommendation into another country's outings
     const rawRecCountry = typeof rec.countryCode === 'string' ? rec.countryCode.trim().toUpperCase() : '';
-    if (rawRecCountry && rawRecCountry !== COUNTRY_ISO_BY_ID[countryId]) {
+    if (rawRecCountry && (!activeCountryIso || rawRecCountry !== activeCountryIso)) {
       continue;
     }
 

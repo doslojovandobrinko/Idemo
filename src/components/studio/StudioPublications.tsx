@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { HorizontalScrollNav } from '../HorizontalScrollNav';
 import { 
   PackageCheck, 
   ShieldCheck, 
@@ -38,7 +39,7 @@ import { PARTNERS } from '../../data/partners';
 import { INITIAL_EDITORIAL_COLLECTIONS } from '../../data/editorialCollections';
 import { getLocalStudioDrafts } from '../../lib/recommendationWorkflowService';
 import { getAllPartners } from '../../lib/partnerLifecycleService';
-import { CountryIsoCode, COUNTRY_BY_CODE } from '../../config/countries';
+import { CountryIsoCode, COUNTRY_BY_CODE, findCountryConfigStrict } from '../../config/countries';
 import { countryCodeToId } from '../../lib/studioCountryScopeService';
 import { isRecordForCountry, isPartnerForCountry } from '../../lib/destinationIsolation';
 import { 
@@ -47,6 +48,18 @@ import {
   DrillDownCategory,
   DrillDownItem
 } from './utils/scoring';
+import { getSupabaseClient } from '../../lib/supabaseClient';
+import {
+  CountryPersistedReadinessSummary,
+  ServerCountryReleaseRecord,
+  formatCountryMediaIssueLabel,
+  getCountryReadinessSummaryViaSupabase,
+  isMandatoryMediaStandardEnforcedCountry,
+  listCountryReleasesViaSupabase,
+  publishCountryReleaseViaEdgeFunction,
+  rollbackCountryReleaseViaEdgeFunction,
+  updateCountryPresentationConfigViaSupabase,
+} from '../../lib/countryOnboardingSelfService';
 
 const HISTORY_STORAGE_KEY = 'idemo_publication_history_v1';
 
@@ -60,8 +73,9 @@ export interface PackageReleaseRecord {
   packageSizeBytes: number;
   itemCount: { recommendations: number; collections: number; partners: number };
   releaseNotes: string;
-  status: 'ACTIVE' | 'SUPERSEDED' | 'ROLLED_BACK';
+  status: 'ACTIVE' | 'SUPERSEDED' | 'ROLLED_BACK' | 'FAILED' | 'PREPARING';
   publishedBy: string;
+  isServerAuthoritative?: boolean;
 }
 
 const DESTINATIONS = [
@@ -76,26 +90,63 @@ interface StudioPublicationsProps {
   activeCountryCode?: CountryIsoCode;
   customRecommendations?: Recommendation[];
   onNavigateTab?: (tab: 'dashboard' | 'recommendations' | 'collections' | 'partners' | 'publications' | 'destinations' | 'operations' | 'settings', itemId?: string) => void;
+  supabaseClient?: any;
+  isCreator?: boolean;
+  onRefreshCountryScope?: () => Promise<void> | void;
 }
 
 export function StudioPublications({
   activeCountryCode = 'RS',
   customRecommendations = [],
   onNavigateTab,
+  supabaseClient,
+  isCreator = false,
+  onRefreshCountryScope,
 }: StudioPublicationsProps) {
   const activeCountryId = countryCodeToId(activeCountryCode);
-  const activeCountryMeta = COUNTRY_BY_CODE[activeCountryCode] || COUNTRY_BY_CODE.RS;
+  const staticCountryMeta = findCountryConfigStrict(activeCountryCode) || COUNTRY_BY_CODE[activeCountryCode];
+
+  // Server-authoritative Mandatory Country Media Standard, 7-Language & Release readiness
+  const [serverCountryReadiness, setServerCountryReadiness] = useState<CountryPersistedReadinessSummary | null>(null);
+  const [serverReleases, setServerReleases] = useState<ServerCountryReleaseRecord[]>([]);
+  const [isLoadingServerMediaStandard, setIsLoadingServerMediaStandard] = useState<boolean>(false);
+  const [isExecutingServerPublish, setIsExecutingServerPublish] = useState<boolean>(false);
+  const [isExecutingServerRollback, setIsExecutingServerRollback] = useState<boolean>(false);
+  const [actionFeedback, setActionFeedback] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
+
+  // Country Presentation Config (Selector Wheel Artwork & Welcome Headline)
+  const [presentationWheelImage, setPresentationWheelImage] = useState<string>('');
+  const [presentationWelcomeEn, setPresentationWelcomeEn] = useState<string>('');
+  const [isSavingPresentation, setIsSavingPresentation] = useState<boolean>(false);
+
+  const isMediaStandardEnforced = isMandatoryMediaStandardEnforcedCountry(activeCountryCode);
+  const mediaStandardBlocked =
+    isMediaStandardEnforced && serverCountryReadiness?.country_activation_media_ready !== true;
+  const translationsBlocked =
+    isMediaStandardEnforced && serverCountryReadiness?.translations_ready !== true;
+  const isTestCountryBlocked = serverCountryReadiness?.is_test_country === true;
+  const serverActivationBlocked =
+    isTestCountryBlocked ||
+    (isMediaStandardEnforced && serverCountryReadiness?.country_activation_ready !== true);
+
+  const resolvedCountryName =
+    serverCountryReadiness?.name_en || staticCountryMeta?.name.en || activeCountryCode;
+  const resolvedBrandTitle = staticCountryMeta
+    ? staticCountryMeta.brandTitle
+    : `IDEMO ${resolvedCountryName}`;
+  const resolvedLaunchStatus =
+    serverCountryReadiness?.public_launch_status || staticCountryMeta?.publicLaunchStatus || 'STUDIO_DRAFT';
 
   const countryDestinations = useMemo(() => {
     if (activeCountryCode === 'RS') return DESTINATIONS;
     return [
       {
         id: activeCountryId,
-        name: `${activeCountryMeta.name.en} Destination Package`,
+        name: `${resolvedCountryName} Destination Package`,
         code: activeCountryCode,
       },
     ];
-  }, [activeCountryCode, activeCountryId, activeCountryMeta.name.en]);
+  }, [activeCountryCode, activeCountryId, resolvedCountryName]);
 
   const [selectedDestinationId, setSelectedDestinationId] = useState<string>(
     activeCountryCode === 'RS' ? 'serbia' : activeCountryId
@@ -106,11 +157,11 @@ export function StudioPublications({
 
   // Generation & Publishing State
   const [versionIncrement, setVersionIncrement] = useState<'patch' | 'minor' | 'major' | 'custom'>('minor');
-  const [customVersion, setCustomVersion] = useState<string>('1.3.0');
+  const [customVersion, setCustomVersion] = useState<string>('1.0.0');
   const [releaseNotes, setReleaseNotes] = useState<string>(
     activeCountryCode === 'RS'
       ? 'IDEMO Serbia Canonical Destination Package v1.3.0. Includes updated craft winery curations, verified concierge partners, and refreshed Mood Orbit coordinates.'
-      : `IDEMO ${activeCountryMeta.name.en} Destination Package draft release.`
+      : `IDEMO ${resolvedCountryName} Destination Package release.`
   );
 
   // Modal & Verification State
@@ -171,25 +222,90 @@ export function StudioPublications({
     [countryRecommendations, countryPartners]
   );
 
+  const refreshServerGovernanceState = async () => {
+    const sb = supabaseClient || getSupabaseClient();
+    if (!sb) {
+      setServerCountryReadiness(null);
+      setServerReleases([]);
+      return;
+    }
+    setIsLoadingServerMediaStandard(true);
+    try {
+      const [summary, releasesRes] = await Promise.all([
+        getCountryReadinessSummaryViaSupabase(sb, activeCountryCode),
+        listCountryReleasesViaSupabase(sb, activeCountryCode),
+      ]);
+      const releases = releasesRes.releases || [];
+      setServerCountryReadiness(summary);
+      setServerReleases(releases);
+
+      if (releases.length > 0) {
+        const mappedHistory: PackageReleaseRecord[] = releases.map((rel) => ({
+          id: rel.id,
+          destinationId: activeCountryId,
+          destinationName: rel.destination_name || `${summary?.name_en || resolvedCountryName} Destination Package`,
+          packageVersion: rel.package_version,
+          publishedAt: rel.published_at || rel.created_at || new Date().toISOString(),
+          sha256: rel.sha256,
+          packageSizeBytes: rel.package_size_bytes || 0,
+          itemCount: {
+            recommendations: rel.recommendation_count || 0,
+            collections: rel.collection_count || 0,
+            partners: rel.partner_count || 0,
+          },
+          releaseNotes: rel.release_notes || 'Server-authoritative destination release.',
+          status: rel.status,
+          publishedBy: 'Creator',
+          isServerAuthoritative: true,
+        }));
+        setHistory(mappedHistory);
+      } else if (activeCountryCode !== 'RS') {
+        setHistory([]);
+      }
+    } catch {
+      setServerCountryReadiness(null);
+      setServerReleases([]);
+    } finally {
+      setIsLoadingServerMediaStandard(false);
+    }
+  };
+
   useEffect(() => {
+    setActionFeedback(null);
+    setPresentationWheelImage(staticCountryMeta?.wheelImage || '');
+    setPresentationWelcomeEn(
+      staticCountryMeta?.heroHeadline?.en ||
+        `BECAUSE THE BEST OF ${(staticCountryMeta?.name.en || activeCountryCode).toUpperCase()} SHOULD BE EASY TO FIND`
+    );
     setSelectedDestinationId(activeCountryCode === 'RS' ? 'serbia' : activeCountryId);
     setReleaseNotes(
       activeCountryCode === 'RS'
         ? 'IDEMO Serbia Canonical Destination Package v1.3.0. Includes updated craft winery curations, verified concierge partners, and refreshed Mood Orbit coordinates.'
-        : `IDEMO ${activeCountryMeta.name.en} Destination Package draft release.`
+        : `IDEMO ${resolvedCountryName} Destination Package release.`
     );
     loadPackageData();
     loadPublicationHistory();
-  }, [activeCountryCode, activeCountryId, activeCountryMeta.name.en]);
+    refreshServerGovernanceState();
+  }, [activeCountryCode, activeCountryId, resolvedCountryName, supabaseClient]);
 
   const loadPackageData = async () => {
     if (activeCountryCode !== 'RS') {
+      try {
+        const active = await getActiveDestinationPackage(activeCountryId);
+        if (active && active.manifest?.destinationId === activeCountryId) {
+          setActivePkg(active);
+          setIntegrityStatus('Server-Synced Offline Package Verified');
+          return;
+        }
+      } catch {
+        // Ignore
+      }
       setActivePkg(null);
-      setIntegrityStatus(`${activeCountryMeta.publicLaunchStatus} — Not Yet Published`);
+      setIntegrityStatus(`${resolvedLaunchStatus} — Awaiting Creator Publication`);
       return;
     }
     try {
-      const active = await getActiveDestinationPackage();
+      const active = await getActiveDestinationPackage('serbia');
       if (active) {
         setActivePkg(active);
         const { valid, reason } = await validateDestinationPackage(active);
@@ -273,18 +389,75 @@ export function StudioPublications({
   };
 
   const getTargetVersionString = () => {
-    if (!activePkg) return '1.3.0';
-    const currentVer = activePkg.manifest?.packageVersion || '1.2.0';
+    const activeServerRelease = serverReleases.find((r) => r.status === 'ACTIVE') || serverReleases[0];
+    const currentVer = activeServerRelease?.package_version || activePkg?.manifest?.packageVersion || '';
+    if (!currentVer) {
+      if (versionIncrement === 'custom') return customVersion || '1.0.0';
+      return '1.0.0';
+    }
     const parts = currentVer.split('.').map(Number);
-    if (parts.length !== 3) return '1.3.0';
+    if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) return '1.0.0';
 
     if (versionIncrement === 'patch') return `${parts[0]}.${parts[1]}.${parts[2] + 1}`;
     if (versionIncrement === 'minor') return `${parts[0]}.${parts[1] + 1}.0`;
     if (versionIncrement === 'major') return `${parts[0] + 1}.0.0`;
-    return customVersion;
+    return customVersion || `${parts[0]}.${parts[1]}.${parts[2] + 1}`;
+  };
+
+  const handleSavePresentationConfig = async () => {
+    const sb = supabaseClient || getSupabaseClient();
+    if (!sb) {
+      setActionFeedback({ type: 'error', message: 'Supabase client is unavailable for saving country presentation settings.' });
+      return;
+    }
+    const cleanImg = presentationWheelImage.trim();
+    if (cleanImg && !/^(\/|https?:\/\/)/i.test(cleanImg)) {
+      setActionFeedback({ type: 'error', message: 'Selector artwork must be an https:// URL or an app-relative /assets/... path.' });
+      return;
+    }
+    setIsSavingPresentation(true);
+    setActionFeedback(null);
+    const patch: Record<string, unknown> = {};
+    if (cleanImg) patch.selectorArtworkUrl = cleanImg;
+    if (presentationWelcomeEn.trim()) {
+      patch.welcomeHeadline = { en: presentationWelcomeEn.trim() };
+    }
+    const res = await updateCountryPresentationConfigViaSupabase(sb, activeCountryCode, patch);
+    setIsSavingPresentation(false);
+    if (res.success) {
+      setActionFeedback({
+        type: 'success',
+        message: `Saved Country Selector artwork and Welcome headline for ${resolvedCountryName}.`,
+      });
+      await refreshServerGovernanceState();
+      await onRefreshCountryScope?.();
+    } else {
+      setActionFeedback({
+        type: 'error',
+        message: res.error || 'Could not save country presentation configuration.',
+      });
+    }
   };
 
   const handlePreparePackageGeneration = async () => {
+    setActionFeedback(null);
+    if (serverActivationBlocked) {
+      setActionFeedback({
+        type: 'error',
+        message: isTestCountryBlocked
+          ? 'Test countries are permanently protected from public activation.'
+          : (serverCountryReadiness?.blocking_reasons || []).join(' · ') ||
+            'Country publication is locked until server readiness, 30/30 approved photos, and 7-language requirements pass.',
+      });
+      return;
+    }
+    if (!isCreator) {
+      setActionFeedback({
+        type: 'error',
+        message: 'Only the Creator account can authorize server-side country publication and public activation.',
+      });
+      return;
+    }
     setIsBuilding(true);
     setConfirmedCheckbox(false);
 
@@ -299,7 +472,7 @@ export function StudioPublications({
 
       const newManifest = {
         destinationId: selectedDestinationId,
-        destinationName: countryDestinations.find(d => d.id === selectedDestinationId)?.name || `${activeCountryMeta.name.en} Destination Package`,
+        destinationName: countryDestinations.find(d => d.id === selectedDestinationId)?.name || `${resolvedCountryName} Destination Package`,
         contentVersion: targetVer,
         packageVersion: targetVer,
         schemaVersion: '1.0',
@@ -308,7 +481,7 @@ export function StudioPublications({
         sha256: computedHash,
         packageSizeBytes: rawSize,
         itemCount: {
-          recommendations: recommendations.length,
+          recommendations: serverCountryReadiness?.recommendations_total ?? recommendations.length,
           collections: collections.length,
           partners: partners.length,
         },
@@ -329,88 +502,151 @@ export function StudioPublications({
     } catch (err) {
       console.error("Package build preparation failed:", err);
       setIsBuilding(false);
-      alert("Error generating package bundle payload.");
+      setActionFeedback({ type: 'error', message: 'Error generating package release preview payload.' });
     }
   };
 
   const handleExecuteAtomicPublication = async () => {
     if (!draftPackage) return;
+    if (!isCreator) {
+      setActionFeedback({
+        type: 'error',
+        message: 'Creator authentication is required for authoritative server-side publication.',
+      });
+      setShowConfirmModal(false);
+      return;
+    }
+
+    const sb = supabaseClient || getSupabaseClient();
+    if (!sb) {
+      setActionFeedback({
+        type: 'error',
+        message: 'Authoritative Supabase connection is required. Local-only publication is disabled.',
+      });
+      setShowConfirmModal(false);
+      return;
+    }
+
+    setIsExecutingServerPublish(true);
+    setActionFeedback(null);
 
     try {
-      const activated = await activateDestinationPackage(draftPackage, true);
-      if (activated) {
-        // Update History
-        const newRecord: PackageReleaseRecord = {
-          id: `rel-${Date.now()}`,
-          destinationId: draftPackage.manifest.destinationId,
-          destinationName: draftPackage.manifest.destinationName,
-          packageVersion: draftPackage.manifest.packageVersion,
-          publishedAt: draftPackage.manifest.publishedAt,
-          sha256: draftPackage.manifest.sha256,
-          packageSizeBytes: draftPackage.manifest.packageSizeBytes,
-          itemCount: draftPackage.manifest.itemCount,
-          releaseNotes,
-          status: 'ACTIVE',
-          publishedBy: 'Release Manager'
-        };
+      const result = await publishCountryReleaseViaEdgeFunction(sb, {
+        countryCode: activeCountryCode,
+        packageVersion: draftPackage.manifest.packageVersion,
+        releaseNotes: releaseNotes.trim() || `IDEMO ${resolvedCountryName} Release v${draftPackage.manifest.packageVersion}`,
+        activateCountry: true,
+      });
 
-        const updatedHistory = [
-          newRecord,
-          ...history.map(h => ({ ...h, status: (h.status === 'ACTIVE' ? 'SUPERSEDED' : h.status) as PackageReleaseRecord['status'] }))
-        ];
-
-        safeStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(updatedHistory));
-        setHistory(updatedHistory);
-        setActivePkg(draftPackage);
-        setIntegrityStatus('SHA-256 Integrity Verified');
-
+      if (!result.success) {
+        const blockerDetail =
+          result.blockingReasons && result.blockingReasons.length > 0
+            ? ` Blockers: ${result.blockingReasons.join(' · ')}`
+            : '';
+        setActionFeedback({
+          type: 'error',
+          message: `${result.message || result.error || 'Server publication rejected.'}${blockerDetail}`,
+        });
         setShowConfirmModal(false);
-        setDraftPackage(null);
-        alert(`Destination Package v${draftPackage.manifest.packageVersion} published & activated atomically!`);
-      } else {
-        alert("Package activation failed SHA-256 integrity validation check.");
+        return;
       }
+
+      // Sync verified local cache for offline preview only after server commit succeeded
+      try {
+        await activateDestinationPackage(
+          {
+            ...draftPackage,
+            manifest: {
+              ...draftPackage.manifest,
+              sha256: result.sha256 || draftPackage.manifest.sha256,
+            },
+          },
+          true
+        );
+      } catch {
+        // Server commit is authoritative; local cache sync is non-blocking
+      }
+
+      setShowConfirmModal(false);
+      setDraftPackage(null);
+      await refreshServerGovernanceState();
+      await loadPackageData();
+      await onRefreshCountryScope?.();
+
+      setActionFeedback({
+        type: 'success',
+        message: `Published ${resolvedCountryName} v${result.packageVersion || draftPackage.manifest.packageVersion} on the server (${result.promotedAssets ?? 0} public photographs promoted). Country status is now LIVE.`,
+      });
     } catch (err) {
-      console.error("Atomic publication execution error:", err);
-      alert("Failed to activate package bundle.");
+      console.error("Server publication execution error:", err);
+      setActionFeedback({
+        type: 'error',
+        message: 'Server publication failed unexpectedly. Any partial staging was rolled back automatically.',
+      });
+    } finally {
+      setIsExecutingServerPublish(false);
     }
   };
 
   const handleInitiateRollback = (record: PackageReleaseRecord) => {
+    setActionFeedback(null);
+    if (!isCreator) {
+      setActionFeedback({
+        type: 'error',
+        message: 'Only the Creator account can execute a server-side country release rollback.',
+      });
+      return;
+    }
     setTargetRollbackRecord(record);
     setShowRollbackModal(true);
   };
 
   const handleExecuteRollback = async () => {
+    const sb = supabaseClient || getSupabaseClient();
+    if (!sb) {
+      setActionFeedback({
+        type: 'error',
+        message: 'Authoritative Supabase connection is required for server-side rollback.',
+      });
+      setShowRollbackModal(false);
+      return;
+    }
+
+    setIsExecutingServerRollback(true);
+    setActionFeedback(null);
+
     try {
-      const success = await rollbackToPreviousPackage();
-      if (success) {
-        const refreshed = await getActiveDestinationPackage();
-        setActivePkg(refreshed);
+      const res = await rollbackCountryReleaseViaEdgeFunction(sb, {
+        countryCode: activeCountryCode,
+        targetReleaseId: targetRollbackRecord?.isServerAuthoritative ? targetRollbackRecord.id : undefined,
+        reason: `Creator rollback to v${targetRollbackRecord?.packageVersion || 'previous'}`,
+      });
 
-        // Update History status
-        const updatedHistory = history.map(h => {
-          if (h.packageVersion === refreshed.manifest.packageVersion) {
-            return { ...h, status: 'ACTIVE' as const };
-          }
-          if (h.status === 'ACTIVE') {
-            return { ...h, status: 'ROLLED_BACK' as const };
-          }
-          return h;
+      if (res.success) {
+        setShowRollbackModal(false);
+        await refreshServerGovernanceState();
+        await loadPackageData();
+        await onRefreshCountryScope?.();
+        setActionFeedback({
+          type: 'success',
+          message: `Rolled back ${resolvedCountryName} on the server to release v${res.restoredVersion || targetRollbackRecord?.packageVersion}.`,
         });
-
-        safeStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(updatedHistory));
-        setHistory(updatedHistory);
-        setIntegrityStatus('SHA-256 Integrity Verified (Rolled Back)');
-        setShowRollbackModal(false);
-        alert(`Successfully rolled back active destination package to version v${refreshed.manifest.packageVersion}!`);
       } else {
-        alert("Rollback failed: No valid previous backup package found in SafeStorage.");
         setShowRollbackModal(false);
+        setActionFeedback({
+          type: 'error',
+          message: res.message || res.error || 'Server rollback could not be completed.',
+        });
       }
     } catch (e) {
       console.error("Rollback error:", e);
-      alert("Rollback execution failed.");
+      setShowRollbackModal(false);
+      setActionFeedback({
+        type: 'error',
+        message: 'Server rollback execution failed.',
+      });
+    } finally {
+      setIsExecutingServerRollback(false);
     }
   };
 
@@ -430,10 +666,10 @@ export function StudioPublications({
             </span>
           </div>
           <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#1E2E20] tracking-tight">
-            {activeCountryMeta.brandTitle} — Destination Package Publishing Console
+            {resolvedBrandTitle} — Destination Package Publishing Console
           </h1>
           <p className="text-[#8C8A7D] text-xs sm:text-sm font-sans mt-1">
-            Operational release control desk for {activeCountryMeta.name.en}. Authoritative workflow for destination package validation, SHA-256 integrity verification, atomic activation, and rollback governance.
+            Operational release control desk for {resolvedCountryName}. Authoritative workflow for destination package validation, SHA-256 integrity verification, atomic activation, and rollback governance.
           </p>
         </div>
 
@@ -453,6 +689,36 @@ export function StudioPublications({
           </select>
         </div>
       </div>
+
+      {/* Inline Server Action Feedback Banner */}
+      {actionFeedback && (
+        <div
+          data-testid="publications-action-feedback"
+          className={`p-4 rounded-2xl border flex items-start justify-between gap-3 text-xs font-sans ${
+            actionFeedback.type === 'success'
+              ? 'bg-[#E8F5E9] border-[#C8E6C9] text-[#1E4620]'
+              : actionFeedback.type === 'error'
+              ? 'bg-[#FFEBEE] border-[#FFCDD2] text-[#8A1F1F]'
+              : 'bg-[#FAF9F5] border-[#E5E3DB] text-[#1E2E20]'
+          }`}
+        >
+          <div className="flex items-start gap-2.5">
+            {actionFeedback.type === 'success' ? (
+              <CheckCircle2 size={16} className="shrink-0 mt-0.5 text-[#2E7D32]" />
+            ) : (
+              <AlertCircle size={16} className="shrink-0 mt-0.5 text-[#8A1F1F]" />
+            )}
+            <span className="leading-relaxed font-medium">{actionFeedback.message}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActionFeedback(null)}
+            className="p-1 rounded-lg hover:bg-black/5 shrink-0 cursor-pointer"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
 
       {/* ACTIVE PUBLISHED PACKAGE BANNER */}
       {activePkg && (
@@ -482,6 +748,99 @@ export function StudioPublications({
                 <ShieldCheck size={15} />
                 <span>{integrityStatus}</span>
               </div>
+              {/* Seven-Language Translation Completeness Gate (Server-Verified) */}
+              {(isMediaStandardEnforced || serverCountryReadiness) && (() => {
+                const requiredLangs = serverCountryReadiness?.translations_required_count ?? 30;
+                const completeLangs = serverCountryReadiness?.translations_complete_count ?? 0;
+                const missingTranslations = serverCountryReadiness?.missing_translation_recommendations ?? [];
+                const langPct = Math.min(100, Math.round((completeLangs / Math.max(1, requiredLangs)) * 100));
+                const isLangReady = !isMediaStandardEnforced || serverCountryReadiness?.translations_ready === true;
+
+                return (
+                  <div
+                    data-testid="publications-7lang-standard-card"
+                    className={`p-4 rounded-2xl border space-y-3 sm:col-span-2 ${
+                      isLangReady ? 'bg-[#FAF9F5] border-[#C8E6C9]' : 'bg-[#FAF9F5] border-[#DFC7CC]'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-bold text-[#1E2E20] flex items-center gap-1.5 uppercase text-[10px]">
+                        <Globe2 size={14} className={isLangReady ? 'text-[#2E7D32]' : 'text-[#800020]'} />
+                        Seven-Language Release Standard (EN · SR · DE · ES · HU · RU · ZH)
+                      </span>
+                      <span
+                        data-testid="publications-7lang-progress-ratio"
+                        className={`font-bold tabular-nums text-xs ${
+                          isLangReady ? 'text-[#2E7D32]' : 'text-[#800020]'
+                        }`}
+                      >
+                        {isLoadingServerMediaStandard && !serverCountryReadiness
+                          ? 'Checking server...'
+                          : `${completeLangs}/${requiredLangs} Complete (7 Languages)`}
+                      </span>
+                    </div>
+
+                    <div className="w-full bg-[#E5E3DB] h-1.5 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full transition-all duration-300 ${
+                          isLangReady ? 'bg-[#2E7D32]' : 'bg-[#800020]'
+                        }`}
+                        style={{ width: `${langPct}%` }}
+                      />
+                    </div>
+
+                    <p className="text-[11px] font-sans text-[#4A4C40] leading-relaxed">
+                      {!isMediaStandardEnforced
+                        ? `Existing live country (${activeCountryCode}) preserved. Server snapshot reports ${completeLangs} fully localized recommendations.`
+                        : isLangReady
+                        ? `All ${requiredLangs} recommendations have verified titles and descriptions across all 7 visitor languages (EN, SR, DE, ES, HU, RU, ZH).`
+                        : 'Incomplete private drafts save normally. Public country activation is blocked on the server until every eligible recommendation has human-verified translations across all 7 languages (never fabricated automatically).'}
+                    </p>
+
+                    {missingTranslations.length > 0 && (
+                      <div
+                        data-testid="publications-missing-7lang-list"
+                        className="rounded-xl bg-white border border-[#E5E3DB] overflow-hidden font-sans"
+                      >
+                        <div className="px-3 py-2 border-b border-[#E5E3DB] flex items-center justify-between text-[11px] font-semibold text-[#1E2E20]">
+                          <span>Recommendations Missing Languages ({missingTranslations.length})</span>
+                          <span className="font-mono text-[10px] text-[#8C8A7D]">Server-verified</span>
+                        </div>
+                        <div className="max-h-44 overflow-y-auto divide-y divide-[#ECE8DE]">
+                          {missingTranslations.map((item) => (
+                            <div
+                              key={item.source_id}
+                              className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11.5px]"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="font-mono text-[10.5px] font-bold text-[#23251E] shrink-0">
+                                  {item.source_id}
+                                </span>
+                                <span className="text-[#1E2E20] truncate">{item.title_en}</span>
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <span className="font-mono text-[10px] font-bold text-[#800020] uppercase">
+                                  Missing: {(item.missing_languages || []).join(', ')}
+                                </span>
+                                {onNavigateTab && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onNavigateTab('recommendations', item.source_id)}
+                                    className="font-mono text-[10px] font-bold text-[#23251E] underline hover:text-[#800020] cursor-pointer"
+                                  >
+                                    Inspect
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
             </div>
           </div>
 
@@ -717,6 +1076,107 @@ export function StudioPublications({
                 </div>
               </div>
 
+              {/* Mandatory Country Media Standard (Server-Verified, Principle 40) */}
+              {(isMediaStandardEnforced || serverCountryReadiness) && (() => {
+                const requiredMedia = serverCountryReadiness?.required_approved_media_count ?? 30;
+                const approvedDistinct = serverCountryReadiness?.approved_distinct_media_count ?? 0;
+                const rootsApproved = serverCountryReadiness?.roots_approved_media_count ?? 0;
+                const missingItems = serverCountryReadiness?.missing_media_recommendations ?? [];
+                const mediaPct = Math.min(100, Math.round((approvedDistinct / Math.max(1, requiredMedia)) * 100));
+                const isReady = !isMediaStandardEnforced || serverCountryReadiness?.country_activation_media_ready === true;
+
+                return (
+                  <div
+                    data-testid="publications-media-standard-card"
+                    className={`p-4 rounded-2xl border space-y-3 sm:col-span-2 ${
+                      isReady ? 'bg-[#FAF9F5] border-[#C8E6C9]' : 'bg-[#FAF9F5] border-[#DFC7CC]'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-bold text-[#1E2E20] flex items-center gap-1.5 uppercase text-[10px]">
+                        <ShieldCheck size={14} className={isReady ? 'text-[#2E7D32]' : 'text-[#800020]'} />
+                        Mandatory Country Media Standard (Principle 40)
+                      </span>
+                      <span
+                        data-testid="publications-media-progress-ratio"
+                        className={`font-bold tabular-nums text-xs ${
+                          isReady ? 'text-[#2E7D32]' : 'text-[#800020]'
+                        }`}
+                      >
+                        {isLoadingServerMediaStandard && !serverCountryReadiness
+                          ? 'Checking server...'
+                          : `${approvedDistinct}/${requiredMedia} Approved Photos · ${rootsApproved}/5 Roots`}
+                      </span>
+                    </div>
+
+                    <div className="w-full bg-[#E5E3DB] h-1.5 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full transition-all duration-300 ${
+                          isReady ? 'bg-[#2E7D32]' : 'bg-[#800020]'
+                        }`}
+                        style={{ width: `${mediaPct}%` }}
+                      />
+                    </div>
+
+                    <p className="text-[11px] font-sans text-[#4A4C40] leading-relaxed">
+                      {!isMediaStandardEnforced
+                        ? `Existing live country (${activeCountryCode}) preserved. Server snapshot reports ${approvedDistinct} verified photographs.`
+                        : isReady
+                        ? `All ${requiredMedia} distinct, location-accurate hero photographs (including all 5 mandatory Roots) have verified provenance, usage rights, and explicit human approval.`
+                        : serverCountryReadiness
+                        ? `Country activation and public release are blocked on the server until ${requiredMedia} distinct, location-accurate hero photographs (including all 5 mandatory Roots) have verified provenance, usage rights, and explicit human approval—with zero placeholders, duplicates, or foreign-country imagery.`
+                        : 'Awaiting server media-standard verification. Country activation remains locked (fail-closed) until verified.'}
+                    </p>
+
+                    {missingItems.length > 0 && (
+                      <div
+                        data-testid="publications-missing-media-list"
+                        className="rounded-xl bg-white border border-[#E5E3DB] overflow-hidden font-sans"
+                      >
+                        <div className="px-3 py-2 border-b border-[#E5E3DB] flex items-center justify-between text-[11px] font-semibold text-[#1E2E20]">
+                          <span>Missing or Flagged Photographs ({missingItems.length})</span>
+                          <span className="font-mono text-[10px] text-[#8C8A7D]">Server-verified</span>
+                        </div>
+                        <div className="max-h-48 overflow-y-auto divide-y divide-[#ECE8DE]">
+                          {missingItems.map((item) => (
+                            <div
+                              key={item.source_id}
+                              className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11.5px]"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="font-mono text-[10.5px] font-bold text-[#23251E] shrink-0">
+                                  {item.source_id}
+                                </span>
+                                <span className="text-[#1E2E20] truncate">{item.title_en}</span>
+                                {item.mandatory_roots && (
+                                  <span className="font-mono text-[9.5px] font-bold uppercase text-[#800020] shrink-0">
+                                    ROOTS
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <span className="text-[11px] font-semibold text-[#800020]">
+                                  {formatCountryMediaIssueLabel(item.issue_code)}
+                                </span>
+                                {onNavigateTab && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onNavigateTab('recommendations', item.source_id)}
+                                    className="font-mono text-[10px] font-bold text-[#23251E] underline hover:text-[#800020] cursor-pointer"
+                                  >
+                                    Inspect
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
             </div>
           </div>
 
@@ -751,7 +1211,7 @@ export function StudioPublications({
                     validationFilter === 'errors' ? 'bg-[#8A1F1F] text-white' : 'text-[#8C8A7D] hover:text-[#1E2E20]'
                   }`}
                 >
-                  Blocking Errors ({readinessSummary.validationErrors.filter(e => e.severity === 'error').length})
+                  Blocking Errors ({readinessSummary.validationErrors.filter(e => e.severity === 'error').length + (mediaStandardBlocked ? 1 : 0)})
                 </button>
                 <button
                   onClick={() => setValidationFilter('warnings')}
@@ -792,6 +1252,49 @@ export function StudioPublications({
                     <span className="text-[9.5px] font-bold text-[#2E7D32] bg-[#E8F5E9] px-2 py-0.5 rounded-md">PASSED</span>
                   </div>
                 </>
+              )}
+
+              {/* Server-Enforced Mandatory Country Media Standard Validation Notice */}
+              {isMediaStandardEnforced && mediaStandardBlocked && (validationFilter === 'all' || validationFilter === 'errors') && (
+                <div
+                  data-testid="publications-media-blocking-error"
+                  className="p-3.5 border rounded-xl flex items-start justify-between gap-3 bg-[#FFEBEE] border-[#FFCDD2]"
+                >
+                  <div className="flex items-start gap-2.5">
+                    <AlertCircle size={16} className="text-[#C62828] shrink-0 mt-0.5" />
+                    <div>
+                      <span className="font-bold text-[#C62828]">
+                        Mandatory Country Media Standard Incomplete ({serverCountryReadiness?.approved_distinct_media_count ?? 0}/{serverCountryReadiness?.required_approved_media_count ?? 30} Approved · {serverCountryReadiness?.roots_approved_media_count ?? 0}/5 Roots)
+                      </span>
+                      <p className="text-[10.5px] mt-0.5 text-[#B71C1C]">
+                        {serverCountryReadiness?.media_standard_blocking_reasons?.length
+                          ? serverCountryReadiness.media_standard_blocking_reasons.join(' · ')
+                          : 'Country activation requires 30 distinct, location-accurate, human-approved hero photographs with verified provenance and usage rights.'}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="text-[9.5px] font-bold px-2 py-0.5 rounded-md uppercase shrink-0 bg-[#FFCDD2] text-[#C62828]">
+                    BLOCKING ERROR
+                  </span>
+                </div>
+              )}
+
+              {isMediaStandardEnforced && !mediaStandardBlocked && (validationFilter === 'all' || validationFilter === 'passed') && (
+                <div
+                  data-testid="publications-media-passed-check"
+                  className="p-3 bg-[#E8F5E9]/50 border border-[#C8E6C9] rounded-xl flex items-center justify-between"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <CheckCircle2 size={16} className="text-[#2E7D32]" />
+                    <div>
+                      <span className="font-bold text-[#1E2E20]">Mandatory Country Media Standard (Principle 40)</span>
+                      <p className="text-[10.5px] text-[#2E7D32] mt-0.5">
+                        {serverCountryReadiness?.approved_distinct_media_count ?? 30}/{serverCountryReadiness?.required_approved_media_count ?? 30} distinct human-approved hero photographs · 5/5 mandatory Roots covered · provenance and usage rights verified.
+                      </p>
+                    </div>
+                  </div>
+                  <span className="text-[9.5px] font-bold text-[#2E7D32] bg-[#E8F5E9] px-2 py-0.5 rounded-md">PASSED</span>
+                </div>
               )}
 
               {/* Dynamic Validation Notices */}
@@ -915,42 +1418,135 @@ export function StudioPublications({
 
             {/* Action Button */}
             <button
+              data-testid="publications-generate-package-btn"
               onClick={handlePreparePackageGeneration}
-              disabled={isBuilding}
-              className="w-full py-3.5 px-4 rounded-2xl bg-[#23251E] hover:bg-[#32352B] text-white font-mono text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md active:scale-98 disabled:opacity-50"
+              disabled={isBuilding || isExecutingServerPublish || serverActivationBlocked || !isCreator}
+              className="w-full py-3.5 px-4 rounded-2xl bg-[#23251E] hover:bg-[#32352B] text-white font-mono text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md active:scale-98 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <RefreshCw size={16} className={`text-[#C5A059] ${isBuilding ? 'animate-spin' : ''}`} />
-              <span>{isBuilding ? 'Generating SHA-256 Checksum...' : 'Generate Package & Verify SHA-256'}</span>
+              {serverActivationBlocked || !isCreator ? (
+                <Lock size={16} className="text-[#C5A059]" />
+              ) : (
+                <RefreshCw size={16} className={`text-[#C5A059] ${isBuilding || isExecutingServerPublish ? 'animate-spin' : ''}`} />
+              )}
+              <span>
+                {isTestCountryBlocked
+                  ? 'Blocked — Protected Test Country'
+                  : !isCreator
+                  ? 'Creator Authority Required to Publish'
+                  : mediaStandardBlocked
+                  ? `Blocked — ${serverCountryReadiness?.approved_distinct_media_count ?? 0}/${serverCountryReadiness?.required_approved_media_count ?? 30} Approved Photos`
+                  : translationsBlocked
+                  ? `Blocked — ${serverCountryReadiness?.translations_complete_count ?? 0}/${serverCountryReadiness?.translations_required_count ?? 30} 7-Lang Complete`
+                  : serverActivationBlocked
+                  ? 'Blocked — Server Readiness Incomplete'
+                  : isBuilding || isExecutingServerPublish
+                  ? 'Preparing Server Release...'
+                  : 'Publish & Activate Country Release'}
+              </span>
             </button>
 
+            {(serverActivationBlocked || !isCreator) && (
+              <p
+                data-testid="publications-media-lock-note"
+                className="text-[11px] text-[#800020] font-sans leading-relaxed bg-[#FAF5F6] border border-[#E7CFD4] rounded-xl p-3"
+              >
+                {isTestCountryBlocked
+                  ? 'This workspace is marked as an internal test country and can never be activated publicly.'
+                  : !isCreator
+                  ? 'Public country activation, photo promotion to public delivery, and server release rollback are restricted to the Creator account.'
+                  : (serverCountryReadiness?.blocking_reasons || []).length > 0
+                  ? `Server blockers: ${(serverCountryReadiness?.blocking_reasons || []).join(' · ')}`
+                  : `Country release is locked until all ${serverCountryReadiness?.required_approved_media_count ?? 30} distinct, location-accurate hero photographs (including all 5 mandatory Roots) and all 7 languages pass server verification. Incomplete drafts remain saved safely.`}
+              </p>
+            )}
+
             <p className="text-[10px] text-[#8C8A7D] font-mono italic text-center">
-              * Note: Package creation is non-destructive until confirmed in the SHA-256 Verification step.
+              * Authoritative server-side publication promotes approved photographs and registers {resolvedCountryName} dynamically for travelers.
             </p>
           </div>
+
+          {/* COUNTRY PRESENTATION & SELECTOR ARTWORK CARD */}
+          {activeCountryCode !== 'RS' && (
+            <div className="bg-white border border-[#E5E3DB] rounded-3xl p-6 shadow-xs space-y-4">
+              <div className="border-b border-[#E5E3DB] pb-3">
+                <span className="font-mono text-[9.5px] uppercase font-bold text-[#8C8A7D] block">
+                  VISITOR PRESENTATION CONFIG
+                </span>
+                <h3 className="font-serif text-lg font-bold text-[#1E2E20]">
+                  Country Selector Artwork &amp; Headline
+                </h3>
+              </div>
+
+              <div className="space-y-3 text-xs">
+                <div className="space-y-1">
+                  <label className="font-mono font-bold text-[#1E2E20] block">
+                    Country Selector Emblem / Artwork URL
+                  </label>
+                  <input
+                    type="text"
+                    value={presentationWheelImage}
+                    onChange={(e) => setPresentationWheelImage(e.target.value)}
+                    placeholder="https://... or /assets/countries/..."
+                    className="w-full p-2.5 bg-[#FAF9F5] border border-[#E5E3DB] rounded-xl text-xs font-mono text-[#1E2E20] focus:outline-none focus:border-[#23251E]"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="font-mono font-bold text-[#1E2E20] block">
+                    Welcome Headline (English)
+                  </label>
+                  <input
+                    type="text"
+                    value={presentationWelcomeEn}
+                    onChange={(e) => setPresentationWelcomeEn(e.target.value)}
+                    placeholder={`BECAUSE THE BEST OF ${resolvedCountryName.toUpperCase()} SHOULD BE EASY TO FIND`}
+                    className="w-full p-2.5 bg-[#FAF9F5] border border-[#E5E3DB] rounded-xl text-xs font-sans text-[#1E2E20] focus:outline-none focus:border-[#23251E]"
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  disabled={isSavingPresentation}
+                  onClick={handleSavePresentationConfig}
+                  className="w-full py-2.5 px-3 rounded-xl bg-[#FAF9F5] hover:bg-[#EFECE3] text-[#1E2E20] border border-[#E5E3DB] font-mono text-xs font-bold uppercase cursor-pointer transition-colors disabled:opacity-50"
+                >
+                  {isSavingPresentation ? 'Saving Presentation...' : 'Save Visitor Presentation'}
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* ATOMIC ROLLBACK CONSOLE CARD */}
           <div className="bg-white border border-[#E5E3DB] rounded-3xl p-6 shadow-xs space-y-4">
             <div className="flex items-center gap-2 border-b border-[#E5E3DB] pb-3">
               <RotateCcw size={18} className="text-[#8A1F1F]" />
               <h3 className="font-serif text-lg font-bold text-[#1E2E20]">
-                Atomic Version Rollback Console
+                Authoritative Server Rollback
               </h3>
             </div>
 
             <p className="text-xs text-[#8C8A7D] leading-relaxed">
-              If an active destination package exhibits operational flaws, perform instant atomic rollback to restore the previously valid backup package.
+              Restore a previously verified server release manifest for {resolvedCountryName}. Creator authorization is required.
             </p>
 
             <button
+              type="button"
+              disabled={!isCreator || isExecutingServerRollback}
               onClick={() => {
                 const prev = history.find(h => h.status === 'SUPERSEDED');
-                if (prev) handleInitiateRollback(prev);
-                else alert("No previous valid backup package found for rollback.");
+                if (prev) {
+                  handleInitiateRollback(prev);
+                } else {
+                  setActionFeedback({
+                    type: 'info',
+                    message: 'No previous superseded release is available for rollback.',
+                  });
+                }
               }}
-              className="w-full py-2.5 px-3 rounded-xl bg-[#FAF9F5] hover:bg-[#FFEBEE] text-[#8A1F1F] border border-[#E5E3DB] hover:border-[#FFCDD2] font-mono text-xs font-bold uppercase flex items-center justify-center gap-2 transition-all cursor-pointer"
+              className="w-full py-2.5 px-3 rounded-xl bg-[#FAF9F5] hover:bg-[#FFEBEE] text-[#8A1F1F] border border-[#E5E3DB] hover:border-[#FFCDD2] font-mono text-xs font-bold uppercase flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
             >
               <RotateCcw size={14} />
-              <span>Rollback to Previous Version</span>
+              <span>{isExecutingServerRollback ? 'Rolling Back...' : 'Rollback to Previous Release'}</span>
             </button>
           </div>
 
@@ -1117,12 +1713,12 @@ export function StudioPublications({
               </button>
               <button
                 type="button"
-                disabled={!confirmedCheckbox}
+                disabled={!confirmedCheckbox || isExecutingServerPublish}
                 onClick={handleExecuteAtomicPublication}
                 className="px-5 py-2.5 rounded-xl bg-[#23251E] hover:bg-[#32352B] text-white uppercase tracking-wider flex items-center gap-2 cursor-pointer transition-all shadow-md active:scale-95 disabled:opacity-40"
               >
                 <PackageCheck size={16} className="text-[#C5A059]" />
-                <span>Confirm Atomic Publish</span>
+                <span>{isExecutingServerPublish ? 'Publishing on Server...' : 'Confirm Creator Server Publish'}</span>
               </button>
             </div>
 
@@ -1226,10 +1822,15 @@ export function StudioPublications({
             <div className="p-4 border-b border-[#E5E3DB] bg-white flex flex-col md:flex-row md:items-center justify-between gap-3 shrink-0 font-mono text-xs">
               
               {/* Category Filter Tabs */}
-              <div className="flex items-center gap-1 overflow-x-auto pb-1 md:pb-0 scrollbar-none text-[10.5px]">
+              <HorizontalScrollNav
+                className="min-w-0 flex-1"
+                fadeBg="#FFFFFF"
+                ariaLabel="Publication drill-down category filters"
+                trackClassName="flex items-center gap-1 pb-1 md:pb-0 text-[10.5px]"
+              >
                 <button
                   onClick={() => setDrillDownCategory('all')}
-                  className={`px-3 py-1.5 rounded-xl font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                  className={`px-3 py-1.5 rounded-xl font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                     drillDownCategory === 'all' 
                       ? 'bg-[#23251E] text-white shadow-xs' 
                       : 'bg-[#FAF9F5] border border-[#E5E3DB] text-[#8C8A7D] hover:text-[#1E2E20]'
@@ -1240,7 +1841,7 @@ export function StudioPublications({
 
                 <button
                   onClick={() => setDrillDownCategory('canonical_included')}
-                  className={`px-3 py-1.5 rounded-xl font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                  className={`px-3 py-1.5 rounded-xl font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                     drillDownCategory === 'canonical_included' 
                       ? 'bg-[#2E7D32] text-white shadow-xs' 
                       : 'bg-[#FAF9F5] border border-[#E5E3DB] text-[#2E7D32] hover:bg-[#E8F5E9]'
@@ -1251,7 +1852,7 @@ export function StudioPublications({
 
                 <button
                   onClick={() => setDrillDownCategory('non_canonical_excluded')}
-                  className={`px-3 py-1.5 rounded-xl font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                  className={`px-3 py-1.5 rounded-xl font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                     drillDownCategory === 'non_canonical_excluded' 
                       ? 'bg-[#C5A059] text-white shadow-xs' 
                       : 'bg-[#FAF9F5] border border-[#E5E3DB] text-[#C5A059] hover:bg-[#FFF8E1]'
@@ -1262,7 +1863,7 @@ export function StudioPublications({
 
                 <button
                   onClick={() => setDrillDownCategory('preventing_publication')}
-                  className={`px-3 py-1.5 rounded-xl font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                  className={`px-3 py-1.5 rounded-xl font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                     drillDownCategory === 'preventing_publication' 
                       ? 'bg-[#8A1F1F] text-white shadow-xs' 
                       : 'bg-[#FAF9F5] border border-[#E5E3DB] text-[#8A1F1F] hover:bg-[#FFEBEE]'
@@ -1273,7 +1874,7 @@ export function StudioPublications({
 
                 <button
                   onClick={() => setDrillDownCategory('partner_not_ready')}
-                  className={`px-3 py-1.5 rounded-xl font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                  className={`px-3 py-1.5 rounded-xl font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                     drillDownCategory === 'partner_not_ready' 
                       ? 'bg-[#F57F17] text-white shadow-xs' 
                       : 'bg-[#FAF9F5] border border-[#E5E3DB] text-[#F57F17] hover:bg-[#FFF8E1]'
@@ -1284,7 +1885,7 @@ export function StudioPublications({
 
                 <button
                   onClick={() => setDrillDownCategory('incomplete_translations')}
-                  className={`px-3 py-1.5 rounded-xl font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                  className={`px-3 py-1.5 rounded-xl font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                     drillDownCategory === 'incomplete_translations' 
                       ? 'bg-[#C5A059] text-white shadow-xs' 
                       : 'bg-[#FAF9F5] border border-[#E5E3DB] text-[#C5A059] hover:bg-[#FAF9F5]'
@@ -1295,7 +1896,7 @@ export function StudioPublications({
 
                 <button
                   onClick={() => setDrillDownCategory('blocking_validation')}
-                  className={`px-3 py-1.5 rounded-xl font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                  className={`px-3 py-1.5 rounded-xl font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                     drillDownCategory === 'blocking_validation' 
                       ? 'bg-[#8A1F1F] text-white shadow-xs' 
                       : 'bg-[#FAF9F5] border border-[#E5E3DB] text-[#8A1F1F] hover:bg-[#FFEBEE]'
@@ -1306,7 +1907,7 @@ export function StudioPublications({
 
                 <button
                   onClick={() => setDrillDownCategory('warnings')}
-                  className={`px-3 py-1.5 rounded-xl font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                  className={`px-3 py-1.5 rounded-xl font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                     drillDownCategory === 'warnings' 
                       ? 'bg-[#1E2E20] text-white shadow-xs' 
                       : 'bg-[#FAF9F5] border border-[#E5E3DB] text-[#8C8A7D] hover:text-[#1E2E20]'
@@ -1317,7 +1918,7 @@ export function StudioPublications({
 
                 <button
                   onClick={() => setDrillDownCategory('image_or_metadata')}
-                  className={`px-3 py-1.5 rounded-xl font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                  className={`px-3 py-1.5 rounded-xl font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                     drillDownCategory === 'image_or_metadata' 
                       ? 'bg-[#23251E] text-white shadow-xs' 
                       : 'bg-[#FAF9F5] border border-[#E5E3DB] text-[#1E2E20] hover:bg-[#FAF9F5]'
@@ -1325,7 +1926,7 @@ export function StudioPublications({
                 >
                   Image / Metadata ({readinessSummary.categoryCounts.image_or_metadata})
                 </button>
-              </div>
+              </HorizontalScrollNav>
 
               {/* Search Box */}
               <div className="relative shrink-0 md:w-64">

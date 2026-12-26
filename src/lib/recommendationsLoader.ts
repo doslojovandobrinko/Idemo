@@ -10,19 +10,21 @@ import { getActiveDestinationPackage } from './destinationPackageManager';
 import { getApprovedPrimaryMedia, extractPersistedMediaApproval } from './recommendationMediaService';
 import { isRecordForCountry, isSerbiaDestinationRecord } from './destinationIsolation';
 import { safeStorage } from './safeStorage';
-import { CountryIsoCode } from '../config/countries';
+import { CountryIsoCode, findCountryConfigStrict, getAllRegisteredCountries } from '../config/countries';
 import { PILOT_STOP_MISSING_TRANSLATIONS } from '../data/translations/serbia/pilotStopTranslations';
 
-function normalizeLoadedCountryCode(raw: unknown, recId?: string): CountryIsoCode {
-  const clean = String(raw || '').trim().toUpperCase();
-  if (clean === 'ME' || clean === 'MNE' || clean === 'MONTENEGRO') return 'ME';
-  if (clean === 'HR' || clean === 'HRV' || clean === 'CROATIA') return 'HR';
-  if (clean === 'HU' || clean === 'HUN' || clean === 'HUNGARY') return 'HU';
-  if (clean === 'RS' || clean === 'SRB' || clean === 'SERBIA') return 'RS';
+export function normalizeLoadedCountryCode(raw: unknown, recId?: string): CountryIsoCode | null {
+  const clean = String(raw || '').trim();
+  if (clean) {
+    const cfg = findCountryConfigStrict(clean);
+    return cfg ? cfg.countryCode : null;
+  }
   const idClean = String(recId || '').trim().toLowerCase();
-  if (/^(me|mne|cg)[-_]/.test(idClean)) return 'ME';
-  if (/^(hr|hrv|cro)[-_]/.test(idClean)) return 'HR';
-  if (/^(hu|hun)[-_]/.test(idClean)) return 'HU';
+  const prefixMatch = idClean.match(/^([a-z]{2,3})[-_]/);
+  if (prefixMatch) {
+    const cfg = findCountryConfigStrict(prefixMatch[1]);
+    if (cfg) return cfg.countryCode;
+  }
   return 'RS';
 }
 
@@ -34,12 +36,12 @@ function isSupportedGroupRecord(
     textCandidates?: Array<string | null | undefined>;
   }
 ): boolean {
-  return (
-    isSerbiaDestinationRecord(row, options) ||
-    isRecordForCountry('montenegro', row, options) ||
-    isRecordForCountry('croatia', row, options) ||
-    isRecordForCountry('hungary', row, options)
-  );
+  if (isSerbiaDestinationRecord(row, options)) return true;
+  for (const cfg of getAllRegisteredCountries()) {
+    if (cfg.id === 'serbia') continue;
+    if (isRecordForCountry(cfg.id, row, options)) return true;
+  }
+  return false;
 }
 
 let lazyStaticRecsMapPromise: Promise<Map<string, Recommendation>> | null = null;
@@ -107,10 +109,19 @@ export function persistCachedRecommendationsSnapshot(recommendations: Recommenda
   if (!Array.isArray(recommendations) || recommendations.length === 0) {
     return false;
   }
+  // Hard invariant: never write unpublished drafts, non-LIVE countries, or test countries to visitor offline cache
+  const publicLiveOnly = recommendations.filter((r) => {
+    if (!r || (r as any).isPublished === false) return false;
+    const cfg = findCountryConfigStrict(r.countryCode || 'RS');
+    return Boolean(cfg && cfg.publicLaunchStatus === 'LIVE' && cfg.isTestCountry !== true);
+  });
+  if (publicLiveOnly.length === 0) {
+    return false;
+  }
   try {
     const payload: CachedRecommendationsEnvelope = {
       savedAt: new Date().toISOString(),
-      recommendations,
+      recommendations: publicLiveOnly,
     };
     safeStorage.setItem(LAST_KNOWN_RECOMMENDATIONS_STORAGE_KEY, JSON.stringify(payload));
     return true;
@@ -278,7 +289,16 @@ function mergeRecommendationTranslations(
   return merged as Recommendation['translations'];
 }
 
-export const loadRecommendations = async (): Promise<LoadRecommendationsResult> => {
+export interface LoadRecommendationsOptions {
+  includeDraftsForCountryCode?: string;
+}
+
+export const loadRecommendations = async (
+  options?: LoadRecommendationsOptions
+): Promise<LoadRecommendationsResult> => {
+  const draftCountryCode = options?.includeDraftsForCountryCode
+    ? String(options.includeDraftsForCountryCode).trim().toUpperCase()
+    : null;
   // Fast offline short-circuit: never block cold offline startup on a remote network call
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return resolveLocalFallbackRecommendations(null);
@@ -329,10 +349,15 @@ export const loadRecommendations = async (): Promise<LoadRecommendationsResult> 
     const ssotJsonColumns = 'metadata, translations, truth_curation';
     const multiCountryColumn = 'country_code';
 
-    let { data, error } = await supabase
+    let primaryQuery = supabase
       .from('recommendations')
-      .select(`${baseSelectColumns}, ${multiCountryColumn}, ${moodCoordColumns}, ${proprietaryColumns}, ${ssotJsonColumns}`)
-      .eq('is_published', true);
+      .select(`${baseSelectColumns}, ${multiCountryColumn}, ${moodCoordColumns}, ${proprietaryColumns}, ${ssotJsonColumns}`);
+    if (draftCountryCode) {
+      primaryQuery = primaryQuery.eq('country_code', draftCountryCode);
+    } else {
+      primaryQuery = primaryQuery.eq('is_published', true);
+    }
+    let { data, error } = await primaryQuery;
 
     // Progressive fallback if multi-country or Phase 2 SSOT columns are not yet present
     if (error && /country_code|metadata|translations|truth_curation|42703/i.test(error.message || '')) {
@@ -431,22 +456,16 @@ export const loadRecommendations = async (): Promise<LoadRecommendationsResult> 
       }
 
       const rowCountryCode = normalizeLoadedCountryCode((row as any).country_code, recId);
-      const fallbackCountryLabel =
-        rowCountryCode === 'ME'
-          ? 'Montenegro'
-          : rowCountryCode === 'HR'
-            ? 'Croatia'
-            : rowCountryCode === 'HU'
-              ? 'Hungary'
-              : 'Serbia';
+      if (!rowCountryCode) {
+        rejectedRowCount++;
+        continue;
+      }
+      const rowCountryCfg = findCountryConfigStrict(rowCountryCode);
+      const fallbackCountryLabel = rowCountryCfg?.nativeName || rowCountryCfg?.name?.en || rowCountryCode;
       const fallbackCountryImage =
-        rowCountryCode === 'ME'
-          ? '/assets/countries/montenegro.jpg'
-          : rowCountryCode === 'HR'
-            ? '/assets/countries/croatia.jpg'
-            : rowCountryCode === 'HU'
-              ? '/assets/countries/hungary.jpg'
-              : '/src/assets/images/uvac_meanders_1778841048759.png';
+        rowCountryCode === 'RS'
+          ? '/src/assets/images/uvac_meanders_1778841048759.png'
+          : rowCountryCfg?.wheelImage || '/assets/countries/serbia.jpg';
 
       const fallbackCoords = deriveCategoryFallbackCoordinates(row.category);
       const parseMoodCoord = (value: unknown): number | null => {
@@ -481,6 +500,7 @@ export const loadRecommendations = async (): Promise<LoadRecommendationsResult> 
         id: recId,
         dbId: row.id,
         countryCode: rowCountryCode,
+        ...(row.is_published === false ? { isPublished: false } : {}),
         serviceAreaId: row.service_area_id || staticMatch?.serviceAreaId || undefined,
         title: row.title_en,
         category: row.category,
@@ -537,7 +557,9 @@ export const loadRecommendations = async (): Promise<LoadRecommendationsResult> 
       );
     }
 
-    persistCachedRecommendationsSnapshot(mappedRecommendations);
+    if (!draftCountryCode) {
+      persistCachedRecommendationsSnapshot(mappedRecommendations);
+    }
 
     return {
       data: mappedRecommendations,

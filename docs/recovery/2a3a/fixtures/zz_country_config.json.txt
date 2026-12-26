@@ -1,0 +1,62 @@
+{
+  "code": "ZZ",
+  "slug": "zedland",
+  "name_en": "Zedland",
+  "name_local": "Zedland",
+  "currency_code": "EUR",
+  "phone_prefix": "+999",
+  "default_locale": "en",
+  "public_launch_status": "STUDIO_DRAFT",
+  "allow_franchise_direct_publish": false,
+  "is_test_country": true,
+  "config": {
+    "brandTitle": "IDEMO Zedland",
+    "invariantBrandSuffix": "ZEDLAND",
+    "localizedNames": {
+      "en": "ZEDLAND"
+    },
+    "currencySymbol": "€",
+    "ianaTimeZone": "Europe/Berlin",
+    "defaultCenter": {
+      "lat": 48.1351,
+      "lng": 11.5820
+    },
+    "bounds": {
+      "minLat": 47.0,
+      "maxLat": 49.5,
+      "minLng": 10.0,
+      "maxLng": 13.0
+    },
+    "capitalHub": {
+      "id": "zz_capital_hub",
+      "name": {
+        "en": "Zed City (Central Square)"
+      },
+      "coords": {
+        "lat": 48.1351,
+        "lng": 11.5820
+      }
+    },
+    "wheelImage": "/assets/countries/serbia.jpg",
+    "wheelImageAlt": "ZZ Sandbox Test Destination (Internal Only)",
+    "heroHeadline": {
+      "en": "BECAUSE THE BEST OF ZEDLAND SHOULD BE EASY TO FIND"
+    },
+    "partnerMeta": {
+      "taxIdLabel": "TAX ID",
+      "taxIdDigits": "9",
+      "sampleDomain": "example.zz",
+      "defaultLanguageName": "English",
+      "ambulanceNumber": "112",
+      "partnerHeroFallback": "/assets/countries/serbia.jpg",
+      "sampleDestinations": "Zed City"
+    }
+  },
+  "serviceAreas": [
+    {
+      "code": "sa-zz-central",
+      "name_en": "Zed City & Central Valley",
+      "name_sr": "Zed City & Central Valley (ZZ)"
+    }
+  ]
+}

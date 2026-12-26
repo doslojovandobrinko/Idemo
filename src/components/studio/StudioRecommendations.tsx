@@ -1,5 +1,25 @@
-import React, { useState, useMemo, useEffect } from 'react';
-import { Compass, Search, Filter, Edit, Eye, CheckCircle2, AlertCircle, Sparkles, Tag, Plus, ShieldCheck, AlertTriangle, X, Award } from 'lucide-react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
+import {
+  Compass,
+  Search,
+  Edit,
+  Eye,
+  CheckCircle2,
+  AlertCircle,
+  Sparkles,
+  Plus,
+  ShieldCheck,
+  AlertTriangle,
+  X,
+  Upload,
+  MapPin,
+  ChevronLeft,
+  FileSpreadsheet,
+  Download,
+  FileJson,
+  Pencil,
+  Image as ImageIcon,
+} from 'lucide-react';
 import PremiumBadge from '../PremiumBadge';
 import { Recommendation, Category } from '../../types';
 import { INITIAL_RECOMMENDATIONS } from '../../constants';
@@ -8,47 +28,161 @@ import { RecommendationEditorModal } from './RecommendationEditorModal';
 import { CandidateDiscoveryModal } from './CandidateDiscoveryModal';
 import { DayPlanComposerModal } from './DayPlanComposerModal';
 import { calculateRecommendationCompleteness } from './utils/scoring';
-import { getLocalStudioDrafts, saveLocalStudioDraft, removeLocalStudioDraft, sanitizeStudioDraft, STUDIO_DRAFT_SCHEMA_VERSION, STORAGE_KEY_DRAFT_SCHEMA_VERSION } from '../../lib/recommendationWorkflowService';
+import {
+  getLocalStudioDrafts,
+  saveLocalStudioDraft,
+  removeLocalStudioDraft,
+  sanitizeStudioDraft,
+  STUDIO_DRAFT_SCHEMA_VERSION,
+  STORAGE_KEY_DRAFT_SCHEMA_VERSION,
+} from '../../lib/recommendationWorkflowService';
 import { safeStorage } from '../../lib/safeStorage';
 import { isPublishedRecommendation } from '../../lib/idemo007v2/dayPlanComposer';
-import { CountryIsoCode, COUNTRY_BY_CODE } from '../../config/countries';
+import { CountryIsoCode, COUNTRY_BY_CODE, findCountryConfigStrict } from '../../config/countries';
 import { isRecordForCountry } from '../../lib/destinationIsolation';
-import { countryCodeToId } from '../../lib/studioCountryScopeService';
+import {
+  StudioCountryScopeResult,
+  countryCodeToId,
+} from '../../lib/studioCountryScopeService';
+import { getSupabaseClient } from '../../lib/supabaseClient';
+import { loadRecommendations } from '../../lib/recommendationsLoader';
+import {
+  CountryDraftImportMode,
+  CountryDraftPayloadV1,
+  validateCountryDraftV1Locally,
+  previewCountryDraftImportViaSupabase,
+  applyCountryDraftImportViaSupabase,
+} from '../../lib/countryDraftImporter';
+import {
+  CountryPersistedReadinessSummary,
+  DEFAULT_UNDEPLOYED_2A3_CAPABILITIES,
+  Studio2a3BackendCapabilities,
+  buildJsonDraftTemplate,
+  buildSpreadsheetCsvTemplate,
+  getCountryReadinessSummaryViaSupabase,
+  getRecommendationAttentionFlag,
+  getStudioCardPreviewMedia,
+  parseCsvToCountryDraftV1,
+  probeStudio2a3BackendAvailability,
+  translateValidationIssueToPlainEnglish,
+  triggerBrowserTextDownload,
+} from '../../lib/countryOnboardingSelfService';
+import { StudioTab } from './types';
+import { STUDIO_NEUTRAL_MEDIA } from '../../lib/studioCountryMedia';
+import { StudioBulkMediaImportDrawer } from './StudioBulkMediaImportDrawer';
 
 interface StudioRecommendationsProps {
   activeCountryCode?: CountryIsoCode;
+  countryScope?: StudioCountryScopeResult;
+  isSuperAdmin?: boolean;
   customRecommendations?: Recommendation[];
   editorialStatuses?: Record<string, 'CANDIDATE' | 'NEEDS RESEARCH' | 'APPROVED' | 'MERGE CANDIDATE' | 'RETIRED'>;
   onUpdateEditorialStatuses?: (statuses: Record<string, 'CANDIDATE' | 'NEEDS RESEARCH' | 'APPROVED' | 'MERGE CANDIDATE' | 'RETIRED'>) => void;
   onAddCustomRecommendation?: (rec: Recommendation) => void;
   targetRecId?: string;
   onPreviewInTravelerApp?: (recId: string) => void;
+  onNavigateTab?: (tab: StudioTab, itemId?: string) => void;
+  onDraftCatalogLoaded?: (countryCode: CountryIsoCode, recs: Recommendation[]) => void;
+  onRefreshCountryScope?: () => Promise<void> | void;
 }
 
 export function StudioRecommendations({
   activeCountryCode = 'RS',
+  countryScope,
+  isSuperAdmin = false,
   customRecommendations = [],
   editorialStatuses = {},
   onUpdateEditorialStatuses,
   onAddCustomRecommendation,
   targetRecId,
-  onPreviewInTravelerApp
+  onPreviewInTravelerApp,
+  onNavigateTab,
+  onDraftCatalogLoaded,
+  onRefreshCountryScope,
 }: StudioRecommendationsProps) {
   const activeCountryId = countryCodeToId(activeCountryCode);
-  const activeCountryMeta = COUNTRY_BY_CODE[activeCountryCode] || COUNTRY_BY_CODE.RS;
+  const activeCountryAccess = countryScope?.allowedCountries.find(
+    (c) => c.countryCode === activeCountryCode
+  );
+  const activeCountryMeta =
+    findCountryConfigStrict(activeCountryCode) || COUNTRY_BY_CODE[activeCountryCode];
+  const activeCountryName =
+    activeCountryAccess?.nameEn ||
+    activeCountryMeta?.nativeName ||
+    activeCountryMeta?.name?.en ||
+    activeCountryCode;
+
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
-  const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
-  const [quickPreset, setQuickPreset] = useState<'ALL' | 'PLANNING_POOL' | 'NEEDS_REVIEW' | 'RETIRED'>('ALL');
+  const [quickFilter, setQuickFilter] = useState<'ALL' | 'DRAFTS' | 'NEEDS_ATTENTION' | 'PUBLISHED' | 'RETIRED'>('ALL');
   const [selectedRecId, setSelectedRecId] = useState<string | null>(null);
+  const [isInspectorOpen, setIsInspectorOpen] = useState(false);
   const [toastNotification, setToastNotification] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
-  // Auto-dismiss parent toast notification after 3 seconds
+  // Inline Import Panel State (reuses verified countryDraftImporter.ts)
+  const [isImportPanelOpen, setIsImportPanelOpen] = useState(false);
+  const [importMode, setImportMode] = useState<CountryDraftImportMode>('full_30');
+  const [importJsonText, setImportJsonText] = useState('');
+  const [importFileName, setImportFileName] = useState('');
+  const [importPreviewSummary, setImportPreviewSummary] = useState<any | null>(null);
+  const [importBlockingErrors, setImportBlockingErrors] = useState<
+    Array<{ headline: string; fixInstruction: string; itemKey?: string; rawCode: string }>
+  >([]);
+  const [importPreviewValid, setImportPreviewValid] = useState(false);
+  const [confirmSuperAdminImport, setConfirmSuperAdminImport] = useState(false);
+  const [isImportBusy, setIsImportBusy] = useState(false);
+  const importFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [backendCaps, setBackendCaps] = useState<Studio2a3BackendCapabilities>(
+    DEFAULT_UNDEPLOYED_2A3_CAPABILITIES
+  );
+  const [isBulkMediaOpen, setIsBulkMediaOpen] = useState(false);
+  const [countryMediaReadiness, setCountryMediaReadiness] =
+    useState<CountryPersistedReadinessSummary | null>(null);
+  const [approvingHumanLabel, setApprovingHumanLabel] = useState<string>('Super Admin');
+
+  const refreshCountryMediaReadiness = async (countryCode: string) => {
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+    const summary = await getCountryReadinessSummaryViaSupabase(supabase as any, countryCode);
+    if (summary) {
+      setCountryMediaReadiness(summary);
+    }
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    const supabase = getSupabaseClient();
+    void probeStudio2a3BackendAvailability(supabase).then((caps) => {
+      if (!cancelled) setBackendCaps(caps);
+    });
+    if (supabase?.auth?.getSession) {
+      void supabase.auth.getSession().then(({ data }) => {
+        const email = data?.session?.user?.email;
+        if (!cancelled && email) setApprovingHumanLabel(email);
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    setCountryMediaReadiness(null);
+    const supabase = getSupabaseClient();
+    if (supabase) {
+      void getCountryReadinessSummaryViaSupabase(supabase as any, activeCountryCode).then((summary) => {
+        if (!cancelled) setCountryMediaReadiness(summary);
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [activeCountryCode]);
+
   useEffect(() => {
     if (toastNotification) {
-      const timer = setTimeout(() => {
-        setToastNotification(null);
-      }, 3000);
+      const timer = setTimeout(() => setToastNotification(null), 4000);
       return () => clearTimeout(timer);
     }
   }, [toastNotification]);
@@ -56,19 +190,31 @@ export function StudioRecommendations({
   useEffect(() => {
     if (targetRecId) {
       setSelectedRecId(targetRecId);
+      setIsInspectorOpen(true);
       setSelectedCategory('ALL');
-      setSelectedStatus('ALL');
+      setQuickFilter('ALL');
     }
   }, [targetRecId]);
 
-  // Editor Modal state
+  // Reset inline import panel when switching country
+  useEffect(() => {
+    setIsImportPanelOpen(false);
+    setIsBulkMediaOpen(false);
+    setImportJsonText('');
+    setImportFileName('');
+    setImportPreviewSummary(null);
+    setImportBlockingErrors([]);
+    setImportPreviewValid(false);
+    setConfirmSuperAdminImport(false);
+  }, [activeCountryCode]);
+
+  // Editor / Discovery / Day-Plan Modals (preserved 100%)
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [isDiscoveryOpen, setIsDiscoveryOpen] = useState(false);
   const [isComposerOpen, setIsComposerOpen] = useState(false);
   const [editingRec, setEditingRec] = useState<Recommendation | null>(null);
   const [localCustomRecs, setLocalCustomRecs] = useState<Recommendation[]>([]);
 
-  // Load persisted Studio recommendation drafts on mount
   useEffect(() => {
     try {
       const drafts = getLocalStudioDrafts();
@@ -76,9 +222,7 @@ export function StudioRecommendations({
         let dirty = false;
         const parsedRecs: Recommendation[] = drafts.map((d: any) => {
           const sanitized = sanitizeStudioDraft(d);
-          if (sanitized !== d) {
-            dirty = true;
-          }
+          if (sanitized !== d) dirty = true;
           const item = sanitized;
           return {
             ...item,
@@ -89,19 +233,20 @@ export function StudioRecommendations({
             location: item.location || 'Serbia',
             shortDescription: item.shortDescription || item.short_description || item.description || '',
             longDescription: item.longDescription || item.long_description || '',
-            image: item.image || item.imageUrl || 'https://images.unsplash.com/photo-1516483638261-f4dbaf036963?auto=format&fit=crop&q=80&w=1200',
+            image: item.image || item.imageUrl || '',
             duration: item.duration !== undefined ? item.duration : '1-2 hours',
             travelTime: typeof item.travelTime === 'string' ? item.travelTime : (typeof item.travel_time === 'string' ? item.travel_time : ''),
             travelTimeMinutes: typeof item.travelTimeMinutes === 'number' ? item.travelTimeMinutes : (typeof item.travel_time_minutes === 'number' ? item.travel_time_minutes : undefined),
             estimatedCost: item.estimatedCost || '$$',
             preferredTransport: item.preferredTransport || 'Taxi / Walk',
-            coordinates: (item.coordinates && typeof item.coordinates.lat === 'number' && typeof item.coordinates.lng === 'number')
-              ? item.coordinates
-              : (typeof item.latitude === 'number' && typeof item.longitude === 'number'
-                ? { lat: item.latitude, lng: item.longitude }
-                : (typeof item.lat === 'number' && typeof item.lng === 'number'
-                  ? { lat: item.lat, lng: item.lng }
-                  : undefined)),
+            coordinates:
+              item.coordinates && typeof item.coordinates.lat === 'number' && typeof item.coordinates.lng === 'number'
+                ? item.coordinates
+                : typeof item.latitude === 'number' && typeof item.longitude === 'number'
+                  ? { lat: item.latitude, lng: item.longitude }
+                  : typeof item.lat === 'number' && typeof item.lng === 'number'
+                    ? { lat: item.lat, lng: item.lng }
+                    : undefined,
             publicationStatus: item.publicationStatus || 'RESEARCH_CANDIDATE',
             serviceAreaId: item.serviceAreaId || 'sa-serbia-belgrade',
           };
@@ -109,26 +254,24 @@ export function StudioRecommendations({
 
         if (dirty) {
           try {
-            parsedRecs.forEach((r) => {
-              saveLocalStudioDraft(r);
-            });
-          } catch (e) {
-            console.warn('[StudioRecommendations] Failed to write sanitized draft:', e);
+            parsedRecs.forEach((r) => saveLocalStudioDraft(r));
+          } catch {
+            // ignore
           }
         }
-
         try {
           safeStorage.setItem(STORAGE_KEY_DRAFT_SCHEMA_VERSION, String(STUDIO_DRAFT_SCHEMA_VERSION));
-        } catch (e) {}
-
+        } catch {
+          // ignore
+        }
         setLocalCustomRecs(parsedRecs);
       }
-    } catch (err) {
-      console.warn('[StudioRecommendations] Error loading local Studio drafts:', err);
+    } catch {
+      // ignore
     }
   }, []);
 
-  // Combine recommendations strictly isolated to the active country workspace
+  // Strictly country-isolated recommendations
   const allRecs = useMemo(() => {
     const combined =
       activeCountryCode === 'RS'
@@ -136,109 +279,120 @@ export function StudioRecommendations({
         : [...localCustomRecs, ...customRecommendations];
 
     const map = new Map<string, Recommendation>();
-    combined.forEach(r => {
+    combined.forEach((r) => {
       if (!r || !r.id || map.has(r.id)) return;
       const belongs = isRecordForCountry(activeCountryId, r as any, {
-        isKnownCanonicalSerbiaRecord: activeCountryCode === 'RS' && INITIAL_RECOMMENDATIONS.some((i) => i.id === r.id),
+        isKnownCanonicalSerbiaRecord:
+          activeCountryCode === 'RS' && INITIAL_RECOMMENDATIONS.some((i) => i.id === r.id),
         idCandidates: [r.id, r.serviceAreaId],
         textCandidates: [r.location, r.title],
       });
-      if (belongs) {
-        map.set(r.id, r);
-      }
+      if (belongs) map.set(r.id, r);
     });
     return Array.from(map.values());
   }, [customRecommendations, localCustomRecs, activeCountryCode, activeCountryId]);
 
-  // Preset Count Memos
-  const planningPoolCount = useMemo(() => {
-    return allRecs.filter(r => isPublishedRecommendation(r)).length;
-  }, [allRecs]);
+  const getEditorialStatus = (r: Recommendation) =>
+    editorialStatuses[r.id] ||
+    (INITIAL_RECOMMENDATIONS.some(
+      (i) => i.id === r.id && (i.publicationStatus === 'CANONICAL' || i.publicationStatus === 'PUBLISHED')
+    )
+      ? 'APPROVED'
+      : 'CANDIDATE');
 
-  const needsReviewCount = useMemo(() => {
-    return allRecs.filter(r => {
-      const currentStat = editorialStatuses[r.id] || (INITIAL_RECOMMENDATIONS.some(i => i.id === r.id && (i.publicationStatus === 'CANONICAL' || i.publicationStatus === 'PUBLISHED')) ? 'APPROVED' : 'CANDIDATE');
-      return (
-        currentStat === 'CANDIDATE' ||
-        currentStat === 'NEEDS RESEARCH' ||
-        currentStat === 'MERGE CANDIDATE' ||
-        r.publicationStatus === 'RESEARCH_CANDIDATE' ||
-        r.publicationStatus === 'NEEDS_ADDITIONAL_RESEARCH' ||
-        r.publicationStatus === 'NEEDS_EDITORIAL_IMPROVEMENT'
-      );
-    }).length;
-  }, [allRecs, editorialStatuses]);
+  const isRecPublished = (r: Recommendation) =>
+    (r as any).isPublished !== false && isPublishedRecommendation(r);
 
-  const retiredCount = useMemo(() => {
-    return allRecs.filter(r => {
-      const currentStat = editorialStatuses[r.id] || (INITIAL_RECOMMENDATIONS.some(i => i.id === r.id && (i.publicationStatus === 'CANONICAL' || i.publicationStatus === 'PUBLISHED')) ? 'APPROVED' : 'CANDIDATE');
-      return currentStat === 'RETIRED' || r.publicationStatus === 'RETIRED';
-    }).length;
-  }, [allRecs, editorialStatuses]);
+  const nonRetiredRecs = useMemo(
+    () =>
+      allRecs.filter(
+        (r) => getEditorialStatus(r) !== 'RETIRED' && r.publicationStatus !== 'RETIRED'
+      ),
+    [allRecs, editorialStatuses]
+  );
+
+  const draftsCount = useMemo(
+    () => nonRetiredRecs.filter((r) => !isRecPublished(r)).length,
+    [nonRetiredRecs]
+  );
+
+  const publishedCount = useMemo(
+    () => nonRetiredRecs.filter((r) => isRecPublished(r)).length,
+    [nonRetiredRecs]
+  );
+
+  const needsAttentionCount = useMemo(
+    () => nonRetiredRecs.filter((r) => Boolean(getRecommendationAttentionFlag(r))).length,
+    [nonRetiredRecs]
+  );
+
+  const retiredCount = useMemo(
+    () =>
+      allRecs.filter(
+        (r) => getEditorialStatus(r) === 'RETIRED' || r.publicationStatus === 'RETIRED'
+      ).length,
+    [allRecs, editorialStatuses]
+  );
 
   const filteredRecs = useMemo(() => {
-    return allRecs.filter(r => {
-      const titleMatch = r.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        r.location.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        r.id.toLowerCase().includes(searchQuery.toLowerCase());
-      
-      const catMatch = selectedCategory === 'ALL' || r.category === selectedCategory;
-      
-      const currentStat = editorialStatuses[r.id] || (INITIAL_RECOMMENDATIONS.some(i => i.id === r.id && (i.publicationStatus === 'CANONICAL' || i.publicationStatus === 'PUBLISHED')) ? 'APPROVED' : 'CANDIDATE');
-
-      let presetMatch = true;
-      if (quickPreset === 'PLANNING_POOL') {
-        presetMatch = isPublishedRecommendation(r);
-      } else if (quickPreset === 'NEEDS_REVIEW') {
-        presetMatch = (
-          currentStat === 'CANDIDATE' ||
-          currentStat === 'NEEDS RESEARCH' ||
-          currentStat === 'MERGE CANDIDATE' ||
-          r.publicationStatus === 'RESEARCH_CANDIDATE' ||
-          r.publicationStatus === 'NEEDS_ADDITIONAL_RESEARCH' ||
-          r.publicationStatus === 'NEEDS_EDITORIAL_IMPROVEMENT'
-        );
-      } else if (quickPreset === 'RETIRED') {
-        presetMatch = currentStat === 'RETIRED' || r.publicationStatus === 'RETIRED';
+    const q = searchQuery.trim().toLowerCase();
+    return allRecs.filter((r) => {
+      const status = getEditorialStatus(r);
+      const isRetired = status === 'RETIRED' || r.publicationStatus === 'RETIRED';
+      if (quickFilter === 'RETIRED') {
+        if (!isRetired) return false;
+      } else if (isRetired) {
+        return false;
       }
 
-      let statusMatch = false;
-      if (selectedStatus === 'RETIRED') {
-        statusMatch = currentStat === 'RETIRED' || r.publicationStatus === 'RETIRED';
-      } else {
-        if ((currentStat === 'RETIRED' || r.publicationStatus === 'RETIRED') && quickPreset !== 'RETIRED') {
-          statusMatch = false;
-        } else if (selectedStatus === 'ALL') {
-          statusMatch = true;
-        } else {
-          statusMatch = currentStat === selectedStatus;
-        }
-      }
+      if (quickFilter === 'DRAFTS' && isRecPublished(r)) return false;
+      if (quickFilter === 'PUBLISHED' && !isRecPublished(r)) return false;
+      if (quickFilter === 'NEEDS_ATTENTION' && !getRecommendationAttentionFlag(r)) return false;
 
-      return titleMatch && catMatch && presetMatch && statusMatch;
+      if (selectedCategory !== 'ALL' && r.category !== selectedCategory) return false;
+
+      if (q) {
+        const match =
+          String(r.title || '').toLowerCase().includes(q) ||
+          String(r.location || '').toLowerCase().includes(q) ||
+          String(r.id || '').toLowerCase().includes(q) ||
+          String(r.shortDescription || '').toLowerCase().includes(q);
+        if (!match) return false;
+      }
+      return true;
     });
-  }, [allRecs, searchQuery, selectedCategory, selectedStatus, editorialStatuses, quickPreset]);
+  }, [allRecs, searchQuery, selectedCategory, quickFilter, editorialStatuses]);
 
-  const activeRec = useMemo(() => {
-    return allRecs.find(r => r.id === selectedRecId) || filteredRecs[0] || allRecs[0];
-  }, [allRecs, filteredRecs, selectedRecId]);
+  const activeRec = useMemo(
+    () => allRecs.find((r) => r.id === selectedRecId) || null,
+    [allRecs, selectedRecId]
+  );
 
-  const handleStatusChange = (recId: string, newStatus: 'CANDIDATE' | 'NEEDS RESEARCH' | 'APPROVED' | 'MERGE CANDIDATE' | 'RETIRED') => {
+  const configuredServiceAreas = useMemo(() => {
+    const raw = Array.isArray(activeCountryAccess?.config?.serviceAreas)
+      ? activeCountryAccess.config.serviceAreas
+      : [];
+    return raw.map((sa: any) => ({
+      code: String(sa.code || sa.id || ''),
+      name_en: String(sa.name_en || sa.nameEn || sa.code || ''),
+      name_sr: String(sa.name_sr || sa.name_en || sa.code || ''),
+    })).filter((sa: any) => Boolean(sa.code));
+  }, [activeCountryAccess]);
+
+  const handleStatusChange = (
+    recId: string,
+    newStatus: 'CANDIDATE' | 'NEEDS RESEARCH' | 'APPROVED' | 'MERGE CANDIDATE' | 'RETIRED'
+  ) => {
     if (onUpdateEditorialStatuses) {
-      const next = { ...editorialStatuses, [recId]: newStatus };
-      onUpdateEditorialStatuses(next);
+      onUpdateEditorialStatuses({ ...editorialStatuses, [recId]: newStatus });
     }
   };
 
   const handleBadgeChange = (recId: string, badgeTier?: 'silver' | 'gold' | 'platinum') => {
-    const target = allRecs.find(r => r.id === recId);
+    const target = allRecs.find((r) => r.id === recId);
     if (!target) return;
-    const currentSt = editorialStatuses[recId] || (INITIAL_RECOMMENDATIONS.some(i => i.id === recId && (i.publicationStatus === 'CANONICAL' || i.publicationStatus === 'PUBLISHED')) ? 'APPROVED' : 'CANDIDATE');
-    const updated: Recommendation = {
-      ...target,
-      badge: badgeTier
-    };
-    handleSaveFromEditor(updated, currentSt as any);
+    const currentSt = getEditorialStatus(target);
+    handleSaveFromEditor({ ...target, badge: badgeTier }, currentSt as any);
   };
 
   const handleCreateNew = () => {
@@ -246,668 +400,1102 @@ export function StudioRecommendations({
     setIsEditorOpen(true);
   };
 
-  const handleEditActive = () => {
-    if (activeRec) {
-      setEditingRec(activeRec);
-      setIsEditorOpen(true);
-    }
+  const handleEditRec = (rec: Recommendation) => {
+    setEditingRec(rec);
+    setIsEditorOpen(true);
   };
 
-  const handleSaveFromEditor = (savedRec: Recommendation, status: 'CANDIDATE' | 'NEEDS RESEARCH' | 'APPROVED' | 'RETIRED') => {
+  const handleSaveFromEditor = (
+    savedRec: Recommendation,
+    status: 'CANDIDATE' | 'NEEDS RESEARCH' | 'APPROVED' | 'RETIRED'
+  ) => {
     if (status === 'RETIRED') {
       handleDeleteFromEditor(savedRec.id);
       return;
     }
-
     const countryTaggedRec: Recommendation = {
       ...savedRec,
-      countryCode: savedRec.countryCode || activeCountryCode,
+      countryCode: (savedRec.countryCode || activeCountryCode) as any,
     };
-
-    // Persist to safeStorage as Studio draft
     try {
       saveLocalStudioDraft(countryTaggedRec);
-    } catch (err) {
-      console.warn('[StudioRecommendations] Failed to save local draft:', err);
+    } catch {
+      // ignore
     }
-    savedRec = countryTaggedRec;
-
-    // If candidate was proposed by a partner and Curator approves it, strictly lock & co-assign proposing partner only
-    if (status === 'APPROVED') {
-      const pId = (savedRec as any).proposedByPartnerId || savedRec.exclusivePartnerId;
-      const pCode = (savedRec as any).proposedByPartnerCode;
-      const pName = (savedRec as any).proposedByPartnerName;
-      if (pId || pCode || pName) {
-        savedRec.exclusivePartnerId = pId || savedRec.exclusivePartnerId || null;
-        savedRec.isPartnerProprietary = true;
-        try {
-          saveLocalStudioDraft(savedRec);
-        } catch {
-          // ignore
-        }
-        try {
-          const rawPartners = safeStorage.getItem('idemo_portal_partners');
-          if (rawPartners) {
-            const partnersList = JSON.parse(rawPartners);
-            const pIdx = partnersList.findIndex((p: any) =>
-              (pId && p.id === pId) ||
-              (pCode && (p.pin === pCode || p.id?.toUpperCase() === pCode.toUpperCase())) ||
-              (pName && p.name?.toLowerCase() === pName.toLowerCase())
-            );
-            if (pIdx !== -1) {
-              if (!Array.isArray(partnersList[pIdx].assignedRecs)) {
-                partnersList[pIdx].assignedRecs = [];
-              }
-              if (!partnersList[pIdx].assignedRecs.includes(savedRec.id)) {
-                partnersList[pIdx].assignedRecs.push(savedRec.id);
-                safeStorage.setItem('idemo_portal_partners', JSON.stringify(partnersList));
-                if (typeof window !== 'undefined') {
-                  window.dispatchEvent(new Event('idemo_partners_updated'));
-                }
-              }
-            }
-          }
-        } catch (e) {
-          console.warn('[StudioRecommendations] Failed to co-assign proposing partner:', e);
-        }
-      }
-    }
-
-    // Add to local custom recs state if not present
-    setLocalCustomRecs(prev => {
-      const idx = prev.findIndex(r => r.id === savedRec.id);
+    setLocalCustomRecs((prev) => {
+      const idx = prev.findIndex((r) => r.id === countryTaggedRec.id);
       if (idx >= 0) {
         const copy = [...prev];
-        copy[idx] = savedRec;
+        copy[idx] = countryTaggedRec;
         return copy;
       }
-      return [savedRec, ...prev];
+      return [countryTaggedRec, ...prev];
     });
-
-    if (onAddCustomRecommendation) {
-      onAddCustomRecommendation(savedRec);
-    }
-
+    onAddCustomRecommendation?.(countryTaggedRec);
     if (onUpdateEditorialStatuses) {
-      onUpdateEditorialStatuses({ ...editorialStatuses, [savedRec.id]: status });
+      onUpdateEditorialStatuses({ ...editorialStatuses, [countryTaggedRec.id]: status });
     }
-
-    setSelectedRecId(savedRec.id);
-
-    // Show persistent notification on Recommendations Desk for 3 seconds
+    setSelectedRecId(countryTaggedRec.id);
     setToastNotification({
-      message: 'Draft saved successfully — AMBER / NEEDS RESEARCH',
-      type: 'success'
+      message: `Saved “${countryTaggedRec.title}” as draft.`,
+      type: 'success',
     });
   };
 
   const handleDeleteFromEditor = (draftId: string) => {
     try {
       removeLocalStudioDraft(draftId);
-    } catch (err) {
-      console.warn('[StudioRecommendations] Failed to remove local draft:', err);
+    } catch {
+      // ignore
     }
-
     if (onUpdateEditorialStatuses) {
       onUpdateEditorialStatuses({ ...editorialStatuses, [draftId]: 'RETIRED' });
     }
-
-    setLocalCustomRecs(prev => prev.filter(r => r.id !== draftId && r.dbId !== draftId));
-
+    setLocalCustomRecs((prev) => prev.filter((r) => r.id !== draftId && r.dbId !== draftId));
     if (selectedRecId === draftId) {
       setSelectedRecId(null);
+      setIsInspectorOpen(false);
     }
-
     setToastNotification({
-      message: 'Recommendation retired and removed from active desk',
-      type: 'success'
+      message: 'Recommendation moved to Retired.',
+      type: 'success',
     });
   };
 
+  // Inline Import Handlers
+  const handleSelectImportFile = (file: File | undefined) => {
+    if (!file) return;
+    setIsImportPanelOpen(true);
+    setImportPreviewSummary(null);
+    setImportBlockingErrors([]);
+    setImportPreviewValid(false);
+    setConfirmSuperAdminImport(false);
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = typeof reader.result === 'string' ? reader.result : '';
+      try {
+        if (file.name.toLowerCase().endsWith('.csv')) {
+          const converted = parseCsvToCountryDraftV1(text, activeCountryCode);
+          setImportJsonText(JSON.stringify(converted, null, 2));
+        } else {
+          setImportJsonText(text);
+        }
+        setImportFileName(file.name);
+      } catch (err: any) {
+        setImportBlockingErrors([
+          {
+            rawCode: 'FILE_PARSE_ERROR',
+            headline: 'Could not read that file.',
+            fixInstruction:
+              err?.message || 'Download the Excel or JSON template above and try uploading again.',
+          },
+        ]);
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  const handleRunImportPreview = async () => {
+    setImportBlockingErrors([]);
+    setImportPreviewSummary(null);
+    setImportPreviewValid(false);
+    setConfirmSuperAdminImport(false);
+
+    if (!importJsonText.trim()) {
+      setImportBlockingErrors([
+        {
+          rawCode: 'EMPTY_FILE',
+          headline: 'No file selected yet.',
+          fixInstruction: 'Click Upload file or paste your JSON list first.',
+        },
+      ]);
+      return;
+    }
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(importJsonText);
+    } catch {
+      setImportBlockingErrors([
+        {
+          rawCode: 'INVALID_JSON',
+          headline: 'This file has a formatting syntax error.',
+          fixInstruction: 'Check for a missing comma or bracket, or use our downloadable template.',
+        },
+      ]);
+      return;
+    }
+
+    const localRes = validateCountryDraftV1Locally(activeCountryCode, parsed, importMode);
+    const merged = localRes.blockingErrors.map((e) => translateValidationIssueToPlainEnglish(e));
+
+    const supabase = getSupabaseClient();
+    if (!supabase || !backendCaps.draftImportRpcReady) {
+      setImportBlockingErrors(merged);
+      setImportPreviewValid(localRes.valid);
+      setImportPreviewSummary({
+        total: localRes.total,
+        roots_count: localRes.rootsCount,
+        to_create: localRes.total,
+        to_update: 0,
+      });
+      return;
+    }
+
+    setIsImportBusy(true);
+    try {
+      const srv = await previewCountryDraftImportViaSupabase(
+        supabase as any,
+        activeCountryCode,
+        parsed as CountryDraftPayloadV1,
+        importMode
+      );
+      const serverErrs = (srv?.blocking_errors || []).map((e: any) =>
+        translateValidationIssueToPlainEnglish(e)
+      );
+      if (srv?.error && serverErrs.length === 0) {
+        serverErrs.push(
+          translateValidationIssueToPlainEnglish({ code: srv.error, message: srv.error })
+        );
+      }
+      const seen = new Set(merged.map((m) => `${m.itemKey || ''}:${m.rawCode}`));
+      for (const s of serverErrs) {
+        const sig = `${s.itemKey || ''}:${s.rawCode}`;
+        if (!seen.has(sig)) {
+          seen.add(sig);
+          merged.push(s);
+        }
+      }
+      setImportBlockingErrors(merged);
+      setImportPreviewSummary(
+        srv?.summary || {
+          total: localRes.total,
+          roots_count: localRes.rootsCount,
+          to_create: 0,
+          to_update: 0,
+        }
+      );
+      setImportPreviewValid(Boolean(localRes.valid && srv?.valid && merged.length === 0));
+    } finally {
+      setIsImportBusy(false);
+    }
+  };
+
+  const handleConfirmImportApply = async () => {
+    if (
+      !isSuperAdmin ||
+      !importPreviewValid ||
+      !confirmSuperAdminImport ||
+      !backendCaps.draftImportRpcReady
+    ) {
+      return;
+    }
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+    setIsImportBusy(true);
+    try {
+      const parsed = JSON.parse(importJsonText) as CountryDraftPayloadV1;
+      const res = await applyCountryDraftImportViaSupabase(
+        supabase as any,
+        activeCountryCode,
+        parsed,
+        importMode
+      );
+      if (!res?.success || !res?.applied) {
+        const msg = translateValidationIssueToPlainEnglish({
+          code: res?.error || 'IMPORT_FAILED',
+          message: res?.error,
+        });
+        setImportBlockingErrors([msg]);
+        return;
+      }
+
+      const loaded = await loadRecommendations({ includeDraftsForCountryCode: activeCountryCode });
+      if (Array.isArray(loaded?.data)) {
+        onDraftCatalogLoaded?.(activeCountryCode, loaded.data);
+      }
+      await onRefreshCountryScope?.();
+
+      setToastNotification({
+        message: `Imported ${res.created ?? 0} new and updated ${res.updated ?? 0} draft places for ${activeCountryName}.`,
+        type: 'success',
+      });
+      setIsImportPanelOpen(false);
+      setImportJsonText('');
+      setImportFileName('');
+      setImportPreviewSummary(null);
+      setConfirmSuperAdminImport(false);
+    } finally {
+      setIsImportBusy(false);
+    }
+  };
+
   return (
-    <div className="space-y-6">
-      {/* Toast Notification Banner */}
+    <div
+      data-testid="studio-recommendations-workspace"
+      className="space-y-6 font-sans text-[#2D3025]"
+    >
+      {/* Toast Notification */}
       {toastNotification && (
-        <div className="p-4 bg-[#1E2E20] text-white border border-[#2D4530] rounded-2xl shadow-lg flex items-center justify-between gap-3 transition-all animate-in fade-in slide-in-from-top duration-200">
-          <div className="flex items-center gap-3">
-            <CheckCircle2 size={18} className="text-[#C5A059] shrink-0" />
-            <span className="font-mono text-xs font-bold">{toastNotification.message}</span>
+        <div className="p-4 bg-[#2D3025] text-white rounded-2xl shadow-lg flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-sm font-medium">
+            <CheckCircle2 size={18} className="text-[#A8C686] shrink-0" />
+            <span>{toastNotification.message}</span>
           </div>
           <button
             type="button"
             onClick={() => setToastNotification(null)}
-            className="p-1 hover:bg-[#2D4530] rounded-lg transition-colors cursor-pointer text-[#8C8A7D] hover:text-white"
+            className="p-1 rounded-lg hover:bg-white/10 cursor-pointer"
           >
-            <X size={14} />
+            <X size={15} />
           </button>
         </div>
       )}
 
-      {/* Header & Controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="font-serif text-2xl font-bold text-[#1E2E20] tracking-tight">
-            Destinations Desk (Curated spots & experiences)
+      {/* Header Row (Matches Render 02) */}
+      <div className="space-y-2">
+        {onNavigateTab && (
+          <button
+            type="button"
+            onClick={() => onNavigateTab('dashboard')}
+            className="inline-flex items-center gap-1 text-sm font-medium text-[#2D3025] hover:text-[#800020] transition-colors cursor-pointer"
+          >
+            <ChevronLeft size={16} />
+            <span>Workspace</span>
+          </button>
+        )}
+
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <h1 className="font-serif text-[32px] sm:text-[38px] font-bold text-[#2D3025] tracking-tight leading-none">
+            Recommendations
           </h1>
-          <p className="text-[#8C8A7D] text-xs sm:text-sm font-sans mt-0.5">
-            Manage, review, and audit curated destinations (authentic spots & heritage) across Serbia.
-          </p>
-        </div>
 
-        <div className="flex items-center gap-3 font-mono text-xs">
-          <button
-            onClick={() => setIsComposerOpen(true)}
-            className="px-4 py-2.5 rounded-xl bg-[#800020] text-white hover:bg-[#600018] font-bold flex items-center gap-2 cursor-pointer transition-all shadow-xs active:scale-95"
-          >
-            <Sparkles size={15} className="text-[#C5A059]" />
-            <span>Compose Day-Plan</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setIsComposerOpen(true)}
+              className="min-h-[42px] px-3.5 py-2 rounded-xl bg-white border border-[#DFDBD0] hover:border-[#2D3025] text-[#2D3025] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <Sparkles size={14} className="text-[#5D6B3C]" />
+              <span>Day-Plan</span>
+            </button>
 
-          <button
-            onClick={() => setIsDiscoveryOpen(true)}
-            className="px-4 py-2.5 rounded-xl bg-white border border-[#23251E] text-[#1E2E20] hover:bg-[#FAF9F5] font-bold flex items-center gap-2 cursor-pointer transition-all shadow-xs active:scale-95"
-          >
-            <Compass size={15} className="text-[#C5A059]" />
-            <span>Discover Candidates</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => setIsDiscoveryOpen(true)}
+              className="min-h-[42px] px-3.5 py-2 rounded-xl bg-white border border-[#DFDBD0] hover:border-[#2D3025] text-[#2D3025] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <Compass size={14} className="text-[#5D6B3C]" />
+              <span>Discover</span>
+            </button>
 
-          <button
-            onClick={handleCreateNew}
-            className="px-4 py-2.5 rounded-xl bg-[#23251E] hover:bg-[#32352B] text-white font-bold flex items-center gap-2 cursor-pointer transition-all shadow-xs active:scale-95"
-          >
-            <Plus size={15} className="text-[#C5A059]" />
-            <span>Create Recommendation</span>
-          </button>
-
-          <span className="px-3 py-2 rounded-xl bg-white border border-[#E5E3DB] font-bold text-[#1E2E20]">
-            Total Items: {allRecs.length}
-          </span>
+            <button
+              type="button"
+              data-testid="add-recommendation-btn"
+              onClick={handleCreateNew}
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-white border border-[#800020] text-[#800020] hover:bg-[#800020] hover:text-white text-sm font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <Plus size={16} />
+              <span>Add recommendation</span>
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Quick-Filter Presets Bar */}
-      <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
-        <button
-          type="button"
-          onClick={() => {
-            setQuickPreset('ALL');
-            setSelectedStatus('ALL');
-          }}
-          className={`px-3 py-2 rounded-xl font-bold transition-all cursor-pointer ${
-            quickPreset === 'ALL'
-              ? 'bg-[#23251E] text-white shadow-xs'
-              : 'bg-white border border-[#E5E3DB] text-[#8C8A7D] hover:text-[#1E2E20] hover:bg-[#FAF9F5]'
-          }`}
-        >
-          ALL ({allRecs.length})
-        </button>
+      {/* Horizontal Import Recommendations Strip (Matches Render 02) */}
+      <div
+        data-testid="recommendations-import-strip"
+        className="bg-white border border-[#DDD8CC] rounded-2xl p-4 sm:px-6 sm:py-4 shadow-[0_1px_2px_rgba(45,48,37,0.03)] space-y-4"
+      >
+        <div className="flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-3.5">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-11 h-11 rounded-xl bg-[#800020] text-white flex items-center justify-center shrink-0">
+              <Upload size={20} />
+            </div>
+            <div className="min-w-0">
+              <h2 className="font-serif text-[22px] font-bold text-[#1F2119] leading-tight">
+                Import recommendations
+              </h2>
+              <p className="text-xs text-[#55574B] mt-0.5 hidden sm:block">
+                Upload a CSV (opens in Excel) or JSON list for {activeCountryName}. All items are checked before saving as drafts.
+              </p>
+            </div>
+          </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setQuickPreset('PLANNING_POOL');
-            setSelectedStatus('ALL');
-          }}
-          className={`px-3 py-2 rounded-xl font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-            quickPreset === 'PLANNING_POOL'
-              ? 'bg-[#1E2E20] text-[#C5A059] border border-[#2D4530] shadow-xs'
-              : 'bg-white border border-[#E5E3DB] text-[#1E2E20] hover:bg-[#FAF9F5]'
-          }`}
-        >
-          <ShieldCheck size={14} className="text-[#C5A059]" />
-          <span>PLANNING POOL ({planningPoolCount})</span>
-        </button>
+          <div className="flex flex-wrap items-center gap-3 sm:gap-4 pt-2.5 2xl:pt-0 border-t 2xl:border-t-0 border-[#EFECE3] shrink-0">
+            <span className="hidden 2xl:inline-block h-8 w-px bg-[#E4E0D6]" aria-hidden="true" />
 
-        <button
-          type="button"
-          onClick={() => {
-            setQuickPreset('NEEDS_REVIEW');
-            setSelectedStatus('ALL');
-          }}
-          className={`px-3 py-2 rounded-xl font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-            quickPreset === 'NEEDS_REVIEW'
-              ? 'bg-[#800020] text-white shadow-xs'
-              : 'bg-white border border-[#E5E3DB] text-[#8C8A7D] hover:text-[#1E2E20] hover:bg-[#FAF9F5]'
-          }`}
-        >
-          <AlertCircle size={14} className={quickPreset === 'NEEDS_REVIEW' ? 'text-white' : 'text-[#800020]'} />
-          <span>NEEDS REVIEW ({needsReviewCount})</span>
-        </button>
+            <button
+              type="button"
+              data-testid="recs-download-csv-template-btn"
+              onClick={() => {
+                const csv = buildSpreadsheetCsvTemplate(
+                  activeCountryCode,
+                  activeCountryName,
+                  configuredServiceAreas
+                );
+                triggerBrowserTextDownload(
+                  `IDEMO_${activeCountryCode}_Recommendations_Template.csv`,
+                  csv,
+                  'text/csv;charset=utf-8'
+                );
+              }}
+              className="text-sm font-medium text-[#2D3025] underline underline-offset-4 hover:text-[#800020] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <FileSpreadsheet size={15} className="text-[#5D6B3C]" />
+              <span>Download CSV template (opens in Excel)</span>
+            </button>
 
-        <button
-          type="button"
-          onClick={() => {
-            setQuickPreset('RETIRED');
-            setSelectedStatus('RETIRED');
-          }}
-          className={`px-3 py-2 rounded-xl font-bold transition-all cursor-pointer ${
-            quickPreset === 'RETIRED'
-              ? 'bg-[#8C8A7D] text-white shadow-xs'
-              : 'bg-white border border-[#E5E3DB] text-[#8C8A7D] hover:text-[#1E2E20] hover:bg-[#FAF9F5]'
-          }`}
-        >
-          RETIRED ({retiredCount})
-        </button>
-      </div>
+            <button
+              type="button"
+              data-testid="recs-download-json-template-btn"
+              onClick={() => {
+                const tpl = buildJsonDraftTemplate(
+                  activeCountryCode,
+                  activeCountryName,
+                  configuredServiceAreas
+                );
+                triggerBrowserTextDownload(
+                  `IDEMO_${activeCountryCode}_Draft_Template.json`,
+                  JSON.stringify(tpl, null, 2)
+                );
+              }}
+              className="text-xs font-medium text-[#5B5D51] hover:text-[#2D3025] inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Download size={13} />
+              <span>JSON template</span>
+            </button>
 
-      {/* Filter Bar */}
-      <div className="bg-white border border-[#E5E3DB] rounded-2xl p-4 shadow-xs flex flex-col sm:flex-row items-center gap-3">
-        {/* Search */}
-        <div className="relative flex-1 w-full">
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search by title, ID, or location..."
-            className="w-full h-10 pl-9 pr-4 bg-[#FAF9F5] border border-[#E5E3DB] focus:border-[#23251E] rounded-xl text-xs font-mono text-[#1E2E20] outline-none"
-          />
-          <Search size={14} className="absolute left-3 top-3 text-[#8C8A7D]" />
-        </div>
+            <input
+              ref={importFileInputRef}
+              type="file"
+              accept=".json,.csv,application/json,text/csv"
+              className="hidden"
+              data-testid="recs-import-file-input"
+              onChange={(e) => handleSelectImportFile(e.target.files?.[0])}
+            />
+            <button
+              type="button"
+              data-testid="recs-upload-file-btn"
+              onClick={() => {
+                setIsBulkMediaOpen(false);
+                setIsImportPanelOpen(true);
+                importFileInputRef.current?.click();
+              }}
+              className="min-h-[42px] px-5 py-2 rounded-xl bg-white border border-[#800020] text-[#800020] hover:bg-[#800020] hover:text-white text-sm font-semibold transition-colors cursor-pointer"
+            >
+              Upload file
+            </button>
 
-        {/* Category Dropdown */}
-        <select
-          value={selectedCategory}
-          onChange={(e) => setSelectedCategory(e.target.value)}
-          className="h-10 px-3 bg-[#FAF9F5] border border-[#E5E3DB] focus:border-[#23251E] rounded-xl text-xs font-mono text-[#1E2E20] outline-none cursor-pointer w-full sm:w-auto"
-        >
-          <option value="ALL">All Categories</option>
-          {Object.values(Category).map(c => (
-            <option key={c} value={c}>{c}</option>
-          ))}
-        </select>
-
-        {/* Status Dropdown */}
-        <select
-          value={selectedStatus}
-          onChange={(e) => setSelectedStatus(e.target.value)}
-          className="h-10 px-3 bg-[#FAF9F5] border border-[#E5E3DB] focus:border-[#23251E] rounded-xl text-xs font-mono text-[#1E2E20] outline-none cursor-pointer w-full sm:w-auto"
-        >
-          <option value="ALL">All Statuses</option>
-          <option value="APPROVED">APPROVED</option>
-          <option value="CANDIDATE">CANDIDATE</option>
-          <option value="NEEDS RESEARCH">NEEDS RESEARCH</option>
-          <option value="MERGE CANDIDATE">MERGE CANDIDATE</option>
-          <option value="RETIRED">RETIRED</option>
-        </select>
-      </div>
-
-      {/* Main Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Recommendations List Table */}
-        <div className="lg:col-span-2 bg-white border border-[#E5E3DB] rounded-3xl overflow-hidden shadow-xs">
-          <div className="max-h-[600px] overflow-y-auto no-scrollbar divide-y divide-[#E5E3DB]">
-            {filteredRecs.map(rec => {
-              const isSelected = activeRec && activeRec.id === rec.id;
-              const status = editorialStatuses[rec.id] || (INITIAL_RECOMMENDATIONS.some(i => i.id === rec.id && (i.publicationStatus === 'CANONICAL' || i.publicationStatus === 'PUBLISHED')) ? 'APPROVED' : 'CANDIDATE');
-              const completeness = calculateRecommendationCompleteness(rec, status);
-
-              return (
-                <div
-                  key={rec.id}
-                  onClick={() => setSelectedRecId(rec.id)}
-                  className={`p-4 transition-all cursor-pointer flex items-center justify-between gap-4 ${
-                    isSelected ? 'bg-[#FAF9F5] border-l-4 border-l-[#8A1F1F]' : 'hover:bg-[#FAF9F5]/60'
-                  }`}
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 mb-1 flex-wrap">
-                      <span className="font-mono text-[9px] font-bold uppercase text-[#8C8A7D]">
-                        #{rec.id}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-md bg-[#FAF9F5] border border-[#E5E3DB] text-[9px] font-mono uppercase font-bold text-[#8A1F1F]">
-                        {rec.category}
-                      </span>
-                      {rec.badge && (
-                        <PremiumBadge type={rec.badge} compact />
-                      )}
-                      {(rec.proposedByPartnerName || rec.source === 'partner_proposal') && (
-                        <span className="px-1.5 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-[8.5px] font-mono font-bold text-amber-900 flex items-center gap-1">
-                          <span>Partner Proposal</span>
-                          {rec.proposedByPartnerName && (
-                            <span className="font-normal text-amber-800">· {rec.proposedByPartnerName}</span>
-                          )}
-                          {rec.proposalType === 'PACKAGE' && (
-                            <span className="bg-amber-200/80 px-1 rounded text-[7.5px] font-bold">PACKAGE</span>
-                          )}
-                        </span>
-                      )}
-                    </div>
-                    <h4 className="font-serif font-bold text-sm text-[#1E2E20] truncate">
-                      {rec.title}
-                    </h4>
-                    <p className="text-[11px] text-[#8C8A7D] truncate mt-0.5">
-                      {rec.location} • {rec.duration || '2-3 hours'}
-                    </p>
-                  </div>
-
-                  <div className="shrink-0 flex items-center gap-2">
-                    <span className={`text-[9px] font-mono px-2 py-0.5 rounded-md font-bold border ${
-                      completeness.scorePercentage >= 90 ? 'bg-[#E8F5E9] text-[#2E7D32] border-[#C8E6C9]' :
-                      completeness.scorePercentage >= 70 ? 'bg-[#FFF8E1] text-[#F57F17] border-[#FFE082]' :
-                      'bg-[#FFEBEE] text-[#C62828] border-[#FFCDD2]'
-                    }`}>
-                      {completeness.scorePercentage}% Complete
-                    </span>
-
-                    <span className={`text-[9.5px] font-mono px-2.5 py-1 rounded-full uppercase font-bold border ${
-                      status === 'APPROVED' ? 'bg-[#E8F5E9] text-[#2E7D32] border-[#C8E6C9]' :
-                      status === 'NEEDS RESEARCH' ? 'bg-[#FFEBEE] text-[#C62828] border-[#FFCDD2]' :
-                      'bg-[#FFF8E1] text-[#F57F17] border-[#FFE082]'
-                    }`}>
-                      {status}
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
-
-            {filteredRecs.length === 0 && (
-              <div className="p-8 text-center space-y-3">
-                <p className="text-[#8C8A7D] font-mono text-xs">
-                  {activeCountryCode !== 'RS' && allRecs.length === 0
-                    ? `No ${activeCountryMeta.brandTitle} recommendations curated yet. Start by creating your first draft or running Agent 007 for ${activeCountryMeta.name.en}.`
-                    : 'No recommendations match your query filter.'}
-                </p>
-                {activeCountryCode !== 'RS' && allRecs.length === 0 && (
-                  <button
-                    type="button"
-                    onClick={handleCreateNew}
-                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#23251E] hover:bg-[#32352B] text-white font-mono text-xs font-bold uppercase tracking-wider cursor-pointer"
+            {isSuperAdmin && (
+              <button
+                type="button"
+                data-testid="recs-open-bulk-media-btn"
+                onClick={() => {
+                  setIsImportPanelOpen(false);
+                  setIsBulkMediaOpen((prev) => !prev);
+                }}
+                className={`min-h-[42px] px-4 py-2 rounded-xl border text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer ${
+                  isBulkMediaOpen
+                    ? 'bg-[#2D3025] border-[#2D3025] text-white'
+                    : 'bg-[#FAF9F5] border-[#D7D3C7] text-[#2D3025] hover:border-[#800020] hover:text-[#800020]'
+                }`}
+              >
+                <ImageIcon size={15} />
+                <span>Import Media ZIP</span>
+                {countryMediaReadiness?.country_exists && (
+                  <span
+                    data-testid="recs-photo-readiness-summary"
+                    className={`text-xs font-bold tabular-nums px-1.5 py-0.5 rounded-md ${
+                      isBulkMediaOpen
+                        ? 'bg-white/15 text-white'
+                        : 'bg-[#EFECE3] text-[#4A4C40]'
+                    }`}
                   >
-                    <Sparkles size={14} className="text-[#C5A059]" />
-                    <span>Create First {activeCountryMeta.name.en} Recommendation</span>
-                  </button>
+                    {countryMediaReadiness.approved_distinct_media_count}/
+                    {countryMediaReadiness.required_approved_media_count || 30}
+                  </span>
                 )}
-              </div>
+              </button>
             )}
           </div>
         </div>
 
-        {/* Inspector Panel */}
-        {activeRec && (() => {
-          const activeStatus = editorialStatuses[activeRec.id] || (INITIAL_RECOMMENDATIONS.some(i => i.id === activeRec.id && (i.publicationStatus === 'CANONICAL' || i.publicationStatus === 'PUBLISHED')) ? 'APPROVED' : 'CANDIDATE');
-          const completeness = calculateRecommendationCompleteness(activeRec, activeStatus);
+        {/* Inline Bulk Premium Media Import Drawer (Super Admin, integrated — zero parallel dashboard) */}
+        {isSuperAdmin && isBulkMediaOpen && (
+          <StudioBulkMediaImportDrawer
+            activeCountryCode={activeCountryCode}
+            activeCountryName={activeCountryName}
+            countryRecommendations={allRecs}
+            readinessSummary={countryMediaReadiness}
+            approvingHumanLabel={approvingHumanLabel}
+            isCreator={countryScope?.source === 'supabase' ? Boolean(countryScope.isCreator) : true}
+            onClose={() => setIsBulkMediaOpen(false)}
+            onMediaCommitted={async (committedCount) => {
+              await refreshCountryMediaReadiness(activeCountryCode);
+              const reloaded = await loadRecommendations({
+                includeDraftsForCountryCode: activeCountryCode,
+              });
+              if (reloaded.data && onDraftCatalogLoaded) {
+                onDraftCatalogLoaded(activeCountryCode, reloaded.data);
+              }
+              setToastNotification({
+                message: `Approved and stored photography for ${committedCount} recommendation(s) in ${activeCountryName}.`,
+                type: 'success',
+              });
+            }}
+          />
+        )}
 
-          return (
-            <div className="bg-white border border-[#E5E3DB] rounded-3xl p-6 shadow-xs space-y-5">
-              <div className="border-b border-[#E5E3DB] pb-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-mono uppercase font-bold text-[#8C8A7D]">
-                    ID: #{activeRec.id}
+        {/* Expandable Inline Validation & Preview Panel */}
+        {isImportPanelOpen && (
+          <div
+            data-testid="recs-inline-import-panel"
+            className="pt-4 border-t border-[#ECE8DE] space-y-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <label className="text-xs font-semibold text-[#5B5D51]">Import type:</label>
+                <select
+                  value={importMode}
+                  onChange={(e) => {
+                    setImportMode(e.target.value as CountryDraftImportMode);
+                    setImportPreviewValid(false);
+                    setConfirmSuperAdminImport(false);
+                  }}
+                  className="h-10 px-3 rounded-xl bg-[#FAF9F5] border border-[#D7D3C7] text-xs font-semibold text-[#2D3025] outline-none cursor-pointer"
+                >
+                  <option value="full_30">Full country package (30 places, 5 signature Roots)</option>
+                  <option value="patch_draft">Update selected drafts (1–29 places)</option>
+                  <option value="single_test">Single test place (1+ Roots)</option>
+                </select>
+                {importFileName && (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FAF6EC] text-xs font-semibold text-[#2D3025]">
+                    <FileJson size={13} className="text-[#800020]" />
+                    {importFileName}
                   </span>
-                  <span className="text-[10px] font-mono uppercase font-bold text-[#8A1F1F]">
-                    {activeRec.category}
-                  </span>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setIsImportPanelOpen(false)}
+                className="text-xs font-semibold text-[#6B6D61] hover:text-[#2D3025] cursor-pointer"
+              >
+                Close import drawer
+              </button>
+            </div>
+
+            <textarea
+              rows={4}
+              value={importJsonText}
+              onChange={(e) => {
+                setImportJsonText(e.target.value);
+                setImportPreviewValid(false);
+                setConfirmSuperAdminImport(false);
+              }}
+              placeholder={`Upload a file above or paste an IDEMO-country-draft-v1 JSON list for ${activeCountryName}...`}
+              className="w-full p-3 rounded-xl bg-[#FAF9F5] border border-[#D7D3C7] font-mono text-xs text-[#2D3025] outline-none"
+            />
+
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                data-testid="recs-preview-import-btn"
+                disabled={isImportBusy || !importJsonText.trim()}
+                onClick={() => void handleRunImportPreview()}
+                className="min-h-[42px] px-4 py-2 rounded-xl bg-[#2D3025] hover:bg-[#3E4234] text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer disabled:opacity-45"
+              >
+                <Eye size={14} />
+                <span>{isImportBusy ? 'Checking file...' : 'Check file & preview'}</span>
+              </button>
+            </div>
+
+            {importBlockingErrors.length > 0 && (
+              <div className="p-4 rounded-xl bg-[#FBECEC] border border-[#EAC2C2] space-y-2">
+                <p className="text-sm font-semibold text-[#7D1821] flex items-center gap-2">
+                  <AlertTriangle size={16} />
+                  <span>Please fix {importBlockingErrors.length} issue(s) before importing:</span>
+                </p>
+                <ul className="space-y-2 text-xs text-[#7D1821]">
+                  {importBlockingErrors.slice(0, 5).map((err, i) => (
+                    <li key={i} className="bg-white/80 rounded-lg p-2.5 border border-[#F0D1D1]">
+                      <p className="font-semibold">{err.headline}</p>
+                      <p className="text-[#5B5D51] mt-0.5">{err.fixInstruction}</p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {importPreviewValid && importPreviewSummary && (
+              <div className="p-4 rounded-xl bg-[#EEF4E8] border border-[#C9DAB8] space-y-3">
+                <p className="text-sm font-semibold text-[#2D451F]">
+                  Ready to import {importPreviewSummary.total ?? 0} draft place(s) ({importPreviewSummary.to_create ?? 0} new, {importPreviewSummary.to_update ?? 0} updated).
+                </p>
+                {isSuperAdmin ? (
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <label className="inline-flex items-center gap-2 text-xs font-medium text-[#2D3025] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={confirmSuperAdminImport}
+                        onChange={(e) => setConfirmSuperAdminImport(e.target.checked)}
+                        className="accent-[#800020] w-4 h-4"
+                      />
+                      <span>Confirm draft-only import for {activeCountryName} (nothing will be published)</span>
+                    </label>
+                    <button
+                      type="button"
+                      data-testid="recs-confirm-import-btn"
+                      disabled={
+                        !confirmSuperAdminImport ||
+                        isImportBusy ||
+                        !backendCaps.draftImportRpcReady
+                      }
+                      title={
+                        !backendCaps.draftImportRpcReady
+                          ? 'Disabled until Package 2A.3 import database functions are deployed'
+                          : undefined
+                      }
+                      onClick={() => void handleConfirmImportApply()}
+                      className="min-h-[42px] px-5 py-2 rounded-xl bg-[#800020] hover:bg-[#6A001A] text-white text-xs font-semibold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                    >
+                      {backendCaps.draftImportRpcReady
+                        ? 'Confirm & import drafts'
+                        : 'Import disabled (backend pending)'}
+                    </button>
+                  </div>
+                ) : (
+                  <p className="text-xs text-[#5B5D51]">
+                    Super Admin approval is required to save imported drafts.
+                  </p>
+                )}
+                {backendCaps.checked && !backendCaps.draftImportRpcReady && (
+                  <p
+                    data-testid="recs-import-backend-pending-note"
+                    className="text-xs text-[#4A4C40] bg-[#FAF9F5] border border-[#DDD8CC] rounded-lg px-3 py-2"
+                  >
+                    Local file validation passed. Saving imported drafts to the database remains disabled until Package 2A.3 database functions are deployed.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Filter Pills + Search Row (Matches Render 02) */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            data-testid="recs-filter-all"
+            onClick={() => setQuickFilter('ALL')}
+            className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer ${
+              quickFilter === 'ALL'
+                ? 'bg-[#800020] text-white'
+                : 'bg-white border border-[#DFDBD0] text-[#2D3025] hover:border-[#800020]'
+            }`}
+          >
+            <span>All</span>
+            <span
+              className={`px-2 py-0.5 rounded-full text-xs tabular-nums ${
+                quickFilter === 'ALL' ? 'bg-white text-[#800020]' : 'bg-[#F2EFE7] text-[#4A4C40]'
+              }`}
+            >
+              {nonRetiredRecs.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="recs-filter-drafts"
+            onClick={() => setQuickFilter('DRAFTS')}
+            className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer ${
+              quickFilter === 'DRAFTS'
+                ? 'bg-[#800020] text-white'
+                : 'bg-white border border-[#DFDBD0] text-[#2D3025] hover:border-[#800020]'
+            }`}
+          >
+            <span>Drafts</span>
+            <span
+              className={`px-2 py-0.5 rounded-full text-xs tabular-nums ${
+                quickFilter === 'DRAFTS' ? 'bg-white text-[#800020]' : 'bg-[#F2EFE7] text-[#4A4C40]'
+              }`}
+            >
+              {draftsCount}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="recs-filter-attention"
+            onClick={() => setQuickFilter('NEEDS_ATTENTION')}
+            className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer ${
+              quickFilter === 'NEEDS_ATTENTION'
+                ? 'bg-[#800020] text-white'
+                : 'bg-white border border-[#DFDBD0] text-[#2D3025] hover:border-[#800020]'
+            }`}
+          >
+            <span>Needs attention</span>
+            <span
+              className={`px-2 py-0.5 rounded-full text-xs tabular-nums ${
+                quickFilter === 'NEEDS_ATTENTION'
+                  ? 'bg-white text-[#800020]'
+                  : 'bg-[#F2EFE7] text-[#4A4C40]'
+              }`}
+            >
+              {needsAttentionCount}
+            </span>
+          </button>
+
+          {publishedCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setQuickFilter('PUBLISHED')}
+              className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer ${
+                quickFilter === 'PUBLISHED'
+                  ? 'bg-[#800020] text-white'
+                  : 'bg-white border border-[#DFDBD0] text-[#2D3025] hover:border-[#800020]'
+              }`}
+            >
+              <span>Published</span>
+              <span
+                className={`px-2 py-0.5 rounded-full text-xs tabular-nums ${
+                  quickFilter === 'PUBLISHED'
+                    ? 'bg-white text-[#800020]'
+                    : 'bg-[#EBF2E4] text-[#3B5728]'
+                }`}
+              >
+                {publishedCount}
+              </span>
+            </button>
+          )}
+
+          {retiredCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setQuickFilter('RETIRED')}
+              className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                quickFilter === 'RETIRED'
+                  ? 'bg-[#5B5D51] text-white'
+                  : 'bg-white border border-[#DFDBD0] text-[#6B6D61] hover:text-[#2D3025]'
+              }`}
+            >
+              <span>Retired</span>
+              <span className="tabular-nums">{retiredCount}</span>
+            </button>
+          )}
+        </div>
+
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 w-full lg:w-auto">
+          <select
+            aria-label="Filter by category"
+            value={selectedCategory}
+            onChange={(e) => setSelectedCategory(e.target.value)}
+            className="h-10 px-3 rounded-xl bg-white border border-[#D7D3C7] focus:border-[#800020] text-xs font-medium text-[#2D3025] outline-none cursor-pointer"
+          >
+            <option value="ALL">All categories</option>
+            {Object.values(Category).map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+
+          <div className="relative flex-1 sm:w-[240px]">
+            <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#7B7D6F]" />
+            <input
+              type="text"
+              data-testid="recs-search-input"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search recommendations"
+              className="w-full h-10 pl-9 pr-4 rounded-xl bg-white border border-[#D7D3C7] focus:border-[#800020] text-sm text-[#2D3025] placeholder:text-[#7B7D6F] outline-none"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Visual Photographic Card Grid (Matches Render 02) */}
+      {filteredRecs.length === 0 ? (
+        <div className="bg-white border border-[#E4E0D6] rounded-2xl p-10 text-center space-y-3">
+          <p className="font-serif text-xl font-bold text-[#2D3025]">
+            {allRecs.length === 0
+              ? `No recommendations for ${activeCountryName} yet`
+              : 'No recommendations match your search'}
+          </p>
+          <p className="text-sm text-[#6B6D61] max-w-md mx-auto">
+            {allRecs.length === 0
+              ? 'Upload a CSV (opens in Excel) or JSON list using the import bar above, or add your first curated place manually.'
+              : 'Try clearing the search box or switching filter tabs above.'}
+          </p>
+          {allRecs.length === 0 && (
+            <button
+              type="button"
+              onClick={handleCreateNew}
+              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#800020] text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
+            >
+              <Plus size={16} />
+              <span>Add first place</span>
+            </button>
+          )}
+        </div>
+      ) : (
+        <div
+          data-testid="recommendations-visual-card-grid"
+          className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5"
+        >
+          {filteredRecs.map((rec) => {
+            const media = getStudioCardPreviewMedia(rec as any, activeCountryCode);
+            const attentionFlag = getRecommendationAttentionFlag(rec);
+            const published = isRecPublished(rec);
+            const isMandatoryRoots =
+              (rec as any).metadata?.mandatoryRoots === true ||
+              (rec as any).mandatoryRoots === true;
+
+            return (
+              <article
+                key={rec.id}
+                data-testid={`rec-visual-card-${rec.id}`}
+                onClick={() => {
+                  setSelectedRecId(rec.id);
+                  setIsInspectorOpen(true);
+                }}
+                className="group bg-white border border-[#DDD8CC] hover:border-[#800020]/65 rounded-2xl overflow-hidden shadow-[0_1px_2px_rgba(45,48,37,0.04)] hover:shadow-md transition-all cursor-pointer flex flex-col"
+              >
+                {/* Photographic 16:10 Card Visual */}
+                <div className="relative aspect-[16/10] bg-[#ECE8DE] overflow-hidden">
+                  <img
+                    key={`rec-img-${activeCountryCode}-${rec.id}`}
+                    src={media.src}
+                    alt={rec.title}
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    onError={(e) => {
+                      const img = e.currentTarget;
+                      if (!img.dataset.fallbackApplied) {
+                        img.dataset.fallbackApplied = '1';
+                        img.src = STUDIO_NEUTRAL_MEDIA.landscapeCard;
+                      }
+                    }}
+                    className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                  />
+
+                  {/* Top-Right Honest Attention Indicator (Principle 40 / Missing Location) */}
+                  {attentionFlag && (
+                    <span
+                      data-testid={`rec-attention-badge-${rec.id}`}
+                      className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-[#F7DC79] text-[#4A3408] text-xs font-semibold shadow-xs inline-flex items-center gap-1"
+                    >
+                      <AlertTriangle size={12} className="shrink-0" />
+                      <span>{attentionFlag}</span>
+                    </span>
+                  )}
+
+                  {/* Top-Left ROOTS signature marker when applicable */}
+                  {isMandatoryRoots && (
+                    <span className="absolute top-3 left-3 px-2.5 py-0.5 rounded-full bg-[#2D3025]/85 text-[#FAF9F5] text-[10px] font-semibold tracking-wider uppercase backdrop-blur-xs">
+                      Roots
+                    </span>
+                  )}
                 </div>
-                <div className="flex items-start justify-between gap-3">
-                  <h3 className="font-serif text-xl font-bold text-[#1E2E20]">
+
+                {/* Card Copy & Footer */}
+                <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-1.5 text-[13px] font-medium text-[#3F4136] min-w-0">
+                      <MapPin size={13} className="text-[#800020] shrink-0" />
+                      <span className="truncate">{rec.location || activeCountryName}</span>
+                    </div>
+                    <h3 className="font-serif text-[19px] font-bold text-[#1F2119] leading-snug line-clamp-2 group-hover:text-[#800020] transition-colors">
+                      {rec.title}
+                    </h3>
+                    {rec.shortDescription && (
+                      <p className="text-[12.5px] text-[#525447] truncate leading-relaxed">
+                        {rec.shortDescription}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-between pt-1">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`px-2.5 py-0.5 rounded-md text-xs font-semibold ${
+                          published
+                            ? 'bg-[#EBF2E4] text-[#3B5728]'
+                            : 'bg-[#EFE6C8] text-[#6B4E14]'
+                        }`}
+                      >
+                        {published ? 'Published' : 'Draft'}
+                      </span>
+                      {rec.badge && <PremiumBadge type={rec.badge} compact />}
+                    </div>
+
+                    <button
+                      type="button"
+                      aria-label={`Edit ${rec.title}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedRecId(rec.id);
+                        handleEditRec(rec);
+                      }}
+                      className="min-w-[36px] min-h-[36px] rounded-lg text-[#800020] hover:bg-[#FBECEC] flex items-center justify-center transition-colors cursor-pointer"
+                    >
+                      <Pencil size={15} />
+                    </button>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Slide-Over Recommendation Inspector Drawer (Preserves 100% of existing Inspector tools) */}
+      {isInspectorOpen && activeRec && (() => {
+        const activeStatus = getEditorialStatus(activeRec);
+        const completeness = calculateRecommendationCompleteness(activeRec, activeStatus);
+        const media = getStudioCardPreviewMedia(activeRec as any, activeCountryCode);
+        const attention = getRecommendationAttentionFlag(activeRec);
+
+        return (
+          <div className="fixed inset-0 z-50 flex justify-end">
+            <div
+              className="fixed inset-0 bg-[#2D3025]/40 backdrop-blur-[1px]"
+              onClick={() => setIsInspectorOpen(false)}
+              aria-hidden="true"
+            />
+            <aside
+              role="dialog"
+              aria-modal="true"
+              aria-label={`Inspect ${activeRec.title}`}
+              data-testid="recommendation-inspector-drawer"
+              className="relative z-10 w-[min(94vw,440px)] h-full max-h-dvh bg-[#FAF9F5] border-l border-[#E4E0D6] shadow-2xl flex flex-col overflow-hidden"
+            >
+              <div className="px-6 py-4 bg-white border-b border-[#E4E0D6] flex items-center justify-between gap-2 shrink-0">
+                <div className="min-w-0">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#800020] block">
+                    {activeRec.category} · {activeRec.id}
+                  </span>
+                  <h3 className="font-serif text-xl font-bold text-[#2D3025] truncate">
                     {activeRec.title}
                   </h3>
-                  {activeRec.badge && (
-                    <div className="shrink-0 mt-0.5">
-                      <PremiumBadge type={activeRec.badge} compact />
-                    </div>
-                  )}
                 </div>
-                <p className="text-xs text-[#8C8A7D] font-mono">
-                  {activeRec.location}
-                </p>
-
-                {(activeRec.proposedByPartnerName || activeRec.source === 'partner_proposal') && (
-                  <div className="p-3 bg-amber-50/70 border border-amber-200 rounded-xl space-y-1">
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono text-[9px] uppercase font-bold text-amber-900">
-                        Origin: Partner Proposal {activeRec.proposalType === 'PACKAGE' ? '(Package Tour)' : '(New Spot)'}
-                      </span>
-                      <span className="font-mono text-[9px] font-bold text-amber-900 bg-amber-200/60 px-1.5 py-0.5 rounded">
-                        {activeRec.proposedByPartnerCode || 'IDM-PTR'}
-                      </span>
-                    </div>
-                    <p className="text-xs font-sans text-amber-950 font-medium">
-                      Proposed by: <span className="font-bold">{activeRec.proposedByPartnerName || 'Testing Partner'}</span>
-                    </p>
-                    <p className="text-[10px] text-amber-800/80 font-sans leading-tight">
-                      Reviewed by Curator in Recommendations desk. Approving will automatically co-assign this proposing partner.
-                    </p>
-                  </div>
-                )}
-
                 <button
-                  onClick={handleEditActive}
-                  className="w-full py-2 px-3 rounded-xl bg-[#23251E] hover:bg-[#32352B] text-white font-mono text-xs font-bold uppercase flex items-center justify-center gap-2 transition-all cursor-pointer shadow-xs active:scale-95"
+                  type="button"
+                  onClick={() => setIsInspectorOpen(false)}
+                  aria-label="Close inspector"
+                  className="min-w-[40px] min-h-[40px] rounded-xl hover:bg-[#FAF9F5] flex items-center justify-center cursor-pointer"
                 >
-                  <Edit size={14} className="text-[#C5A059]" />
-                  <span>Open in Recommendation Editor</span>
+                  <X size={18} />
                 </button>
               </div>
 
-              {/* Recommendation Completeness Score Card */}
-              <div className="p-4 bg-[#FAF9F5] border border-[#E5E3DB] rounded-2xl space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-[9.5px] uppercase font-bold text-[#8C8A7D]">
-                    Completeness Score
-                  </span>
-                  <span className={`px-2.5 py-0.5 rounded-full font-mono text-[9.5px] font-bold border ${
-                    completeness.scorePercentage >= 90 ? 'bg-[#E8F5E9] text-[#2E7D32] border-[#C8E6C9]' :
-                    completeness.scorePercentage >= 70 ? 'bg-[#FFF8E1] text-[#F57F17] border-[#FFE082]' :
-                    'bg-[#FFEBEE] text-[#C62828] border-[#FFCDD2]'
-                  }`}>
-                    {completeness.scorePercentage}% Complete
-                  </span>
-                </div>
-
-                <div className="w-full bg-[#E5E3DB] h-2 rounded-full overflow-hidden">
-                  <div
-                    className={`h-full transition-all duration-300 ${
-                      completeness.scorePercentage >= 90 ? 'bg-[#2E7D32]' :
-                      completeness.scorePercentage >= 70 ? 'bg-[#C5A059]' :
-                      'bg-[#8A1F1F]'
-                    }`}
-                    style={{ width: `${completeness.scorePercentage}%` }}
+              <div className="flex-1 min-h-0 overflow-y-auto p-6 space-y-5">
+                <div className="relative aspect-[16/10] rounded-2xl overflow-hidden border border-[#E4E0D6]">
+                  <img
+                    key={`rec-inspector-${activeCountryCode}-${activeRec.id}`}
+                    src={media.src}
+                    alt={activeRec.title}
+                    referrerPolicy="no-referrer"
+                    onError={(e) => {
+                      const img = e.currentTarget;
+                      if (!img.dataset.fallbackApplied) {
+                        img.dataset.fallbackApplied = '1';
+                        img.src = STUDIO_NEUTRAL_MEDIA.landscapeCard;
+                      }
+                    }}
+                    className="w-full h-full object-cover"
                   />
-                </div>
-
-                {/* Completed / Missing Stats */}
-                <div className="space-y-1.5 font-mono text-[11px] pt-1">
-                  <div className="flex items-center justify-between text-[#2E7D32]">
-                    <span className="flex items-center gap-1 font-bold">
-                      <CheckCircle2 size={12} /> Completed Criteria:
+                  {attention && (
+                    <span className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-[#F7DC79] text-[#4A3408] text-xs font-semibold inline-flex items-center gap-1">
+                      <AlertTriangle size={12} />
+                      <span>{attention}</span>
                     </span>
-                    <span className="font-bold">{completeness.completedItems.length} / {completeness.items.length}</span>
-                  </div>
-
-                  {completeness.missingItems.length > 0 && (
-                    <div className="mt-2 text-[#8A1F1F] bg-[#FFEBEE]/60 p-2 rounded-xl border border-[#FFCDD2] space-y-1">
-                      <span className="flex items-center gap-1 font-bold text-[10px] uppercase">
-                        <AlertTriangle size={12} /> Missing ({completeness.missingItems.length}):
-                      </span>
-                      <ul className="list-disc list-inside text-[10.5px] space-y-0.5">
-                        {completeness.missingItems.slice(0, 3).map((m, idx) => (
-                          <li key={idx} className="truncate">{m}</li>
-                        ))}
-                      </ul>
-                    </div>
                   )}
+                </div>
 
-                  {/* Publication Eligibility status */}
-                  <div className="pt-2 flex items-center justify-between text-[10px]">
-                    <span className="text-[#8C8A7D]">Package Release Eligibility:</span>
-                    <span className={`font-bold px-2 py-0.5 rounded-md ${
-                      completeness.isPublicationEligible
-                        ? 'bg-[#E8F5E9] text-[#2E7D32]'
-                        : 'bg-[#FFF8E1] text-[#F57F17]'
-                    }`}>
-                      {completeness.isPublicationEligible ? 'RELEASE READY' : 'INELIGIBLE'}
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleEditRec(activeRec)}
+                    className="flex-1 min-h-[42px] px-4 py-2 rounded-xl bg-[#800020] hover:bg-[#6A001A] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Edit size={15} />
+                    <span>Open full editor</span>
+                  </button>
+                  {onPreviewInTravelerApp && (
+                    <button
+                      type="button"
+                      onClick={() => onPreviewInTravelerApp(activeRec.id)}
+                      className="min-h-[42px] px-4 py-2 rounded-xl bg-white border border-[#2D3025]/40 hover:border-[#800020] text-[#2D3025] text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      <Eye size={15} />
+                      <span>Preview</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Completeness Score Card */}
+                <div className="p-4 bg-white border border-[#E4E0D6] rounded-2xl space-y-3">
+                  <div className="flex items-center justify-between text-xs font-semibold">
+                    <span className="text-[#5B5D51] uppercase tracking-wider">Completeness</span>
+                    <span className="text-[#2D3025] tabular-nums">
+                      {completeness.scorePercentage}% complete
                     </span>
                   </div>
-                </div>
-              </div>
-
-              {/* Traveler Preview Action */}
-              {onPreviewInTravelerApp && (
-                <button
-                  onClick={() => onPreviewInTravelerApp(activeRec.id)}
-                  className="w-full py-2.5 px-4 bg-[#23251E] hover:bg-[#32352B] text-[#C5A059] border border-[#C5A059]/30 rounded-xl font-mono text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-xs active:scale-98"
-                >
-                  <Eye size={14} />
-                  <span>Preview in Traveler App</span>
-                </button>
-              )}
-
-              {/* Quick Curator Distinction Badge Affixing */}
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="block font-mono text-[9.5px] uppercase font-bold text-[#8C8A7D]">
-                    Curator Distinction Badge
-                  </label>
-                  <span className="font-mono text-[9px] text-[#8C8A7D] font-bold">
-                    {activeRec.badge ? activeRec.badge.toUpperCase() : 'STANDARD (NONE)'}
-                  </span>
-                </div>
-                <div className="grid grid-cols-4 gap-1.5 font-mono text-[10px]">
-                  <button
-                    type="button"
-                    onClick={() => handleBadgeChange(activeRec.id, undefined)}
-                    className={`py-2 px-1 rounded-xl border text-center font-bold uppercase transition-all cursor-pointer ${
-                      !activeRec.badge
-                        ? 'bg-[#23251E] text-white border-[#23251E]'
-                        : 'bg-[#FAF9F5] text-[#1E2E20] border-[#E5E3DB] hover:border-[#23251E]/30'
-                    }`}
-                  >
-                    None
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleBadgeChange(activeRec.id, 'silver')}
-                    className={`py-1.5 px-1 rounded-xl border text-center font-bold uppercase transition-all cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
-                      activeRec.badge === 'silver'
-                        ? 'bg-[#CAD2C5]/30 border-[#94A3B8] ring-2 ring-[#94A3B8]'
-                        : 'bg-[#FAF9F5] text-[#475569] border-[#E5E3DB] hover:border-[#94A3B8]'
-                    }`}
-                  >
-                    <PremiumBadge type="silver" compact />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleBadgeChange(activeRec.id, 'gold')}
-                    className={`py-1.5 px-1 rounded-xl border text-center font-bold uppercase transition-all cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
-                      activeRec.badge === 'gold'
-                        ? 'bg-[#FDE68A]/30 border-[#D97706] ring-2 ring-[#D97706]'
-                        : 'bg-[#FAF9F5] text-[#92400E] border-[#E5E3DB] hover:border-[#D97706]'
-                    }`}
-                  >
-                    <PremiumBadge type="gold" compact />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleBadgeChange(activeRec.id, 'platinum')}
-                    className={`py-1.5 px-1 rounded-xl border text-center font-bold uppercase transition-all cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
-                      activeRec.badge === 'platinum'
-                        ? 'bg-[#E0E7FF]/40 border-[#4338CA] ring-2 ring-[#4338CA]'
-                        : 'bg-[#FAF9F5] text-[#3730A3] border-[#E5E3DB] hover:border-[#4338CA]'
-                    }`}
-                  >
-                    <PremiumBadge type="platinum" compact />
-                  </button>
-                </div>
-              </div>
-
-            {/* Quick Status Setter */}
-            <div>
-              <label className="block font-mono text-[9.5px] uppercase font-bold text-[#8C8A7D] mb-1.5">
-                Editorial Lifecycle Status
-              </label>
-              <div className="grid grid-cols-2 gap-1.5 font-mono text-[10px]">
-                {(['APPROVED', 'CANDIDATE', 'NEEDS RESEARCH', 'RETIRED'] as const).map(st => {
-                  const currentSt = editorialStatuses[activeRec.id] || (INITIAL_RECOMMENDATIONS.some(i => i.id === activeRec.id && (i.publicationStatus === 'CANONICAL' || i.publicationStatus === 'PUBLISHED')) ? 'APPROVED' : 'CANDIDATE');
-                  const isCurrent = currentSt === st;
-                  return (
-                    <button
-                      key={st}
-                      onClick={() => handleStatusChange(activeRec.id, st)}
-                      className={`p-2 rounded-xl border text-center font-bold uppercase transition-all cursor-pointer ${
-                        isCurrent
-                          ? 'bg-[#23251E] text-white border-[#23251E]'
-                          : 'bg-[#FAF9F5] text-[#1E2E20] border-[#E5E3DB] hover:border-[#23251E]/30'
+                  <div className="w-full bg-[#ECE8DE] h-2 rounded-full overflow-hidden">
+                    <div
+                      className={`h-full transition-all ${
+                        completeness.scorePercentage >= 90
+                          ? 'bg-[#5D6B3C]'
+                          : completeness.scorePercentage >= 70
+                            ? 'bg-[#C48B22]'
+                            : 'bg-[#800020]'
+                      }`}
+                      style={{ width: `${completeness.scorePercentage}%` }}
+                    />
+                  </div>
+                  {completeness.missingItems.length > 0 && (
+                    <ul className="text-xs text-[#7D1821] space-y-1 list-disc list-inside">
+                      {completeness.missingItems.slice(0, 4).map((m, idx) => (
+                        <li key={idx}>{m}</li>
+                      ))}
+                    </ul>
+                  )}
+                  <div className="pt-2 border-t border-[#ECE8DE] flex items-center justify-between text-xs">
+                    <span className="text-[#6B6D61]">Release eligibility</span>
+                    <span
+                      className={`px-2 py-0.5 rounded-md font-semibold ${
+                        completeness.isPublicationEligible
+                          ? 'bg-[#EBF2E4] text-[#3B5728]'
+                          : 'bg-[#FAF0D7] text-[#8C5E14]'
                       }`}
                     >
-                      {st}
+                      {completeness.isPublicationEligible ? 'Release ready' : 'Needs completion'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Distinction Badge */}
+                <div className="space-y-2">
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#5B5D51]">
+                    Curator distinction badge
+                  </label>
+                  <div className="grid grid-cols-4 gap-1.5 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => handleBadgeChange(activeRec.id, undefined)}
+                      className={`py-2 rounded-xl border font-semibold cursor-pointer ${
+                        !activeRec.badge
+                          ? 'bg-[#2D3025] text-white border-[#2D3025]'
+                          : 'bg-white text-[#2D3025] border-[#DFDBD0]'
+                      }`}
+                    >
+                      None
                     </button>
-                  );
-                })}
-              </div>
-            </div>
+                    {(['silver', 'gold', 'platinum'] as const).map((tier) => (
+                      <button
+                        key={tier}
+                        type="button"
+                        onClick={() => handleBadgeChange(activeRec.id, tier)}
+                        className={`py-1.5 rounded-xl border flex items-center justify-center cursor-pointer ${
+                          activeRec.badge === tier
+                            ? 'bg-[#FAF6EC] border-[#800020] ring-1 ring-[#800020]'
+                            : 'bg-white border-[#DFDBD0]'
+                        }`}
+                      >
+                        <PremiumBadge type={tier} compact />
+                      </button>
+                    ))}
+                  </div>
+                </div>
 
-            {/* Description previews */}
-            <div className="space-y-3 text-xs">
-              <div>
-                <span className="font-mono text-[9.5px] uppercase font-bold text-[#8C8A7D] block mb-1">
-                  Short Description
-                </span>
-                <p className="p-3 bg-[#FAF9F5] rounded-xl border border-[#E5E3DB] text-[#1E2E20] leading-relaxed">
-                  {activeRec.shortDescription}
-                </p>
-              </div>
+                {/* Editorial Status */}
+                <div className="space-y-2">
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#5B5D51]">
+                    Editorial status
+                  </label>
+                  <div className="grid grid-cols-2 gap-1.5 text-xs">
+                    {(['APPROVED', 'CANDIDATE', 'NEEDS RESEARCH', 'RETIRED'] as const).map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => handleStatusChange(activeRec.id, st)}
+                        className={`py-2 px-2 rounded-xl border font-semibold cursor-pointer ${
+                          activeStatus === st
+                            ? 'bg-[#800020] text-white border-[#800020]'
+                            : 'bg-white text-[#2D3025] border-[#DFDBD0] hover:border-[#800020]'
+                        }`}
+                      >
+                        {st}
+                      </button>
+                    ))}
+                  </div>
+                </div>
 
-              <div>
-                <span className="font-mono text-[9.5px] uppercase font-bold text-[#8C8A7D] block mb-1">
-                  Long Description
-                </span>
-                <p className="p-3 bg-[#FAF9F5] rounded-xl border border-[#E5E3DB] text-[#1E2E20] leading-relaxed max-h-40 overflow-y-auto no-scrollbar">
-                  {activeRec.longDescription}
-                </p>
+                {/* Descriptions */}
+                <div className="space-y-3 text-sm">
+                  <div>
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#5B5D51] block mb-1">
+                      Summary
+                    </span>
+                    <p className="p-3.5 rounded-xl bg-white border border-[#E4E0D6] text-[#2D3025] leading-relaxed">
+                      {activeRec.shortDescription || 'No summary written yet.'}
+                    </p>
+                  </div>
+                  {activeRec.longDescription && (
+                    <div>
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-[#5B5D51] block mb-1">
+                        Full story
+                      </span>
+                      <p className="p-3.5 rounded-xl bg-white border border-[#E4E0D6] text-[#4A4C40] leading-relaxed max-h-44 overflow-y-auto">
+                        {activeRec.longDescription}
+                      </p>
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
-
-            {/* Metadata Footer */}
-            <div className="pt-3 border-t border-[#E5E3DB] grid grid-cols-2 gap-2 text-[10.5px] font-mono text-[#8C8A7D]">
-              <div>
-                <span>Duration:</span> <strong className="text-[#1E2E20]">{activeRec.duration || '2-3 hours'}</strong>
-              </div>
-              <div>
-                <span>Est. Cost:</span> <strong className="text-[#1E2E20]">{activeRec.estimatedCost || 'Free / Standard'}</strong>
-              </div>
-            </div>
+            </aside>
           </div>
         );
       })()}
-      </div>
 
-      {/* Recommendation Editor Modal */}
+      {/* Preserved Modals */}
       <RecommendationEditorModal
         isOpen={isEditorOpen}
         activeCountryCode={activeCountryCode}
         initialRecommendation={editingRec}
-        currentStatus={editingRec ? (editorialStatuses[editingRec.id] as any || (INITIAL_RECOMMENDATIONS.some(i => i.id === editingRec.id && (i.publicationStatus === 'CANONICAL' || i.publicationStatus === 'PUBLISHED')) ? 'APPROVED' : 'CANDIDATE')) : 'CANDIDATE'}
+        currentStatus={editingRec ? (getEditorialStatus(editingRec) as any) : 'CANDIDATE'}
         onClose={() => setIsEditorOpen(false)}
         onSave={handleSaveFromEditor}
         onDeleteDraft={handleDeleteFromEditor}
       />
 
-      {/* Candidate Discovery Modal */}
       <CandidateDiscoveryModal
         isOpen={isDiscoveryOpen}
         onClose={() => setIsDiscoveryOpen(false)}
         existingRecommendations={allRecs}
         onAdvanceCandidates={(newRecs) => {
-          setLocalCustomRecs(prev => [...newRecs, ...prev]);
+          setLocalCustomRecs((prev) => [...newRecs, ...prev]);
           if (newRecs.length > 0) {
             setSelectedRecId(newRecs[0].id);
             setToastNotification({
-              message: `Advanced ${newRecs.length} research candidates to Recommendations Desk (AMBER)`,
+              message: `Added ${newRecs.length} candidate place(s) to Recommendations.`,
               type: 'success',
             });
           }
         }}
       />
 
-      {/* Day-Plan Composer Modal */}
       <DayPlanComposerModal
         isOpen={isComposerOpen}
         onClose={() => setIsComposerOpen(false)}
         onPlanCreated={(plan) => {
           setToastNotification({
-            message: `Created Day-Plan Proposal '${plan.title}' (${plan.stops.length} stops)`,
+            message: `Created Day-Plan “${plan.title}” (${plan.stops.length} stops).`,
             type: 'success',
           });
         }}

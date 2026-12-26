@@ -1,0 +1,39 @@
+{
+  "format": "IDEMO-country-team-v1",
+  "countryCode": "ZZ",
+  "credentialSetupPolicy": "individual_supabase_auth_invite_required",
+  "defaultPublicationAuthority": false,
+  "description": "Isolated synthetic Studio team onboarding configuration for test country ZZ (Zedland). Strictly separate from editorial JSON (IDEMO-country-draft-v1). Contains zero credentials, zero passwords, zero shared accounts, and zero Super Admin grants.",
+  "members": [
+    {
+      "email": "zz.editorial.lead@synthetic.idemo.test",
+      "assignedRole": "editorial_lead",
+      "displayName": "ZZ Synthetic Editorial Lead",
+      "notes": "Isolated 2A.3a synthetic editorial lead for ZZ"
+    },
+    {
+      "email": "zz.curator@synthetic.idemo.test",
+      "assignedRole": "curator",
+      "displayName": "ZZ Synthetic Curator",
+      "notes": "Isolated 2A.3a synthetic curator for ZZ"
+    },
+    {
+      "email": "zz.partner.manager@synthetic.idemo.test",
+      "assignedRole": "partner_manager",
+      "displayName": "ZZ Synthetic Partner Manager",
+      "notes": "Isolated 2A.3a synthetic partner manager for ZZ"
+    },
+    {
+      "email": "zz.translator@synthetic.idemo.test",
+      "assignedRole": "translator",
+      "displayName": "ZZ Synthetic Translator",
+      "notes": "Isolated 2A.3a synthetic translator for ZZ"
+    },
+    {
+      "email": "zz.release.manager@synthetic.idemo.test",
+      "assignedRole": "release_manager",
+      "displayName": "ZZ Synthetic Release Manager",
+      "notes": "Isolated 2A.3a synthetic release manager for ZZ (publication disabled by default)"
+    }
+  ]
+}

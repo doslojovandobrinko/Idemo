@@ -31,6 +31,7 @@ import {
   fetchMatrixOperationalStatistics, 
   RecommendationMatrixStats 
 } from '../../lib/recommendationStatsService';
+import { HorizontalScrollNav } from '../HorizontalScrollNav';
 import { 
   PartnerCoverageRecord, 
   QualificationState, 
@@ -1085,8 +1086,12 @@ export function StudioPartnerCoverage({
 
         {/* Health status filter buttons & View Switcher */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-3 border-t border-stone-100">
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
-            <span className="text-[11px] font-mono font-semibold text-stone-500 mr-1 flex items-center gap-1">
+          <HorizontalScrollNav
+            className="min-w-0 flex-1"
+            fadeBg="#FFFFFF"
+            trackClassName="flex items-center gap-1.5 pb-1 sm:pb-0"
+          >
+            <span className="text-[11px] font-mono font-semibold text-stone-500 mr-1 flex items-center gap-1 shrink-0">
               <Filter size={12} /> Coverage:
             </span>
             {[
@@ -1099,7 +1104,7 @@ export function StudioPartnerCoverage({
               <button
                 key={f.id}
                 onClick={() => setFilterHealth(f.id)}
-                className={`px-2.5 py-1 text-xs rounded-lg font-mono font-semibold transition cursor-pointer whitespace-nowrap ${
+                className={`px-2.5 py-1 text-xs rounded-lg font-mono font-semibold transition cursor-pointer whitespace-nowrap shrink-0 ${
                   filterHealth === f.id
                     ? 'bg-[#23251E] text-white shadow-xs'
                     : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
@@ -1108,7 +1113,7 @@ export function StudioPartnerCoverage({
                 {f.label}
               </button>
             ))}
-          </div>
+          </HorizontalScrollNav>
 
           {/* View mode toggle */}
           <div className="flex items-center gap-1 bg-stone-100 p-1 rounded-xl w-fit self-end sm:self-auto">

@@ -1,0 +1,112 @@
+{
+  "executedAt": "2026-12-26T14:31:57.229Z",
+  "totalPassed": 21,
+  "totalFailed": 0,
+  "results": [
+    {
+      "id": "T01_MIGRATION_CLEAN_APPLY",
+      "status": "PASS",
+      "detail": "Applied 2A.2b–2A.3d + Hotfix + consolidated 20261226070000 cleanly on PostgreSQL 17 (PGlite), preserving 040000 UUID helper and passing postflight security assertions"
+    },
+    {
+      "id": "T02_CREATOR_AUTHORITY_SPLIT",
+      "status": "PASS",
+      "detail": "Verified zero Super Admin auto-inference before explicit selection, blocked self-bootstrap, bound sole active Creator, rejected duplicate Creator, and preserved Super Admin operational access"
+    },
+    {
+      "id": "T03_COUNTRY_SETUP_AND_PRESENTATION",
+      "status": "PASS",
+      "detail": "Created disposable PT (non-test) + ZZ (is_test_country=true) and persisted PT selector artwork & welcome headline"
+    },
+    {
+      "id": "T04_30_RECS_5_ROOTS_NO_DUPLICATES",
+      "status": "PASS",
+      "detail": "Imported 30 PT recommendations (exact 5 mandatory ROOTS); re-import preserved exact count=30 with zero duplicates"
+    },
+    {
+      "id": "T05_UNIFIED_MEDIA_CREATOR_ONLY_APPROVAL",
+      "status": "PASS",
+      "detail": "Reused recommendation_media_assets; staged 30 WebP heroes privately; blocked duplicates, anon reads, delegated admin approval, and unconfirmed overwrites; Creator approved 30/30"
+    },
+    {
+      "id": "T06_SEVEN_LANGUAGE_GATE",
+      "status": "PASS",
+      "detail": "Server blocked release at 29/30 (flagging PT-30 missing 'hu'), then unlocked country_activation_ready=true once all 7 languages (EN/SR/DE/ES/HU/RU/ZH) were completed"
+    },
+    {
+      "id": "T07_TEST_COUNTRY_SAFEGUARD",
+      "status": "PASS",
+      "detail": "Blocked ZZ (is_test_country=true) at both release RPC and database trigger layers"
+    },
+    {
+      "id": "T08_SERVER_PUBLISH_RETRY_AND_ANON_ISOLATION",
+      "status": "PASS",
+      "detail": "Verified failed-publish cleanup -> safe retry -> Creator v1.0.0 commit -> PT LIVE with 30 public CDN photos; anon sees ONLY live non-test countries (never ES drafts or ZZ)"
+    },
+    {
+      "id": "T09_TEAM_ACCESS_MULTI_COUNTRY_REVOKE",
+      "status": "PASS",
+      "detail": "Verified invitation discovery, activation with country_code, multi-country isolation (PT+ES), zero auto-publish, cancellation, and immediate revocation"
+    },
+    {
+      "id": "T10_31ST_REC_CONTROLLED_REVISION_AND_ROLLBACK",
+      "status": "PASS",
+      "detail": "Added 31st rec + staged live revision without altering v1.0.0, published v1.0.1 (31 recs), and rolled back cleanly to v1.0.0 restoring prior snapshot"
+    },
+    {
+      "id": "T11_LIVE_COUNTRIES_AND_SPAIN_DRAFTS_PRESERVED",
+      "status": "PASS",
+      "detail": "Verified RS, ME, HR, HU live baselines and Spain's 26 persisted drafts remain 100% untouched"
+    },
+    {
+      "id": "T11B_CREATOR_CONTINUITY_DORMANT_AND_REVOKE",
+      "status": "PASS",
+      "detail": "Verified Creator-only nomination, independent+MFA enforcement, zero operational access for dormant successor, singleton replacement, and revocation"
+    },
+    {
+      "id": "T11E_STRICT_FRESH_MFA_NO_IAT_FALLBACK",
+      "status": "PASS",
+      "detail": "Rejected missing MFA evidence, freshly issued JWT without fresh MFA (iat fallback removed), password-only/empty/malformed/future amr, and >600s stale MFA even with fresh iat"
+    },
+    {
+      "id": "T11C_VOLUNTARY_TRANSFER_FRESH_MFA_AND_ATOMICITY",
+      "status": "PASS",
+      "detail": "Blocked AAL1/stale MFA/wrong phrase, executed atomic fresh-AAL2 voluntary transfer, removed outgoing Creator authority immediately, preserved operational access, and verified immutable ledger"
+    },
+    {
+      "id": "T11D_EMERGENCY_CUSTODIAN_SUCCESSION_SAFEGUARDS",
+      "status": "PASS",
+      "detail": "Blocked successor/Super Admin self-activation, rejected duplicate custodians/inactivity-only evidence/wrong UUID, verified atomic two-custodian emergency transfer & complete permanent audit trail"
+    },
+    {
+      "id": "T12_FRONTEND_ISOLATION_AND_CONTRACT_GUARDS",
+      "status": "PASS",
+      "detail": "Verified dynamic country bootstrap, zero Serbia fallbacks, 7-language editor (incl. HU), Team & Access Creator Continuity UI, unified media RPCs, Creator Edge Function routes, and deletion of duplicate 060000"
+    },
+    {
+      "id": "T13_NON_DESTRUCTIVE_SQL_ROLLBACK",
+      "status": "PASS",
+      "detail": "Executed ROLLBACK_20261226070000.sql cleanly; preserved RS/ME/HR/HU, Spain 26 drafts, recommendation_media_assets, destination_manifests, and Creator continuity audit ledgers"
+    },
+    {
+      "id": "T13B_ROLLBACK_POLICY_AND_PRIVILEGE_PARITY",
+      "status": "PASS",
+      "detail": "Verified storage.objects policies, public.countries policies & privileges, and 040000 country_audit_resource_uuid match exact pre-070000 baseline immediately after rollback"
+    },
+    {
+      "id": "T13C_ROLLBACK_STUDIO_FUNCTIONS_AND_OPERATIONAL_ISOLATION",
+      "status": "PASS",
+      "detail": "Executed restored idemo_get_my_studio_country_scope(), idemo_get_country_readiness_summary_secure(), and 040000 hotfix RPC immediately after rollback (before reapplication); verified Super Admin access, scoped country isolation, revoked user block, and anon LIVE-only isolation"
+    },
+    {
+      "id": "T13D_ROLLBACK_RETAINED_AUDIT_HISTORY_PROTECTION",
+      "status": "PASS",
+      "detail": "Verified retained creator_authority_registry, creator_designated_successor, and destination_manifests remain strictly protected against unauthorized modification/deletion by postgres, service_role, authenticated, and anon after rollback"
+    },
+    {
+      "id": "T14_REAPPLY_IDEMPOTENCY",
+      "status": "PASS",
+      "detail": "Re-applied 20261226070000 cleanly after rollback (100% idempotent), preserved 040000 UUID helper, unlocked authorized Creator continuity operations, and maintained ledger delete immutability"
+    }
+  ]
+}

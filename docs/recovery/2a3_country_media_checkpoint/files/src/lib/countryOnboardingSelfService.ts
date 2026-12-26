@@ -1,0 +1,1534 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * IDEMO — Package 2A.3d Self-Service Country Onboarding Helpers
+ * Governance Version: 1.2 (Authoritative)
+ *
+ * Provides plain-English validation guidance, country presets, downloadable
+ * templates (Excel-compatible CSV + IDEMO-country-draft-v1 JSON), wizard
+ * save/resume draft helpers, and thin Supabase RPC adapters for the 3 minimal
+ * Package 2A.3d SQL functions. Zero parallel business logic.
+ */
+
+import { Recommendation } from '../types';
+import {
+  CountryDraftPayloadV1,
+  CountryDraftRecommendationV1,
+} from './countryDraftImporter';
+import { CountryStudioTeamRole } from './countryTeamProvisioner';
+import { safeStorage } from './safeStorage';
+import studioHeroSerbia from '../assets/images/studio_hero_serbia_1798225294991.jpg';
+import studioHeroSpain from '../assets/images/studio_hero_spain_1798225296936.jpg';
+import selectorSerbiaUvac from '../assets/images/selector_serbia_uvac_1797010609626.jpg';
+import selectorMontenegroKotor from '../assets/images/selector_montenegro_kotor_1797010610272.jpg';
+import selectorCroatiaDubrovnik from '../assets/images/selector_croatia_dubrovnik_clean_1797010636153.jpg';
+import selectorHungaryBudapest from '../assets/images/selector_hungary_budapest_1797010613159.jpg';
+import selectorItalyColosseum from '../assets/images/selector_italy_colosseum_1798098540351.jpg';
+import selectorGreeceSantorini from '../assets/images/selector_greece_santorini_1798098539519.jpg';
+import selectorSpainSeville from '../assets/images/selector_spain_seville_1798098538457.jpg';
+import selectorTurkeyCappadocia from '../assets/images/selector_turkey_cappadocia_1798098538748.jpg';
+
+export interface CountryPresetOption {
+  code: string;
+  nameEn: string;
+  nameLocal: string;
+  currencyCode: string;
+  currencyLabel: string;
+  defaultLocale: string;
+  languageLabel: string;
+  timeZone: string;
+  phonePrefix: string;
+  flagEmoji: string;
+  heroImage: string;
+  capitalName: string;
+  defaultBounds?: { minLat: number; maxLat: number; minLng: number; maxLng: number };
+}
+
+export const COUNTRY_PRESETS: CountryPresetOption[] = [
+  {
+    code: 'ES',
+    nameEn: 'Spain',
+    nameLocal: 'España',
+    currencyCode: 'EUR',
+    currencyLabel: 'Euro · EUR',
+    defaultLocale: 'es',
+    languageLabel: 'Spanish',
+    timeZone: 'Europe/Madrid',
+    phonePrefix: '+34',
+    flagEmoji: '🇪🇸',
+    heroImage: studioHeroSpain,
+    capitalName: 'Madrid',
+    defaultBounds: { minLat: 27.6, maxLat: 43.9, minLng: -18.2, maxLng: 4.5 },
+  },
+  {
+    code: 'IT',
+    nameEn: 'Italy',
+    nameLocal: 'Italia',
+    currencyCode: 'EUR',
+    currencyLabel: 'Euro · EUR',
+    defaultLocale: 'en',
+    languageLabel: 'Italian',
+    timeZone: 'Europe/Rome',
+    phonePrefix: '+39',
+    flagEmoji: '🇮🇹',
+    heroImage: selectorItalyColosseum,
+    capitalName: 'Rome',
+    defaultBounds: { minLat: 35.4, maxLat: 47.2, minLng: 6.5, maxLng: 18.6 },
+  },
+  {
+    code: 'GR',
+    nameEn: 'Greece',
+    nameLocal: 'Ελλάδα',
+    currencyCode: 'EUR',
+    currencyLabel: 'Euro · EUR',
+    defaultLocale: 'en',
+    languageLabel: 'Greek',
+    timeZone: 'Europe/Athens',
+    phonePrefix: '+30',
+    flagEmoji: '🇬🇷',
+    heroImage: selectorGreeceSantorini,
+    capitalName: 'Athens',
+    defaultBounds: { minLat: 34.8, maxLat: 41.8, minLng: 19.3, maxLng: 29.7 },
+  },
+  {
+    code: 'PT',
+    nameEn: 'Portugal',
+    nameLocal: 'Portugal',
+    currencyCode: 'EUR',
+    currencyLabel: 'Euro · EUR',
+    defaultLocale: 'en',
+    languageLabel: 'Portuguese',
+    timeZone: 'Europe/Lisbon',
+    phonePrefix: '+351',
+    flagEmoji: '🇵🇹',
+    heroImage: '/assets/private-escapes/coastal.webp',
+    capitalName: 'Lisbon',
+    defaultBounds: { minLat: 32.4, maxLat: 42.2, minLng: -31.5, maxLng: -6.1 },
+  },
+  {
+    code: 'SI',
+    nameEn: 'Slovenia',
+    nameLocal: 'Slovenija',
+    currencyCode: 'EUR',
+    currencyLabel: 'Euro · EUR',
+    defaultLocale: 'en',
+    languageLabel: 'Slovenian',
+    timeZone: 'Europe/Ljubljana',
+    phonePrefix: '+386',
+    flagEmoji: '🇸🇮',
+    heroImage: '/assets/private-escapes/mountain.webp',
+    capitalName: 'Ljubljana',
+    defaultBounds: { minLat: 45.4, maxLat: 46.9, minLng: 13.3, maxLng: 16.6 },
+  },
+  {
+    code: 'AT',
+    nameEn: 'Austria',
+    nameLocal: 'Österreich',
+    currencyCode: 'EUR',
+    currencyLabel: 'Euro · EUR',
+    defaultLocale: 'de',
+    languageLabel: 'German',
+    timeZone: 'Europe/Vienna',
+    phonePrefix: '+43',
+    flagEmoji: '🇦🇹',
+    heroImage: '/assets/private-escapes/mountain.webp',
+    capitalName: 'Vienna',
+    defaultBounds: { minLat: 46.3, maxLat: 49.1, minLng: 9.5, maxLng: 17.2 },
+  },
+  {
+    code: 'FR',
+    nameEn: 'France',
+    nameLocal: 'France',
+    currencyCode: 'EUR',
+    currencyLabel: 'Euro · EUR',
+    defaultLocale: 'en',
+    languageLabel: 'French',
+    timeZone: 'Europe/Paris',
+    phonePrefix: '+33',
+    flagEmoji: '🇫🇷',
+    heroImage: '/assets/private-escapes/romantic.webp',
+    capitalName: 'Paris',
+    defaultBounds: { minLat: 41.3, maxLat: 51.1, minLng: -5.2, maxLng: 9.6 },
+  },
+  {
+    code: 'CH',
+    nameEn: 'Switzerland',
+    nameLocal: 'Schweiz',
+    currencyCode: 'CHF',
+    currencyLabel: 'Swiss Franc · CHF',
+    defaultLocale: 'de',
+    languageLabel: 'German / French / Italian',
+    timeZone: 'Europe/Zurich',
+    phonePrefix: '+41',
+    flagEmoji: '🇨🇭',
+    heroImage: '/assets/private-escapes/mountain.webp',
+    capitalName: 'Zurich',
+    defaultBounds: { minLat: 45.8, maxLat: 47.9, minLng: 5.9, maxLng: 10.6 },
+  },
+  {
+    code: 'RS',
+    nameEn: 'Serbia',
+    nameLocal: 'Srbija',
+    currencyCode: 'RSD',
+    currencyLabel: 'Serbian Dinar · RSD',
+    defaultLocale: 'sr',
+    languageLabel: 'Serbian',
+    timeZone: 'Europe/Belgrade',
+    phonePrefix: '+381',
+    flagEmoji: '🇷🇸',
+    heroImage: studioHeroSerbia,
+    capitalName: 'Belgrade',
+    defaultBounds: { minLat: 41.8, maxLat: 46.2, minLng: 18.8, maxLng: 23.0 },
+  },
+  {
+    code: 'ME',
+    nameEn: 'Montenegro',
+    nameLocal: 'Crna Gora',
+    currencyCode: 'EUR',
+    currencyLabel: 'Euro · EUR',
+    defaultLocale: 'sr',
+    languageLabel: 'Montenegrin',
+    timeZone: 'Europe/Podgorica',
+    phonePrefix: '+382',
+    flagEmoji: '🇲🇪',
+    heroImage: selectorMontenegroKotor,
+    capitalName: 'Podgorica',
+    defaultBounds: { minLat: 41.8, maxLat: 43.6, minLng: 18.4, maxLng: 20.4 },
+  },
+  {
+    code: 'HR',
+    nameEn: 'Croatia',
+    nameLocal: 'Hrvatska',
+    currencyCode: 'EUR',
+    currencyLabel: 'Euro · EUR',
+    defaultLocale: 'en',
+    languageLabel: 'Croatian',
+    timeZone: 'Europe/Zagreb',
+    phonePrefix: '+385',
+    flagEmoji: '🇭🇷',
+    heroImage: selectorCroatiaDubrovnik,
+    capitalName: 'Zagreb',
+    defaultBounds: { minLat: 42.3, maxLat: 46.6, minLng: 13.4, maxLng: 19.5 },
+  },
+  {
+    code: 'HU',
+    nameEn: 'Hungary',
+    nameLocal: 'Magyarország',
+    currencyCode: 'HUF',
+    currencyLabel: 'Hungarian Forint · HUF',
+    defaultLocale: 'hu',
+    languageLabel: 'Hungarian',
+    timeZone: 'Europe/Budapest',
+    phonePrefix: '+36',
+    flagEmoji: '🇭🇺',
+    heroImage: selectorHungaryBudapest,
+    capitalName: 'Budapest',
+    defaultBounds: { minLat: 45.7, maxLat: 48.6, minLng: 16.1, maxLng: 22.9 },
+  },
+];
+
+export const CURRENCY_OPTIONS = [
+  { code: 'EUR', label: 'Euro · EUR' },
+  { code: 'RSD', label: 'Serbian Dinar · RSD' },
+  { code: 'HUF', label: 'Hungarian Forint · HUF' },
+  { code: 'CHF', label: 'Swiss Franc · CHF' },
+  { code: 'GBP', label: 'British Pound · GBP' },
+  { code: 'USD', label: 'US Dollar · USD' },
+  { code: 'PLN', label: 'Polish Złoty · PLN' },
+  { code: 'CZK', label: 'Czech Koruna · CZK' },
+  { code: 'TRY', label: 'Turkish Lira · TRY' },
+  { code: 'JPY', label: 'Japanese Yen · JPY' },
+];
+
+export const LANGUAGE_OPTIONS = [
+  { code: 'en', label: 'English' },
+  { code: 'sr', label: 'Serbian' },
+  { code: 'es', label: 'Spanish' },
+  { code: 'de', label: 'German' },
+  { code: 'hu', label: 'Hungarian' },
+  { code: 'ru', label: 'Russian' },
+  { code: 'zh', label: 'Chinese' },
+];
+
+export const TIMEZONE_OPTIONS = [
+  'Europe/Madrid',
+  'Europe/Rome',
+  'Europe/Belgrade',
+  'Europe/Zagreb',
+  'Europe/Budapest',
+  'Europe/Podgorica',
+  'Europe/Ljubljana',
+  'Europe/Vienna',
+  'Europe/Athens',
+  'Europe/Lisbon',
+  'Europe/Paris',
+  'Europe/Zurich',
+  'Europe/London',
+  'Europe/Istanbul',
+  'UTC',
+];
+
+export const CALLING_CODE_OPTIONS = [
+  '+34',
+  '+39',
+  '+381',
+  '+382',
+  '+385',
+  '+36',
+  '+386',
+  '+43',
+  '+30',
+  '+351',
+  '+33',
+  '+41',
+  '+44',
+  '+90',
+  '+99',
+];
+
+export function getCountryFlagEmoji(code: string): string {
+  const upper = String(code || '').trim().toUpperCase();
+  const preset = COUNTRY_PRESETS.find((c) => c.code === upper);
+  if (preset) return preset.flagEmoji;
+  // ISO 3166-1 user-assigned codes (AA, QM-QZ, XA-XZ, ZZ, and synthetic Z* test codes) render as
+  // unknown-flag glyphs on desktop/mobile fonts; show a clean editorial globe instead.
+  if (
+    /^[A-Z]{2}$/.test(upper) &&
+    upper !== 'AA' &&
+    !upper.startsWith('X') &&
+    !upper.startsWith('Q') &&
+    !(upper.startsWith('Z') && upper !== 'ZA' && upper !== 'ZM' && upper !== 'ZW')
+  ) {
+    const base = 127397;
+    return String.fromCodePoint(upper.charCodeAt(0) + base, upper.charCodeAt(1) + base);
+  }
+  return '🌍';
+}
+
+export function getCountryHeroBackdrop(code: string): string {
+  const upper = String(code || '').trim().toUpperCase();
+  const preset = COUNTRY_PRESETS.find((c) => c.code === upper);
+  return preset?.heroImage || studioHeroSpain;
+}
+
+export interface StudioWorkspaceCardPhotoSet {
+  destinations: string;
+  recommendations: string;
+  partners: string;
+  teamAccess: string;
+  editorialReview: string;
+  releases: string;
+  madeInSerbia: string;
+  privateEscapes: string;
+}
+
+export function getStudioWorkspaceCardPhotos(code: string): StudioWorkspaceCardPhotoSet {
+  const upper = String(code || '').trim().toUpperCase();
+
+  const destinationsByCountry: Record<string, string> = {
+    RS: selectorSerbiaUvac,
+    ME: selectorMontenegroKotor,
+    HR: selectorCroatiaDubrovnik,
+    HU: selectorHungaryBudapest,
+    ES: selectorSpainSeville,
+    IT: selectorItalyColosseum,
+    GR: selectorGreeceSantorini,
+  };
+
+  const recommendationsByCountry: Record<string, string> = {
+    RS: studioHeroSerbia,
+    ME: selectorMontenegroKotor,
+    HR: selectorCroatiaDubrovnik,
+    HU: selectorHungaryBudapest,
+    ES: studioHeroSpain,
+    IT: selectorItalyColosseum,
+    GR: selectorGreeceSantorini,
+  };
+
+  return {
+    destinations: destinationsByCountry[upper] || selectorSerbiaUvac,
+    recommendations: recommendationsByCountry[upper] || studioHeroSpain,
+    partners: '/assets/partner-atelier/atelier-hero-800.webp',
+    teamAccess: '/assets/partner-atelier/atelier-hero-1586.webp',
+    editorialReview: selectorItalyColosseum,
+    releases: selectorGreeceSantorini,
+    madeInSerbia: selectorTurkeyCappadocia,
+    privateEscapes: '/assets/private-escapes/day-spa.webp',
+  };
+}
+
+export interface StudioRolePlainDefinition {
+  id: CountryStudioTeamRole;
+  label: string;
+  shortSummary: string;
+  canDo: string[];
+  cannotDo: string[];
+}
+
+export const STUDIO_TEAM_ROLES: StudioRolePlainDefinition[] = [
+  {
+    id: 'editorial_lead',
+    label: 'Editorial Lead',
+    shortSummary: 'Leads local storytelling, reviews drafts, and coordinates curators for this country.',
+    canDo: [
+      'Review and edit all draft recommendations and collections for this country',
+      'Coordinate curators and approve local wording before release review',
+    ],
+    cannotDo: [
+      'Cannot publish directly to visitors while publishing is off',
+      'Cannot open or edit any other country',
+    ],
+  },
+  {
+    id: 'curator',
+    label: 'Curator',
+    shortSummary: 'Adds and refines places, practical details, and local tips for this country.',
+    canDo: [
+      'Add new draft places and update descriptions, map pins, and opening hours',
+      'Preview draft places before editorial review',
+    ],
+    cannotDo: [
+      'Cannot publish publicly or invite team members',
+      'Cannot open or edit any other country',
+    ],
+  },
+  {
+    id: 'partner_manager',
+    label: 'Partner Manager',
+    shortSummary: 'Manages vetted local guides, hosts, and hospitality partners for this country.',
+    canDo: [
+      'Review local partner profiles, hospitality details, and coverage gaps',
+      'Coordinate local concierge readiness for this country',
+    ],
+    cannotDo: [
+      'Cannot publish public country releases or change team permissions',
+      'Cannot view partners in other countries',
+    ],
+  },
+  {
+    id: 'translator',
+    label: 'Translator',
+    shortSummary: 'Translates places and collections across IDEMO’s seven visitor languages.',
+    canDo: [
+      'Add and review translations in English, Serbian, German, Spanish, Hungarian, Russian, and Chinese',
+      'Check wording quality for this country’s draft places',
+    ],
+    cannotDo: [
+      'Cannot approve photos, manage partners, or publish publicly',
+      'Cannot open or edit any other country',
+    ],
+  },
+  {
+    id: 'release_manager',
+    label: 'Release Manager',
+    shortSummary: 'Tracks completeness, quality checks, and release readiness for this country.',
+    canDo: [
+      'Run readiness checks across places, translations, and photos',
+      'Prepare a country package for final Super Admin approval',
+    ],
+    cannotDo: [
+      'Cannot activate a country publicly while publishing is turned off',
+      'Cannot grant Super Admin rights or view other countries',
+    ],
+  },
+];
+
+export function getStudioRolePlainDefinition(roleId: string): StudioRolePlainDefinition {
+  const normalized = String(roleId || '').trim().toLowerCase();
+  return (
+    STUDIO_TEAM_ROLES.find((r) => r.id === normalized) || {
+      id: 'curator',
+      label: roleId || 'Curator',
+      shortSummary: 'Country-scoped Studio collaborator with public publishing disabled.',
+      canDo: ['Work inside this country’s draft workspace'],
+      cannotDo: ['Cannot publish publicly or view other countries'],
+    }
+  );
+}
+
+export interface PlainEnglishValidationGuidance {
+  headline: string;
+  fixInstruction: string;
+  itemKey?: string;
+  rawCode: string;
+}
+
+export function translateValidationIssueToPlainEnglish(issue: {
+  key?: string;
+  email?: string;
+  code?: string;
+  message?: string;
+}): PlainEnglishValidationGuidance {
+  const code = String(issue.code || '').trim().toUpperCase();
+  const ref = issue.key ? `Place ${issue.key}` : issue.email ? `Email ${issue.email}` : 'This file';
+
+  switch (code) {
+    case 'UNSUPPORTED_FORMAT':
+      return {
+        rawCode: code,
+        itemKey: issue.key,
+        headline: 'This file is not an IDEMO recommendations template.',
+        fixInstruction: 'Download the IDEMO import template above, fill in your places, and upload that file.',
+      };
+    case 'COUNTRY_CODE_MISMATCH':
+      return {
+        rawCode: code,
+        itemKey: issue.key,
+        headline: 'This file is prepared for a different country.',
+        fixInstruction: 'Switch to the matching country at the top of Studio, or update the country code inside your file so it matches this workspace.',
+      };
+    case 'NON_DRAFT_MODE_REJECTED':
+      return {
+        rawCode: code,
+        itemKey: issue.key,
+        headline: 'Imports can only be saved as drafts.',
+        fixInstruction: 'Set the file mode to "draft" before uploading. Places are reviewed in Studio before anyone can publish them.',
+      };
+    case 'TEAM_CONFIG_MUST_BE_SEPARATE':
+      return {
+        rawCode: code,
+        itemKey: issue.key,
+        headline: 'Team details cannot be placed inside a recommendations file.',
+        fixInstruction: 'Remove any team or password fields from this file, and invite team members separately on the Team & access screen.',
+      };
+    case 'EXPECTED_30_RECOMMENDATIONS':
+      return {
+        rawCode: code,
+        itemKey: issue.key,
+        headline: 'A full country launch package needs exactly 30 places.',
+        fixInstruction: 'Either add the missing places to reach 30, or switch the import choice to "Update selected drafts (1–29 places)" for a smaller batch.',
+      };
+    case 'EXPECTED_5_MANDATORY_ROOTS':
+      return {
+        rawCode: code,
+        itemKey: issue.key,
+        headline: 'A full country package must mark exactly 5 signature Roots places.',
+        fixInstruction: 'Mark 5 foundational heritage places as mandatory Roots (mandatoryRoots: true) and set the remaining 25 places to false.',
+      };
+    case 'MISSING_COORDINATES':
+    case 'INVALID_COORDINATES':
+      return {
+        rawCode: code,
+        itemKey: issue.key,
+        headline: `${ref} is missing a valid map pin.`,
+        fixInstruction: 'Add a numeric latitude and longitude for this place (for example 40.4168 and -3.7038), then upload again.',
+      };
+    case 'COORDINATES_OUT_OF_COUNTRY_BOUNDS':
+      return {
+        rawCode: code,
+        itemKey: issue.key,
+        headline: `${ref} has a map pin located outside this country.`,
+        fixInstruction: 'Check that latitude and longitude were not swapped and that the coordinates lie inside your country’s borders.',
+      };
+    case 'UNKNOWN_SERVICE_AREA':
+    case 'MISSING_SERVICE_AREA':
+      return {
+        rawCode: code,
+        itemKey: issue.key,
+        headline: `${ref} refers to a destination area that has not been added yet.`,
+        fixInstruction: 'Add that region in Step 2 (Destinations & areas) or update the place’s region code to match one of your saved areas.',
+      };
+    case 'INVALID_KEY_PREFIX':
+      return {
+        rawCode: code,
+        itemKey: issue.key,
+        headline: `${ref} has an ID that does not match this country.`,
+        fixInstruction: 'Start every place ID with this country’s two-letter code followed by a hyphen (for example ES-01, ES-02).',
+      };
+    case 'DUPLICATE_KEY_IN_PAYLOAD':
+      return {
+        rawCode: code,
+        itemKey: issue.key,
+        headline: `${ref} appears more than once in your file.`,
+        fixInstruction: 'Give each place its own unique ID or remove the duplicate row, then upload again.',
+      };
+    case 'MISSING_TITLE_EN':
+      return {
+        rawCode: code,
+        itemKey: issue.key,
+        headline: `${ref} is missing an English name.`,
+        fixInstruction: 'Enter a clear English title for this place before importing.',
+      };
+    case 'MISSING_SHORT_DESC_EN':
+      return {
+        rawCode: code,
+        itemKey: issue.key,
+        headline: `${ref} is missing a short description.`,
+        fixInstruction: 'Add a brief 1–2 sentence English summary explaining why a visitor should go here.',
+      };
+    case 'PUBLISHED_RECORD_PROTECTED':
+    case 'PUBLISHED_COLLECTION_PROTECTED':
+      return {
+        rawCode: code,
+        itemKey: issue.key,
+        headline: `${ref} is already live and protected from draft imports.`,
+        fixInstruction: 'Remove live items from your draft file. Edit live places directly in Studio’s Editorial Review workspace.',
+      };
+    case 'FORBIDDEN_PUBLICATION_OR_MEDIA_OVERRIDE':
+      return {
+        rawCode: code,
+        itemKey: issue.key,
+        headline: `${ref} includes a protected publishing or approved-photo field.`,
+        fixInstruction: 'Remove image_url, is_published, or mediaApproval fields from your draft file. Photos are approved by an editor inside Studio.',
+      };
+    case 'INVALID_MEDIA_CANDIDATE_URL':
+      return {
+        rawCode: code,
+        itemKey: issue.key,
+        headline: `${ref} has a photo link that cannot be safely verified.`,
+        fixInstruction: 'Use a secure https:// link or a local /assets/... path for suggested photos, or leave the photo list empty for now.',
+      };
+    case 'SHARED_CREDENTIAL_FORBIDDEN':
+      return {
+        rawCode: code,
+        itemKey: issue.email,
+        headline: `${ref} looks like a shared team inbox.`,
+        fixInstruction: 'Every team member needs their own named work email (such as maria.garcia@company.com) rather than team@ or info@.',
+      };
+    case 'EMBEDDED_CREDENTIALS_FORBIDDEN':
+      return {
+        rawCode: code,
+        itemKey: issue.email,
+        headline: 'Passwords cannot be stored in team files.',
+        fixInstruction: 'Remove any password or PIN fields. Each person creates their own private password from their invitation link.',
+      };
+    case 'FORBIDDEN_ROLE_ESCALATION':
+      return {
+        rawCode: code,
+        itemKey: issue.email,
+        headline: 'Super Admin access cannot be assigned from a country team list.',
+        fixInstruction: 'Choose one of the five country roles: Editorial Lead, Curator, Partner Manager, Translator, or Release Manager.',
+      };
+    case 'INVALID_EMAIL':
+      return {
+        rawCode: code,
+        itemKey: issue.email,
+        headline: `${ref} is not a valid email address.`,
+        fixInstruction: 'Check for typos and enter a complete work email address like name@example.com.',
+      };
+    default:
+      return {
+        rawCode: code || 'VALIDATION_CHECK',
+        itemKey: issue.key || issue.email,
+        headline: issue.message || `${ref} needs a quick correction before importing.`,
+        fixInstruction: 'Review the highlighted field, update your file, and run Preview again.',
+      };
+  }
+}
+
+export interface WizardServiceAreaDraft {
+  code: string;
+  name_en: string;
+  name_sr: string;
+  description?: string;
+}
+
+export interface WizardPendingInviteDraft {
+  email: string;
+  displayName: string;
+  assignedRole: CountryStudioTeamRole;
+  status: 'prepared';
+  preparedAt: string;
+  lastError?: string;
+}
+
+export interface PersistedSentInvitation {
+  email: string;
+  display_name: string;
+  assigned_role: CountryStudioTeamRole;
+  status: 'sent';
+  auth_user_id?: string | null;
+  sent_at: string;
+  invited_by?: string | null;
+  provider_mode?: string;
+}
+
+export interface CountryPersistedReadinessSummary {
+  success: boolean;
+  country_exists: boolean;
+  country_code: string;
+  name_en?: string;
+  name_local?: string;
+  currency_code?: string;
+  default_locale?: string;
+  phone_prefix?: string | null;
+  public_launch_status?: string;
+  allow_franchise_direct_publish?: boolean;
+  is_test_country?: boolean;
+  service_areas_count: number;
+  recommendations_total: number;
+  recommendations_draft: number;
+  recommendations_published: number;
+  recommendations_missing_approved_media: number;
+  mandatory_roots_count: number;
+  roots_collection_exists: boolean;
+  roots_collection_member_count: number;
+  team_active_count: number;
+  team_revoked_count: number;
+  team_sent_invitations_count: number;
+  team_publishing_enabled_count: number;
+  error?: string;
+}
+
+export interface CountryOnboardingWizardDraft {
+  countryCode: string;
+  countryNameEn: string;
+  countryNameLocal: string;
+  currencyCode: string;
+  defaultLocale: string;
+  timeZone: string;
+  phonePrefix: string;
+  isTestCountry: boolean;
+  currentStep: number;
+  serviceAreas: WizardServiceAreaDraft[];
+  pendingInvites: WizardPendingInviteDraft[];
+  savedAt: string;
+  bounds?: { minLat: number; maxLat: number; minLng: number; maxLng: number };
+}
+
+const WIZARD_DRAFTS_STORAGE_KEY = 'idemo_studio_country_wizard_drafts_v1';
+
+export function loadSavedCountryWizardDrafts(): Record<string, CountryOnboardingWizardDraft> {
+  try {
+    const raw = safeStorage.getItem(WIZARD_DRAFTS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveCountryWizardDraft(draft: CountryOnboardingWizardDraft): void {
+  try {
+    const all = loadSavedCountryWizardDrafts();
+    const key = draft.countryCode.trim().toUpperCase();
+    if (!key) return;
+    all[key] = { ...draft, countryCode: key, savedAt: new Date().toISOString() };
+    safeStorage.setItem(WIZARD_DRAFTS_STORAGE_KEY, JSON.stringify(all));
+  } catch {
+    // ignore storage failures
+  }
+}
+
+export function removeCountryWizardDraft(countryCode: string): void {
+  try {
+    const all = loadSavedCountryWizardDrafts();
+    delete all[countryCode.trim().toUpperCase()];
+    safeStorage.setItem(WIZARD_DRAFTS_STORAGE_KEY, JSON.stringify(all));
+  } catch {
+    // ignore
+  }
+}
+
+export function slugifyServiceAreaCode(countryCode: string, areaName: string): string {
+  const cc = String(countryCode || 'xx').trim().toLowerCase();
+  const slug = String(areaName || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32);
+  return `sa-${cc}-${slug || 'main'}`;
+}
+
+export function buildJsonDraftTemplate(
+  countryCode: string,
+  countryName: string,
+  serviceAreas: Array<{ code: string; name_en: string }>
+): CountryDraftPayloadV1 {
+  const cc = String(countryCode || 'ES').trim().toUpperCase();
+  const primaryArea = serviceAreas[0]?.code || `sa-${cc.toLowerCase()}-capital`;
+  const secondaryArea = serviceAreas[1]?.code || primaryArea;
+  const areaTitle = serviceAreas[0]?.name_en || `${countryName} Capital`;
+
+  const sample1: CountryDraftRecommendationV1 = {
+    key: `${cc}-01`,
+    mandatoryRoots: true,
+    pillar: 'ROOTS',
+    category: 'History',
+    serviceAreaId: primaryArea,
+    coordinates: { lat: 40.4168, lng: -3.7038 },
+    recommendedVisitDuration: 120,
+    travelOrigin: `${areaTitle} Centre`,
+    travelTimeMinutes: 15,
+    estimatedCost: '€15 - €25',
+    preferredTransport: 'Walking',
+    seasonality: 'all',
+    practicalInfo: {
+      opening_hours: 'Daily 09:00–18:00',
+      admission_fee: '€15 standard entry',
+      website: 'https://example.org/place-01',
+    },
+    translations: {
+      en: {
+        title: `${countryName} Signature Heritage Landmark`,
+        tagline: 'Foundational history and architectural craft',
+        shortDescription: `A foundational historical site introducing the living heritage and craftsmanship of ${countryName}.`,
+        longDescription: `Replace this starter description with 2–3 calm, factual paragraphs explaining the site's history, architecture, and quiet atmosphere.`,
+        location: areaTitle,
+        bestTimeToVisit: 'Early morning for calm light',
+        insiderTip: 'Enter via the east courtyard to view the original stonework first.',
+      },
+    },
+    humanityConnection: 'Local heritage conservators and family-run workshops nearby.',
+    sources: ['National Heritage Register'],
+    checkedOn: new Date().toISOString().slice(0, 10),
+    media: [],
+    editorialBrief: 'Starter template row — replace with vetted local place.',
+    reviewWarnings: [],
+    coordinateX: -2.0,
+    coordinateY: -1.5,
+    moods: ['reflective', 'heritage', 'scenic'],
+    energy: 4,
+    social: 4,
+    luxury: 6,
+    urbanity: 6,
+    nature: 4,
+    weatherDependency: 3,
+    budgetLevel: 'moderate',
+    familySuitability: true,
+    accessibility: true,
+    premiumLevel: 'standard',
+  };
+
+  const sample2: CountryDraftRecommendationV1 = {
+    ...sample1,
+    key: `${cc}-02`,
+    mandatoryRoots: false,
+    pillar: 'GASTRONOMY',
+    category: 'Gastronomy',
+    serviceAreaId: secondaryArea,
+    coordinates: { lat: 40.422, lng: -3.698 },
+    recommendedVisitDuration: 90,
+    estimatedCost: '€25 - €45',
+    translations: {
+      en: {
+        title: `Artisan Market & Regional Kitchen`,
+        tagline: 'Seasonal produce and traditional table',
+        shortDescription: `A neighborhood kitchen celebrating regional harvests and slow cooking in ${countryName}.`,
+        longDescription: 'Replace with factual details on seasonal specialties, atmosphere, and booking guidance.',
+        location: serviceAreas[1]?.name_en || areaTitle,
+        bestTimeToVisit: 'Midday lunch',
+        insiderTip: 'Ask for the daily regional tasting plate.',
+      },
+    },
+  };
+
+  return {
+    format: 'IDEMO-country-draft-v1',
+    countryCode: cc,
+    mode: 'draft',
+    recommendations: [sample1, sample2],
+  };
+}
+
+function escapeCsvCell(val: unknown): string {
+  const s = String(val ?? '');
+  if (/[",\n\r]/.test(s)) {
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+  return s;
+}
+
+export function buildSpreadsheetCsvTemplate(
+  countryCode: string,
+  countryName: string,
+  serviceAreas: Array<{ code: string; name_en: string }>
+): string {
+  const template = buildJsonDraftTemplate(countryCode, countryName, serviceAreas);
+  const headers = [
+    'key',
+    'mandatoryRoots',
+    'pillar',
+    'category',
+    'serviceAreaId',
+    'title_en',
+    'shortDescription_en',
+    'longDescription_en',
+    'location_en',
+    'lat',
+    'lng',
+    'recommendedVisitDuration',
+    'estimatedCost',
+    'preferredTransport',
+    'opening_hours',
+    'website',
+    'bestTimeToVisit_en',
+    'insiderTip_en',
+  ];
+
+  const rows = template.recommendations.map((r) => [
+    r.key,
+    r.mandatoryRoots ? 'true' : 'false',
+    r.pillar || '',
+    r.category || '',
+    r.serviceAreaId || '',
+    r.translations.en?.title || '',
+    r.translations.en?.shortDescription || '',
+    r.translations.en?.longDescription || '',
+    r.translations.en?.location || '',
+    r.coordinates.lat ?? '',
+    r.coordinates.lng ?? '',
+    r.recommendedVisitDuration ?? 120,
+    r.estimatedCost || '',
+    r.preferredTransport || '',
+    r.practicalInfo?.opening_hours || '',
+    r.practicalInfo?.website || '',
+    r.translations.en?.bestTimeToVisit || '',
+    r.translations.en?.insiderTip || '',
+  ]);
+
+  return (
+    '\uFEFF' +
+    [headers.join(','), ...rows.map((row) => row.map(escapeCsvCell).join(','))].join('\n')
+  );
+}
+
+function parseCsvRows(csvText: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = '';
+  let inQuotes = false;
+  const clean = csvText.replace(/^\uFEFF/, '');
+
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean[i];
+    if (inQuotes) {
+      if (ch === '"' && clean[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        cell += ch;
+      }
+    } else {
+      if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === ',') {
+        row.push(cell.trim());
+        cell = '';
+      } else if (ch === '\n' || ch === '\r') {
+        if (ch === '\r' && clean[i + 1] === '\n') i++;
+        row.push(cell.trim());
+        if (row.some((v) => v.length > 0)) rows.push(row);
+        row = [];
+        cell = '';
+      } else {
+        cell += ch;
+      }
+    }
+  }
+  if (cell.length > 0 || row.length > 0) {
+    row.push(cell.trim());
+    if (row.some((v) => v.length > 0)) rows.push(row);
+  }
+  return rows;
+}
+
+export function parseCsvToCountryDraftV1(
+  csvText: string,
+  countryCode: string
+): CountryDraftPayloadV1 {
+  const cc = String(countryCode || '').trim().toUpperCase();
+  const rows = parseCsvRows(csvText);
+  if (rows.length < 2) {
+    throw new Error('The spreadsheet needs a header row and at least one place row.');
+  }
+  const headers = rows[0].map((h) => h.trim().toLowerCase());
+  const col = (r: string[], name: string) => {
+    const idx = headers.indexOf(name.toLowerCase());
+    return idx >= 0 ? (r[idx] ?? '').trim() : '';
+  };
+
+  const recommendations: CountryDraftRecommendationV1[] = rows.slice(1).map((r, idx) => {
+    const latRaw = col(r, 'lat') || col(r, 'latitude');
+    const lngRaw = col(r, 'lng') || col(r, 'longitude');
+    const latNum = Number(latRaw);
+    const lngNum = Number(lngRaw);
+    const durNum = Number(col(r, 'recommendedvisitduration'));
+    const travelMinRaw = col(r, 'traveltimeminutes');
+    const travelMinNum = Number(travelMinRaw);
+    const coordXRaw = col(r, 'coordinatex');
+    const coordYRaw = col(r, 'coordinatey');
+    const energyRaw = col(r, 'energy');
+    const rootsFlag = col(r, 'mandatoryroots').toLowerCase();
+    const isMandatoryRoots = rootsFlag === 'true' || rootsFlag === 'yes' || rootsFlag === '1';
+    const moodsRaw = col(r, 'moods');
+    const moods = moodsRaw
+      ? moodsRaw
+          .split(/[;|]/)
+          .map((m) => m.trim().toLowerCase())
+          .filter(Boolean)
+      : undefined;
+
+    return {
+      key: col(r, 'key') || `${cc}-${String(idx + 1).padStart(2, '0')}`,
+      mandatoryRoots: isMandatoryRoots,
+      pillar: col(r, 'pillar') || (isMandatoryRoots ? 'ROOTS' : null),
+      category: col(r, 'category') || 'Culture',
+      serviceAreaId: col(r, 'serviceareaid') || null,
+      coordinates: {
+        lat: Number.isFinite(latNum) && latRaw !== '' ? latNum : null,
+        lng: Number.isFinite(lngNum) && lngRaw !== '' ? lngNum : null,
+      },
+      recommendedVisitDuration: Number.isFinite(durNum) && durNum > 0 ? durNum : 120,
+      travelOrigin: col(r, 'travelorigin') || null,
+      travelTimeMinutes:
+        travelMinRaw !== '' && Number.isFinite(travelMinNum) ? travelMinNum : null,
+      estimatedCost: col(r, 'estimatedcost') || null,
+      preferredTransport: col(r, 'preferredtransport') || 'Walking',
+      seasonality: col(r, 'seasonality') || 'all',
+      practicalInfo: {
+        opening_hours: col(r, 'opening_hours') || null,
+        admission_fee: col(r, 'admission_fee') || null,
+        website: col(r, 'website') || null,
+      },
+      translations: {
+        en: {
+          title: col(r, 'title_en') || null,
+          tagline: col(r, 'tagline_en') || null,
+          shortDescription: col(r, 'shortdescription_en') || null,
+          longDescription: col(r, 'longdescription_en') || null,
+          location: col(r, 'location_en') || null,
+          bestTimeToVisit: col(r, 'besttimetovisit_en') || null,
+          insiderTip: col(r, 'insidertip_en') || null,
+        },
+      },
+      humanityConnection: col(r, 'humanityconnection') || null,
+      sources: [],
+      checkedOn: new Date().toISOString().slice(0, 10),
+      media: [],
+      editorialBrief: col(r, 'editorialbrief') || 'Imported from Studio CSV template.',
+      reviewWarnings: [],
+      coordinateX: coordXRaw !== '' && Number.isFinite(Number(coordXRaw)) ? Number(coordXRaw) : undefined,
+      coordinateY: coordYRaw !== '' && Number.isFinite(Number(coordYRaw)) ? Number(coordYRaw) : undefined,
+      moods,
+      energy: energyRaw !== '' && Number.isFinite(Number(energyRaw)) ? Number(energyRaw) : undefined,
+    };
+  });
+
+  return {
+    format: 'IDEMO-country-draft-v1',
+    countryCode: cc,
+    mode: 'draft',
+    recommendations,
+  };
+}
+
+export function triggerBrowserTextDownload(
+  filename: string,
+  content: string,
+  mimeType = 'application/json;charset=utf-8'
+): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/**
+ * Resolves a visually complete preview photograph for Studio cards while strictly
+ * honoring Principle 40 (never treats draft/category preview artwork as approved media).
+ */
+export function getStudioCardPreviewMedia(rec: Partial<Recommendation> & Record<string, any>): {
+  src: string;
+  isApprovedMedia: boolean;
+} {
+  const directImg = String(rec.image || rec.image_url || '').trim();
+  const isDraftFallbackImg =
+    !directImg ||
+    directImg.includes('unsplash.com') ||
+    directImg === '/assets/countries/serbia.jpg' ||
+    directImg === '/assets/countries/montenegro.jpg' ||
+    directImg === '/assets/countries/croatia.jpg' ||
+    directImg === '/assets/countries/hungary.jpg';
+
+  const isPublishedOrApproved =
+    rec.isPublished !== false &&
+    (rec.publicationStatus === 'PUBLISHED' ||
+      rec.publicationStatus === 'CANONICAL' ||
+      rec.metadata?.mediaReviewStatus === 'HUMAN_APPROVED' ||
+      rec.countryCode === 'RS');
+
+  if (!isDraftFallbackImg && isPublishedOrApproved && (directImg.startsWith('/') || directImg.startsWith('https://'))) {
+    return { src: directImg, isApprovedMedia: true };
+  }
+
+  // Check draft media candidates for a safe local asset preview (strictly unapproved under Principle 40)
+  const candidates = rec.metadata?.draft_import?.mediaCandidates;
+  if (Array.isArray(candidates) && candidates.length > 0) {
+    const firstUrl = String(candidates[0]?.url || '').trim();
+    if (firstUrl.startsWith('/assets/')) {
+      return { src: firstUrl, isApprovedMedia: false };
+    }
+  }
+
+  // Category-matched local editorial preview backdrop (strictly marked unapproved in UI)
+  // Principle 40: Unapproved drafts display varied local editorial preview artwork so cards stay
+  // visually distinguishable in Studio without ever writing or approving DB image_url values.
+  const EDITORIAL_PREVIEW_POOL = [
+    '/assets/private-escapes/mountain.webp',
+    '/assets/private-escapes/coastal.webp',
+    '/assets/private-escapes/thermal.webp',
+    '/assets/private-escapes/romantic.webp',
+    '/assets/private-escapes/day-spa.webp',
+    '/assets/private-escapes/urban.webp',
+    '/assets/private-escapes/universal-card.webp',
+    '/assets/partner-atelier/atelier-hero-800.webp',
+  ];
+
+  const cat = String(rec.category || '').toLowerCase();
+  const idSeed = String(rec.id || rec.title || '0');
+  let hash = 0;
+  for (let i = 0; i < idSeed.length; i += 1) {
+    hash = (hash * 31 + idSeed.charCodeAt(i)) >>> 0;
+  }
+
+  let preferredOffset = 0;
+  if (cat.includes('nature') || cat.includes('mountain') || cat.includes('adventure')) {
+    preferredOffset = 0;
+  } else if (cat.includes('travel') || cat.includes('coast') || cat.includes('water') || cat.includes('lake')) {
+    preferredOffset = 1;
+  } else if (cat.includes('wellbeing') || cat.includes('spa') || cat.includes('medical') || cat.includes('wellness')) {
+    preferredOffset = 2;
+  } else if (cat.includes('gastronomy') || cat.includes('nightlife') || cat.includes('wine') || cat.includes('romantic')) {
+    preferredOffset = 3;
+  } else if (cat.includes('family') || cat.includes('relax')) {
+    preferredOffset = 4;
+  } else if (cat.includes('history') || cat.includes('culture') || cat.includes('heritage') || cat.includes('architecture')) {
+    preferredOffset = 5;
+  } else if (cat.includes('art') || cat.includes('craft') || cat.includes('atelier')) {
+    preferredOffset = 7;
+  }
+
+  // Spread cards within the same category across distinct local previews using a deterministic numeric tail/hash
+  const numericMatch = idSeed.match(/(\d+)$/);
+  const numericStep = numericMatch ? parseInt(numericMatch[1], 10) - 1 : hash;
+  const idx = (preferredOffset + Math.abs(numericStep)) % EDITORIAL_PREVIEW_POOL.length;
+  return { src: EDITORIAL_PREVIEW_POOL[idx], isApprovedMedia: false };
+}
+
+export function getRecommendationAttentionFlag(rec: Recommendation): string | null {
+  const hasCoords =
+    Boolean(rec.coordinates && typeof rec.coordinates.lat === 'number' && typeof rec.coordinates.lng === 'number') ||
+    (typeof (rec as any).latitude === 'number' && typeof (rec as any).longitude === 'number');
+  if (!hasCoords) return 'Missing location';
+
+  const media = getStudioCardPreviewMedia(rec as any);
+  if (!media.isApprovedMedia) return 'Photo pending review';
+
+  if (!String(rec.shortDescription || '').trim()) return 'Missing summary';
+  return null;
+}
+
+// ============================================================================
+// Thin Supabase RPC Adapters for Package 2A.3d Self-Service RPCs
+// ============================================================================
+export interface SupabaseRpcClientLike {
+  rpc: (fn: string, params?: Record<string, unknown>) => Promise<{ data: any; error: any }>;
+}
+
+export async function upsertCountryDraftSetupViaSupabase(
+  supabase: SupabaseRpcClientLike,
+  country: {
+    code: string;
+    slug?: string;
+    name_en: string;
+    name_local?: string;
+    currency_code: string;
+    phone_prefix?: string;
+    default_locale: string;
+    is_test_country?: boolean;
+    config?: Record<string, unknown>;
+  },
+  serviceAreas: WizardServiceAreaDraft[]
+) {
+  const { data, error } = await supabase.rpc('idemo_upsert_country_draft_setup_secure', {
+    p_country: country,
+    p_service_areas: serviceAreas,
+  });
+  if (error) return { success: false, error: error.message || 'COUNTRY_SETUP_FAILED' };
+  return data;
+}
+
+export interface CountryTeamRosterMember {
+  auth_user_id: string;
+  email: string;
+  display_name: string;
+  assigned_role: CountryStudioTeamRole;
+  can_publish_public: boolean;
+  is_active: boolean;
+  notes?: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export async function listCountryTeamMembersViaSupabase(
+  supabase: SupabaseRpcClientLike,
+  countryCode: string
+): Promise<{
+  success: boolean;
+  members: CountryTeamRosterMember[];
+  sentInvitations: PersistedSentInvitation[];
+  error?: string;
+}> {
+  const { data, error } = await supabase.rpc('idemo_list_country_team_members_secure', {
+    p_country_code: String(countryCode || '').trim().toUpperCase(),
+  });
+  if (error) return { success: false, members: [], sentInvitations: [], error: error.message };
+  return {
+    success: Boolean(data?.success),
+    members: Array.isArray(data?.members) ? data.members : [],
+    sentInvitations: Array.isArray(data?.sent_invitations) ? data.sent_invitations : [],
+    error: data?.error,
+  };
+}
+
+export async function listCountryServiceAreasViaSupabase(
+  supabase: SupabaseRpcClientLike,
+  countryCode: string
+): Promise<{ success: boolean; serviceAreas: WizardServiceAreaDraft[]; error?: string }> {
+  const { data, error } = await supabase.rpc('idemo_list_country_service_areas_secure', {
+    p_country_code: String(countryCode || '').trim().toUpperCase(),
+  });
+  if (error) return { success: false, serviceAreas: [], error: error.message };
+  return {
+    success: Boolean(data?.success),
+    serviceAreas: Array.isArray(data?.service_areas) ? data.service_areas : [],
+    error: data?.error,
+  };
+}
+
+export async function getCountryReadinessSummaryViaSupabase(
+  supabase: SupabaseRpcClientLike,
+  countryCode: string
+): Promise<CountryPersistedReadinessSummary | null> {
+  const { data, error } = await supabase.rpc('idemo_get_country_readiness_summary_secure', {
+    p_country_code: String(countryCode || '').trim().toUpperCase(),
+  });
+  if (error || !data?.success) {
+    return null;
+  }
+  return {
+    success: true,
+    country_exists: Boolean(data.country_exists),
+    country_code: String(data.country_code || countryCode).toUpperCase(),
+    name_en: data.name_en,
+    name_local: data.name_local,
+    currency_code: data.currency_code,
+    default_locale: data.default_locale,
+    phone_prefix: data.phone_prefix ?? null,
+    public_launch_status: data.public_launch_status,
+    allow_franchise_direct_publish: Boolean(data.allow_franchise_direct_publish),
+    is_test_country: Boolean(data.is_test_country),
+    service_areas_count: Number(data.service_areas_count ?? 0),
+    recommendations_total: Number(data.recommendations_total ?? 0),
+    recommendations_draft: Number(data.recommendations_draft ?? 0),
+    recommendations_published: Number(data.recommendations_published ?? 0),
+    recommendations_missing_approved_media: Number(data.recommendations_missing_approved_media ?? 0),
+    mandatory_roots_count: Number(data.mandatory_roots_count ?? 0),
+    roots_collection_exists: Boolean(data.roots_collection_exists),
+    roots_collection_member_count: Number(data.roots_collection_member_count ?? 0),
+    team_active_count: Number(data.team_active_count ?? 0),
+    team_revoked_count: Number(data.team_revoked_count ?? 0),
+    team_sent_invitations_count: Number(data.team_sent_invitations_count ?? 0),
+    team_publishing_enabled_count: Number(data.team_publishing_enabled_count ?? 0),
+  };
+}
+
+function resolveSupabaseEdgeBaseUrl(supabase: any): string {
+  const envUrl = String((import.meta as any)?.env?.VITE_SUPABASE_URL || '').trim();
+  const clientUrl = String(supabase?.supabaseUrl || '').trim();
+  return (envUrl || clientUrl).replace(/\/+$/, '');
+}
+
+async function getCallerAccessToken(supabase: any): Promise<string | null> {
+  try {
+    const res = await supabase?.auth?.getSession?.();
+    return res?.data?.session?.access_token || null;
+  } catch {
+    return null;
+  }
+}
+
+export interface ServerInviteDispatchResult {
+  success: boolean;
+  status: 'sent' | 'prepared' | 'already_registered' | 'error';
+  email: string;
+  assigned_role?: CountryStudioTeamRole;
+  sent_at?: string;
+  error?: string;
+  message?: string;
+}
+
+/**
+ * Invokes the Super-Admin-authorised server-side Supabase Edge Function
+ * (`studio_country_team_invite`) using the caller's Bearer JWT.
+ * Privileged credentials NEVER touch the browser.
+ */
+export async function dispatchCountryTeamInvitationViaEdgeFunction(
+  supabase: any,
+  params: {
+    countryCode: string;
+    email: string;
+    displayName: string;
+    assignedRole: CountryStudioTeamRole;
+  }
+): Promise<ServerInviteDispatchResult> {
+  const baseUrl = resolveSupabaseEdgeBaseUrl(supabase);
+  const accessToken = await getCallerAccessToken(supabase);
+  const anonKey = String((import.meta as any)?.env?.VITE_SUPABASE_ANON_KEY || '').trim();
+  const email = params.email.trim().toLowerCase();
+
+  if (!baseUrl || !accessToken) {
+    return {
+      success: false,
+      status: 'prepared',
+      email,
+      error: 'SESSION_OR_ENDPOINT_UNAVAILABLE',
+      message: 'Invitation prepared locally. Sign in with an active Super Admin session to dispatch.',
+    };
+  }
+
+  try {
+    const resp = await fetch(`${baseUrl}/functions/v1/studio_country_team_invite`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+        ...(anonKey ? { apikey: anonKey } : {}),
+      },
+      body: JSON.stringify({
+        action: 'dispatch',
+        country_code: params.countryCode.trim().toUpperCase(),
+        email,
+        display_name: params.displayName.trim(),
+        assigned_role: params.assignedRole,
+        can_publish_public: false,
+      }),
+    });
+
+    const data = await resp.json().catch(() => ({}));
+    if (resp.ok && data?.success && data?.status === 'sent') {
+      return {
+        success: true,
+        status: 'sent',
+        email,
+        assigned_role: params.assignedRole,
+        sent_at: data.sent_at,
+        message: data.message,
+      };
+    }
+
+    if (resp.status === 409 || data?.error === 'USER_ALREADY_REGISTERED') {
+      return {
+        success: false,
+        status: 'already_registered',
+        email,
+        error: data?.error || 'USER_ALREADY_REGISTERED',
+        message: data?.message,
+      };
+    }
+
+    // 400/401/403 are hard policy/auth rejections — do not stage as prepared
+    if (resp.status === 400 || resp.status === 401 || resp.status === 403) {
+      return {
+        success: false,
+        status: 'error',
+        email,
+        error: data?.error || 'INVITE_REJECTED',
+        message: data?.message || 'Invitation was rejected by server policy.',
+      };
+    }
+
+    // Delivery provider unavailable (502/503/504) -> honestly keep as Prepared
+    return {
+      success: false,
+      status: 'prepared',
+      email,
+      error: data?.error || 'DELIVERY_UNAVAILABLE',
+      message:
+        data?.message ||
+        'The email delivery service is temporarily unavailable. This invitation is saved as Prepared so you can retry sending.',
+    };
+  } catch {
+    return {
+      success: false,
+      status: 'prepared',
+      email,
+      error: 'NETWORK_UNAVAILABLE',
+      message:
+        'Could not reach the server invitation service. Saved as Prepared so you can send once connected.',
+    };
+  }
+}
+
+export async function cancelCountryTeamInvitationViaEdgeFunction(
+  supabase: any,
+  countryCode: string,
+  email: string
+): Promise<{ success: boolean; error?: string }> {
+  const baseUrl = resolveSupabaseEdgeBaseUrl(supabase);
+  const accessToken = await getCallerAccessToken(supabase);
+  const anonKey = String((import.meta as any)?.env?.VITE_SUPABASE_ANON_KEY || '').trim();
+  if (!baseUrl || !accessToken) {
+    return { success: false, error: 'SESSION_OR_ENDPOINT_UNAVAILABLE' };
+  }
+  try {
+    const resp = await fetch(`${baseUrl}/functions/v1/studio_country_team_invite`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+        ...(anonKey ? { apikey: anonKey } : {}),
+      },
+      body: JSON.stringify({
+        action: 'cancel',
+        country_code: countryCode.trim().toUpperCase(),
+        email: email.trim().toLowerCase(),
+      }),
+    });
+    const data = await resp.json().catch(() => ({}));
+    return { success: Boolean(resp.ok && data?.success), error: data?.error };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'NETWORK_ERROR' };
+  }
+}
+
+// ============================================================================
+// Read-Only Backend Capability Probe (Safe Degradation Before SQL/Edge Deploy)
+// ============================================================================
+export interface Studio2a3BackendCapabilities {
+  checked: boolean;
+  countrySetupRpcReady: boolean;
+  draftImportRpcReady: boolean;
+  teamProvisioningRpcReady: boolean;
+  readinessRpcReady: boolean;
+  teamInviteFunctionReady: boolean;
+}
+
+export const DEFAULT_UNDEPLOYED_2A3_CAPABILITIES: Studio2a3BackendCapabilities = {
+  checked: false,
+  countrySetupRpcReady: false,
+  draftImportRpcReady: false,
+  teamProvisioningRpcReady: false,
+  readinessRpcReady: false,
+  teamInviteFunctionReady: false,
+};
+
+export function isMissingBackendFunctionError(error: unknown): boolean {
+  if (!error) return false;
+  const errObj = error as { code?: string; status?: number; message?: string; details?: string };
+  const code = String(errObj.code || '').toUpperCase();
+  const status = Number(errObj.status || 0);
+  const msg = `${errObj.message || ''} ${errObj.details || ''} ${typeof error === 'string' ? error : ''}`.toLowerCase();
+  return (
+    code === 'PGRST202' ||
+    code === '42883' ||
+    status === 404 ||
+    msg.includes('could not find the function') ||
+    msg.includes('does not exist') ||
+    msg.includes('schema cache') ||
+    msg.includes('not mapped')
+  );
+}
+
+const backendProbeCache = new WeakMap<object, Promise<Studio2a3BackendCapabilities>>();
+
+async function probeReadOnlyRpcExists(
+  supabase: SupabaseRpcClientLike,
+  fnName: string,
+  params: Record<string, unknown>
+): Promise<boolean> {
+  try {
+    const { error } = await supabase.rpc(fnName, params);
+    if (!error) return true;
+    return !isMissingBackendFunctionError(error);
+  } catch (err) {
+    return !isMissingBackendFunctionError(err);
+  }
+}
+
+async function probeInviteEdgeFunctionExists(supabase: any): Promise<boolean> {
+  const baseUrl = resolveSupabaseEdgeBaseUrl(supabase);
+  if (!baseUrl) return false;
+  try {
+    const resp = await fetch(`${baseUrl}/functions/v1/studio_country_team_invite`, {
+      method: 'OPTIONS',
+    });
+    return resp.status === 200 || resp.status === 204;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Safely checks (read-only, zero mutations, zero emails) which Package 2A.3
+ * database RPCs and server-side Edge Functions are deployed in the active backend.
+ * Actions whose required backend functions are not yet deployed stay disabled.
+ */
+export function probeStudio2a3BackendAvailability(
+  supabase: any
+): Promise<Studio2a3BackendCapabilities> {
+  if (!supabase || typeof supabase.rpc !== 'function') {
+    return Promise.resolve({
+      checked: true,
+      countrySetupRpcReady: false,
+      draftImportRpcReady: false,
+      teamProvisioningRpcReady: false,
+      readinessRpcReady: false,
+      teamInviteFunctionReady: false,
+    });
+  }
+
+  const cached = backendProbeCache.get(supabase);
+  if (cached) return cached;
+
+  const promise = (async (): Promise<Studio2a3BackendCapabilities> => {
+    const [
+      countrySetupRpcReady,
+      draftImportRpcReady,
+      teamProvisioningRpcReady,
+      readinessRpcReady,
+      teamInviteFunctionReady,
+    ] = await Promise.all([
+      probeReadOnlyRpcExists(supabase, 'idemo_list_country_service_areas_secure', {
+        p_country_code: 'RS',
+      }),
+      probeReadOnlyRpcExists(supabase, 'idemo_preview_country_draft_import_secure', {
+        p_country_code: 'RS',
+        p_payload: {},
+        p_import_mode: 'single_test',
+      }),
+      probeReadOnlyRpcExists(supabase, 'idemo_list_country_team_members_secure', {
+        p_country_code: 'RS',
+      }),
+      probeReadOnlyRpcExists(supabase, 'idemo_get_country_readiness_summary_secure', {
+        p_country_code: 'RS',
+      }),
+      probeInviteEdgeFunctionExists(supabase),
+    ]);
+
+    return {
+      checked: true,
+      countrySetupRpcReady,
+      draftImportRpcReady,
+      teamProvisioningRpcReady,
+      readinessRpcReady,
+      teamInviteFunctionReady,
+    };
+  })();
+
+  backendProbeCache.set(supabase, promise);
+  return promise;
+}
+

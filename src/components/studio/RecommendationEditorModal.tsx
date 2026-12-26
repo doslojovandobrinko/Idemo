@@ -126,8 +126,9 @@ const CANONICAL_LANGUAGES = [
   { code: 'en', name: 'English (Primary)' },
   { code: 'sr', name: 'Serbian (Cyrillic/Latin)' },
   { code: 'de', name: 'German (Deutsch)' },
-  { code: 'ru', name: 'Russian (Русский)' },
   { code: 'es', name: 'Spanish (Español)' },
+  { code: 'hu', name: 'Hungarian (Magyar)' },
+  { code: 'ru', name: 'Russian (Русский)' },
   { code: 'zh', name: 'Chinese (中文)' },
 ] as const;
 
@@ -678,7 +679,7 @@ export function RecommendationEditorModal({
   }));
   const [selectedStatus, setSelectedStatus] = useState<'CANDIDATE' | 'NEEDS RESEARCH' | 'APPROVED' | 'RETIRED'>(currentStatus);
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | 4 | 5 | 6>(1);
-  const [activeLangTab, setActiveLangTab] = useState<'en' | 'sr' | 'de' | 'ru' | 'es' | 'zh'>('en');
+  const [activeLangTab, setActiveLangTab] = useState<'en' | 'sr' | 'de' | 'es' | 'hu' | 'ru' | 'zh'>('en');
   
   // Dynamic Service Areas State
   const [serviceAreas, setServiceAreas] = useState<ServiceAreaOption[]>([]);
@@ -1524,7 +1525,7 @@ export function RecommendationEditorModal({
   };
 
   // Update translation for specific language
-  const updateTranslationField = (lang: 'en' | 'sr' | 'de' | 'ru' | 'es' | 'zh', key: string, val: string) => {
+  const updateTranslationField = (lang: 'en' | 'sr' | 'de' | 'ru' | 'es' | 'zh' | 'hu', key: string, val: string) => {
     setForm(prev => {
       const langObj = prev.translations?.[lang] || {};
       const updatedLang = { ...langObj, [key]: val };
@@ -3178,7 +3179,7 @@ export function RecommendationEditorModal({
                   </span>
                 </div>
 
-                {/* Sub-tabs for 6 languages */}
+                {/* Sub-tabs for all 7 canonical IDEMO languages */}
                 <div className="flex items-center gap-1.5 overflow-x-auto pb-1 border-b border-[#E5E3DB]">
                   {CANONICAL_LANGUAGES.map((lang) => {
                     const trans = form.translations?.[lang.code];
@@ -3188,8 +3189,9 @@ export function RecommendationEditorModal({
                       <button
                         key={lang.code}
                         type="button"
+                        data-testid={`editor-lang-tab-${lang.code}`}
                         onClick={() => setActiveLangTab(lang.code as any)}
-                        className={`px-3 py-1.5 rounded-xl font-mono text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                        className={`px-3 py-1.5 rounded-xl font-mono text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shrink-0 ${
                           activeLangTab === lang.code
                             ? 'bg-[#23251E] text-white shadow-xs'
                             : 'bg-white text-[#8C8A7D] hover:text-[#1E2E20] border border-[#E5E3DB]'
@@ -3209,12 +3211,12 @@ export function RecommendationEditorModal({
                 </div>
 
                 {/* Deferred Localizations Action Panel */}
-                {['de', 'ru', 'es', 'zh'].some(l => form.translations?.[l]?.shortDescription === 'PENDING LOCALIZATION') && (
+                {['de', 'es', 'hu', 'ru', 'zh'].some(l => form.translations?.[l]?.shortDescription === 'PENDING LOCALIZATION') && (
                   <div className="p-3 bg-[#FFFBEB] border border-[#FCD34D] rounded-xl flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <Sparkles size={16} className="text-[#D97706]" />
                       <span className="font-mono text-xs text-[#92400E] font-medium">
-                        Additional localizations (DE, RU, ES, ZH) are pending.
+                        Additional localizations (DE, ES, HU, RU, ZH) are pending human or assisted review.
                       </span>
                     </div>
                     <button

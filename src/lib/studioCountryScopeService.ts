@@ -12,7 +12,16 @@
  *   - Non-Super-Admin operators fail safe to RS-only with `canPublishPublic: false`.
  */
 
-import { COUNTRIES, CountryId, CountryIsoCode, CountryLaunchStatus } from '../config/countries';
+import {
+  COUNTRIES,
+  COUNTRY_BY_CODE,
+  CountryId,
+  CountryIsoCode,
+  CountryLaunchStatus,
+  buildDynamicCountryConfigFromDbRow,
+  findCountryConfigStrict,
+  registerDynamicCountryConfig,
+} from '../config/countries';
 import { getSupabaseClient, isSupabaseConfigured } from './supabaseClient';
 import { ServiceAreaOption, SERVICE_AREA_OPTIONS } from './recommendationWorkflowService';
 import { StudioRole } from '../components/studio/types';
@@ -23,6 +32,8 @@ export interface StudioCountryAccessEntry {
   nameEn: string;
   publicLaunchStatus: CountryLaunchStatus | 'SUSPENDED';
   allowFranchiseDirectPublish: boolean;
+  isTestCountry?: boolean;
+  config?: Record<string, any>;
   canPublishPublic: boolean;
   assignedRole: string;
 }
@@ -30,6 +41,8 @@ export interface StudioCountryAccessEntry {
 export interface StudioCountryScopeResult {
   authenticated: boolean;
   isSuperAdmin: boolean;
+  isCreator: boolean;
+  isDesignatedSuccessor?: boolean;
   allowedCountries: StudioCountryAccessEntry[];
   source: 'supabase' | 'local_fallback';
   migrationPending: boolean;
@@ -63,26 +76,35 @@ export const HUNGARY_SERVICE_AREA_OPTIONS: ServiceAreaOption[] = [
 ];
 
 export function countryCodeToId(code?: CountryIsoCode | string | null): CountryId {
-  const clean = String(code || 'RS').trim().toUpperCase();
-  if (clean === 'ME' || clean === 'MNE' || clean === 'MONTENEGRO') return 'montenegro';
-  if (clean === 'HR' || clean === 'HRV' || clean === 'CROATIA') return 'croatia';
-  if (clean === 'HU' || clean === 'HUN' || clean === 'HUNGARY') return 'hungary';
-  return 'serbia';
+  const cfg = findCountryConfigStrict(code);
+  if (cfg) return cfg.id;
+  const clean = String(code ?? '').trim().toLowerCase();
+  return clean || '';
 }
 
 export function countryIdToCode(id?: CountryId | string | null): CountryIsoCode {
-  const clean = String(id || 'serbia').trim().toLowerCase();
-  if (clean === 'montenegro' || clean === 'me' || clean === 'mne') return 'ME';
-  if (clean === 'croatia' || clean === 'hr' || clean === 'hrv') return 'HR';
-  if (clean === 'hungary' || clean === 'hu' || clean === 'hun') return 'HU';
-  return 'RS';
+  const cfg = findCountryConfigStrict(id);
+  if (cfg) return cfg.countryCode;
+  const clean = String(id ?? '').trim().toUpperCase();
+  return /^[A-Z]{2,8}$/.test(clean) ? clean : '';
 }
 
 export function getCountryServiceAreaSeeds(countryCode: CountryIsoCode): ServiceAreaOption[] {
-  if (countryCode === 'ME') return MONTENEGRO_SERVICE_AREA_OPTIONS;
-  if (countryCode === 'HR') return CROATIA_SERVICE_AREA_OPTIONS;
-  if (countryCode === 'HU') return HUNGARY_SERVICE_AREA_OPTIONS;
-  return SERVICE_AREA_OPTIONS;
+  const clean = String(countryCode || '').trim().toUpperCase();
+  if (clean === 'RS') return SERVICE_AREA_OPTIONS;
+  if (clean === 'ME') return MONTENEGRO_SERVICE_AREA_OPTIONS;
+  if (clean === 'HR') return CROATIA_SERVICE_AREA_OPTIONS;
+  if (clean === 'HU') return HUNGARY_SERVICE_AREA_OPTIONS;
+  return [];
+}
+
+export function registerCountryFromScopeRow(row: Record<string, any>): void {
+  const code = String(row.country_code || row.code || '').trim().toUpperCase();
+  if (!code || COUNTRY_BY_CODE[code]) return;
+  const dynamicCfg = buildDynamicCountryConfigFromDbRow(row);
+  if (dynamicCfg) {
+    registerDynamicCountryConfig(dynamicCfg);
+  }
 }
 
 /**
@@ -291,6 +313,7 @@ export function buildFallbackStudioCountryScope(role: StudioRole): StudioCountry
     return {
       authenticated: true,
       isSuperAdmin: true,
+      isCreator: false,
       allowedCountries: COUNTRIES.map((c) => ({
         countryCode: c.countryCode,
         slug: c.id,
@@ -310,6 +333,7 @@ export function buildFallbackStudioCountryScope(role: StudioRole): StudioCountry
   return {
     authenticated: true,
     isSuperAdmin: false,
+    isCreator: false,
     allowedCountries: [
       {
         countryCode: rs.countryCode,
@@ -349,15 +373,23 @@ export async function fetchMyStudioCountryScope(role: StudioRole): Promise<Studi
       ? (data as any).allowed_countries
       : [];
 
-    const mapped: StudioCountryAccessEntry[] = rawCountries.map((row: any) => ({
-      countryCode: (String(row.country_code || 'RS').toUpperCase() as CountryIsoCode),
-      slug: countryCodeToId(row.country_code),
-      nameEn: String(row.name_en || row.country_code || 'Serbia'),
-      publicLaunchStatus: (row.public_launch_status || 'STUDIO_DRAFT') as CountryLaunchStatus | 'SUSPENDED',
-      allowFranchiseDirectPublish: Boolean(row.allow_franchise_direct_publish),
-      canPublishPublic: Boolean(row.can_publish_public),
-      assignedRole: String(row.assigned_role || 'curator'),
-    }));
+    const mapped: StudioCountryAccessEntry[] = rawCountries
+      .filter((row: any) => Boolean(row && row.country_code))
+      .map((row: any) => {
+        registerCountryFromScopeRow(row);
+        const cc = String(row.country_code).trim().toUpperCase() as CountryIsoCode;
+        return {
+          countryCode: cc,
+          slug: String(row.slug || countryCodeToId(cc)).trim().toLowerCase(),
+          nameEn: String(row.name_en || cc),
+          publicLaunchStatus: (row.public_launch_status || 'STUDIO_DRAFT') as CountryLaunchStatus | 'SUSPENDED',
+          allowFranchiseDirectPublish: Boolean(row.allow_franchise_direct_publish),
+          isTestCountry: Boolean(row.is_test_country),
+          config: row.config && typeof row.config === 'object' ? row.config : undefined,
+          canPublishPublic: Boolean(row.can_publish_public),
+          assignedRole: String(row.assigned_role || 'curator'),
+        };
+      });
 
     // If Supabase session isn't mapped yet but Studio session is Super Admin, keep full visibility
     if (mapped.length === 0 && role === 'Super Admin') {
@@ -367,6 +399,8 @@ export async function fetchMyStudioCountryScope(role: StudioRole): Promise<Studi
     return {
       authenticated: Boolean((data as any).authenticated),
       isSuperAdmin: Boolean((data as any).is_super_admin) || role === 'Super Admin',
+      isCreator: Boolean((data as any).is_creator),
+      isDesignatedSuccessor: Boolean((data as any).is_designated_successor),
       allowedCountries: mapped,
       source: 'supabase',
       migrationPending: false,
@@ -374,6 +408,54 @@ export async function fetchMyStudioCountryScope(role: StudioRole): Promise<Studi
   } catch {
     return buildFallbackStudioCountryScope(role);
   }
+}
+
+/**
+ * Discovers any pending country team invitations for the confirmed authenticated user
+ * and activates each country via the existing authoritative
+ * `idemo_activate_country_team_invitation_secure(p_country_code)` RPC.
+ * Supports multi-country membership and NEVER grants automatic public publishing authority.
+ */
+export async function activatePendingCountryTeamInvitationsOnLogin(): Promise<{
+  activatedCountryCodes: string[];
+  errors: string[];
+}> {
+  const activatedCountryCodes: string[] = [];
+  const errors: string[] = [];
+  if (!isSupabaseConfigured()) return { activatedCountryCodes, errors };
+  const supabase = getSupabaseClient();
+  if (!supabase) return { activatedCountryCodes, errors };
+
+  try {
+    const { data: pendingData, error: pendingErr } = await supabase.rpc(
+      'idemo_list_my_pending_team_invitations_secure'
+    );
+    if (pendingErr || !pendingData || typeof pendingData !== 'object') {
+      return { activatedCountryCodes, errors };
+    }
+    const rawCodes: string[] = Array.isArray((pendingData as any).pending_country_codes)
+      ? (pendingData as any).pending_country_codes.map((c: unknown) => String(c || '').trim().toUpperCase())
+      : Array.isArray((pendingData as any).pending_invitations)
+        ? (pendingData as any).pending_invitations.map((inv: any) => String(inv?.country_code || '').trim().toUpperCase())
+        : [];
+    const countryCodes: string[] = Array.from(new Set(rawCodes.filter((c): c is string => c.length > 0)));
+
+    for (const cc of countryCodes) {
+      const { error: actErr } = await supabase.rpc(
+        'idemo_activate_country_team_invitation_secure',
+        { p_country_code: cc }
+      );
+      if (actErr) {
+        errors.push(`${cc}: ${actErr.message}`);
+      } else {
+        activatedCountryCodes.push(cc);
+      }
+    }
+  } catch (err: any) {
+    errors.push(String(err?.message || err || 'Activation check failed'));
+  }
+
+  return { activatedCountryCodes, errors };
 }
 
 /**
@@ -417,4 +499,214 @@ export async function updateCountryFranchiseGovernance(
   }
 
   return { success: true };
+}
+
+// ============================================================================
+// CREATOR CONTINUITY & CONTROLLED SUCCESSION (Proposed Principle 42)
+// Uses explicit server-enforced public.creator_authority_registry &
+// public.creator_designated_successor + native Supabase Auth MFA (AAL2).
+// ============================================================================
+
+export interface CreatorContinuityHistoryEntry {
+  action: string;
+  result: string;
+  created_at: string;
+  summary: Record<string, any>;
+}
+
+export interface CreatorContinuityStatus {
+  success: boolean;
+  error?: string;
+  migrationPending?: boolean;
+  is_creator: boolean;
+  is_super_admin: boolean;
+  is_designated_successor: boolean;
+  can_manage_succession: boolean;
+  creator_initialized: boolean;
+  caller_mfa_verified: boolean;
+  caller_fresh_mfa_ready: boolean;
+  active_creator: {
+    user_id?: string;
+    email?: string;
+    authority_source?: string;
+    granted_at?: string;
+    mfa_verified?: boolean;
+    assigned?: boolean;
+  } | null;
+  designated_successor: {
+    id: string;
+    user_id: string;
+    email: string;
+    status: 'DORMANT';
+    nominated_at: string;
+    nomination_note?: string | null;
+    account_verified: boolean;
+    mfa_verified: boolean;
+    operational_privileges_granted: false;
+    can_self_activate: false;
+  } | null;
+  history: CreatorContinuityHistoryEntry[];
+}
+
+export async function getCreatorContinuityStatusViaSupabase(): Promise<CreatorContinuityStatus> {
+  const empty: CreatorContinuityStatus = {
+    success: false,
+    is_creator: false,
+    is_super_admin: false,
+    is_designated_successor: false,
+    can_manage_succession: false,
+    creator_initialized: false,
+    caller_mfa_verified: false,
+    caller_fresh_mfa_ready: false,
+    active_creator: null,
+    designated_successor: null,
+    history: [],
+  };
+  if (!isSupabaseConfigured()) {
+    return { ...empty, error: 'Supabase is not configured.' };
+  }
+  const supabase = getSupabaseClient();
+  if (!supabase) return { ...empty, error: 'Supabase client unavailable.' };
+
+  const { data, error } = await supabase.rpc('idemo_get_creator_continuity_status_secure');
+  if (error) {
+    const msg = String(error.message || '');
+    const missing = /Could not find the function|does not exist/i.test(msg);
+    return {
+      ...empty,
+      error: missing ? 'Creator Continuity migration (20261226070000) is not deployed yet.' : msg,
+      migrationPending: missing,
+    };
+  }
+  if (!data || typeof data !== 'object' || !(data as any).success) {
+    return { ...empty, error: String((data as any)?.error || 'Unavailable') };
+  }
+
+  return {
+    success: true,
+    is_creator: Boolean((data as any).is_creator),
+    is_super_admin: Boolean((data as any).is_super_admin),
+    is_designated_successor: Boolean((data as any).is_designated_successor),
+    can_manage_succession: Boolean((data as any).can_manage_succession),
+    creator_initialized: Boolean((data as any).creator_initialized),
+    caller_mfa_verified: Boolean((data as any).caller_mfa_verified),
+    caller_fresh_mfa_ready: Boolean((data as any).caller_fresh_mfa_ready),
+    active_creator: (data as any).active_creator || null,
+    designated_successor: (data as any).designated_successor || null,
+    history: Array.isArray((data as any).history) ? (data as any).history : [],
+  };
+}
+
+export async function nominateDesignatedSuccessorViaSupabase(
+  successorEmail: string,
+  nominationNote?: string
+): Promise<{ success: boolean; error?: string; message?: string; replacedPrevious?: boolean }> {
+  const supabase = getSupabaseClient();
+  if (!supabase) return { success: false, error: 'SUPABASE_UNAVAILABLE', message: 'Supabase is not connected.' };
+
+  const { data, error } = await supabase.rpc('idemo_nominate_designated_successor_secure', {
+    p_successor_email: successorEmail.trim().toLowerCase(),
+    p_nomination_note: nominationNote?.trim() || null,
+  });
+  if (error) return { success: false, error: 'RPC_ERROR', message: error.message };
+  if (!data || !(data as any).success) {
+    return {
+      success: false,
+      error: String((data as any)?.error || 'NOMINATION_FAILED'),
+      message: String((data as any)?.message || (data as any)?.error || 'Could not nominate Designated Successor.'),
+    };
+  }
+  return {
+    success: true,
+    replacedPrevious: Boolean((data as any).replaced_previous),
+    message: String((data as any).message || 'Designated Successor saved in DORMANT status with zero operational access.'),
+  };
+}
+
+export async function revokeDesignatedSuccessorViaSupabase(
+  reason?: string
+): Promise<{ success: boolean; error?: string; message?: string }> {
+  const supabase = getSupabaseClient();
+  if (!supabase) return { success: false, error: 'SUPABASE_UNAVAILABLE', message: 'Supabase is not connected.' };
+
+  const { data, error } = await supabase.rpc('idemo_revoke_designated_successor_secure', {
+    p_reason: reason?.trim() || null,
+  });
+  if (error) return { success: false, error: 'RPC_ERROR', message: error.message };
+  if (!data || !(data as any).success) {
+    return {
+      success: false,
+      error: String((data as any)?.error || 'REVOKE_FAILED'),
+      message: String((data as any)?.message || (data as any)?.error || 'Could not revoke Designated Successor.'),
+    };
+  }
+  return { success: true, message: 'Designated Successor nomination revoked and recorded permanently.' };
+}
+
+/**
+ * Performs a fresh native Supabase Auth MFA (AAL2) challenge & verification
+ * using the Creator's enrolled TOTP factor so the JWT carries a fresh MFA timestamp.
+ */
+export async function verifyFreshMfaChallengeViaSupabase(
+  totpCode: string
+): Promise<{ success: boolean; error?: string }> {
+  const supabase = getSupabaseClient();
+  if (!supabase) return { success: false, error: 'Supabase is not connected.' };
+
+  const cleanCode = totpCode.replace(/\s+/g, '');
+  if (!/^\d{6}$/.test(cleanCode)) {
+    return { success: false, error: 'Enter the 6-digit code from your authenticator app.' };
+  }
+
+  try {
+    const { data: factorsData, error: listErr } = await supabase.auth.mfa.listFactors();
+    if (listErr) return { success: false, error: listErr.message };
+
+    const verifiedTotp = (factorsData?.totp || []).find((f: any) => f.status === 'verified');
+    if (!verifiedTotp) {
+      return {
+        success: false,
+        error: 'No verified authenticator (TOTP) factor is enrolled on your account. Enroll MFA in your account security settings first.',
+      };
+    }
+
+    const { error: verifyErr } = await supabase.auth.mfa.challengeAndVerify({
+      factorId: verifiedTotp.id,
+      code: cleanCode,
+    });
+    if (verifyErr) {
+      return { success: false, error: verifyErr.message || 'MFA verification failed. Check the 6-digit code and try again.' };
+    }
+
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: String(err?.message || 'MFA verification failed.') };
+  }
+}
+
+export async function transferCreatorAuthorityVoluntaryViaSupabase(
+  expectedSuccessorEmail: string,
+  confirmationPhrase: string,
+  reason?: string
+): Promise<{ success: boolean; error?: string; message?: string }> {
+  const supabase = getSupabaseClient();
+  if (!supabase) return { success: false, error: 'SUPABASE_UNAVAILABLE', message: 'Supabase is not connected.' };
+
+  const { data, error } = await supabase.rpc('idemo_transfer_creator_authority_voluntary_secure', {
+    p_expected_successor_email: expectedSuccessorEmail.trim().toLowerCase(),
+    p_confirmation_phrase: confirmationPhrase.trim(),
+    p_reason: reason?.trim() || null,
+  });
+  if (error) return { success: false, error: 'RPC_ERROR', message: error.message };
+  if (!data || !(data as any).success) {
+    return {
+      success: false,
+      error: String((data as any)?.error || 'TRANSFER_FAILED'),
+      message: String((data as any)?.message || (data as any)?.error || 'Creator authority transfer blocked by server.'),
+    };
+  }
+  return {
+    success: true,
+    message: `Creator authority transferred atomically to ${String((data as any).new_creator_email || expectedSuccessorEmail)}. Your previous Creator authority has been removed and recorded permanently.`,
+  };
 }

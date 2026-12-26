@@ -1,0 +1,48 @@
+{
+  "format": "IDEMO-country-draft-v1",
+  "countryCode": "ZZ",
+  "mode": "draft",
+  "recommendations": [
+    {
+      "key": "ZZ-01",
+      "mandatoryRoots": true,
+      "pillar": "ROOTS",
+      "category": "History",
+      "serviceAreaId": "sa-zz-central",
+      "coordinates": {
+        "lat": 48.1412,
+        "lng": 11.5865
+      },
+      "recommendedVisitDuration": 120,
+      "travelOrigin": "Zed City (Central Square)",
+      "travelTimeMinutes": 15,
+      "estimatedCost": "€12 - €18",
+      "preferredTransport": "Walking",
+      "seasonality": "year-round",
+      "practicalInfo": {
+        "opening_hours": "Daily 09:00-18:00",
+        "admission_fee": "€12 standard entry",
+        "website": "https://example.zz/old-stone-archive"
+      },
+      "translations": {
+        "en": {
+          "title": "Old Stone Archive of Zed City",
+          "tagline": "Foundational civic stonework and highland craft chronicle",
+          "shortDescription": "A preserved twelfth-century limestone guildhall housing early maps, stone masonry tools, and civic charters of Zedland.",
+          "longDescription": "Rising above the upper terrace of Zed City, the Old Stone Archive traces eight centuries of regional masonry, trade weights, and alpine waterworks. Visitors walk quiet vaulted rooms where original guild ledgers remain on display beside panoramic courtyard arches.",
+          "location": "Upper Terrace, Zed City",
+          "bestTimeToVisit": "Morning between 09:00 and 11:00 for quiet galleries and clear light",
+          "insiderTip": "Ask at the courtyard desk for access to the north cloister roof stair, included with standard admission."
+        }
+      },
+      "humanityConnection": "Local master stonemasons still repair the courtyard arches using traditional lime mortar techniques passed down across four generations.",
+      "sources": [
+        "Synthetic ZZ Sandbox Editorial Fixture (Package 2A.3a)"
+      ],
+      "checkedOn": "2026-12-25",
+      "media": [],
+      "editorialBrief": "Synthetic complete ROOTS recommendation verifying reusable boilerplate onboarding, Mood Orbit, and Planner compatibility.",
+      "reviewWarnings": []
+    }
+  ]
+}

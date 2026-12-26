@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { type CountryId, normalizeCountryId } from '../config/countries';
+import { type CountryId, findCountryConfigStrict, resolveKnownCountryId } from '../config/countries';
 
 export const SUPPORTED_INTERFACE_LANGS = ['en', 'sr', 'hu', 'de', 'es', 'ru', 'zh'] as const;
 export type SupportedInterfaceLang = (typeof SUPPORTED_INTERFACE_LANGS)[number];
@@ -19,23 +19,18 @@ export function normalizeInterfaceLang(raw: string | null | undefined): Supporte
   return null;
 }
 
-export function countryIdToUrlCode(countryId: CountryId | string): 'rs' | 'me' | 'hr' | 'hu' {
-  const normalized = normalizeCountryId(countryId);
-  switch (normalized) {
-    case 'montenegro':
-      return 'me';
-    case 'croatia':
-      return 'hr';
-    case 'hungary':
-      return 'hu';
-    case 'serbia':
-    default:
-      return 'rs';
-  }
+export function resolveCountryIsoCodeStrict(countryId: CountryId | string | null | undefined): string | null {
+  const cfg = findCountryConfigStrict(countryId);
+  return cfg ? cfg.countryCode.toUpperCase() : null;
 }
 
-export function countryIdToIsoCode(countryId: CountryId | string): 'RS' | 'ME' | 'HR' | 'HU' {
-  return countryIdToUrlCode(countryId).toUpperCase() as 'RS' | 'ME' | 'HR' | 'HU';
+export function countryIdToUrlCode(countryId: CountryId | string): string {
+  const iso = resolveCountryIsoCodeStrict(countryId);
+  return iso ? iso.toLowerCase() : '';
+}
+
+export function countryIdToIsoCode(countryId: CountryId | string): string {
+  return resolveCountryIsoCodeStrict(countryId) ?? '';
 }
 
 export const UPCOMING_COUNTRY_IDS = ['turkey', 'greece', 'italy', 'spain'] as const;
@@ -104,7 +99,7 @@ export function parseCampaignDeepLink(search: string): ParsedCampaignDeepLink {
 
   return {
     countryParam,
-    countryId: upcomingCountryId ? null : countryParam ? normalizeCountryId(countryParam) : null,
+    countryId: upcomingCountryId ? null : countryParam ? resolveKnownCountryId(countryParam) : null,
     upcomingCountryId,
     langParam: normalizeInterfaceLang(langRaw),
     collectionParam,

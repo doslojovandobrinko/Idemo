@@ -308,6 +308,103 @@ async function main() {
     assert.ok(totalBytes < 700 * 1024, `Combined 8-image WebP size (${totalBytes} B) must be < 700 KiB`);
   });
 
+  // 9. Gate 4.2 — Shared coordinate opening geometry, 0.0px O alignment across viewports, and 1.2s hold + 1.3s transition
+  runTest('Gate 4.2 opening animation aligns wheel exactly onto IdemoLogo letter O across all responsive viewports and holds stationary for 1.2s before preserving the 1.3s transition', () => {
+    const { OPENING_WORDMARK_GEOMETRY, OPENING_TIMING } = selectorModule;
+    const root = process.cwd();
+    const indexCss = fs.readFileSync(path.join(root, 'src/index.css'), 'utf8');
+    const logoTsx = fs.readFileSync(path.join(root, 'src/components/IdemoLogo.tsx'), 'utf8');
+
+    // Confirm canonical IdemoLogo letter O coordinates have not drifted
+    assert.ok(logoTsx.includes("tight ? '50 46 750 208'"), 'IdemoLogo tight viewBox must remain 50 46 750 208');
+    assert.ok(
+      logoTsx.includes('<circle cx="720" cy="150" r="62" stroke={inkColor} strokeWidth="36" fill="none" />'),
+      'IdemoLogo letter O circle must remain cx=720 cy=150 r=62 strokeWidth=36 (outer diameter 160)'
+    );
+
+    // Verify timing preservation: 1200ms hold + 1300ms existing transition (800ms glide/expand + 500ms reveal, 580ms IDEM fade) = 2500ms
+    assert.equal(OPENING_TIMING.holdMs, 1200);
+    assert.equal(OPENING_TIMING.idemFadeMs, 580);
+    assert.equal(OPENING_TIMING.wheelExpandMs, 800);
+    assert.equal(OPENING_TIMING.revealMs, 500);
+    assert.equal(OPENING_TIMING.transitionMs, 1300);
+    assert.equal(OPENING_TIMING.totalMs, 2500);
+
+    // Confirm CSS uses exact square stage + exact derived transform and timing stops
+    assert.ok(indexCss.includes('container-type: size;'), 'Stage wrapper must establish size container');
+    assert.ok(
+      indexCss.includes('width: min(100cqw, 100cqh, 360px, 58dvh);') &&
+        indexCss.includes('height: min(100cqw, 100cqh, 360px, 58dvh);'),
+      'Stage must enforce equal width and height S x S'
+    );
+    assert.ok(
+      indexCss.includes(`width: ${OPENING_WORDMARK_GEOMETRY.wordmarkWidthPct}%;`) &&
+        indexCss.includes(`height: ${OPENING_WORDMARK_GEOMETRY.wordmarkHeightPct}%;`),
+      'Opening wordmark SVG must use explicit percentage dimensions matching 750:208 ratio'
+    );
+    assert.ok(
+      indexCss.includes('animation: idemo-opening-wheel-expand 2500ms linear 0ms 1 both;') &&
+        indexCss.includes('animation: idemo-opening-idem-slide 2500ms linear 0ms 1 both;') &&
+        indexCss.includes('animation: idemo-opening-labels-reveal 2500ms linear 0ms 1 both;') &&
+        indexCss.includes('animation: idemo-opening-chrome-reveal 2500ms linear 0ms 1 both;'),
+      'All four opening CSS animations must share the exact 2500ms clock'
+    );
+    assert.ok(
+      indexCss.includes(
+        `transform: translate3d(${OPENING_WORDMARK_GEOMETRY.wheelInitialTranslateXPct}%, 0, 0) scale(${OPENING_WORDMARK_GEOMETRY.wheelInitialScale});`
+      ),
+      'Initial wheel transform must match shared-coordinate O derivation exactly'
+    );
+    assert.ok(
+      indexCss.includes('0%, 48%') && indexCss.includes('71.2%, 100%') && indexCss.includes('80%, 100%'),
+      'Keyframes must hold 0..48% (1200ms), fade IDEM 48..71.2% (580ms), expand wheel 48..80% (800ms), reveal labels/chrome 80..100% (500ms)'
+    );
+
+    // Mathematical verification across all required responsive viewports (including short iOS Safari preview)
+    const viewports = [
+      { label: '360px mobile', vw: 360, vh: 640 },
+      { label: '375px iPhone SE', vw: 375, vh: 667 },
+      { label: '390px iPhone', vw: 390, vh: 844 },
+      { label: '393x515 iOS Safari AI Studio iframe', vw: 393, vh: 515 },
+      { label: '430px iPhone Pro Max', vw: 430, vh: 932 },
+      { label: '768px tablet', vw: 768, vh: 1024 },
+      { label: '1440px desktop', vw: 1440, vh: 900 },
+    ];
+
+    const chromeReservePx = 232; // top/bottom padding + header + disclaimer
+    for (const vp of viewports) {
+      const cqw = Math.min(vp.vw - 40, 390);
+      const cqh = Math.max(180, vp.vh - chromeReservePx);
+      const stageS = Math.min(cqw, cqh, 360, vp.vh * 0.58);
+
+      const wordmarkW = stageS * (OPENING_WORDMARK_GEOMETRY.wordmarkWidthPct / 100);
+      const unitPx = wordmarkW / 750;
+      const logoLeftX = (stageS - wordmarkW) / 2;
+
+      // Expected O geometry from canonical IdemoLogo coordinates
+      const expectedOCx = logoLeftX + (720 - 50) * unitPx;
+      const expectedOCy = stageS / 2;
+      const expectedODiam = 160 * unitPx;
+      const expectedGapAfterM = 30 * unitPx;
+      const mRightEdgeX = logoLeftX + (610 - 50) * unitPx;
+
+      // Actual wheel geometry inside S x S square stage
+      const actualWheelCx = stageS / 2 + stageS * (OPENING_WORDMARK_GEOMETRY.wheelInitialTranslateXPct / 100);
+      const actualWheelCy = stageS / 2 + stageS * (OPENING_WORDMARK_GEOMETRY.wheelInitialTranslateYPct / 100);
+      const actualWheelDiam = stageS * OPENING_WORDMARK_GEOMETRY.wheelInitialScale * (416 / 600);
+      const actualWheelLeftEdgeX = actualWheelCx - actualWheelDiam / 2;
+      const actualWheelRightEdgeX = actualWheelCx + actualWheelDiam / 2;
+      const actualGapAfterM = actualWheelLeftEdgeX - mRightEdgeX;
+      const fullCompositionCenterX = (logoLeftX + actualWheelRightEdgeX) / 2;
+
+      assert.ok(Math.abs(actualWheelCx - expectedOCx) < 0.01, `${vp.label}: wheel cx drift >= 0.01px`);
+      assert.ok(Math.abs(actualWheelCy - expectedOCy) < 0.001, `${vp.label}: wheel cy drift >= 0.001px`);
+      assert.ok(Math.abs(actualWheelDiam - expectedODiam) < 0.01, `${vp.label}: wheel diameter drift >= 0.01px`);
+      assert.ok(Math.abs(actualGapAfterM - expectedGapAfterM) < 0.01, `${vp.label}: gap after M drift >= 0.01px`);
+      assert.ok(Math.abs(fullCompositionCenterX - stageS / 2) < 0.01, `${vp.label}: IDEMO horizontal centering drift >= 0.01px`);
+    }
+  });
+
   console.log(`\nSummary: ${passed} passed, ${failed} failed`);
   if (failed > 0) {
     process.exit(1);

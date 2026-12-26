@@ -1,24 +1,22 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { 
-  Compass, 
-  MapPin, 
-  Users, 
-  PackageCheck, 
-  Activity, 
-  ShieldCheck, 
-  Clock, 
-  ArrowUpRight, 
-  AlertCircle, 
-  Layers, 
-  Sparkles,
-  FileCheck2,
-  Lock,
+import {
+  Compass,
+  MapPin,
+  Users,
+  PackageCheck,
+  Activity,
+  ShieldCheck,
+  ArrowRight,
   AlertTriangle,
-  CheckCircle2
+  UserPlus,
+  Plus,
+  FileCheck,
+  Award,
+  Building2,
 } from 'lucide-react';
 import { StudioUserSession, StudioTab } from './types';
 import { CuratorAttentionRadar } from './CuratorAttentionRadar';
-import { aggregateCuratorTasks, CuratorTask } from '../../lib/curatorTaskService';
+import { aggregateCuratorTasks } from '../../lib/curatorTaskService';
 import { Recommendation } from '../../types';
 import { INITIAL_RECOMMENDATIONS } from '../../constants';
 import { draftExpansionPool } from '../../data/recommendations/serbia/draft_expansion';
@@ -26,17 +24,26 @@ import { fetchPartnerProfileReviewQueue, PartnerProfileQueueItem } from '../../l
 import { getPartnerRecommendationProposals } from '../../lib/partnerProposalService';
 import { getLocalStudioDrafts } from '../../lib/recommendationWorkflowService';
 import { getSupabaseClient } from '../../lib/supabaseClient';
-import { CountryIsoCode, COUNTRY_BY_CODE } from '../../config/countries';
+import { CountryIsoCode, COUNTRY_BY_CODE, findCountryConfigStrict } from '../../config/countries';
 import {
   isRecordForCountry,
   isPartnerProfileQueueItemForCountry,
   isPartnerProposalForCountry,
 } from '../../lib/destinationIsolation';
-import { countryCodeToId } from '../../lib/studioCountryScopeService';
+import { StudioCountryScopeResult, countryCodeToId } from '../../lib/studioCountryScopeService';
+import {
+  getCountryFlagEmoji,
+  getStudioCardPreviewMedia,
+} from '../../lib/countryOnboardingSelfService';
+import {
+  isAssetForeignToCountry,
+  resolveStudioCountryMedia,
+} from '../../lib/studioCountryMedia';
 
 interface StudioDashboardProps {
   session: StudioUserSession;
   activeCountryCode?: CountryIsoCode;
+  countryScope?: StudioCountryScopeResult;
   onNavigateTab: (tab: StudioTab, itemId?: string) => void;
   recommendationCount?: number;
   partnerCount?: number;
@@ -44,17 +51,67 @@ interface StudioDashboardProps {
   editorialStatuses?: Record<string, 'CANDIDATE' | 'NEEDS RESEARCH' | 'APPROVED' | 'MERGE CANDIDATE' | 'RETIRED'>;
 }
 
+interface WorkspacePhotoCardSpec {
+  id: StudioTab;
+  testId: string;
+  eyebrow: string;
+  title: string;
+  description: string;
+  metaText: string;
+  image: string;
+  icon: React.ReactNode;
+  attentionNotice?: string;
+  targetItemId?: string;
+}
+
 export function StudioDashboard({
   session,
   activeCountryCode = 'RS',
+  countryScope,
   onNavigateTab,
   recommendationCount = 113,
   partnerCount = 5,
   customRecommendations = [],
-  editorialStatuses = {}
+  editorialStatuses = {},
 }: StudioDashboardProps) {
   const activeCountryId = countryCodeToId(activeCountryCode);
-  const activeCountryMeta = COUNTRY_BY_CODE[activeCountryCode] || COUNTRY_BY_CODE.RS;
+  const activeCountryAccess = countryScope?.allowedCountries.find(
+    (c) => c.countryCode === activeCountryCode
+  );
+  const activeCountryMeta =
+    findCountryConfigStrict(activeCountryCode) || COUNTRY_BY_CODE[activeCountryCode];
+  const activeCountryName =
+    activeCountryAccess?.nameEn ||
+    activeCountryMeta?.nativeName ||
+    activeCountryMeta?.name?.en ||
+    activeCountryCode;
+  const activeLaunchStatus =
+    activeCountryAccess?.publicLaunchStatus ||
+    activeCountryMeta?.publicLaunchStatus ||
+    'STUDIO_DRAFT';
+  const isSuperAdmin = session.role === 'Super Admin' || Boolean(countryScope?.isSuperAdmin);
+
+  const countryMedia = useMemo(
+    () => resolveStudioCountryMedia(activeCountryCode, activeCountryAccess?.config),
+    [activeCountryCode, activeCountryAccess?.config]
+  );
+  const heroImage = countryMedia.hero.src;
+  const flagEmoji = getCountryFlagEmoji(activeCountryCode);
+  const cardPhotos = countryMedia.cards;
+
+  const dynamicAreas: string[] = useMemo(() => {
+    if (activeCountryCode === 'RS') {
+      return ['Belgrade', 'Novi Sad', 'Zlatibor', 'Niš', 'Subotica'];
+    }
+    const cfgAreas = Array.isArray(activeCountryAccess?.config?.serviceAreas)
+      ? activeCountryAccess.config.serviceAreas
+          .map((s: any) => String(s?.name_en || s?.code || ''))
+          .filter(Boolean)
+      : [];
+    if (cfgAreas.length > 0) return cfgAreas;
+    return (activeCountryMeta?.serviceAreas || []).map((s) => s.nameEn);
+  }, [activeCountryCode, activeCountryAccess, activeCountryMeta]);
+
   const [partnerQueue, setPartnerQueue] = useState<PartnerProfileQueueItem[]>([]);
   const [refreshRevision, setRefreshRevision] = useState(0);
 
@@ -71,9 +128,9 @@ export function StudioDashboard({
         // Fallback gracefully
       }
     }
-    loadQueue();
+    void loadQueue();
 
-    const handleRefresh = () => setRefreshRevision(prev => prev + 1);
+    const handleRefresh = () => setRefreshRevision((prev) => prev + 1);
     window.addEventListener('storage', handleRefresh);
     window.addEventListener('focus', handleRefresh);
     window.addEventListener('idemo_partner_proposals_updated', handleRefresh);
@@ -86,7 +143,6 @@ export function StudioDashboard({
     };
   }, []);
 
-  // Aggregated recommendations pool (strictly isolated to active country)
   const allRecs = useMemo(() => {
     let localDrafts: Recommendation[] = [];
     try {
@@ -94,369 +150,468 @@ export function StudioDashboard({
     } catch {
       localDrafts = [];
     }
-    const basePool = activeCountryCode === 'RS'
-      ? [...localDrafts, ...customRecommendations, ...INITIAL_RECOMMENDATIONS, ...draftExpansionPool]
-      : [...localDrafts, ...customRecommendations];
+    const basePool =
+      activeCountryCode === 'RS'
+        ? [...localDrafts, ...customRecommendations, ...INITIAL_RECOMMENDATIONS, ...draftExpansionPool]
+        : [...localDrafts, ...customRecommendations];
 
     const map = new Map<string, Recommendation>();
-    basePool.forEach(r => {
+    basePool.forEach((r) => {
       if (!r || !r.id || map.has(r.id)) return;
       const belongs = isRecordForCountry(activeCountryId, r as any, {
-        isKnownCanonicalSerbiaRecord: activeCountryCode === 'RS' && INITIAL_RECOMMENDATIONS.some((i) => i.id === r.id),
+        isKnownCanonicalSerbiaRecord:
+          activeCountryCode === 'RS' && INITIAL_RECOMMENDATIONS.some((i) => i.id === r.id),
         idCandidates: [r.id, r.serviceAreaId],
         textCandidates: [r.location, r.title],
       });
-      if (belongs) {
-        map.set(r.id, r);
-      }
+      if (belongs) map.set(r.id, r);
     });
     return Array.from(map.values());
   }, [customRecommendations, refreshRevision, activeCountryCode, activeCountryId]);
 
-  // Country-scoped Partner Passport review queue
-  const scopedPartnerQueue = useMemo(() => {
-    return partnerQueue.filter((item) => isPartnerProfileQueueItemForCountry(activeCountryId, item));
-  }, [partnerQueue, activeCountryId]);
+  const scopedPartnerQueue = useMemo(
+    () => partnerQueue.filter((item) => isPartnerProfileQueueItemForCountry(activeCountryId as any, item)),
+    [partnerQueue, activeCountryId]
+  );
 
-  // Aggregate live proposals (strictly isolated to active country)
   const proposals = useMemo(() => {
     try {
       return getPartnerRecommendationProposals().filter((p) =>
-        isPartnerProposalForCountry(activeCountryId, p as any)
+        isPartnerProposalForCountry(activeCountryId as any, p as any)
       );
     } catch {
       return [];
     }
   }, [refreshRevision, activeCountryId]);
 
-  // Pending Partner Proposals awaiting Curator review
   const pendingProposals = useMemo(() => {
-    return proposals.filter(p => {
+    return proposals.filter((p) => {
       const isPending =
         p.status === 'AGENT_007_PENDING' ||
         p.status === 'AGENT_007_RECOMMENDED' ||
         (p as any).curatorReviewStatus === 'PENDING';
       const linkedStatus = p.recDraftId ? editorialStatuses[p.recDraftId] : undefined;
-      const isResolved = linkedStatus === 'APPROVED' || linkedStatus === 'RETIRED';
-      return isPending && !isResolved;
+      return isPending && linkedStatus !== 'APPROVED' && linkedStatus !== 'RETIRED';
     });
   }, [proposals, editorialStatuses]);
 
-  // Computed tasks with SLA aging tiers
   const curatorTasks = useMemo(() => {
     return aggregateCuratorTasks({
       recommendations: allRecs,
       editorialStatuses,
       partnerQueue: scopedPartnerQueue,
-      proposals
+      proposals,
     });
   }, [allRecs, editorialStatuses, scopedPartnerQueue, proposals]);
+
+  const activeRecTotal =
+    activeCountryCode === 'RS' ? allRecs.length || recommendationCount : allRecs.length;
+  const approvedCount =
+    activeCountryCode === 'RS'
+      ? 64
+      : allRecs.filter(
+          (r) => editorialStatuses[r.id] === 'APPROVED' || r.publicationStatus === 'PUBLISHED'
+        ).length;
+  const draftCount = Math.max(0, activeRecTotal - approvedCount);
+
+  const featuredRecImage = useMemo(() => {
+    if (cardPhotos.recommendations.isCountryPhotograph) {
+      return cardPhotos.recommendations.src;
+    }
+    for (const r of allRecs) {
+      const resolved = getStudioCardPreviewMedia(r as any, activeCountryCode);
+      if (
+        resolved.isApprovedMedia &&
+        resolved.src &&
+        !isAssetForeignToCountry(resolved.src, activeCountryCode)
+      ) {
+        return resolved.src;
+      }
+    }
+    return cardPhotos.recommendations.src;
+  }, [allRecs, activeCountryCode, cardPhotos.recommendations]);
+
+  const primaryWorkspaceCards: WorkspacePhotoCardSpec[] = [
+    {
+      id: 'destinations',
+      testId: 'workspace-card-destinations',
+      eyebrow: 'Regions & hubs',
+      title: 'Destinations',
+      description:
+        dynamicAreas.length > 0
+          ? dynamicAreas.slice(0, 4).join(', ')
+          : `Configure service areas and hubs for ${activeCountryName}.`,
+      metaText:
+        dynamicAreas.length > 0
+          ? `${dynamicAreas.length} ${activeCountryCode === 'RS' ? 'active regions' : 'regions'}`
+          : 'Ready to configure',
+      image: cardPhotos.destinations.src,
+      icon: <MapPin size={14} className="text-[#800020] shrink-0" />,
+    },
+    {
+      id: 'recommendations',
+      testId: 'workspace-card-recommendations',
+      eyebrow: 'Curated catalog',
+      title: 'Recommendations',
+      description: `Browse photographic cards, import lists, and refine places in ${activeCountryName}.`,
+      metaText: `${activeRecTotal} places · ${approvedCount} approved`,
+      image: featuredRecImage,
+      icon: <Compass size={14} className="text-[#800020] shrink-0" />,
+      attentionNotice:
+        activeCountryCode === 'RS' && pendingProposals.length > 0
+          ? `${pendingProposals.length} proposal${pendingProposals.length > 1 ? 's' : ''} pending`
+          : undefined,
+      targetItemId: pendingProposals[0]?.recDraftId,
+    },
+    {
+      id: 'partners',
+      testId: 'workspace-card-partners',
+      eyebrow: 'Local hosts & guides',
+      title: 'Partners',
+      description: 'Review vetted partner passports, hospitality credentials, and availability.',
+      metaText:
+        activeCountryCode === 'RS'
+          ? `${partnerCount} partners · ${scopedPartnerQueue.length} to review`
+          : `Country scoped · ${scopedPartnerQueue.length} to review`,
+      image: cardPhotos.partners.src,
+      icon: <Users size={14} className="text-[#800020] shrink-0" />,
+      attentionNotice:
+        scopedPartnerQueue.length > 0
+          ? `${scopedPartnerQueue.length} passport review${scopedPartnerQueue.length > 1 ? 's' : ''}`
+          : undefined,
+    },
+    {
+      id: 'team-access',
+      testId: 'workspace-card-team-access',
+      eyebrow: 'Country-scoped roles',
+      title: 'Team & access',
+      description: `Invite local editors, curators, and translators for ${activeCountryName}.`,
+      metaText: '5 country roles · Publishing off',
+      image: cardPhotos.teamAccess.src,
+      icon: <UserPlus size={14} className="text-[#800020] shrink-0" />,
+    },
+    {
+      id: 'editorial-review',
+      testId: 'workspace-card-editorial-review',
+      eyebrow: 'Quality governance',
+      title: 'Editorial Review',
+      description: 'Verify copy accuracy, translations, coordinates, and photo approvals.',
+      metaText:
+        draftCount > 0 ? `${draftCount} draft${draftCount > 1 ? 's' : ''} in curation` : 'All places reviewed',
+      image: cardPhotos.editorialReview.src,
+      icon: <FileCheck size={14} className="text-[#800020] shrink-0" />,
+    },
+    {
+      id: 'publications',
+      testId: 'workspace-card-publications',
+      eyebrow: 'Package releases',
+      title: 'Releases',
+      description:
+        activeLaunchStatus === 'LIVE'
+          ? `Manage live destination package versions and launch readiness for ${activeCountryName}.`
+          : `Track private launch readiness. Visitors cannot see ${activeCountryName} yet.`,
+      metaText: activeLaunchStatus === 'LIVE' ? 'v1.2.0 · Live to visitors' : 'Draft · Team only',
+      image: cardPhotos.releases.src,
+      icon: <PackageCheck size={14} className="text-[#800020] shrink-0" />,
+    },
+  ];
+
+  const secondaryModules: Array<{
+    id: StudioTab;
+    title: string;
+    subtitle: string;
+    image: string;
+    icon: React.ReactNode;
+  }> = [
+    ...(activeCountryCode === 'RS'
+      ? [
+          {
+            id: 'made-in-serbia' as StudioTab,
+            title: 'Made in Serbia',
+            subtitle: 'Artisan producers, heritage makers & regional craft directory',
+            image: cardPhotos.madeInSerbia.src,
+            icon: <Award size={15} className="text-[#800020] shrink-0" />,
+          },
+        ]
+      : []),
+    {
+      id: 'private-escapes',
+      title: 'Private Escapes',
+      subtitle: `Exclusive hospitality retreats & private openings in ${activeCountryName}`,
+      image: cardPhotos.privateEscapes.src,
+      icon: <Building2 size={15} className="text-[#800020] shrink-0" />,
+    },
+    {
+      id: 'partner-coverage',
+      title: 'Partner Coverage',
+      subtitle: 'Check which curated places have verified local hosts ready',
+      image: cardPhotos.partnerCoverage.src,
+      icon: <ShieldCheck size={15} className="text-[#5D6B3C] shrink-0" />,
+    },
+    ...(activeCountryCode !== 'RS'
+      ? [
+          {
+            id: 'operations' as StudioTab,
+            title: 'Operations',
+            subtitle: 'System checks, offline package integrity & diagnostics',
+            image: cardPhotos.operations.src,
+            icon: <Activity size={15} className="text-[#5D6B3C] shrink-0" />,
+          },
+        ]
+      : []),
+  ];
+
   return (
-    <div className="space-y-6 font-sans">
-      {/* Welcome Banner */}
-      <div className="bg-white border border-[#E5E3DB] rounded-3xl p-6 sm:p-8 relative overflow-hidden shadow-xs">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 relative z-10">
-          <div>
-            <div className="flex items-center gap-2 mb-2 flex-wrap">
-              <span className="px-2.5 py-1 rounded-md bg-[#23251E] text-white font-mono text-[9px] uppercase tracking-widest font-bold">
-                {activeCountryMeta.brandTitle.toUpperCase()} · STUDIO DESK
-              </span>
-              <span className={`px-2.5 py-1 rounded-md font-mono text-[9px] uppercase tracking-widest font-bold border ${
-                activeCountryMeta.publicLaunchStatus === 'LIVE'
-                  ? 'bg-[#E8F5E9] border-[#C8E6C9] text-[#2E7D32]'
-                  : 'bg-[#FFF8E1] border-[#FFE082] text-[#B45309]'
-              }`}>
-                {activeCountryMeta.publicLaunchStatus === 'LIVE' ? 'LIVE · SYSTEM HEALTHY' : `${activeCountryMeta.publicLaunchStatus} · PRIVATE CURATION`}
-              </span>
-            </div>
-            <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#1E2E20] tracking-tight">
-              Welcome, {session.name}
-            </h1>
-            <p className="text-[#8C8A7D] text-xs sm:text-sm font-sans mt-1 max-w-2xl leading-relaxed">
-              {activeCountryCode === 'RS'
-                ? 'Business operational workspace for destination curation, recommendation completeness audits, partner readiness verification, and package publishing.'
-                : `Isolated ${activeCountryMeta.brandTitle} curation workspace (${activeCountryMeta.currencySymbol}, ${activeCountryMeta.phonePrefix}). All drafts remain private to IDEMO Studio until formally published by IDEMO Group.`}
-            </p>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => onNavigateTab(activeCountryCode === 'RS' ? 'publications' : 'recommendations')}
-              className="px-4 py-2.5 rounded-xl bg-[#23251E] hover:bg-[#32352B] text-white font-mono text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer shadow-sm active:scale-95"
-            >
-              <PackageCheck size={14} className="text-[#C5A059]" />
-              <span>{activeCountryCode === 'RS' ? 'Publishing Console' : `Curate ${activeCountryMeta.name.en}`}</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Top Business Metrics Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 font-mono">
-        {/* Metric 1: Destinations */}
-        <div 
-          onClick={() => onNavigateTab('destinations')}
-          className="bg-white p-5 rounded-2xl border border-[#E5E3DB] hover:border-[#23251E]/30 transition-all cursor-pointer shadow-xs group"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] uppercase tracking-wider text-[#8C8A7D] font-bold">
-              Destinations
-            </span>
-            <div className="p-2 rounded-xl bg-[#FAF9F5] text-[#8A1F1F] group-hover:scale-110 transition-transform">
-              <MapPin size={18} />
-            </div>
-          </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-3xl font-serif font-bold text-[#1E2E20]">
-              {activeCountryCode === 'RS' ? 5 : activeCountryMeta.serviceAreas.length}
-            </span>
-            <span className="text-xs text-[#2E7D32] font-semibold">
-              {activeCountryCode === 'RS' ? 'Active Regions' : 'Canonical Regions'}
-            </span>
-          </div>
-          <p className="text-[11px] text-[#8C8A7D] mt-1 font-sans truncate">
-            {activeCountryCode === 'RS'
-              ? 'Belgrade, Novi Sad, Zlatibor, Niš, Subotica'
-              : activeCountryMeta.serviceAreas.map((s) => s.nameEn).slice(0, 4).join(', ')}
-          </p>
-        </div>
-
-        {/* Metric 2: Recommendations Breakdown */}
-        <div 
-          onClick={() => onNavigateTab('recommendations', pendingProposals[0]?.recDraftId || pendingProposals[0]?.id)}
-          className="bg-white p-5 rounded-2xl border border-[#E5E3DB] hover:border-[#23251E]/30 transition-all cursor-pointer shadow-xs group"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] uppercase tracking-wider text-[#8C8A7D] font-bold">
-              Recommendations
-            </span>
-            <div className="p-2 rounded-xl bg-[#FAF9F5] text-[#C5A059] group-hover:scale-110 transition-transform">
-              <Compass size={18} />
-            </div>
-          </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-3xl font-serif font-bold text-[#1E2E20]">
-              {activeCountryCode === 'RS' ? (allRecs.length || recommendationCount) : allRecs.length}
-            </span>
-            <span className="text-xs text-[#2E7D32] font-semibold">
-              {activeCountryCode === 'RS'
-                ? '64 Approved'
-                : `${allRecs.filter((r) => editorialStatuses[r.id] === 'APPROVED' || r.publicationStatus === 'PUBLISHED').length} Approved`}
-            </span>
-          </div>
-          {activeCountryCode === 'RS' && pendingProposals.length > 0 ? (
-            <p className="text-[11px] text-[#B45309] font-bold mt-1 font-sans flex items-center gap-1">
-              <AlertTriangle size={12} className="text-[#B45309] shrink-0" />
-              <span>{pendingProposals.length} Partner {pendingProposals.length === 1 ? 'Proposal' : 'Proposals'} Pending</span>
-            </p>
-          ) : (
-            <p className="text-[11px] text-[#8C8A7D] mt-1 font-sans">
-              {activeCountryCode === 'RS'
-                ? '49 Draft Expansion candidates'
-                : allRecs.length === 0
-                  ? `Ready for Agent 007 ${activeCountryMeta.name.en} curation`
-                  : `${allRecs.length} isolated ${activeCountryCode} drafts`}
-            </p>
-          )}
-        </div>
-
-        {/* Metric 3: Partners Breakdown */}
-        <div 
-          onClick={() => onNavigateTab('partners')}
-          className="bg-white p-5 rounded-2xl border border-[#E5E3DB] hover:border-[#23251E]/30 transition-all cursor-pointer shadow-xs group"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] uppercase tracking-wider text-[#8C8A7D] font-bold">
-              Onboarded Partners
-            </span>
-            <div className="p-2 rounded-xl bg-[#FAF9F5] text-[#2E7D32] group-hover:scale-110 transition-transform">
-              <Users size={18} />
-            </div>
-          </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-3xl font-serif font-bold text-[#1E2E20]">{partnerCount}</span>
-            <span className="text-xs text-[#2E7D32] font-semibold">3 Active / Routable</span>
-          </div>
-          <p className="text-[11px] text-[#8C8A7D] mt-1 font-sans">
-            1 Candidate, 1 Verification pending
-          </p>
-        </div>
-
-        {/* Metric 4: Package Version */}
-        <div 
-          onClick={() => onNavigateTab('publications')}
-          className="bg-white p-5 rounded-2xl border border-[#E5E3DB] hover:border-[#23251E]/30 transition-all cursor-pointer shadow-xs group"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] uppercase tracking-wider text-[#8C8A7D] font-bold">
-              Published Package
-            </span>
-            <div className="p-2 rounded-xl bg-[#FAF9F5] text-[#23251E] group-hover:scale-110 transition-transform">
-              <PackageCheck size={18} />
-            </div>
-          </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-3xl font-serif font-bold text-[#1E2E20]">v1.2.0</span>
-            <span className="text-xs text-[#2E7D32] font-semibold">SHA-256 Valid</span>
-          </div>
-          <p className="text-[11px] text-[#8C8A7D] mt-1 font-sans">
-            Canonical Serbia package active
-          </p>
-        </div>
-      </div>
-
-      {/* Business-Critical Overview Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 font-sans">
-        {/* Status Breakdown Panel */}
-        <div className="lg:col-span-2 space-y-6">
-          {/* Curation & Provider Pipelines */}
-          <div className="bg-white border border-[#E5E3DB] rounded-3xl p-6 shadow-xs space-y-5">
-            <h3 className="font-serif text-lg font-bold text-[#1E2E20] border-b border-[#E5E3DB] pb-3">
-              Curation & Partner Pipeline Summary
-            </h3>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 font-mono text-xs">
-              {/* Recommendations Status */}
-              <div 
-                onClick={() => onNavigateTab('recommendations', pendingProposals[0]?.recDraftId || pendingProposals[0]?.id)}
-                className="p-4 rounded-2xl bg-[#FAF9F5] border border-[#E5E3DB] space-y-3 cursor-pointer hover:border-[#23251E]/30 transition-all"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-[#1E2E20] uppercase text-[10px]">
-                    Recommendations by Status
-                  </span>
-                  <Compass size={16} className="text-[#C5A059]" />
-                </div>
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[#8C8A7D]">Approved for Release:</span>
-                    <span className="font-bold text-[#2E7D32] bg-[#E8F5E9] px-2 py-0.5 rounded-md">64 items</span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[#8C8A7D]">Draft Candidates:</span>
-                    <span className="font-bold text-[#F57F17] bg-[#FFF8E1] px-2 py-0.5 rounded-md">{49 + pendingProposals.length} items</span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[#8C8A7D]">Partner Proposals Pending:</span>
-                    <span className={`font-bold px-2 py-0.5 rounded-md ${
-                      pendingProposals.length > 0
-                        ? 'text-[#B45309] bg-[#FFF8E1] border border-[#FFE082]'
-                        : 'text-[#8C8A7D] bg-[#E5E3DB]'
-                    }`}>
-                      {pendingProposals.length} {pendingProposals.length === 1 ? 'item' : 'items'}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Partners Status */}
-              <div 
-                onClick={() => onNavigateTab('partners')}
-                className="p-4 rounded-2xl bg-[#FAF9F5] border border-[#E5E3DB] space-y-3 cursor-pointer hover:border-[#23251E]/30 transition-all"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-[#1E2E20] uppercase text-[10px]">
-                    Partners by Lifecycle Stage
-                  </span>
-                  <Users size={16} className="text-[#2E7D32]" />
-                </div>
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[#8C8A7D]">Active & Routable:</span>
-                    <span className="font-bold text-[#2E7D32] bg-[#E8F5E9] px-2 py-0.5 rounded-md">3 partners</span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[#8C8A7D]">Verification Pending:</span>
-                    <span className="font-bold text-[#F57F17] bg-[#FFF8E1] px-2 py-0.5 rounded-md">1 partner</span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[#8C8A7D]">New Candidates:</span>
-                    <span className="font-bold text-[#1E2E20] bg-[#E5E3DB] px-2 py-0.5 rounded-md">1 partner</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Coverage Control Status */}
-              <div 
-                onClick={() => onNavigateTab('partner-coverage')}
-                className="p-4 rounded-2xl bg-[#FAF9F5] border border-[#E5E3DB] space-y-2 cursor-pointer hover:border-[#23251E]/30 transition-all col-span-1 sm:col-span-2"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-[#1E2E20] uppercase text-[10px] flex items-center gap-1.5 font-mono">
-                    <ShieldCheck size={14} className="text-[#C5A059]" />
-                    Studio Partner Coverage Control Matrix
-                  </span>
-                  <span className="text-[10px] font-bold text-[#2E7D32] bg-[#E8F5E9] px-2 py-0.5 rounded-md font-mono">
-                    Active Matrix
-                  </span>
-                </div>
-                <p className="text-[11px] text-[#8C8A7D] font-sans">
-                  Governed, one-click operational surface for recommendation eligibility, partner lifecycle, introduction readiness, and routing pool management.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Dynamic Curator Attention Radar with Aging SLA indicators */}
-          <CuratorAttentionRadar 
-            tasks={curatorTasks} 
-            onNavigateTab={onNavigateTab} 
+    <div data-testid="studio-dashboard-workspace" className="space-y-7 font-sans text-[#2D3025]">
+      {/* Country-Specific Panoramic Editorial Hero Card (Matches Render 01 Composition) */}
+      <section
+        data-testid="dashboard-country-hero"
+        className="relative rounded-2xl border border-[#DDD8CC] bg-[#FAF9F5] overflow-hidden shadow-[0_1px_3px_rgba(45,48,37,0.04)]"
+      >
+        {/* Mobile Hero Top Panorama */}
+        <div className="sm:hidden relative h-44 w-full overflow-hidden">
+          <img
+            key={`${activeCountryCode}-hero-mobile`}
+            src={heroImage}
+            alt={
+              countryMedia.hero.isNeutralIllustration
+                ? `${activeCountryName} editorial illustration`
+                : `${activeCountryName} panoramic landscape`
+            }
+            referrerPolicy="no-referrer"
+            onError={(e) => {
+              const img = e.currentTarget;
+              if (!img.dataset.fallbackApplied) {
+                img.dataset.fallbackApplied = '1';
+                img.src = countryMedia.neutralFallbacks.hero;
+              }
+            }}
+            className="w-full h-full object-cover object-center"
+          />
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                'linear-gradient(180deg, rgba(250,249,245,0) 45%, rgba(250,249,245,0.92) 92%, #FAF9F5 100%)',
+            }}
           />
         </div>
 
-        {/* Operator Quick Actions Sidebar */}
-        <div className="bg-white border border-[#E5E3DB] rounded-3xl p-6 shadow-xs space-y-4">
-          <h3 className="font-serif text-lg font-bold text-[#1E2E20] border-b border-[#E5E3DB] pb-3">
-            Quick Operator Actions
-          </h3>
-          <div className="space-y-2.5">
+        {/* Desktop & Tablet Full-Bleed Right Panorama with Ivory Editorial Dissolve */}
+        <div className="hidden sm:block absolute inset-y-0 right-0 w-[68%] overflow-hidden">
+          <img
+            key={`${activeCountryCode}-hero-desktop`}
+            src={heroImage}
+            alt={
+              countryMedia.hero.isNeutralIllustration
+                ? `${activeCountryName} editorial illustration`
+                : `${activeCountryName} panoramic landscape`
+            }
+            referrerPolicy="no-referrer"
+            onError={(e) => {
+              const img = e.currentTarget;
+              if (!img.dataset.fallbackApplied) {
+                img.dataset.fallbackApplied = '1';
+                img.src = countryMedia.neutralFallbacks.hero;
+              }
+            }}
+            className="w-full h-full object-cover object-center"
+          />
+        </div>
+        <div
+          className="hidden sm:block absolute inset-0 pointer-events-none"
+          style={{
+            background:
+              'linear-gradient(90deg, #FAF9F5 0%, #FAF9F5 33%, rgba(250,249,245,0.93) 47%, rgba(250,249,245,0.16) 69%, rgba(250,249,245,0) 100%)',
+          }}
+        />
+
+        {/* Editorial Hero Copy & Primary Actions */}
+        <div className="relative z-10 px-5 pb-6 pt-1 sm:p-8 lg:px-9 lg:py-8 sm:max-w-[64%] min-h-[196px] sm:min-h-[228px] flex flex-col justify-center space-y-3.5">
+          <div className="space-y-2">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.13em] text-[#5D6B3C]">
+              Welcome back, {session.name}
+            </p>
+            <h1 className="font-serif text-[36px] sm:text-[44px] font-bold text-[#1F2119] leading-[1.03] tracking-tight">
+              {activeCountryName}
+            </h1>
+            <div className="flex flex-wrap items-center gap-2.5 pt-0.5">
+              <span className="text-xl leading-none select-none" role="img" aria-label={activeCountryName}>
+                {flagEmoji}
+              </span>
+              <span
+                className={`px-2.5 py-0.5 rounded-md text-xs font-semibold ${
+                  activeLaunchStatus === 'LIVE'
+                    ? 'bg-[#EBF2E4] text-[#3B5728]'
+                    : 'bg-[#EFE6C8] text-[#6B4E14]'
+                }`}
+              >
+                {activeLaunchStatus === 'LIVE' ? 'Live to visitors' : 'Draft'}
+              </span>
+              <span className="text-xs font-medium text-[#525447] tabular-nums">
+                {dynamicAreas.length} regions · {activeRecTotal} places
+              </span>
+            </div>
+          </div>
+
+          <p className="text-sm text-[#4A4C40] leading-relaxed max-w-[390px]">
+            {activeLaunchStatus === 'LIVE'
+              ? `Curate destinations, review editorial quality, and coordinate verified local hosts across ${activeCountryName}.`
+              : `Only your team can see this draft. Prepare destinations, places, and local editors privately.`}
+          </p>
+
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
+            {isSuperAdmin && (
+              <button
+                type="button"
+                data-testid="dashboard-add-country-btn"
+                onClick={() => onNavigateTab('add-country')}
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#800020] hover:bg-[#6A001A] active:bg-[#570015] text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer shadow-xs whitespace-nowrap"
+              >
+                <Plus size={16} />
+                <span>Add country</span>
+              </button>
+            )}
+
             <button
+              type="button"
               onClick={() => onNavigateTab('recommendations')}
-              className="w-full p-3 rounded-2xl border border-[#E5E3DB] hover:border-[#23251E] bg-[#FAF9F5] hover:bg-white text-left transition-all cursor-pointer flex items-center justify-between group"
+              className="min-h-[44px] px-4 py-2.5 rounded-xl bg-white/95 border border-[#CFCAC0] hover:border-[#800020] hover:text-[#800020] text-[#1F2119] text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
             >
-              <div>
-                <span className="text-xs font-bold text-[#1E2E20] font-mono">Recommendation Editor</span>
-                <p className="text-[10px] text-[#8C8A7D]">Create, edit & score curated items</p>
-              </div>
-              <ArrowUpRight size={16} className="text-[#8C8A7D] group-hover:text-[#1E2E20] transition-colors" />
-            </button>
-
-            <button
-              onClick={() => onNavigateTab('partners')}
-              className="w-full p-3 rounded-2xl border border-[#E5E3DB] hover:border-[#23251E] bg-[#FAF9F5] hover:bg-white text-left transition-all cursor-pointer flex items-center justify-between group"
-            >
-              <div>
-                <span className="text-xs font-bold text-[#1E2E20] font-mono">Partner Directory & Editor</span>
-                <p className="text-[10px] text-[#8C8A7D]">Onboard partners & score readiness</p>
-              </div>
-              <ArrowUpRight size={16} className="text-[#8C8A7D] group-hover:text-[#1E2E20] transition-colors" />
-            </button>
-
-            <button
-              onClick={() => onNavigateTab('publications')}
-              className="w-full p-3 rounded-2xl border border-[#E5E3DB] hover:border-[#23251E] bg-[#FAF9F5] hover:bg-white text-left transition-all cursor-pointer flex items-center justify-between group"
-            >
-              <div>
-                <span className="text-xs font-bold text-[#1E2E20] font-mono">Destination Publishing</span>
-                <p className="text-[10px] text-[#8C8A7D]">Build immutable package bundle</p>
-              </div>
-              <ArrowUpRight size={16} className="text-[#8C8A7D] group-hover:text-[#1E2E20] transition-colors" />
-            </button>
-
-            <button
-              onClick={() => onNavigateTab('operations')}
-              className="w-full p-3 rounded-2xl border border-[#E5E3DB] hover:border-[#23251E] bg-[#FAF9F5] hover:bg-white text-left transition-all cursor-pointer flex items-center justify-between group"
-            >
-              <div>
-                <span className="text-xs font-bold text-[#8C8A7D] font-mono">System Operations & Diagnostics</span>
-                <p className="text-[10px] text-[#8C8A7D]">Infrastructure logs & telemetry</p>
-              </div>
-              <Activity size={16} className="text-[#8C8A7D]" />
+              <Compass size={16} className="text-[#800020]" />
+              <span>Recommendations</span>
             </button>
           </div>
         </div>
-      </div>
+      </section>
+
+      {/* Primary Photographic Operational Workspace Cards (3-col Desktop / 2-col Tablet / 1-col Mobile) */}
+      <section aria-label={`${activeCountryName} workspace sections`} className="space-y-4">
+        <div className="flex items-end justify-between gap-3">
+          <div>
+            <h2 className="font-serif text-[24px] sm:text-[26px] font-bold text-[#1F2119] tracking-tight leading-tight">
+              Country workspace
+            </h2>
+            <p className="text-sm text-[#5B5D51] mt-0.5">
+              Select a workspace area to curate, review, or coordinate {activeCountryName}.
+            </p>
+          </div>
+        </div>
+
+        <div
+          data-testid="dashboard-photo-cards-grid"
+          className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5"
+        >
+          {primaryWorkspaceCards.map((card) => (
+            <button
+              key={card.id}
+              type="button"
+              data-testid={card.testId}
+              onClick={() => onNavigateTab(card.id, card.targetItemId)}
+              className="group text-left bg-white border border-[#DDD8CC] hover:border-[#800020]/65 rounded-2xl overflow-hidden shadow-[0_1px_2px_rgba(45,48,37,0.04)] hover:shadow-md transition-all cursor-pointer flex flex-col"
+            >
+              {/* Photographic 16:10 Card Header */}
+              <div className="relative aspect-[16/10] w-full bg-[#ECE8DE] overflow-hidden">
+                <img
+                  key={`${activeCountryCode}-card-${card.id}`}
+                  src={card.image}
+                  alt={`${card.title} — ${activeCountryName}`}
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                  onError={(e) => {
+                    const img = e.currentTarget;
+                    if (!img.dataset.fallbackApplied) {
+                      img.dataset.fallbackApplied = '1';
+                      img.src = countryMedia.neutralFallbacks.landscapeCard;
+                    }
+                  }}
+                  className="w-full h-full object-cover object-center group-hover:scale-[1.03] transition-transform duration-300"
+                />
+                {card.attentionNotice && (
+                  <span className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-[#F7DC79] text-[#4A3408] text-xs font-semibold shadow-xs inline-flex items-center gap-1">
+                    <AlertTriangle size={12} className="shrink-0" />
+                    <span>{card.attentionNotice}</span>
+                  </span>
+                )}
+              </div>
+
+              {/* Editorial Card Copy */}
+              <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-3.5 w-full">
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#525447]">
+                    {card.icon}
+                    <span>{card.eyebrow}</span>
+                  </div>
+                  <h3 className="font-serif text-[21px] font-bold text-[#1F2119] leading-snug group-hover:text-[#800020] transition-colors">
+                    {card.title}
+                  </h3>
+                  <p className="text-[13px] text-[#5B5D51] leading-relaxed line-clamp-2">
+                    {card.description}
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-[#F0ECE2]">
+                  <span className="text-xs font-semibold text-[#3F4136] tabular-nums truncate">
+                    {card.metaText}
+                  </span>
+                  <span className="w-7 h-7 rounded-lg text-[#800020] group-hover:bg-[#FBECEC] flex items-center justify-center transition-colors shrink-0">
+                    <ArrowRight size={15} className="group-hover:translate-x-0.5 transition-transform" />
+                  </span>
+                </div>
+              </div>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* Specialized Collections & Coverage Photographic Strip */}
+      <section aria-label="Additional country programs" className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {secondaryModules.map((mod) => (
+          <button
+            key={mod.id}
+            type="button"
+            data-testid={`workspace-secondary-${mod.id}`}
+            onClick={() => onNavigateTab(mod.id)}
+            className="group text-left bg-white border border-[#DDD8CC] hover:border-[#800020]/60 rounded-2xl p-3 flex items-center gap-3.5 shadow-[0_1px_2px_rgba(45,48,37,0.03)] hover:shadow-sm transition-all cursor-pointer"
+          >
+            <div className="w-20 h-16 rounded-xl overflow-hidden bg-[#ECE8DE] shrink-0">
+              <img
+                key={`${activeCountryCode}-secondary-${mod.id}`}
+                src={mod.image}
+                alt={mod.title}
+                loading="lazy"
+                referrerPolicy="no-referrer"
+                onError={(e) => {
+                  const img = e.currentTarget;
+                  if (!img.dataset.fallbackApplied) {
+                    img.dataset.fallbackApplied = '1';
+                    img.src = countryMedia.neutralFallbacks.editorialCard;
+                  }
+                }}
+                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+              />
+            </div>
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <div className="flex items-center gap-1.5">
+                {mod.icon}
+                <span className="font-serif text-[16px] font-bold text-[#1F2119] group-hover:text-[#800020] transition-colors truncate">
+                  {mod.title}
+                </span>
+              </div>
+              <p className="text-xs text-[#5B5D51] line-clamp-2 leading-snug">
+                {mod.subtitle}
+              </p>
+            </div>
+            <ArrowRight
+              size={15}
+              className="text-[#800020] opacity-70 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all shrink-0 mr-1"
+            />
+          </button>
+        ))}
+      </section>
+
+      {/* Preserved Curator Attention Radar (Actionable Editorial Tasks) */}
+      <CuratorAttentionRadar tasks={curatorTasks} onNavigateTab={onNavigateTab} />
     </div>
   );
 }
-

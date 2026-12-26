@@ -156,6 +156,8 @@ import {
   resolveCanonicalRecommendationId,
 } from './utils/carouselDeduplication';
 import PremiumCarousel from './components/PremiumCarousel';
+import { CarouselIndicator } from './components/CarouselIndicator';
+import { HorizontalScrollNav } from './components/HorizontalScrollNav';
 import HomeRecommendationCard, {
   isApprovedImageSessionCached,
   isUrlPresentInBrowserCache,
@@ -211,13 +213,17 @@ import { CountrySelectorScreen } from './components/CountrySelectorScreen';
 import {
   COUNTRY_BY_ID,
   CountryId,
+  bootstrapLiveCountriesFromSupabase,
+  findCountryConfigStrict,
   getCountryConfig,
   getInvariantBrandName,
   getLivePublicCountries,
   getPersistedCountryId,
+  hydrateCachedLiveDynamicCountries,
   normalizeCountryId,
   setPersistedCountryId,
   shouldShowPublicCountrySelector,
+  subscribeDynamicCountryRegistry,
 } from './config/countries';
 import {
   COUNTRY_SWITCH_COPY,
@@ -1496,13 +1502,10 @@ export default function App() {
     setHasUnreadPartnerProposal(nextUnreadCount > 0);
     setHasPartnerUnseenBadge(checkAnyPartnerUnseenBadge(selectedCountryId));
     if (typeof document === 'undefined') return;
-    document.title = selectedCountryId === 'montenegro'
-      ? 'IDEMO Montenegro Concierge & Planner'
-      : selectedCountryId === 'croatia'
-        ? 'IDEMO Croatia Concierge & Planner'
-        : selectedCountryId === 'hungary'
-          ? 'IDEMO Hungary Concierge & Planner'
-          : 'IDEMO Serbia Concierge & Planner';
+    const activeCountryCfg = findCountryConfigStrict(selectedCountryId);
+    document.title = activeCountryCfg
+      ? `${activeCountryCfg.brandTitle} Concierge & Planner`
+      : 'IDEMO Concierge & Planner';
   }, [selectedCountryId]);
 
   // Synchronous state refs for rock-solid history event handling
@@ -1868,6 +1871,23 @@ export default function App() {
     [selectedCountryId]
   );
 
+  const [liveCountryRegistryTick, setLiveCountryRegistryTick] = useState(0);
+
+  // Hydrate cached live dynamic countries immediately (offline-first) and refresh from Supabase
+  useEffect(() => {
+    hydrateCachedLiveDynamicCountries();
+    const unsub = subscribeDynamicCountryRegistry(() => {
+      setLiveCountryRegistryTick((n) => n + 1);
+    });
+    if (isSupabaseConfigured()) {
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        void bootstrapLiveCountriesFromSupabase(supabase);
+      }
+    }
+    return unsub;
+  }, []);
+
   const bookmarkCatalogContext = useMemo<BookmarkCatalogContext>(() => {
     const expectedCountries = getLivePublicCountries().map((c) => c.countryCode);
     return {
@@ -1875,7 +1895,7 @@ export default function App() {
       loadedCountries: isLiveCatalogLoaded ? expectedCountries : undefined,
       isCompleteCatalog: isLiveCatalogLoaded,
     };
-  }, [isLiveCatalogLoaded]);
+  }, [isLiveCatalogLoaded, liveCountryRegistryTick]);
 
   // Non-destructively upgrade legacy bare bookmark IDs ONLY when the full multi-country
   // catalogue has loaded and confirms an unambiguous single-country owner
@@ -2188,11 +2208,12 @@ export default function App() {
 
       let resolvedCountry: CountryId = selectedCountryIdRef.current;
       if (countryParam && parsedCountryId && !upcomingCountryId) {
-        const requestedConfig = getCountryConfig(parsedCountryId);
-        if (requestedConfig.publicLaunchStatus === 'LIVE' || isPreviewParam || selectorPreviewParam) {
-          resolvedCountry = parsedCountryId;
-          selectedCountryIdRef.current = parsedCountryId;
-          setSelectedCountryId(parsedCountryId);
+        const requestedConfig = findCountryConfigStrict(parsedCountryId);
+        const isPublicLive = Boolean(requestedConfig && requestedConfig.publicLaunchStatus === 'LIVE' && requestedConfig.isTestCountry !== true);
+        if (requestedConfig && (isPublicLive || isPreviewParam || selectorPreviewParam)) {
+          resolvedCountry = requestedConfig.id;
+          selectedCountryIdRef.current = requestedConfig.id;
+          setSelectedCountryId(requestedConfig.id);
         }
       }
 
@@ -2258,7 +2279,7 @@ export default function App() {
           })
         );
       } else if (screenParam) {
-        const validScreens: AppScreen[] = ['country-selector', 'landing', 'home', 'explore', 'plan', 'profile'];
+        const validScreens: AppScreen[] = ['country-selector', 'landing', 'home', 'explore', 'plan', 'profile', 'studio'];
         if (validScreens.includes(screenParam as AppScreen)) {
           setCurrentScreen(screenParam as AppScreen);
           safeStorage.setItem('idemo_onboarded_v3', 'true');
@@ -4291,20 +4312,22 @@ export default function App() {
 
   const activeCountryProducers = useMemo(
     () =>
-      selectedCountryId === 'montenegro'
-        ? DEFAULT_MADE_IN_MONTENEGRO_PRODUCERS
-        : selectedCountryId === 'croatia'
-          ? DEFAULT_MADE_IN_CROATIA_PRODUCERS
-          : selectedCountryId === 'hungary'
-            ? DEFAULT_MADE_IN_HUNGARY_PRODUCERS
-            : madeInSerbiaProducers,
+      selectedCountryId === 'serbia'
+        ? madeInSerbiaProducers
+        : selectedCountryId === 'montenegro'
+          ? DEFAULT_MADE_IN_MONTENEGRO_PRODUCERS
+          : selectedCountryId === 'croatia'
+            ? DEFAULT_MADE_IN_CROATIA_PRODUCERS
+            : selectedCountryId === 'hungary'
+              ? DEFAULT_MADE_IN_HUNGARY_PRODUCERS
+              : [],
     [selectedCountryId, madeInSerbiaProducers]
   );
 
   // All-country Visitor Private Openings (offline-safe: stays empty/hidden when offline or none live)
   const activeCountryIsoCode = useMemo(
-    () => (COUNTRY_BY_ID[selectedCountryId]?.countryCode || 'RS').toUpperCase(),
-    [selectedCountryId]
+    () => (findCountryConfigStrict(selectedCountryId)?.countryCode || 'RS').toUpperCase(),
+    [selectedCountryId, liveCountryRegistryTick]
   );
   const [publicPrivileges, setPublicPrivileges] = useState<PublicPartnerPrivilege[]>([]);
   const [isPrivatePrivilegesOpen, setIsPrivatePrivilegesOpen] = useState(false);
@@ -5240,7 +5263,7 @@ export default function App() {
       <PrivatePrivilegesModal
         isOpen={isPrivatePrivilegesOpen}
         onClose={() => setIsPrivatePrivilegesOpen(false)}
-        countryName={COUNTRY_BY_ID[selectedCountryId]?.name?.en || activeCountryIsoCode}
+        countryName={findCountryConfigStrict(selectedCountryId)?.name?.en || activeCountryIsoCode}
         countryCode={activeCountryIsoCode}
         privileges={publicPrivileges}
         allRecommendations={allRecommendations}
@@ -7719,28 +7742,6 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
               />
             )}
           />
-          {recommendations.length > 1 && (() => {
-            const maxDots = 7;
-            const total = recommendations.length;
-            const half = Math.floor(maxDots / 2);
-            const start = Math.max(0, Math.min(total - maxDots, activeRecIndex - half));
-            const end = Math.min(total, start + maxDots);
-            return (
-              <div className="mt-1.5 flex justify-center gap-1.5" aria-hidden="true">
-                {Array.from({ length: end - start }, (_, offset) => {
-                  const idx = start + offset;
-                  return (
-                    <div
-                      key={idx}
-                      className={`h-1 rounded-full transition-all duration-300 ${
-                        idx === activeRecIndex ? 'bg-accent-red w-3.5' : 'bg-brand-charcoal/18 w-1'
-                      }`}
-                    />
-                  );
-                })}
-              </div>
-            );
-          })()}
         </section>
         )}
 
@@ -8465,7 +8466,12 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
         </div>
 
         {/* Tab switcher */}
-        <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1 pt-1 border-b border-border-main/10">
+        <HorizontalScrollNav
+          className="border-b border-border-main/10"
+          fadeBg="#FAF9F5"
+          ariaLabel="Useful tips sections"
+          trackClassName="flex gap-2 pb-1 pt-1"
+        >
           {[
             {
               id: 'stories',
@@ -8512,7 +8518,7 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
               <span>{tab.label}</span>
             </button>
           ))}
-        </div>
+        </HorizontalScrollNav>
 
         {/* Tab content renderer inside motion container */}
         <AnimatePresence mode="wait">
@@ -9726,7 +9732,7 @@ function DetailsCTA({
         >
           <span
             aria-hidden="true"
-            className="w-[24px] h-[24px] rounded-full border-[1.5px] border-white/85 flex items-center justify-center text-[13px] font-sans font-bold leading-none text-white"
+            className="w-[24px] h-[24px] rounded-full bg-[#65765F] ring-1 ring-[#FAF9F5]/45 shadow-xs flex items-center justify-center text-[13px] font-sans font-bold leading-none text-[#FAF9F5]"
           >
             ?
           </span>
@@ -10554,28 +10560,30 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, journeyOr
               ))}
             </div>
             
-            {/* Carousel Pagination Dots */}
-            <div className="flex justify-center gap-1.5 mt-2">
-              {getQuickFacts(recommendation, language).map((_, idx) => (
-                <div 
-                  key={idx} 
-                  onClick={() => {
+            {/* Universal Carousel Indicator for Quick Facts */}
+            {(() => {
+              const totalItems = getQuickFacts(recommendation, language).length;
+              if (totalItems <= 1) return null;
+              return (
+                <CarouselIndicator
+                  total={totalItems}
+                  activeIndex={activeFactIndex}
+                  onChange={(nextIdx) => {
                     triggerHaptic(5);
                     if (factCarouselRef.current) {
-                      const totalItems = getQuickFacts(recommendation, language).length;
                       const scrollWidth = factCarouselRef.current.scrollWidth;
                       const clientWidth = factCarouselRef.current.clientWidth;
                       const maxScrollLeft = scrollWidth - clientWidth;
-                      const targetScroll = (idx / (totalItems - 1 || 1)) * maxScrollLeft;
+                      const targetScroll = (nextIdx / (totalItems - 1 || 1)) * maxScrollLeft;
                       factCarouselRef.current.scrollTo({ left: targetScroll, behavior: 'smooth' });
                     }
                   }}
-                  className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
-                    activeFactIndex === idx ? 'w-4 bg-[#8A1F1F]' : 'w-1.5 bg-brand-charcoal/20 hover:bg-brand-charcoal/40'
-                  }`}
+                  ariaLabel="Quick facts navigation"
+                  compact
+                  className="mt-1"
                 />
-              ))}
-            </div>
+              );
+            })()}
           </div>
 
           {recommendation.equivalents?.[language] && (
@@ -14091,8 +14099,8 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
         />
       </div>
 
-      {/* 1a. My Planner Editorial Heading */}
-      <div className="flex items-center justify-between gap-2 -mb-1">
+      {/* 1a. My Planner Editorial Heading — pr-[17px] aligns help orb center vertically with bordered card inset (1px border + 16px padding) */}
+      <div className="flex items-center justify-between gap-2 pr-[17px] -mb-1">
         <h1
           data-testid="planner-heading"
           className="font-serif text-[32px] leading-[1.08] font-bold tracking-[-0.02em] text-[#1D1F19]"
@@ -14101,7 +14109,7 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
         </h1>
         <CompanionHelpButton
           context={plannerTab === 'saved' ? 'saved_places' : 'my_planner'}
-          className="-mr-2 shrink-0"
+          className="shrink-0"
         />
       </div>
 
@@ -14242,8 +14250,8 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
       {plannerTab === 'itinerary' && (
       <>
       <div id="planner-itinerary-section" className="scroll-mt-4 space-y-3">
-        <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-3 flex-wrap">
+        <div className="flex items-center justify-between gap-3 pr-[17px]">
+          <div className="flex items-center gap-3 flex-wrap min-w-0">
             <h2
               data-testid="planner-itinerary-heading"
               className="font-serif text-[23px] leading-[1.14] font-bold tracking-[-0.015em] text-[#2D3025]"
@@ -14269,7 +14277,7 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
               </span>
             )}
           </div>
-          <CompanionHelpButton context="my_planner" className="-mr-2 -my-1.5 shrink-0" />
+          <CompanionHelpButton context="my_planner" className="-my-1.5 shrink-0" />
         </div>
 
         {scheduledItems.length > 0 && (
@@ -15027,7 +15035,7 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
                     >
                       <span
                         aria-hidden="true"
-                        className="w-[24px] h-[24px] rounded-full border-[1.5px] border-white/85 flex items-center justify-center text-[13px] font-sans font-bold leading-none text-white"
+                        className="w-[24px] h-[24px] rounded-full bg-[#65765F] ring-1 ring-[#FAF9F5]/45 shadow-xs flex items-center justify-center text-[13px] font-sans font-bold leading-none text-[#FAF9F5]"
                       >
                         ?
                       </span>
@@ -15053,11 +15061,11 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
                       }}
                       aria-label={t.planner_pdf_help_aria || 'How to share Event Planner as PDF'}
                       title={t.planner_pdf_help_aria || 'How to share Event Planner as PDF'}
-                      className="min-w-[46px] min-h-[50px] px-2.5 flex items-center justify-center bg-[#FAF9F5] hover:bg-[#F2EFE7] active:bg-[#E8E3D8] text-[#800020] transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#800020]"
+                      className="min-w-[46px] min-h-[50px] px-2.5 flex items-center justify-center bg-[#FAF9F5] hover:bg-[#F2EFE7] active:bg-[#E8E3D8] text-[#65765F] transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#65765F]"
                     >
                       <span
                         aria-hidden="true"
-                        className="w-[24px] h-[24px] rounded-full border-[1.5px] border-[#800020] flex items-center justify-center text-[13px] font-sans font-bold leading-none text-[#800020]"
+                        className="w-[24px] h-[24px] rounded-full bg-[#65765F] shadow-xs flex items-center justify-center text-[13px] font-sans font-bold leading-none text-[#FAF9F5]"
                       >
                         ?
                       </span>
@@ -16139,7 +16147,11 @@ function ExploreScreen({
         </p>
       </div>
 
-      <div className={`flex gap-4 overflow-x-auto pb-3 ${gutterClass} no-scrollbar touch-pan-x`}>
+      <HorizontalScrollNav
+        fadeBg="#FAF9F5"
+        ariaLabel={(PAIRINGS_TRANSLATIONS[language] || PAIRINGS_TRANSLATIONS['en']).title}
+        trackClassName={`flex gap-4 pb-3 ${gutterClass} touch-pan-x`}
+      >
         {BUSINESS_PAIRINGS.map((p) => {
           const rec1 = recommendations.find((r: any) => r.id === p.rec1Id);
           const rec2 = recommendations.find((r: any) => r.id === p.rec2Id);
@@ -16225,7 +16237,7 @@ function ExploreScreen({
             </div>
           );
         })}
-      </div>
+      </HorizontalScrollNav>
     </section>
   );
 
@@ -16656,11 +16668,13 @@ function ExploreScreen({
             />
           </div>
         ) : (
-          <div
-            data-testid="explore-category-pills"
+          <HorizontalScrollNav
+            className="-mx-5"
+            testId="explore-category-pills"
             role="listbox"
-            aria-label={t.categories_label || 'Categories'}
-            className="flex gap-2 overflow-x-auto pb-0.5 -mx-5 px-5 no-scrollbar touch-pan-x items-center"
+            ariaLabel={t.categories_label || 'Categories'}
+            fadeBg="#FAF9F5"
+            trackClassName="flex gap-2 pb-0.5 px-5 touch-pan-x items-center"
           >
             <button
               type="button"
@@ -16696,7 +16710,7 @@ function ExploreScreen({
                 </button>
               );
             })}
-          </div>
+          </HorizontalScrollNav>
         )}
 
         {/* 4b. Organic Signature Collections Discovery (Hidden during search/category filter or when country has 0 published collections) */}
@@ -16713,11 +16727,13 @@ function ExploreScreen({
 
         {/* Progressive-Disclosure Medical Subcategory Strip (Visible ONLY when Medical is selected) */}
         {selectedCategory === Category.MEDICAL && (
-          <div
-            data-testid="explore-medical-subcategories"
+          <HorizontalScrollNav
+            className="-mx-5"
+            testId="explore-medical-subcategories"
             role="listbox"
-            aria-label={language === 'sr' ? 'Medicinske podkategorije' : 'Medical specialties'}
-            className="flex gap-2 overflow-x-auto pb-0.5 -mx-5 px-5 no-scrollbar touch-pan-x items-center"
+            ariaLabel={language === 'sr' ? 'Medicinske podkategorije' : 'Medical specialties'}
+            fadeBg="#FAF9F5"
+            trackClassName="flex gap-2 pb-0.5 px-5 touch-pan-x items-center"
           >
             <button
               type="button"
@@ -16759,7 +16775,7 @@ function ExploreScreen({
                 </button>
               );
             })}
-          </div>
+          </HorizontalScrollNav>
         )}
 
         {/* Active Secondary Filter Reset Bar (only shown when non-category filters are applied) */}

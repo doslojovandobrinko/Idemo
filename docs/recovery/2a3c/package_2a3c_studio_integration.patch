@@ -1,0 +1,2545 @@
+diff --git a/src/components/studio/StudioCountryOnboardingSection.tsx b/src/components/studio/StudioCountryOnboardingSection.tsx
+new file mode 100644
+index 0000000..8117bf6
+--- /dev/null
++++ b/src/components/studio/StudioCountryOnboardingSection.tsx
+@@ -0,0 +1,1580 @@
++/**
++ * @license
++ * SPDX-License-Identifier: Apache-2.0
++ *
++ * IDEMO — Package 2A.3 Final Studio Integration (Country Onboarding Section)
++ * Governance Version: 1.2 (Creator-Controlled Country Onboarding)
++ *
++ * Reuses existing verified 2A.3a & 2A.3b components:
++ *   - countryDraftImporter.ts (IDEMO-country-draft-v1 local + server preview & draft apply)
++ *   - countryTeamProvisioner.ts (IDEMO-country-team-v1 local + server preview, apply & revoke)
++ *   - recommendationsLoader.ts (loadRecommendations({ includeDraftsForCountryCode }))
++ *   - studioCountryScopeService.ts (StudioCountryScopeResult / activeCountryCode)
++ *
++ * Security & Governance Invariants:
++ *   - Draft-only editorial imports; never publishes or auto-approves media (Principle 40).
++ *   - Team onboarding remains strictly separate from editorial JSON files.
++ *   - Explicit Super Admin confirmation required before any database write;
++ *     server-side enforcement via idemo_internal.user_is_super_admin(auth.uid()).
++ *   - Zero visitor offline cache writes when previewing drafts.
++ */
++
++import React, { useState, useMemo, useRef, useEffect } from 'react';
++import {
++  Globe,
++  Upload,
++  FileJson,
++  ShieldCheck,
++  CheckCircle2,
++  AlertTriangle,
++  Eye,
++  Users,
++  Lock,
++  RefreshCw,
++  Ban,
++  ArrowRight,
++  Layers,
++  XCircle,
++} from 'lucide-react';
++import { Recommendation } from '../../types';
++import { CountryIsoCode, findCountryConfigStrict } from '../../config/countries';
++import { StudioCountryScopeResult, StudioCountryAccessEntry } from '../../lib/studioCountryScopeService';
++import { StudioTab, StudioUserSession } from './types';
++import { getSupabaseClient } from '../../lib/supabaseClient';
++import { loadRecommendations } from '../../lib/recommendationsLoader';
++import {
++  CountryDraftImportMode,
++  CountryDraftPayloadV1,
++  LocalDraftValidationResult,
++  validateCountryDraftV1Locally,
++  previewCountryDraftImportViaSupabase,
++  applyCountryDraftImportViaSupabase,
++} from '../../lib/countryDraftImporter';
++import {
++  CountryStudioTeamConfigV1,
++  LocalTeamValidationResult,
++  validateCountryTeamConfigLocally,
++  previewCountryTeamProvisioningViaSupabase,
++  applyCountryTeamProvisioningViaSupabase,
++  revokeCountryTeamAccessViaSupabase,
++} from '../../lib/countryTeamProvisioner';
++
++export interface StudioCountryOnboardingSectionProps {
++  session?: StudioUserSession;
++  activeCountryCode: CountryIsoCode;
++  countryScope?: StudioCountryScopeResult;
++  onSelectCountry?: (code: CountryIsoCode) => void;
++  onRefreshCountryScope?: () => Promise<void> | void;
++  onDraftCatalogLoaded?: (countryCode: CountryIsoCode, recs: Recommendation[]) => void;
++  onNavigateTab?: (tab: StudioTab, itemId?: string) => void;
++}
++
++type OnboardingSubTab = 'draft-import' | 'team-provisioning';
++
++interface DraftPreviewServerResult {
++  success?: boolean;
++  valid?: boolean;
++  error?: string;
++  country_code?: string;
++  import_mode?: string;
++  summary?: {
++    total?: number;
++    roots_count?: number;
++    to_create?: number;
++    to_update?: number;
++    skipped_published?: number;
++  };
++  blocking_errors?: Array<{ key?: string; code?: string; message?: string }>;
++  review_warnings?: Array<{ key?: string; code?: string; message?: string }>;
++}
++
++interface DraftApplyServerResult {
++  success?: boolean;
++  applied?: boolean;
++  error?: string;
++  country_code?: string;
++  import_mode?: string;
++  batch_id?: string;
++  created?: number;
++  updated?: number;
++  roots_collection_id?: string | null;
++  review_warnings?: Array<{ key?: string; code?: string; message?: string }>;
++}
++
++interface TeamPreviewItemRow {
++  email: string;
++  assigned_role: string;
++  can_publish_public: boolean;
++  auth_user_id?: string | null;
++  status?: 'ready_to_grant' | 'update_grant' | 'invite_required' | string;
++}
++
++interface TeamPreviewServerResult {
++  success?: boolean;
++  valid?: boolean;
++  ready_to_apply?: boolean;
++  error?: string;
++  country_code?: string;
++  summary?: {
++    total?: number;
++    ready_to_grant?: number;
++    to_update?: number;
++    invite_required?: number;
++  };
++  invites_required_emails?: string[];
++  items?: TeamPreviewItemRow[];
++  blocking_errors?: Array<{ email?: string; code?: string; message?: string }>;
++}
++
++interface TeamApplyServerResult {
++  success?: boolean;
++  applied?: boolean;
++  error?: string;
++  country_code?: string;
++  created?: number;
++  updated?: number;
++  default_publication_authority?: boolean;
++  provisioned_roles?: Array<{
++    auth_user_id: string;
++    assigned_role: string;
++    can_publish_public: boolean;
++  }>;
++}
++
++function stableFingerprint(countryCode: string, mode: string, rawJson: string): string {
++  return `${countryCode}::${mode}::${rawJson.trim()}`;
++}
++
++export function StudioCountryOnboardingSection({
++  session,
++  activeCountryCode,
++  countryScope,
++  onSelectCountry,
++  onRefreshCountryScope,
++  onDraftCatalogLoaded,
++  onNavigateTab,
++}: StudioCountryOnboardingSectionProps) {
++  const isSuperAdmin =
++    session?.role === 'Super Admin' || Boolean(countryScope?.isSuperAdmin);
++
++  const allowedCountries: StudioCountryAccessEntry[] =
++    countryScope?.allowedCountries || [];
++
++  const activeAccess = allowedCountries.find(
++    (c) => c.countryCode === activeCountryCode
++  );
++  const activeCountryMeta = findCountryConfigStrict(activeCountryCode);
++
++  const [subTab, setSubTab] = useState<OnboardingSubTab>('draft-import');
++
++  // --- Draft Configuration & Editorial Import State ---
++  const [importMode, setImportMode] = useState<CountryDraftImportMode>('full_30');
++  const [draftJsonText, setDraftJsonText] = useState<string>('');
++  const [draftFileName, setDraftFileName] = useState<string>('');
++  const [draftParseError, setDraftParseError] = useState<string | null>(null);
++  const [localDraftValidation, setLocalDraftValidation] =
++    useState<LocalDraftValidationResult | null>(null);
++  const [serverDraftPreview, setServerDraftPreview] =
++    useState<DraftPreviewServerResult | null>(null);
++  const [previewedDraftFingerprint, setPreviewedDraftFingerprint] =
++    useState<string>('');
++  const [isPreviewingDraft, setIsPreviewingDraft] = useState(false);
++
++  const [superAdminImportConfirmed, setSuperAdminImportConfirmed] =
++    useState(false);
++  const [isApplyingDraft, setIsApplyingDraft] = useState(false);
++  const [draftApplyReceipt, setDraftApplyReceipt] =
++    useState<DraftApplyServerResult | null>(null);
++
++  // --- Draft Recommendation Preview (via includeDraftsForCountryCode) ---
++  const [draftPreviewRecs, setDraftPreviewRecs] = useState<Recommendation[]>([]);
++  const [draftPreviewSource, setDraftPreviewSource] = useState<string>('');
++  const [draftPreviewLoadedAt, setDraftPreviewLoadedAt] = useState<string>('');
++  const [draftPreviewError, setDraftPreviewError] = useState<string | null>(null);
++  const [isLoadingDraftPreview, setIsLoadingDraftPreview] = useState(false);
++
++  // --- Optional Country Config JSON Inspector (read-only) ---
++  const [configInspectJson, setConfigInspectJson] = useState<Record<string, any> | null>(null);
++  const [configInspectFileName, setConfigInspectFileName] = useState<string>('');
++  const [configInspectError, setConfigInspectError] = useState<string | null>(null);
++
++  // --- Country Studio Team Provisioning State (Strictly Separate) ---
++  const [teamJsonText, setTeamJsonText] = useState<string>('');
++  const [teamFileName, setTeamFileName] = useState<string>('');
++  const [teamParseError, setTeamParseError] = useState<string | null>(null);
++  const [localTeamValidation, setLocalTeamValidation] =
++    useState<LocalTeamValidationResult | null>(null);
++  const [serverTeamPreview, setServerTeamPreview] =
++    useState<TeamPreviewServerResult | null>(null);
++  const [previewedTeamFingerprint, setPreviewedTeamFingerprint] =
++    useState<string>('');
++  const [isPreviewingTeam, setIsPreviewingTeam] = useState(false);
++
++  const [superAdminTeamConfirmed, setSuperAdminTeamConfirmed] = useState(false);
++  const [isApplyingTeam, setIsApplyingTeam] = useState(false);
++  const [teamApplyReceipt, setTeamApplyReceipt] =
++    useState<TeamApplyServerResult | null>(null);
++  const [revokedUserIds, setRevokedUserIds] = useState<Record<string, string>>({});
++  const [revokingUserId, setRevokingUserId] = useState<string | null>(null);
++  const [teamActionFeedback, setTeamActionFeedback] = useState<{
++    type: 'success' | 'error';
++    text: string;
++  } | null>(null);
++
++  const draftFileInputRef = useRef<HTMLInputElement | null>(null);
++  const configFileInputRef = useRef<HTMLInputElement | null>(null);
++  const teamFileInputRef = useRef<HTMLInputElement | null>(null);
++
++  // Reset confirmation and stale previews whenever country changes
++  useEffect(() => {
++    setServerDraftPreview(null);
++    setLocalDraftValidation(null);
++    setPreviewedDraftFingerprint('');
++    setSuperAdminImportConfirmed(false);
++    setDraftApplyReceipt(null);
++    setDraftPreviewRecs([]);
++    setDraftPreviewSource('');
++    setDraftPreviewLoadedAt('');
++    setDraftPreviewError(null);
++
++    setServerTeamPreview(null);
++    setLocalTeamValidation(null);
++    setPreviewedTeamFingerprint('');
++    setSuperAdminTeamConfirmed(false);
++    setTeamApplyReceipt(null);
++    setRevokedUserIds({});
++    setTeamActionFeedback(null);
++  }, [activeCountryCode]);
++
++  const currentDraftFingerprint = useMemo(
++    () => stableFingerprint(activeCountryCode, importMode, draftJsonText),
++    [activeCountryCode, importMode, draftJsonText]
++  );
++
++  const isDraftPreviewFresh =
++    Boolean(previewedDraftFingerprint) &&
++    previewedDraftFingerprint === currentDraftFingerprint &&
++    Boolean(serverDraftPreview?.valid);
++
++  const currentTeamFingerprint = useMemo(
++    () => stableFingerprint(activeCountryCode, 'team', teamJsonText),
++    [activeCountryCode, teamJsonText]
++  );
++
++  const isTeamPreviewFresh =
++    Boolean(previewedTeamFingerprint) &&
++    previewedTeamFingerprint === currentTeamFingerprint &&
++    Boolean(serverTeamPreview?.valid) &&
++    serverTeamPreview?.ready_to_apply !== false;
++
++  const parsedDraftPreviewItems = useMemo(() => {
++    if (!draftJsonText.trim()) return [];
++    try {
++      const obj = JSON.parse(draftJsonText);
++      return Array.isArray(obj?.recommendations) ? obj.recommendations : [];
++    } catch {
++      return [];
++    }
++  }, [draftJsonText]);
++
++  const serviceAreaBadges = useMemo(() => {
++    const fromInspect = Array.isArray(configInspectJson?.serviceAreas)
++      ? configInspectJson.serviceAreas.map((s: any) => String(s.code || s.id || '')).filter(Boolean)
++      : [];
++    if (fromInspect.length > 0) return fromInspect;
++    const fromScopeCfg = Array.isArray(activeAccess?.config?.serviceAreas)
++      ? activeAccess.config.serviceAreas.map((s: any) => String(s.code || s.id || '')).filter(Boolean)
++      : [];
++    if (fromScopeCfg.length > 0) return fromScopeCfg;
++    const fromMeta = (activeCountryMeta?.serviceAreas || []).map((s) => s.nameEn);
++    if (fromMeta.length > 0) return fromMeta;
++    const fromLoaded = Array.from(
++      new Set(draftPreviewRecs.map((r) => r.serviceAreaId).filter(Boolean) as string[])
++    );
++    return fromLoaded;
++  }, [configInspectJson, activeAccess, activeCountryMeta, draftPreviewRecs]);
++
++  const handleReadJsonFile = (
++    file: File | undefined,
++    onLoaded: (text: string, name: string) => void,
++    onError: (msg: string) => void
++  ) => {
++    if (!file) return;
++    const reader = new FileReader();
++    reader.onload = () => {
++      const text = typeof reader.result === 'string' ? reader.result : '';
++      onLoaded(text, file.name);
++    };
++    reader.onerror = () => onError('Failed to read selected JSON file.');
++    reader.readAsText(file);
++  };
++
++  const handleLoadDraftPreview = async () => {
++    setIsLoadingDraftPreview(true);
++    setDraftPreviewError(null);
++    try {
++      const res = await loadRecommendations({
++        includeDraftsForCountryCode: activeCountryCode,
++      });
++      const loaded = Array.isArray(res?.data) ? res.data : [];
++      setDraftPreviewRecs(loaded);
++      setDraftPreviewSource(res?.source || 'supabase');
++      setDraftPreviewLoadedAt(new Date().toISOString());
++      onDraftCatalogLoaded?.(activeCountryCode, loaded);
++    } catch (err: any) {
++      setDraftPreviewError(
++        err?.message || `Failed to load draft preview for ${activeCountryCode}.`
++      );
++    } finally {
++      setIsLoadingDraftPreview(false);
++    }
++  };
++
++  const handleValidateAndPreviewDraft = async () => {
++    setDraftParseError(null);
++    setDraftApplyReceipt(null);
++    setSuperAdminImportConfirmed(false);
++
++    if (!draftJsonText.trim()) {
++      setDraftParseError('Upload or paste an IDEMO-country-draft-v1 JSON payload first.');
++      setLocalDraftValidation(null);
++      setServerDraftPreview(null);
++      return;
++    }
++
++    let parsed: unknown;
++    try {
++      parsed = JSON.parse(draftJsonText);
++    } catch (err: any) {
++      setDraftParseError(`Invalid JSON syntax: ${err?.message || 'Parse error'}`);
++      setLocalDraftValidation(null);
++      setServerDraftPreview(null);
++      return;
++    }
++
++    const localRes = validateCountryDraftV1Locally(
++      activeCountryCode,
++      parsed,
++      importMode
++    );
++    setLocalDraftValidation(localRes);
++
++    const supabase = getSupabaseClient();
++    if (!supabase) {
++      setServerDraftPreview({
++        success: false,
++        valid: false,
++        error: 'SUPABASE_NOT_CONFIGURED',
++        blocking_errors: [
++          {
++            code: 'SUPABASE_NOT_CONFIGURED',
++            message: 'Supabase client is not configured for authoritative server preview.',
++          },
++        ],
++      });
++      return;
++    }
++
++    setIsPreviewingDraft(true);
++    try {
++      const srv = await previewCountryDraftImportViaSupabase(
++        supabase as any,
++        activeCountryCode,
++        parsed as CountryDraftPayloadV1,
++        importMode
++      );
++      setServerDraftPreview(srv);
++      if (srv?.valid && localRes.valid) {
++        setPreviewedDraftFingerprint(currentDraftFingerprint);
++      } else {
++        setPreviewedDraftFingerprint('');
++      }
++    } catch (err: any) {
++      setServerDraftPreview({
++        success: false,
++        valid: false,
++        error: err?.message || 'PREVIEW_RPC_FAILED',
++      });
++      setPreviewedDraftFingerprint('');
++    } finally {
++      setIsPreviewingDraft(false);
++    }
++  };
++
++  const handleConfirmAndApplyDraftImport = async () => {
++    if (!isSuperAdmin || !isDraftPreviewFresh || !superAdminImportConfirmed) {
++      return;
++    }
++    const supabase = getSupabaseClient();
++    if (!supabase) return;
++
++    let parsed: CountryDraftPayloadV1;
++    try {
++      parsed = JSON.parse(draftJsonText) as CountryDraftPayloadV1;
++    } catch {
++      setDraftParseError('JSON changed and could not be parsed. Re-run preview.');
++      return;
++    }
++
++    setIsApplyingDraft(true);
++    setDraftApplyReceipt(null);
++    try {
++      const res = await applyCountryDraftImportViaSupabase(
++        supabase as any,
++        activeCountryCode,
++        parsed,
++        importMode
++      );
++      setDraftApplyReceipt(res);
++      setSuperAdminImportConfirmed(false);
++      if (res?.success && res?.applied) {
++        await handleLoadDraftPreview();
++        await onRefreshCountryScope?.();
++      }
++    } catch (err: any) {
++      setDraftApplyReceipt({
++        success: false,
++        applied: false,
++        error: err?.message || 'APPLY_RPC_FAILED',
++      });
++    } finally {
++      setIsApplyingDraft(false);
++    }
++  };
++
++  const handleValidateAndPreviewTeam = async () => {
++    setTeamParseError(null);
++    setTeamApplyReceipt(null);
++    setTeamActionFeedback(null);
++    setSuperAdminTeamConfirmed(false);
++
++    if (!teamJsonText.trim()) {
++      setTeamParseError('Upload or paste an IDEMO-country-team-v1 JSON configuration first.');
++      setLocalTeamValidation(null);
++      setServerTeamPreview(null);
++      return;
++    }
++
++    let parsed: unknown;
++    try {
++      parsed = JSON.parse(teamJsonText);
++    } catch (err: any) {
++      setTeamParseError(`Invalid JSON syntax: ${err?.message || 'Parse error'}`);
++      setLocalTeamValidation(null);
++      setServerTeamPreview(null);
++      return;
++    }
++
++    const localRes = validateCountryTeamConfigLocally(activeCountryCode, parsed);
++    setLocalTeamValidation(localRes);
++
++    const supabase = getSupabaseClient();
++    if (!supabase) {
++      setServerTeamPreview({
++        success: false,
++        valid: false,
++        error: 'SUPABASE_NOT_CONFIGURED',
++      });
++      return;
++    }
++
++    setIsPreviewingTeam(true);
++    try {
++      const { data, error } = await previewCountryTeamProvisioningViaSupabase(
++        supabase as any,
++        activeCountryCode,
++        parsed as CountryStudioTeamConfigV1
++      );
++      const srv = (error
++        ? { success: false, valid: false, error }
++        : data) as TeamPreviewServerResult;
++      setServerTeamPreview(srv);
++      if (srv?.valid && localRes.valid) {
++        setPreviewedTeamFingerprint(currentTeamFingerprint);
++      } else {
++        setPreviewedTeamFingerprint('');
++      }
++    } catch (err: any) {
++      setServerTeamPreview({
++        success: false,
++        valid: false,
++        error: err?.message || 'TEAM_PREVIEW_RPC_FAILED',
++      });
++      setPreviewedTeamFingerprint('');
++    } finally {
++      setIsPreviewingTeam(false);
++    }
++  };
++
++  const handleConfirmAndApplyTeam = async () => {
++    if (!isSuperAdmin || !isTeamPreviewFresh || !superAdminTeamConfirmed) {
++      return;
++    }
++    const supabase = getSupabaseClient();
++    if (!supabase) return;
++
++    let parsed: CountryStudioTeamConfigV1;
++    try {
++      parsed = JSON.parse(teamJsonText) as CountryStudioTeamConfigV1;
++    } catch {
++      setTeamParseError('Team JSON changed and could not be parsed. Re-run preview.');
++      return;
++    }
++
++    setIsApplyingTeam(true);
++    setTeamApplyReceipt(null);
++    setTeamActionFeedback(null);
++    try {
++      const { data, error } = await applyCountryTeamProvisioningViaSupabase(
++        supabase as any,
++        activeCountryCode,
++        parsed
++      );
++      const res = (error
++        ? { success: false, applied: false, error }
++        : data) as TeamApplyServerResult;
++      setTeamApplyReceipt(res);
++      setSuperAdminTeamConfirmed(false);
++      if (res?.success && res?.applied) {
++        setTeamActionFeedback({
++          type: 'success',
++          text: `Provisioned ${res.created ?? 0} new and updated ${res.updated ?? 0} existing country-scoped Studio role(s) for ${activeCountryCode} (can_publish_public = FALSE; audit logged).`,
++        });
++      }
++    } catch (err: any) {
++      setTeamApplyReceipt({
++        success: false,
++        applied: false,
++        error: err?.message || 'TEAM_APPLY_RPC_FAILED',
++      });
++    } finally {
++      setIsApplyingTeam(false);
++    }
++  };
++
++  const handleRevokeMember = async (authUserId: string, email: string) => {
++    if (!isSuperAdmin || !authUserId) return;
++    const supabase = getSupabaseClient();
++    if (!supabase) return;
++
++    setRevokingUserId(authUserId);
++    setTeamActionFeedback(null);
++    try {
++      const { data, error } = await revokeCountryTeamAccessViaSupabase(
++        supabase as any,
++        activeCountryCode,
++        authUserId,
++        `Super Admin Studio country onboarding revocation for ${email}`
++      );
++      const res = data as { success?: boolean; revoked?: boolean; error?: string } | null;
++      if (error || !res?.success) {
++        setTeamActionFeedback({
++          type: 'error',
++          text: error || res?.error || `Failed to revoke access for ${email}.`,
++        });
++      } else {
++        setRevokedUserIds((prev) => ({ ...prev, [authUserId]: new Date().toISOString() }));
++        setTeamActionFeedback({
++          type: 'success',
++          text: `Revoked ${activeCountryCode} Studio access for ${email} (audit logged).`,
++        });
++      }
++    } catch (err: any) {
++      setTeamActionFeedback({
++        type: 'error',
++        text: err?.message || `Failed to revoke access for ${email}.`,
++      });
++    } finally {
++      setRevokingUserId(null);
++    }
++  };
++
++  const combinedDraftBlockingErrors = useMemo(() => {
++    const out: Array<{ key?: string; code: string; message: string }> = [];
++    const seen = new Set<string>();
++    for (const e of localDraftValidation?.blockingErrors || []) {
++      const sig = `${e.key || ''}:${e.code}`;
++      if (!seen.has(sig)) {
++        seen.add(sig);
++        out.push(e);
++      }
++    }
++    for (const e of serverDraftPreview?.blocking_errors || []) {
++      const code = e.code || 'SERVER_VALIDATION_ERROR';
++      const sig = `${e.key || ''}:${code}`;
++      if (!seen.has(sig)) {
++        seen.add(sig);
++        out.push({ key: e.key, code, message: e.message || code });
++      }
++    }
++    if (serverDraftPreview?.error && out.length === 0) {
++      out.push({ code: serverDraftPreview.error, message: serverDraftPreview.error });
++    }
++    return out;
++  }, [localDraftValidation, serverDraftPreview]);
++
++  const combinedTeamBlockingErrors = useMemo(() => {
++    const out: Array<{ email?: string; code: string; message: string }> = [];
++    const seen = new Set<string>();
++    for (const e of localTeamValidation?.blockingErrors || []) {
++      const sig = `${e.email || ''}:${e.code}`;
++      if (!seen.has(sig)) {
++        seen.add(sig);
++        out.push(e);
++      }
++    }
++    for (const e of serverTeamPreview?.blocking_errors || []) {
++      const code = e.code || 'SERVER_VALIDATION_ERROR';
++      const sig = `${e.email || ''}:${code}`;
++      if (!seen.has(sig)) {
++        seen.add(sig);
++        out.push({ email: e.email, code, message: e.message || code });
++      }
++    }
++    if (serverTeamPreview?.error && out.length === 0) {
++      out.push({ code: serverTeamPreview.error, message: serverTeamPreview.error });
++    }
++    return out;
++  }, [localTeamValidation, serverTeamPreview]);
++
++  return (
++    <section
++      aria-label="Creator Country Onboarding & Draft Import"
++      data-testid="studio-country-onboarding-section"
++      className="bg-white border border-[#E5E3DB] rounded-3xl p-6 shadow-xs space-y-6"
++    >
++      {/* Header & Country Workspace Context */}
++      <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4 border-b border-[#E5E3DB] pb-5">
++        <div>
++          <span className="text-[10px] font-mono uppercase tracking-widest font-bold text-[#8A1F1F] block">
++            PACKAGE 2A.3 · CREATOR-CONTROLLED COUNTRY ONBOARDING
++          </span>
++          <h2 className="font-serif text-xl font-bold text-[#1E2E20] mt-0.5 flex items-center gap-2">
++            <Globe size={18} className="text-[#C5A059]" />
++            <span>Country Draft Configuration, Import &amp; Team Provisioning</span>
++          </h2>
++          <p className="text-xs text-[#8C8A7D] mt-1 max-w-3xl">
++            Validate and import <code className="font-mono text-[#1E2E20]">IDEMO-country-draft-v1</code> editorial packages as drafts, inspect them via <code className="font-mono text-[#1E2E20]">includeDraftsForCountryCode</code>, and provision country-scoped Studio teams separately via <code className="font-mono text-[#1E2E20]">IDEMO-country-team-v1</code>.
++          </p>
++        </div>
++
++        <div className="flex flex-wrap items-center gap-2 self-start">
++          <span
++            className={`px-3 py-1.5 rounded-xl font-mono text-[10px] font-bold uppercase border flex items-center gap-1.5 ${
++              isSuperAdmin
++                ? 'bg-[#23251E] text-[#F3E2B8] border-[#23251E]'
++                : 'bg-[#FAF9F5] text-[#57534E] border-[#E5E3DB]'
++            }`}
++          >
++            <ShieldCheck size={13} className="text-[#C5A059]" />
++            <span>{isSuperAdmin ? 'Super Admin Authorized' : 'Read-Only (Super Admin Required)'}</span>
++          </span>
++        </div>
++      </div>
++
++      {/* Step 1: Country Selection & Draft Configuration */}
++      <div className="p-4 rounded-2xl bg-[#FAF9F5] border border-[#E5E3DB] space-y-4">
++        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
++          <div className="flex flex-wrap items-center gap-3">
++            <label
++              htmlFor="onboarding-country-select"
++              className="text-[10px] font-mono uppercase tracking-wider font-bold text-[#57534E]"
++            >
++              1. Target Country Workspace
++            </label>
++            {allowedCountries.length > 0 ? (
++              <select
++                id="onboarding-country-select"
++                data-testid="onboarding-country-select"
++                value={activeCountryCode}
++                onChange={(e) => onSelectCountry?.(e.target.value as CountryIsoCode)}
++                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white border border-[#E5E3DB] text-xs font-mono font-bold text-[#1E2E20] outline-none focus:border-[#23251E] cursor-pointer"
++              >
++                {allowedCountries.map((c) => (
++                  <option key={c.countryCode} value={c.countryCode}>
++                    {c.countryCode} — {c.nameEn} ({c.publicLaunchStatus}
++                    {c.isTestCountry ? ' · TEST' : ''})
++                  </option>
++                ))}
++              </select>
++            ) : (
++              <span className="px-3 py-2 rounded-xl bg-white border border-[#E5E3DB] text-xs font-mono font-bold text-[#1E2E20]">
++                {activeCountryCode} — {activeCountryMeta?.name.en || activeCountryCode}
++              </span>
++            )}
++          </div>
++
++          <div className="flex flex-wrap items-center gap-2">
++            <input
++              ref={configFileInputRef}
++              type="file"
++              accept=".json,application/json"
++              className="hidden"
++              data-testid="country-config-file-input"
++              onChange={(e) =>
++                handleReadJsonFile(
++                  e.target.files?.[0],
++                  (text, name) => {
++                    try {
++                      const obj = JSON.parse(text);
++                      setConfigInspectJson(obj);
++                      setConfigInspectFileName(name);
++                      setConfigInspectError(null);
++                    } catch (err: any) {
++                      setConfigInspectError(err?.message || 'Invalid country config JSON.');
++                    }
++                  },
++                  (msg) => setConfigInspectError(msg)
++                )
++              }
++            />
++            <button
++              type="button"
++              onClick={() => configFileInputRef.current?.click()}
++              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white border border-[#E5E3DB] hover:border-[#23251E] text-[#1E2E20] font-mono text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer transition-colors"
++            >
++              <FileJson size={14} className="text-[#C5A059]" />
++              <span>Inspect Config JSON</span>
++            </button>
++          </div>
++        </div>
++
++        {/* Live Draft Configuration Summary */}
++        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
++          <div className="p-3 rounded-xl bg-white border border-[#E5E3DB]">
++            <span className="text-[9.5px] uppercase text-[#8C8A7D] block">Launch Status</span>
++            <span
++              data-testid="country-launch-status"
++              className="font-bold text-[#B45309] block mt-0.5"
++            >
++              {activeAccess?.publicLaunchStatus || activeCountryMeta?.publicLaunchStatus || 'STUDIO_DRAFT'}
++            </span>
++          </div>
++          <div className="p-3 rounded-xl bg-white border border-[#E5E3DB]">
++            <span className="text-[9.5px] uppercase text-[#8C8A7D] block">Direct Publish</span>
++            <span className="font-bold text-[#1E2E20] block mt-0.5">
++              {activeAccess?.allowFranchiseDirectPublish ? 'ENABLED' : 'DISABLED (GROUP LOCK)'}
++            </span>
++          </div>
++          <div className="p-3 rounded-xl bg-white border border-[#E5E3DB]">
++            <span className="text-[9.5px] uppercase text-[#8C8A7D] block">Isolation Mode</span>
++            <span className="font-bold text-[#1E2E20] block mt-0.5">
++              {activeAccess?.isTestCountry || activeCountryMeta?.isTestCountry
++                ? 'TEST · ZERO VISITOR ACCESS'
++                : 'STUDIO SCOPED'}
++            </span>
++          </div>
++          <div className="p-3 rounded-xl bg-white border border-[#E5E3DB]">
++            <span className="text-[9.5px] uppercase text-[#8C8A7D] block">Currency / Hub</span>
++            <span className="font-bold text-[#1E2E20] block mt-0.5 truncate">
++              {configInspectJson?.currency_code || activeCountryMeta?.currencyCode || 'EUR'} ·{' '}
++              {configInspectJson?.config?.capitalHub?.name?.en ||
++                activeCountryMeta?.capitalHub?.name?.en ||
++                activeAccess?.nameEn ||
++                activeCountryCode}
++            </span>
++          </div>
++        </div>
++
++        {serviceAreaBadges.length > 0 && (
++          <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
++            <span className="text-[#8C8A7D] font-bold uppercase text-[10px] mr-1">
++              Configured Service Areas ({serviceAreaBadges.length}):
++            </span>
++            {serviceAreaBadges.map((sa) => (
++              <span
++                key={sa}
++                className="px-2.5 py-1 rounded-lg bg-white border border-[#E5E3DB] text-[#1E2E20]"
++              >
++                {sa}
++              </span>
++            ))}
++          </div>
++        )}
++
++        {configInspectFileName && configInspectJson && (
++          <div className="p-3 rounded-xl bg-white border border-[#C5A059]/60 text-[11px] font-mono text-[#1E2E20] flex flex-wrap items-center justify-between gap-2">
++            <span>
++              Inspected config: <strong>{configInspectFileName}</strong> · code=
++              <strong>{String(configInspectJson.code || '')}</strong> · slug=
++              <strong>{String(configInspectJson.slug || '')}</strong> · status=
++              <strong>{String(configInspectJson.public_launch_status || 'STUDIO_DRAFT')}</strong>
++            </span>
++            {String(configInspectJson.code || '').toUpperCase() !== activeCountryCode && (
++              <span className="text-[#8A1F1F] font-bold">
++                Warning: Config code does not match selected workspace ({activeCountryCode})
++              </span>
++            )}
++          </div>
++        )}
++        {configInspectError && (
++          <div className="p-3 rounded-xl bg-[#FFEBEE] border border-[#FFCDD2] text-xs font-mono text-[#C62828]">
++            {configInspectError}
++          </div>
++        )}
++      </div>
++
++      {/* Mode Switcher: Editorial Draft Import vs Separate Studio Team Provisioning */}
++      <div className="flex flex-wrap items-center gap-2 border-b border-[#E5E3DB] pb-3">
++        <button
++          type="button"
++          data-testid="tab-draft-import"
++          onClick={() => setSubTab('draft-import')}
++          className={`min-h-[44px] px-4 py-2 rounded-xl font-mono text-xs font-bold uppercase tracking-wider flex items-center gap-2 cursor-pointer transition-colors ${
++            subTab === 'draft-import'
++              ? 'bg-[#23251E] text-white'
++              : 'bg-[#FAF9F5] text-[#57534E] border border-[#E5E3DB] hover:border-[#23251E]'
++          }`}
++        >
++          <Layers size={14} className={subTab === 'draft-import' ? 'text-[#C5A059]' : ''} />
++          <span>Editorial Draft Import (IDEMO-country-draft-v1)</span>
++        </button>
++
++        <button
++          type="button"
++          data-testid="tab-team-provisioning"
++          onClick={() => setSubTab('team-provisioning')}
++          className={`min-h-[44px] px-4 py-2 rounded-xl font-mono text-xs font-bold uppercase tracking-wider flex items-center gap-2 cursor-pointer transition-colors ${
++            subTab === 'team-provisioning'
++              ? 'bg-[#23251E] text-white'
++              : 'bg-[#FAF9F5] text-[#57534E] border border-[#E5E3DB] hover:border-[#23251E]'
++          }`}
++        >
++          <Users size={14} className={subTab === 'team-provisioning' ? 'text-[#C5A059]' : ''} />
++          <span>Studio Team Provisioning (IDEMO-country-team-v1)</span>
++        </button>
++      </div>
++
++      {/* SUB-TAB 1: EDITORIAL DRAFT IMPORT & PREVIEW */}
++      {subTab === 'draft-import' && (
++        <div className="space-y-5">
++          {/* Step 2: Upload or Paste JSON */}
++          <div className="space-y-3">
++            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
++              <div>
++                <h3 className="font-serif font-bold text-base text-[#1E2E20]">
++                  2. Upload or Paste Editorial Draft JSON
++                </h3>
++                <p className="text-xs text-[#8C8A7D]">
++                  Imports strictly as unpublished drafts. Existing approved media (Principle 40) and published records are protected.
++                </p>
++              </div>
++
++              <div className="flex flex-wrap items-center gap-2">
++                <select
++                  aria-label="Draft Import Mode"
++                  data-testid="draft-import-mode-select"
++                  value={importMode}
++                  onChange={(e) => {
++                    setImportMode(e.target.value as CountryDraftImportMode);
++                    setSuperAdminImportConfirmed(false);
++                  }}
++                  className="min-h-[44px] px-3 py-2 rounded-xl bg-[#FAF9F5] border border-[#E5E3DB] text-xs font-mono font-bold text-[#1E2E20] outline-none focus:border-[#23251E] cursor-pointer"
++                >
++                  <option value="full_30">full_30 — Full 30-Item Package (5 Mandatory ROOTS)</option>
++                  <option value="patch_draft">patch_draft — Targeted Update (1–29 Drafts)</option>
++                  <option value="single_test">single_test — Single ROOTS Smoke Draft</option>
++                </select>
++
++                <input
++                  ref={draftFileInputRef}
++                  type="file"
++                  accept=".json,application/json"
++                  className="hidden"
++                  data-testid="draft-json-file-input"
++                  onChange={(e) =>
++                    handleReadJsonFile(
++                      e.target.files?.[0],
++                      (text, name) => {
++                        setDraftJsonText(text);
++                        setDraftFileName(name);
++                        setDraftParseError(null);
++                        setDraftApplyReceipt(null);
++                        setSuperAdminImportConfirmed(false);
++                      },
++                      (msg) => setDraftParseError(msg)
++                    )
++                  }
++                />
++                <button
++                  type="button"
++                  onClick={() => draftFileInputRef.current?.click()}
++                  className="min-h-[44px] px-4 py-2 rounded-xl bg-[#FAF9F5] border border-[#E5E3DB] hover:border-[#23251E] text-[#1E2E20] font-mono text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer transition-colors"
++                >
++                  <Upload size={14} className="text-[#C5A059]" />
++                  <span>Upload JSON</span>
++                </button>
++              </div>
++            </div>
++
++            {draftFileName && (
++              <div className="text-[11px] font-mono text-[#57534E] flex items-center justify-between bg-[#FAF9F5] px-3 py-2 rounded-xl border border-[#E5E3DB]">
++                <span>
++                  Loaded file: <strong className="text-[#1E2E20]">{draftFileName}</strong> (
++                  {parsedDraftPreviewItems.length} recommendation entries detected)
++                </span>
++                <button
++                  type="button"
++                  onClick={() => {
++                    setDraftJsonText('');
++                    setDraftFileName('');
++                    setLocalDraftValidation(null);
++                    setServerDraftPreview(null);
++                    setPreviewedDraftFingerprint('');
++                    setSuperAdminImportConfirmed(false);
++                  }}
++                  className="text-[#8A1F1F] hover:underline font-bold cursor-pointer"
++                >
++                  Clear
++                </button>
++              </div>
++            )}
++
++            <textarea
++              data-testid="draft-json-textarea"
++              value={draftJsonText}
++              onChange={(e) => {
++                setDraftJsonText(e.target.value);
++                setDraftParseError(null);
++                setSuperAdminImportConfirmed(false);
++              }}
++              rows={6}
++              placeholder={`{\n  "format": "IDEMO-country-draft-v1",\n  "countryCode": "${activeCountryCode}",\n  "mode": "draft",\n  "recommendations": [ ... ]\n}`}
++              className="w-full p-3.5 rounded-2xl bg-[#FAF9F5] border border-[#E5E3DB] focus:border-[#23251E] focus:bg-white font-mono text-xs text-[#1E2E20] outline-none resize-y"
++            />
++
++            {draftParseError && (
++              <div className="p-3.5 rounded-2xl bg-[#FFEBEE] border border-[#FFCDD2] text-xs font-mono text-[#C62828] flex items-center gap-2">
++                <XCircle size={15} className="shrink-0" />
++                <span>{draftParseError}</span>
++              </div>
++            )}
++
++            <div className="flex flex-wrap items-center gap-3">
++              <button
++                type="button"
++                data-testid="preview-draft-import-btn"
++                disabled={isPreviewingDraft || !draftJsonText.trim()}
++                onClick={() => void handleValidateAndPreviewDraft()}
++                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#23251E] hover:bg-[#32352B] text-white font-mono text-xs font-bold uppercase tracking-wider flex items-center gap-2 cursor-pointer transition-colors disabled:opacity-50"
++              >
++                <Eye size={14} className="text-[#C5A059]" />
++                <span>
++                  {isPreviewingDraft
++                    ? 'Validating on Server...'
++                    : '3. Validate & Preview Draft Import'}
++                </span>
++              </button>
++
++              <button
++                type="button"
++                data-testid="load-draft-preview-btn"
++                disabled={isLoadingDraftPreview}
++                onClick={() => void handleLoadDraftPreview()}
++                className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#FAF9F5] border border-[#E5E3DB] hover:border-[#23251E] text-[#1E2E20] font-mono text-xs font-bold uppercase tracking-wider flex items-center gap-2 cursor-pointer transition-colors disabled:opacity-50"
++              >
++                <RefreshCw size={14} className={isLoadingDraftPreview ? 'animate-spin text-[#C5A059]' : 'text-[#C5A059]'} />
++                <span>Load Draft Preview ({activeCountryCode})</span>
++              </button>
++            </div>
++          </div>
++
++          {/* Step 3: Validation & Authoritative Preview Result */}
++          {(localDraftValidation || serverDraftPreview) && (
++            <div
++              data-testid="draft-preview-panel"
++              className={`p-5 rounded-2xl border space-y-4 ${
++                isDraftPreviewFresh
++                  ? 'bg-[#FAF9F5] border-[#2E7D32]/40'
++                  : 'bg-[#FFF8E1]/60 border-[#FFE082]'
++              }`}
++            >
++              <div className="flex flex-wrap items-center justify-between gap-2">
++                <div className="flex items-center gap-2">
++                  {isDraftPreviewFresh ? (
++                    <CheckCircle2 size={18} className="text-[#2E7D32]" />
++                  ) : (
++                    <AlertTriangle size={18} className="text-[#B45309]" />
++                  )}
++                  <h4 className="font-serif font-bold text-base text-[#1E2E20]">
++                    Server Validation &amp; Pre-Import Preview (Zero Writes Executed)
++                  </h4>
++                </div>
++                <span
++                  data-testid="draft-preview-status-badge"
++                  className={`px-3 py-1 rounded-lg font-mono text-[10px] font-bold uppercase border ${
++                    isDraftPreviewFresh
++                      ? 'bg-[#E8F5E9] text-[#2E7D32] border-[#C8E6C9]'
++                      : 'bg-[#FFEBEE] text-[#C62828] border-[#FFCDD2]'
++                  }`}
++                >
++                  {isDraftPreviewFresh
++                    ? 'PREVIEW VALID · READY FOR SUPER ADMIN'
++                    : combinedDraftBlockingErrors.length > 0
++                      ? `BLOCKED (${combinedDraftBlockingErrors.length} ERRORS)`
++                      : 'RE-PREVIEW REQUIRED'}
++                </span>
++              </div>
++
++              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 font-mono text-xs">
++                <div className="p-3 rounded-xl bg-white border border-[#E5E3DB]">
++                  <span className="text-[9.5px] uppercase text-[#8C8A7D] block">Total Items</span>
++                  <span data-testid="preview-total-count" className="text-lg font-bold text-[#1E2E20]">
++                    {serverDraftPreview?.summary?.total ?? localDraftValidation?.total ?? 0}
++                  </span>
++                </div>
++                <div className="p-3 rounded-xl bg-white border border-[#E5E3DB]">
++                  <span className="text-[9.5px] uppercase text-[#8C8A7D] block">Mandatory ROOTS</span>
++                  <span data-testid="preview-roots-count" className="text-lg font-bold text-[#8A1F1F]">
++                    {serverDraftPreview?.summary?.roots_count ?? localDraftValidation?.rootsCount ?? 0}
++                  </span>
++                </div>
++                <div className="p-3 rounded-xl bg-white border border-[#E5E3DB]">
++                  <span className="text-[9.5px] uppercase text-[#8C8A7D] block">To Create</span>
++                  <span data-testid="preview-create-count" className="text-lg font-bold text-[#2E7D32]">
++                    {serverDraftPreview?.summary?.to_create ?? 0}
++                  </span>
++                </div>
++                <div className="p-3 rounded-xl bg-white border border-[#E5E3DB]">
++                  <span className="text-[9.5px] uppercase text-[#8C8A7D] block">To Update</span>
++                  <span className="text-lg font-bold text-[#1E2E20]">
++                    {serverDraftPreview?.summary?.to_update ?? 0}
++                  </span>
++                </div>
++                <div className="p-3 rounded-xl bg-white border border-[#E5E3DB]">
++                  <span className="text-[9.5px] uppercase text-[#8C8A7D] block">Review Warnings</span>
++                  <span className="text-lg font-bold text-[#B45309]">
++                    {serverDraftPreview?.review_warnings?.length ??
++                      localDraftValidation?.reviewWarnings?.length ??
++                      0}
++                  </span>
++                </div>
++              </div>
++
++              {combinedDraftBlockingErrors.length > 0 && (
++                <div className="p-3.5 rounded-xl bg-[#FFEBEE] border border-[#FFCDD2] space-y-1.5">
++                  <span className="text-[10px] font-mono uppercase font-bold text-[#C62828] block">
++                    Blocking Validation Errors
++                  </span>
++                  <ul className="space-y-1 text-xs font-mono text-[#B71C1C]">
++                    {combinedDraftBlockingErrors.slice(0, 8).map((err, idx) => (
++                      <li key={`${err.code}-${idx}`}>
++                        {err.key ? `[${err.key}] ` : ''}
++                        <strong>{err.code}</strong>: {err.message}
++                      </li>
++                    ))}
++                  </ul>
++                </div>
++              )}
++
++              {parsedDraftPreviewItems.length > 0 && (
++                <div className="overflow-x-auto rounded-xl border border-[#E5E3DB] bg-white">
++                  <table className="w-full text-left border-collapse text-xs font-mono">
++                    <thead>
++                      <tr className="bg-[#FAF9F5] border-b border-[#E5E3DB] text-[10px] uppercase text-[#8C8A7D]">
++                        <th className="px-3 py-2">Key</th>
++                        <th className="px-3 py-2">Title (EN)</th>
++                        <th className="px-3 py-2">Pillar / ROOTS</th>
++                        <th className="px-3 py-2">Category</th>
++                        <th className="px-3 py-2">Service Area</th>
++                        <th className="px-3 py-2">Languages</th>
++                      </tr>
++                    </thead>
++                    <tbody>
++                      {parsedDraftPreviewItems.slice(0, 6).map((item: any, idx: number) => (
++                        <tr
++                          key={String(item?.key || idx)}
++                          className="border-b border-[#E5E3DB]/60 last:border-b-0"
++                        >
++                          <td className="px-3 py-2 font-bold text-[#1E2E20]">{item?.key}</td>
++                          <td className="px-3 py-2 font-sans font-medium text-[#1E2E20]">
++                            {item?.translations?.en?.title || '—'}
++                          </td>
++                          <td className="px-3 py-2">
++                            <span
++                              className={`px-2 py-0.5 rounded text-[10px] font-bold ${
++                                item?.mandatoryRoots === true
++                                  ? 'bg-[#8A1F1F]/10 text-[#8A1F1F]'
++                                  : 'bg-[#FAF9F5] text-[#57534E]'
++                              }`}
++                            >
++                              {item?.pillar || '—'}
++                              {item?.mandatoryRoots === true ? ' · MANDATORY' : ''}
++                            </span>
++                          </td>
++                          <td className="px-3 py-2 text-[#57534E]">{item?.category || '—'}</td>
++                          <td className="px-3 py-2 text-[#57534E]">{item?.serviceAreaId || '—'}</td>
++                          <td className="px-3 py-2 text-[#1E2E20]">
++                            {item?.translations && typeof item.translations === 'object'
++                              ? Object.keys(item.translations).length
++                              : 0}{' '}
++                            langs
++                          </td>
++                        </tr>
++                      ))}
++                    </tbody>
++                  </table>
++                  {parsedDraftPreviewItems.length > 6 && (
++                    <div className="px-3 py-2 bg-[#FAF9F5] text-[11px] font-mono text-[#8C8A7D] border-t border-[#E5E3DB]">
++                      Showing 6 of {parsedDraftPreviewItems.length} draft recommendations in payload.
++                    </div>
++                  )}
++                </div>
++              )}
++
++              {/* Step 4: Explicit Super Admin Confirmation Gate */}
++              <div className="pt-3 border-t border-[#E5E3DB] space-y-3">
++                <div className="flex items-center gap-2 text-xs font-mono font-bold text-[#1E2E20] uppercase">
++                  <Lock size={14} className="text-[#8A1F1F]" />
++                  <span>4. Explicit Super Admin Import Confirmation</span>
++                </div>
++
++                {!isSuperAdmin ? (
++                  <p className="text-xs font-mono text-[#8A1F1F]">
++                    Super Admin authority is required to execute country draft imports.
++                  </p>
++                ) : (
++                  <>
++                    <label className="flex items-start gap-2.5 text-xs text-[#1E2E20] cursor-pointer select-none">
++                      <input
++                        type="checkbox"
++                        data-testid="confirm-draft-import-checkbox"
++                        disabled={!isDraftPreviewFresh || isApplyingDraft}
++                        checked={superAdminImportConfirmed}
++                        onChange={(e) => setSuperAdminImportConfirmed(e.target.checked)}
++                        className="mt-0.5 w-4 h-4 accent-[#23251E] cursor-pointer"
++                      />
++                      <span>
++                        I confirm as <strong>Super Admin</strong> to import{' '}
++                        <strong>
++                          {serverDraftPreview?.summary?.total ?? 0} draft recommendation(s)
++                        </strong>{' '}
++                        into <strong>{activeCountryCode}</strong> (<code className="font-mono">{importMode}</code>).
++                        Records remain unpublished drafts; approved media and published records remain untouched.
++                      </span>
++                    </label>
++
++                    <button
++                      type="button"
++                      data-testid="confirm-draft-import-btn"
++                      disabled={!isDraftPreviewFresh || !superAdminImportConfirmed || isApplyingDraft}
++                      onClick={() => void handleConfirmAndApplyDraftImport()}
++                      className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#8A1F1F] hover:bg-[#6E1717] text-white font-mono text-xs font-bold uppercase tracking-wider flex items-center gap-2 cursor-pointer transition-colors disabled:opacity-40"
++                    >
++                      <ShieldCheck size={15} className="text-[#F3E2B8]" />
++                      <span>
++                        {isApplyingDraft
++                          ? 'Importing Drafts...'
++                          : `Confirm & Import Drafts to ${activeCountryCode}`}
++                      </span>
++                    </button>
++                  </>
++                )}
++              </div>
++            </div>
++          )}
++
++          {/* Authoritative Import Receipt */}
++          {draftApplyReceipt && (
++            <div
++              data-testid="draft-apply-receipt"
++              className={`p-4 rounded-2xl border font-mono text-xs space-y-2 ${
++                draftApplyReceipt.success && draftApplyReceipt.applied
++                  ? 'bg-[#E8F5E9] border-[#A5D6A7] text-[#1B5E20]'
++                  : 'bg-[#FFEBEE] border-[#FFCDD2] text-[#C62828]'
++              }`}
++            >
++              <div className="font-bold flex items-center gap-2">
++                {draftApplyReceipt.success && draftApplyReceipt.applied ? (
++                  <CheckCircle2 size={16} />
++                ) : (
++                  <XCircle size={16} />
++                )}
++                <span>
++                  {draftApplyReceipt.success && draftApplyReceipt.applied
++                    ? `Draft Import Applied to ${draftApplyReceipt.country_code || activeCountryCode}`
++                    : `Draft Import Rejected: ${draftApplyReceipt.error || 'UNKNOWN_ERROR'}`}
++                </span>
++              </div>
++              {draftApplyReceipt.success && draftApplyReceipt.applied && (
++                <div className="flex flex-wrap gap-4 text-[11px]">
++                  <span>Created: <strong>{draftApplyReceipt.created ?? 0}</strong></span>
++                  <span>Updated: <strong>{draftApplyReceipt.updated ?? 0}</strong></span>
++                  {draftApplyReceipt.roots_collection_id && (
++                    <span>
++                      Signature Collection:{' '}
++                      <strong>{draftApplyReceipt.roots_collection_id}</strong>
++                    </span>
++                  )}
++                  {draftApplyReceipt.batch_id && (
++                    <span>Batch: <strong>{draftApplyReceipt.batch_id}</strong></span>
++                  )}
++                  <span>Audit Log: <strong>RECORDED</strong></span>
++                </div>
++              )}
++            </div>
++          )}
++
++          {/* Step 5: Draft Recommendation Preview (via includeDraftsForCountryCode) */}
++          <div
++            data-testid="draft-recommendations-preview-panel"
++            className="p-5 rounded-2xl bg-[#FAF9F5] border border-[#E5E3DB] space-y-4"
++          >
++            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
++              <div>
++                <span className="text-[10px] font-mono uppercase tracking-widest font-bold text-[#8C8A7D] block">
++                  5. STUDIO DRAFT PREVIEW · includeDraftsForCountryCode: &apos;{activeCountryCode}&apos;
++                </span>
++                <h4 className="font-serif font-bold text-base text-[#1E2E20] mt-0.5">
++                  Loaded Draft Recommendations ({draftPreviewRecs.length})
++                </h4>
++              </div>
++
++              <div className="flex flex-wrap items-center gap-2">
++                <span className="px-2.5 py-1 rounded-lg bg-white border border-[#E5E3DB] font-mono text-[10px] font-bold text-[#2E7D32]">
++                  Visitor Offline Cache: 0 Drafts Written
++                </span>
++                {draftPreviewRecs.length > 0 && onNavigateTab && (
++                  <button
++                    type="button"
++                    data-testid="open-drafts-in-recommendations-btn"
++                    onClick={() => onNavigateTab('recommendations', draftPreviewRecs[0]?.id)}
++                    className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#23251E] hover:bg-[#32352B] text-white font-mono text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer transition-colors"
++                  >
++                    <span>Open in Studio Recommendations</span>
++                    <ArrowRight size={13} className="text-[#C5A059]" />
++                  </button>
++                )}
++              </div>
++            </div>
++
++            {draftPreviewError && (
++              <div className="p-3 rounded-xl bg-[#FFEBEE] border border-[#FFCDD2] text-xs font-mono text-[#C62828]">
++                {draftPreviewError}
++              </div>
++            )}
++
++            {draftPreviewRecs.length === 0 ? (
++              <p className="text-xs font-mono text-[#8C8A7D]">
++                No drafts loaded yet for {activeCountryCode}. Import a draft package or click &quot;Load Draft Preview ({activeCountryCode})&quot; above.
++              </p>
++            ) : (
++              <>
++                <div className="text-[11px] font-mono text-[#57534E]">
++                  Source: <strong>{draftPreviewSource || 'supabase'}</strong> · Loaded:{' '}
++                  <strong>{draftPreviewLoadedAt ? new Date(draftPreviewLoadedAt).toLocaleTimeString() : 'just now'}</strong> · All items remain{' '}
++                  <strong className="text-[#B45309]">STUDIO_DRAFT (NOT PUBLIC)</strong>.
++                </div>
++
++                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
++                  {draftPreviewRecs.slice(0, 9).map((rec) => {
++                    const langCount = rec.translations ? Object.keys(rec.translations).length : 1;
++                    return (
++                      <div
++                        key={rec.id}
++                        data-testid={`draft-preview-card-${rec.id}`}
++                        className="p-3.5 rounded-2xl bg-white border border-[#E5E3DB] flex flex-col justify-between gap-2"
++                      >
++                        <div>
++                          <div className="flex items-center justify-between gap-2">
++                            <span className="font-mono text-[11px] font-bold text-[#8A1F1F]">
++                              {rec.id}
++                            </span>
++                            <span className="px-2 py-0.5 rounded bg-[#FFF8E1] border border-[#FFE082] text-[#B45309] font-mono text-[9px] font-bold uppercase">
++                              DRAFT · NOT PUBLIC
++                            </span>
++                          </div>
++                          <h5 className="font-serif font-bold text-sm text-[#1E2E20] mt-1 line-clamp-1">
++                            {rec.title}
++                          </h5>
++                          <p className="text-xs text-[#57534E] mt-1 line-clamp-2">
++                            {rec.shortDescription}
++                          </p>
++                        </div>
++
++                        <div className="pt-2 border-t border-[#E5E3DB]/70 flex flex-wrap items-center justify-between gap-1 text-[10px] font-mono text-[#8C8A7D]">
++                          <span>{rec.category} · {rec.serviceAreaId || activeCountryCode}</span>
++                          <span>
++                            {langCount} langs · Orbit ({rec.coordinateX ?? 0}, {rec.coordinateY ?? 0})
++                          </span>
++                        </div>
++                      </div>
++                    );
++                  })}
++                </div>
++                {draftPreviewRecs.length > 9 && (
++                  <p className="text-[11px] font-mono text-[#8C8A7D]">
++                    Showing 9 of {draftPreviewRecs.length} loaded {activeCountryCode} draft recommendations. Use &quot;Open in Studio Recommendations&quot; to inspect all {draftPreviewRecs.length} items.
++                  </p>
++                )}
++              </>
++            )}
++          </div>
++        </div>
++      )}
++
++      {/* SUB-TAB 2: SEPARATE COUNTRY STUDIO TEAM PROVISIONING */}
++      {subTab === 'team-provisioning' && (
++        <div className="space-y-5" data-testid="team-provisioning-panel">
++          <div className="p-3.5 rounded-2xl bg-[#FAF9F5] border border-[#C5A059]/60 text-xs text-[#1E2E20] flex items-start gap-2.5">
++            <Lock size={15} className="text-[#8A1F1F] shrink-0 mt-0.5" />
++            <div>
++              <strong className="font-mono uppercase text-[11px]">
++                Strict Security Separation · IDEMO-country-team-v1
++              </strong>
++              <p className="text-[#57534E] mt-0.5">
++                Individual Supabase Auth invitations only (zero embedded passwords or shared mailboxes). Only the 5 country-scoped roles (editorial_lead, curator, partner_manager, translator, release_manager) are permitted; <code className="font-mono">can_publish_public</code> is disabled by default.
++              </p>
++            </div>
++          </div>
++
++          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
++            <div>
++              <h3 className="font-serif font-bold text-base text-[#1E2E20]">
++                6. Country Studio Team Provisioning ({activeCountryCode})
++              </h3>
++              <p className="text-xs text-[#8C8A7D]">
++                Upload or paste a separate <code className="font-mono">IDEMO-country-team-v1</code> JSON configuration.
++              </p>
++            </div>
++
++            <div className="flex items-center gap-2">
++              <input
++                ref={teamFileInputRef}
++                type="file"
++                accept=".json,application/json"
++                className="hidden"
++                data-testid="team-json-file-input"
++                onChange={(e) =>
++                  handleReadJsonFile(
++                    e.target.files?.[0],
++                    (text, name) => {
++                      setTeamJsonText(text);
++                      setTeamFileName(name);
++                      setTeamParseError(null);
++                      setTeamApplyReceipt(null);
++                      setSuperAdminTeamConfirmed(false);
++                    },
++                    (msg) => setTeamParseError(msg)
++                  )
++                }
++              />
++              <button
++                type="button"
++                onClick={() => teamFileInputRef.current?.click()}
++                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#FAF9F5] border border-[#E5E3DB] hover:border-[#23251E] text-[#1E2E20] font-mono text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer transition-colors"
++              >
++                <Upload size={14} className="text-[#C5A059]" />
++                <span>Upload Team JSON</span>
++              </button>
++            </div>
++          </div>
++
++          {teamFileName && (
++            <div className="text-[11px] font-mono text-[#57534E] bg-[#FAF9F5] px-3 py-2 rounded-xl border border-[#E5E3DB]">
++              Loaded team config: <strong className="text-[#1E2E20]">{teamFileName}</strong>
++            </div>
++          )}
++
++          <textarea
++            data-testid="team-json-textarea"
++            value={teamJsonText}
++            onChange={(e) => {
++              setTeamJsonText(e.target.value);
++              setTeamParseError(null);
++              setSuperAdminTeamConfirmed(false);
++            }}
++            rows={6}
++            placeholder={`{\n  "format": "IDEMO-country-team-v1",\n  "countryCode": "${activeCountryCode}",\n  "credentialSetupPolicy": "individual_supabase_auth_invite_required",\n  "defaultPublicationAuthority": false,\n  "members": [ ... ]\n}`}
++            className="w-full p-3.5 rounded-2xl bg-[#FAF9F5] border border-[#E5E3DB] focus:border-[#23251E] focus:bg-white font-mono text-xs text-[#1E2E20] outline-none resize-y"
++          />
++
++          {teamParseError && (
++            <div className="p-3.5 rounded-2xl bg-[#FFEBEE] border border-[#FFCDD2] text-xs font-mono text-[#C62828]">
++              {teamParseError}
++            </div>
++          )}
++
++          <button
++            type="button"
++            data-testid="preview-team-btn"
++            disabled={isPreviewingTeam || !teamJsonText.trim()}
++            onClick={() => void handleValidateAndPreviewTeam()}
++            className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#23251E] hover:bg-[#32352B] text-white font-mono text-xs font-bold uppercase tracking-wider flex items-center gap-2 cursor-pointer transition-colors disabled:opacity-50"
++          >
++            <Eye size={14} className="text-[#C5A059]" />
++            <span>
++              {isPreviewingTeam
++                ? 'Validating Team Config...'
++                : 'Validate & Preview Team Provisioning'}
++            </span>
++          </button>
++
++          {teamActionFeedback && (
++            <div
++              data-testid="team-action-feedback"
++              className={`p-3.5 rounded-2xl border font-mono text-xs ${
++                teamActionFeedback.type === 'success'
++                  ? 'bg-[#E8F5E9] border-[#A5D6A7] text-[#1B5E20]'
++                  : 'bg-[#FFEBEE] border-[#FFCDD2] text-[#C62828]'
++              }`}
++            >
++              {teamActionFeedback.text}
++            </div>
++          )}
++
++          {(localTeamValidation || serverTeamPreview) && (
++            <div
++              data-testid="team-preview-panel"
++              className={`p-5 rounded-2xl border space-y-4 ${
++                isTeamPreviewFresh
++                  ? 'bg-[#FAF9F5] border-[#2E7D32]/40'
++                  : 'bg-[#FFF8E1]/60 border-[#FFE082]'
++              }`}
++            >
++              <div className="flex flex-wrap items-center justify-between gap-2">
++                <h4 className="font-serif font-bold text-base text-[#1E2E20]">
++                  Country Studio Team Validation &amp; Preview ({activeCountryCode})
++                </h4>
++                <span
++                  data-testid="team-preview-status-badge"
++                  className={`px-3 py-1 rounded-lg font-mono text-[10px] font-bold uppercase border ${
++                    isTeamPreviewFresh
++                      ? 'bg-[#E8F5E9] text-[#2E7D32] border-[#C8E6C9]'
++                      : 'bg-[#FFEBEE] text-[#C62828] border-[#FFCDD2]'
++                  }`}
++                >
++                  {isTeamPreviewFresh
++                    ? 'TEAM CONFIG VALID · READY FOR SUPER ADMIN'
++                    : `BLOCKED (${combinedTeamBlockingErrors.length} ERRORS)`}
++                </span>
++              </div>
++
++              {combinedTeamBlockingErrors.length > 0 && (
++                <div className="p-3.5 rounded-xl bg-[#FFEBEE] border border-[#FFCDD2] space-y-1 text-xs font-mono text-[#B71C1C]">
++                  {combinedTeamBlockingErrors.map((err, idx) => (
++                    <div key={`${err.code}-${idx}`}>
++                      {err.email ? `[${err.email}] ` : ''}
++                      <strong>{err.code}</strong>: {err.message}
++                    </div>
++                  ))}
++                </div>
++              )}
++
++              {Array.isArray(serverTeamPreview?.items) && serverTeamPreview.items.length > 0 && (
++                <div className="overflow-x-auto rounded-xl border border-[#E5E3DB] bg-white">
++                  <table className="w-full text-left border-collapse text-xs font-mono">
++                    <thead>
++                      <tr className="bg-[#FAF9F5] border-b border-[#E5E3DB] text-[10px] uppercase text-[#8C8A7D]">
++                        <th className="px-3 py-2">Member Email</th>
++                        <th className="px-3 py-2">Country Role</th>
++                        <th className="px-3 py-2">Publish Authority</th>
++                        <th className="px-3 py-2">Auth / Invite Status</th>
++                        <th className="px-3 py-2 text-right">Access Control</th>
++                      </tr>
++                    </thead>
++                    <tbody>
++                      {serverTeamPreview.items.map((m) => {
++                        const uid = m.auth_user_id || '';
++                        const appliedMatch = teamApplyReceipt?.provisioned_roles?.find(
++                          (am) => uid && am.auth_user_id === uid
++                        );
++                        const isRevoked = Boolean(uid && revokedUserIds[uid]);
++                        const isProvisioned = Boolean(teamApplyReceipt?.applied && (appliedMatch || uid) && !isRevoked);
++                        const isReady = m.status === 'ready_to_grant' || m.status === 'update_grant';
++
++                        return (
++                          <tr
++                            key={m.email}
++                            data-testid={`team-member-row-${m.assigned_role}`}
++                            className="border-b border-[#E5E3DB]/60 last:border-b-0"
++                          >
++                            <td className="px-3 py-2.5 text-[#1E2E20] font-bold">{m.email}</td>
++                            <td className="px-3 py-2.5">
++                              <span className="px-2 py-0.5 rounded bg-[#FAF9F5] border border-[#E5E3DB] text-[#1E2E20]">
++                                {m.assigned_role}
++                              </span>
++                            </td>
++                            <td className="px-3 py-2.5 text-[#8A1F1F] font-bold">
++                              {m.can_publish_public ? 'ENABLED' : 'FALSE (DEFAULT)'}
++                            </td>
++                            <td className="px-3 py-2.5">
++                              {isRevoked ? (
++                                <span className="px-2 py-0.5 rounded bg-[#FFEBEE] text-[#C62828] font-bold">
++                                  REVOKED
++                                </span>
++                              ) : isProvisioned ? (
++                                <span className="px-2 py-0.5 rounded bg-[#E8F5E9] text-[#2E7D32] font-bold">
++                                  PROVISIONED ({activeCountryCode})
++                                </span>
++                              ) : isReady ? (
++                                <span className="px-2 py-0.5 rounded bg-[#E8F5E9] text-[#2E7D32]">
++                                  AUTH READY ({m.status})
++                                </span>
++                              ) : (
++                                <span className="px-2 py-0.5 rounded bg-[#FFF8E1] text-[#B45309]">
++                                  INVITE REQUIRED
++                                </span>
++                              )}
++                            </td>
++                            <td className="px-3 py-2.5 text-right">
++                              {isProvisioned && isSuperAdmin && uid && (
++                                <button
++                                  type="button"
++                                  data-testid={`revoke-member-btn-${m.assigned_role}`}
++                                  disabled={revokingUserId === uid}
++                                  onClick={() => void handleRevokeMember(uid, m.email)}
++                                  className="min-h-[36px] px-3 py-1 rounded-lg border border-[#FFCDD2] bg-white hover:bg-[#FFEBEE] text-[#C62828] font-mono text-[10px] font-bold uppercase inline-flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-50"
++                                >
++                                  <Ban size={12} />
++                                  <span>{revokingUserId === uid ? 'Revoking...' : 'Revoke'}</span>
++                                </button>
++                              )}
++                            </td>
++                          </tr>
++                        );
++                      })}
++                    </tbody>
++                  </table>
++                </div>
++              )}
++
++              {isSuperAdmin && (
++                <div className="pt-3 border-t border-[#E5E3DB] space-y-3">
++                  <label className="flex items-start gap-2.5 text-xs text-[#1E2E20] cursor-pointer select-none">
++                    <input
++                      type="checkbox"
++                      data-testid="confirm-team-apply-checkbox"
++                      disabled={!isTeamPreviewFresh || isApplyingTeam}
++                      checked={superAdminTeamConfirmed}
++                      onChange={(e) => setSuperAdminTeamConfirmed(e.target.checked)}
++                      className="mt-0.5 w-4 h-4 accent-[#23251E] cursor-pointer"
++                    />
++                    <span>
++                      I confirm as <strong>Super Admin</strong> to assign these country-scoped Studio roles for <strong>{activeCountryCode}</strong> with publication authority disabled by default (no real external emails dispatched in isolated mode).
++                    </span>
++                  </label>
++
++                  <button
++                    type="button"
++                    data-testid="confirm-team-apply-btn"
++                    disabled={!isTeamPreviewFresh || !superAdminTeamConfirmed || isApplyingTeam}
++                    onClick={() => void handleConfirmAndApplyTeam()}
++                    className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#23251E] hover:bg-[#32352B] text-white font-mono text-xs font-bold uppercase tracking-wider flex items-center gap-2 cursor-pointer transition-colors disabled:opacity-40"
++                  >
++                    <ShieldCheck size={15} className="text-[#C5A059]" />
++                    <span>
++                      {isApplyingTeam
++                        ? 'Provisioning Team...'
++                        : `Confirm & Provision ${activeCountryCode} Team (Super Admin)`}
++                    </span>
++                  </button>
++                </div>
++              )}
++            </div>
++          )}
++        </div>
++      )}
++    </section>
++  );
++}
+diff --git a/src/components/studio/StudioDestinations.tsx b/src/components/studio/StudioDestinations.tsx
+index 7695ccc..97a0474 100644
+--- a/src/components/studio/StudioDestinations.tsx
++++ b/src/components/studio/StudioDestinations.tsx
+@@ -5,7 +5,10 @@ import { scanLinkIntegrity, LinkIntegrityReport } from '../../lib/idemo007v2/lin
+ import { DestinationHealthQueue } from './DestinationHealthQueue';
+ import { LinkIntegrityQueue } from './LinkIntegrityQueue';
+ import { INITIAL_RECOMMENDATIONS } from '../../data/recommendations/serbia';
+-import { CountryIsoCode, COUNTRY_BY_CODE } from '../../config/countries';
++import { CountryIsoCode, COUNTRY_BY_CODE, findCountryConfigStrict } from '../../config/countries';
++import { StudioCountryScopeResult, StudioCountryAccessEntry } from '../../lib/studioCountryScopeService';
++import { StudioTab, StudioUserSession } from './types';
++import { StudioCountryOnboardingSection } from './StudioCountryOnboardingSection';
+ import { Recommendation } from '../../types';
+ import { getLocalStudioDrafts } from '../../lib/recommendationWorkflowService';
+ import { isRecordForCountry } from '../../lib/destinationIsolation';
+@@ -83,13 +86,16 @@ const SERBIA_DESTINATIONS: DestinationItem[] = [
+ 
+ function buildRegionalDestinationsForCountry(
+   countryCode: CountryIsoCode,
+-  countryRecs: Recommendation[]
++  countryRecs: Recommendation[],
++  countryAccess?: StudioCountryAccessEntry
+ ): DestinationItem[] {
+   if (countryCode === 'RS') return SERBIA_DESTINATIONS;
+-  const meta = COUNTRY_BY_CODE[countryCode];
+-  const countryTitle = meta.name.en.charAt(0) + meta.name.en.slice(1).toLowerCase();
++  const meta = findCountryConfigStrict(countryCode) || COUNTRY_BY_CODE[countryCode];
++  const rawName = countryAccess?.nameEn || meta?.name?.en || countryCode;
++  const countryTitle = rawName.charAt(0).toUpperCase() + rawName.slice(1).toLowerCase();
++  const slugId = countryAccess?.slug || meta?.id || countryCode.toLowerCase();
+   const canonicalItem: DestinationItem = {
+-    id: `${meta.id}-canonical`,
++    id: `${slugId}-canonical`,
+     name: `${countryTitle} (Canonical Package)`,
+     country: countryTitle,
+     countryCode,
+@@ -99,14 +105,41 @@ function buildRegionalDestinationsForCountry(
+     lastPublishedAt: 'Pending',
+     curator: `IDEMO ${countryTitle} Curation Desk`,
+   };
+-  const regionalItems: DestinationItem[] = meta.serviceAreas.map((sa) => {
++  const staticAreas = (meta?.serviceAreas || []).map((sa) => ({
++    id: `sa-${countryCode.toLowerCase()}-${sa.slug}`,
++    matchToken: sa.slug.split('_')[0].toLowerCase(),
++    nameEn: sa.nameEn,
++  }));
++  const dynamicAreaMap = new Map<string, { id: string; matchToken: string; nameEn: string }>();
++  for (const sa of staticAreas) dynamicAreaMap.set(sa.id.toLowerCase(), sa);
++  const cfgAreas = Array.isArray(countryAccess?.config?.serviceAreas) ? countryAccess.config.serviceAreas : [];
++  for (const sa of cfgAreas) {
++    const code = String(sa?.code || sa?.id || '').trim();
++    if (!code) continue;
++    dynamicAreaMap.set(code.toLowerCase(), {
++      id: code,
++      matchToken: code.toLowerCase(),
++      nameEn: String(sa?.name_en || sa?.nameEn || code),
++    });
++  }
++  for (const r of countryRecs) {
++    const code = String(r.serviceAreaId || '').trim();
++    if (code && !dynamicAreaMap.has(code.toLowerCase())) {
++      dynamicAreaMap.set(code.toLowerCase(), {
++        id: code,
++        matchToken: code.toLowerCase(),
++        nameEn: code,
++      });
++    }
++  }
++  const regionalItems: DestinationItem[] = Array.from(dynamicAreaMap.values()).map((sa) => {
+     const regionRecCount = countryRecs.filter((r) => {
+       const saId = String(r.serviceAreaId || '').toLowerCase();
+       const loc = String(r.location || '').toLowerCase();
+-      return saId.includes(sa.slug.split('_')[0]) || loc.includes(sa.nameEn.split(' ')[0].toLowerCase());
++      return saId === sa.id.toLowerCase() || saId.includes(sa.matchToken) || loc.includes(sa.nameEn.split(' ')[0].toLowerCase());
+     }).length;
+     return {
+-      id: `sa-${countryCode.toLowerCase()}-${sa.slug}`,
++      id: sa.id,
+       name: sa.nameEn,
+       country: countryTitle,
+       countryCode,
+@@ -121,16 +154,29 @@ function buildRegionalDestinationsForCountry(
+ }
+ 
+ interface StudioDestinationsProps {
++  session?: StudioUserSession;
+   activeCountryCode?: CountryIsoCode;
++  countryScope?: StudioCountryScopeResult;
++  onSelectCountry?: (code: CountryIsoCode) => void;
++  onRefreshCountryScope?: () => Promise<void> | void;
++  onDraftCatalogLoaded?: (countryCode: CountryIsoCode, recs: Recommendation[]) => void;
++  onNavigateTab?: (tab: StudioTab, itemId?: string) => void;
+   customRecommendations?: Recommendation[];
+ }
+ 
+ export function StudioDestinations({
++  session,
+   activeCountryCode = 'RS',
++  countryScope,
++  onSelectCountry,
++  onRefreshCountryScope,
++  onDraftCatalogLoaded,
++  onNavigateTab,
+   customRecommendations = [],
+ }: StudioDestinationsProps) {
+   const activeCountryId = countryCodeToId(activeCountryCode);
+-  const activeCountryMeta = COUNTRY_BY_CODE[activeCountryCode] || COUNTRY_BY_CODE.RS;
++  const activeCountryAccess = countryScope?.allowedCountries.find((c) => c.countryCode === activeCountryCode);
++  const activeCountryMeta = findCountryConfigStrict(activeCountryCode) || COUNTRY_BY_CODE[activeCountryCode] || COUNTRY_BY_CODE.RS;
+ 
+   const scopedRecommendations = useMemo(() => {
+     if (activeCountryCode === 'RS') return INITIAL_RECOMMENDATIONS;
+@@ -149,8 +195,8 @@ export function StudioDestinations({
+   }, [activeCountryCode, activeCountryId, customRecommendations]);
+ 
+   const destinations = useMemo(
+-    () => buildRegionalDestinationsForCountry(activeCountryCode, scopedRecommendations),
+-    [activeCountryCode, scopedRecommendations]
++    () => buildRegionalDestinationsForCountry(activeCountryCode, scopedRecommendations, activeCountryAccess),
++    [activeCountryCode, scopedRecommendations, activeCountryAccess]
+   );
+ 
+   const [selectedDestId, setSelectedDestId] = useState<string>(destinations[0]?.id || 'serbia-canonical');
+@@ -293,6 +339,17 @@ export function StudioDestinations({
+         </div>
+       </div>
+ 
++      {/* Creator-Controlled Country Onboarding, Draft Import & Team Provisioning (Package 2A.3) */}
++      <StudioCountryOnboardingSection
++        session={session}
++        activeCountryCode={activeCountryCode}
++        countryScope={countryScope}
++        onSelectCountry={onSelectCountry}
++        onRefreshCountryScope={onRefreshCountryScope}
++        onDraftCatalogLoaded={onDraftCatalogLoaded}
++        onNavigateTab={onNavigateTab}
++      />
++
+       {/* Dedicated Destination Health Monitor Queue */}
+       <DestinationHealthQueue report={healthReport} />
+ 
+diff --git a/src/components/studio/StudioLayout.tsx b/src/components/studio/StudioLayout.tsx
+index 7dca0e3..387ac11 100644
+--- a/src/components/studio/StudioLayout.tsx
++++ b/src/components/studio/StudioLayout.tsx
+@@ -80,6 +80,8 @@ export function StudioLayout({
+ 
+   // Authoritative live Supabase recommendations across all IDEMO Group countries (RS / ME / HR / HU)
+   const [liveSupabaseRecs, setLiveSupabaseRecs] = useState<Recommendation[]>([]);
++  // Scoped Studio draft recommendations loaded via includeDraftsForCountryCode (never persisted to visitor offline cache)
++  const [activeCountryDraftRecs, setActiveCountryDraftRecs] = useState<Recommendation[]>([]);
+ 
+   useEffect(() => {
+     let cancelled = false;
+@@ -102,18 +104,56 @@ export function StudioLayout({
+     };
+   }, []);
+ 
++  const activeCountryAccessForDrafts = countryScope.allowedCountries.find(
++    (c) => c.countryCode === activeCountryCode
++  );
++  const isDraftCountryActive = Boolean(
++    activeCountryCode !== 'RS' &&
++      (activeCountryAccessForDrafts?.publicLaunchStatus !== 'LIVE' ||
++        activeCountryAccessForDrafts?.isTestCountry)
++  );
++
++  useEffect(() => {
++    let cancelled = false;
++    if (!isDraftCountryActive) {
++      setActiveCountryDraftRecs([]);
++      return;
++    }
++    loadRecommendations({ includeDraftsForCountryCode: activeCountryCode })
++      .then((res) => {
++        if (!cancelled && Array.isArray(res?.data)) {
++          setActiveCountryDraftRecs(res.data);
++        }
++      })
++      .catch(() => {
++        if (!cancelled) setActiveCountryDraftRecs([]);
++      });
++    return () => {
++      cancelled = true;
++    };
++  }, [activeCountryCode, isDraftCountryActive]);
++
++  const handleDraftCatalogLoaded = useCallback((countryCode: CountryIsoCode, recs: Recommendation[]) => {
++    if (countryCode === activeCountryCode) {
++      setActiveCountryDraftRecs(recs);
++    }
++  }, [activeCountryCode]);
++
+   const mergedStudioRecommendations = useMemo<Recommendation[]>(() => {
+     const map = new Map<string, Recommendation>();
+-    customRecommendations.forEach((r) => {
++    activeCountryDraftRecs.forEach((r) => {
+       if (r && r.id) map.set(r.id, r);
+     });
++    customRecommendations.forEach((r) => {
++      if (r && r.id && !map.has(r.id)) map.set(r.id, r);
++    });
+     liveSupabaseRecs.forEach((r) => {
+       if (r && r.id && !map.has(r.id)) {
+         map.set(r.id, r);
+       }
+     });
+     return Array.from(map.values());
+-  }, [customRecommendations, liveSupabaseRecs]);
++  }, [activeCountryDraftRecs, customRecommendations, liveSupabaseRecs]);
+ 
+   useEffect(() => {
+     refreshCountryScope();
+@@ -216,7 +256,13 @@ export function StudioLayout({
+       case 'destinations':
+         return (
+           <StudioDestinations
++            session={session}
+             activeCountryCode={activeCountryCode}
++            countryScope={countryScope}
++            onSelectCountry={handleSelectCountry}
++            onRefreshCountryScope={refreshCountryScope}
++            onDraftCatalogLoaded={handleDraftCatalogLoaded}
++            onNavigateTab={handleNavigateTab}
+             customRecommendations={mergedStudioRecommendations}
+           />
+         );
+diff --git a/src/components/studio/StudioRecommendations.tsx b/src/components/studio/StudioRecommendations.tsx
+index a19ba44..3c0f636 100644
+--- a/src/components/studio/StudioRecommendations.tsx
++++ b/src/components/studio/StudioRecommendations.tsx
+@@ -11,7 +11,7 @@ import { calculateRecommendationCompleteness } from './utils/scoring';
+ import { getLocalStudioDrafts, saveLocalStudioDraft, removeLocalStudioDraft, sanitizeStudioDraft, STUDIO_DRAFT_SCHEMA_VERSION, STORAGE_KEY_DRAFT_SCHEMA_VERSION } from '../../lib/recommendationWorkflowService';
+ import { safeStorage } from '../../lib/safeStorage';
+ import { isPublishedRecommendation } from '../../lib/idemo007v2/dayPlanComposer';
+-import { CountryIsoCode, COUNTRY_BY_CODE } from '../../config/countries';
++import { CountryIsoCode, COUNTRY_BY_CODE, findCountryConfigStrict } from '../../config/countries';
+ import { isRecordForCountry } from '../../lib/destinationIsolation';
+ import { countryCodeToId } from '../../lib/studioCountryScopeService';
+ 
+@@ -35,7 +35,7 @@ export function StudioRecommendations({
+   onPreviewInTravelerApp
+ }: StudioRecommendationsProps) {
+   const activeCountryId = countryCodeToId(activeCountryCode);
+-  const activeCountryMeta = COUNTRY_BY_CODE[activeCountryCode] || COUNTRY_BY_CODE.RS;
++  const activeCountryMeta = findCountryConfigStrict(activeCountryCode) || COUNTRY_BY_CODE[activeCountryCode] || COUNTRY_BY_CODE.RS;
+   const [searchQuery, setSearchQuery] = useState('');
+   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
+   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
+@@ -390,7 +390,7 @@ export function StudioRecommendations({
+             Destinations Desk (Curated spots & experiences)
+           </h1>
+           <p className="text-[#8C8A7D] text-xs sm:text-sm font-sans mt-0.5">
+-            Manage, review, and audit curated destinations (authentic spots & heritage) across Serbia.
++            Manage, review, and audit curated destinations (authentic spots & heritage) across {activeCountryMeta.nativeName || activeCountryMeta.name.en}.
+           </p>
+         </div>
+ 
+diff --git a/src/components/studio/StudioSidebar.tsx b/src/components/studio/StudioSidebar.tsx
+index 81d3d10..c6c6138 100644
+--- a/src/components/studio/StudioSidebar.tsx
++++ b/src/components/studio/StudioSidebar.tsx
+@@ -17,7 +17,7 @@ import {
+   X
+ } from 'lucide-react';
+ import { StudioTab, StudioUserSession, StudioNavSection } from './types';
+-import { CountryIsoCode, COUNTRY_BY_CODE } from '../../config/countries';
++import { CountryIsoCode, COUNTRY_BY_CODE, findCountryConfigStrict } from '../../config/countries';
+ import { StudioCountryAccessEntry } from '../../lib/studioCountryScopeService';
+ import IdemoLogo from '../IdemoLogo';
+ 
+@@ -62,7 +62,9 @@ export function StudioSidebar({
+   allowedCountries = [],
+   onSelectCountry
+ }: StudioSidebarProps) {
+-  const activeCountryMeta = COUNTRY_BY_CODE[activeCountryCode] || COUNTRY_BY_CODE.RS;
++  const activeCountryAccess = allowedCountries.find((c) => c.countryCode === activeCountryCode);
++  const activeCountryMeta = findCountryConfigStrict(activeCountryCode) || COUNTRY_BY_CODE[activeCountryCode] || COUNTRY_BY_CODE.RS;
++  const regionCount = Array.isArray(activeCountryAccess?.config?.serviceAreas) && activeCountryAccess.config.serviceAreas.length > 0 ? activeCountryAccess.config.serviceAreas.length : activeCountryMeta.serviceAreas.length;
+   const visibleNavItems = NAV_ITEMS.filter((item) => {
+     if (item.id === 'made-in-serbia' && activeCountryCode !== 'RS') {
+       return false;
+@@ -74,7 +76,7 @@ export function StudioSidebar({
+     }
+     if (activeCountryCode === 'RS') return item;
+     if (item.id === 'destinations') {
+-      return { ...item, badge: `${activeCountryMeta.serviceAreas.length} Regions` };
++      return { ...item, badge: `${regionCount} Regions` };
+     }
+     if (item.id === 'recommendations') {
+       return { ...item, badge: activeCountryCode };
+diff --git a/src/lib/countryDraftImporter.ts b/src/lib/countryDraftImporter.ts
+new file mode 100644
+index 0000000..3640af8
+--- /dev/null
++++ b/src/lib/countryDraftImporter.ts
+@@ -0,0 +1,331 @@
++/**
++ * @license
++ * SPDX-License-Identifier: Apache-2.0
++ *
++ * IDEMO — Reusable IDEMO-country-draft-v1 Validator & RPC Adapter (Package 2A.3a)
++ *
++ * Strictly preserves compatibility with IDEMO-country-draft-v1 payloads:
++ *   - Read-only preview before import (idemo_preview_country_draft_import_secure)
++ *   - Draft-only idempotent upsert (idemo_apply_country_draft_import_secure)
++ *   - Rejects non-draft mode, wrong format, cross-country key collisions, and
++ *     overwrites of published recommendations/collections.
++ *   - Preserves approved media (Principle 40) and existing editorial decisions.
++ */
++
++export interface CountryDraftPracticalInfo {
++  opening_hours: string | null;
++  admission_fee: string | null;
++  website: string | null;
++}
++
++export interface CountryDraftTranslationEntry {
++  title: string | null;
++  tagline: string | null;
++  shortDescription: string | null;
++  longDescription: string | null;
++  location: string | null;
++  bestTimeToVisit: string | null;
++  insiderTip: string | null;
++}
++
++export interface CountryDraftRecommendationV1 {
++  key: string;
++  mandatoryRoots: boolean;
++  pillar: string | null;
++  category: string | null;
++  serviceAreaId: string | null;
++  coordinates: { lat: number | null; lng: number | null };
++  recommendedVisitDuration: number | string | null;
++  travelOrigin: string | null;
++  travelTimeMinutes: number | null;
++  estimatedCost: string | null;
++  preferredTransport: string | null;
++  seasonality: string | null;
++  practicalInfo: CountryDraftPracticalInfo;
++  translations: Record<string, Partial<CountryDraftTranslationEntry>>;
++  humanityConnection: string | null;
++  sources: unknown;
++  checkedOn: string | null;
++  media: unknown[];
++  editorialBrief: string | null;
++  reviewWarnings: string[];
++  // Optional backward-compatible Mood Orbit & Planner extensions
++  coordinateX?: number | null;
++  coordinateY?: number | null;
++  moods?: string[] | null;
++  energy?: number | null;
++  social?: number | null;
++  luxury?: number | null;
++  urbanity?: number | null;
++  nature?: number | null;
++  weatherDependency?: number | string | null;
++  budgetLevel?: string | null;
++  familySuitability?: boolean | null;
++  accessibility?: boolean | null;
++  premiumLevel?: string | null;
++  duration?: string | null;
++  travelTime?: string | null;
++}
++
++export interface CountryDraftPayloadV1 {
++  format: 'IDEMO-country-draft-v1';
++  countryCode: string;
++  mode: 'draft';
++  recommendations: CountryDraftRecommendationV1[];
++}
++
++export type CountryDraftImportMode = 'single_test' | 'full_30' | 'patch_draft';
++
++const CANONICAL_7_LANGUAGES = ['en', 'sr', 'de', 'es', 'hu', 'ru', 'zh'] as const;
++const CANONICAL_ACQUISITION_METHODS = new Set([
++  'original',
++  'commissioned',
++  'partner_supplied',
++  'licensed',
++  'public_domain',
++  'tourism_board',
++]);
++const FORBIDDEN_ITEM_OVERRIDE_KEYS = [
++  'is_published',
++  'isPublished',
++  'image_url',
++  'imageUrl',
++  'mediaApproval',
++  'media_approval',
++  'autoApproveMedia',
++  'auto_approve_media',
++] as const;
++
++export interface LocalDraftValidationIssue {
++  key?: string;
++  code: string;
++  message: string;
++}
++
++export interface LocalDraftValidationResult {
++  valid: boolean;
++  countryCode: string;
++  importMode: CountryDraftImportMode;
++  total: number;
++  rootsCount: number;
++  blockingErrors: LocalDraftValidationIssue[];
++  reviewWarnings: LocalDraftValidationIssue[];
++}
++
++/**
++ * Pure client-side pre-validation matching the authoritative server RPC contract.
++ * Authoritative validation and persistence ALWAYS execute server-side in Postgres.
++ */
++export function validateCountryDraftV1Locally(
++  targetCountryCode: string,
++  payload: unknown,
++  importMode: CountryDraftImportMode = 'single_test'
++): LocalDraftValidationResult {
++  const cc = String(targetCountryCode || '').trim().toUpperCase();
++  const blockingErrors: LocalDraftValidationIssue[] = [];
++  const reviewWarnings: LocalDraftValidationIssue[] = [];
++
++  if (importMode !== 'single_test' && importMode !== 'full_30' && importMode !== 'patch_draft') {
++    blockingErrors.push({
++      code: 'INVALID_IMPORT_MODE',
++      message: 'importMode must be single_test, full_30, or patch_draft.',
++    });
++  }
++
++  if (!/^[A-Z]{2,8}$/.test(cc)) {
++    blockingErrors.push({ code: 'INVALID_COUNTRY_CODE', message: 'Target countryCode must be uppercase ISO code.' });
++  }
++
++  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
++    blockingErrors.push({ code: 'INVALID_PAYLOAD', message: 'Payload must be a JSON object.' });
++    return { valid: false, countryCode: cc, importMode, total: 0, rootsCount: 0, blockingErrors, reviewWarnings };
++  }
++
++  const obj = payload as Record<string, unknown>;
++  if ('members' in obj || 'team' in obj || 'studioTeam' in obj || 'studio_team' in obj || 'credentials' in obj || 'passwords' in obj) {
++    blockingErrors.push({
++      code: 'TEAM_CONFIG_MUST_BE_SEPARATE',
++      message: 'Studio team onboarding config must remain separate from editorial JSON files (use IDEMO-country-team-v1).',
++    });
++  }
++  if (String(obj.format || '').trim() !== 'IDEMO-country-draft-v1') {
++    blockingErrors.push({ code: 'UNSUPPORTED_FORMAT', message: 'Expected format "IDEMO-country-draft-v1".' });
++  }
++  if (String(obj.countryCode || '').trim().toUpperCase() !== cc) {
++    blockingErrors.push({ code: 'COUNTRY_CODE_MISMATCH', message: `Payload countryCode must match target "${cc}".` });
++  }
++  if (String(obj.mode || '').trim().toLowerCase() !== 'draft') {
++    blockingErrors.push({ code: 'NON_DRAFT_MODE_REJECTED', message: 'Only mode="draft" imports are permitted.' });
++  }
++
++  const recs = Array.isArray(obj.recommendations) ? obj.recommendations : [];
++  if (recs.length === 0) {
++    blockingErrors.push({ code: 'EMPTY_RECOMMENDATIONS', message: 'recommendations must be a non-empty array.' });
++    return { valid: false, countryCode: cc, importMode, total: 0, rootsCount: 0, blockingErrors, reviewWarnings };
++  }
++
++  const seenKeys = new Set<string>();
++  const keyPrefixRe = new RegExp(`^${cc}-[A-Za-z0-9_-]+$`);
++  let rootsCount = 0;
++
++  for (const raw of recs) {
++    const rec = (raw && typeof raw === 'object' ? raw : {}) as Record<string, any>;
++    const key = String(rec.key || '').trim();
++    const isRoots = rec.mandatoryRoots === true;
++    if (isRoots) rootsCount++;
++
++    if (!key || !keyPrefixRe.test(key)) {
++      blockingErrors.push({ key, code: 'INVALID_KEY_PREFIX', message: `Key "${key}" must start with "${cc}-".` });
++    } else if (seenKeys.has(key)) {
++      blockingErrors.push({ key, code: 'DUPLICATE_KEY_IN_PAYLOAD', message: `Duplicate key "${key}" in payload.` });
++    } else {
++      seenKeys.add(key);
++    }
++
++    const en = rec.translations?.en || {};
++    if (!String(en.title || '').trim()) {
++      blockingErrors.push({ key, code: 'MISSING_TITLE_EN', message: 'translations.en.title is required.' });
++    }
++    if (!String(en.shortDescription || '').trim()) {
++      blockingErrors.push({ key, code: 'MISSING_SHORT_DESC_EN', message: 'translations.en.shortDescription is required.' });
++    }
++    if (!String(rec.category || '').trim()) {
++      blockingErrors.push({ key, code: 'MISSING_CATEGORY', message: 'category is required.' });
++    }
++    if (!String(rec.serviceAreaId || '').trim()) {
++      blockingErrors.push({ key, code: 'MISSING_SERVICE_AREA', message: 'serviceAreaId is required.' });
++    }
++    const lat = rec.coordinates?.lat;
++    const lng = rec.coordinates?.lng;
++    if (typeof lat !== 'number' || !Number.isFinite(lat) || typeof lng !== 'number' || !Number.isFinite(lng)) {
++      blockingErrors.push({ key, code: 'MISSING_COORDINATES', message: 'Numeric coordinates.lat and coordinates.lng are required.' });
++    }
++
++    if (FORBIDDEN_ITEM_OVERRIDE_KEYS.some((forbiddenKey) => forbiddenKey in rec)) {
++      blockingErrors.push({
++        key,
++        code: 'FORBIDDEN_PUBLICATION_OR_MEDIA_OVERRIDE',
++        message: 'Draft JSON may never set publication state, image_url, or human mediaApproval directly.',
++      });
++    }
++
++    if (typeof rec.coordinateX !== 'number' || typeof rec.coordinateY !== 'number') {
++      reviewWarnings.push({
++        key,
++        code: 'MISSING_MOOD_ORBIT_COORDINATES',
++        message: 'coordinateX/coordinateY omitted; category fallback applies in draft preview.',
++      });
++    }
++    if (typeof rec.energy !== 'number' || typeof rec.urbanity !== 'number' || typeof rec.nature !== 'number') {
++      reviewWarnings.push({
++        key,
++        code: 'MISSING_SENSORY_CALIBRATION',
++        message: 'Sensory attributes omitted; default draft preview calibration applies.',
++      });
++    }
++    if (!Array.isArray(rec.media) || rec.media.length === 0) {
++      reviewWarnings.push({
++        key,
++        code: 'PENDING_HUMAN_MEDIA_APPROVAL',
++        message: 'No media candidates supplied; human media approval required before publication (Principle 40).',
++      });
++    } else {
++      for (const mediaItem of rec.media) {
++        if (!mediaItem || typeof mediaItem !== 'object' || Array.isArray(mediaItem)) {
++          blockingErrors.push({ key, code: 'INVALID_MEDIA_CANDIDATE', message: 'Each media candidate must be an object.' });
++          continue;
++        }
++        const mUrl = String((mediaItem as Record<string, unknown>).url || '').trim();
++        const isSafeUrl =
++          mUrl.length > 0 &&
++          !mUrl.includes('..') &&
++          (/^https:\/\/\S+$/.test(mUrl) || /^\/assets\/[A-Za-z0-9_./-]+$/.test(mUrl));
++        if (!isSafeUrl) {
++          blockingErrors.push({
++            key,
++            code: 'INVALID_MEDIA_CANDIDATE_URL',
++            message: `Unsafe or malformed media candidate URL for ${key} (must be https:// or /assets/...).`,
++          });
++        }
++        const acq = String((mediaItem as Record<string, unknown>).acquisitionMethod || '').trim().toLowerCase();
++        if (acq && !CANONICAL_ACQUISITION_METHODS.has(acq)) {
++          blockingErrors.push({
++            key,
++            code: 'INVALID_MEDIA_ACQUISITION_METHOD',
++            message: `Unsupported acquisitionMethod "${acq}" for ${key}.`,
++          });
++        }
++      }
++    }
++
++    const missingLangs = CANONICAL_7_LANGUAGES.filter((lang) => {
++      const entry = rec.translations?.[lang];
++      return !String(entry?.title || '').trim() || !String(entry?.shortDescription || '').trim();
++    });
++    if (missingLangs.length > 0) {
++      reviewWarnings.push({
++        key,
++        code: 'INCOMPLETE_TRANSLATION_COVERAGE',
++        message: `Missing complete title/shortDescription for languages: ${missingLangs.join(',')}.`,
++      });
++    }
++  }
++
++  if (importMode === 'single_test' && rootsCount < 1) {
++    blockingErrors.push({ code: 'MISSING_MANDATORY_ROOTS', message: 'single_test mode requires at least 1 ROOTS record.' });
++  }
++  if (importMode === 'patch_draft' && recs.length >= 30) {
++    blockingErrors.push({
++      code: 'PATCH_DRAFT_TOO_LARGE',
++      message: 'patch_draft mode supports 1..29 targeted updates; use full_30 for complete 30-item country packages.',
++    });
++  }
++  if (importMode === 'full_30') {
++    if (recs.length !== 30) {
++      blockingErrors.push({ code: 'EXPECTED_30_RECOMMENDATIONS', message: `full_30 mode requires 30 recommendations, got ${recs.length}.` });
++    }
++    if (rootsCount !== 5) {
++      blockingErrors.push({ code: 'EXPECTED_5_MANDATORY_ROOTS', message: `full_30 mode requires 5 mandatory ROOTS items, got ${rootsCount}.` });
++    }
++  }
++
++  return {
++    valid: blockingErrors.length === 0,
++    countryCode: cc,
++    importMode,
++    total: recs.length,
++    rootsCount,
++    blockingErrors,
++    reviewWarnings,
++  };
++}
++
++export async function previewCountryDraftImportViaSupabase(
++  supabase: { rpc: (fn: string, params: Record<string, unknown>) => Promise<{ data: any; error: any }> },
++  countryCode: string,
++  payload: CountryDraftPayloadV1,
++  importMode: CountryDraftImportMode = 'single_test'
++) {
++  const { data, error } = await supabase.rpc('idemo_preview_country_draft_import_secure', {
++    p_country_code: String(countryCode || '').trim().toUpperCase(),
++    p_payload: payload,
++    p_import_mode: importMode,
++  });
++  if (error) return { success: false, valid: false, error: error.message || 'PREVIEW_RPC_FAILED' };
++  return data;
++}
++
++export async function applyCountryDraftImportViaSupabase(
++  supabase: { rpc: (fn: string, params: Record<string, unknown>) => Promise<{ data: any; error: any }> },
++  countryCode: string,
++  payload: CountryDraftPayloadV1,
++  importMode: CountryDraftImportMode = 'single_test'
++) {
++  const { data, error } = await supabase.rpc('idemo_apply_country_draft_import_secure', {
++    p_country_code: String(countryCode || '').trim().toUpperCase(),
++    p_payload: payload,
++    p_import_mode: importMode,
++  });
++  if (error) return { success: false, applied: false, error: error.message || 'APPLY_RPC_FAILED' };
++  return data;
++}
+diff --git a/src/lib/countryTeamProvisioner.ts b/src/lib/countryTeamProvisioner.ts
+new file mode 100644
+index 0000000..256fa0c
+--- /dev/null
++++ b/src/lib/countryTeamProvisioner.ts
+@@ -0,0 +1,324 @@
++/**
++ * IDEMO — Package 2A.3a Reusable Country Studio Team Provisioner (Isolated Helper)
++ *
++ * Governance Version: 1.2 (Authoritative)
++ * Strictly separate from editorial JSON imports (countryDraftImporter.ts).
++ *
++ * Security Invariants:
++ *   - Individual Supabase Auth invitations only (zero embedded passwords, PINs, or secrets).
++ *   - No shared/generic inbox accounts (e.g. team@, shared@, admin@, info@, studio@).
++ *   - Only the 5 country-scoped Studio roles are permitted:
++ *       editorial_lead | curator | partner_manager | translator | release_manager
++ *   - No automatic Super Admin grants (`super_admin` is rejected).
++ *   - Publication authority is disabled by default (`can_publish_public = FALSE`).
++ *   - Strict single-country scoping (no cross-country grants).
++ *   - Authoritative enforcement and audit logging always execute server-side in PostgreSQL
++ *     under `idemo_internal.user_is_super_admin(auth.uid())`.
++ */
++
++export type CountryStudioTeamRole =
++  | 'editorial_lead'
++  | 'curator'
++  | 'partner_manager'
++  | 'translator'
++  | 'release_manager';
++
++export const ALLOWED_COUNTRY_STUDIO_ROLES: readonly CountryStudioTeamRole[] = [
++  'editorial_lead',
++  'curator',
++  'partner_manager',
++  'translator',
++  'release_manager',
++] as const;
++
++export interface CountryStudioTeamMemberV1 {
++  email: string;
++  assignedRole: CountryStudioTeamRole;
++  displayName?: string;
++  notes?: string;
++}
++
++export interface CountryStudioTeamConfigV1 {
++  format: 'IDEMO-country-team-v1';
++  countryCode: string;
++  credentialSetupPolicy: 'individual_supabase_auth_invite_required';
++  defaultPublicationAuthority: false;
++  description?: string;
++  members: CountryStudioTeamMemberV1[];
++}
++
++export interface LocalTeamValidationIssue {
++  email?: string;
++  code: string;
++  message: string;
++}
++
++export interface LocalTeamValidationResult {
++  valid: boolean;
++  countryCode: string;
++  memberCount: number;
++  blockingErrors: LocalTeamValidationIssue[];
++}
++
++const FORBIDDEN_CREDENTIAL_KEYS = new Set([
++  'password',
++  'passcode',
++  'pin',
++  'secret',
++  'passwordhash',
++  'password_hash',
++  'sharedcredential',
++  'shared_credential',
++  'credentials',
++  'apikey',
++  'api_key',
++  'token',
++]);
++
++const SHARED_EMAIL_LOCAL_PREFIXES = new Set([
++  'team',
++  'shared',
++  'admin',
++  'superadmin',
++  'super_admin',
++  'info',
++  'contact',
++  'hello',
++  'office',
++  'studio',
++  'editorial',
++  'support',
++  'concierge',
++  'noreply',
++  'no-reply',
++  'all',
++]);
++
++const EMAIL_RE = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
++
++function hasForbiddenCredentialKey(obj: Record<string, unknown>): string | null {
++  for (const key of Object.keys(obj)) {
++    if (FORBIDDEN_CREDENTIAL_KEYS.has(key.trim().toLowerCase())) {
++      return key;
++    }
++  }
++  return null;
++}
++
++/**
++ * Pure client-side pre-validation matching the authoritative server RPC contract.
++ * Authoritative validation, role assignment, revocation, and audit logging ALWAYS
++ * execute server-side in Postgres under Super Admin verification.
++ */
++export function validateCountryTeamConfigLocally(
++  targetCountryCode: string,
++  payload: unknown
++): LocalTeamValidationResult {
++  const cc = String(targetCountryCode || '').trim().toUpperCase();
++  const blockingErrors: LocalTeamValidationIssue[] = [];
++
++  if (!/^[A-Z]{2,8}$/.test(cc)) {
++    blockingErrors.push({
++      code: 'INVALID_COUNTRY_CODE',
++      message: 'Target countryCode must be an uppercase ISO code.',
++    });
++  }
++
++  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
++    blockingErrors.push({
++      code: 'INVALID_PAYLOAD',
++      message: 'Team configuration payload must be a JSON object.',
++    });
++    return { valid: false, countryCode: cc, memberCount: 0, blockingErrors };
++  }
++
++  const obj = payload as Record<string, unknown>;
++
++  if ('recommendations' in obj || 'editorialCollections' in obj) {
++    blockingErrors.push({
++      code: 'EDITORIAL_CONTENT_MUST_BE_SEPARATE',
++      message: 'Team onboarding config must remain separate from editorial JSON files.',
++    });
++  }
++
++  const topForbiddenKey = hasForbiddenCredentialKey(obj);
++  if (topForbiddenKey) {
++    blockingErrors.push({
++      code: 'EMBEDDED_CREDENTIALS_FORBIDDEN',
++      message: `Forbidden credential field "${topForbiddenKey}" detected. Use individual Supabase Auth invitations only.`,
++    });
++  }
++
++  if (String(obj.format || '').trim() !== 'IDEMO-country-team-v1') {
++    blockingErrors.push({
++      code: 'UNSUPPORTED_FORMAT',
++      message: 'Expected format "IDEMO-country-team-v1".',
++    });
++  }
++
++  if (String(obj.countryCode || '').trim().toUpperCase() !== cc) {
++    blockingErrors.push({
++      code: 'COUNTRY_CODE_MISMATCH',
++      message: `Payload countryCode must match target "${cc}".`,
++    });
++  }
++
++  if (String(obj.credentialSetupPolicy || '').trim() !== 'individual_supabase_auth_invite_required') {
++    blockingErrors.push({
++      code: 'INVALID_CREDENTIAL_POLICY',
++      message: 'credentialSetupPolicy must be "individual_supabase_auth_invite_required".',
++    });
++  }
++
++  if (obj.defaultPublicationAuthority === true) {
++    blockingErrors.push({
++      code: 'PUBLICATION_DISABLED_BY_DEFAULT',
++      message: 'Publication authority must remain disabled by default during country team onboarding.',
++    });
++  }
++
++  const members = Array.isArray(obj.members) ? obj.members : [];
++  if (members.length === 0) {
++    blockingErrors.push({
++      code: 'EMPTY_MEMBERS',
++      message: 'members must be a non-empty array of individual team entries.',
++    });
++    return { valid: false, countryCode: cc, memberCount: 0, blockingErrors };
++  }
++
++  const seenEmails = new Set<string>();
++
++  for (const raw of members) {
++    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
++      blockingErrors.push({
++        code: 'INVALID_MEMBER_ENTRY',
++        message: 'Each member entry must be a JSON object.',
++      });
++      continue;
++    }
++
++    const member = raw as Record<string, unknown>;
++    const email = String(member.email || '').trim().toLowerCase();
++    const role = String(member.assignedRole || '').trim().toLowerCase();
++
++    const memberForbiddenKey = hasForbiddenCredentialKey(member);
++    if (memberForbiddenKey) {
++      blockingErrors.push({
++        email,
++        code: 'EMBEDDED_CREDENTIALS_FORBIDDEN',
++        message: `Forbidden credential field "${memberForbiddenKey}" on member "${email}".`,
++      });
++    }
++
++    if ('countryCode' in member || 'countryCodes' in member || 'countries' in member) {
++      const explicitCc = String(member.countryCode || '').trim().toUpperCase();
++      if ('countryCodes' in member || 'countries' in member || (explicitCc && explicitCc !== cc)) {
++        blockingErrors.push({
++          email,
++          code: 'CROSS_COUNTRY_GRANT_FORBIDDEN',
++          message: `Cross-country grant configuration is forbidden for "${email}".`,
++        });
++      }
++    }
++
++    if (member.canPublishPublic === true || member.can_publish_public === true) {
++      blockingErrors.push({
++        email,
++        code: 'PUBLICATION_DISABLED_BY_DEFAULT',
++        message: `Publication authority cannot be enabled during team onboarding for "${email}".`,
++      });
++    }
++
++    if (!email || !EMAIL_RE.test(email)) {
++      blockingErrors.push({
++        email,
++        code: 'INVALID_EMAIL',
++        message: `Member email "${email}" is not a valid individual email address.`,
++      });
++    } else {
++      const localPart = email.split('@')[0] || '';
++      if (SHARED_EMAIL_LOCAL_PREFIXES.has(localPart)) {
++        blockingErrors.push({
++          email,
++          code: 'SHARED_CREDENTIAL_FORBIDDEN',
++          message: `Shared/generic mailbox "${email}" is forbidden. Provision individual named accounts only.`,
++        });
++      }
++      if (seenEmails.has(email)) {
++        blockingErrors.push({
++          email,
++          code: 'DUPLICATE_MEMBER_EMAIL',
++          message: `Duplicate member email "${email}" in payload.`,
++        });
++      } else {
++        seenEmails.add(email);
++      }
++    }
++
++    if (role === 'super_admin' || role === 'superadmin') {
++      blockingErrors.push({
++        email,
++        code: 'FORBIDDEN_ROLE_ESCALATION',
++        message: `Automatic super_admin grant is strictly forbidden for "${email}".`,
++      });
++    } else if (!(ALLOWED_COUNTRY_STUDIO_ROLES as readonly string[]).includes(role)) {
++      blockingErrors.push({
++        email,
++        code: 'INVALID_STUDIO_ROLE',
++        message: `Role "${role}" is not one of: ${ALLOWED_COUNTRY_STUDIO_ROLES.join(', ')}.`,
++      });
++    }
++  }
++
++  return {
++    valid: blockingErrors.length === 0,
++    countryCode: cc,
++    memberCount: members.length,
++    blockingErrors,
++  };
++}
++
++export interface SupabaseRpcLikeClient {
++  rpc: (
++    fn: string,
++    params?: Record<string, unknown>
++  ) => Promise<{ data: unknown; error: { message: string } | null }>;
++}
++
++export async function previewCountryTeamProvisioningViaSupabase(
++  client: SupabaseRpcLikeClient,
++  countryCode: string,
++  payload: CountryStudioTeamConfigV1
++): Promise<{ data: unknown; error: string | null }> {
++  const { data, error } = await client.rpc('idemo_preview_country_team_provisioning_secure', {
++    p_country_code: countryCode.trim().toUpperCase(),
++    p_payload: payload,
++  });
++  return { data, error: error ? error.message : null };
++}
++
++export async function applyCountryTeamProvisioningViaSupabase(
++  client: SupabaseRpcLikeClient,
++  countryCode: string,
++  payload: CountryStudioTeamConfigV1
++): Promise<{ data: unknown; error: string | null }> {
++  const { data, error } = await client.rpc('idemo_apply_country_team_provisioning_secure', {
++    p_country_code: countryCode.trim().toUpperCase(),
++    p_payload: payload,
++  });
++  return { data, error: error ? error.message : null };
++}
++
++export async function revokeCountryTeamAccessViaSupabase(
++  client: SupabaseRpcLikeClient,
++  countryCode: string,
++  authUserId: string,
++  reason: string
++): Promise<{ data: unknown; error: string | null }> {
++  const { data, error } = await client.rpc('idemo_revoke_country_team_access_secure', {
++    p_country_code: countryCode.trim().toUpperCase(),
++    p_auth_user_id: authUserId,
++    p_reason: reason,
++  });
++  return { data, error: error ? error.message : null };
++}

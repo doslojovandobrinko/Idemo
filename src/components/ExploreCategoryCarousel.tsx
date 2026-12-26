@@ -8,6 +8,7 @@ import { Sparkles } from 'lucide-react';
 import { Category } from '../types';
 import type { CountryId } from '../config/countries';
 import { LazyImage } from './LazyImage';
+import { HorizontalScrollNav } from './HorizontalScrollNav';
 
 export interface ExploreCategoryDef {
   id: string;
@@ -106,14 +107,21 @@ export function buildExploreCategoryItems(params: {
     countryId = 'serbia',
   } = params;
 
-  const coverMap =
-    countryId === 'montenegro'
-      ? MONTENEGRO_CATEGORY_COVER_IMAGES
-      : countryId === 'croatia'
-        ? CROATIA_CATEGORY_COVER_IMAGES
-        : countryId === 'hungary'
-          ? HUNGARY_CATEGORY_COVER_IMAGES
-          : APPROVED_CATEGORY_COVER_IMAGES;
+  const isBuiltInFourCountry =
+    countryId === 'serbia' ||
+    countryId === 'montenegro' ||
+    countryId === 'croatia' ||
+    countryId === 'hungary';
+  const coverMap: Record<string, string> =
+    countryId === 'serbia'
+      ? APPROVED_CATEGORY_COVER_IMAGES
+      : countryId === 'montenegro'
+        ? MONTENEGRO_CATEGORY_COVER_IMAGES
+        : countryId === 'croatia'
+          ? CROATIA_CATEGORY_COVER_IMAGES
+          : countryId === 'hungary'
+            ? HUNGARY_CATEGORY_COVER_IMAGES
+            : {};
   const allFallback = findFirstLocalRecommendationImage(recommendations, null);
   const items: ExploreCategoryCarouselItem[] = [
     {
@@ -129,6 +137,10 @@ export function buildExploreCategoryItems(params: {
   ];
 
   for (const cat of categories) {
+    const count = getCategoryCount(cat.id);
+    if (cat.id === Category.MADE_IN_SERBIA && !isBuiltInFourCountry && count === 0) {
+      continue;
+    }
     const recFallback = findFirstLocalRecommendationImage(recommendations, cat.id);
     const resolvedLabel =
       cat.id === Category.MADE_IN_SERBIA
@@ -138,10 +150,10 @@ export function buildExploreCategoryItems(params: {
       id: cat.id,
       key: cat.id,
       label: resolvedLabel,
-      count: getCategoryCount(cat.id),
+      count,
       isActive: selectedCategory === cat.id,
-      image: coverMap[cat.id] || recFallback || coverMap.all,
-      fallbackImage: recFallback,
+      image: coverMap[cat.id] || recFallback || coverMap.all || allFallback,
+      fallbackImage: recFallback || allFallback,
       icon: cat.icon,
     });
   }
@@ -234,14 +246,16 @@ export const ExploreCategoryCarousel: React.FC<ExploreCategoryCarouselProps> = (
   }, []);
 
   return (
-    <div className="relative" data-testid="explore-category-carousel">
-      <div
-        ref={scrollTrackRef}
-        onScroll={handleScroll}
-        role="listbox"
-        aria-label={translations.categories_label || 'Categories'}
-        className="flex gap-2 overflow-x-auto pb-1 pt-0.5 -mx-4 px-4 scroll-pl-4 snap-x snap-proximity touch-pan-x items-stretch [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      >
+    <HorizontalScrollNav
+      className="-mx-4"
+      trackRef={scrollTrackRef}
+      onScroll={handleScroll}
+      role="listbox"
+      ariaLabel={translations.categories_label || 'Categories'}
+      testId="explore-category-carousel"
+      fadeBg="#FAF9F5"
+      trackClassName="flex gap-2 pb-1 pt-0.5 px-4 scroll-pl-4 snap-x snap-proximity touch-pan-x items-stretch"
+    >
         {items.map((item) => {
           const fallbackGraphic = (
             <div
@@ -299,7 +313,6 @@ export const ExploreCategoryCarousel: React.FC<ExploreCategoryCarouselProps> = (
             </button>
           );
         })}
-      </div>
-    </div>
+    </HorizontalScrollNav>
   );
 };

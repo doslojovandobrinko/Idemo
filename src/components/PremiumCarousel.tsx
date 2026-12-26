@@ -5,6 +5,7 @@
 
 import { useState, useRef, useEffect, useLayoutEffect, ReactNode } from 'react';
 import { motion, useMotionValue, useTransform, animate } from 'framer-motion';
+import { CarouselIndicator } from './CarouselIndicator';
 
 const triggerHaptic = (pattern: number | number[] = 10) => {
   if (typeof navigator !== 'undefined' && navigator.vibrate) {
@@ -26,6 +27,8 @@ interface PremiumCarouselProps {
   currentIndex?: number;
   /** 'centered' preserves existing 3D centered deck (DID_YOU_KNOW, SlangCrypt); 'editorial' renders one prominent left-aligned card with a narrow next-card glimpse on the right. */
   variant?: 'centered' | 'editorial';
+  showIndicator?: boolean;
+  indicatorClassName?: string;
 }
 
 const EDITORIAL_WINDOW_RADIUS = 3;
@@ -40,6 +43,8 @@ export default function PremiumCarousel({
   itemWidth = 280,
   currentIndex,
   variant = 'centered',
+  showIndicator = true,
+  indicatorClassName = '',
 }: PremiumCarouselProps) {
   const [index, setIndex] = useState(currentIndex !== undefined ? currentIndex : 0);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -271,113 +276,139 @@ export default function PremiumCarousel({
 
   const maxTrackLeft = -Math.max(0, items.length - 1) * stepWidth;
 
+  const handleIndicatorChange = (nextIdx: number) => {
+    if (nextIdx === safeActiveIndex) return;
+    triggerHaptic(8);
+    commitIndex(nextIdx);
+  };
+
   if (isEditorial) {
     return (
-      <div
+      <div>
+        <div
+          ref={containerRef}
+          data-testid="home-editorial-carousel"
+          data-active-index={safeActiveIndex}
+          data-carousel-window-count={visibleIndices.length}
+          className="relative overflow-hidden touch-pan-y overscroll-x-contain transition-[height] duration-200 ease-out"
+          style={{
+            height: height === 'auto' ? (activeCardHeight ? `${activeCardHeight}px` : undefined) : height,
+            minHeight: height === 'auto' && !activeCardHeight ? '360px' : undefined,
+          }}
+        >
+          <motion.div
+            drag="x"
+            dragConstraints={{
+              left: maxTrackLeft,
+              right: 0,
+            }}
+            dragElastic={0.18}
+            dragMomentum={false}
+            dragPropagation={false}
+            dragDirectionLock={true}
+            style={{
+              x,
+              height: height === 'auto' ? (activeCardHeight ? `${activeCardHeight}px` : '360px') : '100%',
+            }}
+            onDragStart={handleDragStart}
+            onDrag={handleDrag}
+            onDragEnd={handleDragEnd}
+            className="relative w-full cursor-grab active:cursor-grabbing"
+          >
+            {visibleIndices.map((i) => {
+              const item = items[i];
+              return (
+                <EditorialCarouselItem
+                  key={item.id || i}
+                  item={item}
+                  index={i}
+                  currentIndex={safeActiveIndex}
+                  stepWidth={stepWidth}
+                  editorialLeftPad={editorialLeftPad}
+                  editorialGap={editorialGap}
+                  x={x}
+                  renderItem={renderItem}
+                  itemRef={safeActiveIndex === i ? activeItemRef : undefined}
+                  onClick={() => {
+                    if (didDragRef.current) return;
+                    triggerHaptic(6);
+                    if (safeActiveIndex === i && onSelect) {
+                      onSelect(item.id);
+                    } else if (safeActiveIndex !== i) {
+                      commitIndex(i);
+                    }
+                  }}
+                />
+              );
+            })}
+          </motion.div>
+        </div>
+        {showIndicator && items.length > 1 && (
+          <CarouselIndicator
+            total={items.length}
+            activeIndex={safeActiveIndex}
+            onChange={handleIndicatorChange}
+            className={`mt-2 ${indicatorClassName}`}
+          />
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <div 
         ref={containerRef}
-        data-testid="home-editorial-carousel"
-        data-active-index={safeActiveIndex}
         data-carousel-window-count={visibleIndices.length}
-        className="relative overflow-hidden touch-pan-y overscroll-x-contain transition-[height] duration-200 ease-out"
-        style={{
-          height: height === 'auto' ? (activeCardHeight ? `${activeCardHeight}px` : undefined) : height,
-          minHeight: height === 'auto' && !activeCardHeight ? '360px' : undefined,
-        }}
+        className="relative overflow-hidden touch-pan-y overscroll-x-contain" 
+        style={{ height }}
       >
         <motion.div
           drag="x"
-          dragConstraints={{
-            left: maxTrackLeft,
-            right: 0,
+          dragConstraints={{ 
+            left: maxTrackLeft, 
+            right: 0
           }}
-          dragElastic={0.18}
+          dragElastic={0.6}
           dragMomentum={false}
           dragPropagation={false}
           dragDirectionLock={true}
-          style={{
-            x,
-            height: height === 'auto' ? (activeCardHeight ? `${activeCardHeight}px` : '360px') : '100%',
-          }}
+          style={{ x }}
           onDragStart={handleDragStart}
           onDrag={handleDrag}
           onDragEnd={handleDragEnd}
-          className="relative w-full cursor-grab active:cursor-grabbing"
+          className="relative w-full h-full cursor-grab active:cursor-grabbing"
         >
           {visibleIndices.map((i) => {
             const item = items[i];
             return (
-              <EditorialCarouselItem
+              <CarouselItem 
                 key={item.id || i}
                 item={item}
                 index={i}
                 currentIndex={safeActiveIndex}
-                stepWidth={stepWidth}
-                editorialLeftPad={editorialLeftPad}
-                editorialGap={editorialGap}
+                itemWidth={stepWidth}
                 x={x}
                 renderItem={renderItem}
-                itemRef={safeActiveIndex === i ? activeItemRef : undefined}
                 onClick={() => {
                   if (didDragRef.current) return;
                   triggerHaptic(6);
-                  if (safeActiveIndex === i && onSelect) {
-                    onSelect(item.id);
-                  } else if (safeActiveIndex !== i) {
-                    commitIndex(i);
-                  }
+                  if (safeActiveIndex === i && onSelect) onSelect(item.id);
+                  else if (safeActiveIndex !== i) commitIndex(i);
                 }}
               />
             );
           })}
         </motion.div>
       </div>
-    );
-  }
-
-  return (
-    <div 
-      ref={containerRef}
-      data-carousel-window-count={visibleIndices.length}
-      className="relative overflow-hidden touch-pan-y overscroll-x-contain" 
-      style={{ height }}
-    >
-      <motion.div
-        drag="x"
-        dragConstraints={{ 
-          left: maxTrackLeft, 
-          right: 0
-        }}
-        dragElastic={0.6}
-        dragMomentum={false}
-        dragPropagation={false}
-        dragDirectionLock={true}
-        style={{ x }}
-        onDragStart={handleDragStart}
-        onDrag={handleDrag}
-        onDragEnd={handleDragEnd}
-        className="relative w-full h-full cursor-grab active:cursor-grabbing"
-      >
-        {visibleIndices.map((i) => {
-          const item = items[i];
-          return (
-            <CarouselItem 
-              key={item.id || i}
-              item={item}
-              index={i}
-              currentIndex={safeActiveIndex}
-              itemWidth={stepWidth}
-              x={x}
-              renderItem={renderItem}
-              onClick={() => {
-                if (didDragRef.current) return;
-                triggerHaptic(6);
-                if (safeActiveIndex === i && onSelect) onSelect(item.id);
-                else if (safeActiveIndex !== i) commitIndex(i);
-              }}
-            />
-          );
-        })}
-      </motion.div>
+      {showIndicator && items.length > 1 && (
+        <CarouselIndicator
+          total={items.length}
+          activeIndex={safeActiveIndex}
+          onChange={handleIndicatorChange}
+          className={`mt-1 ${indicatorClassName}`}
+        />
+      )}
     </div>
   );
 }

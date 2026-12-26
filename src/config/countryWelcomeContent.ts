@@ -10,7 +10,7 @@
  * (Montenegro & Croatia) before their first published recommendations arrive.
  */
 
-import { CountryId } from './countries';
+import { CountryId, findCountryConfigStrict } from './countries';
 
 export interface CountryDailyHeroCard {
   dayIndex: number;
@@ -627,6 +627,27 @@ export const HUNGARY_HERO_DAILY_COLLECTION: CountryDailyHeroCard[] = [
   },
 ];
 
+function buildDynamicCountryHeadline(countryName: string, language: string): TwoLineHeadline {
+  const upper = countryName.trim().toUpperCase();
+  switch (language) {
+    case 'sr':
+      return { line1: `ZATO ŠTO NAJBOLJE — ${upper}`, line2: 'TREBA DA BUDE LAKO PRONAĆI' };
+    case 'hu':
+      return { line1: `MERT ${upper} LEGJAVA`, line2: 'KÖNNYEN MEGTALÁLHATÓ KELL LEGYEN' };
+    case 'es':
+      return { line1: `PORQUE LO MEJOR DE ${upper}`, line2: 'DEBERÍA SER FÁCIL DE ENCONTRAR' };
+    case 'de':
+      return { line1: `WEIL DAS BESTE VON ${upper}`, line2: 'LEICHT ZU FINDEN SEIN SOLLTE' };
+    case 'ru':
+      return { line1: `ПОТОМУ ЧТО ЛУЧШЕЕ В ${upper}`, line2: 'ДОЛЖНО БЫТЬ ЛЕГКО НАЙТИ' };
+    case 'zh':
+      return { line1: `因为${countryName.trim()}最美好的一切`, line2: '本应触手可及' };
+    case 'en':
+    default:
+      return { line1: `BECAUSE THE BEST OF ${upper}`, line2: 'SHOULD BE EASY TO FIND' };
+  }
+}
+
 export function getWelcomeHeadlineForCountry(
   countryId: CountryId,
   language: string,
@@ -636,13 +657,44 @@ export function getWelcomeHeadlineForCountry(
     return serbiaFallback;
   }
   const byCountry = COUNTRY_WELCOME_HEADLINES[countryId];
-  return byCountry?.[language] || byCountry?.en || serbiaFallback;
+  if (byCountry) {
+    return byCountry[language] || byCountry.en || serbiaFallback;
+  }
+  const dynamicCfg = findCountryConfigStrict(countryId);
+  if (dynamicCfg) {
+    const customLine = String(
+      dynamicCfg.heroHeadline?.[language] || dynamicCfg.heroHeadline?.en || ''
+    ).trim();
+    if (customLine) {
+      const splitIdx = customLine.toUpperCase().indexOf(' SHOULD BE ');
+      if (splitIdx > 0) {
+        return {
+          line1: customLine.slice(0, splitIdx).trim(),
+          line2: customLine.slice(splitIdx + 1).trim(),
+        };
+      }
+      const parts = customLine.split(/\n|\s*\|\s*/).map((s) => s.trim()).filter(Boolean);
+      if (parts.length >= 2) {
+        return { line1: parts[0], line2: parts.slice(1).join(' ') };
+      }
+    }
+    const localizedName =
+      dynamicCfg.name[language] ||
+      dynamicCfg.name.en ||
+      dynamicCfg.nativeName ||
+      countryId.toUpperCase();
+    return buildDynamicCountryHeadline(localizedName, language);
+  }
+  return buildDynamicCountryHeadline(countryId, language);
 }
 
 export function getWelcomeDailyCollectionForCountry<T extends CountryDailyHeroCard>(
   countryId: CountryId,
   serbiaCollection: T[]
 ): CountryDailyHeroCard[] {
+  if (countryId === 'serbia') {
+    return serbiaCollection;
+  }
   if (countryId === 'montenegro') {
     return MONTENEGRO_HERO_DAILY_COLLECTION;
   }
@@ -652,7 +704,41 @@ export function getWelcomeDailyCollectionForCountry<T extends CountryDailyHeroCa
   if (countryId === 'hungary') {
     return HUNGARY_HERO_DAILY_COLLECTION;
   }
-  return serbiaCollection;
+  const dynamicCfg = findCountryConfigStrict(countryId);
+  const nameEn = dynamicCfg?.brandTitle?.replace(/^IDEMO\s+/i, '') || countryId.toUpperCase();
+  const artworkSrc =
+    dynamicCfg?.wheelImage && !dynamicCfg.wheelImage.includes('serbia')
+      ? dynamicCfg.wheelImage
+      : '/idemo_hero_custom.png?v=2';
+  const isCustomHeroPng = artworkSrc.includes('idemo_hero_custom.png');
+  return [
+    {
+      dayIndex: 0,
+      dayNameEn: 'CURATED EDITION',
+      dayNameHu: 'KURÁTORI KIADÁS',
+      dayNameSr: 'KURIRANO IZDANJE',
+      dayNameEs: 'EDICIÓN CURADA',
+      dayNameDe: 'KURATIERTE AUSGABE',
+      dayNameRu: 'КУРАТОРСКОЕ ИЗДАНИЕ',
+      dayNameZh: '编辑精选版',
+      titleEn: `IDEMO ${nameEn}`,
+      titleHu: `IDEMO ${nameEn}`,
+      titleSr: `IDEMO ${nameEn}`,
+      titleEs: `IDEMO ${nameEn}`,
+      titleDe: `IDEMO ${nameEn}`,
+      titleRu: `IDEMO ${nameEn}`,
+      titleZh: `IDEMO ${nameEn}`,
+      locationEn: `${nameEn} Curated Network`,
+      locationHu: `${nameEn} Hálózat`,
+      locationSr: `${nameEn} Mreža`,
+      locationEs: `Red Curada de ${nameEn}`,
+      locationDe: `${nameEn} Netzwerk`,
+      locationRu: `Сеть ${nameEn}`,
+      locationZh: `${nameEn} 精选网络`,
+      src: artworkSrc,
+      isCustomHeroPng,
+    },
+  ];
 }
 
 export interface CountrySwitchCopy {

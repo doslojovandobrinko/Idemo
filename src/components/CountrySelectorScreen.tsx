@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * IDEMO Group — Borderless Raised 3D Interactive Eight-Country Radial Selector
- * & 1.8s CSS Signature Opening Animation
+ * & 2.5s CSS Signature Opening Animation (1.2s stationary hold + 1.3s transition)
  *
  * Renders on exact IDEMO agreed ivory (#FAF9F5) with zero outer card border
  * and zero bottom navigation bar. Uses eight optimised WebP derivatives
@@ -35,8 +35,12 @@ import {
   CountryConfig,
   CountryId,
   DEFAULT_COUNTRY_ID,
+  findCountryConfigStrict,
+  getLivePublicCountries,
+  subscribeDynamicCountryRegistry,
 } from '../config/countries';
 import { type UpcomingCountryId } from '../lib/canonicalLinks';
+import { resolveCountrySpotlightLabel } from '../config/countrySpotlights';
 
 export type SelectorCountryId = CountryId | UpcomingCountryId;
 
@@ -90,7 +94,39 @@ const R_LABEL_LOWER = 262;
 const R_HIT_OUTER = 286;
 const LABEL_ARC_HALF_SPAN_DEG = 32;
 const OPENING_PREPARE_TIMEOUT_MS = 1200;
-const OPENING_SAFETY_FALLBACK_MS = 2400;
+
+/**
+ * Shared responsive opening geometry derived directly from:
+ * - Official tight IdemoLogo viewBox: "50 46 750 208" (center 425, 150; I/E/M cap height 160;
+ *   letter O circle cx=720, cy=150, r=62, strokeWidth=36 -> outer diameter 160, gap after M = 30).
+ * - Country selector wheel viewBox: "0 0 600 600" (center 300, 300; visible photographic diameter 416 = 2 * R_WHEEL).
+ * Both layers share an exact S x S square stage so wheel center (300,300) maps to exact O center (720,150)
+ * with 0.0px vertical or spacing drift across every viewport width and aspect ratio.
+ */
+export const OPENING_WORDMARK_GEOMETRY = {
+  logoViewBox: { x: 50, y: 46, width: 750, height: 208 },
+  logoCenter: { x: 425, y: 150 },
+  letterO: { cx: 720, cy: 150, outerDiameter: 160, gapAfterM: 30 },
+  wheelViewBoxSize: 600,
+  wheelCenter: { x: CX, y: CY },
+  wheelVisibleDiameter: R_WHEEL * 2,
+  wordmarkWidthPct: 85.4625,
+  wordmarkHeightPct: Number(((208 / 750) * 85.4625).toFixed(4)), // 23.7016%
+  wheelInitialTranslateXPct: Number((((720 - 425) / 750) * 85.4625).toFixed(5)), // 33.61525%
+  wheelInitialTranslateYPct: Number((((150 - 150) / 750) * 85.4625).toFixed(5)), // 0%
+  wheelInitialScale: Number(((((160 / 750) * 0.854625) / ((R_WHEEL * 2) / 600))).toFixed(6)), // 0.262962
+} as const;
+
+export const OPENING_TIMING = {
+  holdMs: 1200,
+  idemFadeMs: 580,
+  wheelExpandMs: 800,
+  revealMs: 500,
+  transitionMs: 1300,
+  totalMs: 2500,
+} as const;
+
+const OPENING_SAFETY_FALLBACK_MS = OPENING_TIMING.totalMs + 600; // 3100ms (600ms safety buffer)
 
 type OpeningPhase = 'preparing' | 'playing' | 'done';
 
@@ -262,23 +298,31 @@ export const SELECTOR_COUNTRIES: readonly SelectorCountryEntry[] = [
   },
 ];
 
-const COUNTRY_CONFIG_BY_ID: ReadonlyMap<CountryId, CountryConfig> = new Map(
-  COUNTRIES.map((c) => [c.id, c])
-);
-
 /**
- * Single availability control:
- * - Upcoming countries (no operationalCountryId) are ALWAYS unavailable, even in preview mode.
- * - Operational countries derive availability solely from COUNTRIES[].publicLaunchStatus.
+ * Dynamic availability control:
+ * - Resolves live/preview availability against the unified static + dynamic country registry.
+ * - Test countries (`isTestCountry === true`) are NEVER publicly available.
+ * - Upcoming countries automatically activate once their authoritative DB status is `LIVE`.
  */
+export function resolveOperationalCountryIdForEntry(
+  entry: Pick<SelectorCountryEntry, 'id' | 'operationalCountryId'>,
+  isAuthorizedStudioPreview = false
+): CountryId | null {
+  const candidateId = entry.operationalCountryId || entry.id;
+  const config = findCountryConfigStrict(candidateId);
+  if (!config) return null;
+  if (config.isTestCountry && !isAuthorizedStudioPreview) return null;
+  if (isAuthorizedStudioPreview || config.publicLaunchStatus === 'LIVE') {
+    return config.id;
+  }
+  return null;
+}
+
 export function isSelectorCountryAvailable(
-  entry: Pick<SelectorCountryEntry, 'operationalCountryId'>,
+  entry: Pick<SelectorCountryEntry, 'id' | 'operationalCountryId'>,
   isAuthorizedStudioPreview = false
 ): boolean {
-  if (!entry.operationalCountryId) return false;
-  const config = COUNTRY_CONFIG_BY_ID.get(entry.operationalCountryId);
-  if (!config) return false;
-  return isAuthorizedStudioPreview || config.publicLaunchStatus === 'LIVE';
+  return resolveOperationalCountryIdForEntry(entry, isAuthorizedStudioPreview) !== null;
 }
 
 export function resolveOpeningAnimationEligibility(opts: {
@@ -441,6 +485,9 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
   const isOpeningAnimating = openingPhase !== 'done';
   const isOpeningPaused = openingPhase === 'preparing';
 
+  const [registryTick, setRegistryTick] = useState(0);
+  useEffect(() => subscribeDynamicCountryRegistry(() => setRegistryTick((n) => n + 1)), []);
+
   // Starts null so all 8 countries shine with equal photographic prominence on entry;
   // selecting an active country gently fades the other 7.
   const [selectedId, setSelectedId] = useState<CountryId | null>(null);
@@ -536,7 +583,7 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
     };
   }, [openingPhase, imagesReady]);
 
-  // Once decoded and visible, wait 2 painted frames (rAF -> rAF) before starting the 1.8s CSS clock
+  // Once decoded and visible, wait 2 painted frames (rAF -> rAF) before starting the 2.5s CSS clock (1.2s hold + 1.3s transition)
   useEffect(() => {
     if (openingPhase !== 'preparing' || !imagesReady || !isDocumentVisible || prefersReducedMotion) {
       return;
@@ -595,12 +642,13 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
   }, []);
 
   const getDisplayName = (countryId: SelectorCountryId): string => {
-    const operationalConfig = COUNTRY_CONFIG_BY_ID.get(countryId as CountryId);
+    const operationalConfig = findCountryConfigStrict(countryId);
     return (
       COUNTRY_DISPLAY_TITLE[countryId]?.[language] ||
       COUNTRY_DISPLAY_TITLE[countryId]?.en ||
       operationalConfig?.name[language] ||
       operationalConfig?.name.en ||
+      operationalConfig?.nativeName ||
       countryId
     );
   };
@@ -623,13 +671,12 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
   const handleSegmentSelect = (entry: SelectorCountryEntry) => {
     if (isOpeningAnimating || isEntering) return;
 
-    if (!isSelectorCountryAvailable(entry, isPreviewMode) || !entry.operationalCountryId) {
+    const operationalId = resolveOperationalCountryIdForEntry(entry, isPreviewMode);
+    if (!operationalId) {
       triggerHaptic?.(6);
       setComingSoonCountryId(entry.id);
       return;
     }
-
-    const operationalId = entry.operationalCountryId;
 
     // If this active country is already selected and isolated, tapping it again confirms direct entry.
     if (selectedId === operationalId) {
@@ -645,9 +692,11 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
 
   const handleCenterGoClick = () => {
     if (isOpeningAnimating || isEntering) return;
-    const fallbackConfig = COUNTRY_CONFIG_BY_ID.get(initialCountryId);
+    const fallbackConfig = findCountryConfigStrict(initialCountryId);
     const canUseInitial = Boolean(
-      fallbackConfig && (isPreviewMode || fallbackConfig.publicLaunchStatus === 'LIVE')
+      fallbackConfig &&
+        (!fallbackConfig.isTestCountry || isPreviewMode) &&
+        (isPreviewMode || fallbackConfig.publicLaunchStatus === 'LIVE')
     );
     const fallbackId = canUseInitial ? initialCountryId : DEFAULT_COUNTRY_ID;
     const targetId = selectedId ?? fallbackId;
@@ -675,8 +724,16 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
       const rad = (midDeg * Math.PI) / 180;
       const liftDist = 7;
       const labelRadius = reverseLabelArc ? R_LABEL_LOWER : R_LABEL_UPPER;
+      const dynamicCfg = findCountryConfigStrict(seg.operationalCountryId || seg.id);
+      const effectiveImageUrl =
+        !seg.operationalCountryId &&
+        dynamicCfg?.wheelImage &&
+        !dynamicCfg.wheelImage.includes('serbia')
+          ? dynamicCfg.wheelImage
+          : seg.imageUrl;
       return {
         ...seg,
+        imageUrl: effectiveImageUrl,
         startDeg,
         endDeg,
         midDeg,
@@ -716,9 +773,23 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
           midDeg + LABEL_ARC_HALF_SPAN_DEG,
           reverseLabelArc
         ),
+        spotlightArcPath: describeArcPath(
+          CX,
+          CY,
+          reverseLabelArc ? labelRadius + 18 : labelRadius - 19,
+          midDeg - (LABEL_ARC_HALF_SPAN_DEG + 4),
+          midDeg + (LABEL_ARC_HALF_SPAN_DEG + 4),
+          reverseLabelArc
+        ),
       };
     });
-  }, []);
+  }, [registryTick]);
+
+  // Additional live countries outside the 8 canonical wheel wedges (e.g. 9th+ countries)
+  const extraLiveCountries = useMemo(() => {
+    const wheelIds = new Set(SELECTOR_COUNTRIES.map((s) => s.id));
+    return getLivePublicCountries().filter((c) => !wheelIds.has(c.id));
+  }, [registryTick]);
 
   const activePrivacyCountryId: CountryId = selectedId ?? initialCountryId;
   const activeTargetLabel = getDisplayName(selectedId ?? initialCountryId);
@@ -803,7 +874,7 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
         isOpeningPaused ? 'idemo-opening-paused' : ''
       }`}
     >
-      {/* Tap-to-complete capture layer during the 1.8s opening sequence:
+      {/* Tap-to-complete capture layer during the 2.5s opening sequence (1.2s hold + 1.3s transition):
           immediately settles the selector without accidental destination selection */}
       {isOpeningAnimating && (
         <div
@@ -860,11 +931,14 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
 
         {/* 2. Center Interactive Raised 3D 8-Country Medallion + Signature Opening Wordmark */}
         <div
-          className={`relative flex-1 w-full flex items-center justify-center min-h-0 my-1 ${
+          className={`idemo-selector-stage-wrap relative flex-1 w-full flex items-center justify-center min-h-0 my-1 ${
             openingPhase === 'preparing' && !imagesReady ? 'opacity-0' : 'opacity-100'
           }`}
         >
-          <div className="relative w-full max-w-[360px] aspect-square max-h-[58dvh]">
+          <div
+            data-testid="country-selector-stage"
+            className="idemo-selector-stage relative shrink-0"
+          >
             {/* Opening Wordmark Letters "I [▶] E M" aligned pixel-for-pixel to the scaled wheel acting as "O" */}
             {isOpeningAnimating && (
               <div
@@ -874,7 +948,8 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
               >
                 <svg
                   viewBox="50 46 750 208"
-                  className="w-[85.4625%] h-auto block"
+                  preserveAspectRatio="xMidYMid meet"
+                  className="idemo-opening-idem-svg block"
                   xmlns="http://www.w3.org/2000/svg"
                 >
                   {/* Letter I */}
@@ -899,13 +974,17 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
               </div>
             )}
 
-            {/* Single Shared Eight-Country Wheel SVG (serves as "O" at 0-0.5s, expands to full medallion at 0.5-1.3s) */}
+            {/* Single Shared Eight-Country Wheel SVG (serves as "O" during 0-1.2s hold, glides & expands at 1.2-2.0s) */}
             <div
-              className={`relative z-10 w-full h-full ${isOpeningAnimating ? 'idemo-opening-wheel' : ''}`}
+              data-testid="country-selector-wheel-layer"
+              className={`absolute inset-0 z-10 w-full h-full ${isOpeningAnimating ? 'idemo-opening-wheel' : ''}`}
             >
               <svg
                 viewBox="0 0 600 600"
-                className="w-full h-full overflow-visible"
+                width="100%"
+                height="100%"
+                preserveAspectRatio="xMidYMid meet"
+                className="block w-full h-full overflow-visible"
                 role="group"
                 aria-label="IDEMO Country Selector"
               >
@@ -1050,6 +1129,7 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
                         <path d={seg.wedgePath} />
                       </clipPath>
                       <path id={`country-label-arc-${seg.id}`} d={seg.labelArcPath} fill="none" />
+                      <path id={`country-spotlight-arc-${seg.id}`} d={seg.spotlightArcPath} fill="none" />
                     </React.Fragment>
                   ))}
                 </defs>
@@ -1081,12 +1161,16 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
 
                 {/* 8 Independently Sculpted 3D Country Wedges (Equal Photographic Prominence) */}
                 {segments.map((seg) => {
+                  const resolvedOperationalId = resolveOperationalCountryIdForEntry(
+                    seg,
+                    isPreviewMode
+                  );
                   const isSelected =
-                    selectedId !== null && seg.operationalCountryId === selectedId;
+                    selectedId !== null && resolvedOperationalId === selectedId;
                   const isOtherFaded = selectedId !== null && !isSelected;
                   const isPressed = pressedWedgeId === seg.id;
                   const displayName = getDisplayName(seg.id);
-                  const selectable = isSelectorCountryAvailable(seg, isPreviewMode);
+                  const selectable = resolvedOperationalId !== null;
 
                   const targetX = isPressed ? seg.pressX : isSelected ? seg.liftX : 0;
                   const targetY = isPressed ? seg.pressY : isSelected ? seg.liftY : 0;
@@ -1094,6 +1178,13 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
                   // Equal photographic prominence: all 8 destinations shine at opacity 1 in resting state
                   const targetOpacity = isOtherFaded ? 0.1 : 1;
                   const baseFontSize = displayName.length >= 11 ? 23.5 : 26.5;
+                  const spotlightLabel =
+                    isSelected && resolvedOperationalId !== null
+                      ? resolveCountrySpotlightLabel({
+                          countryId: resolvedOperationalId,
+                          language,
+                        })
+                      : null;
 
                   return (
                     <motion.g
@@ -1214,6 +1305,30 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
                             {displayName}
                           </textPath>
                         </text>
+                        {spotlightLabel && (
+                          <motion.text
+                            data-testid={`country-spotlight-${seg.id}`}
+                            fill="#800020"
+                            fontSize={13}
+                            fontWeight="700"
+                            letterSpacing="0.18em"
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 0.94 }}
+                            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                            style={{
+                              fontFamily: 'var(--font-sans)',
+                            }}
+                            pointerEvents="none"
+                          >
+                            <textPath
+                              href={`#country-spotlight-arc-${seg.id}`}
+                              startOffset="50%"
+                              textAnchor="middle"
+                            >
+                              {spotlightLabel}
+                            </textPath>
+                          </motion.text>
+                        )}
                       </g>
 
                       {/* Generous Full-Sector Hit Area (Wedge + Curved Label) */}
@@ -1428,6 +1543,43 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
             </div>
           </div>
         </div>
+
+        {/* Dynamic Live Destinations Beyond the 8 Wheel Wedges (renders 0px when none exist) */}
+        {extraLiveCountries.length > 0 && (
+          <div
+            data-testid="country-selector-extra-live"
+            className="shrink-0 w-full flex flex-wrap items-center justify-center gap-1.5 pb-1"
+          >
+            {extraLiveCountries.map((country) => {
+              const label =
+                country.name[language] || country.name.en || country.nativeName || country.countryCode;
+              const isSelectedExtra = selectedId === country.id;
+              return (
+                <button
+                  key={country.id}
+                  type="button"
+                  data-testid={`country-extra-${country.id}`}
+                  onClick={() => {
+                    if (isOpeningAnimating || isEntering) return;
+                    if (selectedId === country.id) {
+                      triggerDestinationEntry(country.id, 160);
+                    } else {
+                      triggerHaptic?.(10);
+                      setSelectedId(country.id);
+                    }
+                  }}
+                  className={`min-h-[36px] px-3 py-1 rounded-full text-[11px] font-semibold tracking-[0.04em] border transition-colors cursor-pointer ${
+                    isSelectedExtra
+                      ? 'bg-[#800020] text-[#FAF9F5] border-[#800020]'
+                      : 'bg-white/90 text-[#1A1C15] border-[#DDD8CC] hover:border-[#800020]/50'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* 3. Bottom Editorial Disclaimer & Privacy Policy Link (Exact Parity with Existing Layout) */}
         <div

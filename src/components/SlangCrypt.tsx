@@ -12,6 +12,7 @@ import { MONTENEGRO_SLANG_TERMS } from '../data/montenegroCultureData';
 import { CROATIA_SLANG_TERMS } from '../data/croatiaCultureData';
 import { HUNGARY_SLANG_TERMS } from '../data/hungaryCultureData';
 import PremiumCarousel from './PremiumCarousel';
+import { HorizontalScrollNav } from './HorizontalScrollNav';
 
 export interface SlangTerm {
   id: string;
@@ -700,7 +701,10 @@ export function SlangCrypt({
       </div>
 
       {/* Tactile Slavic Tab Bar */}
-      <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
+      <HorizontalScrollNav
+        fadeBg="#FAF9F5"
+        trackClassName="flex gap-1.5 pb-1"
+      >
         {activeTerms.map((term, i) => {
           const isActive = activeTermIndex === i;
           return (
@@ -719,7 +723,7 @@ export function SlangCrypt({
             </button>
           );
         })}
-      </div>
+      </HorizontalScrollNav>
 
       {/* Parchment Main Content Grid Carousel */}
       <div className="relative -mx-6">

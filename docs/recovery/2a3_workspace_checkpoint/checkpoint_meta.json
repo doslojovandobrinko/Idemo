@@ -1,0 +1,32 @@
+{
+  "createdAt": "2026-12-25T18:17:57.426Z",
+  "governanceVersion": "1.2",
+  "purpose": "Reversible pre-2A.3 workspace checkpoint before applying 2A.3a -> 2A.3c -> 2A.3d",
+  "modifiedFiles": [
+    "src/App.tsx",
+    "src/config/countries.ts",
+    "src/lib/canonicalLinks.ts",
+    "src/lib/studioCountryScopeService.ts",
+    "src/lib/destinationIsolation.ts",
+    "src/lib/recommendationsLoader.ts",
+    "src/lib/destinationPackageManager.ts",
+    "src/lib/locationService.ts",
+    "src/lib/timeBoxedPlanEngine.ts",
+    "src/components/studio/StudioLayout.tsx",
+    "src/components/studio/StudioDestinations.tsx",
+    "src/components/studio/StudioRecommendations.tsx",
+    "src/components/studio/StudioSidebar.tsx",
+    "src/components/studio/StudioDashboard.tsx",
+    "src/components/studio/types.ts"
+  ],
+  "createdFiles": [
+    "src/lib/countryDraftImporter.ts",
+    "src/lib/countryTeamProvisioner.ts",
+    "src/lib/countryOnboardingSelfService.ts",
+    "src/components/studio/StudioCountryOnboardingSection.tsx",
+    "src/components/studio/studioAdminGuideContent.ts",
+    "src/components/studio/StudioAdminGuideDrawer.tsx",
+    "src/components/studio/StudioTeamAccessSection.tsx",
+    "src/components/studio/StudioAddCountryWizard.tsx"
+  ]
+}

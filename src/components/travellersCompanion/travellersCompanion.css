@@ -17,7 +17,7 @@
  */
 
 /* ═══════════════════════════════════════════════════════════════════════
- * IMAGE 2 — PREMIUM 3D OXBLOOD CONTEXTUAL ASSISTANCE BUTTON
+ * STANDARDISED LIGHTER SAGE CONTEXTUAL ASSISTANCE BUTTON (#65765F / #FAF9F5)
  * ═══════════════════════════════════════════════════════════════════════ */
 
 .tc-help-orb-well {
@@ -39,29 +39,29 @@
   width: 24px;
   height: 24px;
   border-radius: 9999px;
-  background-color: #800020;
+  background-color: #65765f;
   background-image:
-    /* Subtle satin dome sheen from upper-left (no plastic gloss) */
+    /* Subtle upper-left rim specular confined off-center so central ? retains >= 4.63:1 AA contrast */
     radial-gradient(
-      circle at 31% 26%,
-      rgba(224, 118, 138, 0.42) 0%,
-      rgba(168, 30, 62, 0.24) 24%,
-      rgba(128, 0, 32, 0) 56%
+      circle at 26% 22%,
+      rgba(218, 232, 212, 0.28) 0%,
+      rgba(164, 184, 156, 0.12) 20%,
+      rgba(101, 118, 95, 0) 38%
     ),
-    /* Deep satin body gradient */
+    /* Satin lighter sage dome anchored at #65765F across the central glyph zone */
     radial-gradient(
       circle at 38% 34%,
-      #9a1432 0%,
-      #800020 52%,
-      #590015 86%,
-      #42000f 100%
+      #65765f 0%,
+      #65765f 56%,
+      #556650 86%,
+      #445340 100%
     );
-  /* Delicate upper-left reflected rim, dark lower-right bevel, soft realistic contact shadow */
+  /* Delicate upper-left reflected rim, darker sage lower-right bevel, soft realistic contact shadow */
   box-shadow:
-    inset 0.8px 1px 1.2px rgba(255, 198, 208, 0.36),
-    inset -1px -1.4px 2px rgba(42, 0, 10, 0.62),
-    0 2.2px 4.5px rgba(45, 22, 26, 0.28),
-    0 1px 1.6px rgba(45, 22, 26, 0.22);
+    inset 0.8px 1px 1.2px rgba(232, 240, 226, 0.34),
+    inset -1px -1.4px 2px rgba(38, 48, 34, 0.52),
+    0 2.2px 4.5px rgba(42, 52, 38, 0.22),
+    0 1px 1.6px rgba(42, 52, 38, 0.16);
   transform: translateY(0) scale(1);
   transition:
     transform 170ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -89,17 +89,17 @@
   font-weight: 800;
   line-height: 1;
   transform: translateY(0.25px);
-  text-shadow: 0 0.75px 1px rgba(42, 0, 10, 0.42);
+  text-shadow: 0 0.75px 1px rgba(34, 43, 30, 0.42);
 }
 
-/* Hover: very restrained micro-lift on pointer devices */
+/* Hover: subtle tactile deepening on pointer devices (maintains >= 4.96:1 AA contrast) */
 @media (hover: hover) {
   .tc-help-btn:hover .tc-help-orb {
-    filter: brightness(1.035);
+    filter: brightness(0.96);
   }
 }
 
-/* Pressed state matching Image 2 right-hand orb: recessed into surface, darker, no raised drop shadow */
+/* Pressed state: recessed into surface, deeper sage, no raised drop shadow (>= 5.67:1 AA contrast) */
 .tc-help-btn:active .tc-help-orb-well,
 .tc-help-btn[data-pressed='true'] .tc-help-orb-well {
   box-shadow:
@@ -111,21 +111,21 @@
 .tc-help-btn[data-pressed='true'] .tc-help-orb {
   background-image:
     radial-gradient(
-      circle at 34% 28%,
-      rgba(196, 86, 108, 0.24) 0%,
-      rgba(128, 0, 32, 0) 52%
+      circle at 30% 26%,
+      rgba(170, 190, 162, 0.18) 0%,
+      rgba(101, 118, 95, 0) 44%
     ),
     radial-gradient(
       circle at 42% 38%,
-      #7c0a24 0%,
-      #680019 56%,
-      #4a0011 92%,
-      #3a000d 100%
+      #586852 0%,
+      #4e5d48 56%,
+      #43513e 92%,
+      #3a4635 100%
     );
   box-shadow:
-    inset 1px 1.4px 2.4px rgba(34, 0, 8, 0.58),
-    inset -0.6px -0.8px 1px rgba(255, 198, 208, 0.16),
-    0 0.5px 1px rgba(45, 22, 26, 0.14);
+    inset 1px 1.4px 2.4px rgba(30, 38, 27, 0.52),
+    inset -0.6px -0.8px 1px rgba(232, 240, 226, 0.16),
+    0 0.5px 1px rgba(42, 52, 38, 0.14);
   transform: translateY(1.4px) scale(0.95);
   transition-duration: 95ms;
 }

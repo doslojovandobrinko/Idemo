@@ -82,6 +82,8 @@ import {
 } from './partnerAtelier/AtelierPrimitives';
 import { getAtelierCopy } from './partnerAtelier/atelierCopy';
 import { PartnerHandbook } from './partnerAtelier/handbook/PartnerHandbook';
+import { CarouselIndicator } from './CarouselIndicator';
+import { HorizontalScrollNav } from './HorizontalScrollNav';
 import {
   computeAtelierActivityCounts,
   type AtelierLoadState,
@@ -539,107 +541,99 @@ function PartnerCardTopCarousel({
   const slideSlotLabel = isHu ? (slide.slotLabelHu || slide.slotLabelEn) : isSr ? slide.slotLabelSr : slide.slotLabelEn;
   const conciergeBadge = PARTNER_CAROUSEL_CONCIERGE_BADGE[countryId] || 'SERBIA CONCIERGE';
 
-  const handlePrev = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    e.preventDefault();
-    setCurrentIndex(prev => (prev - 1 + slides.length) % slides.length);
+  const touchStartXRef = React.useRef<number | null>(null);
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (slides.length <= 1) return;
+    touchStartXRef.current = e.touches[0]?.clientX ?? null;
   };
 
-  const handleNext = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    e.preventDefault();
-    setCurrentIndex(prev => (prev + 1) % slides.length);
-  };
-
-  const handleSelectIndex = (idx: number, e: React.MouseEvent) => {
-    e.stopPropagation();
-    e.preventDefault();
-    setCurrentIndex(idx);
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    if (slides.length <= 1 || touchStartXRef.current === null) return;
+    const endX = e.changedTouches[0]?.clientX ?? touchStartXRef.current;
+    const deltaX = endX - touchStartXRef.current;
+    touchStartXRef.current = null;
+    if (Math.abs(deltaX) >= 40) {
+      setCurrentIndex((prev) =>
+        deltaX < 0
+          ? (prev + 1) % slides.length
+          : (prev - 1 + slides.length) % slides.length
+      );
+    }
   };
 
   return (
-    <div className="relative w-full h-48 sm:h-52 overflow-hidden bg-[#23251E] group select-none">
-      {/* Background Image with smooth transition */}
-      <AnimatePresence mode="wait">
-        <motion.img
-          key={`${countryId}-${slide.id || currentIndex}`}
-          src={slide.imageUrl}
-          alt={slideTitle}
-          loading="lazy"
-          className="absolute inset-0 w-full h-full object-cover object-center"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.5, ease: "easeInOut" }}
-        />
-      </AnimatePresence>
+    <div className="w-full select-none">
+      <div
+        className="relative w-full h-48 sm:h-52 overflow-hidden bg-[#23251E] group touch-pan-y"
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+      >
+        {/* Background Image with smooth transition */}
+        <AnimatePresence mode="wait">
+          <motion.img
+            key={`${countryId}-${slide.id || currentIndex}`}
+            src={slide.imageUrl}
+            alt={slideTitle}
+            loading="lazy"
+            className="absolute inset-0 w-full h-full object-cover object-center"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.5, ease: "easeInOut" }}
+          />
+        </AnimatePresence>
 
-      <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-black/20 pointer-events-none" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-black/20 pointer-events-none" />
 
-      {/* Top Badges */}
-      <div className="absolute top-4 left-4 right-4 flex items-center justify-between z-10 pointer-events-none">
-        <span className="px-3 py-1 rounded-full bg-black/40 backdrop-blur-md border border-white/20 text-[9px] font-mono font-bold tracking-[0.25em] text-[#C5A059] uppercase">
-          {slideTag}
-        </span>
-        <div className="flex items-center gap-1.5">
-          {currentIndex === activeSystemIndex && (
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" title="Active slot right now" />
-          )}
-          <span className="text-[9px] font-mono text-white/70 uppercase tracking-widest font-semibold">
-            {conciergeBadge}
+        {/* Top Badges */}
+        <div className="absolute top-4 left-4 right-4 flex items-center justify-between z-10 pointer-events-none">
+          <span className="px-3 py-1 rounded-full bg-black/40 backdrop-blur-md border border-white/20 text-[9px] font-mono font-bold tracking-[0.25em] text-[#C5A059] uppercase">
+            {slideTag}
           </span>
+          <div className="flex items-center gap-1.5">
+            {currentIndex === activeSystemIndex && (
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" title="Active slot right now" />
+            )}
+            <span className="text-[9px] font-mono text-white/70 uppercase tracking-widest font-semibold">
+              {conciergeBadge}
+            </span>
+          </div>
+        </div>
+
+        {/* Bottom Content: Title, Location & Timing (unobstructed photography) */}
+        <div className="absolute bottom-3.5 left-5 right-5 z-10 pointer-events-none">
+          <h2 className="text-xl sm:text-2xl font-serif font-black text-white tracking-tight leading-tight drop-shadow-sm">
+            {slideTitle}
+          </h2>
+          <div className="flex items-center justify-between mt-0.5">
+            <p className="text-[10px] font-mono text-[#C5A059] uppercase tracking-widest font-bold drop-shadow-sm">
+              📍 {slideLocation}
+            </p>
+            <span className="text-[8.5px] font-mono text-white/80 bg-black/40 px-2 py-0.5 rounded-full border border-white/15 uppercase tracking-wider backdrop-blur-xs">
+              {slideSlotLabel}
+            </span>
+          </div>
         </div>
       </div>
 
-      {/* Left/Right Navigation Arrows */}
-      <button
-        onClick={handlePrev}
-        aria-label="Previous slide"
-        className="absolute left-2.5 top-1/2 -translate-y-1/2 z-20 w-7 h-7 rounded-full bg-black/35 hover:bg-black/60 text-white/80 hover:text-white backdrop-blur-sm border border-white/10 flex items-center justify-center transition-all opacity-70 hover:opacity-100 cursor-pointer active:scale-95"
-      >
-        <ChevronLeft size={16} />
-      </button>
-
-      <button
-        onClick={handleNext}
-        aria-label="Next slide"
-        className="absolute right-2.5 top-1/2 -translate-y-1/2 z-20 w-7 h-7 rounded-full bg-black/35 hover:bg-black/60 text-white/80 hover:text-white backdrop-blur-sm border border-white/10 flex items-center justify-center transition-all opacity-70 hover:opacity-100 cursor-pointer active:scale-95"
-      >
-        <ChevronRight size={16} />
-      </button>
-
-      {/* Bottom Content: Title, Location & Timing */}
-      <div className="absolute bottom-3.5 left-5 right-5 z-10 pointer-events-none">
-        <h2 className="text-xl sm:text-2xl font-serif font-black text-white tracking-tight leading-tight drop-shadow-sm">
-          {slideTitle}
-        </h2>
-        <div className="flex items-center justify-between mt-0.5">
-          <p className="text-[10px] font-mono text-[#C5A059] uppercase tracking-widest font-bold drop-shadow-sm">
-            📍 {slideLocation}
-          </p>
-          <span className="text-[8.5px] font-mono text-white/80 bg-black/40 px-2 py-0.5 rounded-full border border-white/15 uppercase tracking-wider backdrop-blur-xs">
-            {slideSlotLabel}
-          </span>
+      {/* Discreet Ivory Indicator Strip directly below the hero photograph (Gate 2 Decision E) */}
+      {slides.length > 1 && (
+        <div
+          data-testid="partner-hero-carousel-indicator-strip"
+          className="w-full bg-[#FAF9F5] border-b border-[#E5E3DB] py-1.5 px-3"
+        >
+          <CarouselIndicator
+            total={slides.length}
+            activeIndex={currentIndex}
+            onChange={(nextIdx) => setCurrentIndex(nextIdx)}
+            prevLabel="Previous slide"
+            nextLabel="Next slide"
+            ariaLabel={slideTag}
+            compact
+          />
         </div>
-
-        {/* Carousel Micro Indicators (clickable) */}
-        <div className="flex items-center gap-1 mt-2 pointer-events-auto">
-          {slides.map((s, idx) => (
-            <button
-              key={s.id || idx}
-              onClick={(e) => handleSelectIndex(idx, e)}
-              className={`h-1 rounded-full transition-all cursor-pointer ${
-                idx === currentIndex
-                  ? 'w-5 bg-[#C5A059]'
-                  : idx === activeSystemIndex
-                  ? 'w-2 bg-emerald-400/80 hover:bg-emerald-300'
-                  : 'w-1.5 bg-white/40 hover:bg-white/70'
-              }`}
-              title={isHu ? (s.slotLabelHu || s.slotLabelEn) : isSr ? s.slotLabelSr : s.slotLabelEn}
-            />
-          ))}
-        </div>
-      </div>
+      )}
     </div>
   );
 }
@@ -6876,10 +6870,13 @@ export default function PartnersScreen({
                     />
 
                     {/* 5. Primary Workspace Navigation (Clean Underline Tabs; 44px+ Touch Targets) */}
-                    <nav
-                      aria-label={atelierCopy.eyebrow}
-                      data-testid="partner-workspace-switcher"
-                      className="flex items-stretch border-b border-[#2D3025]/14 overflow-x-auto no-scrollbar -mx-1 px-1 gap-1"
+                    <HorizontalScrollNav
+                      className="-mx-1 border-b border-[#2D3025]/14"
+                      fadeBg="#FAF9F5"
+                      role="navigation"
+                      ariaLabel={atelierCopy.eyebrow}
+                      testId="partner-workspace-switcher"
+                      trackClassName="flex items-stretch px-1 gap-1"
                     >
                       <button
                         type="button"
@@ -6954,7 +6951,7 @@ export default function PartnersScreen({
                           />
                         )}
                       </button>
-                    </nav>
+                    </HorizontalScrollNav>
 
                     {/* 6. Creative Actions (+ Propose something new / I have an open slot) */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">

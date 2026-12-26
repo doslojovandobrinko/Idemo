@@ -1,0 +1,1129 @@
+diff --git a/src/config/countries.ts b/src/config/countries.ts
+index f68d8a0..b8d16e7 100644
+--- a/src/config/countries.ts
++++ b/src/config/countries.ts
+@@ -18,9 +18,11 @@ const montenegroWheelImg = '/assets/countries/montenegro.jpg';
+ const croatiaWheelImg = '/assets/countries/croatia.jpg';
+ const hungaryWheelImg = '/assets/countries/hungary.jpg';
+ 
+-export type CountryId = 'serbia' | 'montenegro' | 'croatia' | 'hungary';
+-export type CountryIsoCode = 'RS' | 'ME' | 'HR' | 'HU';
+-export type CountryLaunchStatus = 'LIVE' | 'STUDIO_DRAFT' | 'PLANNED';
++export type BuiltInCountryId = 'serbia' | 'montenegro' | 'croatia' | 'hungary';
++export type BuiltInCountryIsoCode = 'RS' | 'ME' | 'HR' | 'HU';
++export type CountryId = BuiltInCountryId | (string & {});
++export type CountryIsoCode = BuiltInCountryIsoCode | (string & {});
++export type CountryLaunchStatus = 'LIVE' | 'STUDIO_DRAFT' | 'PLANNED' | 'SUSPENDED';
+ 
+ export interface CountryServiceAreaSeed {
+   slug: string;
+@@ -44,11 +46,15 @@ export interface CountryConfig {
+   brandTitle: string;
+   name: Record<string, string>;
+   nativeName: string;
+-  currencyCode: 'RSD' | 'EUR' | 'HUF';
++  currencyCode: string;
+   currencySymbol: string;
+   phonePrefix: string;
+   ianaTimeZone: string;
+   defaultCenter: { lat: number; lng: number };
++  bounds?: { minLat: number; maxLat: number; minLng: number; maxLng: number };
++  capitalHub?: { id: string; name: Record<string, string>; coords: { lat: number; lng: number } };
++  isTestCountry?: boolean;
++  invariantBrandSuffix?: string;
+   publicLaunchStatus: CountryLaunchStatus;
+   allowFranchiseDirectPublishByDefault: boolean;
+   wheelImage: string;
+@@ -264,22 +270,70 @@ export const COUNTRIES: readonly CountryConfig[] = [
+   },
+ ] as const;
+ 
+-export const COUNTRY_BY_ID: Record<CountryId, CountryConfig> = {
++export const COUNTRY_BY_ID: Record<string, CountryConfig> = {
+   serbia: COUNTRIES[0],
+   montenegro: COUNTRIES[1],
+   croatia: COUNTRIES[2],
+   hungary: COUNTRIES[3],
+ };
+ 
+-export const COUNTRY_BY_CODE: Record<CountryIsoCode, CountryConfig> = {
++export const COUNTRY_BY_CODE: Record<string, CountryConfig> = {
+   RS: COUNTRIES[0],
+   ME: COUNTRIES[1],
+   HR: COUNTRIES[2],
+   HU: COUNTRIES[3],
+ };
+ 
++const DYNAMIC_COUNTRY_BY_ID = new Map<string, CountryConfig>();
++const DYNAMIC_COUNTRY_BY_CODE = new Map<string, CountryConfig>();
++
++export function registerDynamicCountryConfig(cfg: CountryConfig): void {
++  if (!cfg || !cfg.id || !cfg.countryCode) return;
++  const idKey = String(cfg.id).trim().toLowerCase();
++  const codeKey = String(cfg.countryCode).trim().toUpperCase();
++  if (!idKey || !codeKey) return;
++  const normalized: CountryConfig = {
++    ...cfg,
++    id: idKey,
++    countryCode: codeKey,
++    publicLaunchStatus: cfg.isTestCountry && cfg.publicLaunchStatus === 'LIVE' ? 'STUDIO_DRAFT' : cfg.publicLaunchStatus,
++  };
++  DYNAMIC_COUNTRY_BY_ID.set(idKey, normalized);
++  DYNAMIC_COUNTRY_BY_CODE.set(codeKey, normalized);
++}
++
++export function clearDynamicCountryConfigs(): void {
++  DYNAMIC_COUNTRY_BY_ID.clear();
++  DYNAMIC_COUNTRY_BY_CODE.clear();
++}
++
++export function getAllRegisteredCountries(): CountryConfig[] {
++  const byCode = new Map<string, CountryConfig>();
++  for (const c of COUNTRIES) byCode.set(c.countryCode.toUpperCase(), c);
++  for (const [code, cfg] of DYNAMIC_COUNTRY_BY_CODE.entries()) {
++    if (!byCode.has(code)) byCode.set(code, cfg);
++  }
++  return Array.from(byCode.values());
++}
++
++export function findCountryConfigStrict(raw?: CountryId | CountryIsoCode | string | null): CountryConfig | null {
++  const clean = String(raw ?? '').trim();
++  if (!clean) return null;
++  const lower = clean.toLowerCase();
++  const upper = clean.toUpperCase();
++  if (COUNTRY_BY_ID[lower]) return COUNTRY_BY_ID[lower];
++  if (COUNTRY_BY_CODE[upper]) return COUNTRY_BY_CODE[upper];
++  if (DYNAMIC_COUNTRY_BY_ID.has(lower)) return DYNAMIC_COUNTRY_BY_ID.get(lower)!;
++  if (DYNAMIC_COUNTRY_BY_CODE.has(upper)) return DYNAMIC_COUNTRY_BY_CODE.get(upper)!;
++  const resolvedId = resolveKnownCountryId(clean);
++  if (!resolvedId) return null;
++  return COUNTRY_BY_ID[resolvedId] || DYNAMIC_COUNTRY_BY_ID.get(resolvedId) || null;
++}
++
+ export function isValidCountryId(value: unknown): value is CountryId {
+-  return value === 'serbia' || value === 'montenegro' || value === 'croatia' || value === 'hungary';
++  if (typeof value !== 'string') return false;
++  const lower = value.trim().toLowerCase();
++  return Boolean(COUNTRY_BY_ID[lower] || DYNAMIC_COUNTRY_BY_ID.has(lower));
+ }
+ 
+ export function resolveKnownCountryId(raw: unknown): CountryId | null {
+@@ -297,12 +351,24 @@ export function resolveKnownCountryId(raw: unknown): CountryId | null {
+   if (clean === 'hungary' || clean === 'hu' || clean === 'hun' || clean === 'magyarorszag' || clean === 'magyarország' || clean === 'madjarska' || clean === 'mađarska') {
+     return 'hungary';
+   }
++  if (DYNAMIC_COUNTRY_BY_ID.has(clean)) {
++    return DYNAMIC_COUNTRY_BY_ID.get(clean)!.id;
++  }
++  const upper = clean.toUpperCase();
++  if (DYNAMIC_COUNTRY_BY_CODE.has(upper)) {
++    return DYNAMIC_COUNTRY_BY_CODE.get(upper)!.id;
++  }
++  for (const cfg of DYNAMIC_COUNTRY_BY_ID.values()) {
++    if (cfg.nativeName.toLowerCase() === clean || String(cfg.name?.en || '').toLowerCase() === clean) {
++      return cfg.id;
++    }
++  }
+   return null;
+ }
+ 
+ export function getCountryTimeZoneStrict(countryId?: CountryId | string | null): string | null {
+-  const known = resolveKnownCountryId(countryId);
+-  return known ? COUNTRY_BY_ID[known].ianaTimeZone : null;
++  const cfg = findCountryConfigStrict(countryId);
++  return cfg ? cfg.ianaTimeZone : null;
+ }
+ 
+ export function normalizeCountryId(raw: unknown): CountryId {
+@@ -310,7 +376,7 @@ export function normalizeCountryId(raw: unknown): CountryId {
+ }
+ 
+ export function getCountryConfig(countryId?: CountryId | string | null): CountryConfig {
+-  return COUNTRY_BY_ID[normalizeCountryId(countryId)];
++  return findCountryConfigStrict(countryId) ?? COUNTRY_BY_ID[DEFAULT_COUNTRY_ID];
+ }
+ 
+ export type InvariantCountryBrandSuffix = 'SERBIA' | 'MONTENEGRO' | 'CROATIA' | 'HUNGARY';
+@@ -340,8 +406,15 @@ export const INVARIANT_COUNTRY_BRAND_NAME: Record<CountryId, InvariantCountryBra
+  */
+ export function getInvariantCountryBrandSuffix(
+   countryId?: CountryId | string | null
+-): InvariantCountryBrandSuffix {
+-  return INVARIANT_COUNTRY_BRAND_SUFFIX[normalizeCountryId(countryId)];
++): string {
++  const cfg = findCountryConfigStrict(countryId);
++  if (cfg) {
++    if (INVARIANT_COUNTRY_BRAND_SUFFIX[cfg.id as BuiltInCountryId]) {
++      return INVARIANT_COUNTRY_BRAND_SUFFIX[cfg.id as BuiltInCountryId];
++    }
++    return (cfg.invariantBrandSuffix || cfg.name?.en || cfg.countryCode).toUpperCase();
++  }
++  return INVARIANT_COUNTRY_BRAND_SUFFIX[DEFAULT_COUNTRY_ID];
+ }
+ 
+ /**
+@@ -350,12 +423,21 @@ export function getInvariantCountryBrandSuffix(
+  */
+ export function getInvariantBrandName(
+   countryId?: CountryId | string | null
+-): InvariantCountryBrandName {
+-  return INVARIANT_COUNTRY_BRAND_NAME[normalizeCountryId(countryId)];
++): string {
++  const cfg = findCountryConfigStrict(countryId);
++  if (cfg) {
++    if (INVARIANT_COUNTRY_BRAND_NAME[cfg.id as BuiltInCountryId]) {
++      return INVARIANT_COUNTRY_BRAND_NAME[cfg.id as BuiltInCountryId];
++    }
++    return `IDEMO ${getInvariantCountryBrandSuffix(cfg.id)}`;
++  }
++  return INVARIANT_COUNTRY_BRAND_NAME[DEFAULT_COUNTRY_ID];
+ }
+ 
+ export function getLivePublicCountries(): CountryConfig[] {
+-  return COUNTRIES.filter((c) => c.publicLaunchStatus === 'LIVE');
++  return getAllRegisteredCountries().filter(
++    (c) => c.publicLaunchStatus === 'LIVE' && c.isTestCountry !== true
++  );
+ }
+ 
+ export function shouldShowPublicCountrySelector(): boolean {
+@@ -366,11 +448,9 @@ export function shouldShowPublicCountrySelector(): boolean {
+ export function getPersistedCountryId(): CountryId {
+   try {
+     const saved = safeStorage.getItem(ACTIVE_COUNTRY_STORAGE_KEY);
+-    if (isValidCountryId(saved)) {
+-      const cfg = COUNTRY_BY_ID[saved];
+-      if (cfg.publicLaunchStatus === 'LIVE') {
+-        return saved;
+-      }
++    const cfg = findCountryConfigStrict(saved);
++    if (cfg && cfg.publicLaunchStatus === 'LIVE' && cfg.isTestCountry !== true) {
++      return cfg.id;
+     }
+   } catch {
+     // fallback to default
+@@ -380,7 +460,11 @@ export function getPersistedCountryId(): CountryId {
+ 
+ export function setPersistedCountryId(countryId: CountryId): void {
+   try {
+-    safeStorage.setItem(ACTIVE_COUNTRY_STORAGE_KEY, countryId);
++    const cfg = findCountryConfigStrict(countryId);
++    if (!cfg || cfg.publicLaunchStatus !== 'LIVE' || cfg.isTestCountry === true) {
++      return;
++    }
++    safeStorage.setItem(ACTIVE_COUNTRY_STORAGE_KEY, cfg.id);
+   } catch {
+     // ignore storage failures
+   }
+diff --git a/src/lib/canonicalLinks.ts b/src/lib/canonicalLinks.ts
+index c724934..292ce70 100644
+--- a/src/lib/canonicalLinks.ts
++++ b/src/lib/canonicalLinks.ts
+@@ -3,7 +3,7 @@
+  * SPDX-License-Identifier: Apache-2.0
+  */
+ 
+-import { type CountryId, normalizeCountryId } from '../config/countries';
++import { type CountryId, findCountryConfigStrict, resolveKnownCountryId } from '../config/countries';
+ 
+ export const SUPPORTED_INTERFACE_LANGS = ['en', 'sr', 'hu', 'de', 'es', 'ru', 'zh'] as const;
+ export type SupportedInterfaceLang = (typeof SUPPORTED_INTERFACE_LANGS)[number];
+@@ -19,23 +19,18 @@ export function normalizeInterfaceLang(raw: string | null | undefined): Supporte
+   return null;
+ }
+ 
+-export function countryIdToUrlCode(countryId: CountryId | string): 'rs' | 'me' | 'hr' | 'hu' {
+-  const normalized = normalizeCountryId(countryId);
+-  switch (normalized) {
+-    case 'montenegro':
+-      return 'me';
+-    case 'croatia':
+-      return 'hr';
+-    case 'hungary':
+-      return 'hu';
+-    case 'serbia':
+-    default:
+-      return 'rs';
+-  }
++export function resolveCountryIsoCodeStrict(countryId: CountryId | string | null | undefined): string | null {
++  const cfg = findCountryConfigStrict(countryId);
++  return cfg ? cfg.countryCode.toUpperCase() : null;
++}
++
++export function countryIdToUrlCode(countryId: CountryId | string): string {
++  const iso = resolveCountryIsoCodeStrict(countryId);
++  return iso ? iso.toLowerCase() : '';
+ }
+ 
+-export function countryIdToIsoCode(countryId: CountryId | string): 'RS' | 'ME' | 'HR' | 'HU' {
+-  return countryIdToUrlCode(countryId).toUpperCase() as 'RS' | 'ME' | 'HR' | 'HU';
++export function countryIdToIsoCode(countryId: CountryId | string): string {
++  return resolveCountryIsoCodeStrict(countryId) ?? '';
+ }
+ 
+ export const UPCOMING_COUNTRY_IDS = ['turkey', 'greece', 'italy', 'spain'] as const;
+@@ -104,7 +99,7 @@ export function parseCampaignDeepLink(search: string): ParsedCampaignDeepLink {
+ 
+   return {
+     countryParam,
+-    countryId: upcomingCountryId ? null : countryParam ? normalizeCountryId(countryParam) : null,
++    countryId: upcomingCountryId ? null : countryParam ? resolveKnownCountryId(countryParam) : null,
+     upcomingCountryId,
+     langParam: normalizeInterfaceLang(langRaw),
+     collectionParam,
+diff --git a/src/lib/studioCountryScopeService.ts b/src/lib/studioCountryScopeService.ts
+index fc689a9..692d22a 100644
+--- a/src/lib/studioCountryScopeService.ts
++++ b/src/lib/studioCountryScopeService.ts
+@@ -12,7 +12,7 @@
+  *   - Non-Super-Admin operators fail safe to RS-only with `canPublishPublic: false`.
+  */
+ 
+-import { COUNTRIES, CountryId, CountryIsoCode, CountryLaunchStatus } from '../config/countries';
++import { COUNTRIES, CountryConfig, CountryId, CountryIsoCode, CountryLaunchStatus, findCountryConfigStrict, registerDynamicCountryConfig } from '../config/countries';
+ import { getSupabaseClient, isSupabaseConfigured } from './supabaseClient';
+ import { ServiceAreaOption, SERVICE_AREA_OPTIONS } from './recommendationWorkflowService';
+ import { StudioRole } from '../components/studio/types';
+@@ -23,6 +23,8 @@ export interface StudioCountryAccessEntry {
+   nameEn: string;
+   publicLaunchStatus: CountryLaunchStatus | 'SUSPENDED';
+   allowFranchiseDirectPublish: boolean;
++  isTestCountry?: boolean;
++  config?: Record<string, any>;
+   canPublishPublic: boolean;
+   assignedRole: string;
+ }
+@@ -63,26 +65,67 @@ export const HUNGARY_SERVICE_AREA_OPTIONS: ServiceAreaOption[] = [
+ ];
+ 
+ export function countryCodeToId(code?: CountryIsoCode | string | null): CountryId {
+-  const clean = String(code || 'RS').trim().toUpperCase();
+-  if (clean === 'ME' || clean === 'MNE' || clean === 'MONTENEGRO') return 'montenegro';
+-  if (clean === 'HR' || clean === 'HRV' || clean === 'CROATIA') return 'croatia';
+-  if (clean === 'HU' || clean === 'HUN' || clean === 'HUNGARY') return 'hungary';
+-  return 'serbia';
++  const cfg = findCountryConfigStrict(code);
++  if (cfg) return cfg.id;
++  const clean = String(code ?? '').trim().toLowerCase();
++  return clean || '';
+ }
+ 
+ export function countryIdToCode(id?: CountryId | string | null): CountryIsoCode {
+-  const clean = String(id || 'serbia').trim().toLowerCase();
+-  if (clean === 'montenegro' || clean === 'me' || clean === 'mne') return 'ME';
+-  if (clean === 'croatia' || clean === 'hr' || clean === 'hrv') return 'HR';
+-  if (clean === 'hungary' || clean === 'hu' || clean === 'hun') return 'HU';
+-  return 'RS';
++  const cfg = findCountryConfigStrict(id);
++  if (cfg) return cfg.countryCode;
++  const clean = String(id ?? '').trim().toUpperCase();
++  return /^[A-Z]{2,8}$/.test(clean) ? clean : '';
+ }
+ 
+ export function getCountryServiceAreaSeeds(countryCode: CountryIsoCode): ServiceAreaOption[] {
+-  if (countryCode === 'ME') return MONTENEGRO_SERVICE_AREA_OPTIONS;
+-  if (countryCode === 'HR') return CROATIA_SERVICE_AREA_OPTIONS;
+-  if (countryCode === 'HU') return HUNGARY_SERVICE_AREA_OPTIONS;
+-  return SERVICE_AREA_OPTIONS;
++  const clean = String(countryCode || '').trim().toUpperCase();
++  if (clean === 'RS') return SERVICE_AREA_OPTIONS;
++  if (clean === 'ME') return MONTENEGRO_SERVICE_AREA_OPTIONS;
++  if (clean === 'HR') return CROATIA_SERVICE_AREA_OPTIONS;
++  if (clean === 'HU') return HUNGARY_SERVICE_AREA_OPTIONS;
++  return [];
++}
++
++export function registerCountryFromScopeRow(row: Record<string, any>): void {
++  const code = String(row.country_code || row.code || '').trim().toUpperCase();
++  const slug = String(row.slug || code.toLowerCase()).trim().toLowerCase();
++  if (!code || !slug || findCountryConfigStrict(code)) return;
++  const cfgObj = row.config && typeof row.config === 'object' ? row.config : {};
++  const nameEn = String(row.name_en || code).trim();
++  const nameUpper = nameEn.toUpperCase();
++  const dynamicCfg: CountryConfig = {
++    id: slug,
++    countryCode: code,
++    brandTitle: String(cfgObj.brandTitle || `IDEMO ${nameEn}`),
++    invariantBrandSuffix: String(cfgObj.invariantBrandSuffix || nameUpper),
++    name: { en: nameUpper, ...(cfgObj.localizedNames || {}) },
++    nativeName: String(row.name_local || nameEn),
++    currencyCode: String(row.currency_code || cfgObj.currencyCode || 'EUR'),
++    currencySymbol: String(cfgObj.currencySymbol || '€'),
++    phonePrefix: String(row.phone_prefix || cfgObj.phonePrefix || '+'),
++    ianaTimeZone: String(cfgObj.ianaTimeZone || 'UTC'),
++    defaultCenter: cfgObj.defaultCenter || { lat: 0, lng: 0 },
++    bounds: cfgObj.bounds,
++    capitalHub: cfgObj.capitalHub,
++    isTestCountry: Boolean(row.is_test_country),
++    publicLaunchStatus: (row.public_launch_status || 'STUDIO_DRAFT') as CountryLaunchStatus,
++    allowFranchiseDirectPublishByDefault: Boolean(row.allow_franchise_direct_publish),
++    wheelImage: String(cfgObj.wheelImage || '/assets/countries/serbia.jpg'),
++    wheelImageAlt: String(cfgObj.wheelImageAlt || nameEn),
++    heroHeadline: cfgObj.heroHeadline || { en: `BECAUSE THE BEST OF ${nameUpper} SHOULD BE EASY TO FIND` },
++    serviceAreas: [],
++    partnerMeta: cfgObj.partnerMeta || {
++      taxIdLabel: 'TAX ID',
++      taxIdDigits: '9',
++      sampleDomain: `example.${code.toLowerCase()}`,
++      defaultLanguageName: 'English',
++      ambulanceNumber: '112',
++      partnerHeroFallback: '/assets/countries/serbia.jpg',
++      sampleDestinations: nameEn,
++    },
++  };
++  registerDynamicCountryConfig(dynamicCfg);
+ }
+ 
+ /**
+@@ -349,15 +392,23 @@ export async function fetchMyStudioCountryScope(role: StudioRole): Promise<Studi
+       ? (data as any).allowed_countries
+       : [];
+ 
+-    const mapped: StudioCountryAccessEntry[] = rawCountries.map((row: any) => ({
+-      countryCode: (String(row.country_code || 'RS').toUpperCase() as CountryIsoCode),
+-      slug: countryCodeToId(row.country_code),
+-      nameEn: String(row.name_en || row.country_code || 'Serbia'),
+-      publicLaunchStatus: (row.public_launch_status || 'STUDIO_DRAFT') as CountryLaunchStatus | 'SUSPENDED',
+-      allowFranchiseDirectPublish: Boolean(row.allow_franchise_direct_publish),
+-      canPublishPublic: Boolean(row.can_publish_public),
+-      assignedRole: String(row.assigned_role || 'curator'),
+-    }));
++    const mapped: StudioCountryAccessEntry[] = rawCountries
++      .filter((row: any) => Boolean(row && row.country_code))
++      .map((row: any) => {
++        registerCountryFromScopeRow(row);
++        const cc = String(row.country_code).trim().toUpperCase() as CountryIsoCode;
++        return {
++          countryCode: cc,
++          slug: String(row.slug || countryCodeToId(cc)).trim().toLowerCase(),
++          nameEn: String(row.name_en || cc),
++          publicLaunchStatus: (row.public_launch_status || 'STUDIO_DRAFT') as CountryLaunchStatus | 'SUSPENDED',
++          allowFranchiseDirectPublish: Boolean(row.allow_franchise_direct_publish),
++          isTestCountry: Boolean(row.is_test_country),
++          config: row.config && typeof row.config === 'object' ? row.config : undefined,
++          canPublishPublic: Boolean(row.can_publish_public),
++          assignedRole: String(row.assigned_role || 'curator'),
++        };
++      });
+ 
+     // If Supabase session isn't mapped yet but Studio session is Super Admin, keep full visibility
+     if (mapped.length === 0 && role === 'Super Admin') {
+diff --git a/src/lib/destinationIsolation.ts b/src/lib/destinationIsolation.ts
+index 42b2749..4bd092e 100644
+--- a/src/lib/destinationIsolation.ts
++++ b/src/lib/destinationIsolation.ts
+@@ -7,6 +7,8 @@
+  * collections, partners, and service areas) can never bleed into IDEMO Serbia.
+  */
+ 
++import { findCountryConfigStrict } from '../config/countries';
++
+ export const ACTIVE_DESTINATION_ID = 'serbia';
+ 
+ /** Valid destination_id / country_code identifiers for IDEMO Serbia */
+@@ -369,7 +371,7 @@ function matchesMarkerList(text: string | null | undefined, markers: readonly st
+  * Returns true if explicitly matching targetCountry, false if explicitly another country, or null if absent.
+  */
+ export function checkExplicitCountryDestination(
+-  targetCountry: 'serbia' | 'montenegro' | 'croatia' | 'hungary',
++  targetCountry: string,
+   row: Record<string, any>
+ ): boolean | null {
+   const rawDest = String(
+@@ -387,15 +389,32 @@ export function checkExplicitCountryDestination(
+     .toLowerCase();
+ 
+   if (!rawDest) return null;
+-  if (COUNTRY_IDENTIFIERS[targetCountry].has(rawDest)) return true;
++  const targetCfg = findCountryConfigStrict(targetCountry);
++  const builtInSet = COUNTRY_IDENTIFIERS[targetCountry as keyof typeof COUNTRY_IDENTIFIERS];
++  if (builtInSet && builtInSet.has(rawDest)) return true;
++
++  if (targetCfg) {
++    const dynamicTokens = new Set([
++      targetCfg.id.toLowerCase(),
++      targetCfg.countryCode.toLowerCase(),
++      targetCfg.nativeName.toLowerCase(),
++      `idemo-${targetCfg.id.toLowerCase()}`,
++      `idemo_${targetCfg.id.toLowerCase()}`,
++    ]);
++    if (dynamicTokens.has(rawDest)) return true;
++  }
+ 
+-  // Check if explicitly another known country
++  // Explicitly another country (built-in or dynamically registered)
+   for (const [country, idSet] of Object.entries(COUNTRY_IDENTIFIERS)) {
+     if (country !== targetCountry && idSet.has(rawDest)) {
+       return false;
+     }
+   }
+-  return targetCountry === 'serbia' ? SERBIA_IDENTIFIERS.has(rawDest) : false;
++  const resolvedDest = findCountryConfigStrict(rawDest);
++  if (resolvedDest && targetCfg) {
++    return resolvedDest.countryCode === targetCfg.countryCode;
++  }
++  return false;
+ }
+ 
+ /**
+@@ -405,7 +424,7 @@ export function checkExplicitCountryDestination(
+  * prefix match, or clear country geographic marker — never leaks Serbia rows).
+  */
+ export function isRecordForCountry(
+-  targetCountry: 'serbia' | 'montenegro' | 'croatia' | 'hungary',
++  targetCountry: string,
+   row: Record<string, any>,
+   options: {
+     isKnownCanonicalSerbiaRecord?: boolean;
+@@ -417,30 +436,39 @@ export function isRecordForCountry(
+     return isSerbiaDestinationRecord(row, options);
+   }
+ 
++  const targetCfg = findCountryConfigStrict(targetCountry);
++  if (!targetCfg) {
++    return false;
++  }
++
+   if (options.isKnownCanonicalSerbiaRecord) {
+     return false;
+   }
+ 
+-  const explicit = checkExplicitCountryDestination(targetCountry, row);
++  const explicit = checkExplicitCountryDestination(targetCfg.id, row);
+   if (explicit === true) return true;
+   if (explicit === false) return false;
+ 
+-  const prefixRegex = COUNTRY_ID_PREFIXES[targetCountry];
++  const builtInPrefix = COUNTRY_ID_PREFIXES[targetCfg.id as keyof typeof COUNTRY_ID_PREFIXES];
++  const dynamicPrefix = new RegExp(`^(?:sa-)?${targetCfg.countryCode.toLowerCase()}(?:[-_]|o?\\d)`, 'i');
++  const prefixRegex = builtInPrefix || dynamicPrefix;
+   if (options.idCandidates?.some((id) => Boolean(id && prefixRegex.test(String(id).trim())))) {
+     return true;
+   }
+ 
+   const markers =
+-    targetCountry === 'montenegro'
++    targetCfg.id === 'montenegro'
+       ? MONTENEGRO_MARKERS
+-      : targetCountry === 'croatia'
++      : targetCfg.id === 'croatia'
+         ? CROATIA_MARKERS
+-        : HUNGARY_MARKERS;
+-  if (options.textCandidates?.some((txt) => matchesMarkerList(txt, markers))) {
++        : targetCfg.id === 'hungary'
++          ? HUNGARY_MARKERS
++          : null;
++  if (markers && options.textCandidates?.some((txt) => matchesMarkerList(txt, markers))) {
+     return true;
+   }
+ 
+-  // Fail closed for non-Serbia countries so untagged legacy Serbia rows never bleed in
++  // Fail closed for non-Serbia / dynamic countries so untagged legacy Serbia rows never bleed in
+   return false;
+ }
+ 
+@@ -448,7 +476,7 @@ export function isRecordForCountry(
+  * Country-scoped service_areas filter.
+  */
+ export function isServiceAreaForCountry(
+-  targetCountry: 'serbia' | 'montenegro' | 'croatia' | 'hungary',
++  targetCountry: string,
+   row: Record<string, any>
+ ): boolean {
+   if (targetCountry === 'serbia') {
+@@ -608,13 +636,18 @@ export function isInquiryForCountry(
+  */
+ export function inferCountryFromCanonicalRegion(
+   region: unknown
+-): 'serbia' | 'montenegro' | 'croatia' | 'hungary' | null {
++): string | null {
+   if (typeof region !== 'string') return null;
+   const norm = region.trim().toLowerCase();
+   if (!norm) return null;
+   if (norm.startsWith('sa-me-')) return 'montenegro';
+   if (norm.startsWith('sa-hr-')) return 'croatia';
+   if (norm.startsWith('sa-hu-')) return 'hungary';
++  const saPrefixMatch = norm.match(/^sa-([a-z]{2})-/);
++  if (saPrefixMatch && saPrefixMatch[1] !== 'rs') {
++    const dynCfg = findCountryConfigStrict(saPrefixMatch[1]);
++    if (dynCfg) return dynCfg.id;
++  }
+   if (
+     norm.startsWith('sa-rs-') ||
+     norm.startsWith('sa-belgrade') ||
+@@ -660,8 +693,8 @@ function inferForeignPartnerCountryFromStrongSignals(
+  */
+ export function inferPartnerCountryCode(
+   record: Record<string, any> | null | undefined
+-): 'RS' | 'ME' | 'HR' | 'HU' {
+-  if (!record || typeof record !== 'object') return 'RS';
++): string | null {
++  if (!record || typeof record !== 'object') return null;
+   const overrides =
+     record.studio_profile_overrides && typeof record.studio_profile_overrides === 'object'
+       ? record.studio_profile_overrides
+@@ -684,9 +717,10 @@ export function inferPartnerCountryCode(
+   )
+     .trim()
+     .toUpperCase();
+-  if (rawExplicit === 'HU' || rawExplicit === 'HUN' || rawExplicit === 'HUNGARY') return 'HU';
+-  if (rawExplicit === 'HR' || rawExplicit === 'HRV' || rawExplicit === 'CROATIA') return 'HR';
+-  if (rawExplicit === 'ME' || rawExplicit === 'MNE' || rawExplicit === 'MONTENEGRO') return 'ME';
++  if (rawExplicit) {
++    const explicitCfg = findCountryConfigStrict(rawExplicit);
++    return explicitCfg ? explicitCfg.countryCode : null;
++  }
+ 
+   const textBag = [
+     record.locationEn,
+diff --git a/src/lib/recommendationsLoader.ts b/src/lib/recommendationsLoader.ts
+index 0c7dce5..a4b0992 100644
+--- a/src/lib/recommendationsLoader.ts
++++ b/src/lib/recommendationsLoader.ts
+@@ -10,19 +10,21 @@ import { getActiveDestinationPackage } from './destinationPackageManager';
+ import { getApprovedPrimaryMedia, extractPersistedMediaApproval } from './recommendationMediaService';
+ import { isRecordForCountry, isSerbiaDestinationRecord } from './destinationIsolation';
+ import { safeStorage } from './safeStorage';
+-import { CountryIsoCode } from '../config/countries';
++import { CountryIsoCode, findCountryConfigStrict, getAllRegisteredCountries } from '../config/countries';
+ import { PILOT_STOP_MISSING_TRANSLATIONS } from '../data/translations/serbia/pilotStopTranslations';
+ 
+-function normalizeLoadedCountryCode(raw: unknown, recId?: string): CountryIsoCode {
+-  const clean = String(raw || '').trim().toUpperCase();
+-  if (clean === 'ME' || clean === 'MNE' || clean === 'MONTENEGRO') return 'ME';
+-  if (clean === 'HR' || clean === 'HRV' || clean === 'CROATIA') return 'HR';
+-  if (clean === 'HU' || clean === 'HUN' || clean === 'HUNGARY') return 'HU';
+-  if (clean === 'RS' || clean === 'SRB' || clean === 'SERBIA') return 'RS';
++export function normalizeLoadedCountryCode(raw: unknown, recId?: string): CountryIsoCode | null {
++  const clean = String(raw || '').trim();
++  if (clean) {
++    const cfg = findCountryConfigStrict(clean);
++    return cfg ? cfg.countryCode : null;
++  }
+   const idClean = String(recId || '').trim().toLowerCase();
+-  if (/^(me|mne|cg)[-_]/.test(idClean)) return 'ME';
+-  if (/^(hr|hrv|cro)[-_]/.test(idClean)) return 'HR';
+-  if (/^(hu|hun)[-_]/.test(idClean)) return 'HU';
++  const prefixMatch = idClean.match(/^([a-z]{2,3})[-_]/);
++  if (prefixMatch) {
++    const cfg = findCountryConfigStrict(prefixMatch[1]);
++    if (cfg) return cfg.countryCode;
++  }
+   return 'RS';
+ }
+ 
+@@ -34,12 +36,12 @@ function isSupportedGroupRecord(
+     textCandidates?: Array<string | null | undefined>;
+   }
+ ): boolean {
+-  return (
+-    isSerbiaDestinationRecord(row, options) ||
+-    isRecordForCountry('montenegro', row, options) ||
+-    isRecordForCountry('croatia', row, options) ||
+-    isRecordForCountry('hungary', row, options)
+-  );
++  if (isSerbiaDestinationRecord(row, options)) return true;
++  for (const cfg of getAllRegisteredCountries()) {
++    if (cfg.id === 'serbia') continue;
++    if (isRecordForCountry(cfg.id, row, options)) return true;
++  }
++  return false;
+ }
+ 
+ let lazyStaticRecsMapPromise: Promise<Map<string, Recommendation>> | null = null;
+@@ -107,10 +109,19 @@ export function persistCachedRecommendationsSnapshot(recommendations: Recommenda
+   if (!Array.isArray(recommendations) || recommendations.length === 0) {
+     return false;
+   }
++  // Hard invariant: never write unpublished drafts, non-LIVE countries, or test countries to visitor offline cache
++  const publicLiveOnly = recommendations.filter((r) => {
++    if (!r || (r as any).isPublished === false) return false;
++    const cfg = findCountryConfigStrict(r.countryCode || 'RS');
++    return Boolean(cfg && cfg.publicLaunchStatus === 'LIVE' && cfg.isTestCountry !== true);
++  });
++  if (publicLiveOnly.length === 0) {
++    return false;
++  }
+   try {
+     const payload: CachedRecommendationsEnvelope = {
+       savedAt: new Date().toISOString(),
+-      recommendations,
++      recommendations: publicLiveOnly,
+     };
+     safeStorage.setItem(LAST_KNOWN_RECOMMENDATIONS_STORAGE_KEY, JSON.stringify(payload));
+     return true;
+@@ -278,7 +289,16 @@ function mergeRecommendationTranslations(
+   return merged as Recommendation['translations'];
+ }
+ 
+-export const loadRecommendations = async (): Promise<LoadRecommendationsResult> => {
++export interface LoadRecommendationsOptions {
++  includeDraftsForCountryCode?: string;
++}
++
++export const loadRecommendations = async (
++  options?: LoadRecommendationsOptions
++): Promise<LoadRecommendationsResult> => {
++  const draftCountryCode = options?.includeDraftsForCountryCode
++    ? String(options.includeDraftsForCountryCode).trim().toUpperCase()
++    : null;
+   // Fast offline short-circuit: never block cold offline startup on a remote network call
+   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+     return resolveLocalFallbackRecommendations(null);
+@@ -329,10 +349,15 @@ export const loadRecommendations = async (): Promise<LoadRecommendationsResult>
+     const ssotJsonColumns = 'metadata, translations, truth_curation';
+     const multiCountryColumn = 'country_code';
+ 
+-    let { data, error } = await supabase
++    let primaryQuery = supabase
+       .from('recommendations')
+-      .select(`${baseSelectColumns}, ${multiCountryColumn}, ${moodCoordColumns}, ${proprietaryColumns}, ${ssotJsonColumns}`)
+-      .eq('is_published', true);
++      .select(`${baseSelectColumns}, ${multiCountryColumn}, ${moodCoordColumns}, ${proprietaryColumns}, ${ssotJsonColumns}`);
++    if (draftCountryCode) {
++      primaryQuery = primaryQuery.eq('country_code', draftCountryCode);
++    } else {
++      primaryQuery = primaryQuery.eq('is_published', true);
++    }
++    let { data, error } = await primaryQuery;
+ 
+     // Progressive fallback if multi-country or Phase 2 SSOT columns are not yet present
+     if (error && /country_code|metadata|translations|truth_curation|42703/i.test(error.message || '')) {
+@@ -431,22 +456,16 @@ export const loadRecommendations = async (): Promise<LoadRecommendationsResult>
+       }
+ 
+       const rowCountryCode = normalizeLoadedCountryCode((row as any).country_code, recId);
+-      const fallbackCountryLabel =
+-        rowCountryCode === 'ME'
+-          ? 'Montenegro'
+-          : rowCountryCode === 'HR'
+-            ? 'Croatia'
+-            : rowCountryCode === 'HU'
+-              ? 'Hungary'
+-              : 'Serbia';
++      if (!rowCountryCode) {
++        rejectedRowCount++;
++        continue;
++      }
++      const rowCountryCfg = findCountryConfigStrict(rowCountryCode);
++      const fallbackCountryLabel = rowCountryCfg?.nativeName || rowCountryCfg?.name?.en || rowCountryCode;
+       const fallbackCountryImage =
+-        rowCountryCode === 'ME'
+-          ? '/assets/countries/montenegro.jpg'
+-          : rowCountryCode === 'HR'
+-            ? '/assets/countries/croatia.jpg'
+-            : rowCountryCode === 'HU'
+-              ? '/assets/countries/hungary.jpg'
+-              : '/src/assets/images/uvac_meanders_1778841048759.png';
++        rowCountryCode === 'RS'
++          ? '/src/assets/images/uvac_meanders_1778841048759.png'
++          : rowCountryCfg?.wheelImage || '/assets/countries/serbia.jpg';
+ 
+       const fallbackCoords = deriveCategoryFallbackCoordinates(row.category);
+       const parseMoodCoord = (value: unknown): number | null => {
+@@ -481,6 +500,7 @@ export const loadRecommendations = async (): Promise<LoadRecommendationsResult>
+         id: recId,
+         dbId: row.id,
+         countryCode: rowCountryCode,
++        ...(row.is_published === false ? { isPublished: false } : {}),
+         serviceAreaId: row.service_area_id || staticMatch?.serviceAreaId || undefined,
+         title: row.title_en,
+         category: row.category,
+@@ -537,7 +557,9 @@ export const loadRecommendations = async (): Promise<LoadRecommendationsResult>
+       );
+     }
+ 
+-    persistCachedRecommendationsSnapshot(mappedRecommendations);
++    if (!draftCountryCode) {
++      persistCachedRecommendationsSnapshot(mappedRecommendations);
++    }
+ 
+     return {
+       data: mappedRecommendations,
+diff --git a/src/lib/destinationPackageManager.ts b/src/lib/destinationPackageManager.ts
+index 4378668..f1c3fcf 100644
+--- a/src/lib/destinationPackageManager.ts
++++ b/src/lib/destinationPackageManager.ts
+@@ -20,7 +20,8 @@ import {
+   getApprovedPrimaryMedia,
+   extractPersistedMediaApproval,
+ } from './recommendationMediaService';
+-import { isSerbiaDestinationRecord } from './destinationIsolation';
++import { isRecordForCountry } from './destinationIsolation';
++import { findCountryConfigStrict } from '../config/countries';
+ 
+ const ACTIVE_PACKAGE_STORAGE_KEY = 'idemo_active_destination_package_v1';
+ const PREVIOUS_PACKAGE_STORAGE_KEY = 'idemo_previous_destination_package_v1';
+@@ -268,6 +269,10 @@ export async function getActiveDestinationPackage(destinationId: string = 'serbi
+  * Backs up the current active package into the country-scoped previous key before overwriting.
+  */
+ export async function activateDestinationPackage(pkg: DestinationPackage, createRollbackBackup = true): Promise<boolean> {
++  const destCfg = findCountryConfigStrict(pkg?.manifest?.destinationId);
++  if (destCfg && (destCfg.publicLaunchStatus !== 'LIVE' || destCfg.isTestCountry === true)) {
++    return false;
++  }
+   const validation = await validateDestinationPackage(pkg);
+   if (!validation.valid) {
+     console.error('[DestinationPackageManager] Cannot activate package:', validation.reason);
+@@ -389,25 +394,35 @@ export async function checkAndSyncDestinationPackage(destinationId: string = 'se
+     // Newer package detected! Generate package payload
+     console.log(`[DestinationSync] Newer package v${remoteVersion} available for ${destinationId}. Syncing...`);
+ 
+-    // Download updated recommendations
++    const syncCountryCfg = findCountryConfigStrict(destinationId);
++    if (!syncCountryCfg || syncCountryCfg.publicLaunchStatus !== 'LIVE' || syncCountryCfg.isTestCountry === true) {
++      return {
++        ...initialStatus,
++        syncState: 'idle',
++        syncError: 'NON_LIVE_COUNTRY_SYNC_BLOCKED',
++      };
++    }
++
++    // Download updated recommendations strictly scoped to active LIVE country
+     const { data: recRows } = await supabase
+       .from('recommendations')
+       .select('*')
++      .eq('country_code', syncCountryCfg.countryCode)
+       .eq('is_published', true);
+ 
+     const { data: colRows } = await supabase
+       .from('editorial_collections')
+       .select('*')
++      .eq('country_code', syncCountryCfg.countryCode)
+       .eq('is_published', true);
+ 
+     if (recRows && recRows.length > 0) {
+-      // Map recommendations (strictly filtered to Serbia destination across all country apps)
+       const updatedRecs: Recommendation[] = recRows
+         .filter((row: any) => {
+           const recId = String(row.source_id || row.id || '');
+           if (!recId || recId === 'G-09') return false;
+-          return isSerbiaDestinationRecord(row, {
+-            isKnownCanonicalSerbiaRecord: Boolean(CANONICAL_PRIMARY_MEDIA_MAP[recId]),
++          return isRecordForCountry(syncCountryCfg.id, row, {
++            isKnownCanonicalSerbiaRecord: syncCountryCfg.id === 'serbia' && Boolean(CANONICAL_PRIMARY_MEDIA_MAP[recId]),
+             idCandidates: [recId],
+             textCandidates: [row.location_en, row.location_sr],
+           });
+diff --git a/src/lib/locationService.ts b/src/lib/locationService.ts
+index d3ef2fc..686d6f4 100644
+--- a/src/lib/locationService.ts
++++ b/src/lib/locationService.ts
+@@ -4,7 +4,7 @@
+  */
+ 
+ import { safeStorage } from './safeStorage';
+-import type { CountryId } from '../config/countries';
++import { type CountryId, findCountryConfigStrict } from '../config/countries';
+ 
+ export type LocationHubId = 'republic_square' | 'expo_hub' | 'zemun' | 'live_gps';
+ 
+@@ -67,7 +67,31 @@ export interface CountryCapitalDefinition {
+   bounds: { minLat: number; maxLat: number; minLng: number; maxLng: number };
+ }
+ 
+-export const COUNTRY_CAPITAL_HUBS: Record<CountryId, CountryCapitalDefinition> = {
++export function getCountryCapitalDefinition(countryId: CountryId): CountryCapitalDefinition {
++  const builtIn = COUNTRY_CAPITAL_HUBS[countryId];
++  if (builtIn) return builtIn;
++  const cfg = findCountryConfigStrict(countryId);
++  if (cfg) {
++    const center = cfg.capitalHub?.coords || cfg.defaultCenter || { lat: 0, lng: 0 };
++    const enLabel = cfg.capitalHub?.name?.en || cfg.nativeName || cfg.countryCode;
++    return {
++      countryId: cfg.id,
++      coords: center,
++      capitalName: { en: enLabel, ...(cfg.capitalHub?.name || {}) },
++      countryName: { en: cfg.nativeName, ...(cfg.name || {}) },
++      hubLabels: { en: enLabel, sr: enLabel, ...(cfg.capitalHub?.name || {}) },
++      bounds: cfg.bounds || {
++        minLat: center.lat - 1.5,
++        maxLat: center.lat + 1.5,
++        minLng: center.lng - 1.5,
++        maxLng: center.lng + 1.5,
++      },
++    };
++  }
++  return COUNTRY_CAPITAL_HUBS.serbia;
++}
++
++export const COUNTRY_CAPITAL_HUBS: Record<string, CountryCapitalDefinition> = {
+   serbia: {
+     countryId: 'serbia',
+     coords: { lat: 44.8154, lng: 20.4607 },
+@@ -315,7 +339,7 @@ export function calculateTransitMetricsFromOrigin(
+   destinationCoords?: { lat: number; lng: number } | null,
+   countryId: CountryId = 'serbia'
+ ): TransitMetrics {
+-  const capitalDef = COUNTRY_CAPITAL_HUBS[countryId] || COUNTRY_CAPITAL_HUBS.serbia;
++  const capitalDef = getCountryCapitalDefinition(countryId);
+   const defaultCoords = capitalDef.coords;
+   const dest =
+     destinationCoords &&
+@@ -412,7 +436,7 @@ export function isWithinCountryBounds(
+   countryId: CountryId = 'serbia'
+ ): boolean {
+   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
+-  const bounds = (COUNTRY_CAPITAL_HUBS[countryId] || COUNTRY_CAPITAL_HUBS.serbia).bounds;
++  const bounds = getCountryCapitalDefinition(countryId).bounds;
+   return (
+     lat >= bounds.minLat &&
+     lat <= bounds.maxLat &&
+@@ -1263,7 +1287,7 @@ export const locationService = {
+       };
+     }
+ 
+-    const capital = COUNTRY_CAPITAL_HUBS[countryId] || COUNTRY_CAPITAL_HUBS.serbia;
++    const capital = getCountryCapitalDefinition(countryId);
+     return {
+       coords: capital.coords,
+       labelSr: capital.hubLabels.sr,
+diff --git a/src/lib/timeBoxedPlanEngine.ts b/src/lib/timeBoxedPlanEngine.ts
+index 7fcea7f..8e26437 100644
+--- a/src/lib/timeBoxedPlanEngine.ts
++++ b/src/lib/timeBoxedPlanEngine.ts
+@@ -4,7 +4,7 @@
+  */
+ 
+ import type { Recommendation } from '../types';
+-import type { CountryId } from '../config/countries';
++import { type CountryId, findCountryConfigStrict } from '../config/countries';
+ import { calculateRoadDistanceKm, calculateTaxiFare, locationService } from './locationService';
+ import { scoreRecommendation } from './recommendationEngine';
+ import {
+@@ -386,6 +386,33 @@ export const PLAN_START_HUBS: Record<Exclude<PlanStartHubId, 'live_gps'>, StartH
+   },
+ };
+ 
++function buildDynamicStartHubsForCountry(countryId: CountryId): StartHubOption[] {
++  const cfg = findCountryConfigStrict(countryId);
++  if (!cfg) return [];
++  const cap = cfg.capitalHub;
++  const coords = cap?.coords || cfg.defaultCenter;
++  if (!coords || !Number.isFinite(coords.lat) || !Number.isFinite(coords.lng)) return [];
++  const hubId = (cap?.id || `${cfg.countryCode.toLowerCase()}_capital_hub`) as Exclude<PlanStartHubId, 'live_gps'>;
++  const enLabel = cap?.name?.en || `${cfg.name?.en || cfg.countryCode} Central`;
++  const labels: Record<string, string> = {
++    en: enLabel,
++    sr: cap?.name?.sr || enLabel,
++    hu: cap?.name?.hu || enLabel,
++    es: cap?.name?.es || enLabel,
++    de: cap?.name?.de || enLabel,
++    ru: cap?.name?.ru || enLabel,
++    zh: cap?.name?.zh || enLabel,
++  };
++  return [
++    {
++      id: hubId,
++      coords: { lat: coords.lat, lng: coords.lng },
++      labels,
++      shortLabels: labels,
++    },
++  ];
++}
++
+ export function getDefaultStartHubForCountry(
+   countryId: CountryId = 'serbia',
+   hubAvailability?: HubAvailabilityConfig | readonly string[]
+@@ -397,7 +424,8 @@ export function getDefaultStartHubForCountry(
+   if (countryId === 'montenegro') return 'podgorica_hub';
+   if (countryId === 'croatia') return 'zagreb_ban_jelacic';
+   if (countryId === 'hungary') return 'budapest_deak';
+-  return 'new_belgrade';
++  if (countryId === 'serbia') return 'new_belgrade';
++  return '' as Exclude<PlanStartHubId, 'live_gps'>;
+ }
+ 
+ export function getPlanStartHubsForCountry(
+@@ -405,39 +433,41 @@ export function getPlanStartHubsForCountry(
+   hubAvailability?: HubAvailabilityConfig | readonly string[]
+ ): StartHubOption[] {
+   const allForCountry: StartHubOption[] =
+-    countryId === 'montenegro'
++    countryId === 'serbia'
+       ? [
+-          PLAN_START_HUBS.podgorica_hub,
+-          PLAN_START_HUBS.kotor_old_town,
+-          PLAN_START_HUBS.budva_riviera,
+-          PLAN_START_HUBS.tivat_porto,
+-          PLAN_START_HUBS.zabljak_durmitor,
+-          PLAN_START_HUBS.ulcinj_bar,
++          PLAN_START_HUBS.new_belgrade,
++          PLAN_START_HUBS.expo_2027,
++          PLAN_START_HUBS.city_center,
++          PLAN_START_HUBS.zemun,
+         ]
+-      : countryId === 'croatia'
++      : countryId === 'montenegro'
+         ? [
+-            PLAN_START_HUBS.zagreb_ban_jelacic,
+-            PLAN_START_HUBS.dubrovnik_old_town,
+-            PLAN_START_HUBS.split_riva,
+-            PLAN_START_HUBS.rovinj_harbour,
+-            PLAN_START_HUBS.opatija_lungomare,
+-            PLAN_START_HUBS.zadar_peninsula,
++            PLAN_START_HUBS.podgorica_hub,
++            PLAN_START_HUBS.kotor_old_town,
++            PLAN_START_HUBS.budva_riviera,
++            PLAN_START_HUBS.tivat_porto,
++            PLAN_START_HUBS.zabljak_durmitor,
++            PLAN_START_HUBS.ulcinj_bar,
+           ]
+-        : countryId === 'hungary'
++        : countryId === 'croatia'
+           ? [
+-              PLAN_START_HUBS.budapest_deak,
+-              PLAN_START_HUBS.balaton_tihany_hub,
+-              PLAN_START_HUBS.tokaj_square,
+-              PLAN_START_HUBS.eger_dobo_square,
+-              PLAN_START_HUBS.pecs_szechenyi,
+-              PLAN_START_HUBS.gyor_baroque_center,
++              PLAN_START_HUBS.zagreb_ban_jelacic,
++              PLAN_START_HUBS.dubrovnik_old_town,
++              PLAN_START_HUBS.split_riva,
++              PLAN_START_HUBS.rovinj_harbour,
++              PLAN_START_HUBS.opatija_lungomare,
++              PLAN_START_HUBS.zadar_peninsula,
+             ]
+-          : [
+-              PLAN_START_HUBS.new_belgrade,
+-              PLAN_START_HUBS.expo_2027,
+-              PLAN_START_HUBS.city_center,
+-              PLAN_START_HUBS.zemun,
+-            ];
++          : countryId === 'hungary'
++            ? [
++                PLAN_START_HUBS.budapest_deak,
++                PLAN_START_HUBS.balaton_tihany_hub,
++                PLAN_START_HUBS.tokaj_square,
++                PLAN_START_HUBS.eger_dobo_square,
++                PLAN_START_HUBS.pecs_szechenyi,
++                PLAN_START_HUBS.gyor_baroque_center,
++              ]
++            : buildDynamicStartHubsForCountry(countryId);
+ 
+   const active = allForCountry.filter((hub) => isHubIdActive(hub.id, hubAvailability));
+   return active.length > 0 ? active : allForCountry;
+@@ -654,9 +684,18 @@ export function getStartHubOrigin(
+       : activeHubs.find((h) => h.id === startHubId || h.id === canonicalRequested) || null;
+   const hub =
+     matchedActive ||
++    activeHubs.find((h) => h.id === defaultHubId) ||
+     PLAN_START_HUBS[defaultHubId] ||
+     activeHubs[0] ||
+-    PLAN_START_HUBS.new_belgrade;
++    (countryId === 'serbia' ? PLAN_START_HUBS.new_belgrade : null);
++  if (!hub) {
++    return {
++      coords: { lat: 0, lng: 0 },
++      label: '',
++      resolvedHubId: defaultHubId,
++      isLiveGps: false,
++    };
++  }
+   return {
+     coords: hub.coords,
+     label: hub.labels[lang] || hub.labels.en,
+@@ -3688,12 +3727,8 @@ export function generateTimeBoxedPlans(
+       : null;
+   const budgetMode: BudgetMode = request.budgetMode === 'strict' ? 'strict' : 'preferred';
+ 
+-  const COUNTRY_ISO_BY_ID: Record<CountryId, string> = {
+-    serbia: 'RS',
+-    montenegro: 'ME',
+-    croatia: 'HR',
+-    hungary: 'HU',
+-  };
++  const activeCountryIso =
++    findCountryConfigStrict(countryId)?.countryCode?.toUpperCase() || '';
+   const WEEKDAY_NAMES = [
+     'Sunday',
+     'Monday',
+@@ -3743,7 +3778,7 @@ export function generateTimeBoxedPlans(
+ 
+     // Never allow an explicit wrong-country recommendation into another country's outings
+     const rawRecCountry = typeof rec.countryCode === 'string' ? rec.countryCode.trim().toUpperCase() : '';
+-    if (rawRecCountry && rawRecCountry !== COUNTRY_ISO_BY_ID[countryId]) {
++    if (rawRecCountry && (!activeCountryIso || rawRecCountry !== activeCountryIso)) {
+       continue;
+     }
+ 
+diff --git a/src/components/studio/StudioLayout.tsx b/src/components/studio/StudioLayout.tsx
+index 33f46a5..7dca0e3 100644
+--- a/src/components/studio/StudioLayout.tsx
++++ b/src/components/studio/StudioLayout.tsx
+@@ -13,7 +13,7 @@ import { StudioSettings } from './StudioSettings';
+ import { StudioMadeInSerbia } from './StudioMadeInSerbia';
+ import { StudioTab, StudioUserSession } from './types';
+ import { Recommendation } from '../../types';
+-import { CountryIsoCode, COUNTRY_BY_CODE } from '../../config/countries';
++import { CountryIsoCode, COUNTRY_BY_CODE, findCountryConfigStrict } from '../../config/countries';
+ import {
+   StudioCountryScopeResult,
+   buildFallbackStudioCountryScope,
+@@ -60,7 +60,7 @@ export function StudioLayout({
+   const [activeCountryCode, setActiveCountryCode] = useState<CountryIsoCode>(() => {
+     try {
+       const saved = safeStorage.getItem(STUDIO_ACTIVE_COUNTRY_STORAGE_KEY);
+-      if (saved === 'RS' || saved === 'ME' || saved === 'HR' || saved === 'HU') return saved;
++      if (saved && /^[A-Z]{2}$/.test(saved.trim().toUpperCase())) return saved.trim().toUpperCase();
+     } catch {
+       // ignore storage errors
+     }
+@@ -135,7 +135,7 @@ export function StudioLayout({
+     }
+   };
+ 
+-  const activeCountryMeta = COUNTRY_BY_CODE[activeCountryCode] || COUNTRY_BY_CODE.RS;
++  const activeCountryMeta = findCountryConfigStrict(activeCountryCode) || COUNTRY_BY_CODE[activeCountryCode] || COUNTRY_BY_CODE.RS;
+   const activeCountryAccess = countryScope.allowedCountries.find(
+     (c) => c.countryCode === activeCountryCode
+   );
+diff --git a/src/App.tsx b/src/App.tsx
+index 85bc79d..f313034 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -211,6 +211,7 @@ import { CountrySelectorScreen } from './components/CountrySelectorScreen';
+ import {
+   COUNTRY_BY_ID,
+   CountryId,
++  findCountryConfigStrict,
+   getCountryConfig,
+   getInvariantBrandName,
+   getLivePublicCountries,
+@@ -1496,13 +1497,10 @@ export default function App() {
+     setHasUnreadPartnerProposal(nextUnreadCount > 0);
+     setHasPartnerUnseenBadge(checkAnyPartnerUnseenBadge(selectedCountryId));
+     if (typeof document === 'undefined') return;
+-    document.title = selectedCountryId === 'montenegro'
+-      ? 'IDEMO Montenegro Concierge & Planner'
+-      : selectedCountryId === 'croatia'
+-        ? 'IDEMO Croatia Concierge & Planner'
+-        : selectedCountryId === 'hungary'
+-          ? 'IDEMO Hungary Concierge & Planner'
+-          : 'IDEMO Serbia Concierge & Planner';
++    const activeCountryCfg = findCountryConfigStrict(selectedCountryId);
++    document.title = activeCountryCfg
++      ? `${activeCountryCfg.brandTitle} Concierge & Planner`
++      : 'IDEMO Concierge & Planner';
+   }, [selectedCountryId]);
+ 
+   // Synchronous state refs for rock-solid history event handling
+@@ -2188,11 +2186,12 @@ export default function App() {
+ 
+       let resolvedCountry: CountryId = selectedCountryIdRef.current;
+       if (countryParam && parsedCountryId && !upcomingCountryId) {
+-        const requestedConfig = getCountryConfig(parsedCountryId);
+-        if (requestedConfig.publicLaunchStatus === 'LIVE' || isPreviewParam || selectorPreviewParam) {
+-          resolvedCountry = parsedCountryId;
+-          selectedCountryIdRef.current = parsedCountryId;
+-          setSelectedCountryId(parsedCountryId);
++        const requestedConfig = findCountryConfigStrict(parsedCountryId);
++        const isPublicLive = Boolean(requestedConfig && requestedConfig.publicLaunchStatus === 'LIVE' && requestedConfig.isTestCountry !== true);
++        if (requestedConfig && (isPublicLive || isPreviewParam || selectorPreviewParam)) {
++          resolvedCountry = requestedConfig.id;
++          selectedCountryIdRef.current = requestedConfig.id;
++          setSelectedCountryId(requestedConfig.id);
+         }
+       }
+ 

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight, Compass, X } from 'lucide-react';
 import { EditorialCollection, EditorialPillar, Recommendation } from '../types';
 import {
@@ -16,6 +16,8 @@ import { getOptimizedImageUrl } from '../utils/assetHelper';
 import { LazyImage } from './LazyImage';
 import { SupportedPlannerLang, normalizePlannerLang } from '../lib/plannerLocalization';
 import { CompanionHelpButton } from './travellersCompanion/CompanionHelpButton';
+import { CarouselIndicator } from './CarouselIndicator';
+import { HorizontalScrollNav } from './HorizontalScrollNav';
 
 export const SIGNATURE_COLLECTION_FEATURED_IDS = [
   'EC-006',
@@ -190,6 +192,9 @@ export const ExploreSignatureCollectionsSection: React.FC<
   const copy = SECTION_COPY[safeLang] || SECTION_COPY.en;
   const [showAllModal, setShowAllModal] = useState(false);
   const [selectedPillarCode, setSelectedPillarCode] = useState<string>('all');
+  const [activeCollectionIdx, setActiveCollectionIdx] = useState(0);
+  const collectionsTrackRef = useRef<HTMLDivElement | null>(null);
+  const collectionCardRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const publishedCollections = useMemo(
     () =>
@@ -229,6 +234,42 @@ export const ExploreSignatureCollectionsSection: React.FC<
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [showAllModal]);
+
+  useEffect(() => {
+    setActiveCollectionIdx(0);
+    collectionsTrackRef.current?.scrollTo({ left: 0, behavior: 'auto' });
+  }, [featuredCollections.length]);
+
+  const scrollToCollectionCard = (nextIdx: number) => {
+    const safeIdx = Math.max(0, Math.min(featuredCollections.length - 1, nextIdx));
+    setActiveCollectionIdx(safeIdx);
+    const track = collectionsTrackRef.current;
+    const card = collectionCardRefs.current[safeIdx];
+    if (track && card) {
+      const targetLeft = Math.max(0, card.offsetLeft - 20);
+      const prefersReduced =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      track.scrollTo({ left: targetLeft, behavior: prefersReduced ? 'auto' : 'smooth' });
+    }
+  };
+
+  const handleCollectionsScroll = () => {
+    const track = collectionsTrackRef.current;
+    if (!track || featuredCollections.length <= 1) return;
+    const maxScroll = track.scrollWidth - track.clientWidth;
+    if (maxScroll <= 0) {
+      setActiveCollectionIdx(0);
+      return;
+    }
+    const ratio = track.scrollLeft / maxScroll;
+    const idx = Math.max(
+      0,
+      Math.min(featuredCollections.length - 1, Math.round(ratio * (featuredCollections.length - 1)))
+    );
+    setActiveCollectionIdx((prev) => (prev === idx ? prev : idx));
+  };
 
   // Auto-hide completely when no published collections exist for the selected country
   if (publishedCollections.length === 0) {
@@ -274,10 +315,12 @@ export const ExploreSignatureCollectionsSection: React.FC<
 
       {/* Horizontally Swipeable Photo-Dominant Signature Cards */}
       <div
+        ref={collectionsTrackRef}
+        onScroll={handleCollectionsScroll}
         data-testid="explore-signature-collections-carousel"
         className="flex gap-3 overflow-x-auto pb-1.5 -mx-5 px-5 no-scrollbar snap-x snap-mandatory touch-pan-x"
       >
-        {featuredCollections.map((col) => {
+        {featuredCollections.map((col, idx) => {
           const title = getLocalizedCollectionTitle(col, safeLang);
           const pillars = getLocalizedPillarLabelsForCollection(col, safeLang, knownPillars);
           const { primarySrc, fallbackSrc } = resolveCollectionCardMedia(col, allRecommendations);
@@ -296,6 +339,9 @@ export const ExploreSignatureCollectionsSection: React.FC<
           return (
             <button
               key={col.id}
+              ref={(el) => {
+                collectionCardRefs.current[idx] = el;
+              }}
               type="button"
               data-testid={`explore-signature-collection-card-${col.id}`}
               onClick={() => onSelectCollection(col)}
@@ -337,6 +383,16 @@ export const ExploreSignatureCollectionsSection: React.FC<
         })}
       </div>
 
+      {featuredCollections.length > 1 && (
+        <CarouselIndicator
+          total={featuredCollections.length}
+          activeIndex={activeCollectionIdx}
+          onChange={scrollToCollectionCard}
+          ariaLabel={copy.heading}
+          compact
+        />
+      )}
+
       {/* Discreet All Published Collections Sheet */}
       {showAllModal && (
         <div
@@ -371,11 +427,15 @@ export const ExploreSignatureCollectionsSection: React.FC<
             </div>
 
             {availablePillars.length > 0 && (
-              <div className="px-5 py-2.5 border-b border-[#E5E3DB]/70 flex items-center gap-2 overflow-x-auto no-scrollbar">
+              <HorizontalScrollNav
+                className="border-b border-[#E5E3DB]/70 shrink-0"
+                fadeBg="#FAF9F5"
+                trackClassName="px-5 py-2.5 flex items-center gap-2"
+              >
                 <button
                   type="button"
                   onClick={() => setSelectedPillarCode('all')}
-                  className={`min-h-[36px] px-3.5 rounded-full text-[12px] font-sans font-semibold border whitespace-nowrap cursor-pointer transition-colors ${
+                  className={`min-h-[36px] px-3.5 rounded-full text-[12px] font-sans font-semibold border whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                     selectedPillarCode === 'all'
                       ? 'bg-[#800020] text-white border-[#800020]'
                       : 'bg-white text-[#2D3025] border-[#D8D3C8] hover:border-[#800020]'
@@ -390,7 +450,7 @@ export const ExploreSignatureCollectionsSection: React.FC<
                       key={pillar.code}
                       type="button"
                       onClick={() => setSelectedPillarCode(pillar.code)}
-                      className={`min-h-[36px] px-3.5 rounded-full text-[12px] font-sans font-semibold border whitespace-nowrap cursor-pointer transition-colors ${
+                      className={`min-h-[36px] px-3.5 rounded-full text-[12px] font-sans font-semibold border whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                         active
                           ? 'bg-[#800020] text-white border-[#800020]'
                           : 'bg-white text-[#2D3025] border-[#D8D3C8] hover:border-[#800020]'
@@ -400,7 +460,7 @@ export const ExploreSignatureCollectionsSection: React.FC<
                     </button>
                   );
                 })}
-              </div>
+              </HorizontalScrollNav>
             )}
 
             <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3 no-scrollbar">

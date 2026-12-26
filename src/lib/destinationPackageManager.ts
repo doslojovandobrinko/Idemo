@@ -20,7 +20,8 @@ import {
   getApprovedPrimaryMedia,
   extractPersistedMediaApproval,
 } from './recommendationMediaService';
-import { isSerbiaDestinationRecord } from './destinationIsolation';
+import { isRecordForCountry } from './destinationIsolation';
+import { findCountryConfigStrict, getLivePublicCountries } from '../config/countries';
 
 const ACTIVE_PACKAGE_STORAGE_KEY = 'idemo_active_destination_package_v1';
 const PREVIOUS_PACKAGE_STORAGE_KEY = 'idemo_previous_destination_package_v1';
@@ -268,6 +269,10 @@ export async function getActiveDestinationPackage(destinationId: string = 'serbi
  * Backs up the current active package into the country-scoped previous key before overwriting.
  */
 export async function activateDestinationPackage(pkg: DestinationPackage, createRollbackBackup = true): Promise<boolean> {
+  const destCfg = findCountryConfigStrict(pkg?.manifest?.destinationId);
+  if (destCfg && (destCfg.publicLaunchStatus !== 'LIVE' || destCfg.isTestCountry === true)) {
+    return false;
+  }
   const validation = await validateDestinationPackage(pkg);
   if (!validation.valid) {
     console.error('[DestinationPackageManager] Cannot activate package:', validation.reason);
@@ -315,8 +320,9 @@ export async function rollbackToPreviousPackage(destinationId: string = 'serbia'
  * Checks published destination manifests, downloads updated content, validates integrity, and activates atomically.
  */
 export async function checkAndSyncDestinationPackage(destinationId: string = 'serbia'): Promise<SyncStatus> {
-  const activePkg = await getActiveDestinationPackage();
+  const activePkg = await getActiveDestinationPackage(destinationId);
   const isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
+  const liveCountries = getLivePublicCountries().map((c) => c.id);
 
   const initialStatus: SyncStatus = {
     isOnline,
@@ -326,7 +332,7 @@ export async function checkAndSyncDestinationPackage(destinationId: string = 'se
     lastSyncAt: activePkg.manifest.publishedAt,
     syncState: 'idle',
     syncError: null,
-    availableDestinations: ['serbia'],
+    availableDestinations: liveCountries.length > 0 ? liveCountries : ['serbia'],
   };
 
   if (!isOnline) {
@@ -355,17 +361,24 @@ export async function checkAndSyncDestinationPackage(destinationId: string = 'se
   }
 
   try {
-    // Check destination manifest table if exists, or query published recommendations
+    const syncCountryCfg = findCountryConfigStrict(destinationId);
+    if (!syncCountryCfg || syncCountryCfg.publicLaunchStatus !== 'LIVE' || syncCountryCfg.isTestCountry === true) {
+      return {
+        ...initialStatus,
+        syncState: 'idle',
+        syncError: 'NON_LIVE_COUNTRY_SYNC_BLOCKED',
+      };
+    }
+
     const { data: manifestRows, error: manifestErr } = await supabase
       .from('destination_manifests')
       .select('*')
-      .eq('destination_id', destinationId)
+      .eq('destination_id', syncCountryCfg.id)
       .eq('status', 'published')
       .order('published_at', { ascending: false })
       .limit(1);
 
     if (manifestErr || !manifestRows || manifestRows.length === 0) {
-      // If manifest table is not yet provisioned, status remains active on local package
       return {
         ...initialStatus,
         latestPackageVersion: activePkg.manifest.packageVersion,
@@ -377,7 +390,7 @@ export async function checkAndSyncDestinationPackage(destinationId: string = 'se
     const latestManifestRow = manifestRows[0];
     const remoteVersion = latestManifestRow.package_version || latestManifestRow.content_version || '1.0.0';
 
-    if (remoteVersion === activePkg.manifest.packageVersion) {
+    if (remoteVersion === activePkg.manifest.packageVersion && activePkg.recommendations.length > 0) {
       return {
         ...initialStatus,
         latestPackageVersion: remoteVersion,
@@ -386,96 +399,100 @@ export async function checkAndSyncDestinationPackage(destinationId: string = 'se
       };
     }
 
-    // Newer package detected! Generate package payload
-    console.log(`[DestinationSync] Newer package v${remoteVersion} available for ${destinationId}. Syncing...`);
-
-    // Download updated recommendations
+    // Download updated recommendations & editorial collections strictly scoped to active LIVE country
     const { data: recRows } = await supabase
       .from('recommendations')
       .select('*')
+      .eq('country_code', syncCountryCfg.countryCode)
       .eq('is_published', true);
 
     const { data: colRows } = await supabase
       .from('editorial_collections')
       .select('*')
+      .eq('country_code', syncCountryCfg.countryCode)
       .eq('is_published', true);
 
     if (recRows && recRows.length > 0) {
-      // Map recommendations (strictly filtered to Serbia destination across all country apps)
       const updatedRecs: Recommendation[] = recRows
         .filter((row: any) => {
           const recId = String(row.source_id || row.id || '');
           if (!recId || recId === 'G-09') return false;
-          return isSerbiaDestinationRecord(row, {
-            isKnownCanonicalSerbiaRecord: Boolean(CANONICAL_PRIMARY_MEDIA_MAP[recId]),
+          return isRecordForCountry(syncCountryCfg.id, row, {
+            isKnownCanonicalSerbiaRecord: syncCountryCfg.id === 'serbia' && Boolean(CANONICAL_PRIMARY_MEDIA_MAP[recId]),
             idCandidates: [recId],
             textCandidates: [row.location_en, row.location_sr],
           });
         })
         .map((row: any) => {
-        const recId = row.source_id || row.id;
-        const meta = row.metadata && typeof row.metadata === 'object' ? row.metadata : {};
-        const rowTranslations = row.translations && typeof row.translations === 'object' ? row.translations : {};
-        const candidateImage = row.image_url || CANONICAL_PRIMARY_MEDIA_MAP[recId] || '/src/assets/images/uvac_meanders_1778841048759.png';
-        const persistedMediaApproval = extractPersistedMediaApproval(meta);
-        const approvedImage = getApprovedPrimaryMedia(recId, candidateImage, persistedMediaApproval);
-        return {
-          id: recId,
-          dbId: row.id,
-          countryCode: row.country_code || undefined,
-          serviceAreaId: row.service_area_id || undefined,
-          title: row.title_en,
-          category: row.category || 'Travel',
-          shortDescription: row.short_description_en || '',
-          longDescription: row.long_description_en || row.short_description_en || '',
-          image: approvedImage,
-          mediaApproval: persistedMediaApproval,
-          duration: row.duration || '2-4 hours',
-          travelTime: row.travel_time || '1 hour',
-          travelTimeMinutes: row.travel_time_minutes || 60,
-          location: row.location_en || 'Serbia',
-          estimatedCost: row.estimated_cost || 'Moderate',
-          preferredTransport: row.preferred_transport || 'Car',
-          coordinateX:
-            (row.coordinate_x != null && row.coordinate_x !== '' && Number.isFinite(Number(row.coordinate_x)))
-              ? Number(row.coordinate_x)
-              : 1.5,
-          coordinateY:
-            (row.coordinate_y != null && row.coordinate_y !== '' && Number.isFinite(Number(row.coordinate_y)))
-              ? Number(row.coordinate_y)
-              : -1.5,
-          badge: meta.badge,
-          equivalents: meta.equivalents,
-          radius: meta.radius,
-          energy: meta.energy,
-          social: meta.social,
-          luxury: meta.luxury,
-          urbanity: meta.urbanity,
-          nature: meta.nature,
-          weatherDependency: meta.weatherDependency,
-          seasonality: meta.seasonality,
-          familySuitability: meta.familySuitability,
-          accessibility: meta.accessibility,
-          premiumLevel: meta.premiumLevel,
-          budgetLevel: meta.budgetLevel,
-          recommendedVisitDuration: meta.recommendedVisitDuration,
-          website: meta.website,
-          phone: meta.phone,
-          conciergePhone: meta.conciergePhone,
-          coordinates: row.latitude != null && row.longitude != null ? { lat: row.latitude, lng: row.longitude } : undefined,
-          truthCuration: row.truth_curation && typeof row.truth_curation === 'object' ? row.truth_curation : undefined,
-          translations: {
-            ...rowTranslations,
-            sr: {
-              ...(rowTranslations.sr || {}),
-              title: row.title_sr || rowTranslations.sr?.title,
-              shortDescription: row.short_description_sr || rowTranslations.sr?.shortDescription,
-              longDescription: row.long_description_sr || rowTranslations.sr?.longDescription,
-              location: row.location_sr || rowTranslations.sr?.location,
+          const recId = row.source_id || row.id;
+          const meta = row.metadata && typeof row.metadata === 'object' ? row.metadata : {};
+          const rowTranslations = row.translations && typeof row.translations === 'object' ? row.translations : {};
+          // NEVER fall back to Serbia imagery for non-Serbia countries
+          const candidateImage =
+            row.image_url ||
+            (syncCountryCfg.id === 'serbia' ? CANONICAL_PRIMARY_MEDIA_MAP[recId] : '') ||
+            '';
+          const persistedMediaApproval = extractPersistedMediaApproval(meta);
+          const approvedImage = candidateImage
+            ? getApprovedPrimaryMedia(recId, candidateImage, persistedMediaApproval)
+            : '';
+          return {
+            id: recId,
+            dbId: row.id,
+            countryCode: row.country_code || syncCountryCfg.countryCode,
+            serviceAreaId: row.service_area_id || undefined,
+            title: row.title_en,
+            category: row.category || 'Travel',
+            shortDescription: row.short_description_en || '',
+            longDescription: row.long_description_en || row.short_description_en || '',
+            image: approvedImage,
+            mediaApproval: persistedMediaApproval,
+            duration: row.duration || '2-4 hours',
+            travelTime: row.travel_time || '1 hour',
+            travelTimeMinutes: row.travel_time_minutes || 60,
+            location: row.location_en || syncCountryCfg.name.en,
+            estimatedCost: row.estimated_cost || 'Moderate',
+            preferredTransport: row.preferred_transport || 'Car',
+            coordinateX:
+              (row.coordinate_x != null && row.coordinate_x !== '' && Number.isFinite(Number(row.coordinate_x)))
+                ? Number(row.coordinate_x)
+                : 0,
+            coordinateY:
+              (row.coordinate_y != null && row.coordinate_y !== '' && Number.isFinite(Number(row.coordinate_y)))
+                ? Number(row.coordinate_y)
+                : 0,
+            badge: meta.badge,
+            equivalents: meta.equivalents,
+            radius: meta.radius,
+            energy: meta.energy,
+            social: meta.social,
+            luxury: meta.luxury,
+            urbanity: meta.urbanity,
+            nature: meta.nature,
+            weatherDependency: meta.weatherDependency,
+            seasonality: meta.seasonality,
+            familySuitability: meta.familySuitability,
+            accessibility: meta.accessibility,
+            premiumLevel: meta.premiumLevel,
+            budgetLevel: meta.budgetLevel,
+            recommendedVisitDuration: meta.recommendedVisitDuration,
+            website: meta.website,
+            phone: meta.phone,
+            conciergePhone: meta.conciergePhone,
+            coordinates: row.latitude != null && row.longitude != null ? { lat: row.latitude, lng: row.longitude } : undefined,
+            truthCuration: row.truth_curation && typeof row.truth_curation === 'object' ? row.truth_curation : undefined,
+            translations: {
+              ...rowTranslations,
+              sr: {
+                ...(rowTranslations.sr || {}),
+                title: row.title_sr || rowTranslations.sr?.title,
+                shortDescription: row.short_description_sr || rowTranslations.sr?.shortDescription,
+                longDescription: row.long_description_sr || rowTranslations.sr?.longDescription,
+                location: row.location_sr || rowTranslations.sr?.location,
+              },
             },
-          },
-        };
-      });
+          };
+        });
 
       if (updatedRecs.length === 0) {
         return {
@@ -486,27 +503,43 @@ export async function checkAndSyncDestinationPackage(destinationId: string = 'se
         };
       }
 
+      const syncedCollections = Array.isArray(colRows) && colRows.length > 0
+        ? colRows.map((c: any) => ({
+            id: c.id,
+            title: c.translations?.en?.title || c.title || c.id,
+            subtitle: c.translations?.en?.subtitle || c.subtitle || '',
+            description: c.translations?.en?.description || c.description || '',
+            recommendationIds: Array.isArray(c.recommendation_ids) ? c.recommendation_ids : [],
+            coverImage: c.cover_image || updatedRecs[0]?.image || '',
+            translations: c.translations || {},
+          }))
+        : syncCountryCfg.id === 'serbia'
+          ? activePkg.editorialCollections
+          : [];
+
+      const syncedPartners = syncCountryCfg.id === 'serbia' ? activePkg.partners : [];
+
       const newPkg: DestinationPackage = {
         manifest: {
-          destinationId,
-          destinationName: latestManifestRow.destination_name || 'Serbia',
+          destinationId: syncCountryCfg.id,
+          destinationName: latestManifestRow.destination_name || syncCountryCfg.name.en,
           contentVersion: latestManifestRow.content_version || remoteVersion,
           packageVersion: remoteVersion,
           schemaVersion: latestManifestRow.schema_version || '1.0',
           publishedAt: latestManifestRow.published_at || new Date().toISOString(),
           minSupportedAppVersion: latestManifestRow.min_supported_app_version || '1.0.0',
-          sha256: latestManifestRow.sha256 || await calculatePackageHash({ recommendations: updatedRecs, collections: activePkg.editorialCollections, partners: activePkg.partners }),
+          sha256: await calculatePackageHash({ recommendations: updatedRecs, collections: syncedCollections as any, partners: syncedPartners }),
           packageSizeBytes: JSON.stringify(updatedRecs).length,
           itemCount: {
             recommendations: updatedRecs.length,
-            collections: (colRows || []).length,
-            partners: activePkg.partners.length,
+            collections: syncedCollections.length,
+            partners: syncedPartners.length,
           },
           status: 'published',
         },
         recommendations: updatedRecs,
-        editorialCollections: activePkg.editorialCollections,
-        partners: activePkg.partners,
+        editorialCollections: syncedCollections as any,
+        partners: syncedPartners,
       };
 
       const activated = await activateDestinationPackage(newPkg);

@@ -2,10 +2,10 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * IDEMO — Premium 3D Oxblood Contextual Assistance Button ("Show me how")
+ * IDEMO — Premium 3D Lighter Sage Contextual Assistance Button ("Show me how")
  *
- * Closely reproduces Creator-approved Image 2:
- * - Visible diameter: 24px circular convex satin oxblood button (#800020)
+ * Standardised across all IDEMO help buttons:
+ * - Visible diameter: 24px circular convex satin lighter sage button (#65765F)
  * - Minimum interactive touch target: 44 × 44px
  * - Precisely centered crisp off-white question mark (#FAF9F5)
  * - Tactile physical depression on press (1.5px down, 0.95 scale, recessed shadow)
@@ -110,7 +110,7 @@ export const CompanionHelpButton: React.FC<CompanionHelpButtonProps> = ({
         if (pressTimerRef.current === null) setIsDepressed(false);
       }}
       onTouchStart={handleStopBubble}
-      className={`tc-help-btn group relative inline-flex items-center justify-center w-[44px] h-[44px] min-w-[44px] min-h-[44px] -m-[10px] shrink-0 rounded-full cursor-pointer select-none bg-transparent border-0 p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#800020] focus-visible:ring-offset-1 focus-visible:ring-offset-[#FAF9F5] ${className}`}
+      className={`tc-help-btn group relative inline-flex items-center justify-center w-[44px] h-[44px] min-w-[44px] min-h-[44px] -m-[10px] shrink-0 rounded-full cursor-pointer select-none bg-transparent border-0 p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#65765F] focus-visible:ring-offset-1 focus-visible:ring-offset-[#FAF9F5] ${className}`}
     >
       <span className="tc-help-orb-well" aria-hidden="true">
         <span className="tc-help-orb">

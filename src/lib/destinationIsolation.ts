@@ -7,6 +7,8 @@
  * collections, partners, and service areas) can never bleed into IDEMO Serbia.
  */
 
+import { CountryId, findCountryConfigStrict, getAllRegisteredCountries } from '../config/countries';
+
 export const ACTIVE_DESTINATION_ID = 'serbia';
 
 /** Valid destination_id / country_code identifiers for IDEMO Serbia */
@@ -21,10 +23,10 @@ const SERBIA_IDENTIFIERS = new Set([
 
 /**
  * Prefixes used on source_id, collection id, or partner public_code
- * by other IDEMO country instances (Montenegro, Croatia, Macedonia, Bulgaria, etc.)
+ * by other IDEMO country instances (Montenegro, Croatia, Hungary, Spain, etc.)
  */
 const FOREIGN_ID_PREFIX_REGEX =
-  /^(?:sa-)?(mne|me|cg|hr|cro|hrv|mk|mkd|mac|bg|bgr|bul|ba|bih|si|svn|slo|al|alb|gr|grc|ro|rou|hu|hun)(?:[-_]|o?\d)/i;
+  /^(?:sa-)?(mne|me|cg|hr|cro|hrv|mk|mkd|mac|bg|bgr|bul|ba|bih|si|svn|slo|al|alb|gr|grc|ro|rou|hu|hun|es|esp|it|ita|fr|fra|pt|prt|at|aut|ch|che|tr|tur|de|deu|pl|pol|cz|cze|sk|svk|zz)(?:[-_]|o?\d)/i;
 
 /**
  * Explicit geographic, regional, and city markers for non-Serbia IDEMO destinations:
@@ -369,7 +371,7 @@ function matchesMarkerList(text: string | null | undefined, markers: readonly st
  * Returns true if explicitly matching targetCountry, false if explicitly another country, or null if absent.
  */
 export function checkExplicitCountryDestination(
-  targetCountry: 'serbia' | 'montenegro' | 'croatia' | 'hungary',
+  targetCountry: string,
   row: Record<string, any>
 ): boolean | null {
   const rawDest = String(
@@ -387,15 +389,32 @@ export function checkExplicitCountryDestination(
     .toLowerCase();
 
   if (!rawDest) return null;
-  if (COUNTRY_IDENTIFIERS[targetCountry].has(rawDest)) return true;
+  const targetCfg = findCountryConfigStrict(targetCountry);
+  const builtInSet = COUNTRY_IDENTIFIERS[targetCountry as keyof typeof COUNTRY_IDENTIFIERS];
+  if (builtInSet && builtInSet.has(rawDest)) return true;
 
-  // Check if explicitly another known country
+  if (targetCfg) {
+    const dynamicTokens = new Set([
+      targetCfg.id.toLowerCase(),
+      targetCfg.countryCode.toLowerCase(),
+      targetCfg.nativeName.toLowerCase(),
+      `idemo-${targetCfg.id.toLowerCase()}`,
+      `idemo_${targetCfg.id.toLowerCase()}`,
+    ]);
+    if (dynamicTokens.has(rawDest)) return true;
+  }
+
+  // Explicitly another country (built-in or dynamically registered)
   for (const [country, idSet] of Object.entries(COUNTRY_IDENTIFIERS)) {
     if (country !== targetCountry && idSet.has(rawDest)) {
       return false;
     }
   }
-  return targetCountry === 'serbia' ? SERBIA_IDENTIFIERS.has(rawDest) : false;
+  const resolvedDest = findCountryConfigStrict(rawDest);
+  if (resolvedDest && targetCfg) {
+    return resolvedDest.countryCode === targetCfg.countryCode;
+  }
+  return false;
 }
 
 /**
@@ -405,7 +424,7 @@ export function checkExplicitCountryDestination(
  * prefix match, or clear country geographic marker — never leaks Serbia rows).
  */
 export function isRecordForCountry(
-  targetCountry: 'serbia' | 'montenegro' | 'croatia' | 'hungary',
+  targetCountry: string,
   row: Record<string, any>,
   options: {
     isKnownCanonicalSerbiaRecord?: boolean;
@@ -417,30 +436,39 @@ export function isRecordForCountry(
     return isSerbiaDestinationRecord(row, options);
   }
 
+  const targetCfg = findCountryConfigStrict(targetCountry);
+  if (!targetCfg) {
+    return false;
+  }
+
   if (options.isKnownCanonicalSerbiaRecord) {
     return false;
   }
 
-  const explicit = checkExplicitCountryDestination(targetCountry, row);
+  const explicit = checkExplicitCountryDestination(targetCfg.id, row);
   if (explicit === true) return true;
   if (explicit === false) return false;
 
-  const prefixRegex = COUNTRY_ID_PREFIXES[targetCountry];
+  const builtInPrefix = COUNTRY_ID_PREFIXES[targetCfg.id as keyof typeof COUNTRY_ID_PREFIXES];
+  const dynamicPrefix = new RegExp(`^(?:sa-)?${targetCfg.countryCode.toLowerCase()}(?:[-_]|o?\\d)`, 'i');
+  const prefixRegex = builtInPrefix || dynamicPrefix;
   if (options.idCandidates?.some((id) => Boolean(id && prefixRegex.test(String(id).trim())))) {
     return true;
   }
 
   const markers =
-    targetCountry === 'montenegro'
+    targetCfg.id === 'montenegro'
       ? MONTENEGRO_MARKERS
-      : targetCountry === 'croatia'
+      : targetCfg.id === 'croatia'
         ? CROATIA_MARKERS
-        : HUNGARY_MARKERS;
-  if (options.textCandidates?.some((txt) => matchesMarkerList(txt, markers))) {
+        : targetCfg.id === 'hungary'
+          ? HUNGARY_MARKERS
+          : null;
+  if (markers && options.textCandidates?.some((txt) => matchesMarkerList(txt, markers))) {
     return true;
   }
 
-  // Fail closed for non-Serbia countries so untagged legacy Serbia rows never bleed in
+  // Fail closed for non-Serbia / dynamic countries so untagged legacy Serbia rows never bleed in
   return false;
 }
 
@@ -448,7 +476,7 @@ export function isRecordForCountry(
  * Country-scoped service_areas filter.
  */
 export function isServiceAreaForCountry(
-  targetCountry: 'serbia' | 'montenegro' | 'croatia' | 'hungary',
+  targetCountry: string,
   row: Record<string, any>
 ): boolean {
   if (targetCountry === 'serbia') {
@@ -541,17 +569,32 @@ export function isMadeInProductForCountry(
 }
 
 /**
- * Infers the canonical IDEMO CountryId ('serbia' | 'montenegro' | 'croatia' | 'hungary')
- * for a visitor inquiry (idemo_inquiries_v2) or partner portal inquiry (idemo_portal_inquiries).
+ * Infers the canonical IDEMO CountryId for a visitor inquiry or partner portal inquiry.
+ * Dynamically supports ALL registered countries and NEVER defaults unknown explicit
+ * or prefixed foreign countries to Serbia.
  */
 export function inferCountryFromInquiry(
   inquiry: Record<string, any> | null | undefined
-): 'serbia' | 'montenegro' | 'croatia' | 'hungary' {
-  if (!inquiry || typeof inquiry !== 'object') return 'serbia';
+): CountryId | null {
+  if (!inquiry || typeof inquiry !== 'object') return null;
 
-  for (const candidate of ['montenegro', 'croatia', 'hungary', 'serbia'] as const) {
-    if (checkExplicitCountryDestination(candidate, inquiry) === true) {
-      return candidate;
+  // 1. Check explicit country_code / destination_id / country fields first across ALL registered countries
+  const rawExplicit = String(
+    inquiry.country_code || inquiry.countryCode || inquiry.destination_id || inquiry.destinationId || inquiry.country || ''
+  ).trim();
+  if (rawExplicit) {
+    const matched = findCountryConfigStrict(rawExplicit);
+    if (matched) return matched.id;
+    // Explicit unknown country code MUST NOT fall back to Serbia!
+    if (/^[A-Za-z]{2,8}$/.test(rawExplicit)) {
+      return rawExplicit.toLowerCase();
+    }
+    return null;
+  }
+
+  for (const cfg of getAllRegisteredCountries()) {
+    if (checkExplicitCountryDestination(cfg.id, inquiry) === true) {
+      return cfg.id;
     }
   }
 
@@ -559,6 +602,8 @@ export function inferCountryFromInquiry(
     inquiry.recommendation_id,
     inquiry.recId,
     inquiry.recommendation_db_id,
+    inquiry.service_area_id,
+    inquiry.serviceAreaId,
     inquiry.slug,
   ]
     .filter(Boolean)
@@ -568,6 +613,21 @@ export function inferCountryFromInquiry(
     if (/^(me|mne|cg|mim)[-_]|^mis[-_](me|mne)[-_]/i.test(id)) return 'montenegro';
     if (/^(hr|cro|hrv|mic)[-_]|^mis[-_](hr|cro)[-_]/i.test(id)) return 'croatia';
     if (/^(hu|hun|mih)[-_]|^mis[-_](hu|hun)[-_]/i.test(id)) return 'hungary';
+    if (/^(rs|srb)[-_]|^mis[-_](rs|srb)[-_]/i.test(id)) return 'serbia';
+
+    // Dynamic country ID prefix (e.g., ES-01, PT-05, sa-es-andalusia, sa-zz-north)
+    const dynSaMatch = id.match(/^sa-([a-z]{2,8})-/i);
+    if (dynSaMatch) {
+      const cfg = findCountryConfigStrict(dynSaMatch[1]);
+      return cfg ? cfg.id : dynSaMatch[1].toLowerCase();
+    }
+    const dynPrefixMatch = id.match(/^([a-z]{2})[-_](?:\d|[a-z0-9]+)/i);
+    if (dynPrefixMatch && dynPrefixMatch[1] !== 'ec' && dynPrefixMatch[1] !== 'sa') {
+      const prefix = dynPrefixMatch[1].toLowerCase();
+      const cfg = findCountryConfigStrict(prefix);
+      if (cfg) return cfg.id;
+      if (prefix !== 'rs') return prefix;
+    }
   }
 
   const textCandidates = [
@@ -587,8 +647,12 @@ export function inferCountryFromInquiry(
     return 'hungary';
   }
 
-  // Legacy untagged records without foreign prefix or foreign geographic markers belong to Serbia
-  return 'serbia';
+  // Legacy untagged Serbia catalog IDs (numeric or single-letter G-/H-/N-/W- legacy IDs)
+  if (idCandidates.some((id) => /^\d+$/.test(id) || /^[a-z]-\d+$/i.test(id))) {
+    return 'serbia';
+  }
+
+  return null;
 }
 
 /**
@@ -596,11 +660,15 @@ export function inferCountryFromInquiry(
  * Guarantees inquiries or partner offers from one country NEVER trigger red dots in another country.
  */
 export function isInquiryForCountry(
-  targetCountry: 'serbia' | 'montenegro' | 'croatia' | 'hungary',
+  targetCountry: CountryId,
   inquiry: Record<string, any> | null | undefined
 ): boolean {
   if (!inquiry || typeof inquiry !== 'object') return false;
-  return inferCountryFromInquiry(inquiry) === targetCountry;
+  const targetCfg = findCountryConfigStrict(targetCountry);
+  const normalizedTarget = targetCfg ? targetCfg.id : String(targetCountry || '').trim().toLowerCase();
+  const inferred = inferCountryFromInquiry(inquiry);
+  if (!inferred) return false;
+  return inferred === normalizedTarget || (targetCfg != null && inferred === targetCfg.countryCode.toLowerCase());
 }
 
 /**
@@ -608,13 +676,18 @@ export function isInquiryForCountry(
  */
 export function inferCountryFromCanonicalRegion(
   region: unknown
-): 'serbia' | 'montenegro' | 'croatia' | 'hungary' | null {
+): string | null {
   if (typeof region !== 'string') return null;
   const norm = region.trim().toLowerCase();
   if (!norm) return null;
   if (norm.startsWith('sa-me-')) return 'montenegro';
   if (norm.startsWith('sa-hr-')) return 'croatia';
   if (norm.startsWith('sa-hu-')) return 'hungary';
+  const saPrefixMatch = norm.match(/^sa-([a-z]{2,8})-/);
+  if (saPrefixMatch && saPrefixMatch[1] !== 'rs') {
+    const dynCfg = findCountryConfigStrict(saPrefixMatch[1]);
+    return dynCfg ? dynCfg.id : saPrefixMatch[1].toLowerCase();
+  }
   if (
     norm.startsWith('sa-rs-') ||
     norm.startsWith('sa-belgrade') ||
@@ -632,13 +705,12 @@ export function inferCountryFromCanonicalRegion(
 
 /**
  * Infers a partner's non-Serbia CountryId from strong structural signals
- * (canonical_region, service_coverage_regions, or partner/public code prefix like HUNO1/ME01/HR01).
- * Used to override stale database DEFAULT 'RS' country_code values on non-Serbia partners.
+ * (canonical_region, service_coverage_regions, or partner/public code prefix like HUNO1/ME01/HR01/ES01).
  */
 function inferForeignPartnerCountryFromStrongSignals(
   regionCandidates: Array<string | null | undefined>,
   codeCandidates: Array<string | null | undefined>
-): 'montenegro' | 'croatia' | 'hungary' | null {
+): CountryId | null {
   for (const reg of regionCandidates) {
     const inferred = inferCountryFromCanonicalRegion(reg);
     if (inferred && inferred !== 'serbia') return inferred;
@@ -650,18 +722,27 @@ function inferForeignPartnerCountryFromStrongSignals(
     if (COUNTRY_ID_PREFIXES.hungary.test(trimmed)) return 'hungary';
     if (COUNTRY_ID_PREFIXES.croatia.test(trimmed)) return 'croatia';
     if (COUNTRY_ID_PREFIXES.montenegro.test(trimmed)) return 'montenegro';
+    const dynCodeMatch = trimmed.match(/^([A-Z]{2})(?:[-_]|\d{2})/i);
+    if (dynCodeMatch) {
+      const cc = dynCodeMatch[1].toUpperCase();
+      if (cc !== 'RS') {
+        const cfg = findCountryConfigStrict(cc);
+        if (cfg) return cfg.id;
+      }
+    }
   }
   return null;
 }
 
 /**
- * Infers ISO country code ('RS' | 'ME' | 'HR' | 'HU') for a partner record from
- * canonical region, service coverage regions, public/partner code, or explicit country_code.
+ * Infers ISO country code for a partner record from canonical region,
+ * service coverage regions, public/partner code, or explicit country_code.
+ * NEVER defaults explicit unknown countries to Serbia ('RS').
  */
 export function inferPartnerCountryCode(
   record: Record<string, any> | null | undefined
-): 'RS' | 'ME' | 'HR' | 'HU' {
-  if (!record || typeof record !== 'object') return 'RS';
+): string | null {
+  if (!record || typeof record !== 'object') return null;
   const overrides =
     record.studio_profile_overrides && typeof record.studio_profile_overrides === 'object'
       ? record.studio_profile_overrides
@@ -675,18 +756,23 @@ export function inferPartnerCountryCode(
     [record.canonical_region, record.canonicalRegion, ...coverageRegions],
     [record.partner_code, record.public_code, record.publicCode, record.id, record.partner_id]
   );
-  if (strongForeign === 'hungary') return 'HU';
-  if (strongForeign === 'croatia') return 'HR';
-  if (strongForeign === 'montenegro') return 'ME';
+  if (strongForeign) {
+    const cfg = findCountryConfigStrict(strongForeign);
+    if (cfg) return cfg.countryCode;
+    if (/^[a-z]{2,8}$/i.test(strongForeign)) return strongForeign.toUpperCase();
+  }
 
   const rawExplicit = String(
     record.country_code || record.countryCode || overrides.country_code || overrides.countryCode || ''
   )
     .trim()
     .toUpperCase();
-  if (rawExplicit === 'HU' || rawExplicit === 'HUN' || rawExplicit === 'HUNGARY') return 'HU';
-  if (rawExplicit === 'HR' || rawExplicit === 'HRV' || rawExplicit === 'CROATIA') return 'HR';
-  if (rawExplicit === 'ME' || rawExplicit === 'MNE' || rawExplicit === 'MONTENEGRO') return 'ME';
+  if (rawExplicit) {
+    const explicitCfg = findCountryConfigStrict(rawExplicit);
+    if (explicitCfg) return explicitCfg.countryCode;
+    if (/^[A-Z]{2,8}$/.test(rawExplicit)) return rawExplicit;
+    return null;
+  }
 
   const textBag = [
     record.locationEn,
@@ -699,17 +785,14 @@ export function inferPartnerCountryCode(
   if (textBag.some((t) => matchesMarkerList(String(t), CROATIA_MARKERS))) return 'HR';
   if (textBag.some((t) => matchesMarkerList(String(t), MONTENEGRO_MARKERS))) return 'ME';
 
-  return 'RS';
+  return null;
 }
 
 /**
  * SSOT country isolation guard for Studio Partner Passport Review Queue items.
- * Matches explicit country_code / studio_profile_overrides, partner_code prefixes
- * (e.g. HUNO1, HUN01, HU-01, ME01, HR01), canonical/service-coverage regions,
- * and structured location fields without inspecting free-form bio paragraphs.
  */
 export function isPartnerProfileQueueItemForCountry(
-  targetCountry: 'serbia' | 'montenegro' | 'croatia' | 'hungary',
+  targetCountry: CountryId,
   item: Record<string, any> | null | undefined
 ): boolean {
   if (!item || typeof item !== 'object') return false;
@@ -723,14 +806,13 @@ export function isPartnerProfileQueueItemForCountry(
     ? item.service_coverage_regions.map((r: unknown) => String(r || ''))
     : [];
 
-  // Strong non-Serbia canonical region or partner code (e.g. sa-hu-budapest-danube / HUNO1)
-  // overrides a stale DB DEFAULT 'RS' country_code so non-Serbia partners never vanish from their country.
   const strongForeign = inferForeignPartnerCountryFromStrongSignals(
     [item.canonical_region, ...regionIds],
     [item.partner_code, item.partner_id]
   );
   if (strongForeign) {
-    return strongForeign === targetCountry;
+    const targetCfg = findCountryConfigStrict(targetCountry);
+    return strongForeign === (targetCfg?.id || targetCountry);
   }
 
   const normalizedRow: Record<string, any> = {
@@ -759,10 +841,9 @@ export function isPartnerProfileQueueItemForCountry(
 
 /**
  * SSOT country isolation guard for Partner Directory records across Studio and Public Directory.
- * Inspects canonicalRegion, serviceCoverageRegions, publicCode, countryCode, and location fields.
  */
 export function isPartnerForCountry(
-  targetCountry: 'serbia' | 'montenegro' | 'croatia' | 'hungary',
+  targetCountry: CountryId,
   partner: Record<string, any> | null | undefined,
   options: { isKnownCanonicalSerbiaRecord?: boolean } = {}
 ): boolean {
@@ -785,7 +866,8 @@ export function isPartnerForCountry(
     [publicCode, partner.id, partner.partner_id]
   );
   if (strongForeign) {
-    return strongForeign === targetCountry;
+    const targetCfg = findCountryConfigStrict(targetCountry);
+    return strongForeign === (targetCfg?.id || targetCountry);
   }
 
   return isRecordForCountry(targetCountry, partner, {
@@ -810,7 +892,7 @@ export function isPartnerForCountry(
  * SSOT country isolation guard for Partner Recommendation Proposals in Studio.
  */
 export function isPartnerProposalForCountry(
-  targetCountry: 'serbia' | 'montenegro' | 'croatia' | 'hungary',
+  targetCountry: CountryId,
   proposal: Record<string, any> | null | undefined
 ): boolean {
   if (!proposal || typeof proposal !== 'object') return false;

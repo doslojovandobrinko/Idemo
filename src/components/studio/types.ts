@@ -25,10 +25,12 @@ export const CANONICAL_STUDIO_ROLE_MAP: Record<CanonicalStudioRole, StudioRole> 
 
 export type StudioTab = 
   | 'dashboard'
+  | 'add-country'
   | 'destinations'
   | 'recommendations'
   | 'made-in-serbia'
   | 'editorial-review'
+  | 'team-access'
   | 'partners'
   | 'private-escapes'
   | 'partner-coverage'
@@ -79,6 +81,6 @@ export interface StudioNavSection {
   label: string;
   iconName: string;
   badge?: string | number;
-  group?: 'Curation' | 'Partners' | 'Publishing & System';
+  group?: 'Workspace' | 'Curation' | 'Team & Partners' | 'Partners' | 'Publishing & System';
   allowedRoles?: StudioRole[];
 }
