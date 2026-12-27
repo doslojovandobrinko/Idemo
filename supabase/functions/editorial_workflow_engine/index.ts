@@ -981,8 +981,8 @@ serve(async (req: Request) => {
       }
     }
 
-    // 2. ADMIN AUTHENTICATION GUARD FOR /admin/*
-    if (pathname.includes("/admin/")) {
+    // 2. ADMIN AUTHENTICATION GUARD FOR /admin/* AND /country-releases/*
+    if (pathname.includes("/admin/") || pathname.includes("/country-releases/")) {
       const authHeader = req.headers.get("Authorization") || "";
       if (!authHeader.startsWith("Bearer ")) {
         return new Response(
@@ -1001,8 +1001,12 @@ serve(async (req: Request) => {
         );
       }
 
+      const isCountryReleaseRoute =
+        (pathname.endsWith("/country-releases/publish") || pathname.endsWith("/country-releases/rollback")) &&
+        req.method === "POST";
+
       const userRole = user.app_metadata?.role;
-      if (!userRole || !ALLOWED_STUDIO_ROLES.has(userRole)) {
+      if (!isCountryReleaseRoute && (!userRole || !ALLOWED_STUDIO_ROLES.has(userRole))) {
         return new Response(
           JSON.stringify({ success: false, error: "FORBIDDEN", message: "Insufficient permissions for Studio operations." }),
           { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
@@ -1372,8 +1376,15 @@ serve(async (req: Request) => {
           );
         }
 
+        const RELEASE_FORBIDDEN_ERRORS = new Set([
+          "FORBIDDEN_CREATOR_ONLY",
+          "FORBIDDEN_CREATOR_ACTIVATION_ONLY",
+          "FORBIDDEN_PUBLISH_ENTITLEMENT_REQUIRED",
+          "FORBIDDEN_RELEASE_AUTHORITY_REQUIRED",
+        ]);
+
         if (!prepData?.success) {
-          const status = prepData?.error === "FORBIDDEN_CREATOR_ONLY" ? 403 : 400;
+          const status = RELEASE_FORBIDDEN_ERRORS.has(String(prepData?.error || "")) ? 403 : 400;
           return new Response(
             JSON.stringify(prepData),
             { status, headers: { ...corsHeaders, "Content-Type": "application/json" } }
@@ -1492,7 +1503,10 @@ serve(async (req: Request) => {
                 message: errMsg,
                 cleaned_public_objects: uploadedPublicPaths.length,
               }),
-              { status: commitData?.error === "FORBIDDEN_CREATOR_ONLY" ? 403 : 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+              {
+                status: RELEASE_FORBIDDEN_ERRORS.has(String(commitData?.error || "")) ? 403 : 400,
+                headers: { ...corsHeaders, "Content-Type": "application/json" },
+              }
             );
           }
 
@@ -1546,10 +1560,19 @@ serve(async (req: Request) => {
           );
         }
 
+        const ROLLBACK_FORBIDDEN_ERRORS = new Set([
+          "FORBIDDEN_CREATOR_ONLY",
+          "FORBIDDEN_CREATOR_ACTIVATION_ONLY",
+          "FORBIDDEN_PUBLISH_ENTITLEMENT_REQUIRED",
+          "FORBIDDEN_RELEASE_AUTHORITY_REQUIRED",
+        ]);
+
         return new Response(
           JSON.stringify(data),
           {
-            status: data?.success ? 200 : (data?.error === "FORBIDDEN_CREATOR_ONLY" ? 403 : 400),
+            status: data?.success
+              ? 200
+              : (ROLLBACK_FORBIDDEN_ERRORS.has(String(data?.error || "")) ? 403 : 400),
             headers: { ...corsHeaders, "Content-Type": "application/json" },
           }
         );

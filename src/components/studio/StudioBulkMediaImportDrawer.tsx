@@ -39,6 +39,7 @@ interface StudioBulkMediaImportDrawerProps {
   readinessSummary: CountryPersistedReadinessSummary | null;
   approvingHumanLabel: string;
   isCreator?: boolean;
+  canApproveMedia?: boolean;
   onClose: () => void;
   onMediaCommitted: (committedCount: number) => Promise<void> | void;
 }
@@ -49,10 +50,12 @@ export function StudioBulkMediaImportDrawer({
   countryRecommendations,
   readinessSummary,
   approvingHumanLabel,
-  isCreator = true,
+  isCreator = false,
+  canApproveMedia = false,
   onClose,
   onMediaCommitted,
 }: StudioBulkMediaImportDrawerProps) {
+  const effectiveCanApproveMedia = Boolean(canApproveMedia || isCreator);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [snapshots, setSnapshots] = useState<Map<string, PersistedRecMediaSnapshot>>(new Map());
@@ -361,14 +364,14 @@ export function StudioBulkMediaImportDrawer({
         </button>
       </div>
 
-      {!isCreator && (
+      {!effectiveCanApproveMedia && (
         <div
           data-testid="bulk-media-creator-only-notice"
           className="p-3.5 rounded-xl bg-[#FDF6E7] border border-[#E7D3A3] text-xs text-[#6B4E12] flex items-start gap-2.5"
         >
           <Lock size={15} className="shrink-0 mt-0.5 text-[#800020]" />
           <span>
-            <strong>Creator-Only Media Approval (Principle 40):</strong> You may inspect country ZIP packages and review missing photographs, but final server-side approval and public eligibility require a verified IDEMO Creator session.
+            <strong>Country Media Approval Authority Required (Principle 40):</strong> You may inspect country ZIP packages and review missing photographs, but storing and approving photography requires either the verified Global Creator or {activeCountryName}’s assigned Country Super Admin.
           </span>
         </div>
       )}
@@ -651,6 +654,7 @@ export function StudioBulkMediaImportDrawer({
                   data-testid="bulk-media-approve-selected-btn"
                   disabled={
                     isCommitting ||
+                    !effectiveCanApproveMedia ||
                     selectedEligibleBundles.length === 0 ||
                     !humanBatchConfirmed
                   }
@@ -913,7 +917,7 @@ export function StudioBulkMediaImportDrawer({
                         <button
                           type="button"
                           data-testid={`bulk-media-approve-single-${bundle.recommendationId}`}
-                          disabled={isCommitting}
+                          disabled={isCommitting || !effectiveCanApproveMedia}
                           onClick={() => void commitBundles([bundle])}
                           className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#2D3025] hover:bg-[#800020] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-45"
                         >

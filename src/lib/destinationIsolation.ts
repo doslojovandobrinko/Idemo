@@ -7,7 +7,12 @@
  * collections, partners, and service areas) can never bleed into IDEMO Serbia.
  */
 
-import { CountryId, findCountryConfigStrict, getAllRegisteredCountries } from '../config/countries';
+import {
+  CountryConfig,
+  CountryId,
+  findCountryConfigStrict,
+  getAllRegisteredCountries,
+} from '../config/countries';
 
 export const ACTIVE_DESTINATION_ID = 'serbia';
 
@@ -272,48 +277,332 @@ export function isSerbiaDestinationRecord(
 }
 
 /**
+ * Canonical 6 Serbia service area UUIDs and codes (SSOT: 20260823000000 + 20261214050000).
+ * No 7th Serbian region exists: sa-vojvodina* is strictly a legacy alias for sa-novisad-002,
+ * and sa-macva* is strictly a legacy alias for sa-west-003.
+ */
+export const CANONICAL_SERBIA_SERVICE_AREA_CODES = [
+  'sa-belgrade-001',
+  'sa-novisad-002',
+  'sa-west-003',
+  'sa-sumadija-004',
+  'sa-east-005',
+  'sa-south-006',
+] as const;
+
+const SERBIA_CANONICAL_SERVICE_AREA_UUIDS = new Set([
+  '43ce68cc-5f50-42ba-b3ed-0116adf47b98',
+  'a1000000-0000-0000-0000-000000000002',
+  'a1000000-0000-0000-0000-000000000003',
+  'a1000000-0000-0000-0000-000000000004',
+  'a1000000-0000-0000-0000-000000000005',
+  'a1000000-0000-0000-0000-000000000006',
+]);
+
+const SERBIA_LEGACY_CODE_PREFIXES = new Set([
+  'belgrade',
+  'novisad',
+  'vojvodina',
+  'west',
+  'western',
+  'macva',
+  'sumadija',
+  'east',
+  'eastern',
+  'south',
+  'southern',
+]);
+
+/**
+ * Country-scoped legacy alias -> canonical service area code map.
+ * Applied ONLY when the caller's authoritative countryCode matches the outer key
+ * so no alias can ever resolve across country boundaries.
+ */
+const COUNTRY_SCOPED_SERVICE_AREA_ALIASES: Record<string, Record<string, string>> = {
+  RS: {
+    'sa-belgrade-001': 'sa-belgrade-001',
+    'sa-belgrade': 'sa-belgrade-001',
+    belgrade: 'sa-belgrade-001',
+    'sa-novisad-002': 'sa-novisad-002',
+    'sa-novisad': 'sa-novisad-002',
+    'sa-vojvodina': 'sa-novisad-002',
+    'sa-vojvodina-002': 'sa-novisad-002',
+    vojvodina: 'sa-novisad-002',
+    'sa-west-003': 'sa-west-003',
+    'sa-west': 'sa-west-003',
+    'sa-western': 'sa-west-003',
+    'sa-macva': 'sa-west-003',
+    'sa-macva-003': 'sa-west-003',
+    west_serbia: 'sa-west-003',
+    'sa-sumadija-004': 'sa-sumadija-004',
+    'sa-sumadija': 'sa-sumadija-004',
+    sumadija: 'sa-sumadija-004',
+    'sa-east-005': 'sa-east-005',
+    'sa-east': 'sa-east-005',
+    'sa-eastern': 'sa-east-005',
+    east_serbia: 'sa-east-005',
+    'sa-south-006': 'sa-south-006',
+    'sa-south': 'sa-south-006',
+    'sa-southern': 'sa-south-006',
+    south_serbia: 'sa-south-006',
+  },
+  HR: {
+    'sa-hr-dubrovnik-south': 'sa-hr-dubrovnik-south',
+    'sa-hr-split-islands': 'sa-hr-split-islands',
+    'sa-hr-split-dalmatia': 'sa-hr-split-islands',
+    'sa-hr-istria': 'sa-hr-istria',
+    'sa-hr-istria-rovinj': 'sa-hr-istria',
+    'sa-hr-zagreb-continental': 'sa-hr-zagreb-continental',
+    'sa-hr-kvarner': 'sa-hr-kvarner',
+    'sa-hr-kvarner-opatija': 'sa-hr-kvarner',
+    'sa-hr-zadar-plitvice': 'sa-hr-zadar-plitvice',
+  },
+};
+
+export type CountryIdentityFailureReason =
+  | 'MISSING_COUNTRY'
+  | 'UNKNOWN_COUNTRY'
+  | 'CONFLICTING_COUNTRY'
+  | 'INACTIVE_OR_NON_PUBLIC_COUNTRY'
+  | 'TEST_COUNTRY_BLOCKED_PUBLIC';
+
+export type RegisteredCountryResolution =
+  | {
+      ok: true;
+      countryId: CountryId;
+      countryCode: string;
+      config: CountryConfig;
+    }
+  | {
+      ok: false;
+      reason: CountryIdentityFailureReason;
+      message: string;
+    };
+
+/**
+ * Resolves a country identity strictly against the unified country registry
+ * (built-in operational countries + dynamically registered franchises/test configs).
+ * Never defaults unknown, missing, conflicting, inactive, suspended, or public test countries to 'RS'.
+ */
+export function resolveRegisteredCountryIdentity(params: {
+  countryCode?: string | null;
+  countryId?: string | null;
+  requirePublicLive?: boolean;
+  allowAuthorizedNonPublic?: boolean;
+}): RegisteredCountryResolution {
+  const rawCode = typeof params.countryCode === 'string' ? params.countryCode.trim() : '';
+  const rawId = typeof params.countryId === 'string' ? params.countryId.trim() : '';
+
+  if (!rawCode && !rawId) {
+    return {
+      ok: false,
+      reason: 'MISSING_COUNTRY',
+      message: 'Country identity is missing.',
+    };
+  }
+
+  const fromCode = rawCode ? findCountryConfigStrict(rawCode) : null;
+  const fromId = rawId ? findCountryConfigStrict(rawId) : null;
+
+  if (rawCode && !fromCode) {
+    return {
+      ok: false,
+      reason: 'UNKNOWN_COUNTRY',
+      message: `Unregistered country code: ${rawCode}`,
+    };
+  }
+  if (rawId && !fromId) {
+    return {
+      ok: false,
+      reason: 'UNKNOWN_COUNTRY',
+      message: `Unregistered country identifier: ${rawId}`,
+    };
+  }
+  if (fromCode && fromId && fromCode.countryCode !== fromId.countryCode) {
+    return {
+      ok: false,
+      reason: 'CONFLICTING_COUNTRY',
+      message: `Conflicting country identities: ${fromCode.countryCode} vs ${fromId.countryCode}`,
+    };
+  }
+
+  const config = (fromCode || fromId)!;
+  const status = String(config.publicLaunchStatus || '').toUpperCase();
+
+  if (status === 'SUSPENDED') {
+    return {
+      ok: false,
+      reason: 'INACTIVE_OR_NON_PUBLIC_COUNTRY',
+      message: `Country ${config.countryCode} is suspended.`,
+    };
+  }
+
+  const enforcePublicLive = params.requirePublicLive === true && params.allowAuthorizedNonPublic !== true;
+  if (enforcePublicLive) {
+    if (config.isTestCountry === true) {
+      return {
+        ok: false,
+        reason: 'TEST_COUNTRY_BLOCKED_PUBLIC',
+        message: `Test country ${config.countryCode} is blocked from public visitor routing.`,
+      };
+    }
+    if (status !== 'LIVE') {
+      return {
+        ok: false,
+        reason: 'INACTIVE_OR_NON_PUBLIC_COUNTRY',
+        message: `Country ${config.countryCode} is not publicly LIVE (status: ${status || 'UNKNOWN'}).`,
+      };
+    }
+  }
+
+  return {
+    ok: true,
+    countryId: config.id,
+    countryCode: config.countryCode,
+    config,
+  };
+}
+
+/**
+ * Normalizes a service area code or country-scoped legacy alias strictly within `countryCode`.
+ * Returns null if `rawCode` is empty or carries a conflicting foreign `sa-<other>-` prefix.
+ */
+export function normalizeCanonicalServiceAreaCodeForCountry(
+  countryCode: string | null | undefined,
+  rawCode: string | null | undefined
+): string | null {
+  const cc = typeof countryCode === 'string' ? countryCode.trim().toUpperCase() : '';
+  const code = typeof rawCode === 'string' ? rawCode.trim().toLowerCase() : '';
+  if (!cc || !code) return null;
+
+  // Reject any code whose explicit `sa-<prefix>-` belongs to a different country
+  const saPrefixMatch = code.match(/^sa-([a-z]{2,12})(?:-|$)/);
+  if (saPrefixMatch) {
+    const seg = saPrefixMatch[1];
+    if (SERBIA_LEGACY_CODE_PREFIXES.has(seg) || seg === 'rs') {
+      if (cc !== 'RS') return null;
+    } else if (/^[a-z]{2}$/.test(seg)) {
+      if (seg.toUpperCase() !== cc) return null;
+    }
+  }
+
+  const countryAliases = COUNTRY_SCOPED_SERVICE_AREA_ALIASES[cc];
+  if (countryAliases && countryAliases[code]) {
+    return countryAliases[code];
+  }
+
+  // Also reject any RS-only bare slug alias when invoked for a non-RS country
+  if (cc !== 'RS' && COUNTRY_SCOPED_SERVICE_AREA_ALIASES.RS[code]) {
+    return null;
+  }
+
+  return code;
+}
+
+/**
  * Evaluates whether a `service_areas` row in Supabase belongs to a foreign
- * IDEMO destination (Montenegro, Croatia, Macedonia, Bulgaria, etc.).
+ * IDEMO destination (Montenegro, Croatia, Hungary, Spain, Italy, Greece, Turkey,
+ * synthetic ZZ Zedland, or any dynamically registered non-RS country).
  */
 export function isForeignServiceAreaRow(row: Record<string, any>): boolean {
   const explicitMatch = checkExplicitSerbiaDestination(row);
   if (explicitMatch === false) return true;
   if (explicitMatch === true) return false;
 
-  const code = String(row.country_code || row.code || row.slug || '').trim().toUpperCase();
-  if (
-    [
-      'ME', 'MNE', 'CG',
-      'HR', 'CRO', 'HRV',
-      'HU', 'HUN',
-      'MK', 'MKD', 'MAC',
-      'BG', 'BGR', 'BUL',
-      'BA', 'BIH', 'SI', 'SVN', 'AL', 'ALB',
-    ].includes(code)
-  ) {
+  const rawCode = String(row.country_code || row.code || row.slug || '').trim();
+  const codeUpper = rawCode.toUpperCase();
+  const codeLower = rawCode.toLowerCase();
+
+  if (codeUpper && codeUpper !== 'RS' && codeUpper !== 'SRB') {
+    const registered = findCountryConfigStrict(codeUpper);
+    if (registered && registered.countryCode !== 'RS') {
+      return true;
+    }
+    if (/^[A-Z]{2,3}$/.test(codeUpper)) {
+      return true;
+    }
+  }
+
+  // Dynamic `sa-<cc>-*` detection for ANY non-RS country (including ES, IT, GR, TR, ZZ, ZQ, PT, XA)
+  const saPrefix = codeLower.match(/^sa-([a-z]{2,12})(?:-|$)/);
+  if (saPrefix) {
+    const seg = saPrefix[1];
+    if (seg === 'rs' || SERBIA_LEGACY_CODE_PREFIXES.has(seg)) {
+      return false;
+    }
+    if (/^[a-z]{2,3}$/.test(seg)) {
+      return true;
+    }
+  }
+
+  if (hasForeignDestinationIdPrefix(row.code) || hasForeignDestinationIdPrefix(row.id)) {
     return true;
   }
 
-  const label = `${row.name || ''} ${row.slug || ''} ${row.title || ''} ${row.region || ''}`;
+  const label = `${row.name_en || ''} ${row.name_sr || ''} ${row.name || ''} ${row.slug || ''} ${row.title || ''} ${row.region || ''}`;
   return containsForeignGeographicMarker(label);
 }
 
 /**
- * Evaluates whether a `service_areas` row in Supabase explicitly matches Serbia.
+ * Evaluates whether a `service_areas` row in Supabase explicitly matches Serbia
+ * across all 6 canonical Serbian service areas and their legacy aliases.
  */
 export function isSerbiaServiceAreaRow(row: Record<string, any>): boolean {
-  if (checkExplicitSerbiaDestination(row) === true) return true;
-  const code = String(row.country_code || row.code || '').trim().toUpperCase();
-  if (code === 'RS' || code === 'SRB') return true;
-  const label = `${row.name || ''} ${row.slug || ''} ${row.title || ''}`.toLowerCase();
+  const explicitMatch = checkExplicitSerbiaDestination(row);
+  if (explicitMatch === false) return false;
+  if (explicitMatch === true) return true;
+
+  const idLower = String(row.id || '').trim().toLowerCase();
+  if (SERBIA_CANONICAL_SERVICE_AREA_UUIDS.has(idLower)) return true;
+
+  const codeRaw = String(row.country_code || row.code || '').trim();
+  const codeUpper = codeRaw.toUpperCase();
+  const codeLower = codeRaw.toLowerCase();
+  if (codeUpper === 'RS' || codeUpper === 'SRB') return true;
+
+  if (codeLower) {
+    if (normalizeCanonicalServiceAreaCodeForCountry('RS', codeLower) && COUNTRY_SCOPED_SERVICE_AREA_ALIASES.RS[codeLower]) {
+      return true;
+    }
+    const saPrefix = codeLower.match(/^sa-([a-z]{2,12})(?:-|$)/);
+    if (saPrefix && (saPrefix[1] === 'rs' || SERBIA_LEGACY_CODE_PREFIXES.has(saPrefix[1]))) {
+      return true;
+    }
+  }
+
+  if (isForeignServiceAreaRow(row)) return false;
+
+  const label = `${row.name_en || ''} ${row.name_sr || ''} ${row.name || ''} ${row.slug || ''} ${row.title || ''}`.toLowerCase();
   return (
     label.includes('serbia') ||
     label.includes('srbija') ||
     label.includes('belgrade') ||
     label.includes('beograd') ||
+    label.includes('novi sad') ||
     label.includes('vojvodina') ||
     label.includes('šumadija') ||
-    label.includes('sumadija')
+    label.includes('sumadija') ||
+    label.includes('central serbia') ||
+    label.includes('western serbia') ||
+    label.includes('zapadna srbija') ||
+    label.includes('west_serbia') ||
+    label.includes('podrinje') ||
+    label.includes('mačva') ||
+    label.includes('macva') ||
+    label.includes('zlatibor') ||
+    label.includes('eastern serbia') ||
+    label.includes('istočna srbija') ||
+    label.includes('istocna srbija') ||
+    label.includes('east_serbia') ||
+    label.includes('lower danube') ||
+    label.includes('donje podunavlje') ||
+    label.includes('đerdap') ||
+    label.includes('djerdap') ||
+    label.includes('southern serbia') ||
+    label.includes('južna srbija') ||
+    label.includes('juzna srbija') ||
+    label.includes('south_serbia') ||
+    /(^|[^a-zčćžšđ])ni[šs]($|[^a-zčćžšđ])/i.test(label)
   );
 }
 
@@ -474,29 +763,37 @@ export function isRecordForCountry(
 
 /**
  * Country-scoped service_areas filter.
+ * Dynamically supports all registered countries and fails closed on unregistered targets.
  */
 export function isServiceAreaForCountry(
   targetCountry: string,
   row: Record<string, any>
 ): boolean {
-  if (targetCountry === 'serbia') {
+  const targetCfg = findCountryConfigStrict(targetCountry);
+  if (!targetCfg) return false;
+  if (targetCfg.id === 'serbia') {
     return !isForeignServiceAreaRow(row);
   }
   const label = `${row.name_en || ''} ${row.name_sr || ''} ${row.name || ''} ${row.slug || ''} ${row.title || ''}`;
-  return isRecordForCountry(targetCountry, row, { textCandidates: [label] });
+  return isRecordForCountry(targetCfg.id, row, {
+    idCandidates: [row.code, row.id, row.slug],
+    textCandidates: [label],
+  });
 }
 
 /**
  * SSOT country isolation guard for Recommendation objects (camelCase or snake_case).
- * Strictly ensures partners/visitors in one country NEVER see recommendations from another country.
+ * Dynamically supports all registered countries (RS, ME, HR, HU, ES, IT, GR, TR, ZZ, and arbitrary franchises).
  */
 export function isRecommendationForCountry(
-  targetCountry: 'serbia' | 'montenegro' | 'croatia' | 'hungary',
+  targetCountry: CountryId,
   rec: Record<string, any> | null | undefined
 ): boolean {
   if (!rec || typeof rec !== 'object') return false;
-  return isRecordForCountry(targetCountry, rec, {
-    idCandidates: [rec.id, rec.source_id, rec.slug, rec.dbId],
+  const targetCfg = findCountryConfigStrict(targetCountry);
+  if (!targetCfg) return false;
+  return isRecordForCountry(targetCfg.id, rec, {
+    idCandidates: [rec.id, rec.source_id, rec.slug, rec.dbId, rec.serviceAreaId, rec.service_area_id],
     textCandidates: [
       rec.location,
       rec.locationEn,
@@ -511,53 +808,56 @@ export function isRecommendationForCountry(
 }
 
 /**
- * SSOT country isolation guard for Made-in-Country products across Serbia, Montenegro, Croatia, and Hungary.
- * Inspects explicit country_code / countryCode, slug prefix (mis-me-, mis-hr-, mis-hu-),
- * origin_region_code prefix (sa-me-, sa-hr-, sa-hu-), and geographic locality markers.
+ * SSOT country isolation guard for Made-in-Country products across all registered countries.
+ * Inspects explicit country_code / countryCode, dynamic slug prefix (mis-<cc>-),
+ * origin_region_code prefix (sa-<cc>-), and geographic locality markers.
  */
 export function isMadeInProductForCountry(
-  targetCountry: 'serbia' | 'montenegro' | 'croatia' | 'hungary',
+  targetCountry: CountryId,
   product: Record<string, any> | null | undefined
 ): boolean {
   if (!product || typeof product !== 'object') return false;
+  const targetCfg = findCountryConfigStrict(targetCountry);
+  if (!targetCfg) return false;
+  const targetId = targetCfg.id;
 
-  const explicit = checkExplicitCountryDestination(targetCountry, product);
+  const explicit = checkExplicitCountryDestination(targetId, product);
   if (explicit === true) return true;
   if (explicit === false) return false;
 
   const slugOrId = `${String(product.slug || '')} ${String(product.id || '')}`.toLowerCase();
   if (/(^|\s)(mim[-_]|(mis[-_])?(me|mne|cg)[-_])/i.test(slugOrId)) {
-    return targetCountry === 'montenegro';
+    return targetId === 'montenegro';
   }
   if (/(^|\s)(mic[-_]|(mis[-_])?(hr|cro|hrv)[-_])/i.test(slugOrId)) {
-    return targetCountry === 'croatia';
+    return targetId === 'croatia';
   }
   if (/(^|\s)(mih[-_]|(mis[-_])?(hu|hun)[-_])/i.test(slugOrId)) {
-    return targetCountry === 'hungary';
+    return targetId === 'hungary';
   }
-  if (/(^|\s)(mis[-_]|(mis[-_])?(rs|srb)[-_])/i.test(slugOrId)) {
-    return targetCountry === 'serbia';
+  if (/(^|\s)(mis[-_](rs|srb)[-_])/i.test(slugOrId)) {
+    return targetId === 'serbia';
+  }
+  const dynMisPrefix = slugOrId.match(/(?:^|\s)mis[-_]([a-z]{2})[-_]/i);
+  if (dynMisPrefix) {
+    const dynCfg = findCountryConfigStrict(dynMisPrefix[1]);
+    return dynCfg ? dynCfg.id === targetId : false;
+  }
+  if (/(^|\s)mis[-_]/i.test(slugOrId)) {
+    return targetId === 'serbia';
   }
 
   const regionCode = String(product.origin_region_code || product.originRegionId || '')
     .trim()
     .toLowerCase();
-  if (regionCode.startsWith('sa-me-')) return targetCountry === 'montenegro';
-  if (regionCode.startsWith('sa-hr-')) return targetCountry === 'croatia';
-  if (regionCode.startsWith('sa-hu-')) return targetCountry === 'hungary';
-  if (
-    regionCode.startsWith('sa-rs-') ||
-    regionCode.startsWith('sa-belgrade') ||
-    regionCode.startsWith('sa-vojvodina') ||
-    regionCode.startsWith('sa-sumadija') ||
-    regionCode.startsWith('sa-western') ||
-    regionCode.startsWith('sa-eastern') ||
-    regionCode.startsWith('sa-southern')
-  ) {
-    return targetCountry === 'serbia';
+  if (regionCode) {
+    const inferredRegionCountry = inferCountryFromCanonicalRegion(regionCode);
+    if (inferredRegionCountry) {
+      return inferredRegionCountry === targetId;
+    }
   }
 
-  return isRecordForCountry(targetCountry, product, {
+  return isRecordForCountry(targetId, product, {
     idCandidates: [product.slug, product.id],
     textCandidates: [
       product.origin_locality,
@@ -570,26 +870,55 @@ export function isMadeInProductForCountry(
 
 /**
  * Infers the canonical IDEMO CountryId for a visitor inquiry or partner portal inquiry.
- * Dynamically supports ALL registered countries and NEVER defaults unknown explicit
- * or prefixed foreign countries to Serbia.
+ * Dynamically supports ALL registered countries, fails closed on cross-field conflicts,
+ * and NEVER defaults unknown explicit or prefixed foreign countries to Serbia.
  */
 export function inferCountryFromInquiry(
   inquiry: Record<string, any> | null | undefined
 ): CountryId | null {
   if (!inquiry || typeof inquiry !== 'object') return null;
 
-  // 1. Check explicit country_code / destination_id / country fields first across ALL registered countries
-  const rawExplicit = String(
-    inquiry.country_code || inquiry.countryCode || inquiry.destination_id || inquiry.destinationId || inquiry.country || ''
-  ).trim();
-  if (rawExplicit) {
-    const matched = findCountryConfigStrict(rawExplicit);
-    if (matched) return matched.id;
-    // Explicit unknown country code MUST NOT fall back to Serbia!
-    if (/^[A-Za-z]{2,8}$/.test(rawExplicit)) {
-      return rawExplicit.toLowerCase();
+  // 1. Cross-source explicit country consistency check (country_code / countryCode vs country_id / destination_id)
+  const explicitRawCandidates = [
+    inquiry.country_code,
+    inquiry.countryCode,
+    inquiry.destination_id,
+    inquiry.destinationId,
+    inquiry.country,
+    inquiry.country_id,
+    inquiry.countryId,
+  ]
+    .filter((v) => typeof v === 'string' && v.trim().length > 0)
+    .map((v) => String(v).trim());
+
+  const resolvedExplicitIds = new Set<string>();
+  for (const rawVal of explicitRawCandidates) {
+    const matched = findCountryConfigStrict(rawVal);
+    if (matched) {
+      resolvedExplicitIds.add(matched.id);
+    } else if (/^[A-Za-z]{2,8}$/.test(rawVal)) {
+      resolvedExplicitIds.add(rawVal.toLowerCase());
+    } else {
+      return null;
     }
+  }
+
+  // Conflicting explicit country fields fail closed
+  if (resolvedExplicitIds.size > 1) {
     return null;
+  }
+
+  const singleExplicit = resolvedExplicitIds.size === 1 ? Array.from(resolvedExplicitIds)[0] : null;
+
+  // Verify explicit country does not conflict with an explicit canonical service_area_id country prefix
+  const rawServiceArea = String(inquiry.service_area_id || inquiry.serviceAreaId || '').trim();
+  const inferredServiceAreaCountry = rawServiceArea ? inferCountryFromCanonicalRegion(rawServiceArea) : null;
+  if (singleExplicit && inferredServiceAreaCountry && singleExplicit !== inferredServiceAreaCountry) {
+    return null;
+  }
+
+  if (singleExplicit) {
+    return singleExplicit;
   }
 
   for (const cfg of getAllRegisteredCountries()) {
@@ -672,7 +1001,9 @@ export function isInquiryForCountry(
 }
 
 /**
- * Deterministically maps canonical service-area / region IDs to their IDEMO CountryId.
+ * Deterministically maps canonical service-area / region IDs (and country-scoped legacy aliases)
+ * to their IDEMO CountryId. Serbia has 6 canonical regions; sa-vojvodina* and sa-macva* are
+ * legacy aliases for sa-novisad-002 and sa-west-003 respectively (not separate regions).
  */
 export function inferCountryFromCanonicalRegion(
   region: unknown
@@ -680,25 +1011,30 @@ export function inferCountryFromCanonicalRegion(
   if (typeof region !== 'string') return null;
   const norm = region.trim().toLowerCase();
   if (!norm) return null;
+  if (SERBIA_CANONICAL_SERVICE_AREA_UUIDS.has(norm)) return 'serbia';
   if (norm.startsWith('sa-me-')) return 'montenegro';
   if (norm.startsWith('sa-hr-')) return 'croatia';
   if (norm.startsWith('sa-hu-')) return 'hungary';
-  const saPrefixMatch = norm.match(/^sa-([a-z]{2,8})-/);
-  if (saPrefixMatch && saPrefixMatch[1] !== 'rs') {
-    const dynCfg = findCountryConfigStrict(saPrefixMatch[1]);
-    return dynCfg ? dynCfg.id : saPrefixMatch[1].toLowerCase();
-  }
   if (
     norm.startsWith('sa-rs-') ||
     norm.startsWith('sa-belgrade') ||
     norm.startsWith('sa-novisad') ||
     norm.startsWith('sa-vojvodina') ||
     norm.startsWith('sa-west') ||
+    norm.startsWith('sa-western') ||
+    norm.startsWith('sa-macva') ||
     norm.startsWith('sa-sumadija') ||
     norm.startsWith('sa-east') ||
-    norm.startsWith('sa-south')
+    norm.startsWith('sa-eastern') ||
+    norm.startsWith('sa-south') ||
+    norm.startsWith('sa-southern')
   ) {
     return 'serbia';
+  }
+  const saPrefixMatch = norm.match(/^sa-([a-z]{2,8})-/);
+  if (saPrefixMatch && saPrefixMatch[1] !== 'rs') {
+    const dynCfg = findCountryConfigStrict(saPrefixMatch[1]);
+    return dynCfg ? dynCfg.id : saPrefixMatch[1].toLowerCase();
   }
   return null;
 }

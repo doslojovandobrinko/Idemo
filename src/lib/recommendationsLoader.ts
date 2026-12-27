@@ -291,25 +291,71 @@ function mergeRecommendationTranslations(
 
 export interface LoadRecommendationsOptions {
   includeDraftsForCountryCode?: string;
+  /** Optional injected Supabase-compatible client for isolated unit/acceptance testing. */
+  supabaseClientOverride?: any;
 }
 
 export const loadRecommendations = async (
   options?: LoadRecommendationsOptions
 ): Promise<LoadRecommendationsResult> => {
-  const draftCountryCode = options?.includeDraftsForCountryCode
-    ? String(options.includeDraftsForCountryCode).trim().toUpperCase()
+  const hasDraftScopeArg =
+    options !== undefined &&
+    options.includeDraftsForCountryCode !== undefined &&
+    options.includeDraftsForCountryCode !== null &&
+    String(options.includeDraftsForCountryCode).trim() !== '';
+  const requestedDraftCode = hasDraftScopeArg
+    ? String(options!.includeDraftsForCountryCode).trim().toUpperCase()
     : null;
+
+  // Fail closed for scoped Studio draft requests: only authorized registered countries
+  // (populated via authoritative Studio country scope / static config) may be queried.
+  // Arbitrary ISO syntax must NEVER authorize access or fall back to public LIVE caches.
+  let draftCountryCode: string | null = null;
+  if (requestedDraftCode) {
+    const registeredCfg = findCountryConfigStrict(requestedDraftCode);
+    if (!registeredCfg) {
+      return {
+        data: [],
+        error: `UNREGISTERED_OR_UNAUTHORIZED_COUNTRY: "${requestedDraftCode}" is not an authorized registered country.`,
+        isLive: false,
+      };
+    }
+    draftCountryCode = registeredCfg.countryCode.toUpperCase();
+  }
+
   // Fast offline short-circuit: never block cold offline startup on a remote network call
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    if (draftCountryCode) {
+      return {
+        data: [],
+        error: 'OFFLINE_DRAFT_PREVIEW_UNAVAILABLE: Connect to load private country drafts.',
+        isLive: false,
+      };
+    }
     return resolveLocalFallbackRecommendations(null);
   }
 
-  if (!isSupabaseConfigured()) {
+  const injectedClient = options?.supabaseClientOverride;
+  if (!injectedClient && !isSupabaseConfigured()) {
+    if (draftCountryCode) {
+      return {
+        data: [],
+        error: 'SUPABASE_UNCONFIGURED_FOR_DRAFT_PREVIEW: Database connection is required to preview private drafts.',
+        isLive: false,
+      };
+    }
     return resolveLocalFallbackRecommendations(null);
   }
 
-  const supabase = getSupabaseClient();
+  const supabase = injectedClient || getSupabaseClient();
   if (!supabase) {
+    if (draftCountryCode) {
+      return {
+        data: [],
+        error: 'SUPABASE_UNAVAILABLE_FOR_DRAFT_PREVIEW: Database client unavailable.',
+        isLive: false,
+      };
+    }
     return resolveLocalFallbackRecommendations(null);
   }
 
@@ -360,57 +406,117 @@ export const loadRecommendations = async (
     let { data, error } = await primaryQuery;
 
     // Progressive fallback if multi-country or Phase 2 SSOT columns are not yet present
-    if (error && /country_code|metadata|translations|truth_curation|42703/i.test(error.message || '')) {
-      const retryWithCountryOnly = await supabase
-        .from('recommendations')
-        .select(`${baseSelectColumns}, ${multiCountryColumn}, ${moodCoordColumns}, ${proprietaryColumns}`)
-        .eq('is_published', true);
-      data = retryWithCountryOnly.data as any;
-      error = retryWithCountryOnly.error;
-
-      if (error && /country_code|42703/i.test(error.message || '')) {
-        const retryWithoutCountry = await supabase
-          .from('recommendations')
-          .select(`${baseSelectColumns}, ${moodCoordColumns}, ${proprietaryColumns}, ${ssotJsonColumns}`)
-          .eq('is_published', true);
-        data = retryWithoutCountry.data as any;
-        error = retryWithoutCountry.error;
+    if (draftCountryCode) {
+      // Scoped draft queries MUST NEVER drop `.eq('country_code', draftCountryCode)` or switch to `.eq('is_published', true)`.
+      if (error && /country_code/i.test(error.message || '')) {
+        return {
+          data: [],
+          error: `COUNTRY_SCOPE_COLUMN_UNAVAILABLE: ${error.message}`,
+          isLive: false,
+        };
       }
-
-      if (error && /metadata|translations|truth_curation|42703/i.test(error.message || '')) {
-        const retryWithoutSsotJson = await supabase
+      if (
+        error &&
+        /metadata|translations|truth_curation|coordinate_x|coordinate_y|exclusive_partner_id|is_partner_proprietary|source_proposal_id|42703/i.test(
+          error.message || ''
+        )
+      ) {
+        const retryScopedWithOptional = await supabase
           .from('recommendations')
-          .select(`${baseSelectColumns}, ${moodCoordColumns}, ${proprietaryColumns}`)
-          .eq('is_published', true);
-        data = retryWithoutSsotJson.data as any;
-        error = retryWithoutSsotJson.error;
+          .select(`${baseSelectColumns}, ${multiCountryColumn}, ${moodCoordColumns}, ${proprietaryColumns}`)
+          .eq('country_code', draftCountryCode);
+        data = retryScopedWithOptional.data as any;
+        error = retryScopedWithOptional.error;
+
+        if (error && /country_code/i.test(error.message || '')) {
+          return {
+            data: [],
+            error: `COUNTRY_SCOPE_COLUMN_UNAVAILABLE: ${error.message}`,
+            isLive: false,
+          };
+        }
+
+        if (
+          error &&
+          /coordinate_x|coordinate_y|exclusive_partner_id|is_partner_proprietary|source_proposal_id|42703/i.test(
+            error.message || ''
+          )
+        ) {
+          const retryScopedBase = await supabase
+            .from('recommendations')
+            .select(`${baseSelectColumns}, ${multiCountryColumn}`)
+            .eq('country_code', draftCountryCode);
+          data = retryScopedBase.data as any;
+          error = retryScopedBase.error;
+        }
       }
-    }
+    } else {
+      if (error && /country_code|metadata|translations|truth_curation|42703/i.test(error.message || '')) {
+        const retryWithCountryOnly = await supabase
+          .from('recommendations')
+          .select(`${baseSelectColumns}, ${multiCountryColumn}, ${moodCoordColumns}, ${proprietaryColumns}`)
+          .eq('is_published', true);
+        data = retryWithCountryOnly.data as any;
+        error = retryWithCountryOnly.error;
 
-    if (error && /coordinate_x|coordinate_y|exclusive_partner_id|is_partner_proprietary|source_proposal_id|42703/i.test(error.message || '')) {
-      const missingMoodCols = /coordinate_x|coordinate_y/i.test(error.message || '');
-      const intermediateColumns = missingMoodCols
-        ? `${baseSelectColumns}, ${proprietaryColumns}`
-        : `${baseSelectColumns}, ${moodCoordColumns}`;
+        if (error && /country_code|42703/i.test(error.message || '')) {
+          const retryWithoutCountry = await supabase
+            .from('recommendations')
+            .select(`${baseSelectColumns}, ${moodCoordColumns}, ${proprietaryColumns}, ${ssotJsonColumns}`)
+            .eq('is_published', true);
+          data = retryWithoutCountry.data as any;
+          error = retryWithoutCountry.error;
+        }
 
-      const retryIntermediate = await supabase
-        .from('recommendations')
-        .select(intermediateColumns)
-        .eq('is_published', true);
-      data = retryIntermediate.data as any;
-      error = retryIntermediate.error;
+        if (error && /metadata|translations|truth_curation|42703/i.test(error.message || '')) {
+          const retryWithoutSsotJson = await supabase
+            .from('recommendations')
+            .select(`${baseSelectColumns}, ${moodCoordColumns}, ${proprietaryColumns}`)
+            .eq('is_published', true);
+          data = retryWithoutSsotJson.data as any;
+          error = retryWithoutSsotJson.error;
+        }
+      }
 
       if (error && /coordinate_x|coordinate_y|exclusive_partner_id|is_partner_proprietary|source_proposal_id|42703/i.test(error.message || '')) {
-        const retryBase = await supabase
+        const missingMoodCols = /coordinate_x|coordinate_y/i.test(error.message || '');
+        const intermediateColumns = missingMoodCols
+          ? `${baseSelectColumns}, ${proprietaryColumns}`
+          : `${baseSelectColumns}, ${moodCoordColumns}`;
+
+        const retryIntermediate = await supabase
           .from('recommendations')
-          .select(baseSelectColumns)
+          .select(intermediateColumns)
           .eq('is_published', true);
-        data = retryBase.data as any;
-        error = retryBase.error;
+        data = retryIntermediate.data as any;
+        error = retryIntermediate.error;
+
+        if (error && /coordinate_x|coordinate_y|exclusive_partner_id|is_partner_proprietary|source_proposal_id|42703/i.test(error.message || '')) {
+          const retryBase = await supabase
+            .from('recommendations')
+            .select(baseSelectColumns)
+            .eq('is_published', true);
+          data = retryBase.data as any;
+          error = retryBase.error;
+        }
       }
     }
 
     if (error || !data || data.length === 0) {
+      if (draftCountryCode) {
+        if (error) {
+          return {
+            data: [],
+            error: `DRAFT_QUERY_ERROR: ${error.message}`,
+            isLive: false,
+          };
+        }
+        return {
+          data: [],
+          error: null,
+          isLive: true,
+        };
+      }
       return resolveLocalFallbackRecommendations(
         error ? `FALLBACK_TO_LOCAL: Database error (${error.message}). Preserved local recommendations.` : null
       );
@@ -443,6 +549,17 @@ export const loadRecommendations = async (
       const staticMatch = staticRecsMap.get(recId);
       const isKnownCanonical = Boolean(CANONICAL_PRIMARY_MEDIA_MAP[recId] || staticMatch);
 
+      // Strict scoped draft equality guard: returned row MUST carry an explicit country_code
+      // matching the requested authorized draft country — never allow cross-country or untagged bleed.
+      if (draftCountryCode) {
+        const rawRowCc = String((row as any).country_code || '').trim();
+        const explicitRowCfg = rawRowCc ? findCountryConfigStrict(rawRowCc) : null;
+        if (!explicitRowCfg || explicitRowCfg.countryCode.toUpperCase() !== draftCountryCode) {
+          rejectedRowCount++;
+          continue;
+        }
+      }
+
       // Multi-Country Group Guard:
       // Allow verified IDEMO Group countries (RS, ME, HR) and reject foreign/unconfigured destinations
       if (
@@ -452,11 +569,12 @@ export const loadRecommendations = async (
           textCandidates: [row.location_en, row.location_sr],
         })
       ) {
+        rejectedRowCount++;
         continue;
       }
 
       const rowCountryCode = normalizeLoadedCountryCode((row as any).country_code, recId);
-      if (!rowCountryCode) {
+      if (!rowCountryCode || (draftCountryCode && rowCountryCode.toUpperCase() !== draftCountryCode)) {
         rejectedRowCount++;
         continue;
       }
@@ -552,6 +670,13 @@ export const loadRecommendations = async (
     }
 
     if (mappedRecommendations.length === 0) {
+      if (draftCountryCode) {
+        return {
+          data: [],
+          error: `DRAFT_MAPPER_REJECTION: ${rows.length} database row(s) returned for ${draftCountryCode}, but none passed strict country validation (${rejectedRowCount} rejected).`,
+          isLive: false,
+        };
+      }
       return resolveLocalFallbackRecommendations(
         `MAPPER_REJECTION: ${rows.length} database row(s) returned, but none matched IDEMO destination validation (${rejectedRowCount} row(s) rejected). Preserved local recommendations.`
       );
@@ -567,6 +692,13 @@ export const loadRecommendations = async (
       isLive: true,
     };
   } catch (err: any) {
+    if (draftCountryCode) {
+      return {
+        data: [],
+        error: `OFFLINE_OR_NETWORK_EXCEPTION: ${err?.message || String(err)}`,
+        isLive: false,
+      };
+    }
     return resolveLocalFallbackRecommendations(
       `OFFLINE_OR_NETWORK_EXCEPTION: ${err?.message || String(err)}`
     );

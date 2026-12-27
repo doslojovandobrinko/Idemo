@@ -24,6 +24,7 @@ import {
   type SlotAvailabilityMap,
   type SlotPriorityRank,
 } from './recommendationSlotReservation';
+import { isAuthorizedSyntheticDevContext } from './proposalLifecycleUtils';
 
 export {
   evaluateServiceCoverageMatch,
@@ -690,85 +691,116 @@ export async function viewPartnerOpportunity(matchId: string): Promise<PartnerAc
   }
 }
 
+const inFlightPartnerOpportunityActions = new Map<string, Promise<PartnerActionResult>>();
+
+function runDeduplicatedPartnerAction(
+  actionName: string,
+  matchId: string,
+  fn: () => Promise<PartnerActionResult>
+): Promise<PartnerActionResult> {
+  const key = `${actionName}:${String(matchId || '').trim()}`;
+  const existing = inFlightPartnerOpportunityActions.get(key);
+  if (existing) return existing;
+  const promise = fn().finally(() => {
+    inFlightPartnerOpportunityActions.delete(key);
+  });
+  inFlightPartnerOpportunityActions.set(key, promise);
+  return promise;
+}
+
 export async function acceptPartnerOpportunity(matchId: string, message: string): Promise<PartnerActionResult> {
-  const session = partnerSessionStorage.getPartnerSession();
-  if (!session) return { success: false, error: 'UNAUTHORIZED: Partner session missing.' };
+  return runDeduplicatedPartnerAction('accept', matchId, async () => {
+    const session = partnerSessionStorage.getPartnerSession();
+    if (!session) return { success: false, error: 'UNAUTHORIZED: Partner session missing.' };
 
-  const supabaseUrl = getEnvVar('VITE_SUPABASE_URL');
-  if (!supabaseUrl || session.sessionToken.startsWith('mock_session_')) {
-    return {
-      success: true,
-      match_id: matchId,
-      status: 'accepted'
-    };
-  }
-
-  const url = getFunctionUrl('opportunities/accept');
-  const anonKey = getAnonKey();
-
-  try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'apikey': anonKey,
-        'Authorization': `Bearer ${anonKey}`,
-        'x-partner-session': session.sessionToken,
-      },
-      body: JSON.stringify({ match_id: matchId, message }),
+    const supabaseUrl = getEnvVar('VITE_SUPABASE_URL');
+    const isAuthorizedSynthetic = isAuthorizedSyntheticDevContext({
+      sessionToken: session.sessionToken,
+      matchId,
     });
+    if (isAuthorizedSynthetic) {
+      return {
+        success: true,
+        match_id: matchId,
+        status: 'accepted',
+      };
+    }
+    if (!supabaseUrl) {
+      return { success: false, error: 'CONFIG_ERROR: Database connection URL missing.' };
+    }
 
-    const data = await res.json().catch(() => ({}));
-    return {
-      success: !!data.success,
-      match_id: matchId,
-      response_id: data.response_id,
-      status: data.status,
-      error: data.message,
-    };
-  } catch (err: any) {
-    return { success: false, error: `NETWORK_FAILURE: ${err?.message || String(err)}` };
-  }
+    const url = getFunctionUrl('opportunities/accept');
+    const anonKey = getAnonKey();
+
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': anonKey,
+          'Authorization': `Bearer ${anonKey}`,
+          'x-partner-session': session.sessionToken,
+        },
+        body: JSON.stringify({ match_id: matchId, message }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      return {
+        success: res.ok && !!data.success,
+        match_id: matchId,
+        response_id: data.response_id,
+        status: data.status,
+        error: data.message || data.error || (!res.ok ? `HTTP_${res.status}: Failed to accept opportunity.` : undefined),
+      };
+    } catch (err: any) {
+      return { success: false, error: `NETWORK_FAILURE: ${err?.message || String(err)}` };
+    }
+  });
 }
 
 export async function declinePartnerOpportunity(matchId: string, message?: string): Promise<PartnerActionResult> {
-  const session = partnerSessionStorage.getPartnerSession();
-  if (!session) return { success: false, error: 'UNAUTHORIZED: Partner session missing.' };
+  return runDeduplicatedPartnerAction('decline', matchId, async () => {
+    const session = partnerSessionStorage.getPartnerSession();
+    if (!session) return { success: false, error: 'UNAUTHORIZED: Partner session missing.' };
 
-  const supabaseUrl = getEnvVar('VITE_SUPABASE_URL');
-  if (!supabaseUrl || session.sessionToken.startsWith('mock_session_')) {
-    return {
-      success: true,
-      match_id: matchId,
-      status: 'declined'
-    };
-  }
+    const supabaseUrl = getEnvVar('VITE_SUPABASE_URL');
+    if (isAuthorizedSyntheticDevContext({ sessionToken: session.sessionToken, matchId })) {
+      return {
+        success: true,
+        match_id: matchId,
+        status: 'declined',
+      };
+    }
+    if (!supabaseUrl) {
+      return { success: false, error: 'CONFIG_ERROR: Database connection URL missing.' };
+    }
 
-  const url = getFunctionUrl('opportunities/decline');
-  const anonKey = getAnonKey();
+    const url = getFunctionUrl('opportunities/decline');
+    const anonKey = getAnonKey();
 
-  try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'apikey': anonKey,
-        'Authorization': `Bearer ${anonKey}`,
-        'x-partner-session': session.sessionToken,
-      },
-      body: JSON.stringify({ match_id: matchId, message }),
-    });
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': anonKey,
+          'Authorization': `Bearer ${anonKey}`,
+          'x-partner-session': session.sessionToken,
+        },
+        body: JSON.stringify({ match_id: matchId, message }),
+      });
 
-    const data = await res.json().catch(() => ({}));
-    return {
-      success: !!data.success,
-      match_id: matchId,
-      status: data.status,
-      error: data.message,
-    };
-  } catch (err: any) {
-    return { success: false, error: `NETWORK_FAILURE: ${err?.message || String(err)}` };
-  }
+      const data = await res.json().catch(() => ({}));
+      return {
+        success: res.ok && !!data.success,
+        match_id: matchId,
+        status: data.status,
+        error: data.message || data.error || (!res.ok ? `HTTP_${res.status}: Failed to decline opportunity.` : undefined),
+      };
+    } catch (err: any) {
+      return { success: false, error: `NETWORK_FAILURE: ${err?.message || String(err)}` };
+    }
+  });
 }
 
 export async function proposePartnerAlternative(
@@ -777,172 +809,199 @@ export async function proposePartnerAlternative(
   proposedEndAt: string,
   message: string
 ): Promise<PartnerActionResult> {
-  const session = partnerSessionStorage.getPartnerSession();
-  if (!session) return { success: false, error: 'UNAUTHORIZED: Partner session missing.' };
+  return runDeduplicatedPartnerAction('propose', matchId, async () => {
+    const session = partnerSessionStorage.getPartnerSession();
+    if (!session) return { success: false, error: 'UNAUTHORIZED: Partner session missing.' };
 
-  const supabaseUrl = getEnvVar('VITE_SUPABASE_URL');
-  if (!supabaseUrl || session.sessionToken.startsWith('mock_session_')) {
-    return {
-      success: true,
-      match_id: matchId,
-      status: 'proposed'
-    };
-  }
+    const startMs = Date.parse(proposedStartAt);
+    const endMs = Date.parse(proposedEndAt);
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+      return { success: false, error: 'INVALID_INPUT: Alternative proposal requires valid start and end timestamps.' };
+    }
 
-  const url = getFunctionUrl('opportunities/propose');
-  const anonKey = getAnonKey();
-
-  try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'apikey': anonKey,
-        'Authorization': `Bearer ${anonKey}`,
-        'x-partner-session': session.sessionToken,
-      },
-      body: JSON.stringify({
+    const supabaseUrl = getEnvVar('VITE_SUPABASE_URL');
+    if (isAuthorizedSyntheticDevContext({ sessionToken: session.sessionToken, matchId })) {
+      return {
+        success: true,
         match_id: matchId,
-        proposed_start_at: proposedStartAt,
-        proposed_end_at: proposedEndAt,
-        message,
-      }),
-    });
+        status: 'proposed',
+      };
+    }
+    if (!supabaseUrl) {
+      return { success: false, error: 'CONFIG_ERROR: Database connection URL missing.' };
+    }
 
-    const data = await res.json().catch(() => ({}));
-    return {
-      success: !!data.success,
-      match_id: matchId,
-      response_id: data.response_id,
-      status: data.status,
-      error: data.message,
-    };
-  } catch (err: any) {
-    return { success: false, error: `NETWORK_FAILURE: ${err?.message || String(err)}` };
-  }
+    const url = getFunctionUrl('opportunities/propose');
+    const anonKey = getAnonKey();
+
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': anonKey,
+          'Authorization': `Bearer ${anonKey}`,
+          'x-partner-session': session.sessionToken,
+        },
+        body: JSON.stringify({
+          match_id: matchId,
+          proposed_start_at: proposedStartAt,
+          proposed_end_at: proposedEndAt,
+          message,
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      return {
+        success: res.ok && !!data.success,
+        match_id: matchId,
+        response_id: data.response_id,
+        status: data.status,
+        error: data.message || data.error || (!res.ok ? `HTTP_${res.status}: Failed to propose alternative.` : undefined),
+      };
+    } catch (err: any) {
+      return { success: false, error: `NETWORK_FAILURE: ${err?.message || String(err)}` };
+    }
+  });
 }
 
 export async function acceptPartnerCounterOffer(matchId: string, message?: string): Promise<PartnerActionResult> {
-  const session = partnerSessionStorage.getPartnerSession();
-  if (!session) return { success: false, error: 'UNAUTHORIZED: Partner session missing.' };
+  return runDeduplicatedPartnerAction('accept_counter', matchId, async () => {
+    const session = partnerSessionStorage.getPartnerSession();
+    if (!session) return { success: false, error: 'UNAUTHORIZED: Partner session missing.' };
 
-  const supabaseUrl = getEnvVar('VITE_SUPABASE_URL');
-  if (!supabaseUrl || session.sessionToken.startsWith('mock_session_')) {
-    return {
-      success: true,
-      match_id: matchId,
-      status: 'accepted'
-    };
-  }
+    const supabaseUrl = getEnvVar('VITE_SUPABASE_URL');
+    if (isAuthorizedSyntheticDevContext({ sessionToken: session.sessionToken, matchId })) {
+      return {
+        success: true,
+        match_id: matchId,
+        status: 'accepted',
+      };
+    }
+    if (!supabaseUrl) {
+      return { success: false, error: 'CONFIG_ERROR: Database connection URL missing.' };
+    }
 
-  const url = getFunctionUrl('opportunities/accept-counter');
-  const anonKey = getAnonKey();
+    const url = getFunctionUrl('opportunities/accept-counter');
+    const anonKey = getAnonKey();
 
-  try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'apikey': anonKey,
-        'Authorization': `Bearer ${anonKey}`,
-        'x-partner-session': session.sessionToken,
-      },
-      body: JSON.stringify({ match_id: matchId, message }),
-    });
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': anonKey,
+          'Authorization': `Bearer ${anonKey}`,
+          'x-partner-session': session.sessionToken,
+        },
+        body: JSON.stringify({ match_id: matchId, message }),
+      });
 
-    const data = await res.json().catch(() => ({}));
-    return {
-      success: !!data.success,
-      match_id: matchId,
-      status: data.status,
-      error: data.message,
-    };
-  } catch (err: any) {
-    return { success: false, error: `NETWORK_FAILURE: ${err?.message || String(err)}` };
-  }
+      const data = await res.json().catch(() => ({}));
+      return {
+        success: res.ok && !!data.success,
+        match_id: matchId,
+        response_id: data.response_id,
+        status: data.status,
+        error: data.message || data.error || (!res.ok ? `HTTP_${res.status}: Failed to accept counter offer.` : undefined),
+      };
+    } catch (err: any) {
+      return { success: false, error: `NETWORK_FAILURE: ${err?.message || String(err)}` };
+    }
+  });
 }
 
 export async function declinePartnerCounterOffer(matchId: string, message?: string): Promise<PartnerActionResult> {
-  const session = partnerSessionStorage.getPartnerSession();
-  if (!session) return { success: false, error: 'UNAUTHORIZED: Partner session missing.' };
+  return runDeduplicatedPartnerAction('decline_counter', matchId, async () => {
+    const session = partnerSessionStorage.getPartnerSession();
+    if (!session) return { success: false, error: 'UNAUTHORIZED: Partner session missing.' };
 
-  const supabaseUrl = getEnvVar('VITE_SUPABASE_URL');
-  if (!supabaseUrl || session.sessionToken.startsWith('mock_session_')) {
-    return {
-      success: true,
-      match_id: matchId,
-      status: 'declined'
-    };
-  }
+    const supabaseUrl = getEnvVar('VITE_SUPABASE_URL');
+    if (isAuthorizedSyntheticDevContext({ sessionToken: session.sessionToken, matchId })) {
+      return {
+        success: true,
+        match_id: matchId,
+        status: 'declined',
+      };
+    }
+    if (!supabaseUrl) {
+      return { success: false, error: 'CONFIG_ERROR: Database connection URL missing.' };
+    }
 
-  const url = getFunctionUrl('opportunities/decline-counter');
-  const anonKey = getAnonKey();
+    const url = getFunctionUrl('opportunities/decline-counter');
+    const anonKey = getAnonKey();
 
-  try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'apikey': anonKey,
-        'Authorization': `Bearer ${anonKey}`,
-        'x-partner-session': session.sessionToken,
-      },
-      body: JSON.stringify({ match_id: matchId, message }),
-    });
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': anonKey,
+          'Authorization': `Bearer ${anonKey}`,
+          'x-partner-session': session.sessionToken,
+        },
+        body: JSON.stringify({ match_id: matchId, message }),
+      });
 
-    const data = await res.json().catch(() => ({}));
-    return {
-      success: !!data.success,
-      match_id: matchId,
-      status: data.status,
-      error: data.message,
-    };
-  } catch (err: any) {
-    return { success: false, error: `NETWORK_FAILURE: ${err?.message || String(err)}` };
-  }
+      const data = await res.json().catch(() => ({}));
+      return {
+        success: res.ok && !!data.success,
+        match_id: matchId,
+        status: data.status,
+        error: data.message || data.error || (!res.ok ? `HTTP_${res.status}: Failed to decline counter offer.` : undefined),
+      };
+    } catch (err: any) {
+      return { success: false, error: `NETWORK_FAILURE: ${err?.message || String(err)}` };
+    }
+  });
 }
 
 export const acceptCounterOpportunity = acceptPartnerCounterOffer;
 export const declineCounterOpportunity = declinePartnerCounterOffer;
 
 export async function withdrawPartnerOpportunity(matchId: string, message?: string): Promise<PartnerActionResult> {
-  const session = partnerSessionStorage.getPartnerSession();
-  if (!session) return { success: false, error: 'UNAUTHORIZED: Partner session missing.' };
+  return runDeduplicatedPartnerAction('withdraw', matchId, async () => {
+    const session = partnerSessionStorage.getPartnerSession();
+    if (!session) return { success: false, error: 'UNAUTHORIZED: Partner session missing.' };
 
-  const supabaseUrl = getEnvVar('VITE_SUPABASE_URL');
-  if (!supabaseUrl || session.sessionToken.startsWith('mock_session_')) {
-    return {
-      success: true,
-      match_id: matchId,
-      status: 'withdrawn'
-    };
-  }
+    const supabaseUrl = getEnvVar('VITE_SUPABASE_URL');
+    if (isAuthorizedSyntheticDevContext({ sessionToken: session.sessionToken, matchId })) {
+      return {
+        success: true,
+        match_id: matchId,
+        status: 'withdrawn',
+      };
+    }
+    if (!supabaseUrl) {
+      return { success: false, error: 'CONFIG_ERROR: Database connection URL missing.' };
+    }
 
-  const url = getFunctionUrl('opportunities/withdraw');
-  const anonKey = getAnonKey();
+    const url = getFunctionUrl('opportunities/withdraw');
+    const anonKey = getAnonKey();
 
-  try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'apikey': anonKey,
-        'Authorization': `Bearer ${anonKey}`,
-        'x-partner-session': session.sessionToken,
-      },
-      body: JSON.stringify({ match_id: matchId, message }),
-    });
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': anonKey,
+          'Authorization': `Bearer ${anonKey}`,
+          'x-partner-session': session.sessionToken,
+        },
+        body: JSON.stringify({ match_id: matchId, message }),
+      });
 
-    const data = await res.json().catch(() => ({}));
-    return {
-      success: !!data.success,
-      match_id: matchId,
-      status: data.status,
-      error: data.message,
-    };
-  } catch (err: any) {
-    return { success: false, error: `NETWORK_FAILURE: ${err?.message || String(err)}` };
-  }
+      const data = await res.json().catch(() => ({}));
+      return {
+        success: res.ok && !!data.success,
+        match_id: matchId,
+        status: data.status,
+        error: data.message || data.error || (!res.ok ? `HTTP_${res.status}: Failed to withdraw opportunity.` : undefined),
+      };
+    } catch (err: any) {
+      return { success: false, error: `NETWORK_FAILURE: ${err?.message || String(err)}` };
+    }
+  });
 }
 
 export async function changePartnerPin(

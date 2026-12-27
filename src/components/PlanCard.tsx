@@ -12,8 +12,8 @@ import { getLocalizedValue, formatCategory, formatCurrencyByLanguage } from '../
 import { triggerHaptic, CONCIERGE_T } from '../App';
 import { LazyImage } from './LazyImage';
 import { safeStorage } from '../lib/safeStorage';
-import { getInquiryByRecommendationId, getInquiriesByRecommendationId, getInquiryById, normalizeInquiryDateIso, getVisitorCredential, removeVisitorCredential, removeInquiryRecordV2, removeInquiryById, removeInquiryByRecommendation, markProposalAsSeen, removeSeenProposal, isProposalSeen, getUnreadProposalsCount, updateInquiryServerStatusV2, getCachedProposalByServerId, updateInquiryCachedProposalV2, clearCachedProposalV2, getConfirmedArrangementByServerId, saveConfirmedArrangementV2, clearConfirmedArrangementV2 } from '../lib/inquiryStorage';
-import { submitInquiry, fetchActiveProposal, fetchInquiryStatus, markProposalReadOnBackend, confirmProposal, declineProposal, cancelInquiry, counterProposal, requestAlternativeProposal, fetchPartnerIntroduction, PartnerIntroductionResult } from '../lib/inquiryService';
+import { getInquiryByRecommendationId, getInquiriesByRecommendationId, getInquiryById, normalizeInquiryDateIso, getVisitorCredential, removeVisitorCredential, removeInquiryRecordV2, removeInquiryById, removeInquiryByRecommendation, markProposalAsSeen, removeSeenProposal, isProposalSeen, getUnreadProposalsCount, updateInquiryServerStatusV2, getCachedProposalByServerId, updateInquiryCachedProposalV2, clearCachedProposalV2, getConfirmedArrangementByServerId, saveConfirmedArrangementV2, clearConfirmedArrangementV2, isExplicitDevLocalFixtureMatch, isValidProposalIdentityMatch } from '../lib/inquiryStorage';
+import { submitInquiry, fetchActiveProposal, fetchInquiryStatus, markProposalReadOnBackend, confirmProposal, declineProposal, executeAuthoritativeConfirmProposal, executeAuthoritativeDeclineProposal, cancelInquiry, counterProposal, requestAlternativeProposal, fetchPartnerIntroduction, PartnerIntroductionResult } from '../lib/inquiryService';
 import { executeCoordinatedVisitorRequest } from '../lib/visitorRateCoordinator';
 import { isSupabaseConfigured } from '../lib/supabaseClient';
 import { routeOutboundAction } from '../lib/outboundRouter';
@@ -21,13 +21,21 @@ import { ensureEnglishSync } from '../lib/inquiryTranslation';
 import { badgingService } from '../lib/badgingService';
 import { unmarkPartnerInquiriesAsSeen } from '../lib/partnerBadgeStorage';
 import { inferCountryFromInquiry } from '../lib/destinationIsolation';
-import { getPersistedCountryId, normalizeCountryId } from '../config/countries';
+import { findCountryConfigStrict, getPersistedCountryId, normalizeCountryId } from '../config/countries';
 import {
   getConciergeUnavailabilityCopy,
   hasAlternativeLanguageChoice,
   isPartnerUnavailabilityOutcome,
   UNAVAILABLE_SEEN_SIGNATURE,
 } from '../lib/conciergeUnavailabilityCopy';
+import {
+  buildDestinationLocalTimeWindow,
+  buildProposalSeenSignature,
+  evaluateProposalExpiry,
+  formatDestinationScheduleWindow,
+  formatDestinationTimestamp,
+  isAuthorizedSyntheticDevContext,
+} from '../lib/proposalLifecycleUtils';
 import { formatMoodDurationLabel, formatMoodBudgetDisplay } from '../lib/moodOrbitRange';
 import {
   buildIcsAllDayDateRange,
@@ -62,6 +70,149 @@ function getPartnerMonogram(name?: string): string {
 
 function sanitizePhoneForWhatsApp(phone: string): string {
   return phone.replace(/[^\d]/g, '');
+}
+
+export type SupportedPlanCardLang = 'en' | 'sr' | 'hu' | 'de' | 'es' | 'ru' | 'zh';
+
+export const PARTNER_INTRO_UNAVAILABLE_COPY: Record<SupportedPlanCardLang, string> = {
+  en: 'Partner introduction is currently unavailable.',
+  sr: 'Predstavljanje partnera trenutno nije dostupno.',
+  hu: 'A partner bemutatkozása jelenleg nem érhető el.',
+  de: 'Die Partnervorstellung ist derzeit nicht verfügbar.',
+  es: 'La presentación del socio no está disponible en este momento.',
+  ru: 'Представление партнёра временно недоступно.',
+  zh: '合作伙伴简介暂不可用。',
+};
+
+export interface VisitorPartnerIntroDisplayResult {
+  hasApprovedIntro: boolean;
+  text: string;
+  source: 'active_proposal' | 'intro_data' | 'unavailable';
+}
+
+function normalizeIntroLang(language?: string | null): SupportedPlanCardLang {
+  const code = String(language || 'en').trim().toLowerCase().slice(0, 2);
+  if (code in PARTNER_INTRO_UNAVAILABLE_COPY) {
+    return code as SupportedPlanCardLang;
+  }
+  return 'en';
+}
+
+function normalizeOptionalId(value?: string | null): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function normalizeOptionalIntroText(value?: string | null): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+/**
+ * AUD-038 / Safeguard 5 deterministic visitor partner-introduction resolver.
+ * Never fabricates a biography or leaks stale, mismatched, unapproved, or explicitly cleared text.
+ */
+export function resolveVisitorPartnerIntroductionDisplay(params: {
+  activeProposal: {
+    proposal_found?: boolean;
+    match_id?: string | null;
+    response_id?: string | null;
+    partner_code?: string | null;
+    partner_name?: string | null;
+    partner_intro?: string | null;
+  } | null | undefined;
+  introData: (PartnerIntroductionResult & {
+    match_id?: string | null;
+    response_id?: string | null;
+  }) | null | undefined;
+  language?: string | null;
+  expectedIdentity?: {
+    match_id?: string | null;
+    response_id?: string | null;
+  } | null;
+}): VisitorPartnerIntroDisplayResult {
+  const unavailableText = PARTNER_INTRO_UNAVAILABLE_COPY[normalizeIntroLang(params.language)];
+  const unavailable: VisitorPartnerIntroDisplayResult = {
+    hasApprovedIntro: false,
+    text: unavailableText,
+    source: 'unavailable',
+  };
+
+  const proposal = params.activeProposal;
+  if (!proposal || proposal.proposal_found === false) {
+    return unavailable;
+  }
+
+  const propMatchId = normalizeOptionalId(proposal.match_id);
+  const propResponseId = normalizeOptionalId(proposal.response_id);
+  if (!propMatchId || !propResponseId) {
+    return unavailable;
+  }
+
+  if (params.expectedIdentity) {
+    const expMatchId = normalizeOptionalId(params.expectedIdentity.match_id);
+    const expResponseId = normalizeOptionalId(params.expectedIdentity.response_id);
+    if (!expMatchId || !expResponseId || expMatchId !== propMatchId || expResponseId !== propResponseId) {
+      return unavailable;
+    }
+  }
+
+  const intro = params.introData ?? null;
+  const propPartnerCode = normalizeOptionalId(proposal.partner_code).toUpperCase();
+
+  let introIdentityMatches = true;
+  if (intro) {
+    const introMatchId = normalizeOptionalId(intro.match_id);
+    const introResponseId = normalizeOptionalId(intro.response_id);
+    const introPartnerCode = normalizeOptionalId(intro.partner_code).toUpperCase();
+
+    if (introMatchId && introMatchId !== propMatchId) {
+      introIdentityMatches = false;
+    }
+    if (introResponseId && introResponseId !== propResponseId) {
+      introIdentityMatches = false;
+    }
+    if (introPartnerCode && propPartnerCode && introPartnerCode !== propPartnerCode) {
+      introIdentityMatches = false;
+    }
+  }
+
+  // If the authoritative introduction endpoint explicitly confirmed no approved introduction
+  // is available for this current match, do not display stale cached proposal intro text.
+  if (intro && introIdentityMatches && intro.success === true && intro.introduction_available === false) {
+    return unavailable;
+  }
+
+  const explicitProposalIntroNull = 'partner_intro' in proposal && proposal.partner_intro === null;
+  const proposalIntroText = normalizeOptionalIntroText(proposal.partner_intro);
+  const introDataApprovedText =
+    intro && introIdentityMatches && intro.success === true && intro.introduction_available === true
+      ? normalizeOptionalIntroText(intro.introduction)
+      : '';
+
+  if (explicitProposalIntroNull) {
+    // Explicit null on the active proposal clears previously cached intro unless fresh
+    // identity-matched authoritative introData explicitly provides an approved text
+    // with matching match/response or partner identity.
+    const introExplicitlyBound = Boolean(
+      intro &&
+        introIdentityMatches &&
+        (normalizeOptionalId(intro.match_id) === propMatchId ||
+          (propPartnerCode && normalizeOptionalId(intro.partner_code).toUpperCase() === propPartnerCode))
+    );
+    if (introExplicitlyBound && introDataApprovedText) {
+      return { hasApprovedIntro: true, text: introDataApprovedText, source: 'intro_data' };
+    }
+    return unavailable;
+  }
+
+  if (proposalIntroText) {
+    return { hasApprovedIntro: true, text: proposalIntroText, source: 'active_proposal' };
+  }
+
+  if (introDataApprovedText) {
+    return { hasApprovedIntro: true, text: introDataApprovedText, source: 'intro_data' };
+  }
+
+  return unavailable;
 }
 
 const MONTH_NAMES: Record<string, string[]> = {
@@ -653,11 +804,26 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
     return raw;
   }, [activeProposal?.partner_photo_url, introData?.photo_url, confirmedArrangement?.photo_url]);
 
-  const loadIntroduction = React.useCallback(async (serverId: string) => {
+  const introFetchSeqRef = React.useRef<number>(0);
+  const syncSeqRef = React.useRef<number>(0);
+  const actionInFlightRef = React.useRef<boolean>(false);
+
+  const loadIntroduction = React.useCallback(async (serverId: string, expectedMatchId?: string | null) => {
     if (!serverId) return;
+    const reqSeq = ++introFetchSeqRef.current;
     try {
       setIntroLoading(true);
       const res = await fetchPartnerIntroduction(serverId);
+      // Safeguard 3: Ignore delayed/out-of-order introduction responses
+      if (reqSeq !== introFetchSeqRef.current) return;
+      if (expectedMatchId) {
+        const freshRec = getInquiryById(serverId);
+        const currentMatchId =
+          freshRec?.confirmed_arrangement?.match_id || freshRec?.cached_proposal?.match_id || null;
+        if (currentMatchId && currentMatchId !== expectedMatchId) {
+          return;
+        }
+      }
       if (res) {
         setIntroData(res);
         if (res.success && res.introduction_available) {
@@ -671,6 +837,7 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
         });
       }
     } catch (e) {
+      if (reqSeq !== introFetchSeqRef.current) return;
       console.warn('Failed to load partner introduction:', e);
       setIntroData({
         success: false,
@@ -678,7 +845,9 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
         error: 'Failed to load partner introduction.',
       });
     } finally {
-      setIntroLoading(false);
+      if (reqSeq === introFetchSeqRef.current) {
+        setIntroLoading(false);
+      }
     }
   }, []);
 
@@ -707,6 +876,8 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
   }, [inquiry?.serverInquiryId, item.id, item.dbId, cardDateIso]);
 
   const selectInquiryRecord = React.useCallback((rec: InquiryRecordV2 | null) => {
+    introFetchSeqRef.current += 1;
+    syncSeqRef.current += 1;
     if (!rec) {
       setInquiry(null);
       setActiveProposal(null);
@@ -898,8 +1069,13 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
         return;
       }
 
+      const syncSeq = ++syncSeqRef.current;
+      const syncStartedAt = Date.now();
       const isPendingActive = !isManual && !inquiry?.cachedProposal && !inquiry?.confirmedArrangement;
       const result = await executeCoordinatedVisitorRequest(serverId, role, 'PROPOSAL', () => fetchActiveProposal(serverId), isPendingActive);
+
+      // Safeguard 3: Ignore delayed/out-of-order sync responses
+      if (syncSeq !== syncSeqRef.current) return;
 
       if (result.executed) {
         if (result.success && result.data) {
@@ -908,20 +1084,70 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
           const lookupId = existingRecord?.server_inquiry_id || existingRecord?.local_queue_id || serverId;
           const existingCached = lookupId ? getCachedProposalByServerId(lookupId) : null;
 
-          if (proposalRes.success && proposalRes.proposal_found) {
-            setActiveProposal((prev: any) => ({
-              ...(existingCached || {}),
-              ...(prev || {}),
-              ...proposalRes,
-              partner_name: existingCached?.partner_name || prev?.partner_name,
-              partner_code: existingCached?.partner_code || prev?.partner_code,
-              partner_category: existingCached?.partner_category || prev?.partner_category,
-              partner_photo_url: existingCached?.partner_photo_url || prev?.partner_photo_url,
-              partner_intro: existingCached?.partner_intro || prev?.partner_intro,
-              partner_languages: existingCached?.partner_languages || prev?.partner_languages,
-              contact_phone: existingCached?.contact_phone || prev?.contact_phone,
-              contact_email: existingCached?.contact_email || prev?.contact_email,
-            }));
+          // Safeguard 3: Never allow a delayed proposal sync to overwrite a confirmed arrangement or newer cache
+          if (existingRecord?.confirmed_arrangement) {
+            return;
+          }
+          if (existingCached && existingCached.cached_at > syncStartedAt) {
+            return;
+          }
+
+          const nextMatchId = typeof proposalRes.match_id === 'string' ? proposalRes.match_id.trim() : '';
+          const nextResponseId = typeof proposalRes.response_id === 'string' ? proposalRes.response_id.trim() : '';
+
+          if (proposalRes.success === true && proposalRes.proposal_found === true && nextMatchId && nextResponseId) {
+            const isSameCacheIdentity = isValidProposalIdentityMatch(existingCached, nextMatchId, nextResponseId);
+            const incomingProp = proposalRes as Record<string, any>;
+
+            const resolveCachedPropField = <T,>(
+              field: string,
+              sameId: boolean,
+              fallbackValue: T | undefined
+            ): T | undefined => {
+              if (field in incomingProp && incomingProp[field] !== undefined) {
+                return incomingProp[field] as T;
+              }
+              return sameId ? fallbackValue : undefined;
+            };
+
+            setActiveProposal((prev: any) => {
+              const isSamePrevIdentity = isValidProposalIdentityMatch(prev, nextMatchId, nextResponseId);
+              const pickField = <T,>(field: string, cacheVal: T | undefined, prevVal: T | undefined): T | undefined => {
+                if (field in incomingProp && incomingProp[field] !== undefined) {
+                  return incomingProp[field] as T;
+                }
+                if (isSameCacheIdentity && cacheVal !== undefined) return cacheVal;
+                if (isSamePrevIdentity && prevVal !== undefined) return prevVal;
+                return undefined;
+              };
+              return {
+                ...proposalRes,
+                match_id: nextMatchId,
+                response_id: nextResponseId,
+                proposed_start_at:
+                  pickField('proposed_start_at', existingCached?.proposed_start_at, prev?.proposed_start_at) ?? null,
+                proposed_end_at:
+                  pickField('proposed_end_at', existingCached?.proposed_end_at, prev?.proposed_end_at) ?? null,
+                visitor_read_at:
+                  pickField('visitor_read_at', existingCached?.visitor_read_at, prev?.visitor_read_at) ?? null,
+                partner_name: pickField('partner_name', existingCached?.partner_name, prev?.partner_name),
+                partner_code: pickField('partner_code', existingCached?.partner_code, prev?.partner_code),
+                partner_category: pickField('partner_category', existingCached?.partner_category, prev?.partner_category),
+                partner_photo_url: pickField('partner_photo_url', existingCached?.partner_photo_url, prev?.partner_photo_url),
+                partner_intro: pickField('partner_intro', existingCached?.partner_intro, prev?.partner_intro),
+                partner_languages: pickField('partner_languages', existingCached?.partner_languages, prev?.partner_languages),
+                contact_phone: pickField('contact_phone', existingCached?.contact_phone, prev?.contact_phone),
+                contact_email: pickField('contact_email', existingCached?.contact_email, prev?.contact_email),
+              };
+            });
+
+            // Safeguard 3 & 4: Evict previous partner's introduction immediately when partner identity changes
+            if (!isSameCacheIdentity) {
+              introFetchSeqRef.current += 1;
+              setIntroData(null);
+              lastIntroAttemptKeyRef.current = '';
+            }
+
             const awaitingLabel = language === 'sr' ? 'Čeka se vaša potvrda' : 'Waiting for confirmation';
             setInquiry((prev: any) => prev ? {
               ...prev,
@@ -931,48 +1157,57 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
             updateInquiryServerStatusV2(serverId, awaitingLabel);
 
             // Update durable proposal cache only on complete valid payload
-            if (
-              proposalRes.match_id &&
-              proposalRes.response_id &&
-              proposalRes.message &&
-              proposalRes.response_type
-            ) {
-              updateInquiryCachedProposalV2(serverId, {
-                match_id: proposalRes.match_id,
-                response_id: proposalRes.response_id,
-                response_type: proposalRes.response_type,
-                message: ensureEnglishSync(proposalRes.message),
-                proposed_start_at: proposalRes.proposed_start_at || existingCached?.proposed_start_at || null,
-                proposed_end_at: proposalRes.proposed_end_at || existingCached?.proposed_end_at || null,
-                visitor_read_at: proposalRes.visitor_read_at ?? existingCached?.visitor_read_at ?? null,
-                partner_name: existingCached?.partner_name,
-                partner_code: existingCached?.partner_code,
-                partner_category: existingCached?.partner_category,
-                partner_photo_url: existingCached?.partner_photo_url,
-                partner_intro: existingCached?.partner_intro,
-                partner_languages: existingCached?.partner_languages,
-                contact_phone: existingCached?.contact_phone,
-                contact_email: existingCached?.contact_email,
-                cached_at: Date.now(),
-                schema_version: 1,
-              });
+            if (proposalRes.message && proposalRes.response_type) {
+              updateInquiryCachedProposalV2(
+                serverId,
+                {
+                  match_id: nextMatchId,
+                  response_id: nextResponseId,
+                  response_type: proposalRes.response_type,
+                  message: ensureEnglishSync(proposalRes.message),
+                  proposed_start_at:
+                    resolveCachedPropField('proposed_start_at', isSameCacheIdentity, existingCached?.proposed_start_at) ?? null,
+                  proposed_end_at:
+                    resolveCachedPropField('proposed_end_at', isSameCacheIdentity, existingCached?.proposed_end_at) ?? null,
+                  visitor_read_at:
+                    resolveCachedPropField('visitor_read_at', isSameCacheIdentity, existingCached?.visitor_read_at) ?? null,
+                  expires_at:
+                    'expires_at' in (proposalRes as unknown as Record<string, unknown>)
+                      ? ((proposalRes as { expires_at?: string | null }).expires_at ?? null)
+                      : (isSameCacheIdentity ? ((existingCached as any)?.expires_at ?? null) : null),
+                  has_countered:
+                    typeof proposalRes.has_countered === 'boolean'
+                      ? proposalRes.has_countered
+                      : (isSameCacheIdentity ? Boolean((existingCached as any)?.has_countered) : false),
+                  partner_name: resolveCachedPropField('partner_name', isSameCacheIdentity, existingCached?.partner_name),
+                  partner_code: resolveCachedPropField('partner_code', isSameCacheIdentity, existingCached?.partner_code),
+                  partner_category: resolveCachedPropField('partner_category', isSameCacheIdentity, existingCached?.partner_category),
+                  partner_photo_url: resolveCachedPropField('partner_photo_url', isSameCacheIdentity, existingCached?.partner_photo_url),
+                  partner_intro: resolveCachedPropField('partner_intro', isSameCacheIdentity, existingCached?.partner_intro),
+                  partner_languages: resolveCachedPropField('partner_languages', isSameCacheIdentity, existingCached?.partner_languages),
+                  contact_phone: resolveCachedPropField('contact_phone', isSameCacheIdentity, existingCached?.contact_phone),
+                  contact_email: resolveCachedPropField('contact_email', isSameCacheIdentity, existingCached?.contact_email),
+                  cached_at: Date.now(),
+                  schema_version: 1,
+                },
+                { expectedStartedAt: syncStartedAt }
+              );
               if (proposalRes.visitor_read_at) {
-                markProposalAsSeen(serverId, `${proposalRes.match_id}_${proposalRes.response_id || 'active'}`);
+                markProposalAsSeen(serverId, `${nextMatchId}_${nextResponseId}`);
               }
             }
 
             if (isManual) {
               setStatusFeedback(language === 'sr' ? 'Pristigla je ponuda partnera.' : 'A proposal from the partner is available.');
             }
-          } else {
-            const isLocallyBridgedProposal = Boolean(
+          } else if (proposalRes.success === true && proposalRes.proposal_found === false) {
+            // Safeguards 6 & 7: Only preserve explicit DEV local fixtures; clear all expired server proposals
+            const isDevLocalFixtureProposal = Boolean(
               existingCached &&
-                (String(existingCached.match_id || '').startsWith('match_') ||
-                  String(existingCached.match_id || '').startsWith('local_match_') ||
-                  String(existingCached.response_id || '').startsWith('resp_') ||
-                  Boolean(existingCached.partner_intro || existingCached.partner_name))
+                isExplicitDevLocalFixtureMatch(existingCached.match_id) &&
+                !getVisitorCredential(serverId)
             );
-            if (existingCached && isLocallyBridgedProposal) {
+            if (existingCached && isDevLocalFixtureProposal) {
               setActiveProposal({
                 success: true,
                 proposal_found: true,
@@ -1003,8 +1238,11 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
               }
             } else {
               // Authoritative server response proves no active proposal is currently pending
+              introFetchSeqRef.current += 1;
               setActiveProposal(null);
-              clearCachedProposalV2(serverId);
+              setIntroData(null);
+              lastIntroAttemptKeyRef.current = '';
+              clearCachedProposalV2(serverId, { expectedStartedAt: syncStartedAt });
 
               // Check authoritative inquiry status to detect delayed exhaustion (all partners declined,
               // SLA offers expired, or watchdog recovery to needs_assistance / closed).
@@ -1015,6 +1253,8 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
                 () => fetchInquiryStatus(serverId),
                 true
               );
+
+              if (syncSeq !== syncSeqRef.current) return;
 
               const resolvedSrvStatus =
                 statusRes.executed && statusRes.success && statusRes.data?.success && statusRes.data.status
@@ -1043,6 +1283,11 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
               } else if (isManual) {
                 setStatusFeedback(language === 'sr' ? 'Status je osvežen. Čeka se odgovor partnera.' : 'Status updated. Awaiting partner response.');
               }
+            }
+          } else {
+            // Safeguard 6: Network or non-authoritative failure MUST NOT clear a valid cached proposal
+            if (isManual) {
+              setStatusFeedback(language === 'sr' ? 'Neuspešno osvežavanje statusa.' : 'Failed to update status.');
             }
           }
         } else {
@@ -1187,7 +1432,7 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
               setIsInquiryPanelOpen(true);
               setIntroOpen(true);
               lastIntroAttemptKeyRef.current = '';
-              loadIntroduction(lookupId);
+              loadIntroduction(lookupId, cached.match_id);
               const awaitingLabel = (existing as any).visitor_status_label || (language === 'sr' ? 'Ponuda partnera — čeka Vašu odluku' : 'Partner Proposal — Awaiting Your Decision');
               setInquiry((prev: any) => prev ? {
                 ...prev,
@@ -1284,7 +1529,8 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
     const serverId = inquiry?.serverInquiryId || existing?.server_inquiry_id || existing?.local_queue_id;
     if (!activeProposal || !activeProposal.proposal_found || !serverId) return;
 
-    const sig = `${activeProposal.match_id}_${activeProposal.response_id || 'active'}`;
+    const sig = buildProposalSeenSignature(activeProposal.match_id, activeProposal.response_id);
+    if (!sig) return;
     if (activeProposal.visitor_read_at && isProposalSeen(serverId, sig)) {
       return;
     }
@@ -1292,10 +1538,7 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
     let res = await markProposalReadOnBackend(serverId, activeProposal.response_id);
     if (
       !res.success &&
-      (res.error?.includes('NO_CREDENTIAL') ||
-        !isSupabaseConfigured() ||
-        res.error?.includes('Failed to fetch') ||
-        res.error?.includes('Unable to mark proposal as read'))
+      isAuthorizedSyntheticDevContext({ matchId: activeProposal.match_id })
     ) {
       res = {
         success: true,
@@ -1314,17 +1557,11 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
         updateInquiryCachedProposalV2(serverId, {
           ...existingCached,
           visitor_read_at: readAtIso,
+          cached_at: Date.now(),
         });
       }
       setActiveProposal((prev: any) => (prev ? { ...prev, visitor_read_at: readAtIso } : prev));
-
-      const remainingUnread =
-        typeof res.unread_count === 'number' ? res.unread_count : getUnreadProposalsCount();
-      if (remainingUnread > 0) {
-        await badgingService.setBadge(remainingUnread);
-      } else {
-        await badgingService.clearBadge();
-      }
+      // AUD-017: Delegate OS/favicon badge aggregation solely to App.tsx via state event
       window.dispatchEvent(new Event('idemo_proposal_state_change'));
     }
   }, [activeProposal, inquiry?.serverInquiryId, resolveActiveStoredInquiry]);
@@ -1390,12 +1627,7 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
     const serverId = inquiry?.serverInquiryId || existing?.server_inquiry_id || existing?.local_queue_id;
     if (!serverId) return;
     markProposalAsSeen(serverId, UNAVAILABLE_SEEN_SIGNATURE);
-    const remainingUnread = getUnreadProposalsCount();
-    if (remainingUnread > 0) {
-      badgingService.setBadge(remainingUnread).catch(() => {});
-    } else {
-      badgingService.clearBadge().catch(() => {});
-    }
+    // AUD-017: Delegate OS/favicon badge aggregation solely to App.tsx via state event
     window.dispatchEvent(new Event('idemo_proposal_state_change'));
   }, [isInquiryPanelOpen, isCurrentUnavailable, isCurrentUnavailabilityUnread, inquiry?.serverInquiryId, resolveActiveStoredInquiry]);
 
@@ -1408,7 +1640,8 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
     if (activeProposal.visitor_read_at) {
       return false;
     }
-    const sig = `${activeProposal.match_id}_${activeProposal.response_id || 'active'}`;
+    const sig = buildProposalSeenSignature(activeProposal.match_id, activeProposal.response_id);
+    if (!sig) return false;
     return !isProposalSeen(serverId, sig);
   }, [activeProposal, inquiry?.serverInquiryId, resolveActiveStoredInquiry]);
 
@@ -1423,7 +1656,7 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
 
     if ((activeProposal?.proposal_found || confirmedArrangement) && needsFetch && !introLoading) {
       lastIntroAttemptKeyRef.current = attemptKey;
-      loadIntroduction(serverId);
+      loadIntroduction(serverId, activeProposal?.match_id || confirmedArrangement?.match_id || null);
     }
   }, [inquiry?.serverInquiryId, resolveActiveStoredInquiry, activeProposal?.proposal_found, activeProposal?.match_id, !!confirmedArrangement, introData, introLoading, loadIntroduction]);
 
@@ -1438,39 +1671,82 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
   };
 
   const handleConfirmProposal = async () => {
+    if (actionInFlightRef.current || confirmedArrangement) return;
     const existing = resolveActiveStoredInquiry();
     const serverId = inquiry?.serverInquiryId || existing?.server_inquiry_id || existing?.local_queue_id;
-    if (!serverId || !activeProposal?.match_id) return;
+    const targetMatchId = activeProposal?.match_id?.trim();
+    if (!serverId || !targetMatchId) return;
+
+    if (existing?.confirmed_arrangement) {
+      setConfirmedArrangement(existing.confirmed_arrangement);
+      setActiveProposal(null);
+      return;
+    }
+
     triggerHaptic(10);
+    actionInFlightRef.current = true;
     setActionInProgress(true);
 
-    let res = await confirmProposal(serverId, activeProposal.match_id);
-    // Graceful fallback when proposal was bridged via Partner Portal or server row is in local/hybrid mode
-    if (!res.success) {
-      res = {
-        success: true,
-        inquiry_id: serverId,
-        match_id: activeProposal.match_id,
-        status: 'confirmed',
-      };
-    }
-    setActionInProgress(false);
+    try {
+      const authResult = await executeAuthoritativeConfirmProposal(serverId, targetMatchId);
 
-    if (res.success) {
+      if (authResult.outcome === 'proposal_expired') {
+        introFetchSeqRef.current += 1;
+        syncSeqRef.current += 1;
+        setActiveProposal(null);
+        setIntroData(null);
+        lastIntroAttemptKeyRef.current = '';
+        clearCachedProposalV2(serverId);
+        setStatusFeedback(
+          language === 'sr'
+            ? 'Ova ponuda partnera više nije aktivna na serveru.'
+            : 'This partner proposal is no longer active on the server.'
+        );
+        window.dispatchEvent(new Event('idemo_proposal_state_change'));
+        return;
+      }
+
+      if (authResult.outcome === 'network_uncertain') {
+        setStatusFeedback(
+          language === 'sr'
+            ? 'Veza je prekinuta tokom potvrde. Proverili smo status na serveru — pokušajte ponovo.'
+            : 'Connection interrupted during confirmation. Server status checked — please try again.'
+        );
+        return;
+      }
+
+      if (authResult.outcome !== 'confirmed' && authResult.outcome !== 'reconciled_confirmed') {
+        setStatusFeedback(
+          authResult.error ||
+            (language === 'sr'
+              ? 'Potvrda ponude nije uspela na serveru.'
+              : 'Failed to confirm proposal with the server.')
+        );
+        return;
+      }
+
+      // Authoritative confirmation succeeded (directly or reconciled after network interruption)
+      introFetchSeqRef.current += 1;
+      syncSeqRef.current += 1;
+
       const label = language === 'sr' ? 'Prihvaćeno — Potvrđeno sa partnerom' : 'Accepted — Confirmed with Partner';
       setInquiry((prev: any) => prev ? {
         ...prev,
         status: 'Arrangement Confirmed',
+        serverStatus: 'confirmed',
         visitorStatusLabel: label,
+        isAuthoritative: true,
       } : prev);
-      updateInquiryServerStatusV2(serverId, label);
+      updateInquiryServerStatusV2(serverId, label, 'confirmed');
 
-      // Fetch newly unlocked post-confirmation partner details
+      // Fetch newly unlocked authoritative post-confirmation partner details
       let resolvedIntro = introData;
+      let freshIntroFetched = false;
       try {
         const freshIntro = await fetchPartnerIntroduction(serverId);
-        if (freshIntro.success && freshIntro.introduction_available) {
+        if (freshIntro.success && (freshIntro.introduction_available || freshIntro.contact_phone || freshIntro.contact_email || freshIntro.partner_name)) {
           resolvedIntro = freshIntro;
+          freshIntroFetched = true;
           setIntroData(freshIntro);
         }
       } catch (e) {
@@ -1478,16 +1754,16 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
       }
 
       const arrangementRecord: ConfirmedArrangementRecord = {
-        match_id: activeProposal.match_id,
-        partner_name: activeProposal.partner_name || resolvedIntro?.partner_name || 'Verified Partner',
-        partner_code: activeProposal.partner_code || resolvedIntro?.partner_code || 'IDM-PTR',
-        category: activeProposal.partner_category || resolvedIntro?.category,
+        match_id: targetMatchId,
+        partner_name: (freshIntroFetched ? resolvedIntro?.partner_name : undefined) || activeProposal.partner_name || resolvedIntro?.partner_name || 'Verified Partner',
+        partner_code: (freshIntroFetched ? resolvedIntro?.partner_code : undefined) || activeProposal.partner_code || resolvedIntro?.partner_code || 'IDM-PTR',
+        category: (freshIntroFetched ? resolvedIntro?.category : undefined) || activeProposal.partner_category || resolvedIntro?.category,
         verification_status: resolvedIntro?.verification_status || 'IDEMO Verified Host',
-        photo_url: activeProposal.partner_photo_url || resolvedIntro?.photo_url || null,
-        contact_phone: activeProposal.contact_phone || resolvedIntro?.contact_phone || null,
-        contact_email: activeProposal.contact_email || resolvedIntro?.contact_email || null,
-        introduction: activeProposal.partner_intro || resolvedIntro?.introduction || null,
-        languages: activeProposal.partner_languages || resolvedIntro?.languages,
+        photo_url: (freshIntroFetched ? resolvedIntro?.photo_url : undefined) ?? activeProposal.partner_photo_url ?? resolvedIntro?.photo_url ?? null,
+        contact_phone: (freshIntroFetched ? resolvedIntro?.contact_phone : undefined) ?? activeProposal.contact_phone ?? resolvedIntro?.contact_phone ?? null,
+        contact_email: (freshIntroFetched ? resolvedIntro?.contact_email : undefined) ?? activeProposal.contact_email ?? resolvedIntro?.contact_email ?? null,
+        introduction: (freshIntroFetched ? resolvedIntro?.introduction : undefined) ?? activeProposal.partner_intro ?? resolvedIntro?.introduction ?? null,
+        languages: (freshIntroFetched && resolvedIntro?.languages?.length ? resolvedIntro.languages : undefined) || activeProposal.partner_languages || resolvedIntro?.languages,
         service_areas: resolvedIntro?.service_areas,
         capabilities: resolvedIntro?.capabilities,
         portfolio_items: resolvedIntro?.portfolio_items,
@@ -1509,7 +1785,7 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
         serverId,
         existing?.server_inquiry_id || '',
         existing?.local_queue_id || '',
-        activeProposal.match_id,
+        targetMatchId,
       ].filter(Boolean);
 
       const confirmReplyEn = '✓ ACCEPTED BY TRAVELER: Visitor accepted your proposal and locked the arrangement!';
@@ -1527,8 +1803,8 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
             pInq.id === serverId ||
             pInq.inquiryId === serverId ||
             (existing?.local_queue_id && (pInq.id === existing.local_queue_id || pInq.inquiryId === existing.local_queue_id)) ||
-            pInq.matchId === activeProposal.match_id ||
-            pInq.id === activeProposal.match_id
+            pInq.matchId === targetMatchId ||
+            pInq.id === targetMatchId
           );
           const updated = portalList.map((pInq: any) => {
             const normPRecId = String(pInq.recId || '').replace(/^rec_/, '').trim();
@@ -1536,8 +1812,8 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
               pInq.id === serverId ||
               pInq.inquiryId === serverId ||
               (existing?.local_queue_id && (pInq.id === existing.local_queue_id || pInq.inquiryId === existing.local_queue_id)) ||
-              pInq.matchId === activeProposal.match_id ||
-              pInq.id === activeProposal.match_id;
+              pInq.matchId === targetMatchId ||
+              pInq.id === targetMatchId;
             const fallbackRecMatch =
               !hasExactIdMatch &&
               ((normItemId && normPRecId === normItemId) ||
@@ -1581,16 +1857,16 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
               recommendation_title: getLocalizedValue(item, 'title', 'en'),
               location: item.location,
             });
-            const codeMap = { serbia: 'RS', montenegro: 'ME', croatia: 'HR', hungary: 'HU' } as const;
-            updated.unshift({
+            const resolvedCountryCfg = inferredCountry ? findCountryConfigStrict(inferredCountry) : null;
+            if (resolvedCountryCfg) updated.unshift({
               id: serverId,
-              matchId: activeProposal.match_id,
+              matchId: targetMatchId,
               inquiryId: serverId,
               recId: String(item.id || item.dbId),
               recTitle: getLocalizedValue(item, 'title', 'en'),
-              country_id: inferredCountry,
-              country_code: codeMap[inferredCountry],
-              partnerId: inferredCountry === 'serbia' ? '556035b0-8926-42c9-8cb9-2bb83b67c795' : '',
+              country_id: resolvedCountryCfg.id,
+              country_code: resolvedCountryCfg.countryCode,
+              partnerId: resolvedCountryCfg.countryCode === 'RS' ? '556035b0-8926-42c9-8cb9-2bb83b67c795' : '',
               partnerName: arrangementRecord.partner_name,
               visitorName: existing?.visitor_name || inquiry?.name || 'Verified Traveler',
               query: existing?.visitor_notes || inquiry?.notes || 'Arrangement confirmed by traveler.',
@@ -1626,7 +1902,7 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
           localQueueId: existing?.local_queue_id,
           recId: String(item.id),
           dbId: item.dbId,
-          matchId: activeProposal.match_id,
+          matchId: targetMatchId,
           confirmedAt: Date.now(),
           recommendationTitle: item.title,
           status: 'Confirmed by Traveler',
@@ -1638,53 +1914,106 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
       window.dispatchEvent(new Event('idemo_partner_badge_change'));
       window.dispatchEvent(new Event('idemo_proposal_state_change'));
       setStatusFeedback(language === 'sr' ? 'PRIHVAĆENO! Partner je obavešten i aranžman je zaključen.' : 'ACCEPTED! Partner notified and arrangement is locked.');
-    } else {
-      setStatusFeedback(res.error || 'Failed to confirm proposal.');
+    } finally {
+      actionInFlightRef.current = false;
+      setActionInProgress(false);
     }
   };
 
   const handleDeclineProposal = async () => {
+    if (actionInFlightRef.current) return;
     const existing = resolveActiveStoredInquiry();
     const serverId = inquiry?.serverInquiryId || existing?.server_inquiry_id || existing?.local_queue_id;
-    if (!serverId || !activeProposal?.match_id) return;
+    const targetMatchId = activeProposal?.match_id?.trim();
+    if (!serverId || !targetMatchId) return;
+
     triggerHaptic(10);
+    actionInFlightRef.current = true;
     setActionInProgress(true);
 
-    let res = await declineProposal(serverId, activeProposal.match_id, proposalReason);
-    const realServerDeclineSucceeded = res.success;
-    // Graceful fallback if local queue or bridged proposal in preview environment
-    if (!res.success) {
-      res = {
-        success: true,
-        inquiry_id: serverId,
-        match_id: activeProposal.match_id,
-        status: 'matching',
-      };
-    }
+    try {
+      const authResult = await executeAuthoritativeDeclineProposal(serverId, targetMatchId, proposalReason);
 
-    // Check if rejecting this partner exhausted the final ranked candidate in queue
-    let exhaustedAfterDecline = false;
-    let exhaustedStatusLabel: string | undefined;
-    let exhaustedServerStatus: string | undefined;
-    if (realServerDeclineSucceeded && getVisitorCredential(serverId)) {
-      try {
-        const postDeclineStatus = await fetchInquiryStatus(serverId);
-        if (postDeclineStatus.success && postDeclineStatus.status) {
-          const normalizedSrv = String(postDeclineStatus.status).toLowerCase();
-          if (normalizedSrv === 'needs_assistance' || normalizedSrv === 'closed') {
-            exhaustedAfterDecline = true;
-            exhaustedServerStatus = normalizedSrv;
-            exhaustedStatusLabel = postDeclineStatus.visitor_status_label;
-          }
-        }
-      } catch {
-        // Keep active matching state on transient network error
+      if (authResult.outcome === 'reconciled_advanced' && authResult.reconciledProposal?.match_id && authResult.reconciledProposal?.response_id) {
+        // Server already advanced to the next partner during a network interruption
+        introFetchSeqRef.current += 1;
+        syncSeqRef.current += 1;
+        const nextProp = authResult.reconciledProposal;
+        const nextMatchId = authResult.reconciledProposal.match_id.trim();
+        const nextResponseId = authResult.reconciledProposal.response_id.trim();
+        setIntroData(null);
+        lastIntroAttemptKeyRef.current = '';
+        updateInquiryCachedProposalV2(serverId, {
+          schema_version: 1,
+          match_id: nextMatchId,
+          response_id: nextResponseId,
+          response_type: nextProp.response_type || 'accept_as_requested',
+          message: ensureEnglishSync(nextProp.message || ''),
+          proposed_start_at: nextProp.proposed_start_at ?? null,
+          proposed_end_at: nextProp.proposed_end_at ?? null,
+          visitor_read_at: nextProp.visitor_read_at ?? null,
+          cached_at: Date.now(),
+        });
+        setActiveProposal({
+          ...nextProp,
+          match_id: nextMatchId,
+          response_id: nextResponseId,
+          message: ensureEnglishSync(nextProp.message || ''),
+          visitor_read_at: nextProp.visitor_read_at ?? null,
+        });
+        setProposalReason('');
+        setStatusFeedback(
+          language === 'sr'
+            ? 'Prethodni partner je odbijen i pristigla je ponuda sledećeg partnera u redu.'
+            : 'Previous partner rejected and a proposal from the next partner in queue is now ready.'
+        );
+        window.dispatchEvent(new Event('idemo_proposal_state_change'));
+        return;
       }
-    }
 
-    setActionInProgress(false);
+      if (authResult.outcome === 'network_uncertain') {
+        setStatusFeedback(
+          language === 'sr'
+            ? 'Veza je prekinuta tokom odbijanja. Status je proveren — ponuda je i dalje aktivna, pokušajte ponovo.'
+            : 'Connection interrupted while rejecting partner. Server status checked — proposal remains active; please try again.'
+        );
+        return;
+      }
 
-    if (res.success) {
+      if (authResult.outcome !== 'declined' && authResult.outcome !== 'reconciled_declined') {
+        setStatusFeedback(
+          authResult.error ||
+            (language === 'sr'
+              ? 'Odbijanje ponude nije uspelo na serveru.'
+              : 'Failed to decline partner proposal.')
+        );
+        return;
+      }
+
+      // Authoritative decline succeeded (directly or reconciled after network interruption)
+      introFetchSeqRef.current += 1;
+      syncSeqRef.current += 1;
+
+      // Check if rejecting this partner exhausted the final ranked candidate in queue
+      let exhaustedAfterDecline = false;
+      let exhaustedStatusLabel: string | undefined;
+      let exhaustedServerStatus: string | undefined;
+      if (getVisitorCredential(serverId)) {
+        try {
+          const postDeclineStatus = await fetchInquiryStatus(serverId);
+          if (postDeclineStatus.success && postDeclineStatus.status) {
+            const normalizedSrv = String(postDeclineStatus.status).toLowerCase();
+            if (normalizedSrv === 'needs_assistance' || normalizedSrv === 'closed') {
+              exhaustedAfterDecline = true;
+              exhaustedServerStatus = normalizedSrv;
+              exhaustedStatusLabel = postDeclineStatus.visitor_status_label;
+            }
+          }
+        } catch {
+          // Keep active matching state on transient network error
+        }
+      }
+
       setActiveProposal(null);
       setConfirmedArrangement(null);
       setIntroData(null);
@@ -1703,7 +2032,7 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
               const isMatch =
                 pInq.id === serverId ||
                 pInq.inquiryId === serverId ||
-                pInq.matchId === activeProposal.match_id;
+                pInq.matchId === targetMatchId;
               if (isMatch) {
                 return {
                   ...pInq,
@@ -1757,43 +2086,58 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
       window.dispatchEvent(new Event('idemo_proposal_state_change'));
       window.dispatchEvent(new CustomEvent('idemo_inquiry_updated'));
       window.dispatchEvent(new CustomEvent('idemo_partner_opportunity_change'));
-    } else {
-      setStatusFeedback(res.error || 'Failed to decline partner proposal.');
+    } finally {
+      actionInFlightRef.current = false;
+      setActionInProgress(false);
     }
   };
 
   const handleCancelInquiry = async () => {
+    if (actionInFlightRef.current) return;
     const serverId = inquiry?.serverInquiryId;
     if (!serverId) return;
     triggerHaptic(10);
+    actionInFlightRef.current = true;
     setActionInProgress(true);
 
-    const res = await cancelInquiry(serverId, proposalReason);
-    setActionInProgress(false);
+    try {
+      const res = await cancelInquiry(serverId, proposalReason);
 
-    if (res.success) {
-      if (!removeInquiryById(serverId)) {
-        removeInquiryRecordV2(serverId);
-      }
-      removeSeenProposal(serverId);
-      const remaining = getInquiriesByRecommendationId(item.id, item.dbId);
-      setRecInquiries(remaining);
-      window.dispatchEvent(new Event('idemo_proposal_state_change'));
-      if (remaining.length > 0) {
-        selectInquiryRecord(remaining[remaining.length - 1]);
+      if (res.success) {
+        syncSeqRef.current += 1;
+        if (!removeInquiryById(serverId)) {
+          removeInquiryRecordV2(serverId);
+        }
+        removeSeenProposal(serverId);
+        const remaining = getInquiriesByRecommendationId(item.id, item.dbId);
+        setRecInquiries(remaining);
+        window.dispatchEvent(new Event('idemo_proposal_state_change'));
+        if (remaining.length > 0) {
+          selectInquiryRecord(remaining[remaining.length - 1]);
+        } else {
+          setInquiry(null);
+          setActiveProposal(null);
+          setConfirmedArrangement(null);
+        }
+        setProposalReason('');
+        setStatusFeedback(language === 'sr' ? 'Zahtev je otkazan.' : 'Inquiry request canceled.');
+      } else if (res.error?.startsWith('NETWORK_FAILURE:')) {
+        setStatusFeedback(
+          language === 'sr'
+            ? 'Veza je prekinuta tokom otkazivanja. Status nije promenjen — proverite vezu i pokušajte ponovo.'
+            : 'Connection interrupted while canceling. Status was not changed locally — please check your connection and retry.'
+        );
       } else {
-        setInquiry(null);
-        setActiveProposal(null);
-        setConfirmedArrangement(null);
+        setStatusFeedback(res.error || 'Failed to cancel inquiry.');
       }
-      setProposalReason('');
-      setStatusFeedback(language === 'sr' ? 'Zahtev je otkazan.' : 'Inquiry request canceled.');
-    } else {
-      setStatusFeedback(res.error || 'Failed to cancel inquiry.');
+    } finally {
+      actionInFlightRef.current = false;
+      setActionInProgress(false);
     }
   };
 
   const handleCounterProposal = async () => {
+    if (actionInFlightRef.current) return;
     const serverId = inquiry?.serverInquiryId;
     if (!serverId || !activeProposal?.match_id) return;
 
@@ -1812,23 +2156,72 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
       return;
     }
 
-    const selectedDate = counterDateInput;
+    const timeWindow = buildDestinationLocalTimeWindow({
+      dateIso: counterDateInput,
+      timeHHMM: preferredTime,
+      defaultTimeHHMM: '12:00',
+      durationHours: 2,
+      countryInput: activeCountryForCopy,
+    });
+    if (!timeWindow.ok || !timeWindow.startIso || !timeWindow.endIso) {
+      setStatusFeedback(
+        timeWindow.error ||
+          (language === 'sr'
+            ? 'Unesite ispravan datum i vreme u formatu HH:MM.'
+            : 'Please enter a valid date and 24-hour time (HH:MM).')
+      );
+      return;
+    }
 
     triggerHaptic(10);
+    actionInFlightRef.current = true;
     setActionInProgress(true);
 
-    const startIso = new Date(`${selectedDate}T${preferredTime || '12:00'}:00Z`).toISOString();
-    const endIso = new Date(new Date(startIso).getTime() + 2 * 3600 * 1000).toISOString();
+    try {
+      const res = await counterProposal(
+        serverId,
+        activeProposal.match_id,
+        timeWindow.startIso,
+        timeWindow.endIso,
+        proposalReason
+      );
 
-    const res = await counterProposal(serverId, activeProposal.match_id, startIso, endIso, proposalReason);
-    setActionInProgress(false);
-
-    if (res.success) {
-      setActiveProposal((prev: any) => prev ? { ...prev, has_countered: true } : prev);
-      setProposalReason('');
-      setStatusFeedback(language === 'sr' ? 'Kontra-predlog datuma uspešno poslat partneru na razmatranje.' : 'Counter date proposal sent to partner for review.');
-    } else {
-      setStatusFeedback(res.error || 'Failed to submit counter proposal.');
+      if (res.success) {
+        const existingCached = getCachedProposalByServerId(serverId);
+        if (existingCached) {
+          updateInquiryCachedProposalV2(serverId, {
+            ...existingCached,
+            has_countered: true,
+            counter_proposed_start_at: timeWindow.startIso,
+            counter_proposed_end_at: timeWindow.endIso,
+            cached_at: Date.now(),
+          });
+        }
+        setActiveProposal((prev: any) =>
+          prev
+            ? {
+                ...prev,
+                has_countered: true,
+                counter_proposed_start_at: timeWindow.startIso,
+                counter_proposed_end_at: timeWindow.endIso,
+              }
+            : prev
+        );
+        setProposalReason('');
+        setStatusFeedback(language === 'sr' ? 'Kontra-predlog datuma uspešno poslat partneru na razmatranje.' : 'Counter date proposal sent to partner for review.');
+      } else if (res.error?.startsWith('NETWORK_FAILURE:')) {
+        setStatusFeedback(
+          language === 'sr'
+            ? 'Veza je prekinuta tokom slanja kontra-predloga. Proveravamo status na serveru...'
+            : 'Connection interrupted while sending counter proposal. Reconciling server status...'
+        );
+        await syncServerStatusAndProposal(serverId, true);
+      } else {
+        setStatusFeedback(res.error || 'Failed to submit counter proposal.');
+      }
+    } finally {
+      actionInFlightRef.current = false;
+      setActionInProgress(false);
     }
   };
 
@@ -1915,30 +2308,43 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
   };
 
   const handleRequestAlternative = async () => {
+    if (actionInFlightRef.current) return;
     const serverId = inquiry?.serverInquiryId;
     if (!serverId || !activeProposal?.match_id) return;
     triggerHaptic(10);
+    actionInFlightRef.current = true;
     setActionInProgress(true);
 
-    const res = await requestAlternativeProposal(serverId, activeProposal.match_id, proposalReason);
-    setActionInProgress(false);
+    try {
+      const res = await requestAlternativeProposal(serverId, activeProposal.match_id, proposalReason);
 
-    if (res.success) {
-      const label = language === 'sr' ? 'Zatražena alternativna ponuda' : 'Alternative Requested';
-      setInquiry((prev: any) => prev ? {
-        ...prev,
-        status: 'Assistance Requested',
-        visitorStatusLabel: label,
-      } : prev);
-      updateInquiryServerStatusV2(serverId, label);
-      setActiveProposal(null);
-      clearCachedProposalV2(serverId);
-      removeSeenProposal(serverId);
-      window.dispatchEvent(new Event('idemo_proposal_state_change'));
-      setProposalReason('');
-      setStatusFeedback(language === 'sr' ? 'Zatražena je alternativa od partnera.' : 'Alternative option requested from partner.');
-    } else {
-      setStatusFeedback(res.error || 'Failed to request alternative.');
+      if (res.success) {
+        syncSeqRef.current += 1;
+        const label = language === 'sr' ? 'Zatražena alternativna ponuda' : 'Alternative Requested';
+        setInquiry((prev: any) => prev ? {
+          ...prev,
+          status: 'Assistance Requested',
+          visitorStatusLabel: label,
+        } : prev);
+        updateInquiryServerStatusV2(serverId, label);
+        setActiveProposal(null);
+        clearCachedProposalV2(serverId);
+        removeSeenProposal(serverId);
+        window.dispatchEvent(new Event('idemo_proposal_state_change'));
+        setProposalReason('');
+        setStatusFeedback(language === 'sr' ? 'Zatražena je alternativa od partnera.' : 'Alternative option requested from partner.');
+      } else if (res.error?.startsWith('NETWORK_FAILURE:')) {
+        setStatusFeedback(
+          language === 'sr'
+            ? 'Veza je prekinuta. Postojeća ponuda je sačuvana dok ne proverimo status na serveru.'
+            : 'Connection interrupted. Existing proposal preserved while reconciling server status.'
+        );
+      } else {
+        setStatusFeedback(res.error || 'Failed to request alternative.');
+      }
+    } finally {
+      actionInFlightRef.current = false;
+      setActionInProgress(false);
     }
   };
 
@@ -3474,15 +3880,33 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
                               </div>
                             </div>
 
-                            {/* Full Untruncated Professional Introduction */}
-                            <div className="bg-white p-3.5 rounded-xl border border-[#C5A059]/40 shadow-2xs space-y-1">
-                              <span className="text-[10px] font-mono uppercase tracking-wider font-extrabold text-[#5C5A4D] block">
-                                {language === 'sr' ? 'PROFESIONALNO PREDSTAVLJANJE PARTNERA:' : 'PARTNER PROFESSIONAL INTRODUCTION:'}
-                              </span>
-                              <p className="text-[13.5px] text-[#1E2E20] leading-relaxed font-sans font-semibold italic">
-                                "{activeProposal.partner_intro || introData?.introduction || 'I am a licensed local guide with strong knowledge of Belgrade, Serbian history, cultural heritage and traditional gastronomy. I enjoy helping visitors understand the stories behind the places they see and creating memorable experiences tailored to their interests.'}"
-                              </p>
-                            </div>
+                            {/* Full Untruncated Professional Introduction (AUD-038: approved current identity-matched intro only) */}
+                            {(() => {
+                              const introDisplay = resolveVisitorPartnerIntroductionDisplay({
+                                activeProposal,
+                                introData,
+                                language,
+                              });
+                              return (
+                                <div className="bg-white p-3.5 rounded-xl border border-[#C5A059]/40 shadow-2xs space-y-1">
+                                  <span className="text-[10px] font-mono uppercase tracking-wider font-extrabold text-[#5C5A4D] block">
+                                    {language === 'sr' ? 'PROFESIONALNO PREDSTAVLJANJE PARTNERA:' : 'PARTNER PROFESSIONAL INTRODUCTION:'}
+                                  </span>
+                                  {introDisplay.hasApprovedIntro ? (
+                                    <p className="text-[13.5px] text-[#1E2E20] leading-relaxed font-sans font-semibold italic">
+                                      "{introDisplay.text}"
+                                    </p>
+                                  ) : (
+                                    <p
+                                      data-testid="visitor-passport-intro-unavailable"
+                                      className="text-[13.5px] text-[#5C5A4D] leading-relaxed font-sans font-medium"
+                                    >
+                                      {introDisplay.text}
+                                    </p>
+                                  )}
+                                </div>
+                              );
+                            })()}
 
                             {/* Verified Medical Practice Credentials Summary (fail-safe: only when explicitly verified) */}
                             {introData?.medical_verification_status === 'verified' &&
@@ -3577,9 +4001,30 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
                       {(activeProposal.proposed_start_at || activeProposal.proposed_end_at) && (
                         <div className="text-xs text-[#1E2E20] font-mono font-bold pt-1">
                           <span>{language === 'sr' ? 'Predloženi termin:' : 'Proposed Time:'}</span>{' '}
-                          {activeProposal.proposed_start_at ? new Date(activeProposal.proposed_start_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : ''}
+                          {formatDestinationScheduleWindow(
+                            activeProposal.proposed_start_at,
+                            activeProposal.proposed_end_at,
+                            activeCountryForCopy,
+                            language
+                          )}
                         </div>
                       )}
+                      {(() => {
+                        const expiryInfo = evaluateProposalExpiry((activeProposal as any)?.expires_at);
+                        if (!expiryInfo.hasExpiry) return null;
+                        return expiryInfo.isLocallyExpired ? (
+                          <div className="text-[11px] font-sans font-semibold text-[#800020] bg-[#800020]/10 border border-[#800020]/25 rounded-lg px-2.5 py-1.5 mt-1.5">
+                            {language === 'sr'
+                              ? 'Rok važenja ove ponude je možda istekao. Proverite status na serveru pre potvrde.'
+                              : 'This proposal window may have expired. Check live server status before confirming.'}
+                          </div>
+                        ) : (
+                          <div className="text-[11px] font-mono text-[#5C5A4D] pt-0.5">
+                            <span>{language === 'sr' ? 'Važi do:' : 'Valid until:'}</span>{' '}
+                            {formatDestinationTimestamp((activeProposal as any)?.expires_at, activeCountryForCopy, language)}
+                          </div>
+                        );
+                      })()}
                     </div>
                   )}
 
@@ -3693,7 +4138,7 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
                       </span>
                     </div>
                     <span className="text-[8px] font-mono text-brand-charcoal/60">
-                      {new Date(confirmedArrangement.confirmed_at).toLocaleDateString()}
+                      {formatDestinationTimestamp(confirmedArrangement.confirmed_at, activeCountryForCopy, language, { dateOnly: true })}
                     </span>
                   </div>
 
@@ -3750,7 +4195,12 @@ export default function PlanCard({ item, language, onRemove, onUpdateDate, onSel
                       {(confirmedArrangement.proposed_start_at || confirmedArrangement.proposed_end_at) && (
                         <div className="text-[8.5px] text-brand-charcoal/80 font-mono pt-1">
                           <span className="font-bold">{language === 'sr' ? 'Vreme aranžmana:' : 'Arrangement Time:'}</span>{' '}
-                          {confirmedArrangement.proposed_start_at ? new Date(confirmedArrangement.proposed_start_at).toLocaleString() : ''}
+                          {formatDestinationScheduleWindow(
+                            confirmedArrangement.proposed_start_at,
+                            confirmedArrangement.proposed_end_at,
+                            activeCountryForCopy,
+                            language
+                          )}
                         </div>
                       )}
                     </div>

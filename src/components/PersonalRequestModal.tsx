@@ -24,6 +24,7 @@ import {
   selectDefaultPersonalRequestLanguageId,
 } from '../lib/personalRequestsApi';
 import { CompanionHelpButton } from './travellersCompanion/CompanionHelpButton';
+import { resolveAuthorizedVisitorPushExternalId } from '../lib/partnerBadgeStorage';
 
 interface PersonalRequestModalProps {
   isOpen: boolean;
@@ -269,6 +270,7 @@ export const PersonalRequestModal: React.FC<PersonalRequestModalProps> = ({
         typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
           ? crypto.randomUUID()
           : undefined;
+      const authorizedPushExternalId = resolveAuthorizedVisitorPushExternalId(countryCode);
       const res = await createPersonalRequest({
         country_code: countryCode,
         service_area_id: serviceAreaId || null,
@@ -284,6 +286,7 @@ export const PersonalRequestModal: React.FC<PersonalRequestModalProps> = ({
         experience_category: (category as PersonalRequestCategory) || null,
         description: description.trim(),
         visitor_preferred_name: preferredName.trim() || null,
+        ...(authorizedPushExternalId ? { visitor_external_id: authorizedPushExternalId } : {}),
         client_request_id: clientRequestId,
       });
 

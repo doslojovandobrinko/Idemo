@@ -15,6 +15,7 @@ import { Recommendation } from '../types';
 import {
   CountryDraftPayloadV1,
   CountryDraftRecommendationV1,
+  validateCountryDraftV1Locally,
 } from './countryDraftImporter';
 import { CountryStudioTeamRole } from './countryTeamProvisioner';
 import { safeStorage } from './safeStorage';
@@ -419,6 +420,24 @@ export const STUDIO_TEAM_ROLES: StudioRolePlainDefinition[] = [
 
 export function getStudioRolePlainDefinition(roleId: string): StudioRolePlainDefinition {
   const normalized = String(roleId || '').trim().toLowerCase();
+  if (normalized === 'country_super_admin') {
+    return {
+      id: 'editorial_lead',
+      label: 'Country Super Admin',
+      shortSummary:
+        'Creator-appointed franchise operational and editorial lead with full authority exclusively for this assigned country.',
+      canDo: [
+        'Manage recommendations, destinations, translations, and partners for this country',
+        'Stage and explicitly approve this country’s photography (Principle 40)',
+        'Invite and revoke ordinary 5-role team members for this country',
+        'Publish and roll back LIVE updates when explicitly enabled by the Global Creator',
+      ],
+      cannotDo: [
+        'Cannot register new countries or perform initial public country activation (Creator only)',
+        'Cannot appoint or revoke Country Super Admins or access any other country',
+      ],
+    };
+  }
   return (
     STUDIO_TEAM_ROLES.find((r) => r.id === normalized) || {
       id: 'curator',
@@ -583,8 +602,58 @@ export function translateValidationIssueToPlainEnglish(issue: {
       return {
         rawCode: code,
         itemKey: issue.email,
-        headline: 'Super Admin access cannot be assigned from a country team list.',
-        fixInstruction: 'Choose one of the five country roles: Editorial Lead, Curator, Partner Manager, Translator, or Release Manager.',
+        headline: 'Country Super Admin, Super Admin, and Creator access cannot be assigned from a country team list.',
+        fixInstruction: 'Choose one of the five country roles: Editorial Lead, Curator, Partner Manager, Translator, or Release Manager. Only the Global Creator may appoint a Country Super Admin.',
+      };
+    case 'COUNTRY_SUPER_ADMIN_MANAGED_BY_CREATOR':
+      return {
+        rawCode: code,
+        itemKey: issue.email,
+        headline: 'Country Super Admin appointments are managed exclusively by the Global Creator.',
+        fixInstruction: 'Contact the verified Global Creator to appoint, update, or revoke a Country Super Admin.',
+      };
+    case 'FORBIDDEN_CREATOR_NEW_COUNTRY_ONLY':
+      return {
+        rawCode: code,
+        itemKey: issue.key,
+        headline: 'Only the verified Global Creator can register a new country.',
+        fixInstruction: 'Ask the Global Creator to create the country draft first. Once assigned as Country Super Admin, you can configure and manage that country.',
+      };
+    case 'FORBIDDEN_CREATOR_ACTIVATION_ONLY':
+      return {
+        rawCode: code,
+        itemKey: issue.key,
+        headline: 'Initial country activation requires the verified Global Creator.',
+        fixInstruction: 'Prepare and approve all 30 places, 5 mandatory Roots, photos, and translations; the Global Creator performs the first public activation.',
+      };
+    case 'FORBIDDEN_PUBLISH_ENTITLEMENT_REQUIRED':
+      return {
+        rawCode: code,
+        itemKey: issue.key,
+        headline: 'Direct franchise publishing is not enabled for your account or this country.',
+        fixInstruction: 'Both country-level franchise publishing and your Country Super Admin publish permission must be explicitly enabled by the Global Creator.',
+      };
+    case 'FORBIDDEN_RELEASE_AUTHORITY_REQUIRED':
+      return {
+        rawCode: code,
+        itemKey: issue.key,
+        headline: 'You do not have release publication or rollback authority for this country.',
+        fixInstruction: 'Sign in as the verified Global Creator or an entitled Country Super Admin assigned to this country.',
+      };
+    case 'FORBIDDEN_MEDIA_APPROVAL_AUTHORITY_REQUIRED':
+    case 'FORBIDDEN_COUNTRY_ADMIN_REQUIRED':
+      return {
+        rawCode: code,
+        itemKey: issue.key,
+        headline: 'Country operational authority is required for this action.',
+        fixInstruction: 'Only the verified Global Creator or this country’s assigned Country Super Admin may perform this operation.',
+      };
+    case 'TEST_COUNTRY_LIVE_BLOCKED':
+      return {
+        rawCode: code,
+        itemKey: issue.key,
+        headline: 'Permanent test countries can never be published or activated for visitors.',
+        fixInstruction: 'Keep this test workspace strictly in Studio Draft mode for verification and training.',
       };
     case 'MISSING_CATEGORY':
       return {
@@ -1242,7 +1311,7 @@ export interface CountryTeamRosterMember {
   auth_user_id: string;
   email: string;
   display_name: string;
-  assigned_role: CountryStudioTeamRole;
+  assigned_role: CountryStudioTeamRole | 'country_super_admin';
   can_publish_public: boolean;
   is_active: boolean;
   notes?: string | null;
@@ -1502,7 +1571,7 @@ export async function publishCountryReleaseViaEdgeFunction(
     return {
       success: false,
       error: 'SESSION_OR_ENDPOINT_UNAVAILABLE',
-      message: 'Sign in with a verified Creator session to publish a country release.',
+      message: 'Sign in with a verified Creator or entitled Country Super Admin session to publish a country release.',
     };
   }
   try {
@@ -1566,7 +1635,7 @@ export async function rollbackCountryReleaseViaEdgeFunction(
     return {
       success: false,
       error: 'SESSION_OR_ENDPOINT_UNAVAILABLE',
-      message: 'Sign in with a verified Creator session to roll back a release.',
+      message: 'Sign in with a verified Creator or entitled Country Super Admin session to roll back a release.',
     };
   }
   try {
@@ -2692,6 +2761,615 @@ export function upsertManualRecommendationInDraftJson(
     action: existingIdx >= 0 ? 'updated' : 'created',
   };
 }
+
+// ============================================================================
+// UNIVERSAL COUNTRY ONBOARDING — PREFLIGHT, PARTIAL STAGING & METADATA GUARDS
+// ============================================================================
+
+export type PreflightHoldReasonGroupId =
+  | 'missing_coordinates'
+  | 'missing_region'
+  | 'missing_english_content'
+  | 'other_item_issue';
+
+export interface PreflightReasonGroupSummary {
+  id: PreflightHoldReasonGroupId;
+  label: string;
+  count: number;
+  keys: string[];
+}
+
+export interface PreflightHeldItemSummary {
+  key: string;
+  title: string;
+  reasonCodes: string[];
+  reasonLabels: string[];
+}
+
+export interface PreflightPackageFatalError {
+  code: string;
+  message: string;
+  keys: string[];
+}
+
+export interface CountryPackagePreflightSummary {
+  parseable: boolean;
+  countryCode: string;
+  totalCount: number;
+  totalMandatoryRoots: number;
+  readyKeys: string[];
+  readyMandatoryRoots: number;
+  heldItems: PreflightHeldItemSummary[];
+  groupedReasons: PreflightReasonGroupSummary[];
+  packageFatalErrors: PreflightPackageFatalError[];
+  /** True only when package integrity is clean and 1..29 ready items can be staged via patch_draft */
+  canStageReadySubset: boolean;
+}
+
+const PACKAGE_WIDE_INTEGRITY_ERROR_CODES = new Set<string>([
+  'INVALID_PAYLOAD',
+  'INVALID_FORMAT',
+  'UNSUPPORTED_FORMAT',
+  'INVALID_IMPORT_MODE',
+  'INVALID_COUNTRY_CODE',
+  'COUNTRY_CODE_MISMATCH',
+  'INVALID_MODE',
+  'NON_DRAFT_MODE_REJECTED',
+  'TEAM_CONFIG_MIXING_FORBIDDEN',
+  'TEAM_CONFIG_MUST_BE_SEPARATE',
+  'EMPTY_RECOMMENDATIONS',
+  'MISSING_KEY',
+  'INVALID_KEY_PREFIX',
+  'DUPLICATE_KEY',
+  'DUPLICATE_KEY_IN_PAYLOAD',
+  'DUPLICATE_PLACE_NAME',
+  'DUPLICATE_REGION_NAME',
+  'FORBIDDEN_PUBLICATION_OR_MEDIA_OVERRIDE',
+  'FORBIDDEN_PUBLISH_OVERRIDE',
+  'FORBIDDEN_MEDIA_APPROVAL_OVERRIDE',
+  'FORBIDDEN_IMAGE_URL_OVERRIDE',
+  'FORBIDDEN_AUTO_APPROVE_MEDIA',
+  'UNSAFE_MEDIA_URL',
+  'INVALID_MEDIA_ARRAY',
+  'INVALID_MEDIA_ITEM',
+  'INVALID_MEDIA_CANDIDATE',
+  'INVALID_MEDIA_CANDIDATE_URL',
+  'INVALID_MEDIA_ACQUISITION_METHOD',
+]);
+
+const HOLD_REASON_LABELS: Record<PreflightHoldReasonGroupId, string> = {
+  missing_coordinates: 'Missing verified GPS coordinates',
+  missing_region: 'Missing or unsaved destination region',
+  missing_english_content: 'Missing required English title, summary, or category',
+  other_item_issue: 'Other item-level validation issue',
+};
+
+function classifyItemErrorToGroup(code: string): PreflightHoldReasonGroupId {
+  const upper = String(code || '').toUpperCase();
+  if (upper === 'MISSING_COORDINATES') return 'missing_coordinates';
+  if (upper === 'MISSING_SERVICE_AREA' || upper === 'UNKNOWN_SERVICE_AREA') {
+    return 'missing_region';
+  }
+  if (
+    upper === 'MISSING_TITLE_EN' ||
+    upper === 'MISSING_SHORT_DESC_EN' ||
+    upper === 'MISSING_EN_TITLE' ||
+    upper === 'MISSING_EN_SHORT_DESC' ||
+    upper === 'MISSING_CATEGORY'
+  ) {
+    return 'missing_english_content';
+  }
+  return 'other_item_issue';
+}
+
+/**
+ * Reuses `validateCountryDraftV1Locally` to produce a plain-English, grouped
+ * preflight summary for any country editorial package.
+ *
+ * Strictly rejects malformed, wrong-country, duplicate-identity, or forbidden
+ * publish/media override packages as package-wide fatal errors so those issues
+ * are never silently filtered out into an import. Never fabricates missing data.
+ */
+export function summarizeCountryPackagePreflight(
+  rawJsonText: string,
+  expectedCountryCode: string,
+  knownServiceAreaCodes?: string[],
+  extraBlockingCodes?: Array<{ code: string; itemKey?: string; message?: string }>
+): CountryPackagePreflightSummary {
+  const cc = String(expectedCountryCode || '').trim().toUpperCase();
+  const emptyFail = (code: string, message: string): CountryPackagePreflightSummary => ({
+    parseable: false,
+    countryCode: cc,
+    totalCount: 0,
+    totalMandatoryRoots: 0,
+    readyKeys: [],
+    readyMandatoryRoots: 0,
+    heldItems: [],
+    groupedReasons: [],
+    packageFatalErrors: [{ code, message, keys: [] }],
+    canStageReadySubset: false,
+  });
+
+  if (!rawJsonText || !rawJsonText.trim()) {
+    return emptyFail('EMPTY_FILE', 'No country editorial package loaded yet.');
+  }
+
+  let parsed: any;
+  try {
+    parsed = JSON.parse(rawJsonText);
+  } catch {
+    return emptyFail('INVALID_JSON', 'This file has a JSON formatting syntax error.');
+  }
+
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return emptyFail('INVALID_PAYLOAD', 'Package must be a valid JSON object.');
+  }
+
+  const recs: any[] = Array.isArray(parsed.recommendations) ? parsed.recommendations : [];
+  const totalCount = recs.length;
+  const totalMandatoryRoots = recs.filter((r) => r && r.mandatoryRoots === true).length;
+
+  // Validate item-level rules using the authoritative existing validator in patch_draft mode
+  // (ignoring only the 1..29 count ceiling error when inspecting a 30-item working package).
+  const localCheck = validateCountryDraftV1Locally(cc, parsed, 'patch_draft');
+  const packageFatalMap = new Map<string, { message: string; keys: Set<string> }>();
+  const itemIssuesByIndex = new Map<number, Set<string>>();
+
+  const keyToIndices = new Map<string, number[]>();
+  for (let i = 0; i < recs.length; i++) {
+    const k = String(recs[i]?.key || '').trim();
+    if (!k) continue;
+    const list = keyToIndices.get(k) || [];
+    list.push(i);
+    keyToIndices.set(k, list);
+  }
+
+  const addPackageFatal = (code: string, message: string, key?: string) => {
+    const existing = packageFatalMap.get(code) || { message, keys: new Set<string>() };
+    if (key) existing.keys.add(key);
+    packageFatalMap.set(code, existing);
+  };
+
+  for (const err of localCheck.blockingErrors) {
+    const code = String(err.code || 'UNKNOWN').toUpperCase();
+    // Ignore the patch_draft 1..29 count ceiling when inspecting a 30+ item working package for partial staging
+    if ((code === 'PATCH_DRAFT_TOO_LARGE' || code === 'INVALID_PATCH_COUNT') && totalCount >= 30) {
+      continue;
+    }
+    const errKey = String(err.key || '').trim();
+    const matchedIndices = errKey ? keyToIndices.get(errKey) : undefined;
+    if (PACKAGE_WIDE_INTEGRITY_ERROR_CODES.has(code) || !matchedIndices || matchedIndices.length === 0) {
+      addPackageFatal(code, err.message, err.key);
+      continue;
+    }
+    for (const idx of matchedIndices) {
+      const set = itemIssuesByIndex.get(idx) || new Set<string>();
+      set.add(code);
+      itemIssuesByIndex.set(idx, set);
+    }
+  }
+
+  // Detect duplicate English place titles across the package (package-wide identity integrity)
+  const seenTitleOwners = new Map<string, string>();
+  const duplicateTitleKeys: string[] = [];
+  for (let i = 0; i < recs.length; i++) {
+    const r = recs[i];
+    const key = String(r?.key || `#${i + 1}`).trim();
+    const title = String(r?.translations?.en?.title || '').trim();
+    if (!title) continue;
+    const normTitle = title.toLowerCase();
+    if (seenTitleOwners.has(normTitle)) {
+      duplicateTitleKeys.push(key);
+    } else {
+      seenTitleOwners.set(normTitle, key);
+    }
+  }
+  if (duplicateTitleKeys.length > 0) {
+    addPackageFatal(
+      'DUPLICATE_PLACE_NAME',
+      `Duplicate English place names detected (${duplicateTitleKeys.join(', ')}). Resolve duplicate entries before importing.`,
+      duplicateTitleKeys[0]
+    );
+    for (const dk of duplicateTitleKeys.slice(1)) {
+      packageFatalMap.get('DUPLICATE_PLACE_NAME')?.keys.add(dk);
+    }
+  }
+
+  // Check against known saved service areas if provided (never invents or defaults missing regions)
+  const knownAreaSet =
+    Array.isArray(knownServiceAreaCodes) && knownServiceAreaCodes.length > 0
+      ? new Set(knownServiceAreaCodes.map((c) => String(c || '').trim().toLowerCase()).filter(Boolean))
+      : null;
+
+  if (knownAreaSet) {
+    for (let i = 0; i < recs.length; i++) {
+      const r = recs[i];
+      const sa = String(r?.serviceAreaId || '').trim().toLowerCase();
+      if (sa && !knownAreaSet.has(sa)) {
+        const set = itemIssuesByIndex.get(i) || new Set<string>();
+        set.add('UNKNOWN_SERVICE_AREA');
+        itemIssuesByIndex.set(i, set);
+      }
+    }
+  }
+
+  // Fold in any caller-supplied workbook/server integrity blockers (e.g. DUPLICATE_REGION_NAME)
+  if (Array.isArray(extraBlockingCodes)) {
+    for (const extra of extraBlockingCodes) {
+      const code = String(extra.code || '').toUpperCase();
+      if (!code) continue;
+      if (PACKAGE_WIDE_INTEGRITY_ERROR_CODES.has(code)) {
+        addPackageFatal(code, extra.message || code, extra.itemKey);
+      }
+    }
+  }
+
+  const packageFatalErrors: PreflightPackageFatalError[] = Array.from(packageFatalMap.entries()).map(
+    ([code, info]) => ({
+      code,
+      message: info.message,
+      keys: Array.from(info.keys),
+    })
+  );
+
+  const readyKeys: string[] = [];
+  let readyMandatoryRoots = 0;
+  const heldItems: PreflightHeldItemSummary[] = [];
+  const groupKeysMap = new Map<PreflightHoldReasonGroupId, Set<string>>();
+
+  for (let i = 0; i < recs.length; i++) {
+    const r = recs[i];
+    const key = String(r?.key || `Row ${i + 1}`).trim();
+    const title = String(r?.translations?.en?.title || 'Untitled place').trim();
+    const issueSet = itemIssuesByIndex.get(i);
+    if (!issueSet || issueSet.size === 0) {
+      readyKeys.push(key);
+      if (r?.mandatoryRoots === true) readyMandatoryRoots += 1;
+    } else {
+      const reasonCodes = Array.from(issueSet);
+      const groupIds = Array.from(new Set(reasonCodes.map(classifyItemErrorToGroup)));
+      const reasonLabels = groupIds.map((gid) => HOLD_REASON_LABELS[gid]);
+      for (const gid of groupIds) {
+        const ks = groupKeysMap.get(gid) || new Set<string>();
+        ks.add(key);
+        groupKeysMap.set(gid, ks);
+      }
+      heldItems.push({ key, title, reasonCodes, reasonLabels });
+    }
+  }
+
+  const groupOrder: PreflightHoldReasonGroupId[] = [
+    'missing_coordinates',
+    'missing_region',
+    'missing_english_content',
+    'other_item_issue',
+  ];
+  const groupedReasons: PreflightReasonGroupSummary[] = groupOrder
+    .filter((gid) => (groupKeysMap.get(gid)?.size ?? 0) > 0)
+    .map((gid) => {
+      const keys = Array.from(groupKeysMap.get(gid)!);
+      return {
+        id: gid,
+        label: HOLD_REASON_LABELS[gid],
+        count: keys.length,
+        keys,
+      };
+    });
+
+  const canStageReadySubset =
+    packageFatalErrors.length === 0 &&
+    readyKeys.length >= 1 &&
+    readyKeys.length < totalCount &&
+    readyKeys.length <= 29;
+
+  return {
+    parseable: true,
+    countryCode: cc,
+    totalCount,
+    totalMandatoryRoots,
+    readyKeys,
+    readyMandatoryRoots,
+    heldItems,
+    groupedReasons,
+    packageFatalErrors,
+    canStageReadySubset,
+  };
+}
+
+/**
+ * Builds a clean, non-destructive `patch_draft` payload containing ONLY ready
+ * recommendations (1..29 items) from an existing working package without
+ * modifying or overwriting the full working JSON text.
+ *
+ * Rejects any package with package-wide integrity/country/duplicate/forbidden-field
+ * errors, and never permits held/incomplete items into the staged subset.
+ */
+export function buildReadyOnlyPatchPayload(
+  rawJsonText: string,
+  expectedCountryCode: string,
+  knownServiceAreaCodes?: string[],
+  selectedKeys?: string[]
+): {
+  ok: boolean;
+  error?: string;
+  payload?: CountryDraftPayloadV1;
+  stagedKeys: string[];
+  skippedKeys: string[];
+  preflight: CountryPackagePreflightSummary;
+} {
+  const preflight = summarizeCountryPackagePreflight(
+    rawJsonText,
+    expectedCountryCode,
+    knownServiceAreaCodes
+  );
+
+  if (!preflight.parseable || preflight.packageFatalErrors.length > 0) {
+    return {
+      ok: false,
+      error:
+        preflight.packageFatalErrors[0]?.message ||
+        'Package has integrity errors that must be fixed before staging drafts.',
+      stagedKeys: [],
+      skippedKeys: preflight.heldItems.map((h) => h.key),
+      preflight,
+    };
+  }
+
+  if (preflight.readyKeys.length === 0) {
+    return {
+      ok: false,
+      error: 'No places are ready to stage yet. Fix missing coordinates, regions, or required English fields first.',
+      stagedKeys: [],
+      skippedKeys: preflight.heldItems.map((h) => h.key),
+      preflight,
+    };
+  }
+
+  const readySet = new Set(preflight.readyKeys);
+  const chosenKeys =
+    Array.isArray(selectedKeys) && selectedKeys.length > 0
+      ? selectedKeys.filter((k) => readySet.has(k))
+      : preflight.readyKeys;
+
+  if (chosenKeys.length === 0) {
+    return {
+      ok: false,
+      error: 'Select at least 1 ready place to stage as a private draft.',
+      stagedKeys: [],
+      skippedKeys: preflight.heldItems.map((h) => h.key),
+      preflight,
+    };
+  }
+
+  if (chosenKeys.length > 29) {
+    return {
+      ok: false,
+      error: 'Selected ready subset exceeds 29 places; use Full country package (30 places) instead.',
+      stagedKeys: [],
+      skippedKeys: preflight.heldItems.map((h) => h.key),
+      preflight,
+    };
+  }
+
+  const parsed = JSON.parse(rawJsonText);
+  const chosenSet = new Set(chosenKeys);
+  const subsetRecs: CountryDraftRecommendationV1[] = (parsed.recommendations as any[]).filter((r) =>
+    chosenSet.has(String(r?.key || '').trim())
+  );
+
+  const payload: CountryDraftPayloadV1 = {
+    format: 'IDEMO-country-draft-v1',
+    countryCode: preflight.countryCode,
+    mode: 'draft',
+    recommendations: subsetRecs,
+  };
+
+  const recheck = validateCountryDraftV1Locally(preflight.countryCode, payload, 'patch_draft');
+  if (!recheck.valid) {
+    return {
+      ok: false,
+      error: recheck.blockingErrors[0]?.message || 'Ready-only subset failed local validation.',
+      stagedKeys: [],
+      skippedKeys: preflight.heldItems.map((h) => h.key),
+      preflight,
+    };
+  }
+
+  const skippedKeys = (parsed.recommendations as any[])
+    .map((r) => String(r?.key || '').trim())
+    .filter((k) => k && !chosenSet.has(k));
+
+  return {
+    ok: true,
+    payload,
+    stagedKeys: subsetRecs.map((r) => String(r.key).trim()),
+    skippedKeys,
+    preflight,
+  };
+}
+
+export interface CustomCountryMetadataInput {
+  code: string;
+  nameEn: string;
+  currencyCode: string;
+  defaultLocale: string;
+  timeZone: string;
+  phonePrefix: string;
+  isTestCountry: boolean;
+}
+
+/**
+ * Country-agnostic validator for Step 1 country setup metadata (presets and custom countries).
+ * Enforces valid ISO/currency/locale/IANA timezone/calling-code syntax and preserves
+ * permanent test-only lock for synthetic test country ZZ (Zedland).
+ */
+export function validateCustomCountryMetadata(
+  input: CustomCountryMetadataInput
+): { valid: boolean; error?: string; normalized?: CustomCountryMetadataInput } {
+  const code = String(input.code || '').trim().toUpperCase();
+  const nameEn = String(input.nameEn || '').trim();
+  const currencyCode = String(input.currencyCode || '').trim().toUpperCase();
+  const defaultLocale = String(input.defaultLocale || '').trim().toLowerCase();
+  const timeZone = String(input.timeZone || '').trim();
+  const phonePrefix = String(input.phonePrefix || '').trim();
+  const isTestCountry = Boolean(input.isTestCountry);
+
+  if (!/^[A-Z]{2,8}$/.test(code)) {
+    return { valid: false, error: 'Enter a valid 2-letter uppercase country code (for example PT, TR, or JP).' };
+  }
+  if (!nameEn) {
+    return { valid: false, error: 'Enter the country name before saving your draft.' };
+  }
+  if (!/^[A-Z]{3}$/.test(currencyCode)) {
+    return { valid: false, error: 'Currency code must be a 3-letter ISO code (for example EUR, TRY, JPY, or USD).' };
+  }
+  if (!/^[a-z]{2}(?:-[a-z0-9]{2,8})?$/i.test(defaultLocale)) {
+    return { valid: false, error: 'Primary language code must be a valid ISO code (for example en, tr, pt, or ja).' };
+  }
+  if (
+    !timeZone ||
+    (timeZone !== 'UTC' && !/^[A-Za-z_]+\/[A-Za-z0-9_+-]+(?:\/[A-Za-z0-9_+-]+)?$/.test(timeZone))
+  ) {
+    return { valid: false, error: 'Time zone must be a valid IANA identifier (for example Europe/Istanbul or Asia/Tokyo).' };
+  }
+  if (!/^\+[0-9]{1,4}$/.test(phonePrefix)) {
+    return { valid: false, error: 'Calling code must start with "+" followed by 1 to 4 digits (for example +90 or +81).' };
+  }
+  if (code === 'ZZ' && !isTestCountry) {
+    return {
+      valid: false,
+      error: 'ZZ (Zedland) is permanently reserved as a synthetic non-public test sandbox and cannot be switched to a real country draft.',
+    };
+  }
+
+  return {
+    valid: true,
+    normalized: {
+      code,
+      nameEn,
+      currencyCode,
+      defaultLocale,
+      timeZone,
+      phonePrefix,
+      isTestCountry: code === 'ZZ' ? true : isTestCountry,
+    },
+  };
+}
+
+export interface ResumableWizardCountryEntry {
+  countryCode: string;
+  countryNameEn: string;
+  countryNameLocal: string;
+  currencyCode: string;
+  defaultLocale: string;
+  timeZone: string;
+  phonePrefix: string;
+  isTestCountry: boolean;
+  publicLaunchStatus: string;
+  source: 'database' | 'database_and_local' | 'local_only';
+  currentStep: number;
+  serviceAreas: WizardServiceAreaDraft[];
+  localDraft?: CountryOnboardingWizardDraft;
+}
+
+/**
+ * Merges authoritative authorized DB draft countries (from Studio country scope)
+ * with browser-local saved wizard drafts so a Super Admin can safely resume any
+ * authorized STUDIO_DRAFT country across browsers/devices without relying on localStorage alone.
+ */
+export function mergeResumableCountryDrafts(
+  localDrafts: Record<string, CountryOnboardingWizardDraft>,
+  authorizedDbCountries?: Array<{
+    countryCode: string;
+    nameEn: string;
+    publicLaunchStatus: string;
+    isTestCountry?: boolean;
+    config?: Record<string, any>;
+  }>
+): ResumableWizardCountryEntry[] {
+  const byCode = new Map<string, ResumableWizardCountryEntry>();
+
+  if (Array.isArray(authorizedDbCountries)) {
+    for (const dbEntry of authorizedDbCountries) {
+      const code = String(dbEntry.countryCode || '').trim().toUpperCase();
+      if (!code) continue;
+      const launchStatus = String(dbEntry.publicLaunchStatus || 'STUDIO_DRAFT').toUpperCase();
+      // Only include non-LIVE drafts or test sandboxes in the resumable onboarding strip
+      if (launchStatus === 'LIVE' && !dbEntry.isTestCountry) continue;
+
+      const preset = COUNTRY_PRESETS.find((p) => p.code === code);
+      const local = localDrafts[code];
+      const cfg = dbEntry.config && typeof dbEntry.config === 'object' ? dbEntry.config : {};
+      const dbAreasRaw = Array.isArray(cfg.serviceAreas) ? cfg.serviceAreas : [];
+      const dbAreas: WizardServiceAreaDraft[] = dbAreasRaw
+        .map((a: any) => ({
+          code: String(a?.code || '').trim(),
+          name_en: String(a?.name_en || a?.nameEn || a?.code || '').trim(),
+          name_sr: String(a?.name_sr || a?.name_local || a?.name_en || a?.code || '').trim(),
+        }))
+        .filter((a: WizardServiceAreaDraft) => Boolean(a.code));
+
+      const dbStep =
+        typeof cfg.wizardDraftStep === 'number' && cfg.wizardDraftStep >= 1 && cfg.wizardDraftStep <= 6
+          ? cfg.wizardDraftStep
+          : dbAreas.length > 0
+            ? 3
+            : 2;
+
+      byCode.set(code, {
+        countryCode: code,
+        countryNameEn: dbEntry.nameEn || local?.countryNameEn || preset?.nameEn || code,
+        countryNameLocal: local?.countryNameLocal || preset?.nameLocal || dbEntry.nameEn || code,
+        currencyCode: local?.currencyCode || preset?.currencyCode || 'EUR',
+        defaultLocale: local?.defaultLocale || preset?.defaultLocale || 'en',
+        timeZone:
+          (typeof cfg.timeZone === 'string' && cfg.timeZone.trim()) ||
+          local?.timeZone ||
+          preset?.timeZone ||
+          'UTC',
+        phonePrefix: local?.phonePrefix || preset?.phonePrefix || '+39',
+        isTestCountry: code === 'ZZ' ? true : Boolean(dbEntry.isTestCountry),
+        publicLaunchStatus: launchStatus,
+        source: local ? 'database_and_local' : 'database',
+        currentStep: local?.currentStep ? Math.min(6, Math.max(1, local.currentStep)) : dbStep,
+        serviceAreas: dbAreas.length > 0 ? dbAreas : local?.serviceAreas || [],
+        localDraft: local,
+      });
+    }
+  }
+
+  for (const local of Object.values(localDrafts || {})) {
+    const code = String(local?.countryCode || '').trim().toUpperCase();
+    if (!code || byCode.has(code)) continue;
+    byCode.set(code, {
+      countryCode: code,
+      countryNameEn: local.countryNameEn || code,
+      countryNameLocal: local.countryNameLocal || local.countryNameEn || code,
+      currencyCode: local.currencyCode || 'EUR',
+      defaultLocale: local.defaultLocale || 'en',
+      timeZone: local.timeZone || 'UTC',
+      phonePrefix: local.phonePrefix || '+39',
+      isTestCountry: code === 'ZZ' ? true : Boolean(local.isTestCountry),
+      publicLaunchStatus: 'STUDIO_DRAFT',
+      source: 'local_only',
+      currentStep: Math.min(6, Math.max(1, local.currentStep || 1)),
+      serviceAreas: local.serviceAreas || [],
+      localDraft: local,
+    });
+  }
+
+  return Array.from(byCode.values()).sort((a, b) => {
+    const aDb = a.source === 'local_only' ? 1 : 0;
+    const bDb = b.source === 'local_only' ? 1 : 0;
+    if (aDb !== bDb) return aDb - bDb;
+    if (a.isTestCountry !== b.isTestCountry) return a.isTestCountry ? 1 : -1;
+    const aTs = a.localDraft?.savedAt || '';
+    const bTs = b.localDraft?.savedAt || '';
+    if (aTs !== bTs) return bTs.localeCompare(aTs);
+    return a.countryCode.localeCompare(b.countryCode);
+  });
+}
+
 
 
 

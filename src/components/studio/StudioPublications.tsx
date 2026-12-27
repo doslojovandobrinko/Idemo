@@ -92,6 +92,9 @@ interface StudioPublicationsProps {
   onNavigateTab?: (tab: 'dashboard' | 'recommendations' | 'collections' | 'partners' | 'publications' | 'destinations' | 'operations' | 'settings', itemId?: string) => void;
   supabaseClient?: any;
   isCreator?: boolean;
+  isCountrySuperAdmin?: boolean;
+  canPublishLiveUpdates?: boolean;
+  canActivateCountry?: boolean;
   onRefreshCountryScope?: () => Promise<void> | void;
 }
 
@@ -101,6 +104,9 @@ export function StudioPublications({
   onNavigateTab,
   supabaseClient,
   isCreator = false,
+  isCountrySuperAdmin = false,
+  canPublishLiveUpdates = false,
+  canActivateCountry = false,
   onRefreshCountryScope,
 }: StudioPublicationsProps) {
   const activeCountryId = countryCodeToId(activeCountryCode);
@@ -136,6 +142,16 @@ export function StudioPublications({
     : `IDEMO ${resolvedCountryName}`;
   const resolvedLaunchStatus =
     serverCountryReadiness?.public_launch_status || staticCountryMeta?.publicLaunchStatus || 'STUDIO_DRAFT';
+  const isCountryLive = resolvedLaunchStatus === 'LIVE';
+  const canExecutePublish =
+    !isTestCountryBlocked &&
+    (isCountryLive
+      ? Boolean(isCreator || canPublishLiveUpdates)
+      : Boolean(isCreator || canActivateCountry));
+  const canExecuteRollback =
+    !isTestCountryBlocked &&
+    isCountryLive &&
+    Boolean(isCreator || canPublishLiveUpdates);
 
   const countryDestinations = useMemo(() => {
     if (activeCountryCode === 'RS') return DESTINATIONS;
@@ -451,10 +467,14 @@ export function StudioPublications({
       });
       return;
     }
-    if (!isCreator) {
+    if (!canExecutePublish) {
       setActionFeedback({
         type: 'error',
-        message: 'Only the Creator account can authorize server-side country publication and public activation.',
+        message: !isCountryLive
+          ? 'Initial public activation requires the verified Global Creator account. All draft places and approved photos remain saved.'
+          : isCountrySuperAdmin
+            ? 'Direct LIVE publishing requires both country-level franchise publishing and your Country Super Admin publish entitlement to be enabled by the Global Creator.'
+            : 'Only the verified Global Creator or an entitled Country Super Admin for this LIVE country can publish releases.',
       });
       return;
     }
@@ -508,10 +528,12 @@ export function StudioPublications({
 
   const handleExecuteAtomicPublication = async () => {
     if (!draftPackage) return;
-    if (!isCreator) {
+    if (!canExecutePublish) {
       setActionFeedback({
         type: 'error',
-        message: 'Creator authentication is required for authoritative server-side publication.',
+        message: !isCountryLive
+          ? 'Initial public activation requires the verified Global Creator account.'
+          : 'Authoritative server-side publication requires the Global Creator or an entitled Country Super Admin for this country.',
       });
       setShowConfirmModal(false);
       return;
@@ -535,7 +557,7 @@ export function StudioPublications({
         countryCode: activeCountryCode,
         packageVersion: draftPackage.manifest.packageVersion,
         releaseNotes: releaseNotes.trim() || `IDEMO ${resolvedCountryName} Release v${draftPackage.manifest.packageVersion}`,
-        activateCountry: true,
+        activateCountry: Boolean(isCreator && !isCountryLive),
       });
 
       if (!result.success) {
@@ -590,10 +612,12 @@ export function StudioPublications({
 
   const handleInitiateRollback = (record: PackageReleaseRecord) => {
     setActionFeedback(null);
-    if (!isCreator) {
+    if (!canExecuteRollback) {
       setActionFeedback({
         type: 'error',
-        message: 'Only the Creator account can execute a server-side country release rollback.',
+        message: isTestCountryBlocked
+          ? 'Permanent test countries cannot publish or roll back public releases.'
+          : 'Server-side release rollback requires the verified Global Creator or a publish-entitled Country Super Admin on a LIVE country.',
       });
       return;
     }
@@ -1420,10 +1444,10 @@ export function StudioPublications({
             <button
               data-testid="publications-generate-package-btn"
               onClick={handlePreparePackageGeneration}
-              disabled={isBuilding || isExecutingServerPublish || serverActivationBlocked || !isCreator}
+              disabled={isBuilding || isExecutingServerPublish || serverActivationBlocked || !canExecutePublish}
               className="w-full py-3.5 px-4 rounded-2xl bg-[#23251E] hover:bg-[#32352B] text-white font-mono text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md active:scale-98 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {serverActivationBlocked || !isCreator ? (
+              {serverActivationBlocked || !canExecutePublish ? (
                 <Lock size={16} className="text-[#C5A059]" />
               ) : (
                 <RefreshCw size={16} className={`text-[#C5A059] ${isBuilding || isExecutingServerPublish ? 'animate-spin' : ''}`} />
@@ -1431,8 +1455,12 @@ export function StudioPublications({
               <span>
                 {isTestCountryBlocked
                   ? 'Blocked — Protected Test Country'
-                  : !isCreator
-                  ? 'Creator Authority Required to Publish'
+                  : !canExecutePublish
+                  ? !isCountryLive
+                    ? 'Global Creator Required for Initial Activation'
+                    : isCountrySuperAdmin
+                      ? 'Publish Entitlement Required'
+                      : 'Creator or Entitled Country Admin Required'
                   : mediaStandardBlocked
                   ? `Blocked — ${serverCountryReadiness?.approved_distinct_media_count ?? 0}/${serverCountryReadiness?.required_approved_media_count ?? 30} Approved Photos`
                   : translationsBlocked
@@ -1441,19 +1469,25 @@ export function StudioPublications({
                   ? 'Blocked — Server Readiness Incomplete'
                   : isBuilding || isExecutingServerPublish
                   ? 'Preparing Server Release...'
-                  : 'Publish & Activate Country Release'}
+                  : isCountryLive
+                    ? 'Publish Live Country Update'
+                    : 'Publish & Activate Country Release'}
               </span>
             </button>
 
-            {(serverActivationBlocked || !isCreator) && (
+            {(serverActivationBlocked || !canExecutePublish) && (
               <p
                 data-testid="publications-media-lock-note"
                 className="text-[11px] text-[#800020] font-sans leading-relaxed bg-[#FAF5F6] border border-[#E7CFD4] rounded-xl p-3"
               >
                 {isTestCountryBlocked
                   ? 'This workspace is marked as an internal test country and can never be activated publicly.'
-                  : !isCreator
-                  ? 'Public country activation, photo promotion to public delivery, and server release rollback are restricted to the Creator account.'
+                  : !canExecutePublish
+                  ? !isCountryLive
+                    ? 'Initial public activation of a draft country is restricted to the verified Global Creator. Your assigned Country Super Admin can prepare drafts, stage and approve all 30 photographs, and complete all 7 languages ahead of Creator activation.'
+                    : isCountrySuperAdmin
+                      ? 'This country is LIVE, but direct franchise publishing is currently disabled. Both the country franchise publish flag and your Country Super Admin publish permission must be enabled by the Global Creator.'
+                      : 'Public release publication and rollback require either the verified Global Creator or a publish-entitled Country Super Admin assigned to this country.'
                   : (serverCountryReadiness?.blocking_reasons || []).length > 0
                   ? `Server blockers: ${(serverCountryReadiness?.blocking_reasons || []).join(' · ')}`
                   : `Country release is locked until all ${serverCountryReadiness?.required_approved_media_count ?? 30} distinct, location-accurate hero photographs (including all 5 mandatory Roots) and all 7 languages pass server verification. Incomplete drafts remain saved safely.`}
@@ -1526,12 +1560,12 @@ export function StudioPublications({
             </div>
 
             <p className="text-xs text-[#8C8A7D] leading-relaxed">
-              Restore a previously verified server release manifest for {resolvedCountryName}. Creator authorization is required.
+              Restore a previously verified server release manifest for {resolvedCountryName}. Requires Global Creator or publish-entitled Country Super Admin authority on a LIVE country.
             </p>
 
             <button
               type="button"
-              disabled={!isCreator || isExecutingServerRollback}
+              disabled={!canExecuteRollback || isExecutingServerRollback}
               onClick={() => {
                 const prev = history.find(h => h.status === 'SUPERSEDED');
                 if (prev) {

@@ -11,6 +11,12 @@ import {
   isPartnerUnavailabilityOutcome,
   UNAVAILABLE_SEEN_SIGNATURE,
 } from './conciergeUnavailabilityCopy';
+import {
+  buildProposalSeenSignature,
+  isProposalSignatureSeen,
+  sanitizeSeenSignatureForWrite,
+  type CachedProposalWithLifecycleMeta,
+} from './proposalLifecycleUtils';
 
 const STORAGE_KEY_V2 = 'idemo_inquiries_v2';
 const STORAGE_KEY_V1 = 'idemo_inquiries_v1';
@@ -307,39 +313,198 @@ export function updateInquiryServerStatusV2(
   }
 }
 
+export function isExplicitDevLocalFixtureMatch(
+  matchId?: string | null,
+  isDevOverride?: boolean
+): boolean {
+  const isDev =
+    typeof isDevOverride === 'boolean'
+      ? isDevOverride
+      : Boolean((import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV);
+  if (!isDev) return false;
+  const trimmed = typeof matchId === 'string' ? matchId.trim() : '';
+  return trimmed.startsWith('local_match_') || trimmed.startsWith('dev_fixture_');
+}
+
+export function isValidProposalIdentityMatch(
+  prev: import('../types').CachedProposalRecord | null | undefined,
+  nextMatchId?: string | null,
+  nextResponseId?: string | null
+): boolean {
+  if (!prev) return false;
+  const prevMatch = typeof prev.match_id === 'string' ? prev.match_id.trim() : '';
+  const prevResp = typeof prev.response_id === 'string' ? prev.response_id.trim() : '';
+  const currMatch = typeof nextMatchId === 'string' ? nextMatchId.trim() : '';
+  const currResp = typeof nextResponseId === 'string' ? nextResponseId.trim() : '';
+  return (
+    prevMatch.length > 0 &&
+    prevResp.length > 0 &&
+    currMatch.length > 0 &&
+    currResp.length > 0 &&
+    prevMatch === currMatch &&
+    prevResp === currResp
+  );
+}
+
+export interface UpdateCachedProposalOptions {
+  /** Timestamp (ms) when the originating request started; prevents delayed out-of-order responses from overwriting newer state. */
+  expectedStartedAt?: number;
+  /** Allow writing a proposal even if a confirmed arrangement already exists (default false). */
+  allowWhenConfirmed?: boolean;
+}
+
 export function updateInquiryCachedProposalV2(
   serverInquiryId: string,
-  proposal: import('../types').CachedProposalRecord | null
-): void {
-  if (!serverInquiryId) return;
+  proposal: CachedProposalWithLifecycleMeta | null,
+  options?: UpdateCachedProposalOptions
+): boolean {
+  if (!serverInquiryId) return false;
   try {
     const all = getAllInquiriesV2();
     const target = all.find((i) => i.server_inquiry_id === serverInquiryId || i.local_queue_id === serverInquiryId);
-    if (target) {
-      if (proposal && target.cached_proposal) {
-        target.cached_proposal = {
-          ...target.cached_proposal,
-          ...proposal,
-          visitor_read_at:
-            proposal.visitor_read_at !== undefined
-              ? proposal.visitor_read_at
-              : target.cached_proposal.visitor_read_at,
-          partner_name: proposal.partner_name ?? target.cached_proposal.partner_name,
-          partner_code: proposal.partner_code ?? target.cached_proposal.partner_code,
-          partner_category: proposal.partner_category ?? target.cached_proposal.partner_category,
-          partner_photo_url: proposal.partner_photo_url ?? target.cached_proposal.partner_photo_url,
-          partner_intro: proposal.partner_intro ?? target.cached_proposal.partner_intro,
-          partner_languages: proposal.partner_languages ?? target.cached_proposal.partner_languages,
-          contact_phone: proposal.contact_phone ?? target.cached_proposal.contact_phone,
-          contact_email: proposal.contact_email ?? target.cached_proposal.contact_email,
-        };
-      } else {
-        target.cached_proposal = proposal;
+    if (!target) return false;
+
+    const prev = target.cached_proposal || null;
+    const expectedStartedAt = options?.expectedStartedAt;
+
+    if (proposal === null) {
+      if (
+        typeof expectedStartedAt === 'number' &&
+        prev &&
+        typeof prev.cached_at === 'number' &&
+        prev.cached_at > expectedStartedAt
+      ) {
+        return false;
       }
+      target.cached_proposal = null;
       safeStorage.setItem(STORAGE_KEY_V2, JSON.stringify(all));
+      return true;
     }
+
+    const nextMatchId = typeof proposal.match_id === 'string' ? proposal.match_id.trim() : '';
+    const nextResponseId = typeof proposal.response_id === 'string' ? proposal.response_id.trim() : '';
+
+    // Safeguard 4: Never preserve cached partner info or store malformed records with empty identifiers
+    if (!nextMatchId || !nextResponseId) {
+      return false;
+    }
+
+    // Safeguard 3: Never allow delayed/obsolete proposal updates to resurrect after confirmation
+    if (!options?.allowWhenConfirmed && target.confirmed_arrangement) {
+      return false;
+    }
+
+    // Safeguard 3: Ignore delayed out-of-order responses that started before a newer local/server update
+    if (
+      typeof expectedStartedAt === 'number' &&
+      prev &&
+      typeof prev.cached_at === 'number' &&
+      prev.cached_at > expectedStartedAt
+    ) {
+      return false;
+    }
+
+    const sameIdentity = isValidProposalIdentityMatch(prev, nextMatchId, nextResponseId);
+    const incomingAny = proposal as unknown as Record<string, unknown>;
+
+    const resolveOptionalString = (
+      field: 'partner_name' | 'partner_code' | 'partner_category',
+      fallback?: string
+    ): string | undefined => {
+      if (field in incomingAny && incomingAny[field] !== undefined) {
+        const val = incomingAny[field];
+        return typeof val === 'string' ? val : undefined;
+      }
+      return sameIdentity ? fallback : undefined;
+    };
+
+    const resolveNullableString = (
+      field:
+        | 'proposed_start_at'
+        | 'proposed_end_at'
+        | 'visitor_read_at'
+        | 'partner_photo_url'
+        | 'partner_intro'
+        | 'contact_phone'
+        | 'contact_email',
+      fallback?: string | null
+    ): string | null | undefined => {
+      if (field in incomingAny && incomingAny[field] !== undefined) {
+        const val = incomingAny[field];
+        return val === null ? null : typeof val === 'string' ? val : null;
+      }
+      return sameIdentity ? fallback : undefined;
+    };
+
+    const resolveStringArray = (
+      field: 'partner_languages',
+      fallback?: string[]
+    ): string[] | undefined => {
+      if (field in incomingAny && incomingAny[field] !== undefined) {
+        const val = incomingAny[field];
+        return Array.isArray(val) ? (val as string[]) : undefined;
+      }
+      return sameIdentity ? fallback : undefined;
+    };
+
+    const prevMeta = prev as CachedProposalWithLifecycleMeta | null;
+    const resolvedProposedStart = resolveNullableString('proposed_start_at', prev?.proposed_start_at);
+    const resolvedProposedEnd = resolveNullableString('proposed_end_at', prev?.proposed_end_at);
+    const resolvedReadAt = resolveNullableString('visitor_read_at', prev?.visitor_read_at);
+
+    const resolveNullableMetaString = (
+      field: 'expires_at' | 'counter_proposed_start_at' | 'counter_proposed_end_at',
+      fallback?: string | null
+    ): string | null | undefined => {
+      if (field in incomingAny) {
+        const val = incomingAny[field];
+        if (val === null) return null;
+        if (typeof val === 'string') return val;
+      }
+      return sameIdentity ? fallback : undefined;
+    };
+
+    const resolvedExpiresAt = resolveNullableMetaString('expires_at', prevMeta?.expires_at);
+    const resolvedCounterStart = resolveNullableMetaString('counter_proposed_start_at', prevMeta?.counter_proposed_start_at);
+    const resolvedCounterEnd = resolveNullableMetaString('counter_proposed_end_at', prevMeta?.counter_proposed_end_at);
+    const resolvedHasCountered =
+      'has_countered' in incomingAny && typeof incomingAny.has_countered === 'boolean'
+        ? incomingAny.has_countered
+        : sameIdentity
+          ? prevMeta?.has_countered
+          : undefined;
+
+    const nextCached: CachedProposalWithLifecycleMeta = {
+      schema_version: 1,
+      match_id: nextMatchId,
+      response_id: nextResponseId,
+      response_type: proposal.response_type,
+      message: proposal.message,
+      proposed_start_at: resolvedProposedStart !== undefined ? resolvedProposedStart : null,
+      proposed_end_at: resolvedProposedEnd !== undefined ? resolvedProposedEnd : null,
+      visitor_read_at: resolvedReadAt !== undefined ? resolvedReadAt : null,
+      partner_name: resolveOptionalString('partner_name', prev?.partner_name),
+      partner_code: resolveOptionalString('partner_code', prev?.partner_code),
+      partner_category: resolveOptionalString('partner_category', prev?.partner_category),
+      partner_photo_url: resolveNullableString('partner_photo_url', prev?.partner_photo_url),
+      partner_intro: resolveNullableString('partner_intro', prev?.partner_intro),
+      partner_languages: resolveStringArray('partner_languages', prev?.partner_languages),
+      contact_phone: resolveNullableString('contact_phone', prev?.contact_phone),
+      contact_email: resolveNullableString('contact_email', prev?.contact_email),
+      cached_at: typeof proposal.cached_at === 'number' && proposal.cached_at > 0 ? proposal.cached_at : Date.now(),
+    };
+    if (resolvedExpiresAt !== undefined) nextCached.expires_at = resolvedExpiresAt;
+    if (resolvedHasCountered !== undefined) nextCached.has_countered = resolvedHasCountered;
+    if (resolvedCounterStart !== undefined) nextCached.counter_proposed_start_at = resolvedCounterStart;
+    if (resolvedCounterEnd !== undefined) nextCached.counter_proposed_end_at = resolvedCounterEnd;
+
+    target.cached_proposal = nextCached;
+
+    safeStorage.setItem(STORAGE_KEY_V2, JSON.stringify(all));
+    return true;
   } catch (err) {
     console.error('Failed to update cached proposal in V2 storage:', err);
+    return false;
   }
 }
 
@@ -355,9 +520,9 @@ export function getCachedProposalByServerId(
     if (
       cached.schema_version === 1 &&
       typeof cached.match_id === 'string' &&
-      cached.match_id.length > 0 &&
+      cached.match_id.trim().length > 0 &&
       typeof cached.response_id === 'string' &&
-      cached.response_id.length > 0 &&
+      cached.response_id.trim().length > 0 &&
       typeof cached.message === 'string'
     ) {
       return cached;
@@ -369,8 +534,11 @@ export function getCachedProposalByServerId(
   }
 }
 
-export function clearCachedProposalV2(serverInquiryId: string): void {
-  updateInquiryCachedProposalV2(serverInquiryId, null);
+export function clearCachedProposalV2(
+  serverInquiryId: string,
+  options?: UpdateCachedProposalOptions
+): boolean {
+  return updateInquiryCachedProposalV2(serverInquiryId, null, options);
 }
 
 export function saveConfirmedArrangementV2(
@@ -529,16 +697,18 @@ export function isProposalSeen(inquiryId: string, signature?: string): boolean {
   if (!inquiryId) return true;
   const store = getSeenProposals();
   const storedSig = store[inquiryId];
-  if (!storedSig) return false;
+  if (!storedSig || storedSig === 'seen') return false;
   if (!signature) return true;
-  return storedSig === signature || storedSig === 'seen';
+  return isProposalSignatureSeen(storedSig, signature);
 }
 
-export function markProposalAsSeen(inquiryId: string, signature: string = 'seen'): void {
+export function markProposalAsSeen(inquiryId: string, signature?: string): void {
   if (!inquiryId) return;
+  const cleanSignature = sanitizeSeenSignatureForWrite(signature);
+  if (!cleanSignature) return;
   try {
     const store = getSeenProposals();
-    store[inquiryId] = signature;
+    store[inquiryId] = cleanSignature;
     safeStorage.setItem(SEEN_PROPOSALS_KEY, JSON.stringify(store));
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new Event('idemo_proposal_state_change'));
@@ -590,8 +760,8 @@ export function getUnreadProposalsCount(targetCountry?: CountryId): number {
           if (cached.visitor_read_at) {
             continue;
           }
-          const sig = `${cached.match_id}_${cached.response_id || 'active'}`;
-          if (!isProposalSeen(serverId, sig)) {
+          const sig = buildProposalSeenSignature(cached.match_id, cached.response_id);
+          if (sig && !isProposalSeen(serverId, sig)) {
             count++;
           }
         }

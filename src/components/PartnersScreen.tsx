@@ -182,10 +182,17 @@ import {
 } from '../lib/inquiryStorage';
 import { CachedProposalRecord, InquiryRecordV2, ConfirmedArrangementRecord } from '../types';
 import { ensureEnglishSync, ensureEnglishPartnerResponse } from '../lib/inquiryTranslation';
+import {
+  buildDestinationLocalTimeWindow,
+  buildSanitizedSyntheticBridgeProposal,
+  formatDestinationScheduleWindow,
+  isAuthorizedSyntheticDevContext,
+  resolvePartnerOpportunityCountry,
+  resolveServerCounterProposal,
+} from '../lib/proposalLifecycleUtils';
 import { 
   checkPartnerHasUnseenInquiries, 
   markPartnerInquiriesAsSeen, 
-  markAllActivePartnerInquiriesSeen,
   getPartnerSeenMessageCount, 
   markPartnerMessagesAsSeen,
   getPartnerInquiryBadgeKey
@@ -1408,13 +1415,14 @@ export default function PartnersScreen({
       (opp.inquiry_id && getConfirmedArrangementByServerId(opp.inquiry_id))
     );
 
-    const oppInferredCountry = inferCountryFromInquiry({
+    const resolvedOppCountry = resolvePartnerOpportunityCountry({
       country_id: existingPortalInq?.country_id,
       country_code: (opp as any).country_code || existingPortalInq?.country_code,
       recommendation_id: opp.recommendation_id,
       recommendation_title: opp.recommendation_title,
     });
-    const oppCountryCodeMap = { serbia: 'RS', montenegro: 'ME', croatia: 'HR', hungary: 'HU' } as const;
+    const oppInferredCountry = resolvedOppCountry.countryId;
+    const serverCounterProposal = resolveServerCounterProposal((opp as any).counter_proposal);
 
     return {
       id: matchId || opp.inquiry_id,
@@ -1422,8 +1430,8 @@ export default function PartnersScreen({
       inquiryId: opp.inquiry_id,
       recId: opp.recommendation_id,
       recTitle: opp.recommendation_title,
-      country_id: oppInferredCountry,
-      country_code: oppCountryCodeMap[oppInferredCountry],
+      country_id: oppInferredCountry ?? undefined,
+      country_code: resolvedOppCountry.countryCode ?? undefined,
       partnerId,
       partnerName,
       status: isConfirmed ? 'Confirmed by Traveler' : matchStatus,
@@ -1439,11 +1447,8 @@ export default function PartnersScreen({
       createdAt: opp.created_at || new Date().toISOString(),
       requestedStartAt: opp.requested_start_at,
       requestedEndAt: opp.requested_end_at,
-      counterProposal: (opp as any).counter_proposal || (opp.match_status === 'counter_by_visitor' ? {
-        proposedStartAt: opp.requested_start_at,
-        notes: parsed.cleanFreeQuery
-      } : undefined),
-      geography: oppInferredCountry === activeCountryId ? activeCountryPortalMeta.defaultGeography : oppInferredCountry,
+      counterProposal: serverCounterProposal,
+      geography: oppInferredCountry === activeCountryId ? activeCountryPortalMeta.defaultGeography : (oppInferredCountry || activeCountryPortalMeta.defaultGeography),
       language: parsed.parsedLang || 'English',
       budget: parsed.parsedOrbBudget || undefined,
       availableTime: parsed.parsedOrbTime || undefined,
@@ -2373,10 +2378,14 @@ export default function PartnersScreen({
     }
   };
 
-  const handleViewOpportunity = async (matchId: string) => {
+  const handleViewOpportunity = async (matchId: string, explicitBadgeKey?: string) => {
     if (!matchId) return;
     const res = await viewPartnerOpportunity(matchId);
     if (res.success) {
+      // 3C-B4: Honest offline — mark local seen ONLY after server confirms view_opportunity
+      if (explicitBadgeKey && !explicitBadgeKey.startsWith('confirmed_')) {
+        markPartnerInquiriesAsSeen([explicitBadgeKey]);
+      }
       setInquiries(prev => prev.map(inq => (inq.matchId === matchId || inq.id === matchId) ? { ...inq, matchStatus: 'viewed', rawMatchStatus: 'viewed' } : inq));
       window.dispatchEvent(new CustomEvent('idemo_partner_opportunity_change'));
     }
@@ -2386,226 +2395,121 @@ export default function PartnersScreen({
     inquiry: Partial<Inquiry>,
     partnerName: string,
     message: string,
-    alternativeOffer?: { date: string; time: string; note: string }
+    alternativeOffer?: { date: string; time: string; note: string; startIso?: string; endIso?: string },
+    serverResponseId?: string
   ) => {
     try {
-      const allVisitorInquiries = getAllInquiriesV2();
+      const activeSession = partnerSessionStorage.getPartnerSession();
+      if (
+        !isAuthorizedSyntheticDevContext({
+          sessionToken: activeSession?.sessionToken,
+          matchId: inquiry.matchId,
+        })
+      ) {
+        // Production & ordinary DEV requests rely exclusively on authoritative server sync
+        return;
+      }
 
-      // Find the matching visitor inquiry record:
-      // Pass 1: exact inquiryId / id match (critical when same recommendation is booked on multiple dates)
-      let target = allVisitorInquiries?.find(vInq => {
+      const allVisitorInquiries = getAllInquiriesV2();
+      // Exact inquiryId / id match ONLY (never fuzzy title matching or fabricated authoritative fallback records)
+      const target = allVisitorInquiries?.find(vInq => {
         if (inquiry.inquiryId && (vInq.server_inquiry_id === inquiry.inquiryId || vInq.local_queue_id === inquiry.inquiryId)) return true;
         if (inquiry.id && (vInq.server_inquiry_id === inquiry.id || vInq.local_queue_id === inquiry.id)) return true;
         return false;
       });
-
-      // Pass 2: fallback by recommendation + requested date (preferring unconfirmed inquiries)
-      if (!target && allVisitorInquiries?.length) {
-        const normInqRecId = String(inquiry.recId || '').replace(/^rec_/, '').trim();
-        const targetDateIso = String(inquiry.requestedStartAt || '').trim().slice(0, 10);
-        const recMatches = allVisitorInquiries.filter(vInq => {
-          const normVRecId = String(vInq.recommendation_id || '').replace(/^rec_/, '').trim();
-          const normVDbId = String(vInq.recommendation_db_id || '').replace(/^rec_/, '').trim();
-          if (normInqRecId && (normVRecId === normInqRecId || normVDbId === normInqRecId)) return true;
-          if (inquiry.recId && (vInq.recommendation_id === inquiry.recId || vInq.recommendation_db_id === inquiry.recId)) return true;
-          if (inquiry.recTitle && vInq.recommendation_title) {
-            const t1 = inquiry.recTitle.toLowerCase().trim();
-            const t2 = vInq.recommendation_title.toLowerCase().trim();
-            if (t1.includes(t2) || t2.includes(t1) || (t1.includes('banjska') && t2.includes('banjska'))) return true;
-          }
-          return false;
-        });
-
-        if (recMatches.length > 0) {
-          const dateMatch = targetDateIso && /^\d{4}-\d{2}-\d{2}$/.test(targetDateIso)
-            ? recMatches.find(vInq => {
-                const vDate = String(vInq.preferred_date || vInq.requested_start_at || '').trim().slice(0, 10);
-                return vDate === targetDateIso;
-              })
-            : undefined;
-          target =
-            dateMatch ||
-            [...recMatches].reverse().find(vInq => !vInq.confirmed_arrangement) ||
-            recMatches[recMatches.length - 1];
-        }
-      }
-
-      if (!target) {
-        // Fallback creation if inquiry originated directly in runtime testing
-        // Try to locate recommendation in active country catalog if title or recId is provided
-        const normRecId = String(inquiry.recId || '').replace(/^rec_/, '').trim();
-        const catalogMatch =
-          activeCountryCatalogRecs.find(
-            r => String(r.id) === normRecId || (inquiry.recTitle && r.title.toLowerCase().includes(inquiry.recTitle.toLowerCase()))
-          ) ||
-          (activeCountryId === 'serbia'
-            ? INITIAL_RECOMMENDATIONS.find(
-                r => String(r.id) === normRecId || (inquiry.recTitle && r.title.toLowerCase().includes(inquiry.recTitle.toLowerCase()))
-              )
-            : undefined);
-
-        const fallbackQueueId = `inq_${Date.now()}`;
-        const fallbackRecId = catalogMatch ? String(catalogMatch.id) : (inquiry.recId || '');
-        const fallbackRecTitle = catalogMatch ? catalogMatch.title : (inquiry.recTitle || 'Curated Experience');
-
-        const fallbackRecord: InquiryRecordV2 = {
-          local_queue_id: fallbackQueueId,
-          recommendation_id: fallbackRecId,
-          recommendation_title: fallbackRecTitle,
-          visitor_name: inquiry.visitorName || 'Verified Traveler',
-          visitor_notes: inquiry.query || 'Arrangement request',
-          requested_start_at: inquiry.requestedStartAt || new Date().toISOString(),
-          requested_end_at: inquiry.requestedEndAt || new Date(Date.now() + 2 * 3600000).toISOString(),
-          preferred_date: new Date().toISOString().split('T')[0],
-          preferred_time: inquiry.availableTime || 'Anytime',
-          status: 'submitted',
-          is_server_authoritative: true,
-          created_at: new Date().toISOString(),
-          client_request_id: `req_${Date.now()}`,
-          country_id: activeCountryId,
-          country_code: activeCountryIsoCode,
-        };
-        saveInquiryRecordV2(fallbackRecord);
-        target = fallbackRecord;
-      }
+      if (!target) return;
 
       const serverOrLocalId = target.server_inquiry_id || target.local_queue_id;
-      const matchId = inquiry.matchId || `match_${target.recommendation_id || Date.now()}`;
-      const responseId = `resp_${Date.now()}`;
+      const matchId = inquiry.matchId?.trim() || '';
+      const responseId = (serverResponseId || '').trim() || `resp_${Date.now()}`;
+      if (!serverOrLocalId || !matchId) return;
 
       let proposedStartAt: string | null = null;
       let proposedEndAt: string | null = null;
       if (alternativeOffer) {
-        proposedStartAt = `${alternativeOffer.date}T${alternativeOffer.time || '10:00'}:00Z`;
-        proposedEndAt = `${alternativeOffer.date}T${alternativeOffer.time ? String(parseInt(alternativeOffer.time.split(':')[0]) + 2).padStart(2, '0') + ':00' : '12:00'}:00Z`;
+        if (alternativeOffer.startIso && alternativeOffer.endIso) {
+          proposedStartAt = alternativeOffer.startIso;
+          proposedEndAt = alternativeOffer.endIso;
+        } else {
+          const altWindow = buildDestinationLocalTimeWindow({
+            dateIso: alternativeOffer.date,
+            timeHHMM: alternativeOffer.time,
+            defaultTimeHHMM: '10:00',
+            durationHours: 2,
+            countryInput:
+              (inquiry as { country_code?: string; country_id?: string }).country_code ||
+              (inquiry as { country_code?: string; country_id?: string }).country_id ||
+              activeCountryId,
+          });
+          if (altWindow.ok && altWindow.startIso && altWindow.endIso) {
+            proposedStartAt = altWindow.startIso;
+            proposedEndAt = altWindow.endIso;
+          }
+        }
+      } else if (inquiry.counterProposal?.proposedStartAt) {
+        proposedStartAt = inquiry.counterProposal.proposedStartAt;
+        proposedEndAt = inquiry.counterProposal.proposedEndAt || null;
       } else if (inquiry.requestedStartAt) {
         proposedStartAt = inquiry.requestedStartAt;
         proposedEndAt = inquiry.requestedEndAt || null;
       }
 
-      // 1. Resolve Partner Passport identity, photo, and "Allow me to introduce myself" professional introduction
-      const catalogPartner = INITIAL_PORTAL_PARTNERS.find(p =>
-        (authenticatedPartnerProfile && (p.id.toLowerCase() === authenticatedPartnerProfile.public_code?.toLowerCase() || p.id.toLowerCase() === authenticatedPartnerProfile.id?.toLowerCase())) ||
-        (currentSimulatedPartner && p.id.toLowerCase() === currentSimulatedPartner.id.toLowerCase()) ||
-        p.name.toLowerCase() === partnerName.toLowerCase() ||
-        p.id.toLowerCase() === 'uno1'
-      );
+      const targetPartnerCode = (
+        authenticatedPartnerProfile?.public_code ||
+        currentSimulatedPartner?.publicCode ||
+        currentSimulatedPartner?.id ||
+        'IDM-PTR'
+      ).toUpperCase();
 
-      const contactPhone =
-        profContactPhone.trim() ||
-        (authenticatedPartnerProfile as any)?.contact_phone ||
-        (authenticatedPartnerProfile as any)?.published_contact_phone ||
-        (authenticatedPartnerProfile as any)?.draft_contact_phone ||
-        currentSimulatedPartner?.contactPhone ||
-        catalogPartner?.contactPhone ||
-        '+381 62 187 3260';
-
-      const contactEmail =
-        profContactEmail.trim() ||
-        (authenticatedPartnerProfile as any)?.contact_email ||
-        (authenticatedPartnerProfile as any)?.published_contact_email ||
-        (authenticatedPartnerProfile as any)?.draft_contact_email ||
-        'concierge@idemo.travel';
-
-      const targetPartnerCode = (authenticatedPartnerProfile?.public_code || currentSimulatedPartner?.publicCode || currentSimulatedPartner?.id || catalogPartner?.id || 'UNO1').toUpperCase();
-      const targetPartnerIdUpper = (authenticatedPartnerProfile?.id || activePartnerId || '').toUpperCase();
-      let storedPassportPhoto: string | null = null;
-      let storedPassportIntro: string | null = null;
-      let storedPassportLanguages: string[] | null = null;
-      try {
-        const storedPassportRaw =
-          safeStorage.getItem(`idemo_partner_passport_${targetPartnerCode}`) ||
-          safeStorage.getItem(`idemo_partner_passport_${targetPartnerCode.toLowerCase()}`) ||
-          (targetPartnerIdUpper ? safeStorage.getItem(`idemo_partner_passport_${targetPartnerIdUpper}`) : null) ||
-          (targetPartnerIdUpper ? safeStorage.getItem(`idemo_partner_passport_${targetPartnerIdUpper.toLowerCase()}`) : null);
-        if (storedPassportRaw) {
-          const parsedStored = JSON.parse(storedPassportRaw);
-          const cand = parsedStored.photo_url || parsedStored.published_photo_path || parsedStored.draft_photo_path;
-          if (cand && (cand.startsWith('/') || cand.startsWith('http://') || cand.startsWith('https://') || cand.startsWith('data:'))) {
-            storedPassportPhoto = cand;
-          }
-          if (parsedStored.intro_published || parsedStored.intro_draft || parsedStored.bio) {
-            storedPassportIntro = parsedStored.intro_published || parsedStored.intro_draft || parsedStored.bio;
-          }
-          if (Array.isArray(parsedStored.languages) && parsedStored.languages.length > 0) {
-            storedPassportLanguages = parsedStored.languages;
-          }
-        }
-      } catch (e) {
-        console.warn('Failed to resolve stored partner passport for proposal preview:', e);
-      }
-
-      const defaultCanonicalPortrait = '/assets/images/partners/uno_portrait.svg';
-
-      const resolvedPhotoUrl = 
-        passportPhotoPreview || 
-        activePhotoUrl || 
-        storedPassportPhoto ||
-        (authenticatedPartnerProfile as any)?.photo_url ||
+      // Strictly approved published photo & introduction ONLY — NEVER draft_* / bio / defaultIntro / hardcoded contacts
+      const publishedPhotoUrl =
         (authenticatedPartnerProfile as any)?.published_photo_path ||
-        catalogPartner?.photoUrl || 
-        defaultCanonicalPortrait;
-
-      const resolvedIntro =
-        passportIntroDraft.trim() ||
-        storedPassportIntro ||
+        (authenticatedPartnerProfile as any)?.photo_url ||
+        null;
+      const publishedIntro =
         (authenticatedPartnerProfile as any)?.intro_published ||
-        (authenticatedPartnerProfile as any)?.intro_draft ||
-        (authenticatedPartnerProfile as any)?.bio ||
-        currentSimulatedPartner?.introduction ||
-        catalogPartner?.introduction ||
-        activeCountryPortalMeta.defaultIntro;
-
+        null;
       const resolvedCategory =
         (authenticatedPartnerProfile as any)?.category ||
         currentSimulatedPartner?.category ||
-        catalogPartner?.category ||
-        'Licensed Tourist Guide';
-
+        undefined;
       const resolvedLanguages =
-        (Array.isArray(passportLanguages) && passportLanguages.length > 0 ? passportLanguages : null) ||
-        storedPassportLanguages ||
+        (Array.isArray(passportLanguages) && passportLanguages.length > 0 ? passportLanguages : undefined) ||
         (authenticatedPartnerProfile as any)?.languages ||
-        currentSimulatedPartner?.languages ||
-        catalogPartner?.languages ||
-        activeCountryPortalMeta.defaultLanguages;
+        currentSimulatedPartner?.languages;
 
-      const proposalRecord: CachedProposalRecord = {
-        schema_version: 1,
-        match_id: matchId,
-        response_id: responseId,
-        response_type: alternativeOffer ? 'propose_alternative' : 'accept_as_requested',
-        message: alternativeOffer 
-          ? (alternativeOffer.note ? `${ensureEnglishSync(alternativeOffer.note)} (${alternativeOffer.date} ${alternativeOffer.time})` : `Alternative proposed: ${alternativeOffer.date} ${alternativeOffer.time}`)
+      const proposalRecord = buildSanitizedSyntheticBridgeProposal({
+        sessionToken: activeSession?.sessionToken,
+        serverInquiryId: serverOrLocalId,
+        matchId,
+        responseId,
+        partnerName,
+        partnerCode: targetPartnerCode,
+        partnerCategory: resolvedCategory,
+        publishedPhotoUrl,
+        publishedIntro,
+        languages: resolvedLanguages,
+        responseType: alternativeOffer ? 'propose_alternative' : 'accept_as_requested',
+        message: alternativeOffer
+          ? (alternativeOffer.note
+              ? `${ensureEnglishSync(alternativeOffer.note)} (${alternativeOffer.date} ${alternativeOffer.time})`
+              : `Alternative proposed: ${alternativeOffer.date} ${alternativeOffer.time}`)
           : ensureEnglishSync(message),
-        proposed_start_at: proposedStartAt,
-        proposed_end_at: proposedEndAt,
-        partner_name: partnerName,
-        partner_code: targetPartnerCode,
-        partner_category: resolvedCategory,
-        partner_photo_url: resolvedPhotoUrl,
-        partner_intro: resolvedIntro,
-        partner_languages: resolvedLanguages,
-        contact_phone: contactPhone,
-        contact_email: contactEmail,
-        cached_at: Date.now(),
-      };
+        proposedStartAt,
+        proposedEndAt,
+      });
+      if (!proposalRecord) return;
 
-      // 2. Persist active proposal to visitor storage and clear any premature confirmed state
-      // Arrangement is ONLY locked when the Visitor clicks ACCEPT in PlanCard!
+      // Persist active proposal in authorized synthetic context without prematurely locking arrangement
       updateInquiryCachedProposalV2(serverOrLocalId, proposalRecord);
       saveConfirmedArrangementV2(serverOrLocalId, null);
 
-      // 3. Update visitor status label to awaiting visitor decision
       const statusLabel = isSr ? 'Ponuda partnera — čeka Vašu odluku' : 'Partner Proposal — Awaiting Your Decision';
       updateInquiryServerStatusV2(serverOrLocalId, statusLabel);
 
-      // 4. Mark proposal as unread so red dot turns ON immediately
+      // Clear previous seen mark for this inquiry so new response_id triggers unread badge
       removeSeenProposal(serverOrLocalId);
-      const sig = `${matchId}_${responseId}`;
-      removeSeenProposal(sig);
 
-      // 5. Dispatch events for instant UI update (<10ms) to show Proposal Review Card
       window.dispatchEvent(new CustomEvent('idemo_proposal_state_change', {
         detail: {
           inquiryId: serverOrLocalId,
@@ -2619,38 +2523,60 @@ export default function PartnersScreen({
   };
 
   const handleAcceptCounter = async (matchId: string) => {
+    if (actionLoading[matchId]) return;
     setActionLoading(prev => ({ ...prev, [matchId]: true }));
-    const res = await acceptPartnerCounterOffer(matchId);
-    setActionLoading(prev => ({ ...prev, [matchId]: false }));
-    if (res.success) {
-      triggerHaptic(12);
-      const targetInq = inquiries.find(inq => inq.matchId === matchId || inq.id === matchId);
-      const partnerName = authenticatedPartnerProfile?.name || currentSimulatedPartner?.name || 'Partner';
-      bridgePartnerAcceptanceToVisitor(targetInq || { matchId }, partnerName, 'Counter offer accepted');
-      setInquiries(prev => prev.map(inq => (inq.matchId === matchId || inq.id === matchId) ? { ...inq, status: 'Locked / Accepted', matchStatus: 'responded' } : inq));
-      setPartnerActionFeedback({
-        type: 'success',
-        message: isSr
-          ? 'Predlog putnika uspešno prihvaćen! Zvanična ponuda je poslata u Planer (Crvena tačka aktivirana).'
-          : 'Counter offer accepted! Proposal sent to traveler (Red dot activated).'
-      });
-      setTimeout(() => setPartnerActionFeedback(null), 7000);
-      refreshOpportunities();
-    } else {
-      alert(res.error || 'Failed to accept counter proposal.');
+    try {
+      const res = await acceptPartnerCounterOffer(matchId);
+      if (res.success) {
+        triggerHaptic(12);
+        const targetInq = inquiries.find(inq => inq.matchId === matchId || inq.id === matchId);
+        const partnerName = authenticatedPartnerProfile?.name || currentSimulatedPartner?.name || 'Partner';
+        bridgePartnerAcceptanceToVisitor(
+          targetInq || { matchId },
+          partnerName,
+          'Counter offer accepted',
+          undefined,
+          res.response_id
+        );
+        setInquiries(prev => prev.map(inq => (inq.matchId === matchId || inq.id === matchId) ? { ...inq, status: 'Locked / Accepted', matchStatus: 'responded' } : inq));
+        setPartnerActionFeedback({
+          type: 'success',
+          message: isSr
+            ? 'Predlog putnika uspešno prihvaćen! Zvanična ponuda je poslata u Planer.'
+            : 'Counter offer accepted! Proposal sent to traveler.'
+        });
+        setTimeout(() => setPartnerActionFeedback(null), 7000);
+        refreshOpportunities();
+      } else {
+        setPartnerActionFeedback({
+          type: 'error',
+          message: res.error || (isSr ? 'Prihvatanje kontra-predloga nije uspelo.' : 'Failed to accept counter proposal.')
+        });
+        setTimeout(() => setPartnerActionFeedback(null), 7000);
+      }
+    } finally {
+      setActionLoading(prev => ({ ...prev, [matchId]: false }));
     }
   };
 
   const handleDeclineCounter = async (matchId: string) => {
+    if (actionLoading[matchId]) return;
     setActionLoading(prev => ({ ...prev, [matchId]: true }));
-    const res = await declinePartnerCounterOffer(matchId);
-    setActionLoading(prev => ({ ...prev, [matchId]: false }));
-    if (res.success) {
-      triggerHaptic(8);
-      setInquiries(prev => prev.map(inq => (inq.matchId === matchId || inq.id === matchId) ? { ...inq, status: 'Released', matchStatus: 'declined' } : inq));
-      refreshOpportunities();
-    } else {
-      alert(res.error || 'Failed to decline counter proposal.');
+    try {
+      const res = await declinePartnerCounterOffer(matchId);
+      if (res.success) {
+        triggerHaptic(8);
+        setInquiries(prev => prev.map(inq => (inq.matchId === matchId || inq.id === matchId) ? { ...inq, status: 'Released', matchStatus: 'declined' } : inq));
+        refreshOpportunities();
+      } else {
+        setPartnerActionFeedback({
+          type: 'error',
+          message: res.error || (isSr ? 'Odbijanje kontra-predloga nije uspelo.' : 'Failed to decline counter proposal.')
+        });
+        setTimeout(() => setPartnerActionFeedback(null), 7000);
+      }
+    } finally {
+      setActionLoading(prev => ({ ...prev, [matchId]: false }));
     }
   };
 
@@ -3215,15 +3141,9 @@ export default function PartnersScreen({
     };
   }, [portalRole, mustChangePinMode, pendingWhiteboardRequest, partnerWorkspaceTab]);
 
-  // Auto-clear unread badge once partner enters or views the opportunities workspace
-  useEffect(() => {
-    if (portalRole === 'partner' && partnerWorkspaceTab === 'opportunities') {
-      const timer = setTimeout(() => {
-        markAllActivePartnerInquiriesSeen();
-      }, 1000);
-      return () => clearTimeout(timer);
-    }
-  }, [portalRole, partnerWorkspaceTab, inquiries.length]);
+  // AUD-021: Do NOT auto-clear unread opportunities via timer or workspace entry;
+  // individual opportunities are marked seen only upon explicit open/interaction,
+  // and confirmed arrangements require explicit Partner Acknowledgement.
 
   // Answer submission states
   const [activeAnswerText, setActiveAnswerText] = useState<Record<string, string>>({});
@@ -4159,12 +4079,18 @@ export default function PartnersScreen({
 
     try {
       const targetInq = inquiries.find(inq => inq.id === inqId || inq.matchId === inqId);
+      let serverResponseId: string | undefined;
       if (partnerSessionStorage.hasActiveSession() && targetInq?.matchId) {
         const res = await acceptPartnerOpportunity(targetInq.matchId, messageToPersist);
         if (!res.success) {
-          alert(res.error || 'Failed to accept opportunity on server.');
+          setPartnerActionFeedback({
+            type: 'error',
+            message: res.error || (isSr ? 'Prihvatanje prilike na serveru nije uspelo.' : 'Failed to accept opportunity on server.')
+          });
+          setTimeout(() => setPartnerActionFeedback(null), 7000);
           return;
         }
+        serverResponseId = res.response_id;
       }
       const partner = partnersList.find(p => p.id === partnerId);
       const partnerName = partner?.name || currentSimulatedPartner?.name || authenticatedPartnerProfile?.name || 'Partner';
@@ -4186,13 +4112,13 @@ export default function PartnersScreen({
       syncPortalState(partnersList, updated);
       setActiveAnswerText(prev => ({ ...prev, [inqId]: '' }));
 
-      // Bridge directly to visitor's Planner and trigger instant Red Dot
-      bridgePartnerAcceptanceToVisitor(targetInq || { id: inqId, recId: targetInq?.recId }, partnerName, messageToPersist);
+      // Authorized synthetic DEV bridge only (no-op in production/ordinary sessions)
+      bridgePartnerAcceptanceToVisitor(targetInq || { id: inqId, recId: targetInq?.recId }, partnerName, messageToPersist, undefined, serverResponseId);
       setPartnerActionFeedback({
         type: 'success',
         message: isSr
-          ? 'Upit uspešno prihvaćen! Zvanična ponuda je odmah poslata posetiocu u Moj Planer (Crvena tačka aktivirana). Status: Čeka se potvrda aranžmana.'
-          : 'Opportunity accepted! Official proposal sent to traveler in My Planner (Red dot activated). Status: Awaiting traveler confirmation.'
+          ? 'Upit uspešno prihvaćen! Zvanična ponuda je poslata posetiocu u Moj Planer. Status: Čeka se potvrda aranžmana.'
+          : 'Opportunity accepted! Official proposal sent to traveler in My Planner. Status: Awaiting traveler confirmation.'
       });
       setTimeout(() => setPartnerActionFeedback(null), 7000);
     } finally {
@@ -4201,26 +4127,37 @@ export default function PartnersScreen({
   };
 
   const handlePartnerPassInquiry = async (inqId: string, partnerId: string) => {
-    triggerHaptic(10);
     const targetInq = inquiries.find(inq => inq.id === inqId || inq.matchId === inqId);
-    if (partnerSessionStorage.hasActiveSession() && targetInq?.matchId) {
-      const res = await declinePartnerOpportunity(targetInq.matchId, 'Passed via Partner Portal');
-      if (!res.success) {
-        alert(res.error || 'Failed to pass opportunity on server.');
-        return;
+    const lockKey = targetInq?.matchId || inqId;
+    if (actionLoading[lockKey]) return;
+    triggerHaptic(10);
+    setActionLoading(prev => ({ ...prev, [lockKey]: true }));
+    try {
+      if (partnerSessionStorage.hasActiveSession() && targetInq?.matchId) {
+        const res = await declinePartnerOpportunity(targetInq.matchId, 'Passed via Partner Portal');
+        if (!res.success) {
+          setPartnerActionFeedback({
+            type: 'error',
+            message: res.error || (isSr ? 'Odbijanje prilike na serveru nije uspelo.' : 'Failed to pass opportunity on server.')
+          });
+          setTimeout(() => setPartnerActionFeedback(null), 7000);
+          return;
+        }
       }
+      const updated = inquiries.map(inq => {
+        if (inq.id === inqId) {
+          return {
+            ...inq,
+            status: 'Released' as const,
+          };
+        }
+        return inq;
+      });
+      syncPortalState(partnersList, updated);
+      passInquiryForPartner(partnerId, inqId);
+    } finally {
+      setActionLoading(prev => ({ ...prev, [lockKey]: false }));
     }
-    const updated = inquiries.map(inq => {
-      if (inq.id === inqId) {
-        return {
-          ...inq,
-          status: 'Released' as const,
-        };
-      }
-      return inq;
-    });
-    syncPortalState(partnersList, updated);
-    passInquiryForPartner(partnerId, inqId);
   };
 
   const handlePartnerReleaseInquiry = (inqId: string, partnerId: string, reason: string) => {
@@ -4242,96 +4179,141 @@ export default function PartnersScreen({
   const handlePartnerSubmitAnswer = async (inqId: string, partnerId: string, answerText: string) => {
     const trimmed = answerText.trim();
     if (!trimmed) return;
-    triggerHaptic(25);
-
     const targetInquiry = inquiries.find(inq => inq.id === inqId);
-    const isAlreadyAcceptedOnServer = targetInquiry && (
-      targetInquiry.status === 'Locked / Accepted' ||
-      targetInquiry.status === 'Answered / Completed' ||
-      targetInquiry.status === 'Alternative Proposed'
-    );
+    const lockKey = targetInquiry?.matchId || inqId;
+    if (actionLoading[lockKey]) return;
+    triggerHaptic(25);
+    setActionLoading(prev => ({ ...prev, [lockKey]: true }));
 
-    if (partnerSessionStorage.hasActiveSession() && !isAlreadyAcceptedOnServer && targetInquiry?.matchId) {
-      const res = await acceptPartnerOpportunity(targetInquiry.matchId, trimmed);
-      if (!res.success) {
-        alert(res.error || 'Failed to accept opportunity on server.');
-        return;
+    try {
+      const isAlreadyAcceptedOnServer = targetInquiry && (
+        targetInquiry.status === 'Locked / Accepted' ||
+        targetInquiry.status === 'Answered / Completed' ||
+        targetInquiry.status === 'Alternative Proposed'
+      );
+
+      let serverResponseId: string | undefined;
+      if (partnerSessionStorage.hasActiveSession() && !isAlreadyAcceptedOnServer && targetInquiry?.matchId) {
+        const res = await acceptPartnerOpportunity(targetInquiry.matchId, trimmed);
+        if (!res.success) {
+          setPartnerActionFeedback({
+            type: 'error',
+            message: res.error || (isSr ? 'Slanje ponude na server nije uspelo.' : 'Failed to accept opportunity on server.')
+          });
+          setTimeout(() => setPartnerActionFeedback(null), 7000);
+          return;
+        }
+        serverResponseId = res.response_id;
       }
+
+      const updatedInquiries = inquiries.map(inq => {
+        if (inq.id === inqId) {
+          return {
+            ...inq,
+            replies: [...(inq.replies || []), trimmed],
+            status: 'Answered / Completed' as const
+          };
+        }
+        return inq;
+      });
+      const updatedPartners = partnersList.map(p => {
+        if (p.id === partnerId) {
+          return { ...p, contributions: p.contributions + 1 };
+        }
+        return p;
+      });
+      syncPortalState(updatedPartners, updatedInquiries);
+      setActiveAnswerText(prev => ({ ...prev, [inqId]: '' }));
+
+      const partner = partnersList.find(p => p.id === partnerId);
+      const partnerName = partner?.name || currentSimulatedPartner?.name || authenticatedPartnerProfile?.name || 'Partner';
+      bridgePartnerAcceptanceToVisitor(targetInquiry || { id: inqId }, partnerName, ensureEnglishSync(trimmed), undefined, serverResponseId);
+      setPartnerActionFeedback({
+        type: 'success',
+        message: isSr
+          ? 'Ponuda uspešno poslata posetiocu!'
+          : 'Proposal transmitted to traveler!'
+      });
+      setTimeout(() => setPartnerActionFeedback(null), 7000);
+    } finally {
+      setActionLoading(prev => ({ ...prev, [lockKey]: false }));
     }
-
-    const updatedInquiries = inquiries.map(inq => {
-      if (inq.id === inqId) {
-        return {
-          ...inq,
-          replies: [...(inq.replies || []), trimmed],
-          status: 'Answered / Completed' as const
-        };
-      }
-      return inq;
-    });
-    const updatedPartners = partnersList.map(p => {
-      if (p.id === partnerId) {
-        return { ...p, contributions: p.contributions + 1 };
-      }
-      return p;
-    });
-    syncPortalState(updatedPartners, updatedInquiries);
-    setActiveAnswerText(prev => ({ ...prev, [inqId]: '' }));
-
-    const partner = partnersList.find(p => p.id === partnerId);
-    const partnerName = partner?.name || currentSimulatedPartner?.name || authenticatedPartnerProfile?.name || 'Partner';
-    bridgePartnerAcceptanceToVisitor(targetInquiry || { id: inqId }, partnerName, ensureEnglishSync(trimmed));
-    setPartnerActionFeedback({
-      type: 'success',
-      message: isSr
-        ? 'Ponuda uspešno poslata posetiocu! Crvena tačka je aktivirana u Planeru.'
-        : 'Proposal transmitted to traveler! Red dot activated in Planner.'
-    });
-    setTimeout(() => setPartnerActionFeedback(null), 7000);
   };
 
   const handlePartnerProposeAlternative = async (inqId: string, partnerId: string, date: string, time: string, note: string) => {
-    triggerHaptic(15);
     const targetInq = inquiries.find(inq => inq.id === inqId || inq.matchId === inqId);
-    if (partnerSessionStorage.hasActiveSession() && targetInq?.matchId) {
-      const startAt = `${date}T${time || '10:00'}:00Z`;
-      const endAt = `${date}T${time || '12:00'}:00Z`;
-      const res = await proposePartnerAlternative(targetInq.matchId, startAt, endAt, note);
-      if (!res.success) {
-        alert(res.error || 'Failed to propose alternative on server.');
-        return;
-      }
-    }
-    const partner = partnersList.find(p => p.id === partnerId);
-    const partnerName = partner?.name || currentSimulatedPartner?.name || authenticatedPartnerProfile?.name || 'Partner';
-    const updated = inquiries.map(inq => {
-      if (inq.id === inqId) {
-        return {
-          ...inq,
-          status: 'Alternative Proposed' as const,
-          partnerId: partnerId,
-          partnerName: partnerName,
-          alternativeOffer: { date, time, note }
-        };
-      }
-      return inq;
-    });
-    syncPortalState(partnersList, updated);
+    const lockKey = targetInq?.matchId || inqId;
+    if (actionLoading[lockKey]) return;
 
-    const englishNote = note ? ensureEnglishSync(note) : '';
-    bridgePartnerAcceptanceToVisitor(
-      targetInq || { id: inqId },
-      partnerName,
-      englishNote || `Alternative proposed: ${date} ${time}`,
-      { date, time, note: englishNote }
-    );
-    setPartnerActionFeedback({
-      type: 'success',
-      message: isSr
-        ? 'Alternativni termin poslat posetiocu! Crvena tačka je aktivirana u Planeru.'
-        : 'Alternative proposed to traveler! Red dot activated in Planner.'
+    const altWindow = buildDestinationLocalTimeWindow({
+      dateIso: date,
+      timeHHMM: time,
+      defaultTimeHHMM: '10:00',
+      durationHours: 2,
+      countryInput:
+        (targetInq as { country_code?: string; country_id?: string } | undefined)?.country_code ||
+        (targetInq as { country_code?: string; country_id?: string } | undefined)?.country_id ||
+        activeCountryId,
     });
-    setTimeout(() => setPartnerActionFeedback(null), 7000);
+    if (!altWindow.ok || !altWindow.startIso || !altWindow.endIso) {
+      setPartnerActionFeedback({
+        type: 'error',
+        message: altWindow.error || (isSr ? 'Unesite ispravan datum i vreme (HH:MM).' : 'Please enter a valid date and 24-hour time (HH:MM).')
+      });
+      setTimeout(() => setPartnerActionFeedback(null), 7000);
+      return;
+    }
+
+    triggerHaptic(15);
+    setActionLoading(prev => ({ ...prev, [lockKey]: true }));
+    try {
+      let serverResponseId: string | undefined;
+      if (partnerSessionStorage.hasActiveSession() && targetInq?.matchId) {
+        const res = await proposePartnerAlternative(targetInq.matchId, altWindow.startIso, altWindow.endIso, note);
+        if (!res.success) {
+          setPartnerActionFeedback({
+            type: 'error',
+            message: res.error || (isSr ? 'Slanje alternativnog termina na server nije uspelo.' : 'Failed to propose alternative on server.')
+          });
+          setTimeout(() => setPartnerActionFeedback(null), 7000);
+          return;
+        }
+        serverResponseId = res.response_id;
+      }
+      const partner = partnersList.find(p => p.id === partnerId);
+      const partnerName = partner?.name || currentSimulatedPartner?.name || authenticatedPartnerProfile?.name || 'Partner';
+      const updated = inquiries.map(inq => {
+        if (inq.id === inqId) {
+          return {
+            ...inq,
+            status: 'Alternative Proposed' as const,
+            partnerId: partnerId,
+            partnerName: partnerName,
+            alternativeOffer: { date, time, note }
+          };
+        }
+        return inq;
+      });
+      syncPortalState(partnersList, updated);
+
+      const englishNote = note ? ensureEnglishSync(note) : '';
+      bridgePartnerAcceptanceToVisitor(
+        targetInq || { id: inqId },
+        partnerName,
+        englishNote || `Alternative proposed: ${date} ${time}`,
+        { date, time, note: englishNote, startIso: altWindow.startIso, endIso: altWindow.endIso },
+        serverResponseId
+      );
+      setPartnerActionFeedback({
+        type: 'success',
+        message: isSr
+          ? 'Alternativni termin poslat posetiocu!'
+          : 'Alternative proposed to traveler!'
+      });
+      setTimeout(() => setPartnerActionFeedback(null), 7000);
+    } finally {
+      setActionLoading(prev => ({ ...prev, [lockKey]: false }));
+    }
   };
 
   // Dedicated clean board action for test leads (specifically UNO1 / UNO2 or active partner)
@@ -6883,10 +6865,6 @@ export default function PartnersScreen({
                         id="tab-partner-opportunities"
                         onClick={() => {
                           setPartnerWorkspaceTab('opportunities');
-                          markPartnerInquiriesAsSeen(nonConfirmedInquiryIds);
-                          if (typeof window !== 'undefined') {
-                            window.dispatchEvent(new Event('idemo_partner_badge_change'));
-                          }
                           triggerHaptic(8);
                         }}
                         className={`min-h-[46px] px-3.5 py-2.5 text-[14px] whitespace-nowrap shrink-0 transition-colors flex items-center gap-1.5 cursor-pointer border-b-2 -mb-[1px] ${
@@ -7008,10 +6986,6 @@ export default function PartnersScreen({
                         data-testid="associate-row-inquiries"
                         onClick={() => {
                           setPartnerWorkspaceTab('opportunities');
-                          markPartnerInquiriesAsSeen(nonConfirmedInquiryIds);
-                          if (typeof window !== 'undefined') {
-                            window.dispatchEvent(new Event('idemo_partner_badge_change'));
-                          }
                           scrollToPartnerAnchor('partner-active-inquiries-anchor');
                           triggerHaptic(8);
                         }}
@@ -8635,8 +8609,14 @@ export default function PartnersScreen({
                       <article
                         key={inq.id}
                         onClick={() => {
-                          if (inq.matchStatus === 'offered' || inq.rawMatchStatus === 'offered') {
-                            handleViewOpportunity(inq.matchId || inq.id);
+                          const explicitKey = !isConfirmedByVisitor ? getPartnerInquiryBadgeKey(inq) : '';
+                          const isOfferedOpp = inq.matchStatus === 'offered' || inq.rawMatchStatus === 'offered';
+                          if (isOfferedOpp) {
+                            // 3C-B4: Do not pre-mark offered opportunity seen before server confirms view
+                            void handleViewOpportunity(inq.matchId || inq.id, explicitKey);
+                          } else if (explicitKey && !explicitKey.startsWith('confirmed_')) {
+                            // Non-offered explicit tap (e.g. visitor counter-proposal) marks ONLY its versioned key
+                            markPartnerInquiriesAsSeen([explicitKey]);
                           }
                         }}
                         className={`rounded-2xl border p-4 sm:p-5 space-y-4 text-left transition-colors ${
@@ -8661,7 +8641,8 @@ export default function PartnersScreen({
                                   <span
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      handleViewOpportunity(inq.matchId || inq.id);
+                                      const explicitKey = !isConfirmedByVisitor ? getPartnerInquiryBadgeKey(inq) : '';
+                                      handleViewOpportunity(inq.matchId || inq.id, explicitKey);
                                     }}
                                     className="w-2 h-2 rounded-full bg-[#800020] cursor-pointer shrink-0"
                                     title={isSr ? 'Novi upit' : 'Unread opportunity'}
@@ -8787,15 +8768,22 @@ export default function PartnersScreen({
                               <span>{isSr ? 'Posetilac je predložio novi termin / uslove' : 'Visitor counter-proposal'}</span>
                             </div>
                             <div className="bg-white p-3.5 rounded-xl text-[14px] text-[#2D3025] space-y-1.5 border border-[#2D3025]/10">
-                              {(inq.counterProposal?.proposedStartAt || inq.requestedStartAt) && (
+                              {inq.counterProposal?.proposedStartAt && (
                                 <p className="font-semibold">
                                   <span>{isSr ? 'Predloženi termin:' : 'Proposed date/time:'}</span>{' '}
-                                  {inq.counterProposal?.proposedStartAt || inq.requestedStartAt}
+                                  {formatDestinationScheduleWindow(
+                                    inq.counterProposal.proposedStartAt,
+                                    (inq.counterProposal as any)?.proposedEndAt,
+                                    (inq as { country_code?: string; country_id?: string }).country_code ||
+                                    (inq as { country_code?: string; country_id?: string }).country_id ||
+                                    activeCountryId,
+                                    portalLang || language
+                                  )}
                                 </p>
                               )}
-                              {(inq.counterProposal?.notes || displayFreeNote) && (
+                              {inq.counterProposal?.notes && (
                                 <p className="text-[#2D3025]/82 leading-relaxed">
-                                  “{parseStructuredInquiryNotes(inq.counterProposal?.notes || displayFreeNote).cleanFreeQuery}”
+                                  “{parseStructuredInquiryNotes(inq.counterProposal.notes).cleanFreeQuery}”
                                 </p>
                               )}
                             </div>

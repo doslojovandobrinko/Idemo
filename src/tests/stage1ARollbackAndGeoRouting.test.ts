@@ -22,6 +22,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  fetchPaginatedServiceAreas,
   resolveServiceAreaIdForCountry,
   resolveStandaloneCountryServiceAreaId,
   setTaxonomyCacheForTesting,
@@ -1061,9 +1062,11 @@ runTest('S1A-CONTRACT-01', 'Data mapping, frontend, Edge Function, forward SQL, 
   assert.ok(recLoaderTs.includes('service_area_id,'));
   assert.ok(recLoaderTs.includes('serviceAreaId: row.service_area_id || staticMatch?.serviceAreaId || undefined'));
 
-  // 2. Frontend removes arbitrary countryAreas[0] from resolveServiceAreaIdForCountry
+  // 2. Frontend removes arbitrary countryAreas[0] from resolveServiceAreaIdForCountry and uses bounded pagination
   assert.ok(!/function resolveServiceAreaIdForCountry[\s\S]*?return countryAreas\[0\]\.id;/.test(taxonomyStoreTs));
-  assert.ok(taxonomyStoreTs.includes("supabase.from('service_areas').select('id, code, name_en, country_code').limit(200)"));
+  assert.ok(!taxonomyStoreTs.includes("supabase.from('service_areas').select('id, code, name_en, country_code').limit(200)"));
+  assert.ok(taxonomyStoreTs.includes('fetchPaginatedServiceAreas('));
+  assert.ok(taxonomyStoreTs.includes('.range(from, to)'));
   assert.ok(inquiryServiceTs.includes('service_area_id: resolvedServiceAreaId || undefined'));
   assert.ok(inquiryServiceTs.includes('resolveStandaloneCountryServiceAreaId('));
 
@@ -1090,4 +1093,82 @@ runTest('S1A-CONTRACT-01', 'Data mapping, frontend, Edge Function, forward SQL, 
   assert.ok(!rollbackSql.includes('DELETE FROM public.recommendation_capabilities'), 'Rollback must not delete recommendation capabilities');
 });
 
-console.log(`\nALL STAGE 1A ROLLBACK & GEOGRAPHICAL ROUTING TESTS PASSED (${passed}/${passed})`);
+async function runPaginationBehaviorVerification(): Promise<void> {
+  const dataset = [
+    { id: 'sa-01', code: 'rs_belgrade', name_en: 'Belgrade', country_code: 'RS' },
+    { id: 'sa-02', code: 'rs_novi_sad', name_en: 'Novi Sad', country_code: 'RS' },
+    { id: 'sa-03', code: 'me_kotor', name_en: 'Boka Bay & Kotor', country_code: 'ME' },
+    { id: 'sa-04', code: 'hr_split', name_en: 'Split & Dalmatia', country_code: 'HR' },
+    { id: 'sa-05', code: 'zz_north', name_en: 'Zedland North', country_code: 'ZZ' },
+  ];
+
+  const makeMockSupabase = (rows: typeof dataset, failOnPage?: number) => {
+    let calls = 0;
+    return {
+      from(table: string) {
+        assert.equal(table, 'service_areas');
+        let scopedCountry: string | null = null;
+        const builder = {
+          select(cols: string) {
+            assert.equal(cols, 'id, code, name_en, country_code');
+            assert.ok(!cols.includes('is_active'));
+            return builder;
+          },
+          order(col: string, opts: { ascending: boolean }) {
+            assert.equal(col, 'id');
+            assert.equal(opts.ascending, true);
+            return builder;
+          },
+          eq(col: string, value: string) {
+            assert.equal(col, 'country_code');
+            scopedCountry = value;
+            return builder;
+          },
+          async range(from: number, to: number) {
+            calls += 1;
+            if (failOnPage && calls === failOnPage) {
+              return { data: null, error: { message: 'simulated page failure' } };
+            }
+            const filtered = scopedCountry
+              ? rows.filter((r) => r.country_code === scopedCountry)
+              : rows;
+            return { data: filtered.slice(from, to + 1), error: null };
+          },
+        };
+        return builder;
+      },
+    };
+  };
+
+  // Multi-page full collection without silent 200-row truncation
+  const allRes = await fetchPaginatedServiceAreas(makeMockSupabase(dataset), { pageSize: 2, maxPages: 10 });
+  assert.equal(allRes.ok, true);
+  assert.equal(allRes.incomplete, false);
+  assert.equal(allRes.pagesFetched, 3);
+  assert.equal(allRes.rows.length, 5);
+  assert.deepEqual(allRes.rows.map((r) => r.id), ['sa-01', 'sa-02', 'sa-03', 'sa-04', 'sa-05']);
+
+  // Country-scoped pagination preserves mock country ZZ isolation
+  const zzRes = await fetchPaginatedServiceAreas(makeMockSupabase(dataset), { countryCode: 'ZZ', pageSize: 2, maxPages: 10 });
+  assert.equal(zzRes.ok, true);
+  assert.equal(zzRes.rows.length, 1);
+  assert.equal(zzRes.rows[0].country_code, 'ZZ');
+
+  // Query error fails closed (incomplete=true, ok=false, zero partial rows)
+  const errRes = await fetchPaginatedServiceAreas(makeMockSupabase(dataset, 2), { pageSize: 2, maxPages: 10 });
+  assert.equal(errRes.ok, false);
+  assert.equal(errRes.incomplete, true);
+  assert.equal(errRes.rows.length, 0);
+
+  passed += 1;
+  console.log('PASS [S1A-PAGINATION-01] fetchPaginatedServiceAreas paginates deterministically, preserves country scoping, and fails closed on page error');
+}
+
+runPaginationBehaviorVerification()
+  .then(() => {
+    console.log(`\nALL STAGE 1A ROLLBACK & GEOGRAPHICAL ROUTING TESTS PASSED (${passed}/${passed})`);
+  })
+  .catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });

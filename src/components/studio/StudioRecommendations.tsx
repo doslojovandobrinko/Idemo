@@ -75,6 +75,8 @@ interface StudioRecommendationsProps {
   activeCountryCode?: CountryIsoCode;
   countryScope?: StudioCountryScopeResult;
   isSuperAdmin?: boolean;
+  canApproveMedia?: boolean;
+  canManageCountryDrafts?: boolean;
   customRecommendations?: Recommendation[];
   editorialStatuses?: Record<string, 'CANDIDATE' | 'NEEDS RESEARCH' | 'APPROVED' | 'MERGE CANDIDATE' | 'RETIRED'>;
   onUpdateEditorialStatuses?: (statuses: Record<string, 'CANDIDATE' | 'NEEDS RESEARCH' | 'APPROVED' | 'MERGE CANDIDATE' | 'RETIRED'>) => void;
@@ -90,6 +92,8 @@ export function StudioRecommendations({
   activeCountryCode = 'RS',
   countryScope,
   isSuperAdmin = false,
+  canApproveMedia = false,
+  canManageCountryDrafts = false,
   customRecommendations = [],
   editorialStatuses = {},
   onUpdateEditorialStatuses,
@@ -103,6 +107,17 @@ export function StudioRecommendations({
   const activeCountryId = countryCodeToId(activeCountryCode);
   const activeCountryAccess = countryScope?.allowedCountries.find(
     (c) => c.countryCode === activeCountryCode
+  );
+  const effectiveIsCreator =
+    countryScope?.source === 'supabase' && countryScope.isCreator === true;
+  const effectiveCanApproveMedia = Boolean(
+    canApproveMedia || activeCountryAccess?.canApproveMedia === true
+  );
+  const effectiveCanManageDrafts = Boolean(
+    canManageCountryDrafts ||
+      activeCountryAccess?.canManageCountryDrafts === true ||
+      isSuperAdmin ||
+      effectiveCanApproveMedia
   );
   const activeCountryMeta =
     findCountryConfigStrict(activeCountryCode) || COUNTRY_BY_CODE[activeCountryCode];
@@ -788,7 +803,7 @@ export function StudioRecommendations({
               Upload file
             </button>
 
-            {isSuperAdmin && (
+            {(effectiveCanManageDrafts || effectiveCanApproveMedia) && (
               <button
                 type="button"
                 data-testid="recs-open-bulk-media-btn"
@@ -822,15 +837,16 @@ export function StudioRecommendations({
           </div>
         </div>
 
-        {/* Inline Bulk Premium Media Import Drawer (Super Admin, integrated — zero parallel dashboard) */}
-        {isSuperAdmin && isBulkMediaOpen && (
+        {/* Inline Bulk Premium Media Import Drawer (Global Creator or Assigned Country Super Admin) */}
+        {(effectiveCanManageDrafts || effectiveCanApproveMedia) && isBulkMediaOpen && (
           <StudioBulkMediaImportDrawer
             activeCountryCode={activeCountryCode}
             activeCountryName={activeCountryName}
             countryRecommendations={allRecs}
             readinessSummary={countryMediaReadiness}
             approvingHumanLabel={approvingHumanLabel}
-            isCreator={countryScope?.source === 'supabase' ? Boolean(countryScope.isCreator) : true}
+            isCreator={effectiveIsCreator}
+            canApproveMedia={effectiveCanApproveMedia}
             onClose={() => setIsBulkMediaOpen(false)}
             onMediaCommitted={async (committedCount) => {
               await refreshCountryMediaReadiness(activeCountryCode);
@@ -934,7 +950,7 @@ export function StudioRecommendations({
                 <p className="text-sm font-semibold text-[#2D451F]">
                   Ready to import {importPreviewSummary.total ?? 0} draft place(s) ({importPreviewSummary.to_create ?? 0} new, {importPreviewSummary.to_update ?? 0} updated).
                 </p>
-                {isSuperAdmin ? (
+                {effectiveCanManageDrafts ? (
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <label className="inline-flex items-center gap-2 text-xs font-medium text-[#2D3025] cursor-pointer">
                       <input

@@ -33,11 +33,13 @@ import {
   X,
   Package,
   ShieldAlert,
+  FolderArchive,
 } from 'lucide-react';
 import { Recommendation } from '../../types';
 import { CountryIsoCode } from '../../config/countries';
 import { getSupabaseClient } from '../../lib/supabaseClient';
 import { loadRecommendations } from '../../lib/recommendationsLoader';
+import { StudioCountryScopeResult } from '../../lib/studioCountryScopeService';
 import {
   CountryDraftImportMode,
   CountryDraftPayloadV1,
@@ -57,12 +59,14 @@ import {
   InlineRecommendationEditableFields,
   LANGUAGE_OPTIONS,
   PlainEnglishValidationGuidance,
+  ResumableWizardCountryEntry,
   Studio2a3BackendCapabilities,
   TIMEZONE_OPTIONS,
   WizardPendingInviteDraft,
   WizardServiceAreaDraft,
   applyInlineRecommendationPatch,
   buildJsonDraftTemplate,
+  buildReadyOnlyPatchPayload,
   buildSpreadsheetCsvTemplate,
   countRecommendationsByServiceArea,
   extractRegionsFromCountryPackage,
@@ -75,14 +79,17 @@ import {
   listCountryServiceAreasViaSupabase,
   loadSavedCountryWizardDrafts,
   mergeExtractedRegionsIntoServiceAreas,
+  mergeResumableCountryDrafts,
   parseCsvToCountryDraftV1,
   probeStudio2a3BackendAvailability,
   saveCountryWizardDraft,
   slugifyServiceAreaCode,
+  summarizeCountryPackagePreflight,
   translateValidationIssueToPlainEnglish,
   triggerBrowserTextDownload,
   upsertCountryDraftSetupViaSupabase,
   upsertManualRecommendationInDraftJson,
+  validateCustomCountryMetadata,
 } from '../../lib/countryOnboardingSelfService';
 import {
   EXCEL_CATEGORY_OPTIONS,
@@ -96,10 +103,18 @@ import {
   triggerBrowserBinaryDownload,
 } from '../../lib/countryExcelTemplate';
 import { StudioTeamAccessSection, TeamAccessCountsSummary } from './StudioTeamAccessSection';
+import { StudioBulkMediaImportDrawer } from './StudioBulkMediaImportDrawer';
 import { STUDIO_NEUTRAL_MEDIA, resolveStudioCountryMedia } from '../../lib/studioCountryMedia';
 
 export interface StudioAddCountryWizardProps {
   isSuperAdmin: boolean;
+  isCreator?: boolean;
+  activeCountryCode?: CountryIsoCode;
+  canManageCountryDrafts?: boolean;
+  canApproveMedia?: boolean;
+  canManageCountryTeam?: boolean;
+  countryScope?: StudioCountryScopeResult | null;
+  approvingHumanLabel?: string;
   onStepChange?: (step: number) => void;
   onCountryCreatedOrUpdated?: (countryCode: CountryIsoCode) => Promise<void> | void;
   onDraftCatalogLoaded?: (countryCode: CountryIsoCode, recs: Recommendation[]) => void;
@@ -130,6 +145,13 @@ export function isWizardRecommendationsReady(
 
 export function StudioAddCountryWizard({
   isSuperAdmin,
+  isCreator = false,
+  activeCountryCode,
+  canManageCountryDrafts = false,
+  canApproveMedia = false,
+  canManageCountryTeam = false,
+  countryScope = null,
+  approvingHumanLabel = 'Creator',
   onStepChange,
   onCountryCreatedOrUpdated,
   onDraftCatalogLoaded,
@@ -141,21 +163,55 @@ export function StudioAddCountryWizard({
     loadSavedCountryWizardDrafts()
   );
 
+  const initialPreset = useMemo(() => {
+    const preferred =
+      !isCreator && activeCountryCode ? String(activeCountryCode).trim().toUpperCase() : 'ES';
+    return COUNTRY_PRESETS.find((p) => p.code === preferred) || COUNTRY_PRESETS[0];
+  }, [isCreator, activeCountryCode]);
+
   // Step 1: Country details
-  const [selectedPresetCode, setSelectedPresetCode] = useState<string>('ES');
+  const [selectedPresetCode, setSelectedPresetCode] = useState<string>(initialPreset.code);
   const [isCustomCountry, setIsCustomCountry] = useState<boolean>(false);
-  const [countryCode, setCountryCode] = useState<string>('ES');
-  const [countryNameEn, setCountryNameEn] = useState<string>('Spain');
-  const [countryNameLocal, setCountryNameLocal] = useState<string>('España');
-  const [currencyCode, setCurrencyCode] = useState<string>('EUR');
-  const [defaultLocale, setDefaultLocale] = useState<string>('es');
-  const [timeZone, setTimeZone] = useState<string>('Europe/Madrid');
-  const [phonePrefix, setPhonePrefix] = useState<string>('+34');
+  const [countryCode, setCountryCode] = useState<string>(
+    !isCreator && activeCountryCode ? String(activeCountryCode).trim().toUpperCase() : initialPreset.code
+  );
+  const [countryNameEn, setCountryNameEn] = useState<string>(initialPreset.nameEn);
+  const [countryNameLocal, setCountryNameLocal] = useState<string>(initialPreset.nameLocal);
+  const [currencyCode, setCurrencyCode] = useState<string>(initialPreset.currencyCode);
+  const [defaultLocale, setDefaultLocale] = useState<string>(initialPreset.defaultLocale);
+  const [timeZone, setTimeZone] = useState<string>(initialPreset.timeZone);
+  const [phonePrefix, setPhonePrefix] = useState<string>(initialPreset.phonePrefix);
   const [isTestCountry, setIsTestCountry] = useState<boolean>(false);
   const [countryRegisteredInDb, setCountryRegisteredInDb] = useState<boolean>(false);
   const [bounds, setBounds] = useState<
     { minLat: number; maxLat: number; minLng: number; maxLng: number } | undefined
-  >(COUNTRY_PRESETS[0].defaultBounds);
+  >(initialPreset.defaultBounds);
+
+  // Governance 1.3 per-country operational authority (fail-closed)
+  const normalizedWizardCc = countryCode.trim().toUpperCase();
+  const wizardCountryEntry = countryScope?.allowedCountries.find(
+    (c) => c.countryCode === normalizedWizardCc
+  );
+  const isWizardCountryExistingInScope = Boolean(wizardCountryEntry);
+  const effectiveCanManageDrafts = countryScope
+    ? Boolean(
+        isCreator ||
+          (wizardCountryEntry && wizardCountryEntry.canManageCountryDrafts === true)
+      )
+    : Boolean(isCreator || isSuperAdmin || canManageCountryDrafts);
+  const effectiveCanApproveMedia = countryScope
+    ? Boolean(
+        isCreator || (wizardCountryEntry && wizardCountryEntry.canApproveMedia === true)
+      )
+    : Boolean(isCreator || canApproveMedia);
+  const effectiveCanManageTeam = countryScope
+    ? Boolean(
+        isCreator || (wizardCountryEntry && wizardCountryEntry.canManageCountryTeam === true)
+      )
+    : Boolean(isCreator || isSuperAdmin || canManageCountryTeam);
+  const canSaveStep1Country = countryScope
+    ? Boolean(isCreator || (isWizardCountryExistingInScope && effectiveCanManageDrafts))
+    : Boolean(isCreator || isSuperAdmin);
 
   // Step 2: Destinations & service areas (Automated country package upload + manual fallback)
   const [serviceAreas, setServiceAreas] = useState<WizardServiceAreaDraft[]>([]);
@@ -226,12 +282,22 @@ export function StudioAddCountryWizard({
     revoked: 0,
   });
 
-  // Step 5 & 6: Private draft preview + Authoritative persisted database readiness summary
+  // Step 3: Ready-only subset staging (preserves original full working draftJsonText untouched)
+  const [stagedReadyPayload, setStagedReadyPayload] = useState<{
+    payload: CountryDraftPayloadV1;
+    stagedKeys: string[];
+    skippedKeys: string[];
+  } | null>(null);
+
+  // Step 5 & 6: Private draft preview + Authoritative persisted database readiness summary + Media ZIP drawer
   const [draftPreviewRecs, setDraftPreviewRecs] = useState<Recommendation[]>([]);
+  const [draftPreviewError, setDraftPreviewError] = useState<string | null>(null);
+  const [draftPreviewIsOffline, setDraftPreviewIsOffline] = useState<boolean>(false);
   const [isLoadingPreview, setIsLoadingPreview] = useState(false);
   const [persistedReadiness, setPersistedReadiness] =
     useState<CountryPersistedReadinessSummary | null>(null);
   const [isLoadingReadiness, setIsLoadingReadiness] = useState(false);
+  const [showStep6MediaDrawer, setShowStep6MediaDrawer] = useState(false);
   const [backendCaps, setBackendCaps] = useState<Studio2a3BackendCapabilities>(
     DEFAULT_UNDEPLOYED_2A3_CAPABILITIES
   );
@@ -244,6 +310,12 @@ export function StudioAddCountryWizard({
   const step2PackageInputRef = useRef<HTMLInputElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const lastAutoValidatedSigRef = useRef<string>('');
+  const activeCountryRef = useRef<string>('ES');
+  const previewSeqRef = useRef<number>(0);
+  const readinessSeqRef = useRef<number>(0);
+  const areasSeqRef = useRef<number>(0);
+
+  activeCountryRef.current = countryCode.trim().toUpperCase();
 
   useEffect(() => {
     let cancelled = false;
@@ -277,6 +349,10 @@ export function StudioAddCountryWizard({
   }, [step, onStepChange]);
 
   const resetCountryScopedPackageState = () => {
+    // Invalidate any in-flight preview, readiness, or area hydration responses from previous country
+    previewSeqRef.current += 1;
+    readinessSeqRef.current += 1;
+    areasSeqRef.current += 1;
     setServiceAreas([]);
     setPersistedAreaCodes([]);
     setPendingPackagePreview(null);
@@ -295,9 +371,15 @@ export function StudioAddCountryWizard({
     setPreviewValid(false);
     setConfirmSuperAdminImport(false);
     setImportReceipt(null);
+    setStagedReadyPayload(null);
     setInlineFixTargetKey(null);
     setInlineFixDraft(null);
     setInlineFixError(null);
+    setDraftPreviewRecs([]);
+    setDraftPreviewError(null);
+    setDraftPreviewIsOffline(false);
+    setPersistedReadiness(null);
+    setShowStep6MediaDrawer(false);
     lastAutoValidatedSigRef.current = '';
   };
 
@@ -312,15 +394,19 @@ export function StudioAddCountryWizard({
       setCountryNameLocal('');
       setCurrencyCode('EUR');
       setDefaultLocale('en');
-      setTimeZone('Europe/Belgrade');
-      setPhonePrefix('+99');
-      setIsTestCountry(true);
+      setTimeZone('UTC');
+      setPhonePrefix('+1');
+      // Default real private draft rather than silently locking future countries as test sandboxes
+      setIsTestCountry(false);
       setBounds(undefined);
       setCountryRegisteredInDb(false);
       return;
     }
     const preset = COUNTRY_PRESETS.find((c) => c.code === code);
     if (!preset) return;
+    const existingDbEntry = countryScope?.allowedCountries?.find(
+      (c) => String(c.countryCode || '').toUpperCase() === preset.code.toUpperCase()
+    );
     setSelectedPresetCode(preset.code);
     setIsCustomCountry(false);
     setCountryCode(preset.code);
@@ -330,55 +416,63 @@ export function StudioAddCountryWizard({
     setDefaultLocale(preset.defaultLocale);
     setTimeZone(preset.timeZone);
     setPhonePrefix(preset.phonePrefix);
-    setIsTestCountry(false);
+    setIsTestCountry(preset.code === 'ZZ' ? true : Boolean(existingDbEntry?.isTestCountry));
     setBounds(preset.defaultBounds);
-    setCountryRegisteredInDb(false);
+    setCountryRegisteredInDb(Boolean(existingDbEntry));
   };
 
-  const handleResumeDraft = async (draft: CountryOnboardingWizardDraft) => {
+  const handleResumeDraft = async (entry: ResumableWizardCountryEntry) => {
+    const targetCc = String(entry.countryCode || '').trim().toUpperCase();
+    if (!targetCc) return;
     resetCountryScopedPackageState();
-    const presetMatch = COUNTRY_PRESETS.find((c) => c.code === draft.countryCode);
+    activeCountryRef.current = targetCc;
+    const localDraft = entry.localDraft;
+    const presetMatch = COUNTRY_PRESETS.find((c) => c.code === targetCc);
     setSelectedPresetCode(presetMatch ? presetMatch.code : '__CUSTOM__');
     setIsCustomCountry(!presetMatch);
-    setCountryCode(draft.countryCode);
-    setCountryNameEn(draft.countryNameEn);
-    setCountryNameLocal(draft.countryNameLocal);
-    setCurrencyCode(draft.currencyCode);
-    setDefaultLocale(draft.defaultLocale);
-    setTimeZone(draft.timeZone);
-    setPhonePrefix(draft.phonePrefix);
-    setIsTestCountry(Boolean(draft.isTestCountry));
-    setBounds(draft.bounds);
-    setServiceAreas(draft.serviceAreas || []);
-    setPendingInvites(draft.pendingInvites || []);
-    if (draft.workingPackageJson) {
-      setDraftJsonText(draft.workingPackageJson);
-      setDraftFileName(draft.workingPackageFileName || `${draft.countryCode}_working_draft.xlsx`);
+    setCountryCode(targetCc);
+    setCountryNameEn(entry.countryNameEn);
+    setCountryNameLocal(entry.countryNameLocal);
+    setCurrencyCode(entry.currencyCode);
+    setDefaultLocale(entry.defaultLocale);
+    setTimeZone(entry.timeZone);
+    setPhonePrefix(entry.phonePrefix);
+    setIsTestCountry(targetCc === 'ZZ' ? true : Boolean(entry.isTestCountry));
+    setBounds(localDraft?.bounds || presetMatch?.defaultBounds);
+    setServiceAreas(entry.serviceAreas || []);
+    setPendingInvites(localDraft?.pendingInvites || []);
+    if (localDraft?.workingPackageJson) {
+      setDraftJsonText(localDraft.workingPackageJson);
+      setDraftFileName(localDraft.workingPackageFileName || `${targetCc}_working_draft.xlsx`);
       setPackageLoadedFromStep2(true);
-      if (draft.workingExcelRowMap) {
-        setExcelRowMapByKey(draft.workingExcelRowMap);
+      if (localDraft.workingExcelRowMap) {
+        setExcelRowMapByKey(localDraft.workingExcelRowMap);
       }
       try {
-        const parsed = JSON.parse(draft.workingPackageJson);
+        const parsed = JSON.parse(localDraft.workingPackageJson);
         const count = Array.isArray(parsed?.recommendations) ? parsed.recommendations.length : 0;
         setImportMode(count === 30 ? 'full_30' : 'patch_draft');
       } catch {
         // keep default
       }
     }
-    setCountryRegisteredInDb(true);
-    setStep(Math.min(6, Math.max(1, draft.currentStep || 1)));
+    setCountryRegisteredInDb(entry.source !== 'local_only');
+    setStep(Math.min(6, Math.max(1, entry.currentStep || 1)));
     setBanner({
       type: 'info',
-      text: draft.workingPackageJson
-        ? `Resumed saved draft and working package (${draft.workingPackageFileName || 'draft'}) for ${draft.countryNameEn} (${draft.countryCode}).`
-        : `Resumed saved draft for ${draft.countryNameEn} (${draft.countryCode}).`,
+      text: localDraft?.workingPackageJson
+        ? `Resumed saved draft and working package (${localDraft.workingPackageFileName || 'draft'}) for ${entry.countryNameEn} (${targetCc}).`
+        : entry.source === 'database'
+          ? `Resumed authorized database draft for ${entry.countryNameEn} (${targetCc}).`
+          : `Resumed saved draft for ${entry.countryNameEn} (${targetCc}).`,
     });
 
-    // Also hydrate authoritative service areas from server if deployed
+    // Hydrate authoritative service areas from server with stale-request guard
+    const reqSeq = ++areasSeqRef.current;
     const supabase = getSupabaseClient();
     if (supabase && backendCaps.countrySetupRpcReady) {
-      const liveAreas = await listCountryServiceAreasViaSupabase(supabase as any, draft.countryCode);
+      const liveAreas = await listCountryServiceAreasViaSupabase(supabase as any, targetCc);
+      if (reqSeq !== areasSeqRef.current || activeCountryRef.current !== targetCc) return;
       if (liveAreas.success && liveAreas.serviceAreas.length > 0) {
         setServiceAreas(liveAreas.serviceAreas);
         setPersistedAreaCodes(liveAreas.serviceAreas.map((a) => a.code.toLowerCase()));
@@ -393,33 +487,40 @@ export function StudioAddCountryWizard({
     if (!backendCaps.countrySetupRpcReady) {
       return false;
     }
-    const cleanCode = countryCode.trim().toUpperCase();
-    const cleanName = countryNameEn.trim();
-    if (!/^[A-Z]{2,8}$/.test(cleanCode)) {
+    const metaCheck = validateCustomCountryMetadata({
+      code: countryCode,
+      nameEn: countryNameEn,
+      currencyCode,
+      defaultLocale,
+      timeZone,
+      phonePrefix,
+      isTestCountry: countryCode.trim().toUpperCase() === 'ZZ' ? true : isTestCountry,
+    });
+    if (!metaCheck.valid || !metaCheck.normalized) {
       setBanner({
         type: 'error',
-        text: 'Enter a valid 2-letter uppercase country code (for example ES, IT, or ZQ).',
+        text: metaCheck.error || 'Verify country details before saving your draft.',
       });
       return false;
     }
-    if (!cleanName) {
-      setBanner({
-        type: 'error',
-        text: 'Enter the country name before saving your draft.',
-      });
-      return false;
-    }
+    const cleanCode = metaCheck.normalized.code;
+    const cleanName = metaCheck.normalized.nameEn;
+    const cleanCurrency = metaCheck.normalized.currencyCode;
+    const cleanLocale = metaCheck.normalized.defaultLocale;
+    const cleanTimeZone = metaCheck.normalized.timeZone;
+    const cleanPhonePrefix = metaCheck.normalized.phonePrefix;
+    const cleanIsTestCountry = metaCheck.normalized.isTestCountry;
 
     const effectiveAreas = areasOverride ?? serviceAreas;
     const draftObj: CountryOnboardingWizardDraft = {
       countryCode: cleanCode,
       countryNameEn: cleanName,
       countryNameLocal: countryNameLocal.trim() || cleanName,
-      currencyCode,
-      defaultLocale,
-      timeZone,
-      phonePrefix,
-      isTestCountry,
+      currencyCode: cleanCurrency,
+      defaultLocale: cleanLocale,
+      timeZone: cleanTimeZone,
+      phonePrefix: cleanPhonePrefix,
+      isTestCountry: cleanIsTestCountry,
       currentStep: targetStep,
       serviceAreas: effectiveAreas,
       pendingInvites,
@@ -451,13 +552,13 @@ export function StudioAddCountryWizard({
           code: cleanCode,
           name_en: cleanName,
           name_local: countryNameLocal.trim() || cleanName,
-          currency_code: currencyCode,
-          phone_prefix: phonePrefix,
-          default_locale: defaultLocale,
-          is_test_country: isTestCountry,
+          currency_code: cleanCurrency,
+          phone_prefix: cleanPhonePrefix,
+          default_locale: cleanLocale,
+          is_test_country: cleanIsTestCountry,
           config: {
             brandTitle: `IDEMO ${cleanName}`,
-            timeZone,
+            timeZone: cleanTimeZone,
             bounds: bounds || undefined,
             capitalHub: {
               name: { en: effectiveAreas[0]?.name_en || cleanName },
@@ -883,6 +984,7 @@ export function StudioAddCountryWizard({
     setPreviewValid(false);
     setConfirmSuperAdminImport(false);
     setImportReceipt(null);
+    setStagedReadyPayload(null);
 
     if (!activeJson.trim()) {
       setPreviewBlocking([
@@ -1164,9 +1266,90 @@ export function StudioAddCountryWizard({
     await handleValidateAndPreviewImport(res.updatedJson);
   };
 
+  const handlePreviewReadyOnlySubset = async () => {
+    const cc = countryCode.trim().toUpperCase();
+    const knownAreaCodes =
+      persistedAreaCodes.length > 0
+        ? persistedAreaCodes
+        : serviceAreas.map((a) => a.code.toLowerCase());
+    const subsetRes = buildReadyOnlyPatchPayload(draftJsonText, cc, knownAreaCodes);
+    if (!subsetRes.ok || !subsetRes.payload) {
+      setBanner({
+        type: 'error',
+        text: subsetRes.error || 'Could not build ready-only subset from the working file.',
+      });
+      return;
+    }
+
+    setBanner(null);
+    setImportReceipt(null);
+    setConfirmSuperAdminImport(false);
+    setPreviewValid(false);
+    setPreviewBlocking([]);
+    setPreviewSummary(null);
+    setImportMode('patch_draft');
+    setStagedReadyPayload({
+      payload: subsetRes.payload,
+      stagedKeys: subsetRes.stagedKeys,
+      skippedKeys: subsetRes.skippedKeys,
+    });
+
+    const supabase = getSupabaseClient();
+    if (!supabase || !backendCaps.draftImportRpcReady) {
+      const localCheck = validateCountryDraftV1Locally(cc, subsetRes.payload, 'patch_draft');
+      setPreviewSummary({
+        total: localCheck.total,
+        roots_count: localCheck.rootsCount,
+        to_create: localCheck.total,
+        to_update: 0,
+      });
+      setPreviewWarningsCount(localCheck.reviewWarnings.length);
+      setPreviewValid(localCheck.valid);
+      return;
+    }
+
+    setIsBusy(true);
+    try {
+      const srv = await previewCountryDraftImportViaSupabase(
+        supabase as any,
+        cc,
+        subsetRes.payload,
+        'patch_draft'
+      );
+      const serverTranslated = (srv?.blocking_errors || []).map((e: any) =>
+        enrichGuidanceWithExcelLocation(translateValidationIssueToPlainEnglish(e))
+      );
+      if (srv?.error && serverTranslated.length === 0) {
+        serverTranslated.push(
+          translateValidationIssueToPlainEnglish({ code: srv.error, message: srv.error })
+        );
+      }
+      setPreviewBlocking(serverTranslated);
+      setPreviewSummary(
+        srv?.summary || {
+          total: subsetRes.stagedKeys.length,
+          roots_count: subsetRes.preflight.readyMandatoryRoots,
+          to_create: 0,
+          to_update: 0,
+        }
+      );
+      setPreviewWarningsCount(srv?.review_warnings?.length ?? 0);
+      const ok = Boolean(srv?.valid && serverTranslated.length === 0);
+      setPreviewValid(ok);
+      if (ok) {
+        setBanner({
+          type: 'info',
+          text: `Prepared ${subsetRes.stagedKeys.length} ready place(s) for private draft import (${subsetRes.skippedKeys.length} incomplete place(s) held safely in your full working file). Review create/update counts and confirm below.`,
+        });
+      }
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
   const handleApplyDraftImport = async () => {
     if (
-      !isSuperAdmin ||
+      !effectiveCanManageDrafts ||
       !previewValid ||
       !confirmSuperAdminImport ||
       !backendCaps.draftImportRpcReady
@@ -1179,12 +1362,15 @@ export function StudioAddCountryWizard({
     setBanner(null);
     try {
       const cc = countryCode.trim().toUpperCase();
-      const parsed = JSON.parse(draftJsonText) as CountryDraftPayloadV1;
+      const effectivePayload = stagedReadyPayload
+        ? stagedReadyPayload.payload
+        : (JSON.parse(draftJsonText) as CountryDraftPayloadV1);
+      const effectiveMode: CountryDraftImportMode = stagedReadyPayload ? 'patch_draft' : importMode;
       const res = await applyCountryDraftImportViaSupabase(
         supabase as any,
         cc,
-        parsed,
-        importMode
+        effectivePayload,
+        effectiveMode
       );
       if (!res?.success || !res?.applied) {
         const errInfo = translateValidationIssueToPlainEnglish({
@@ -1194,13 +1380,18 @@ export function StudioAddCountryWizard({
         setBanner({ type: 'error', text: `${errInfo.headline} ${errInfo.fixInstruction}` });
         return;
       }
+      const heldCount = stagedReadyPayload?.skippedKeys.length ?? 0;
       setImportReceipt(res);
       setConfirmSuperAdminImport(false);
+      setStagedReadyPayload(null);
       await handleLoadVisitorDraftPreview(cc);
       await onCountryCreatedOrUpdated?.(cc as CountryIsoCode);
       setBanner({
         type: 'success',
-        text: `Imported ${res.created ?? 0} new and updated ${res.updated ?? 0} draft places for ${countryNameEn}. All items remain private drafts.`,
+        text:
+          heldCount > 0
+            ? `Imported ${res.created ?? 0} new and updated ${res.updated ?? 0} ready draft places for ${countryNameEn}. ${heldCount} incomplete place(s) remain untouched in your working file.`
+            : `Imported ${res.created ?? 0} new and updated ${res.updated ?? 0} draft places for ${countryNameEn}. All items remain private drafts.`,
       });
     } finally {
       setIsBusy(false);
@@ -1209,6 +1400,7 @@ export function StudioAddCountryWizard({
 
   const refreshPersistedReadiness = useCallback(
     async (codeOverride?: string) => {
+      const reqSeq = ++readinessSeqRef.current;
       if (!backendCaps.readinessRpcReady) {
         setPersistedReadiness(null);
         return;
@@ -1216,15 +1408,19 @@ export function StudioAddCountryWizard({
       const cc = (codeOverride || countryCode).trim().toUpperCase();
       if (!cc) return;
       const supabase = getSupabaseClient();
-      if (!supabase) return;
+      if (!supabase) {
+        setPersistedReadiness(null);
+        return;
+      }
       setIsLoadingReadiness(true);
       try {
         const summary = await getCountryReadinessSummaryViaSupabase(supabase as any, cc);
-        if (summary) {
-          setPersistedReadiness(summary);
-        }
+        if (reqSeq !== readinessSeqRef.current || activeCountryRef.current !== cc) return;
+        setPersistedReadiness(summary ?? null);
       } finally {
-        setIsLoadingReadiness(false);
+        if (reqSeq === readinessSeqRef.current) {
+          setIsLoadingReadiness(false);
+        }
       }
     },
     [countryCode, backendCaps.readinessRpcReady]
@@ -1233,7 +1429,10 @@ export function StudioAddCountryWizard({
   const handleLoadVisitorDraftPreview = async (codeOverride?: string) => {
     const cc = (codeOverride || countryCode).trim().toUpperCase();
     if (!cc) return;
+    const reqSeq = ++previewSeqRef.current;
     setIsLoadingPreview(true);
+    setDraftPreviewError(null);
+    setDraftPreviewIsOffline(false);
     try {
       const [res] = await Promise.all([
         loadRecommendations({
@@ -1241,40 +1440,68 @@ export function StudioAddCountryWizard({
         }),
         refreshPersistedReadiness(cc),
       ]);
-      const loaded = Array.isArray(res?.data) ? res.data : [];
-      setDraftPreviewRecs(loaded);
-      onDraftCatalogLoaded?.(cc as CountryIsoCode, loaded);
+      if (reqSeq !== previewSeqRef.current || activeCountryRef.current !== cc) {
+        return;
+      }
+      const rawLoaded = Array.isArray(res?.data) ? res.data : [];
+      // Belt-and-suspenders client country equality filter: zero foreign cards may ever render in Step 5
+      const strictlyScoped = rawLoaded.filter(
+        (r) => String(r?.countryCode || '').trim().toUpperCase() === cc
+      );
+      const isOfflineErr = Boolean(
+        res?.error && /OFFLINE|NETWORK|UNCONFIGURED|UNAVAILABLE/i.test(res.error)
+      );
+      setDraftPreviewRecs(strictlyScoped);
+      setDraftPreviewError(res?.error || null);
+      setDraftPreviewIsOffline(isOfflineErr);
+      onDraftCatalogLoaded?.(cc as CountryIsoCode, strictlyScoped);
     } finally {
-      setIsLoadingPreview(false);
+      if (reqSeq === previewSeqRef.current) {
+        setIsLoadingPreview(false);
+      }
     }
   };
 
   useEffect(() => {
-    if (step === 2 && countryCode.trim() && backendCaps.countrySetupRpcReady) {
+    const cc = countryCode.trim().toUpperCase();
+    if (step === 2 && cc && backendCaps.countrySetupRpcReady) {
+      const reqSeq = ++areasSeqRef.current;
       const supabase = getSupabaseClient();
       if (supabase) {
-        void listCountryServiceAreasViaSupabase(supabase as any, countryCode).then((res) => {
+        void listCountryServiceAreasViaSupabase(supabase as any, cc).then((res) => {
+          if (reqSeq !== areasSeqRef.current || activeCountryRef.current !== cc) return;
           if (res.success && res.serviceAreas.length > 0) {
             setPersistedAreaCodes(res.serviceAreas.map((a) => a.code.toLowerCase()));
             setServiceAreas((prev) => {
               if (prev.length === 0) return res.serviceAreas;
               const existingLower = new Set(prev.map((a) => a.code.toLowerCase()));
               const missing = res.serviceAreas.filter((a) => !existingLower.has(a.code.toLowerCase()));
-              return missing.length > 0 ? [...res.serviceAreas, ...prev.filter((p) => !res.serviceAreas.some((r) => r.code.toLowerCase() === p.code.toLowerCase()))] : prev;
+              return missing.length > 0
+                ? [
+                    ...res.serviceAreas,
+                    ...prev.filter(
+                      (p) => !res.serviceAreas.some((r) => r.code.toLowerCase() === p.code.toLowerCase())
+                    ),
+                  ]
+                : prev;
             });
           }
         });
       }
     } else if (step === 3 && packageLoadedFromStep2 && draftJsonText.trim()) {
-      const sig = `${countryCode}:${importMode}:${draftJsonText.length}:${draftJsonText.slice(0, 64)}`;
+      const sig = `${cc}:${importMode}:${draftJsonText.length}:${draftJsonText.slice(0, 64)}`;
       if (lastAutoValidatedSigRef.current !== sig) {
         lastAutoValidatedSigRef.current = sig;
         void handleValidateAndPreviewImport(draftJsonText);
       }
-    } else if (step === 5 && countryCode.trim()) {
-      void handleLoadVisitorDraftPreview();
-    } else if (step === 6 && countryCode.trim()) {
-      void refreshPersistedReadiness();
+    } else if (step === 5 && cc) {
+      void handleLoadVisitorDraftPreview(cc);
+    } else if (step === 6 && cc) {
+      void refreshPersistedReadiness(cc);
+      // Hydrate strictly country-scoped saved recs for in-wizard Media ZIP matching if not yet loaded
+      if (draftPreviewRecs.length === 0) {
+        void handleLoadVisitorDraftPreview(cc);
+      }
     }
   }, [step, countryCode, packageLoadedFromStep2, importMode, backendCaps.countrySetupRpcReady, refreshPersistedReadiness]);
 
@@ -1287,6 +1514,18 @@ export function StudioAddCountryWizard({
       return [];
     }
   }, [draftJsonText]);
+
+  const packagePreflight = useMemo(() => {
+    if (!draftJsonText.trim()) return null;
+    const knownAreaCodes =
+      persistedAreaCodes.length > 0
+        ? persistedAreaCodes
+        : serviceAreas.map((a) => a.code.toLowerCase());
+    const extraCodes = excelConversionIssues
+      .filter((iss) => iss.code === 'DUPLICATE_REGION_NAME')
+      .map((iss) => ({ code: iss.code, itemKey: iss.itemKey, message: iss.headline }));
+    return summarizeCountryPackagePreflight(draftJsonText, countryCode, knownAreaCodes, extraCodes);
+  }, [draftJsonText, countryCode, persistedAreaCodes, serviceAreas, excelConversionIssues]);
 
   const recCountsByServiceArea = useMemo(
     () => countRecommendationsByServiceArea(draftJsonText),
@@ -1308,7 +1547,10 @@ export function StudioAddCountryWizard({
     [parsedPreviewItems]
   );
 
-  const savedDraftEntries = Object.values(savedDrafts);
+  const resumableDraftEntries = useMemo(
+    () => mergeResumableCountryDrafts(savedDrafts, countryScope?.allowedCountries),
+    [savedDrafts, countryScope?.allowedCountries]
+  );
   const displayCountryName = countryNameEn.trim() || 'New country';
 
   const renderInlineContinueError = () =>
@@ -1402,8 +1644,8 @@ export function StudioAddCountryWizard({
         </div>
       )}
 
-      {/* Resume Saved Drafts Strip (only when saved drafts exist on Step 1) */}
-      {step === 1 && savedDraftEntries.length > 0 && (
+      {/* Resume Saved Drafts Strip (Authorized DB Drafts + Local Drafts on Step 1) */}
+      {step === 1 && resumableDraftEntries.length > 0 && (
         <div
           data-testid="wizard-resume-drafts-strip"
           className="p-4 rounded-2xl bg-[#F5F3EC] border border-[#E2DDD0] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
@@ -1411,11 +1653,11 @@ export function StudioAddCountryWizard({
           <div className="flex items-center gap-2.5 text-sm text-[#2D3025]">
             <Clock size={16} className="text-[#5D6B3C] shrink-0" />
             <span>
-              <strong>Resume a saved draft:</strong> continue where you left off.
+              <strong>Resume a country draft:</strong> authorized database drafts and local working files.
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {savedDraftEntries.slice(0, 4).map((d) => (
+            {resumableDraftEntries.slice(0, 8).map((d) => (
               <button
                 key={d.countryCode}
                 type="button"
@@ -1426,6 +1668,7 @@ export function StudioAddCountryWizard({
                 <RotateCcw size={12} className="text-[#800020]" />
                 <span>
                   {d.countryNameEn} ({d.countryCode}) · Step {d.currentStep}/6
+                  {d.isTestCountry ? ' · Sandbox' : ''}
                 </span>
               </button>
             ))}
@@ -1644,19 +1887,42 @@ export function StudioAddCountryWizard({
                 >
                   CURRENCY
                 </label>
-                <select
-                  id="wizard-currency"
-                  data-testid="wizard-currency-select"
-                  value={currencyCode}
-                  onChange={(e) => setCurrencyCode(e.target.value)}
-                  className="w-full h-11 px-3.5 rounded-xl bg-white border border-[#CFCAC0] focus:border-[#800020] text-sm font-medium text-[#1F2119] outline-none cursor-pointer"
-                >
+                {isCustomCountry ? (
+                  <input
+                    id="wizard-currency"
+                    data-testid="wizard-currency-input"
+                    type="text"
+                    maxLength={3}
+                    list="wizard-currency-datalist"
+                    value={currencyCode}
+                    onChange={(e) =>
+                      setCurrencyCode(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))
+                    }
+                    placeholder="3-letter ISO (e.g. TRY, EUR, JPY)"
+                    className="w-full h-11 px-3.5 rounded-xl bg-white border border-[#CFCAC0] focus:border-[#800020] text-sm font-medium text-[#1F2119] uppercase outline-none"
+                  />
+                ) : (
+                  <select
+                    id="wizard-currency"
+                    data-testid="wizard-currency-select"
+                    value={currencyCode}
+                    onChange={(e) => setCurrencyCode(e.target.value)}
+                    className="w-full h-11 px-3.5 rounded-xl bg-white border border-[#CFCAC0] focus:border-[#800020] text-sm font-medium text-[#1F2119] outline-none cursor-pointer"
+                  >
+                    {CURRENCY_OPTIONS.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <datalist id="wizard-currency-datalist">
                   {CURRENCY_OPTIONS.map((c) => (
                     <option key={c.code} value={c.code}>
                       {c.label}
                     </option>
                   ))}
-                </select>
+                </datalist>
               </div>
 
               {/* Language */}
@@ -1667,19 +1933,40 @@ export function StudioAddCountryWizard({
                 >
                   LANGUAGE
                 </label>
-                <select
-                  id="wizard-language"
-                  data-testid="wizard-language-select"
-                  value={defaultLocale}
-                  onChange={(e) => setDefaultLocale(e.target.value)}
-                  className="w-full h-11 px-3.5 rounded-xl bg-white border border-[#CFCAC0] focus:border-[#800020] text-sm font-medium text-[#1F2119] outline-none cursor-pointer"
-                >
+                {isCustomCountry ? (
+                  <input
+                    id="wizard-language"
+                    data-testid="wizard-language-input"
+                    type="text"
+                    maxLength={10}
+                    list="wizard-language-datalist"
+                    value={defaultLocale}
+                    onChange={(e) => setDefaultLocale(e.target.value.toLowerCase().trim())}
+                    placeholder="ISO code (e.g. en, tr, ja)"
+                    className="w-full h-11 px-3.5 rounded-xl bg-white border border-[#CFCAC0] focus:border-[#800020] text-sm font-medium text-[#1F2119] outline-none"
+                  />
+                ) : (
+                  <select
+                    id="wizard-language"
+                    data-testid="wizard-language-select"
+                    value={defaultLocale}
+                    onChange={(e) => setDefaultLocale(e.target.value)}
+                    className="w-full h-11 px-3.5 rounded-xl bg-white border border-[#CFCAC0] focus:border-[#800020] text-sm font-medium text-[#1F2119] outline-none cursor-pointer"
+                  >
+                    {LANGUAGE_OPTIONS.map((l) => (
+                      <option key={l.code} value={l.code}>
+                        {l.label}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <datalist id="wizard-language-datalist">
                   {LANGUAGE_OPTIONS.map((l) => (
                     <option key={l.code} value={l.code}>
                       {l.label}
                     </option>
                   ))}
-                </select>
+                </datalist>
               </div>
 
               {/* Time Zone */}
@@ -1690,19 +1977,37 @@ export function StudioAddCountryWizard({
                 >
                   TIME ZONE
                 </label>
-                <select
-                  id="wizard-timezone"
-                  data-testid="wizard-timezone-select"
-                  value={timeZone}
-                  onChange={(e) => setTimeZone(e.target.value)}
-                  className="w-full h-11 px-3.5 rounded-xl bg-white border border-[#CFCAC0] focus:border-[#800020] text-sm font-medium text-[#1F2119] outline-none cursor-pointer"
-                >
+                {isCustomCountry ? (
+                  <input
+                    id="wizard-timezone"
+                    data-testid="wizard-timezone-input"
+                    type="text"
+                    list="wizard-timezone-datalist"
+                    value={timeZone}
+                    onChange={(e) => setTimeZone(e.target.value.trim())}
+                    placeholder="IANA zone (e.g. Europe/Istanbul)"
+                    className="w-full h-11 px-3.5 rounded-xl bg-white border border-[#CFCAC0] focus:border-[#800020] text-sm font-medium text-[#1F2119] outline-none"
+                  />
+                ) : (
+                  <select
+                    id="wizard-timezone"
+                    data-testid="wizard-timezone-select"
+                    value={timeZone}
+                    onChange={(e) => setTimeZone(e.target.value)}
+                    className="w-full h-11 px-3.5 rounded-xl bg-white border border-[#CFCAC0] focus:border-[#800020] text-sm font-medium text-[#1F2119] outline-none cursor-pointer"
+                  >
+                    {TIMEZONE_OPTIONS.map((tz) => (
+                      <option key={tz} value={tz}>
+                        {tz}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <datalist id="wizard-timezone-datalist">
                   {TIMEZONE_OPTIONS.map((tz) => (
-                    <option key={tz} value={tz}>
-                      {tz}
-                    </option>
+                    <option key={tz} value={tz} />
                   ))}
-                </select>
+                </datalist>
               </div>
 
               {/* Calling Code */}
@@ -1713,47 +2018,126 @@ export function StudioAddCountryWizard({
                 >
                   CALLING CODE
                 </label>
-                <select
-                  id="wizard-calling-code"
-                  data-testid="wizard-calling-code-select"
-                  value={phonePrefix}
-                  onChange={(e) => setPhonePrefix(e.target.value)}
-                  className="w-full h-11 px-3.5 rounded-xl bg-white border border-[#CFCAC0] focus:border-[#800020] text-sm font-medium text-[#1F2119] outline-none cursor-pointer"
-                >
+                {isCustomCountry ? (
+                  <input
+                    id="wizard-calling-code"
+                    data-testid="wizard-calling-code-input"
+                    type="text"
+                    maxLength={5}
+                    list="wizard-calling-code-datalist"
+                    value={phonePrefix}
+                    onChange={(e) => setPhonePrefix(e.target.value.trim())}
+                    placeholder="e.g. +90 or +81"
+                    className="w-full h-11 px-3.5 rounded-xl bg-white border border-[#CFCAC0] focus:border-[#800020] text-sm font-medium text-[#1F2119] outline-none"
+                  />
+                ) : (
+                  <select
+                    id="wizard-calling-code"
+                    data-testid="wizard-calling-code-select"
+                    value={phonePrefix}
+                    onChange={(e) => setPhonePrefix(e.target.value)}
+                    className="w-full h-11 px-3.5 rounded-xl bg-white border border-[#CFCAC0] focus:border-[#800020] text-sm font-medium text-[#1F2119] outline-none cursor-pointer"
+                  >
+                    {CALLING_CODE_OPTIONS.map((p) => (
+                      <option key={p} value={p}>
+                        {p}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <datalist id="wizard-calling-code-datalist">
                   {CALLING_CODE_OPTIONS.map((p) => (
-                    <option key={p} value={p}>
-                      {p}
-                    </option>
+                    <option key={p} value={p} />
                   ))}
-                </select>
+                </datalist>
               </div>
             </div>
 
             {isCustomCountry && (
-              <label className="flex items-center gap-2.5 pt-2 text-xs text-[#5B5D51] cursor-pointer">
-                <input
-                  type="checkbox"
-                  data-testid="wizard-test-country-checkbox"
-                  checked={isTestCountry}
-                  onChange={(e) => setIsTestCountry(e.target.checked)}
-                  className="accent-[#800020] w-4 h-4"
-                />
-                <span>Mark as private test sandbox (permanently prevented from public launch)</span>
-              </label>
+              <div
+                data-testid="wizard-country-purpose-selector"
+                className="pt-3 border-t border-[#ECE8DE] space-y-2.5"
+              >
+                <p className="text-[11px] font-bold uppercase tracking-[0.09em] text-[#3F4136]">
+                  COUNTRY DRAFT PURPOSE
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label
+                    className={`p-3.5 rounded-xl border text-xs cursor-pointer transition-colors ${
+                      !isTestCountry && countryCode.trim().toUpperCase() !== 'ZZ'
+                        ? 'bg-[#FAF9F5] border-[#800020] text-[#1F2119]'
+                        : 'bg-white border-[#DFDBD0] text-[#5B5D51]'
+                    } ${countryCode.trim().toUpperCase() === 'ZZ' ? 'opacity-50 cursor-not-allowed' : ''}`}
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <input
+                        type="radio"
+                        name="wizard-country-purpose"
+                        data-testid="wizard-real-draft-radio"
+                        disabled={countryCode.trim().toUpperCase() === 'ZZ'}
+                        checked={!isTestCountry && countryCode.trim().toUpperCase() !== 'ZZ'}
+                        onChange={() => setIsTestCountry(false)}
+                        className="accent-[#800020] mt-0.5"
+                      />
+                      <div>
+                        <p className="font-semibold text-[#1F2119]">Real private country draft</p>
+                        <p className="text-[11px] text-[#5B5D51] mt-0.5">
+                          Private to Studio until all launch gates pass and the Creator approves public release.
+                        </p>
+                      </div>
+                    </div>
+                  </label>
+
+                  <label
+                    className={`p-3.5 rounded-xl border text-xs cursor-pointer transition-colors ${
+                      isTestCountry || countryCode.trim().toUpperCase() === 'ZZ'
+                        ? 'bg-[#FAF9F5] border-[#800020] text-[#1F2119]'
+                        : 'bg-white border-[#DFDBD0] text-[#5B5D51]'
+                    }`}
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <input
+                        type="radio"
+                        name="wizard-country-purpose"
+                        data-testid="wizard-test-country-checkbox"
+                        checked={isTestCountry || countryCode.trim().toUpperCase() === 'ZZ'}
+                        onChange={() => setIsTestCountry(true)}
+                        className="accent-[#800020] mt-0.5"
+                      />
+                      <div>
+                        <p className="font-semibold text-[#1F2119]">Permanent test sandbox</p>
+                        <p className="text-[11px] text-[#5B5D51] mt-0.5">
+                          Permanently blocked from public launch and real notifications (required for ZZ Zedland).
+                        </p>
+                      </div>
+                    </div>
+                  </label>
+                </div>
+              </div>
             )}
           </div>
 
           {/* Step 1 Footer Buttons (matches Render 01) */}
           <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
+            {!canSaveStep1Country && (
+              <span
+                data-testid="wizard-creator-new-country-notice"
+                className="text-xs text-[#800020] font-medium mr-auto"
+              >
+                Only the verified Global Creator can register a new country. Select your assigned country to edit its draft setup.
+              </span>
+            )}
             {renderInlineContinueError()}
             <button
               type="button"
               data-testid="wizard-save-draft-btn"
-              disabled={isBusy || !isSuperAdmin || !backendCaps.countrySetupRpcReady}
+              disabled={isBusy || !canSaveStep1Country || !backendCaps.countrySetupRpcReady}
               title={
-                !backendCaps.countrySetupRpcReady
-                  ? 'Disabled until Package 2A.3 database functions are deployed'
-                  : undefined
+                !canSaveStep1Country
+                  ? 'Registering a new country requires the verified Global Creator'
+                  : !backendCaps.countrySetupRpcReady
+                    ? 'Disabled until Package 2A.3 database functions are deployed'
+                    : undefined
               }
               onClick={() => void persistCurrentDraftToServerAndLocal(1)}
               className="min-h-[44px] px-5 py-2.5 rounded-xl bg-white border border-[#D4CFC3] hover:border-[#2D3025] text-sm font-semibold text-[#2D3025] transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
@@ -1763,7 +2147,7 @@ export function StudioAddCountryWizard({
             <button
               type="button"
               data-testid="wizard-continue-destinations-btn"
-              disabled={isBusy || (!isSuperAdmin && !isBackendPreviewOnly)}
+              disabled={isBusy || (!canSaveStep1Country && !isBackendPreviewOnly)}
               onClick={async () => {
                 if (!backendCaps.countrySetupRpcReady) {
                   setStep(2);
@@ -1928,7 +2312,8 @@ export function StudioAddCountryWizard({
                       {pendingPackagePreview.extraction.unmappedRecommendationKeys.length} place(s) have no{' '}
                       <span className="font-mono">serviceAreaId</span> (
                       {pendingPackagePreview.extraction.unmappedRecommendationKeys.slice(0, 5).join(', ')}
-                      ). Studio will not invent missing regions — you can assign them inline on Step 3.
+                      {pendingPackagePreview.extraction.unmappedRecommendationKeys.length > 5 ? ', …' : ''}
+                      ). Studio never invents regions: add your regions manually below (or include them in your Excel/JSON package), click <strong>Continue to recommendations</strong> to save them to the database first, then assign each place inline on Step 3 without editing JSON.
                     </span>
                   </div>
                 )}
@@ -2778,6 +3163,133 @@ export function StudioAddCountryWizard({
               </div>
             )}
 
+            {/* Grouped Plain-English Preflight Summary & Ready-Only Partial Staging (Zero Fabrication) */}
+            {packagePreflight && packagePreflight.parseable && packagePreflight.totalCount > 0 && (
+              <div
+                data-testid="wizard-preflight-summary"
+                className="p-4 rounded-2xl bg-[#FAF9F5] border border-[#DFDBD0] space-y-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-serif text-base font-bold text-[#1F2119]">
+                      Package preflight summary
+                    </h3>
+                    <p className="text-xs text-[#5B5D51]">
+                      Your full working file stays untouched. Missing GPS pins, regions, or English text are never fabricated.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 text-xs font-semibold tabular-nums">
+                    <span
+                      data-testid="preflight-ready-count"
+                      className="px-2.5 py-1 rounded-md bg-[#EEF4E8] text-[#2D451F]"
+                    >
+                      {packagePreflight.readyKeys.length} ready now
+                    </span>
+                    <span
+                      data-testid="preflight-held-count"
+                      className={`px-2.5 py-1 rounded-md ${
+                        packagePreflight.heldItems.length > 0
+                          ? 'bg-[#FDF4E3] text-[#7A5110]'
+                          : 'bg-white border border-[#DFDBD0] text-[#4A4C40]'
+                      }`}
+                    >
+                      {packagePreflight.heldItems.length} need attention
+                    </span>
+                    <span className="px-2.5 py-1 rounded-md bg-white border border-[#DFDBD0] text-[#2D3025]">
+                      {packagePreflight.totalMandatoryRoots} / 5 Roots
+                    </span>
+                  </div>
+                </div>
+
+                {packagePreflight.packageFatalErrors.length > 0 && (
+                  <div
+                    data-testid="preflight-fatal-integrity-notice"
+                    className="p-3 rounded-xl bg-[#FBECEC] border border-[#EAC2C2] text-xs text-[#7D1821] space-y-1"
+                  >
+                    <p className="font-semibold">
+                      Package-wide integrity issue(s) must be fixed before importing any subset:
+                    </p>
+                    {packagePreflight.packageFatalErrors.map((f) => (
+                      <p key={f.code}>
+                        • {f.message}
+                        {f.keys.length > 0 ? ` (${f.keys.slice(0, 6).join(', ')})` : ''}
+                      </p>
+                    ))}
+                  </div>
+                )}
+
+                {packagePreflight.groupedReasons.length > 0 && (
+                  <div
+                    data-testid="preflight-grouped-reasons"
+                    className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs"
+                  >
+                    {packagePreflight.groupedReasons.map((grp) => (
+                      <div
+                        key={grp.id}
+                        className="p-2.5 rounded-xl bg-white border border-[#E6E2D7] space-y-0.5"
+                      >
+                        <p className="font-semibold text-[#2D3025]">
+                          {grp.label}: <span className="text-[#800020] tabular-nums">{grp.count}</span>
+                        </p>
+                        <p className="font-mono text-[11px] text-[#5B5D51] break-words">
+                          {grp.keys.slice(0, 8).join(', ')}
+                          {grp.keys.length > 8 ? ` (+${grp.keys.length - 8} more)` : ''}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {packagePreflight.canStageReadySubset && !stagedReadyPayload && (
+                  <div className="pt-1 flex flex-wrap items-center justify-between gap-3">
+                    <p className="text-xs text-[#4A4C40]">
+                      You can safely stage the <strong>{packagePreflight.readyKeys.length}</strong> verified place(s) now via{' '}
+                      <span className="font-mono">patch_draft</span> while keeping the{' '}
+                      <strong>{packagePreflight.heldItems.length}</strong> incomplete place(s) held in your working file.
+                    </p>
+                    <button
+                      type="button"
+                      data-testid="wizard-stage-ready-only-btn"
+                      disabled={isBusy}
+                      onClick={() => void handlePreviewReadyOnlySubset()}
+                      className="min-h-[42px] px-4 py-2 rounded-xl bg-[#2D3025] hover:bg-[#3E4234] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <Check size={14} />
+                      <span>
+                        Preview {packagePreflight.readyKeys.length} ready places only (skip{' '}
+                        {packagePreflight.heldItems.length})
+                      </span>
+                    </button>
+                  </div>
+                )}
+
+                {stagedReadyPayload && (
+                  <div
+                    data-testid="wizard-staged-ready-banner"
+                    className="px-3.5 py-2.5 rounded-xl bg-[#EEF4E8] border border-[#C9DAB8] text-xs text-[#2D451F] flex flex-wrap items-center justify-between gap-2"
+                  >
+                    <span>
+                      <strong>Ready-only draft mode active:</strong> importing{' '}
+                      <strong>{stagedReadyPayload.stagedKeys.length}</strong> ready place(s);{' '}
+                      <strong>{stagedReadyPayload.skippedKeys.length}</strong> held place(s) skipped safely (full working file preserved).
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStagedReadyPayload(null);
+                        setPreviewValid(false);
+                        setConfirmSuperAdminImport(false);
+                        void handleValidateAndPreviewImport(draftJsonText);
+                      }}
+                      className="font-semibold underline underline-offset-4 hover:text-[#800020] cursor-pointer"
+                    >
+                      Return to full package check
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Plain-English Per-Recommendation Corrective Error Cards with Inline Editor */}
             {previewBlocking.length > 0 && (
               <div
@@ -3179,7 +3691,7 @@ export function StudioAddCountryWizard({
                     disabled={
                       isBusy ||
                       !confirmSuperAdminImport ||
-                      !isSuperAdmin ||
+                      !effectiveCanManageDrafts ||
                       !backendCaps.draftImportRpcReady
                     }
                     title={
@@ -3263,6 +3775,9 @@ export function StudioAddCountryWizard({
             countryCode={countryCode}
             countryName={displayCountryName}
             isSuperAdmin={isSuperAdmin}
+            isCreator={isCreator}
+            isCountrySuperAdmin={Boolean(wizardCountryEntry?.isCountrySuperAdmin)}
+            canManageCountryTeam={effectiveCanManageTeam}
             embeddedInWizard
             pendingInvites={pendingInvites}
             onPendingInvitesChange={setPendingInvites}
@@ -3333,10 +3848,50 @@ export function StudioAddCountryWizard({
             </div>
 
             {isLoadingPreview ? (
-              <p className="text-sm text-[#4A4C40] py-6">Loading draft places...</p>
+              <p
+                data-testid="wizard-step5-loading"
+                className="text-sm text-[#4A4C40] py-6"
+              >
+                Loading private draft places for {displayCountryName}...
+              </p>
+            ) : draftPreviewError ? (
+              <div
+                data-testid="wizard-step5-error-state"
+                className="p-5 rounded-xl bg-[#FDF4E3] border border-[#E7D3A3] text-sm text-[#6B4E12] flex flex-wrap items-center justify-between gap-3"
+              >
+                <div className="space-y-1">
+                  <p className="font-semibold">
+                    {draftPreviewIsOffline
+                      ? `Private draft preview for ${displayCountryName} requires an active database connection.`
+                      : `Could not load private drafts for ${displayCountryName}.`}
+                  </p>
+                  <p className="text-xs text-[#5B471C]">
+                    Studio never substitutes another country&apos;s live places into this preview. ({draftPreviewError})
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleLoadVisitorDraftPreview(countryCode)}
+                  className="min-h-[40px] px-4 py-2 rounded-xl bg-white border border-[#D4CFC3] hover:border-[#2D3025] text-xs font-semibold text-[#2D3025] cursor-pointer"
+                >
+                  Retry preview
+                </button>
+              </div>
             ) : draftPreviewRecs.length === 0 ? (
-              <div className="p-6 rounded-xl bg-[#FAF9F5] border border-[#E4E0D6] text-sm text-[#4A4C40]">
-                No draft places imported yet. Return to Step 3 to upload your CSV or JSON file, or continue to Readiness review.
+              <div
+                data-testid="wizard-step5-empty-state"
+                className="p-6 rounded-xl bg-[#FAF9F5] border border-[#E4E0D6] text-sm text-[#4A4C40] space-y-3"
+              >
+                <p>
+                  No draft places saved for <strong>{displayCountryName}</strong> yet. Return to Step 3 to import verified drafts, or continue to Readiness review.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setStep(3)}
+                  className="min-h-[40px] px-4 py-2 rounded-xl bg-white border border-[#D4CFC3] hover:border-[#800020] text-xs font-semibold text-[#2D3025] cursor-pointer"
+                >
+                  Go to Step 3 · Import recommendations
+                </button>
               </div>
             ) : (
               <div
@@ -3546,12 +4101,24 @@ export function StudioAddCountryWizard({
                         </p>
                       </div>
                     </div>
-                    <span
-                      data-testid="readiness-areas-count"
-                      className="text-xs font-semibold text-[#3B5728] tabular-nums"
-                    >
-                      {areasCount} saved
-                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span
+                        data-testid="readiness-areas-count"
+                        className="text-xs font-semibold text-[#3B5728] tabular-nums"
+                      >
+                        {areasCount} saved
+                      </span>
+                      {!areasReady && (
+                        <button
+                          type="button"
+                          data-testid="readiness-jump-step2-btn"
+                          onClick={() => setStep(2)}
+                          className="min-h-[34px] px-2.5 py-1 rounded-lg bg-[#FAF9F5] border border-[#D4CFC3] hover:border-[#800020] text-xs font-semibold text-[#2D3025] cursor-pointer"
+                        >
+                          Add regions
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   <div className="py-3.5 flex items-center justify-between gap-3">
@@ -3571,12 +4138,24 @@ export function StudioAddCountryWizard({
                         </p>
                       </div>
                     </div>
-                    <span
-                      data-testid="readiness-recs-count"
-                      className="text-xs font-semibold text-[#1F2119] tabular-nums"
-                    >
-                      {recsTotal} / 30
-                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span
+                        data-testid="readiness-recs-count"
+                        className="text-xs font-semibold text-[#1F2119] tabular-nums"
+                      >
+                        {recsTotal} / 30
+                      </span>
+                      {!recsReady && (
+                        <button
+                          type="button"
+                          data-testid="readiness-jump-step3-btn"
+                          onClick={() => setStep(3)}
+                          className="min-h-[34px] px-2.5 py-1 rounded-lg bg-[#FAF9F5] border border-[#D4CFC3] hover:border-[#800020] text-xs font-semibold text-[#2D3025] cursor-pointer"
+                        >
+                          Import / fix places
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   {/* Mandatory Country Media Standard Row (Principle 40) */}
@@ -3629,6 +4208,62 @@ export function StudioAddCountryWizard({
                           ? 'All 30 distinct, location-accurate hero photographs (including all 5 mandatory Roots) have verified provenance, usage rights, and explicit human approval.'
                           : 'Incomplete private drafts save normally. Country activation remains locked on the server until 30/30 distinct hero photographs (including all 5 mandatory Roots) have verified provenance, usage rights, and explicit human approval—with zero placeholders, duplicates, or foreign-country imagery.'}
                       </p>
+
+                      {/* Direct In-Wizard Bridge to Existing Bulk Media ZIP Import & Creator Approval */}
+                      <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                        <button
+                          type="button"
+                          data-testid="wizard-step6-open-media-drawer-btn"
+                          disabled={recsTotal === 0}
+                          title={
+                            recsTotal === 0
+                              ? 'Import at least 1 saved draft place in Step 3 before attaching country photos'
+                              : 'Open country media ZIP upload, visual preview, and Creator approval'
+                          }
+                          onClick={() => setShowStep6MediaDrawer((open) => !open)}
+                          className="min-h-[40px] px-4 py-2 rounded-xl bg-white border border-[#800020] text-[#800020] hover:bg-[#800020] hover:text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                        >
+                          <FolderArchive size={14} />
+                          <span>
+                            {showStep6MediaDrawer
+                              ? 'Hide country media ZIP import'
+                              : `Upload & review ${displayCountryName} media ZIP`}
+                          </span>
+                        </button>
+                        {recsTotal === 0 && (
+                          <span className="text-[11px] text-[#6E6C60]">
+                            Save at least 1 draft place in Step 3 first so media keys match saved records.
+                          </span>
+                        )}
+                      </div>
+
+                      {showStep6MediaDrawer && recsTotal > 0 && (
+                        <div
+                          data-testid="wizard-step6-media-drawer-container"
+                          className="pt-2"
+                        >
+                          <StudioBulkMediaImportDrawer
+                            activeCountryCode={countryCode.trim().toUpperCase()}
+                            activeCountryName={displayCountryName}
+                            countryRecommendations={draftPreviewRecs.filter(
+                              (r) =>
+                                String(r?.countryCode || '').trim().toUpperCase() ===
+                                countryCode.trim().toUpperCase()
+                            )}
+                            readinessSummary={persistedReadiness}
+                            approvingHumanLabel={approvingHumanLabel}
+                            isCreator={isCreator}
+                            canApproveMedia={effectiveCanApproveMedia}
+                            onClose={() => setShowStep6MediaDrawer(false)}
+                            onMediaCommitted={async () => {
+                              const cc = countryCode.trim().toUpperCase();
+                              await refreshPersistedReadiness(cc);
+                              await handleLoadVisitorDraftPreview(cc);
+                              await onCountryCreatedOrUpdated?.(cc as CountryIsoCode);
+                            }}
+                          />
+                        </div>
+                      )}
 
                       {missingMediaItems.length > 0 && (
                         <div

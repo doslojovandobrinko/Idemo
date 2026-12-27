@@ -187,6 +187,7 @@ export interface CommitRecommendationMediaResult {
   skippedProtected?: boolean;
   heroStorageRef?: string;
   galleryCount?: number;
+  approverAuthorityScope?: 'creator' | 'country_super_admin';
   errorCode?: string;
   errorMessage?: string;
   backendPending?: boolean;
@@ -1300,15 +1301,25 @@ export async function commitApprovedRecommendationMediaViaSupabase(params: {
   }
 
   if (!data?.success) {
+    const errCode = String(data?.error || 'APPROVAL_REJECTED');
+    let errMsg = String(data?.message || data?.error || 'Server rejected media approval.');
+    if (
+      errCode === 'FORBIDDEN_MEDIA_APPROVAL_AUTHORITY_REQUIRED' ||
+      errCode === 'FORBIDDEN_CREATOR_ONLY' ||
+      errCode === 'FORBIDDEN_COUNTRY_ADMIN_REQUIRED'
+    ) {
+      errMsg =
+        'Country media approval authority required: only the verified Global Creator or this country’s assigned Country Super Admin may approve photography (Principle 40).';
+    } else if (errCode === 'INVALID_OR_FOREIGN_STORAGE_PATH') {
+      errMsg =
+        'Blocked by country isolation: media storage path must belong exclusively to this country.';
+    }
     return {
       recommendationId: bundle.recommendationId,
       success: false,
-      skippedProtected: data?.error === 'APPROVED_MEDIA_PROTECTED',
-      errorCode: String(data?.error || 'APPROVAL_REJECTED'),
-      errorMessage:
-        data?.error === 'FORBIDDEN_CREATOR_ONLY'
-          ? 'Creator-only authority required: only the verified IDEMO Creator may approve photography for public eligibility (Principle 40).'
-          : String(data?.message || data?.error || 'Server rejected media approval.'),
+      skippedProtected: errCode === 'APPROVED_MEDIA_PROTECTED',
+      errorCode: errCode,
+      errorMessage: errMsg,
     };
   }
 
@@ -1327,11 +1338,16 @@ export async function commitApprovedRecommendationMediaViaSupabase(params: {
     // Non-fatal: Supabase DB is already authoritative SSOT
   }
 
+  const rawScope = String(data?.approver_authority_scope || '').trim().toLowerCase();
+  const approverAuthorityScope: 'creator' | 'country_super_admin' | undefined =
+    rawScope === 'creator' || rawScope === 'country_super_admin' ? rawScope : undefined;
+
   return {
     recommendationId: bundle.recommendationId,
     success: true,
     heroStorageRef: heroDest.storageRef,
     galleryCount: galleryPayload.length,
+    approverAuthorityScope,
   };
 }
 

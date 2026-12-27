@@ -4,7 +4,14 @@
  */
 
 import { getSupabaseClient, isSupabaseConfigured } from './supabaseClient';
-import { isForeignServiceAreaRow, isSerbiaServiceAreaRow } from './destinationIsolation';
+import {
+  inferCountryFromCanonicalRegion,
+  isForeignServiceAreaRow,
+  isSerbiaServiceAreaRow,
+  normalizeCanonicalServiceAreaCodeForCountry,
+  resolveRegisteredCountryIdentity,
+} from './destinationIsolation';
+import { findCountryConfigStrict } from '../config/countries';
 
 export interface TaxonomyServiceArea {
   id: string;
@@ -44,8 +51,12 @@ export interface TaxonomyCache {
    */
   availableLanguages?: TaxonomyLanguage[];
   isLoaded: boolean;
+  isIncomplete?: boolean;
   loadError: string | null;
 }
+
+export const SERVICE_AREA_PAGE_SIZE = 100;
+export const SERVICE_AREA_MAX_PAGES = 50;
 
 function createEmptyCache(): TaxonomyCache {
   return {
@@ -56,6 +67,7 @@ function createEmptyCache(): TaxonomyCache {
     availableCapabilities: [],
     availableLanguages: [],
     isLoaded: false,
+    isIncomplete: false,
     loadError: null,
   };
 }
@@ -202,23 +214,31 @@ export function resolveLanguageIdForServiceLanguage(
 
 /**
  * Pure authoritative recommendation service area resolver.
- * - Matches ONLY an explicit recommendation serviceAreaId (UUID or canonical code)
- *   against active service areas in the recommendation's exact country.
- * - NEVER substitutes countryAreas[0] when the recommendation lacks a serviceAreaId
- *   or carries an unrelated/inactive/foreign region.
- * - Returns null so callers delegate authoritative resolution to the backend via recommendation_id.
+ * - Validates `countryCode` strictly against the unified country registry (rejects unknown,
+ *   suspended, and non-LIVE/test countries in public routing unless `allowNonPublic: true`).
+ * - Matches ONLY an explicit recommendation serviceAreaId (UUID, canonical code, or
+ *   country-scoped legacy alias such as RS sa-vojvodina -> sa-novisad-002, sa-macva -> sa-west-003,
+ *   HR sa-hr-split-dalmatia -> sa-hr-split-islands, sa-hr-istria-rovinj -> sa-hr-istria,
+ *   sa-hr-kvarner-opatija -> sa-hr-kvarner) against active service areas in that exact country.
+ * - NEVER substitutes countryAreas[0] or allows cross-country alias resolution.
  */
 export function resolveServiceAreaIdForCountry(
   countryCode: string | null | undefined,
   preferredServiceAreaId?: string | null,
-  cacheOverride?: TaxonomyCache
+  cacheOverride?: TaxonomyCache,
+  options?: { allowNonPublic?: boolean }
 ): string | null {
   const source = cacheOverride || cache;
-  const normalizedCountry = normalizeCountryCode(countryCode);
-  if (!normalizedCountry) return null;
+  const resolvedCountry = resolveRegisteredCountryIdentity({
+    countryCode,
+    requirePublicLive: options?.allowNonPublic !== true,
+    allowAuthorizedNonPublic: options?.allowNonPublic === true,
+  });
+  if (!resolvedCountry.ok) return null;
+  const normalizedCountry = resolvedCountry.countryCode;
 
   const countryAreas = (source.serviceAreasByCountry[normalizedCountry] || []).filter(
-    (a) => a.isActive !== false
+    (a) => a.isActive !== false && normalizeCountryCode(a.countryCode) === normalizedCountry
   );
   if (countryAreas.length === 0) {
     return null;
@@ -229,61 +249,282 @@ export function resolveServiceAreaIdForCountry(
     return null;
   }
 
-  const normalizedPreferredLower = trimmedPreferred.toLowerCase();
-  const exactMatch = countryAreas.find(
-    (a) =>
-      a.id === trimmedPreferred ||
-      (typeof a.code === 'string' && a.code.trim().toLowerCase() === normalizedPreferredLower)
+  // Exact UUID match inside this country's active rows
+  const exactIdMatch = countryAreas.find((a) => a.id === trimmedPreferred);
+  if (exactIdMatch) {
+    return exactIdMatch.id;
+  }
+
+  // Country-scoped canonical/alias code normalization (rejects cross-country aliases/prefixes)
+  const normalizedPreferredCode = normalizeCanonicalServiceAreaCodeForCountry(
+    normalizedCountry,
+    trimmedPreferred
   );
-  return exactMatch ? exactMatch.id : null;
+  if (!normalizedPreferredCode) {
+    return null;
+  }
+
+  const codeMatch = countryAreas.find((a) => {
+    if (typeof a.code !== 'string' || !a.code.trim()) return false;
+    const rawAreaCode = a.code.trim().toLowerCase();
+    if (rawAreaCode === normalizedPreferredCode || rawAreaCode === trimmedPreferred.toLowerCase()) {
+      return true;
+    }
+    const normalizedAreaCode = normalizeCanonicalServiceAreaCodeForCountry(
+      normalizedCountry,
+      rawAreaCode
+    );
+    return Boolean(normalizedAreaCode && normalizedAreaCode === normalizedPreferredCode);
+  });
+
+  return codeMatch ? codeMatch.id : null;
 }
 
 /**
  * Narrow fallback strictly for standalone non-recommendation inquiries
  * (off-catalogue Private Openings or Made-in-Country tastings with no linked recommendation).
+ * Enforces identical unified registry + public-live / non-public eligibility checks.
  * Never used for tour recommendation routing.
  */
 export function resolveStandaloneCountryServiceAreaId(
   countryCode: string | null | undefined,
   preferredServiceAreaId?: string | null,
-  cacheOverride?: TaxonomyCache
+  cacheOverride?: TaxonomyCache,
+  options?: { allowNonPublic?: boolean }
 ): string | null {
-  const direct = resolveServiceAreaIdForCountry(countryCode, preferredServiceAreaId, cacheOverride);
+  const direct = resolveServiceAreaIdForCountry(
+    countryCode,
+    preferredServiceAreaId,
+    cacheOverride,
+    options
+  );
   if (direct) return direct;
 
-  const source = cacheOverride || cache;
-  const normalizedCountry = normalizeCountryCode(countryCode);
-  if (!normalizedCountry) return null;
+  const resolvedCountry = resolveRegisteredCountryIdentity({
+    countryCode,
+    requirePublicLive: options?.allowNonPublic !== true,
+    allowAuthorizedNonPublic: options?.allowNonPublic === true,
+  });
+  if (!resolvedCountry.ok) return null;
+  const normalizedCountry = resolvedCountry.countryCode;
 
+  const source = cacheOverride || cache;
   const countryAreas = (source.serviceAreasByCountry[normalizedCountry] || []).filter(
-    (a) => a.isActive !== false
+    (a) => a.isActive !== false && normalizeCountryCode(a.countryCode) === normalizedCountry
   );
   return countryAreas.length > 0 ? countryAreas[0].id : null;
 }
 
-export async function bootstrapTaxonomy(): Promise<TaxonomyCache> {
-  if (cache.isLoaded) return cache;
+export interface PaginatedServiceAreasResult {
+  ok: boolean;
+  rows: Array<Record<string, any>>;
+  pagesFetched: number;
+  incomplete: boolean;
+  error: string | null;
+}
 
-  if (!isSupabaseConfigured()) {
-    cache.loadError = 'Supabase environment not configured for taxonomy bootstrap.';
-    return cache;
+/**
+ * Schema-safe deterministic bounded pagination for `public.service_areas`.
+ * Verified SQL columns: id, code, name_en, name_sr, parent_id, created_at, country_code.
+ * NEVER selects or filters a non-existent `is_active` column.
+ */
+export async function fetchPaginatedServiceAreas(
+  supabase: any,
+  options?: {
+    countryCode?: string | null;
+    pageSize?: number;
+    maxPages?: number;
+  }
+): Promise<PaginatedServiceAreasResult> {
+  const pageSize = Math.max(1, Math.min(500, Math.floor(options?.pageSize || SERVICE_AREA_PAGE_SIZE)));
+  const maxPages = Math.max(1, Math.min(100, Math.floor(options?.maxPages || SERVICE_AREA_MAX_PAGES)));
+  const scopedCountry = normalizeCountryCode(options?.countryCode);
+
+  const collected: Array<Record<string, any>> = [];
+  const seenIds = new Set<string>();
+  let pagesFetched = 0;
+
+  for (let page = 0; page < maxPages; page++) {
+    const from = page * pageSize;
+    const to = from + pageSize - 1;
+
+    let query = supabase
+      .from('service_areas')
+      .select('id, code, name_en, country_code')
+      .order('id', { ascending: true });
+
+    if (scopedCountry) {
+      query = query.eq('country_code', scopedCountry);
+    }
+
+    const res =
+      typeof query.range === 'function'
+        ? await query.range(from, to)
+        : await query.limit(pageSize);
+
+    if (res?.error) {
+      return {
+        ok: false,
+        rows: [],
+        pagesFetched: page + 1,
+        incomplete: true,
+        error: `Service areas query failed on page ${page + 1}: ${res.error.message || String(res.error)}`,
+      };
+    }
+
+    const pageRows = Array.isArray(res?.data) ? res.data : null;
+    if (!pageRows) {
+      return {
+        ok: false,
+        rows: [],
+        pagesFetched: page + 1,
+        incomplete: true,
+        error: `Service areas query returned non-array payload on page ${page + 1}.`,
+      };
+    }
+
+    pagesFetched++;
+
+    for (const row of pageRows) {
+      if (!row || typeof row !== 'object') {
+        return {
+          ok: false,
+          rows: [],
+          pagesFetched,
+          incomplete: true,
+          error: 'Service areas payload contained malformed non-object row.',
+        };
+      }
+      if (typeof row.id !== 'string' || !row.id.trim()) {
+        return {
+          ok: false,
+          rows: [],
+          pagesFetched,
+          incomplete: true,
+          error: 'Service areas payload missing required column id.',
+        };
+      }
+      if (!('country_code' in row)) {
+        return {
+          ok: false,
+          rows: [],
+          pagesFetched,
+          incomplete: true,
+          error: 'Service areas payload missing required column country_code.',
+        };
+      }
+      if (!seenIds.has(row.id)) {
+        seenIds.add(row.id);
+        collected.push(row);
+      }
+    }
+
+    // If this page had fewer rows than pageSize (or query mock doesn't support range), pagination is complete.
+    if (pageRows.length < pageSize || typeof query.range !== 'function') {
+      return {
+        ok: true,
+        rows: collected,
+        pagesFetched,
+        incomplete: false,
+        error: null,
+      };
+    }
   }
 
-  const supabase = getSupabaseClient();
+  // Hit maxPages while still receiving full pages -> dataset truncated; fail closed explicitly.
+  return {
+    ok: false,
+    rows: [],
+    pagesFetched,
+    incomplete: true,
+    error: `Service areas pagination exceeded safety bound (${maxPages} pages x ${pageSize} rows); refusing truncated taxonomy.`,
+  };
+}
+
+/**
+ * Pure deterministic builder from verified service_areas rows into country-grouped taxonomy buckets.
+ * Rejects rows with missing/unregistered/conflicting country ownership and honors injected `row.is_active === false`.
+ */
+export function groupServiceAreaRowsByCountry(
+  areaRows: Array<Record<string, any>>
+): Record<string, TaxonomyServiceArea[]> {
+  const serviceAreasByCountry: Record<string, TaxonomyServiceArea[]> = {};
+  const seenPerCountry = new Map<string, Set<string>>();
+
+  for (const row of areaRows) {
+    if (!row || typeof row.id !== 'string' || !row.id.trim()) continue;
+    const cc = normalizeCountryCode(row.country_code);
+    if (!cc) continue;
+
+    // Ownership consistency: if row.code declares a canonical country prefix, it must match row.country_code
+    if (typeof row.code === 'string' && row.code.trim()) {
+      const codeCountryId = inferCountryFromCanonicalRegion(row.code);
+      if (codeCountryId) {
+        const expectedCfg = findCountryConfigStrict(cc);
+        const codeCfg = findCountryConfigStrict(codeCountryId);
+        const expectedCode = expectedCfg ? expectedCfg.countryCode : cc;
+        const inferredCode = codeCfg ? codeCfg.countryCode : codeCountryId.toUpperCase();
+        if (inferredCode !== expectedCode) {
+          continue;
+        }
+      }
+    }
+
+    if (!serviceAreasByCountry[cc]) {
+      serviceAreasByCountry[cc] = [];
+      seenPerCountry.set(cc, new Set<string>());
+    }
+    const countrySeen = seenPerCountry.get(cc)!;
+    if (countrySeen.has(row.id)) continue;
+    countrySeen.add(row.id);
+
+    serviceAreasByCountry[cc].push({
+      id: String(row.id),
+      code: row.code ?? null,
+      nameEn: row.name_en ?? null,
+      countryCode: cc,
+      // Honor explicit false only when present on an injected/future payload; SQL does not query is_active
+      isActive: row.is_active !== false,
+    });
+  }
+
+  return serviceAreasByCountry;
+}
+
+export async function bootstrapTaxonomy(options?: {
+  countryCode?: string | null;
+  pageSize?: number;
+  maxPages?: number;
+  supabaseClientOverride?: any;
+}): Promise<TaxonomyCache> {
+  if (cache.isLoaded && !options?.countryCode && !options?.supabaseClientOverride) return cache;
+
+  const supabase =
+    options?.supabaseClientOverride || (isSupabaseConfigured() ? getSupabaseClient() : null);
+
   if (!supabase) {
-    cache.loadError = 'Failed to initialize Supabase client for taxonomy.';
+    cache.loadError = isSupabaseConfigured()
+      ? 'Failed to initialize Supabase client for taxonomy.'
+      : 'Supabase environment not configured for taxonomy bootstrap.';
+    cache.isIncomplete = true;
     return cache;
   }
 
   try {
-    const [langRes, areaRes, capRes] = await Promise.all([
+    const [langRes, areaPageRes, capRes] = await Promise.all([
       supabase.from('languages').select('id, code, name').limit(50),
-      supabase.from('service_areas').select('id, code, name_en, country_code').limit(200),
+      fetchPaginatedServiceAreas(supabase, {
+        countryCode: options?.countryCode,
+        pageSize: options?.pageSize,
+        maxPages: options?.maxPages,
+      }),
       supabase.from('capabilities').select('id, code, label_en').limit(100),
     ]);
 
-    if (langRes.error || areaRes.error) {
-      cache.loadError = `Taxonomy query failed: ${langRes.error?.message || areaRes.error?.message}`;
+    if (langRes?.error || !areaPageRes.ok || areaPageRes.incomplete) {
+      cache.loadError = `Taxonomy query failed: ${langRes?.error?.message || areaPageRes.error || 'incomplete service areas'}`;
+      cache.isLoaded = false;
+      cache.isIncomplete = true;
       return cache;
     }
 
@@ -308,24 +549,9 @@ export async function bootstrapTaxonomy(): Promise<TaxonomyCache> {
       availableLanguages[0];
     const langId = preferredLang?.id || null;
 
-    // Group service areas strictly by authoritative DB country_code (no hardcoded country list)
-    const areaRows = areaRes.data || [];
-    const serviceAreasByCountry: Record<string, TaxonomyServiceArea[]> = {};
-    for (const row of areaRows as any[]) {
-      if (!row?.id) continue;
-      const cc = normalizeCountryCode(row.country_code);
-      if (!cc) continue;
-      if (!serviceAreasByCountry[cc]) {
-        serviceAreasByCountry[cc] = [];
-      }
-      serviceAreasByCountry[cc].push({
-        id: String(row.id),
-        code: row.code ?? null,
-        nameEn: row.name_en ?? null,
-        countryCode: cc,
-        isActive: row.is_active !== false,
-      });
-    }
+    // Group service areas strictly by verified DB country_code with ownership validation
+    const areaRows = areaPageRes.rows;
+    const serviceAreasByCountry = groupServiceAreaRowsByCountry(areaRows);
 
     // Preserve deterministic defaultServiceAreaId for legacy callers without breaking country isolation
     const preferredArea =
@@ -335,7 +561,7 @@ export async function bootstrapTaxonomy(): Promise<TaxonomyCache> {
       areaRows[0];
     const areaId = preferredArea?.id || null;
 
-    const availableCapabilities: TaxonomyCapability[] = (capRes.data || [])
+    const availableCapabilities: TaxonomyCapability[] = (capRes?.data || [])
       .filter((c: any) => Boolean(c?.id && c?.code))
       .map((c: any) => ({
         id: String(c.id),
@@ -345,6 +571,8 @@ export async function bootstrapTaxonomy(): Promise<TaxonomyCache> {
 
     if (!langId || !areaId) {
       cache.loadError = 'Taxonomy tables returned empty results for primary language or service area.';
+      cache.isLoaded = false;
+      cache.isIncomplete = true;
       return cache;
     }
 
@@ -357,11 +585,14 @@ export async function bootstrapTaxonomy(): Promise<TaxonomyCache> {
       availableCapabilities,
       availableLanguages,
       isLoaded: true,
+      isIncomplete: false,
       loadError: null,
     };
     return cache;
   } catch (err: any) {
     cache.loadError = `Taxonomy bootstrap exception: ${err?.message || String(err)}`;
+    cache.isLoaded = false;
+    cache.isIncomplete = true;
     return cache;
   }
 }

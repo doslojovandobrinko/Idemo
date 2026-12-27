@@ -102,11 +102,18 @@ Approval must identify:
 - current image
 - proposed image
 - reason for change
-- approving human
+- approving human (and authoritative actor identity, authority scope, and country code)
 - approval timestamp
 - resulting canonical media reference
 
 No implicit approval. No automatic approval. No "best effort" replacement. No fallback substitution when an approved canonical image exists.
+
+#### Authorised Human Approvers (Governance 1.3)
+Principle 40 explicit human media approval may be performed ONLY by:
+1. The verified Global IDEMO Creator (`public.creator_authority_registry`, `status = 'ACTIVE'`), across any registered country; OR
+2. A verified, active, unrevoked Country Super Admin (`public.studio_country_access`, `assigned_role = 'country_super_admin'`, `is_active = TRUE`) strictly for recommendations whose authoritative database `country_code` matches their explicitly assigned country — covering both `STUDIO_DRAFT` preparation prior to first activation and `LIVE` staged revisions.
+
+Neither the Global Creator nor a Country Super Admin may bypass human visual inspection, provenance/license/attribution requirements, uniqueness across recommendations, the mandatory 30 distinct hero photographs / 5 mandatory ROOTS / 7-language launch gates, or permanent non-public test-only restrictions on `ZZ` (Zedland). Automated systems, AI models, ordinary country staff, unassigned admins, and client-side role labels hold zero media approval authority.
 
 ### Fail-Safe Rule
 If approved canonical media is unavailable, broken, missing, or inconsistent:
@@ -165,11 +172,25 @@ This exception applies **exclusively** to Private Escapes hospitality offers. It
 
 ---
 
+## FRANCHISE COUNTRY OPERATIONAL AUTHORITY & ACTIVATION BOUNDARY (GOVERNANCE 1.3)
+
+By explicit Creator authorisation (Governance Version 1.3, 27 December 2026), IDEMO separates central platform governance from single-country franchise operational accountability using existing `public.creator_authority_registry` and `public.studio_country_access`:
+
+1. **Global Creator Exclusive Authority:** Only the verified Global IDEMO Creator may appoint or revoke `country_super_admin` grants, create new country records, set per-country publish entitlement policy (`countries.allow_franchise_direct_publish`), execute initial country activation or re-activation (`public_launch_status` transitioning to `'LIVE'`), and exercise central governance oversight across all countries.
+2. **Country Super Admin Operational Accountability (Assigned Country Only):** An explicitly assigned, active, unrevoked `country_super_admin` holds operational and editorial accountability strictly within their assigned country:
+   - Staging and explicitly approving own-country `STUDIO_DRAFT` and `LIVE` recommendation media (Principle 40), bound to validated database row country ownership and canonical country storage paths.
+   - Managing own-country draft recommendations, translations, partners, and ordinary country staff (`editorial_lead`, `curator`, `translator`, `partner_manager`, `release_manager`) — with zero ability to self-elevate, grant/revoke `country_super_admin`, create countries, or access any unassigned country.
+   - Publishing compliant updates and executing rollbacks **only** after the Creator has activated the country to `LIVE`, provided the country is non-test (`is_test_country = FALSE`), `countries.allow_franchise_direct_publish = TRUE`, and the admin's active grant has `can_publish_public = TRUE`. All 30-photo, 5-ROOTS, 7-language, and provenance/rights launch triggers remain strictly enforced.
+3. **Preserved Roles & Synthetic Test Lock:** Ordinary country staff permissions and legitimate global operational admin workflows remain preserved except for privileges explicitly reserved to the verified Global Creator or assigned Country Super Admin. The ninth synthetic test country `ZZ` (Zedland) remains permanently non-public and non-activatable for all roles.
+
+---
+
 ## Cross References
 
 * `/docs/governance/IDEMO_PLATFORM_CONSTITUTION.md` (Section 7, 13)
 * `/docs/governance/AI_INTEGRATION_POLICY.md`
 * `/docs/governance/DATA_MODEL_STANDARD.md`
-* `/docs/governance/GOVERNANCE_VERSION.md` (Version 1.2)
+* `/docs/governance/SECURITY_MODEL.md`
+* `/docs/governance/GOVERNANCE_VERSION.md` (Version 1.3)
 
 

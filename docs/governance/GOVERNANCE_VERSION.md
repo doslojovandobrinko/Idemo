@@ -2,12 +2,12 @@
 
 ## Current Version
 
-**Version:** 1.2  
+**Version:** 1.3  
 **Status:** APPROVED  
-**Effective Date:** 21 December 2026  
+**Effective Date:** 27 December 2026  
 **Approved By:** Creator (Project Owner)  
 **Applies To:** All IDEMO application, backend, operations, editorial and AI-assisted development work  
-**Supersedes:** Version 1.1 (19 December 2026)
+**Supersedes:** Version 1.2 (21 December 2026)
 
 ## Authoritative Governance Documents
 
@@ -76,6 +76,13 @@ If governance documents appear inconsistent, use the following precedence order:
 A perceived contradiction must be reported for review. It must not be resolved silently.
 
 ## Current Change Log
+
+### Version 1.3 — 27 December 2026 (Franchise Country Authority & Principle 40 Operational Accountability)
+
+- Codified Creator-approved country-level operational and editorial accountability in `EDITORIAL_PUBLISHING_POLICY.md` and `SECURITY_MODEL.md` by extending existing `public.studio_country_access` with the country-scoped `country_super_admin` assigned role (reusing `public.studio_country_access` and `public.creator_authority_registry` without introducing a second RBAC platform).
+- **Assigned Country Super Admin Authority (Strictly Single-Country Scoped):** A verified, active, unrevoked `country_super_admin` holds operational and editorial authority exclusively for their explicitly assigned country — including staging and explicitly approving own-country `STUDIO_DRAFT` and `LIVE` recommendation photography under Principle 40, managing own-country editorial drafts, translations, partners, and ordinary country staff (`editorial_lead`, `curator`, `translator`, `partner_manager`, `release_manager`), and executing compliant post-activation release publications and rollbacks **only** when the assigned country is already `LIVE`, non-test (`is_test_country = FALSE`), and both `countries.allow_franchise_direct_publish = TRUE` and `studio_country_access.can_publish_public = TRUE`.
+- **Global Creator Exclusive Authority:** The verified Global IDEMO Creator (`public.creator_authority_registry`) retains exclusive platform governance authority over franchise `country_super_admin` appointment and revocation, new-country record creation, per-country publish entitlement policy (`countries.allow_franchise_direct_publish`), initial country activation and re-activation to `LIVE`, and central oversight across all countries.
+- **Zero Weakening of Platform Invariants:** Confirmed zero weakening of Principle 40 human-only media approval (visual review, provenance, licensing, attribution, immutable actor/country/scope/timestamp audit records), mandatory launch gates (30 distinct approved hero photographs, 5 mandatory ROOTS, 7 languages), strict DB-row and canonical storage-path country isolation, server-derived fail-closed UI scope, privacy/RLS safeguards, or permanent non-public test-only protection of the ninth synthetic country `ZZ` (Zedland).
 
 ### Version 1.2 — 21 December 2026 (Single-Approval Reconciliation)
 

@@ -14,6 +14,9 @@
 
 import fs from 'fs';
 import path from 'path';
+import vm from 'node:vm';
+import { pathToFileURL } from 'node:url';
+import * as esbuild from 'esbuild';
 import { PartnerIntroductionResult } from '../lib/inquiryService';
 import { ConfirmedArrangementRecord } from '../types';
 
@@ -191,35 +194,171 @@ export function runPartnerIntroductionDisclosureTests(): TestResult[] {
     });
   }
 
-  // TEST 6: Visitor Passport Decluttering Invariant
-  // User-facing presentation displays strictly photo and intro textual part; operational data is reserved for IDEMO Studio review
+  // TEST 6: Visitor Passport Decluttering & Authentic Published-Intro Behavior (AUD-038)
+  // User-facing presentation displays strictly photo and authentic approved intro text; never fabricates or leaks operational metadata
   {
     const planCardSource = fs.readFileSync(path.resolve(process.cwd(), 'src/components/PlanCard.tsx'), 'utf8');
 
-    // Confirm PlanCard renders effectivePhotoUrl and introData.introduction
-    const rendersPhoto = planCardSource.includes('effectivePhotoUrl && !passportPhotoError') && planCardSource.includes('introData.partner_name');
-    const rendersIntroText = planCardSource.includes('"{introData.introduction}"');
-    
+    // Confirm PlanCard renders effectivePhotoUrl and resolves visitor introduction via resolveVisitorPartnerIntroductionDisplay
+    const rendersPhoto =
+      planCardSource.includes('effectivePhotoUrl && !passportPhotoError') &&
+      planCardSource.includes('introData?.partner_name');
+    const wiresAuthenticIntroResolver = planCardSource.includes('resolveVisitorPartnerIntroductionDisplay(');
+
+    // Load actual compiled resolveVisitorPartnerIntroductionDisplay from PlanCard.tsx in Node/tsx
+    const transformedPlanCard = esbuild.transformSync(planCardSource, {
+      loader: 'tsx',
+      format: 'cjs',
+      jsx: 'automatic',
+      target: 'es2020',
+    });
+    const planCardModule: { exports: Record<string, any> } = { exports: {} };
+    const stubProxy = new Proxy(function () { return null; }, {
+      get: () => stubProxy,
+      apply: () => null,
+    });
+    const stubRequire = () => stubProxy;
+    vm.runInNewContext(transformedPlanCard.code, {
+      module: planCardModule,
+      exports: planCardModule.exports,
+      require: stubRequire,
+      console,
+      process,
+      Buffer,
+      setTimeout,
+      clearTimeout,
+      URL,
+    });
+    const resolveVisitorPartnerIntroductionDisplay =
+      planCardModule.exports.resolveVisitorPartnerIntroductionDisplay as (params: any) => {
+        hasApprovedIntro: boolean;
+        text: string;
+        source: 'active_proposal' | 'intro_data' | 'unavailable';
+      };
+
+    // Runtime behavioral checks against the actual production resolver
+    const authenticBio = 'Certified skipper and natural park guide navigating the dramatic meanders of Uvac.';
+    const approvedDisplay = resolveVisitorPartnerIntroductionDisplay({
+      activeProposal: {
+        proposal_found: true,
+        match_id: 'match-rs-01',
+        response_id: 'resp-rs-01',
+        partner_code: 'IDM-PTR-02',
+        partner_name: 'Uvac Natural Oasis',
+        partner_intro: null,
+      },
+      introData: {
+        success: true,
+        introduction_available: true,
+        match_id: 'match-rs-01',
+        response_id: 'resp-rs-01',
+        partner_code: 'IDM-PTR-02',
+        partner_name: 'Uvac Natural Oasis',
+        introduction: authenticBio,
+        contact_phone: null,
+        contact_email: null,
+      },
+      language: 'en',
+      expectedIdentity: { match_id: 'match-rs-01', response_id: 'resp-rs-01' },
+    });
+
+    const clearedOrMissingDisplay = resolveVisitorPartnerIntroductionDisplay({
+      activeProposal: {
+        proposal_found: true,
+        match_id: 'match-zz-02',
+        response_id: 'resp-zz-02',
+        partner_code: 'ZZ-PTR-01',
+        partner_name: 'Zedland Guide',
+        partner_intro: null,
+      },
+      introData: {
+        success: true,
+        introduction_available: false,
+        match_id: 'match-zz-02',
+        response_id: 'resp-zz-02',
+        partner_code: 'ZZ-PTR-01',
+        partner_name: 'Zedland Guide',
+        introduction: null,
+        contact_phone: null,
+        contact_email: null,
+      },
+      language: 'en',
+      expectedIdentity: { match_id: 'match-zz-02', response_id: 'resp-zz-02' },
+    });
+
+    const mismatchedPartnerDisplay = resolveVisitorPartnerIntroductionDisplay({
+      activeProposal: {
+        proposal_found: true,
+        match_id: 'match-rs-01',
+        response_id: 'resp-rs-01',
+        partner_code: 'IDM-PTR-02',
+        partner_name: 'Uvac Natural Oasis',
+        partner_intro: null,
+      },
+      introData: {
+        success: true,
+        introduction_available: true,
+        match_id: 'match-other-99',
+        response_id: 'resp-other-99',
+        partner_code: 'OTHER-99',
+        partner_name: 'Other Partner',
+        introduction: 'Stale intro from another partner.',
+        contact_phone: null,
+        contact_email: null,
+      },
+      language: 'en',
+      expectedIdentity: { match_id: 'match-rs-01', response_id: 'resp-rs-01' },
+    });
+
+    const rendersAuthenticIntro =
+      wiresAuthenticIntroResolver &&
+      typeof resolveVisitorPartnerIntroductionDisplay === 'function' &&
+      approvedDisplay.hasApprovedIntro === true &&
+      approvedDisplay.source === 'intro_data' &&
+      approvedDisplay.text === authenticBio &&
+      clearedOrMissingDisplay.hasApprovedIntro === false &&
+      clearedOrMissingDisplay.source === 'unavailable' &&
+      !/belgrade|serbia/i.test(clearedOrMissingDisplay.text) &&
+      mismatchedPartnerDisplay.hasApprovedIntro === false &&
+      mismatchedPartnerDisplay.source === 'unavailable';
+
     // Confirm PlanCard does NOT render languages/service_areas/capabilities/portfolio in the visitor Meet Your Host accordion
     const accordionBlockMatch = planCardSource.match(/\{introOpen && \([\s\S]*?\)\}/);
     const accordionBlock = accordionBlockMatch ? accordionBlockMatch[0] : '';
-    const hasDeclutteredAccordion = 
+    const hasDeclutteredAccordion =
       !accordionBlock.includes('introData.languages') &&
       !accordionBlock.includes('introData.service_areas') &&
       !accordionBlock.includes('introData.capabilities') &&
       !accordionBlock.includes('introData.portfolio_items') &&
       !accordionBlock.includes('sanitizePhoneForWhatsApp(introData.contact_phone)');
 
-    const passed = rendersPhoto && rendersIntroText && hasDeclutteredAccordion;
+    const passed = rendersPhoto && rendersAuthenticIntro && hasDeclutteredAccordion;
 
     results.push({
       testNumber: 6,
-      name: 'Visitor Passport Decluttering Invariant: Visitor view displays strictly photo and intro textual part',
-      expected: 'photo and intro text rendered; operational metadata reserved for IDEMO Studio',
-      actual: `rendersPhoto: ${rendersPhoto}, rendersIntroText: ${rendersIntroText}, declutteredAccordion: ${hasDeclutteredAccordion}`,
+      name: 'Visitor Passport Decluttering & Authentic Published-Intro Behavior: photo + approved intro only, zero fabrication or leakage',
+      expected: 'photo + authentic approved intro rendered; missing/mismatched intros fail closed; operational metadata excluded',
+      actual: `rendersPhoto: ${rendersPhoto}, rendersAuthenticIntro: ${rendersAuthenticIntro}, declutteredAccordion: ${hasDeclutteredAccordion}`,
       passed,
     });
   }
 
   return results;
+}
+
+const isDirectExecution =
+  typeof process !== 'undefined' &&
+  Boolean(process.argv[1]) &&
+  pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url;
+
+if (isDirectExecution) {
+  const results = runPartnerIntroductionDisclosureTests();
+  for (const r of results) {
+    console.log(`${r.passed ? 'PASS' : 'FAIL'} [INTRO-00${r.testNumber}] ${r.name} — ${r.actual}`);
+  }
+  const passedCount = results.filter((r) => r.passed).length;
+  console.log(`\nPARTNER INTRODUCTION DISCLOSURE TESTS: ${passedCount}/${results.length} PASSED`);
+  if (passedCount !== results.length) {
+    process.exit(1);
+  }
 }

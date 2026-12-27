@@ -14,6 +14,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  fetchPaginatedServiceAreas,
   resolveServiceAreaIdForCountry,
   setTaxonomyCacheForTesting,
   resetTaxonomyCacheForTesting,
@@ -709,12 +710,14 @@ runTest('S1-18', 'Compatibility-safe operational rollback drops Studio RPCs whil
   assert.ok(rollbackSql.includes(') TO service_role;'));
 });
 
-runTest('S1-19', 'Frontend stops submitting blanket defaultCapabilityIds and uses resolveServiceAreaIdForCountry', () => {
+runTest('S1-19', 'Frontend stops submitting blanket defaultCapabilityIds and uses resolveServiceAreaIdForCountry with bounded pagination', () => {
   assert.ok(!inquiryServiceTs.includes('required_capability_ids: taxonomy.defaultCapabilityIds'));
   assert.ok(inquiryServiceTs.includes('resolveServiceAreaIdForCountry('));
   assert.ok(inquiryServiceTs.includes('COUNTRY_SERVICE_AREA_UNAVAILABLE'));
   assert.ok(taxonomyStoreTs.includes('defaultCapabilityIds: []'));
-  assert.ok(taxonomyStoreTs.includes(".limit(200)"));
+  assert.ok(!taxonomyStoreTs.includes(".limit(200)"));
+  assert.ok(taxonomyStoreTs.includes('fetchPaginatedServiceAreas('));
+  assert.ok(taxonomyStoreTs.includes('.range(from, to)'));
 });
 
 runTest('S1-20', 'Minimal Studio capability controls enforce backend RBAC RPCs and are embedded in existing modals only', () => {
@@ -731,4 +734,63 @@ runTest('S1-20', 'Minimal Studio capability controls enforce backend RBAC RPCs a
   assert.equal(isValidUuid('not-a-uuid'), false);
 });
 
-console.log(`\nALL STAGE 1 SPECIALIST ROUTING TESTS PASSED (${passed}/${passed})`);
+async function runBoundedPaginationBehaviorTest(): Promise<void> {
+  const rows = [
+    { id: 'area-1', code: 'rs_belgrade', name_en: 'Belgrade', country_code: 'RS' },
+    { id: 'area-2', code: 'rs_uvac', name_en: 'Western Serbia', country_code: 'RS' },
+    { id: 'area-3', code: 'me_kotor', name_en: 'Boka Bay & Kotor', country_code: 'ME' },
+    { id: 'area-4', code: 'hu_budapest', name_en: 'Budapest', country_code: 'HU' },
+  ];
+
+  const mockSupabase = {
+    from(table: string) {
+      assert.equal(table, 'service_areas');
+      let countryFilter: string | null = null;
+      const q = {
+        select(cols: string) {
+          assert.equal(cols, 'id, code, name_en, country_code');
+          return q;
+        },
+        order(col: string, opts: { ascending: boolean }) {
+          assert.equal(col, 'id');
+          assert.equal(opts.ascending, true);
+          return q;
+        },
+        eq(col: string, value: string) {
+          assert.equal(col, 'country_code');
+          countryFilter = value;
+          return q;
+        },
+        async range(from: number, to: number) {
+          const subset = countryFilter ? rows.filter((r) => r.country_code === countryFilter) : rows;
+          return { data: subset.slice(from, to + 1), error: null };
+        },
+      };
+      return q;
+    },
+  };
+
+  // Complete bounded multi-page load
+  const full = await fetchPaginatedServiceAreas(mockSupabase, { pageSize: 2, maxPages: 5 });
+  assert.equal(full.ok, true);
+  assert.equal(full.incomplete, false);
+  assert.equal(full.rows.length, 4);
+  assert.equal(full.pagesFetched, 3);
+
+  // Bounded maxPages truncation signals incomplete=true and ok=false (never silent truncation)
+  const boundedCap = await fetchPaginatedServiceAreas(mockSupabase, { pageSize: 2, maxPages: 1 });
+  assert.equal(boundedCap.ok, false);
+  assert.equal(boundedCap.incomplete, true);
+
+  passed += 1;
+  console.log('PASS [S1-21] fetchPaginatedServiceAreas completes multi-page loads and flags maxPages truncation fail-closed');
+}
+
+runBoundedPaginationBehaviorTest()
+  .then(() => {
+    console.log(`\nALL STAGE 1 SPECIALIST ROUTING TESTS PASSED (${passed}/${passed})`);
+  })
+  .catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });

@@ -87,6 +87,7 @@ import {
 import { PRIVATE_ESCAPES_DEMO_UPDATED_EVENT } from './lib/privateEscapesDemoAdapter';
 import {
   fetchPersonalRequestConfig,
+  fetchVisitorPersonalRequestStatus,
   getPersonalRequestsUiCopy,
   getStoredVisitorPersonalRequestsForCountry,
 } from './lib/personalRequestsApi';
@@ -662,7 +663,17 @@ import { fetchActiveProposal, fetchInquiryStatus, submitInquiry } from './lib/in
 import { executeCoordinatedVisitorRequest } from './lib/visitorRateCoordinator';
 import { isPartnerUnavailabilityOutcome } from './lib/conciergeUnavailabilityCopy';
 import { badgingService } from './lib/badgingService';
-import { checkAnyPartnerUnseenBadge, refreshPartnerOpportunitiesBackground } from './lib/partnerBadgeStorage';
+import {
+  checkAnyPartnerUnseenBadge,
+  computeAppBadgeSummary,
+  countUnreadWhiteboardRepliesForRequest,
+  isAuthorizedLiveWhiteboardCountry,
+  PRIVATE_ESCAPE_SEEN_CHANGE_EVENT,
+  refreshPartnerOpportunitiesBackground,
+  summarizePrivateEscapeVisitorAttention,
+  WHITEBOARD_SEEN_CHANGE_EVENT,
+  type WhiteboardReplyBadgeItem,
+} from './lib/partnerBadgeStorage';
 import {
   MOOD_SNAP_TIMES,
   budgetToNormalizedRatio,
@@ -1469,6 +1480,7 @@ export default function App() {
   const [personalRequestsEnabled, setPersonalRequestsEnabled] = useState<boolean>(false);
   const [personalRequestModalOpen, setPersonalRequestModalOpen] = useState<boolean>(false);
   const [personalRequestRevision, setPersonalRequestRevision] = useState<number>(0);
+  const [whiteboardRefreshTick, setWhiteboardRefreshTick] = useState<number>(0);
   const [initialPlanTab, setInitialPlanTab] = useState<'itinerary' | 'saved'>('itinerary');
   const [initialPlanTabNonce, setInitialPlanTabNonce] = useState<number>(0);
 
@@ -2598,6 +2610,7 @@ export default function App() {
           const isPendingActive = (inq.status === 'submitted' || inq.status === 'submitting') && !inq.cached_proposal && !inq.confirmed_arrangement;
 
           try {
+            const pollStartedAt = Date.now();
             const result = await executeCoordinatedVisitorRequest(
               serverId,
               'background',
@@ -2611,57 +2624,154 @@ export default function App() {
               const freshInquiry = getAllInquiriesV2().find(
                 (i) => i.server_inquiry_id === serverId || i.local_queue_id === serverId
               );
-              const existingCache = freshInquiry?.cached_proposal || inq.cached_proposal;
+              const freshStatusLower = String(
+                freshInquiry?.server_status || freshInquiry?.status || ''
+              ).toLowerCase();
+              const existingCache = freshInquiry?.cached_proposal || null;
+              const isStalePoll =
+                !freshInquiry ||
+                Boolean(freshInquiry.confirmed_arrangement) ||
+                freshStatusLower === 'confirmed' ||
+                freshStatusLower === 'canceled' ||
+                Boolean(existingCache && existingCache.cached_at > pollStartedAt);
 
-              if (proposalRes.success && proposalRes.proposal_found && proposalRes.match_id && proposalRes.response_id) {
-                updateInquiryCachedProposalV2(serverId, {
-                  schema_version: 1,
-                  match_id: proposalRes.match_id,
-                  response_id: proposalRes.response_id,
-                  response_type: proposalRes.response_type || 'accept_as_requested',
-                  message: proposalRes.message || existingCache?.message || '',
-                  proposed_start_at: proposalRes.proposed_start_at || existingCache?.proposed_start_at || null,
-                  proposed_end_at: proposalRes.proposed_end_at || existingCache?.proposed_end_at || null,
-                  visitor_read_at: proposalRes.visitor_read_at ?? existingCache?.visitor_read_at ?? null,
-                  partner_name: existingCache?.partner_name,
-                  partner_code: existingCache?.partner_code,
-                  partner_category: existingCache?.partner_category,
-                  partner_photo_url: existingCache?.partner_photo_url,
-                  partner_intro: existingCache?.partner_intro,
-                  partner_languages: existingCache?.partner_languages,
-                  contact_phone: existingCache?.contact_phone,
-                  contact_email: existingCache?.contact_email,
-                  cached_at: Date.now(),
-                });
-                if (proposalRes.visitor_read_at) {
-                  markProposalAsSeen(serverId, `${proposalRes.match_id}_${proposalRes.response_id || 'active'}`);
-                }
-                updateInquiryServerStatusV2(serverId, 'Waiting for confirmation', 'awaiting_visitor');
-                stateChanged = true;
-              } else if (proposalRes.success && !proposalRes.proposal_found) {
-                const isLocallyBridgedProposal = Boolean(
-                  existingCache &&
-                    (String(existingCache.match_id || '').startsWith('match_') ||
-                      String(existingCache.match_id || '').startsWith('local_match_') ||
-                      String(existingCache.response_id || '').startsWith('resp_') ||
-                      Boolean(existingCache.partner_intro || existingCache.partner_name))
-                );
-                if (existingCache && !isLocallyBridgedProposal) {
-                  clearCachedProposalV2(serverId);
-                  stateChanged = true;
-                }
+              if (!isStalePoll) {
+                const nextMatchId =
+                  typeof proposalRes.match_id === 'string' ? proposalRes.match_id.trim() : '';
+                const nextResponseId =
+                  typeof proposalRes.response_id === 'string' ? proposalRes.response_id.trim() : '';
 
-                // Delayed partner unavailability detection:
-                // When no active proposal exists, check authoritative inquiry status at most once
-                // every 4 minutes so all-declined / SLA-expired / watchdog-exhausted transitions
-                // surface cleanly with the universal unavailability notice and Red Dot.
-                if (!isLocallyBridgedProposal && isPendingActive) {
-                  const now = Date.now();
-                  const createdAtMs = Date.parse(inq.created_at || '');
-                  const pastInitialGrace =
-                    Number.isNaN(createdAtMs) || now - createdAtMs >= INITIAL_STATUS_GRACE_MS;
-                  const lastCheckedAt = lastBackgroundStatusCheckByInquiry[serverId] || 0;
-                  if (pastInitialGrace && now - lastCheckedAt >= BACKGROUND_STATUS_MIN_INTERVAL_MS) {
+                if (
+                  proposalRes.success === true &&
+                  proposalRes.proposal_found === true &&
+                  nextMatchId.length > 0 &&
+                  nextResponseId.length > 0
+                ) {
+                  const isSameIdentity = Boolean(
+                    existingCache &&
+                      typeof existingCache.match_id === 'string' &&
+                      existingCache.match_id.trim().length > 0 &&
+                      typeof existingCache.response_id === 'string' &&
+                      existingCache.response_id.trim().length > 0 &&
+                      existingCache.match_id.trim() === nextMatchId &&
+                      existingCache.response_id.trim() === nextResponseId
+                  );
+                  const incomingProp = proposalRes as Record<string, any>;
+                  const applied = updateInquiryCachedProposalV2(
+                    serverId,
+                    {
+                      schema_version: 1,
+                      match_id: nextMatchId,
+                      response_id: nextResponseId,
+                      response_type: proposalRes.response_type || 'accept_as_requested',
+                      message:
+                        proposalRes.message !== undefined
+                          ? proposalRes.message
+                          : isSameIdentity
+                            ? existingCache?.message || ''
+                            : '',
+                      proposed_start_at:
+                        'proposed_start_at' in incomingProp && incomingProp.proposed_start_at !== undefined
+                          ? incomingProp.proposed_start_at
+                          : isSameIdentity
+                            ? existingCache?.proposed_start_at ?? null
+                            : null,
+                      proposed_end_at:
+                        'proposed_end_at' in incomingProp && incomingProp.proposed_end_at !== undefined
+                          ? incomingProp.proposed_end_at
+                          : isSameIdentity
+                            ? existingCache?.proposed_end_at ?? null
+                            : null,
+                      visitor_read_at:
+                        'visitor_read_at' in incomingProp && incomingProp.visitor_read_at !== undefined
+                          ? incomingProp.visitor_read_at
+                          : isSameIdentity
+                            ? existingCache?.visitor_read_at ?? null
+                            : null,
+                      partner_name:
+                        'partner_name' in incomingProp && incomingProp.partner_name !== undefined
+                          ? incomingProp.partner_name
+                          : isSameIdentity
+                            ? existingCache?.partner_name
+                            : undefined,
+                      partner_code:
+                        'partner_code' in incomingProp && incomingProp.partner_code !== undefined
+                          ? incomingProp.partner_code
+                          : isSameIdentity
+                            ? existingCache?.partner_code
+                            : undefined,
+                      partner_category:
+                        'partner_category' in incomingProp && incomingProp.partner_category !== undefined
+                          ? incomingProp.partner_category
+                          : isSameIdentity
+                            ? existingCache?.partner_category
+                            : undefined,
+                      partner_photo_url:
+                        'partner_photo_url' in incomingProp && incomingProp.partner_photo_url !== undefined
+                          ? incomingProp.partner_photo_url
+                          : isSameIdentity
+                            ? existingCache?.partner_photo_url
+                            : undefined,
+                      partner_intro:
+                        'partner_intro' in incomingProp && incomingProp.partner_intro !== undefined
+                          ? incomingProp.partner_intro
+                          : isSameIdentity
+                            ? existingCache?.partner_intro
+                            : undefined,
+                      partner_languages:
+                        'partner_languages' in incomingProp && incomingProp.partner_languages !== undefined
+                          ? incomingProp.partner_languages
+                          : isSameIdentity
+                            ? existingCache?.partner_languages
+                            : undefined,
+                      contact_phone:
+                        'contact_phone' in incomingProp && incomingProp.contact_phone !== undefined
+                          ? incomingProp.contact_phone
+                          : isSameIdentity
+                            ? existingCache?.contact_phone
+                            : undefined,
+                      contact_email:
+                        'contact_email' in incomingProp && incomingProp.contact_email !== undefined
+                          ? incomingProp.contact_email
+                          : isSameIdentity
+                            ? existingCache?.contact_email
+                            : undefined,
+                      cached_at: Date.now(),
+                    },
+                    { expectedStartedAt: pollStartedAt }
+                  );
+                  if (applied) {
+                    if (proposalRes.visitor_read_at) {
+                      markProposalAsSeen(serverId, `${nextMatchId}_${nextResponseId}`);
+                    }
+                    updateInquiryServerStatusV2(serverId, 'Waiting for confirmation', 'awaiting_visitor');
+                    stateChanged = true;
+                  }
+                } else if (proposalRes.success === true && proposalRes.proposal_found === false) {
+                  const isDevLocalFixtureProposal = Boolean(
+                    (import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV &&
+                      existingCache &&
+                      (String(existingCache.match_id || '').trim().startsWith('local_match_') ||
+                        String(existingCache.match_id || '').trim().startsWith('dev_fixture_')) &&
+                      !getVisitorCredential(serverId)
+                  );
+                  if (existingCache && !isDevLocalFixtureProposal) {
+                    if (clearCachedProposalV2(serverId, { expectedStartedAt: pollStartedAt })) {
+                      stateChanged = true;
+                    }
+                  }
+
+                  // Delayed partner unavailability detection:
+                  // When no active proposal exists, check authoritative inquiry status at most once
+                  // every 4 minutes so all-declined / SLA-expired / watchdog-exhausted transitions
+                  // surface cleanly with the universal unavailability notice and Red Dot.
+                  if (!isDevLocalFixtureProposal && isPendingActive) {
+                    const now = Date.now();
+                    const createdAtMs = Date.parse(inq.created_at || '');
+                    const pastInitialGrace =
+                      Number.isNaN(createdAtMs) || now - createdAtMs >= INITIAL_STATUS_GRACE_MS;
+                    const lastCheckedAt = lastBackgroundStatusCheckByInquiry[serverId] || 0;
+                    if (pastInitialGrace && now - lastCheckedAt >= BACKGROUND_STATUS_MIN_INTERVAL_MS) {
                     const statusResult = await executeCoordinatedVisitorRequest(
                       serverId,
                       'background',
@@ -2692,6 +2802,7 @@ export default function App() {
                     }
                   }
                 }
+              }
               }
             }
           } catch (e) {
@@ -2766,6 +2877,9 @@ export default function App() {
         setUnreadPartnerProposalsCount(nextCount);
         setHasUnreadPartnerProposal(nextCount > 0);
         setHasPartnerUnseenBadge(checkAnyPartnerUnseenBadge(activeCountry));
+        // 3C-B6: Trigger scoped Whiteboard refresh on foreground return (no new polling timer;
+        // existing effect gates on LIVE country + stored refs)
+        setWhiteboardRefreshTick((n) => n + 1);
       }
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
@@ -2782,6 +2896,8 @@ export default function App() {
   React.useEffect(() => {
     if (currentScreen === 'plan') {
       refreshActiveInquiryProposalsRef.current?.();
+      // 3C-B6: Refresh scoped Whiteboard unread replies when opening My Planner
+      setWhiteboardRefreshTick((n) => n + 1);
     } else if (currentScreen === 'partners') {
       refreshPartnerOpportunitiesBackground().catch(() => {});
     }
@@ -4324,9 +4440,9 @@ export default function App() {
     [selectedCountryId, madeInSerbiaProducers]
   );
 
-  // All-country Visitor Private Openings (offline-safe: stays empty/hidden when offline or none live)
+  // 3C-B1: Fail-closed country ISO resolution (preserve RS/ME/HR/HU + dynamic LIVE; never coerce unknown/draft/ZZ to RS)
   const activeCountryIsoCode = useMemo(
-    () => (findCountryConfigStrict(selectedCountryId)?.countryCode || 'RS').toUpperCase(),
+    () => (findCountryConfigStrict(selectedCountryId)?.countryCode || '').trim().toUpperCase(),
     [selectedCountryId, liveCountryRegistryTick]
   );
   const [publicPrivileges, setPublicPrivileges] = useState<PublicPartnerPrivilege[]>([]);
@@ -4339,77 +4455,199 @@ export default function App() {
   const [privateEscapesInitialTab, setPrivateEscapesInitialTab] = useState<'offers' | 'requests'>('offers');
   const [privateEscapesInitialInquiryId, setPrivateEscapesInitialInquiryId] = useState<string | null>(null);
 
-  const unreadPrivateEscapeProposalsCount = useMemo(
-    () => visitorPrivateEscapeInquiries.filter((inq) => inq.disclosure_stage === 'stage_3_proposal').length,
-    [visitorPrivateEscapeInquiries]
+  const [privateEscapeSeenTick, setPrivateEscapeSeenTick] = useState(0);
+  const [whiteboardSeenTick, setWhiteboardSeenTick] = useState(0);
+  const [unreadWhiteboardRepliesCount, setUnreadWhiteboardRepliesCount] = useState(0);
+  const whiteboardProposalsByReqRef = useRef<Record<string, WhiteboardReplyBadgeItem[]>>({});
+  const whiteboardPrevCountryRef = useRef<string>(activeCountryIsoCode);
+  const whiteboardFetchSeqRef = useRef<number>(0);
+  const privateEscapesSeqRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPeSeen = () => setPrivateEscapeSeenTick((v) => v + 1);
+    const onWbSeen = () => setWhiteboardSeenTick((v) => v + 1);
+    window.addEventListener(PRIVATE_ESCAPE_SEEN_CHANGE_EVENT, onPeSeen);
+    window.addEventListener(WHITEBOARD_SEEN_CHANGE_EVENT, onWbSeen);
+    window.addEventListener('storage', onPeSeen);
+    window.addEventListener('storage', onWbSeen);
+    return () => {
+      window.removeEventListener(PRIVATE_ESCAPE_SEEN_CHANGE_EVENT, onPeSeen);
+      window.removeEventListener(WHITEBOARD_SEEN_CHANGE_EVENT, onWbSeen);
+      window.removeEventListener('storage', onPeSeen);
+      window.removeEventListener('storage', onWbSeen);
+    };
+  }, []);
+
+  // AUD-019: Recompute Whiteboard unread count locally whenever a request is opened/marked seen
+  useEffect(() => {
+    if (!isAuthorizedLiveWhiteboardCountry(activeCountryIsoCode)) {
+      setUnreadWhiteboardRepliesCount(0);
+      return;
+    }
+    const refs = getStoredVisitorPersonalRequestsForCountry(activeCountryIsoCode);
+    if (refs.length === 0) {
+      setUnreadWhiteboardRepliesCount(0);
+      return;
+    }
+    let unread = 0;
+    for (const ref of refs) {
+      const proposals = whiteboardProposalsByReqRef.current[ref.requestId];
+      if (Array.isArray(proposals) && proposals.length > 0) {
+        unread += countUnreadWhiteboardRepliesForRequest(activeCountryIsoCode, ref.requestId, proposals);
+      }
+    }
+    setUnreadWhiteboardRepliesCount(unread);
+  }, [activeCountryIsoCode, whiteboardSeenTick, personalRequestRevision]);
+
+  // AUD-019 / 3C-B6: Reuse existing scoped Whiteboard lookup ONLY when visitor has stored refs in an authorized LIVE country
+  // (zero calls without refs, zero calls for ZZ/draft/unknown, no new polling interval, guarded against async country switches)
+  useEffect(() => {
+    let active = true;
+    const reqSeq = ++whiteboardFetchSeqRef.current;
+    const countryChanged = whiteboardPrevCountryRef.current !== activeCountryIsoCode;
+    whiteboardPrevCountryRef.current = activeCountryIsoCode;
+    if (countryChanged) {
+      whiteboardProposalsByReqRef.current = {};
+      setUnreadWhiteboardRepliesCount(0);
+    }
+    if (lowSignalMode || !isAuthorizedLiveWhiteboardCountry(activeCountryIsoCode)) {
+      whiteboardProposalsByReqRef.current = {};
+      setUnreadWhiteboardRepliesCount(0);
+      return;
+    }
+    const refs = getStoredVisitorPersonalRequestsForCountry(activeCountryIsoCode);
+    if (refs.length === 0) {
+      whiteboardProposalsByReqRef.current = {};
+      setUnreadWhiteboardRepliesCount(0);
+      return;
+    }
+    const targetIso = activeCountryIsoCode;
+    Promise.all(
+      refs.map(async (ref) => {
+        try {
+          const res = await fetchVisitorPersonalRequestStatus(ref.requestId, ref.rawToken);
+          return { requestId: ref.requestId, proposals: res?.success && Array.isArray(res.proposals) ? res.proposals : [] };
+        } catch {
+          return { requestId: ref.requestId, proposals: [] as WhiteboardReplyBadgeItem[] };
+        }
+      })
+    ).then((results) => {
+      if (!active || whiteboardFetchSeqRef.current !== reqSeq) return;
+      const nextCache: Record<string, WhiteboardReplyBadgeItem[]> = {};
+      let unread = 0;
+      for (const entry of results) {
+        nextCache[entry.requestId] = entry.proposals;
+        if (entry.proposals.length > 0) {
+          unread += countUnreadWhiteboardRepliesForRequest(targetIso, entry.requestId, entry.proposals);
+        }
+      }
+      whiteboardProposalsByReqRef.current = nextCache;
+      setUnreadWhiteboardRepliesCount(unread);
+    });
+    return () => {
+      active = false;
+      whiteboardFetchSeqRef.current += 1;
+    };
+  }, [activeCountryIsoCode, lowSignalMode, personalRequestRevision, whiteboardRefreshTick]);
+
+  // AUD-020 / 3C-B1 / 3C-B2: Separate Stage 3 unread count (Red Dot / OS badge) from pending action count;
+  // fail closed whenever activeCountryIsoCode is empty, draft, unknown, or ZZ (never pass '' as unfiltered)
+  const privateEscapeAttention = useMemo(
+    () =>
+      isAuthorizedLiveWhiteboardCountry(activeCountryIsoCode)
+        ? summarizePrivateEscapeVisitorAttention(visitorPrivateEscapeInquiries, activeCountryIsoCode)
+        : { unreadCount: 0, pendingActionCount: 0 },
+    [visitorPrivateEscapeInquiries, activeCountryIsoCode, privateEscapeSeenTick]
   );
+  const unreadPrivateEscapeProposalsCount = privateEscapeAttention.unreadCount;
   const hasUnreadPrivateEscapeProposal = unreadPrivateEscapeProposalsCount > 0;
 
+  // AUD-017: Single authoritative OS/favicon badge + Planner/Welcome indicator aggregator
+  const appBadgeSummary = useMemo(
+    () =>
+      computeAppBadgeSummary({
+        standardProposalUnreadCount: unreadPartnerProposalsCount,
+        privateEscapeUnreadCount: unreadPrivateEscapeProposalsCount,
+        whiteboardUnreadCount: unreadWhiteboardRepliesCount,
+        hasPartnerUnseenBadge,
+      }),
+    [
+      unreadPartnerProposalsCount,
+      unreadPrivateEscapeProposalsCount,
+      unreadWhiteboardRepliesCount,
+      hasPartnerUnseenBadge,
+    ]
+  );
+
   React.useEffect(() => {
-    const totalCount =
-      unreadPartnerProposalsCount +
-      unreadPrivateEscapeProposalsCount +
-      (hasPartnerUnseenBadge ? 1 : 0);
-    if (totalCount > 0) {
-      badgingService.setBadge(totalCount);
+    if (appBadgeSummary.totalAppBadgeCount > 0) {
+      badgingService.setBadge(appBadgeSummary.totalAppBadgeCount);
     } else {
       badgingService.clearBadge();
     }
-  }, [
-    unreadPartnerProposalsCount,
-    unreadPrivateEscapeProposalsCount,
-    hasUnreadPartnerProposal,
-    hasUnreadPrivateEscapeProposal,
-    hasPartnerUnseenBadge,
-  ]);
+  }, [appBadgeSummary.totalAppBadgeCount]);
 
+  // 3C-B2: Guard Private Escapes async fetches with monotonic sequence + LIVE-country check + immediate stale clear
   const refreshPrivateEscapesData = useCallback(async () => {
-    if (lowSignalMode) {
+    const reqSeq = ++privateEscapesSeqRef.current;
+    if (lowSignalMode || !isAuthorizedLiveWhiteboardCountry(activeCountryIsoCode)) {
       setPublicPrivateEscapes([]);
+      setVisitorPrivateEscapeInquiries([]);
       return;
     }
+    const targetIso = activeCountryIsoCode;
     const [offersList, inquiriesList] = await Promise.all([
-      fetchPublicPrivateEscapes(activeCountryIsoCode),
-      fetchVisitorPrivateEscapeInquiries(activeCountryIsoCode),
+      fetchPublicPrivateEscapes(targetIso),
+      fetchVisitorPrivateEscapeInquiries(targetIso),
     ]);
+    if (privateEscapesSeqRef.current !== reqSeq) return;
     setPublicPrivateEscapes(offersList);
     setVisitorPrivateEscapeInquiries(inquiriesList);
   }, [activeCountryIsoCode, lowSignalMode]);
 
   useEffect(() => {
     let active = true;
-    if (lowSignalMode) {
-      setPublicPrivateEscapes([]);
-      return;
-    }
     const sync = () => {
+      const reqSeq = ++privateEscapesSeqRef.current;
+      if (lowSignalMode || !isAuthorizedLiveWhiteboardCountry(activeCountryIsoCode)) {
+        setPublicPrivateEscapes([]);
+        setVisitorPrivateEscapeInquiries([]);
+        return;
+      }
+      const targetIso = activeCountryIsoCode;
       Promise.all([
-        fetchPublicPrivateEscapes(activeCountryIsoCode),
-        fetchVisitorPrivateEscapeInquiries(activeCountryIsoCode),
+        fetchPublicPrivateEscapes(targetIso),
+        fetchVisitorPrivateEscapeInquiries(targetIso),
       ])
         .then(([offersList, inquiriesList]) => {
-          if (!active) return;
+          if (!active || privateEscapesSeqRef.current !== reqSeq) return;
           setPublicPrivateEscapes(offersList);
           setVisitorPrivateEscapeInquiries(inquiriesList);
         })
         .catch(() => {
-          if (!active) return;
+          if (!active || privateEscapesSeqRef.current !== reqSeq) return;
           setPublicPrivateEscapes([]);
+          setVisitorPrivateEscapeInquiries([]);
         });
     };
+    // Immediately clear stale previous-country offers & inquiries on country/low-signal switch
+    setPublicPrivateEscapes([]);
+    setVisitorPrivateEscapeInquiries([]);
     sync();
     const handleSyncEvent = () => sync();
     window.addEventListener(PRIVATE_ESCAPES_DEMO_UPDATED_EVENT, handleSyncEvent);
     window.addEventListener('storage', handleSyncEvent);
     return () => {
       active = false;
+      privateEscapesSeqRef.current += 1;
       window.removeEventListener(PRIVATE_ESCAPES_DEMO_UPDATED_EVENT, handleSyncEvent);
       window.removeEventListener('storage', handleSyncEvent);
     };
   }, [activeCountryIsoCode, lowSignalMode]);
 
   const refreshPublicPrivileges = useCallback(async () => {
-    if (lowSignalMode) {
+    if (lowSignalMode || !activeCountryIsoCode) {
       setPublicPrivileges([]);
       return;
     }
@@ -4419,7 +4657,7 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    if (lowSignalMode) {
+    if (lowSignalMode || !activeCountryIsoCode) {
       setPublicPrivileges([]);
       return;
     }
@@ -4673,7 +4911,7 @@ export default function App() {
             }
             landingImage={landingImage}
             triggerHaptic={triggerHaptic}
-            hasUnreadBadge={hasUnreadPartnerProposal || hasUnreadPrivateEscapeProposal || hasPartnerUnseenBadge}
+            hasUnreadBadge={appBadgeSummary.hasWelcomeBadge}
           />
         )}
 
@@ -4749,7 +4987,9 @@ export default function App() {
                 (i) => i.disclosure_stage === 'stage_3_proposal'
               );
               setPrivateEscapesInitialTab(pendingStage3 ? 'requests' : 'offers');
-              setPrivateEscapesInitialInquiryId(pendingStage3 ? pendingStage3.inquiry_id : null);
+              // 3C-B3: Opening Private Escapes from Home must NEVER implicitly auto-focus/auto-read
+              // a Stage 3 offer before the visitor explicitly selects/views it.
+              setPrivateEscapesInitialInquiryId(null);
               setIsPrivateEscapesOpen(true);
             }}
             personalRequestsEnabled={personalRequestsEnabled}
@@ -5156,7 +5396,7 @@ export default function App() {
 
             {/* Segment 4: Planner */}
             <div className="flex items-center justify-center">
-              <NavButton icon={<CustomPlannerIcon size={24} />} label={t.plan} active={currentScreen === 'plan'} onClick={() => { triggerHaptic(8); navigateToScreen('plan'); }} showIndicator={hasUnreadPartnerProposal || hasUnreadPrivateEscapeProposal} />
+              <NavButton icon={<CustomPlannerIcon size={24} />} label={t.plan} active={currentScreen === 'plan'} onClick={() => { triggerHaptic(8); navigateToScreen('plan'); }} showIndicator={appBadgeSummary.hasVisitorPlannerDot} />
             </div>
 
             {/* Segment 5: Empty Spacer Segment */}

@@ -57,6 +57,8 @@ import {
   getCreatorContinuityStatusViaSupabase,
   nominateDesignatedSuccessorViaSupabase,
   revokeDesignatedSuccessorViaSupabase,
+  setCountryPublishEntitlementViaSupabase,
+  setCountrySuperAdminViaSupabase,
   transferCreatorAuthorityVoluntaryViaSupabase,
   verifyFreshMfaChallengeViaSupabase,
 } from '../../lib/studioCountryScopeService';
@@ -73,6 +75,10 @@ export interface StudioTeamAccessSectionProps {
   countryName: string;
   isSuperAdmin: boolean;
   isCreator?: boolean;
+  isCountrySuperAdmin?: boolean;
+  canManageCountryTeam?: boolean;
+  allowFranchiseDirectPublish?: boolean;
+  isTestCountry?: boolean;
   isDesignatedSuccessor?: boolean;
   onCreatorAuthorityChanged?: () => void;
   embeddedInWizard?: boolean;
@@ -102,6 +108,10 @@ export function StudioTeamAccessSection({
   countryName,
   isSuperAdmin,
   isCreator = false,
+  isCountrySuperAdmin = false,
+  canManageCountryTeam = false,
+  allowFranchiseDirectPublish = false,
+  isTestCountry = false,
   isDesignatedSuccessor = false,
   onCreatorAuthorityChanged,
   embeddedInWizard = false,
@@ -111,6 +121,26 @@ export function StudioTeamAccessSection({
   onBackToWorkspace,
 }: StudioTeamAccessSectionProps) {
   const cc = String(countryCode || '').trim().toUpperCase();
+  const canManageTeam = Boolean(canManageCountryTeam || isSuperAdmin || isCreator || isCountrySuperAdmin);
+
+  // Creator-only Franchise Country Super Admin & publish entitlement controls
+  const [csaEmailInput, setCsaEmailInput] = useState('');
+  const [csaCanPublishInput, setCsaCanPublishInput] = useState(false);
+  const [csaNotesInput, setCsaNotesInput] = useState('');
+  const [csaBusy, setCsaBusy] = useState(false);
+  const [csaFeedback, setCsaFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const [franchisePublishFlag, setFranchisePublishFlag] = useState<boolean>(
+    Boolean(allowFranchiseDirectPublish && !isTestCountry)
+  );
+  const [entitlementBusy, setEntitlementBusy] = useState(false);
+
+  useEffect(() => {
+    setFranchisePublishFlag(Boolean(allowFranchiseDirectPublish && !isTestCountry));
+    setCsaFeedback(null);
+  }, [cc, allowFranchiseDirectPublish, isTestCountry]);
 
   // Creator Continuity & Designated Successor state (integrated inside Team & Access)
   const [continuity, setContinuity] = useState<CreatorContinuityStatus | null>(null);
@@ -275,7 +305,7 @@ export function StudioTeamAccessSection({
   );
 
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
-  const [inspectRoleId, setInspectRoleId] = useState<CountryStudioTeamRole | null>(null);
+  const [inspectRoleId, setInspectRoleId] = useState<string | null>(null);
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [dispatchingEmail, setDispatchingEmail] = useState<string | null>(null);
 
@@ -311,7 +341,7 @@ export function StudioTeamAccessSection({
     backendCaps.teamProvisioningRpcReady && backendCaps.teamInviteFunctionReady;
 
   const refreshRoster = useCallback(async () => {
-    if (!cc || !isSuperAdmin || !backendCaps.teamProvisioningRpcReady) return;
+    if (!cc || !canManageTeam || !backendCaps.teamProvisioningRpcReady) return;
     const supabase = getSupabaseClient();
     if (!supabase) return;
     setIsLoadingRoster(true);
@@ -324,7 +354,88 @@ export function StudioTeamAccessSection({
     } finally {
       setIsLoadingRoster(false);
     }
-  }, [cc, isSuperAdmin, backendCaps.teamProvisioningRpcReady]);
+  }, [cc, canManageTeam, backendCaps.teamProvisioningRpcReady]);
+
+  const handleSetCountrySuperAdmin = async (
+    targetEmail: string,
+    active: boolean,
+    canPublishPublic: boolean
+  ) => {
+    if (!isCreator || !cc) return;
+    const cleanEmail = targetEmail.trim().toLowerCase();
+    if (!cleanEmail) {
+      setCsaFeedback({ type: 'error', text: 'Enter the verified account email of the Country Super Admin.' });
+      return;
+    }
+    setCsaBusy(true);
+    setCsaFeedback(null);
+    try {
+      const res = await setCountrySuperAdminViaSupabase({
+        countryCode: cc,
+        targetEmail: cleanEmail,
+        active,
+        canPublishPublic: isTestCountry ? false : canPublishPublic,
+        notes: csaNotesInput.trim() || undefined,
+      });
+      if (res.success) {
+        setCsaFeedback({
+          type: 'success',
+          text:
+            res.message ||
+            (active
+              ? `Appointed ${cleanEmail} as Country Super Admin for ${countryName}.`
+              : `Revoked Country Super Admin authority for ${cleanEmail} in ${countryName}.`),
+        });
+        if (active) {
+          setCsaEmailInput('');
+          setCsaNotesInput('');
+        }
+        await refreshRoster();
+        onCreatorAuthorityChanged?.();
+      } else {
+        setCsaFeedback({
+          type: 'error',
+          text: res.message || res.error || 'Could not update Country Super Admin appointment.',
+        });
+      }
+    } finally {
+      setCsaBusy(false);
+    }
+  };
+
+  const handleToggleFranchisePublishEntitlement = async (nextAllowed: boolean) => {
+    if (!isCreator || !cc || isTestCountry) return;
+    setEntitlementBusy(true);
+    setCsaFeedback(null);
+    try {
+      const res = await setCountryPublishEntitlementViaSupabase({
+        countryCode: cc,
+        allowFranchiseDirectPublish: nextAllowed,
+        reason: nextAllowed
+          ? `Creator enabled LIVE franchise publishing for ${cc}`
+          : `Creator disabled LIVE franchise publishing for ${cc}`,
+      });
+      if (res.success) {
+        setFranchisePublishFlag(Boolean(res.allowFranchiseDirectPublish));
+        setCsaFeedback({
+          type: 'success',
+          text:
+            res.message ||
+            (nextAllowed
+              ? `LIVE direct franchise publishing enabled for ${countryName}.`
+              : `LIVE direct franchise publishing disabled for ${countryName}.`),
+        });
+        onCreatorAuthorityChanged?.();
+      } else {
+        setCsaFeedback({
+          type: 'error',
+          text: res.message || res.error || 'Could not update country publish entitlement.',
+        });
+      }
+    } finally {
+      setEntitlementBusy(false);
+    }
+  };
 
   useEffect(() => {
     void refreshRoster();
@@ -357,10 +468,10 @@ export function StudioTeamAccessSection({
     e.preventDefault();
     setFeedback(null);
     if (!canDispatchInvites) return;
-    if (!isSuperAdmin) {
+    if (!canManageTeam) {
       setFeedback({
         type: 'error',
-        headline: 'Super Admin permission is required to invite country team members.',
+        headline: 'Country Super Admin or Global Creator permission is required to invite country team members.',
       });
       return;
     }
@@ -525,7 +636,7 @@ export function StudioTeamAccessSection({
   };
 
   const handleDispatchPreparedInvite = async (invite: WizardPendingInviteDraft) => {
-    if (!isSuperAdmin || !backendCaps.teamInviteFunctionReady) return;
+    if (!canManageTeam || !backendCaps.teamInviteFunctionReady) return;
     const supabase = getSupabaseClient();
     if (!supabase) return;
     setDispatchingEmail(invite.email);
@@ -559,7 +670,7 @@ export function StudioTeamAccessSection({
   };
 
   const handleCancelSentInvite = async (invite: PersistedSentInvitation) => {
-    if (!isSuperAdmin || !backendCaps.teamInviteFunctionReady) return;
+    if (!canManageTeam || !backendCaps.teamInviteFunctionReady) return;
     const supabase = getSupabaseClient();
     if (!supabase) return;
     setDispatchingEmail(invite.email);
@@ -587,7 +698,14 @@ export function StudioTeamAccessSection({
   };
 
   const handleRevoke = async (member: CountryTeamRosterMember) => {
-    if (!isSuperAdmin || !canProvisionTeam) return;
+    if (!canManageTeam || !canProvisionTeam) return;
+    if (member.assigned_role === 'country_super_admin' && !isCreator) {
+      setFeedback({
+        type: 'error',
+        headline: 'Country Super Admin appointments are managed exclusively by the Global Creator.',
+      });
+      return;
+    }
     const supabase = getSupabaseClient();
     if (!supabase) return;
     setRevokingId(member.auth_user_id);
@@ -598,7 +716,7 @@ export function StudioTeamAccessSection({
         supabase as any,
         cc,
         member.auth_user_id,
-        `Revoked by Super Admin via Team & access (${member.email})`
+        `Revoked via Team & access (${member.email})`
       );
       const res = data as any;
       if (error || !res?.success) {
@@ -912,7 +1030,7 @@ export function StudioTeamAccessSection({
             type="submit"
             data-testid="send-team-invitation-btn"
             disabled={
-              isSendingInvite || !emailInput.trim() || !isSuperAdmin || !canDispatchInvites
+              isSendingInvite || !emailInput.trim() || !canManageTeam || !canDispatchInvites
             }
             title={
               !canDispatchInvites
@@ -1136,20 +1254,22 @@ export function StudioTeamAccessSection({
                           <ShieldCheck size={15} className="text-[#5D6B3C]" />
                           <span>View permissions</span>
                         </button>
-                        {member.is_active && isSuperAdmin && (
-                          <button
-                            type="button"
-                            data-testid={`revoke-member-btn-${member.assigned_role}`}
-                            disabled={revokingId === member.auth_user_id || !canProvisionTeam}
-                            onClick={() => void handleRevoke(member)}
-                            className="w-full text-left px-3.5 py-2 hover:bg-[#FBECEC] text-[#800020] font-medium flex items-center gap-2 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-                          >
-                            <Ban size={15} />
-                            <span>
-                              {revokingId === member.auth_user_id ? 'Revoking...' : 'Revoke access'}
-                            </span>
-                          </button>
-                        )}
+                        {member.is_active &&
+                          canManageTeam &&
+                          (member.assigned_role !== 'country_super_admin' || isCreator) && (
+                            <button
+                              type="button"
+                              data-testid={`revoke-member-btn-${member.assigned_role}`}
+                              disabled={revokingId === member.auth_user_id || !canProvisionTeam}
+                              onClick={() => void handleRevoke(member)}
+                              className="w-full text-left px-3.5 py-2 hover:bg-[#FBECEC] text-[#800020] font-medium flex items-center gap-2 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                            >
+                              <Ban size={15} />
+                              <span>
+                                {revokingId === member.auth_user_id ? 'Revoking...' : 'Revoke access'}
+                              </span>
+                            </button>
+                          )}
                       </div>
                     )}
                   </div>
@@ -1225,7 +1345,7 @@ export function StudioTeamAccessSection({
                         >
                           View permissions
                         </button>
-                        {isSuperAdmin && (
+                        {canManageTeam && (
                           <button
                             type="button"
                             data-testid={`cancel-sent-invite-btn-${invite.assigned_role}`}
@@ -1304,7 +1424,7 @@ export function StudioTeamAccessSection({
                     </button>
                     {menuOpen && (
                       <div className="absolute right-0 mt-1 w-52 bg-white border border-[#DFDBD0] rounded-xl shadow-lg py-1.5 z-20 text-sm">
-                        {isSuperAdmin && (
+                        {canManageTeam && (
                           <button
                             type="button"
                             data-testid={`retry-send-prepared-btn-${invite.assignedRole}`}
@@ -1349,6 +1469,141 @@ export function StudioTeamAccessSection({
           })}
         </div>
       </div>
+
+      {/* ===================================================================== */}
+      {/* FRANCHISE COUNTRY AUTHORITY (Governance 1.3 — Global Creator Only)    */}
+      {/* ===================================================================== */}
+      {!embeddedInWizard && isCreator && (
+        <div
+          data-testid="franchise-country-authority-section"
+          className="bg-white border border-[#E4E0D6] rounded-2xl p-6 space-y-5 shadow-[0_2px_10px_rgba(45,48,37,0.04)]"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#EFECE3] pb-4">
+            <div>
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#800020]">
+                <ShieldCheck size={14} />
+                Franchise Country Authority · Creator Only
+              </span>
+              <h3 className="font-serif text-xl font-bold text-[#2D3025] mt-1">
+                Country Super Admin &amp; Publish Entitlement — {countryName} ({cc})
+              </h3>
+              <p className="text-xs text-[#55574B] mt-1 max-w-2xl">
+                Appoint an active Country Super Admin with full operational, media approval (Principle 40), and ordinary team authority exclusively for {countryName}. Initial country activation remains strictly Global Creator only.
+              </p>
+            </div>
+            {isTestCountry && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#FAF6EC] text-[#7A510E] text-xs font-semibold">
+                <Lock size={13} />
+                Permanent Test Country · Publishing Locked
+              </span>
+            )}
+          </div>
+
+          {csaFeedback && (
+            <div
+              className={`rounded-xl px-4 py-3 text-xs font-medium flex items-start gap-2 ${
+                csaFeedback.type === 'success'
+                  ? 'bg-[#EEF4E8] text-[#3B5728] border border-[#C9DBBA]'
+                  : 'bg-[#FBECEC] text-[#800020] border border-[#EBCBCB]'
+              }`}
+            >
+              {csaFeedback.type === 'success' ? (
+                <CheckCircle2 size={15} className="shrink-0 mt-0.5" />
+              ) : (
+                <AlertCircle size={15} className="shrink-0 mt-0.5" />
+              )}
+              <span>{csaFeedback.text}</span>
+            </div>
+          )}
+
+          {/* Country-level LIVE franchise publish entitlement toggle */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl bg-[#FAF9F5] border border-[#E4E0D6] p-4">
+            <div>
+              <p className="text-sm font-semibold text-[#2D3025]">
+                Allow LIVE direct franchise publishing for {countryName}
+              </p>
+              <p className="text-xs text-[#55574B] mt-0.5">
+                {isTestCountry
+                  ? 'Permanently disabled for internal test countries (such as ZZ).'
+                  : 'Required together with individual Country Super Admin publish permission for post-activation LIVE updates and rollbacks.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              data-testid="toggle-franchise-publish-entitlement-btn"
+              disabled={entitlementBusy || isTestCountry}
+              onClick={() => void handleToggleFranchisePublishEntitlement(!franchisePublishFlag)}
+              className={`min-h-[40px] px-4 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed shrink-0 ${
+                franchisePublishFlag
+                  ? 'bg-[#EEF4E8] border-[#B6CFA2] text-[#2D451F]'
+                  : 'bg-white border-[#D7D3C7] text-[#2D3025] hover:border-[#800020]'
+              }`}
+            >
+              {entitlementBusy
+                ? 'Updating...'
+                : franchisePublishFlag
+                  ? 'Enabled (Click to Disable)'
+                  : 'Disabled (Click to Enable)'}
+            </button>
+          </div>
+
+          {/* Appoint / Update Country Super Admin form */}
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+            <div className="md:col-span-5 space-y-1">
+              <label className="block text-xs font-semibold text-[#2D3025]">
+                Verified account email
+              </label>
+              <input
+                type="email"
+                data-testid="csa-email-input"
+                value={csaEmailInput}
+                onChange={(e) => setCsaEmailInput(e.target.value)}
+                placeholder="country.lead@example.com"
+                className="w-full h-11 px-3.5 rounded-xl bg-[#FAF9F5] border border-[#D7D3C7] text-sm text-[#2D3025] outline-none focus:border-[#800020]"
+              />
+            </div>
+            <div className="md:col-span-4 space-y-1">
+              <label className="block text-xs font-semibold text-[#2D3025]">
+                Governance note (optional)
+              </label>
+              <input
+                type="text"
+                value={csaNotesInput}
+                onChange={(e) => setCsaNotesInput(e.target.value)}
+                placeholder={`Appointed ${cc} franchise lead`}
+                className="w-full h-11 px-3.5 rounded-xl bg-[#FAF9F5] border border-[#D7D3C7] text-sm text-[#2D3025] outline-none focus:border-[#800020]"
+              />
+            </div>
+            <div className="md:col-span-3 flex items-center gap-2">
+              <button
+                type="button"
+                data-testid="appoint-csa-btn"
+                disabled={csaBusy || !csaEmailInput.trim()}
+                onClick={() =>
+                  void handleSetCountrySuperAdmin(csaEmailInput, true, csaCanPublishInput)
+                }
+                className="w-full min-h-[44px] px-4 py-2 rounded-xl bg-[#800020] hover:bg-[#6A001A] text-white text-xs font-semibold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+              >
+                {csaBusy ? 'Saving...' : 'Appoint / Update'}
+              </button>
+            </div>
+          </div>
+
+          <label className="inline-flex items-center gap-2 text-xs text-[#2D3025] cursor-pointer">
+            <input
+              type="checkbox"
+              data-testid="csa-can-publish-checkbox"
+              checked={isTestCountry ? false : csaCanPublishInput}
+              disabled={isTestCountry || csaBusy}
+              onChange={(e) => setCsaCanPublishInput(e.target.checked)}
+              className="accent-[#800020] w-4 h-4"
+            />
+            <span>
+              Grant LIVE publish &amp; rollback entitlement to this Country Super Admin (takes effect only after Creator activates {countryName} and enables country franchise publishing)
+            </span>
+          </label>
+        </div>
+      )}
 
       {/* ===================================================================== */}
       {/* CREATOR CONTINUITY & DESIGNATED SUCCESSOR (Proposed Principle 42)     */}

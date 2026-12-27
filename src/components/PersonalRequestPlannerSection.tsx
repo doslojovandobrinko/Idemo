@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -22,6 +22,7 @@ import {
   VisitorPersonalRequestStatus,
 } from '../lib/personalRequestsApi';
 import { CompanionHelpButton } from './travellersCompanion/CompanionHelpButton';
+import { markWhiteboardRepliesSeen } from '../lib/partnerBadgeStorage';
 
 interface PersonalRequestPlannerSectionProps {
   language: string;
@@ -48,22 +49,66 @@ export const PersonalRequestPlannerSection: React.FC<PersonalRequestPlannerSecti
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const loadSeqRef = useRef<number>(0);
+  const mountedRef = useRef<boolean>(true);
+  const activeRequestIdRef = useRef<string | null>(null);
+  const activeCountryRef = useRef<string>(countryCode);
+  activeCountryRef.current = countryCode;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      loadSeqRef.current += 1;
+    };
+  }, []);
+
+  const closeActiveRef = useCallback(() => {
+    loadSeqRef.current += 1;
+    activeRequestIdRef.current = null;
+    setActiveRef(null);
+    setLoading(false);
+  }, []);
+
   const reloadRefs = useCallback(() => {
     setRefs(getStoredVisitorPersonalRequestsForCountry(countryCode));
   }, [countryCode]);
 
   useEffect(() => {
+    // 3C-B5: Invalidate any in-flight request load and clear previous-country sheet on country switch
+    loadSeqRef.current += 1;
+    activeRequestIdRef.current = null;
+    setActiveRef(null);
+    setStatusData(null);
+    setConfirmedContact(null);
+    setContactPendingMsg(null);
+    setErrorMsg(null);
+    setLoading(false);
     reloadRefs();
   }, [reloadRefs]);
 
   const loadRequestDetails = useCallback(async (ref: StoredVisitorPersonalRequestRef) => {
+    const reqSeq = ++loadSeqRef.current;
+    activeRequestIdRef.current = ref.requestId;
+    const expectedCountry = String(ref.countryCode || activeCountryRef.current || '').trim().toUpperCase();
     setLoading(true);
     setErrorMsg(null);
     setConfirmedContact(null);
     setContactPendingMsg(null);
     try {
       const res = await fetchVisitorPersonalRequestStatus(ref.requestId, ref.rawToken);
+      if (
+        !mountedRef.current ||
+        loadSeqRef.current !== reqSeq ||
+        activeRequestIdRef.current !== ref.requestId
+      ) {
+        return;
+      }
       setStatusData(res);
+      if (res.success && Array.isArray(res.proposals) && res.proposals.length > 0) {
+        // Mark ONLY the specifically opened & currently displayed request's replies as seen (AUD-019 / 3C-B5)
+        markWhiteboardRepliesSeen(expectedCountry, ref.requestId, res.proposals);
+      }
       if (!res.success) {
         setErrorMsg(res.message || 'Unable to load request status.');
       } else if (res.request?.status === 'selected') {
@@ -88,6 +133,13 @@ export const PersonalRequestPlannerSection: React.FC<PersonalRequestPlannerSecti
             res.request.converted_inquiry_id,
             ref.rawToken
           );
+          if (
+            !mountedRef.current ||
+            loadSeqRef.current !== reqSeq ||
+            activeRequestIdRef.current !== ref.requestId
+          ) {
+            return;
+          }
           if (contactRes.success && (contactRes.contact_phone || contactRes.contact_email)) {
             setConfirmedContact({
               ...contactRes,
@@ -107,13 +159,17 @@ export const PersonalRequestPlannerSection: React.FC<PersonalRequestPlannerSecti
         }
       }
     } catch {
+      if (!mountedRef.current || loadSeqRef.current !== reqSeq) return;
       setErrorMsg('Network error loading proposals.');
     } finally {
-      setLoading(false);
+      if (mountedRef.current && loadSeqRef.current === reqSeq) {
+        setLoading(false);
+      }
     }
   }, []);
 
   const handleOpenRef = (ref: StoredVisitorPersonalRequestRef) => {
+    activeRequestIdRef.current = ref.requestId;
     setActiveRef(ref);
     loadRequestDetails(ref);
   };
@@ -224,7 +280,7 @@ export const PersonalRequestPlannerSection: React.FC<PersonalRequestPlannerSecti
           role="dialog"
           aria-modal="true"
           data-testid="personal-request-proposals-sheet"
-          onClick={() => setActiveRef(null)}
+          onClick={closeActiveRef}
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -252,7 +308,7 @@ export const PersonalRequestPlannerSection: React.FC<PersonalRequestPlannerSecti
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActiveRef(null)}
+                  onClick={closeActiveRef}
                   aria-label="Close"
                   className="min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center hover:bg-[#EFECE4] cursor-pointer"
                 >

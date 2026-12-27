@@ -57,6 +57,11 @@ import {
 } from '../lib/privateEscapesApi';
 import { isPrivateEscapesDevDemoEnabled } from '../lib/privateEscapesDemoAdapter';
 import { PrivateEscapeAnonymousCardPreview } from './PrivateEscapeAnonymousCardPreview';
+import {
+  buildPrivateEscapeStage3SeenKey,
+  isPrivateEscapeProposalUnread,
+  markPrivateEscapeProposalSeenLocally,
+} from '../lib/partnerBadgeStorage';
 
 export interface PrivateEscapesVisitorModalProps {
   isOpen: boolean;
@@ -132,6 +137,12 @@ export function PrivateEscapesVisitorModal({
   }, [isOpen, offers.length, inquiries.length, activeTab]);
 
   const markedReadIdsRef = useRef<Set<string>>(new Set());
+  const activeCountryRef = useRef<string>(countryCode);
+  activeCountryRef.current = countryCode;
+
+  useEffect(() => {
+    markedReadIdsRef.current.clear();
+  }, [countryCode]);
 
   useEffect(() => {
     if (!isOpen || !focusedInquiryId || activeTab !== 'requests') return;
@@ -142,19 +153,45 @@ export function PrivateEscapesVisitorModal({
     return () => window.clearTimeout(timer);
   }, [isOpen, focusedInquiryId, activeTab]);
 
-  useEffect(() => {
-    if (!isOpen || activeTab !== 'requests') return;
-    for (const inq of inquiries) {
-      if (inq.disclosure_stage === 'stage_3_proposal' && !markedReadIdsRef.current.has(inq.inquiry_id)) {
-        markedReadIdsRef.current.add(inq.inquiry_id);
-        void markVisitorPrivateEscapeProposalRead(inq.inquiry_id);
-      }
+  const handleExplicitViewStage3Proposal = async (inq: VisitorPrivateEscapeDisclosure) => {
+    if (inq.disclosure_stage !== 'stage_3_proposal') return;
+    const normalizedModalCountry = String(activeCountryRef.current || '').trim().toUpperCase();
+    const normalizedInqCountry = String(inq.country_code || '').trim().toUpperCase();
+    if (!normalizedModalCountry || (normalizedInqCountry && normalizedInqCountry !== normalizedModalCountry)) {
+      return;
     }
-  }, [isOpen, activeTab, inquiries]);
+    const seenKey = buildPrivateEscapeStage3SeenKey(inq);
+    const dedupKey = seenKey || inq.inquiry_id;
+    if (!isPrivateEscapeProposalUnread(inq) || markedReadIdsRef.current.has(dedupKey)) return;
+    markedReadIdsRef.current.add(dedupKey);
+    const res = await markVisitorPrivateEscapeProposalRead(inq.inquiry_id);
+    if (res.success && String(activeCountryRef.current || '').trim().toUpperCase() === normalizedModalCountry) {
+      // Mark locally seen ONLY after authoritative server read succeeds in the same country (honest offline)
+      markPrivateEscapeProposalSeenLocally(inq);
+    } else if (!res.success) {
+      // Allow retry once connectivity returns; never fabricate read state offline
+      markedReadIdsRef.current.delete(dedupKey);
+    }
+  };
+
+  // AUD-020 / 3C-B3: NEVER bulk-mark all Stage 3 proposals read on tab open.
+  // Only mark read when the visitor explicitly opens a specific focused Stage 3 proposal (e.g., from Planner row tap)
+  // or taps an individual Stage 3 card inside the Requests tab.
+  useEffect(() => {
+    if (!isOpen || activeTab !== 'requests' || !focusedInquiryId) return;
+    const target = inquiries.find(
+      (inq) => inq.inquiry_id === focusedInquiryId && inq.disclosure_stage === 'stage_3_proposal'
+    );
+    if (target) {
+      void handleExplicitViewStage3Proposal(target);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, activeTab, focusedInquiryId, inquiries]);
 
   if (!isOpen) return null;
 
   const isDevDemo = import.meta.env.DEV && isPrivateEscapesDevDemoEnabled();
+  // Pending action count remains pending until visitor confirms or declines, even after read
   const pendingReviewCount = inquiries.filter((i) => i.disclosure_stage === 'stage_3_proposal').length;
 
   const openInquiryForm = (card: PublicPrivateEscapeCardPreview) => {
@@ -622,6 +659,11 @@ export function PrivateEscapesVisitorModal({
                       id={`pe-visitor-inquiry-${inq.inquiry_id}`}
                       data-testid={`pe-visitor-inquiry-card-${inq.inquiry_id}`}
                       data-disclosure-stage={inq.disclosure_stage}
+                      onClick={() => {
+                        if (inq.disclosure_stage === 'stage_3_proposal') {
+                          void handleExplicitViewStage3Proposal(inq);
+                        }
+                      }}
                       className="bg-white border border-[#2D3025]/15 rounded-2xl p-4 space-y-3.5 shadow-[0_2px_10px_rgba(29,31,25,0.04)]"
                     >
                       {/* Stage Header */}

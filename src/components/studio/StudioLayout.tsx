@@ -96,6 +96,7 @@ export function StudioLayout({
     return 'RS';
   });
 
+  const isCreator = countryScope.source === 'supabase' && countryScope.isCreator === true;
   const isSuperAdmin = session.role === 'Super Admin' || Boolean(countryScope.isSuperAdmin);
 
   const refreshCountryScope = useCallback(async (preferredCode?: CountryIsoCode) => {
@@ -152,6 +153,19 @@ export function StudioLayout({
     activeCountryMeta?.publicLaunchStatus ||
     'STUDIO_DRAFT';
 
+  const isCountrySuperAdmin = Boolean(activeCountryAccess?.isCountrySuperAdmin === true);
+  const canApproveMedia = Boolean(activeCountryAccess?.canApproveMedia === true);
+  const canManageCountryTeam = Boolean(activeCountryAccess?.canManageCountryTeam === true);
+  const canManageCountryDrafts = Boolean(activeCountryAccess?.canManageCountryDrafts === true);
+  const canPublishLiveUpdates = Boolean(activeCountryAccess?.canPublishLiveUpdates === true);
+  const canActivateCountry = Boolean(activeCountryAccess?.canActivateCountry === true);
+  const canAdminActiveCountry = isCreator || isSuperAdmin || isCountrySuperAdmin;
+  const displayAuthorityLabel = isCreator
+    ? 'Global Creator'
+    : isCountrySuperAdmin
+      ? 'Country Super Admin'
+      : session.role;
+
   const isDraftCountryActive = Boolean(
     activeCountryCode !== 'RS' &&
       (activeLaunchStatus !== 'LIVE' || activeCountryAccess?.isTestCountry)
@@ -179,8 +193,12 @@ export function StudioLayout({
 
   const handleDraftCatalogLoaded = useCallback(
     (countryCode: CountryIsoCode, recs: Recommendation[]) => {
-      if (countryCode === activeCountryCode) {
-        setActiveCountryDraftRecs(recs);
+      const targetCc = String(countryCode || '').trim().toUpperCase();
+      if (targetCc && targetCc === String(activeCountryCode || '').trim().toUpperCase()) {
+        const strictlyScoped = Array.isArray(recs)
+          ? recs.filter((r) => String(r?.countryCode || '').trim().toUpperCase() === targetCc)
+          : [];
+        setActiveCountryDraftRecs(strictlyScoped);
       }
     },
     [activeCountryCode]
@@ -295,7 +313,14 @@ export function StudioLayout({
       case 'add-country':
         return (
           <StudioAddCountryWizard
-            isSuperAdmin={isSuperAdmin}
+            isSuperAdmin={canAdminActiveCountry}
+            isCreator={isCreator}
+            activeCountryCode={activeCountryCode}
+            canManageCountryDrafts={canManageCountryDrafts}
+            canApproveMedia={canApproveMedia}
+            canManageCountryTeam={canManageCountryTeam}
+            countryScope={countryScope}
+            approvingHumanLabel={session.email || session.name || displayAuthorityLabel}
             onStepChange={setWizardStep}
             onCountryCreatedOrUpdated={async (code) => {
               await refreshCountryScope(code);
@@ -320,7 +345,11 @@ export function StudioLayout({
             countryCode={activeCountryCode}
             countryName={activeCountryDisplayName}
             isSuperAdmin={isSuperAdmin}
-            isCreator={Boolean(countryScope.isCreator)}
+            isCreator={isCreator}
+            isCountrySuperAdmin={isCountrySuperAdmin}
+            canManageCountryTeam={canManageCountryTeam}
+            allowFranchiseDirectPublish={Boolean(activeCountryAccess?.allowFranchiseDirectPublish)}
+            isTestCountry={Boolean(activeCountryAccess?.isTestCountry)}
             isDesignatedSuccessor={Boolean(countryScope.isDesignatedSuccessor)}
             onCreatorAuthorityChanged={() => void refreshCountryScope()}
             onBackToWorkspace={() => setActiveTab('dashboard')}
@@ -345,6 +374,8 @@ export function StudioLayout({
             activeCountryCode={activeCountryCode}
             countryScope={countryScope}
             isSuperAdmin={isSuperAdmin}
+            canApproveMedia={canApproveMedia}
+            canManageCountryDrafts={canManageCountryDrafts}
             customRecommendations={mergedStudioRecommendations}
             editorialStatuses={editorialStatuses}
             onUpdateEditorialStatuses={onUpdateEditorialStatuses}
@@ -405,7 +436,10 @@ export function StudioLayout({
           <StudioPublications
             activeCountryCode={activeCountryCode}
             customRecommendations={mergedStudioRecommendations}
-            isCreator={Boolean(countryScope.isCreator)}
+            isCreator={isCreator}
+            isCountrySuperAdmin={isCountrySuperAdmin}
+            canPublishLiveUpdates={canPublishLiveUpdates}
+            canActivateCountry={canActivateCountry}
             onRefreshCountryScope={() => refreshCountryScope()}
             onNavigateTab={handleNavigateTab}
           />
@@ -507,7 +541,7 @@ export function StudioLayout({
                         {c.nameEn}
                       </option>
                     ))}
-                    {isSuperAdmin && (
+                    {isCreator && (
                       <option value="__ADD_COUNTRY__" className="bg-white text-[#800020] font-semibold">
                         + Add country...
                       </option>
@@ -580,8 +614,8 @@ export function StudioLayout({
               <span className="w-9 h-9 rounded-full bg-[#800020] text-white text-xs font-bold tracking-wide flex items-center justify-center shrink-0">
                 {getInitials(session.name, session.email)}
               </span>
-              <span className="hidden md:inline text-sm font-medium text-[#2D3025] max-w-[120px] truncate">
-                {session.role}
+              <span className="hidden md:inline text-sm font-medium text-[#2D3025] max-w-[140px] truncate">
+                {displayAuthorityLabel}
               </span>
               <ChevronDown size={15} className="hidden md:inline text-[#5B5D51]" />
             </button>
@@ -598,11 +632,11 @@ export function StudioLayout({
                     <p className="font-serif font-bold text-[#2D3025] truncate">{session.name}</p>
                     <p className="text-xs text-[#6B6D61] truncate">{session.email}</p>
                     <span className="inline-block mt-1.5 px-2 py-0.5 rounded-md bg-[#FAF6EC] text-[#800020] text-[11px] font-semibold">
-                      {session.role}
+                      {displayAuthorityLabel}
                     </span>
                   </div>
 
-                  {isSuperAdmin && (
+                  {isCreator && (
                     <button
                       type="button"
                       onClick={() => {
@@ -662,7 +696,7 @@ export function StudioLayout({
           activeCountryCode={activeCountryCode}
           allowedCountries={countryScope.allowedCountries}
           onSelectCountry={handleSelectCountry}
-          isSuperAdmin={isSuperAdmin}
+          isSuperAdmin={canAdminActiveCountry}
         />
 
         <main

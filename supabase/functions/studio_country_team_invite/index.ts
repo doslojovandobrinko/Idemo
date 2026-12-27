@@ -34,6 +34,13 @@ export const ALLOWED_COUNTRY_TEAM_ROLES = new Set([
   "release_manager",
 ]);
 
+export const FORBIDDEN_ESCALATION_ROLES = new Set([
+  "country_super_admin",
+  "super_admin",
+  "superadmin",
+  "creator",
+]);
+
 export const BLOCKED_SHARED_MAILBOX_PREFIXES = new Set([
   "info",
   "team",
@@ -162,7 +169,7 @@ export interface CountryTeamInviteHandlerDeps {
   inviteProvider?: InviteDispatchProvider;
 }
 
-async function verifySuperAdminCaller(
+async function authenticateBearerCaller(
   req: Request,
   supabase: any,
   allowedOriginsEnv?: string
@@ -176,7 +183,7 @@ async function verifySuperAdminCaller(
         {
           success: false,
           error: "UNAUTHORIZED",
-          message: "Super Admin authentication token is required.",
+          message: "Studio authentication token is required.",
         },
         401,
         allowedOriginsEnv
@@ -200,16 +207,27 @@ async function verifySuperAdminCaller(
     };
   }
 
-  const caller = userRes.user;
-  const appRole = String(caller.app_metadata?.role || "").trim().toLowerCase();
-  if (appRole !== "super_admin") {
+  return { user: userRes.user };
+}
+
+async function verifyCountryTeamOperatorAuthority(
+  req: Request,
+  supabase: any,
+  caller: any,
+  countryCode: string,
+  allowedOriginsEnv?: string
+): Promise<{ actorRole: string } | { response: Response }> {
+  // Verify authoritative database country-team management authority (fail closed).
+  // Authorizes Global Creator, active Super Admin, or active Country Super Admin
+  // assigned exclusively to `countryCode`.
+  if (typeof supabase.rpc !== "function") {
     return {
       response: jsonResponse(
         req,
         {
           success: false,
           error: "FORBIDDEN",
-          message: "Only an authorised Super Admin can manage country team invitations.",
+          message: "Server-side authorization check is unavailable.",
         },
         403,
         allowedOriginsEnv
@@ -217,29 +235,71 @@ async function verifySuperAdminCaller(
     };
   }
 
-  // Verify authoritative database Super Admin status (fail closed)
-  if (typeof supabase.rpc === "function") {
-    const { data: authzData, error: authzErr } = await supabase.rpc(
-      "idemo_resolve_studio_operator_authority_service",
-      { p_user_id: caller.id }
-    );
-    if (authzErr || !authzData?.is_super_admin || !authzData?.is_active_account) {
-      return {
-        response: jsonResponse(
-          req,
-          {
-            success: false,
-            error: "FORBIDDEN",
-            message: "Only an active authorised Super Admin can manage country team invitations.",
-          },
-          403,
-          allowedOriginsEnv
-        ),
-      };
-    }
+  const { data: authzData, error: authzErr } = await supabase.rpc(
+    "idemo_resolve_country_team_operator_authority_service",
+    { p_user_id: caller.id, p_country_code: countryCode }
+  );
+
+  if (authzErr || !authzData || authzData.is_active_account !== true) {
+    return {
+      response: jsonResponse(
+        req,
+        {
+          success: false,
+          error: "FORBIDDEN",
+          message:
+            "Only the verified Global Creator, an active Super Admin, or this country's assigned Country Super Admin can manage country team invitations.",
+        },
+        403,
+        allowedOriginsEnv
+      ),
+    };
   }
 
-  return { user: caller };
+  if (
+    authzData.country_exists === false &&
+    (authzData.is_creator === true || authzData.is_super_admin === true)
+  ) {
+    return {
+      response: jsonResponse(
+        req,
+        {
+          success: false,
+          error: "COUNTRY_NOT_FOUND",
+          message: `Country ${countryCode} must be saved as a draft before inviting team members.`,
+        },
+        404,
+        allowedOriginsEnv
+      ),
+    };
+  }
+
+  if (authzData.can_manage_country_team !== true) {
+    return {
+      response: jsonResponse(
+        req,
+        {
+          success: false,
+          error: "FORBIDDEN",
+          message:
+            "Only the verified Global Creator, an active Super Admin, or this country's assigned Country Super Admin can manage country team invitations.",
+        },
+        403,
+        allowedOriginsEnv
+      ),
+    };
+  }
+
+  const actorRole = String(
+    authzData.actor_role ||
+      (authzData.is_creator === true
+        ? "creator"
+        : authzData.is_country_super_admin === true
+          ? "country_super_admin"
+          : "super_admin")
+  );
+
+  return { actorRole };
 }
 
 async function persistPrivateCountryInvitation(
@@ -318,6 +378,7 @@ async function writeInviteAuditLog(
   supabase: any,
   params: {
     actorAuthUserId: string;
+    actorRole: string;
     action: string;
     countryCode: string;
     resourceId?: string | null;
@@ -338,7 +399,7 @@ async function writeInviteAuditLog(
 
     const { error } = await supabase.from("audit_logs").insert({
       actor_auth_user_id: params.actorAuthUserId,
-      actor_role: "super_admin",
+      actor_role: params.actorRole || "super_admin",
       action: params.action,
       resource_type: "studio_country_team_invitation",
       resource_id: resolvedResourceId,
@@ -379,11 +440,11 @@ export async function handleCountryTeamInviteRequest(
     );
   }
 
-  const authCheck = await verifySuperAdminCaller(req, supabase, allowedOriginsEnv);
+  const authCheck = await authenticateBearerCaller(req, supabase, allowedOriginsEnv);
   if ("response" in authCheck) {
     return authCheck.response;
   }
-  const superAdmin = authCheck.user;
+  const operatorUser = authCheck.user;
 
   const body = await req.json().catch(() => ({}));
   const action = String(body.action || "dispatch").trim().toLowerCase();
@@ -401,6 +462,18 @@ export async function handleCountryTeamInviteRequest(
       allowedOriginsEnv
     );
   }
+
+  const operatorAuthz = await verifyCountryTeamOperatorAuthority(
+    req,
+    supabase,
+    operatorUser,
+    countryCode,
+    allowedOriginsEnv
+  );
+  if ("response" in operatorAuthz) {
+    return operatorAuthz.response;
+  }
+  const actorRole = operatorAuthz.actorRole;
 
   // Verify country exists in authoritative public.countries
   const { data: countryRow, error: countryErr } = await supabase
@@ -443,23 +516,32 @@ export async function handleCountryTeamInviteRequest(
       supabase,
       countryCode,
       email,
-      superAdmin.id
+      operatorUser.id
     );
     if (!cancelRes.ok) {
+      const errCode = String(cancelRes.error || "CANCEL_FAILED");
+      const status =
+        errCode === "COUNTRY_SUPER_ADMIN_MANAGED_BY_CREATOR" || errCode.startsWith("FORBIDDEN")
+          ? 403
+          : 500;
       return jsonResponse(
         req,
         {
           success: false,
-          error: cancelRes.error || "CANCEL_FAILED",
-          message: "Could not cancel the pending invitation.",
+          error: errCode,
+          message:
+            errCode === "COUNTRY_SUPER_ADMIN_MANAGED_BY_CREATOR"
+              ? "Country Super Admin access is managed exclusively by the Global Creator."
+              : "Could not cancel the pending invitation.",
         },
-        500,
+        status,
         allowedOriginsEnv
       );
     }
 
     await writeInviteAuditLog(supabase, {
-      actorAuthUserId: superAdmin.id,
+      actorAuthUserId: operatorUser.id,
+      actorRole,
       action: "STUDIO_COUNTRY_TEAM_INVITE_CANCELLED",
       countryCode,
       resourceId: cancelRes.invitationId,
@@ -489,6 +571,19 @@ export async function handleCountryTeamInviteRequest(
 
   // --- Action: dispatch individual Supabase Auth invitation ---
   const assignedRole = String(body.assigned_role || "").trim().toLowerCase();
+  if (FORBIDDEN_ESCALATION_ROLES.has(assignedRole)) {
+    return jsonResponse(
+      req,
+      {
+        success: false,
+        error: "FORBIDDEN_ROLE_ESCALATION",
+        message:
+          "Country Super Admin, Super Admin, and Creator roles cannot be assigned via country team invitations. Only the Global Creator may appoint a Country Super Admin.",
+      },
+      403,
+      allowedOriginsEnv
+    );
+  }
   if (!ALLOWED_COUNTRY_TEAM_ROLES.has(assignedRole)) {
     return jsonResponse(
       req,
@@ -540,7 +635,7 @@ export async function handleCountryTeamInviteRequest(
       name: displayName,
       invited_country_code: countryCode,
       invited_role: assignedRole,
-      invited_by: superAdmin.id,
+      invited_by: operatorUser.id,
       can_publish_public: false,
       credential_setup_policy: "individual_supabase_auth_invite_required",
     },
@@ -552,7 +647,8 @@ export async function handleCountryTeamInviteRequest(
     const alreadyRegistered = /already\s*(been\s*)?registered|already\s*exists/i.test(rawMsg);
 
     await writeInviteAuditLog(supabase, {
-      actorAuthUserId: superAdmin.id,
+      actorAuthUserId: operatorUser.id,
+      actorRole,
       action: "STUDIO_COUNTRY_TEAM_INVITE_DISPATCH_FAILED",
       countryCode,
       result: "error",
@@ -589,25 +685,34 @@ export async function handleCountryTeamInviteRequest(
     displayName,
     assignedRole,
     authUserId: invitedAuthUserId,
-    invitedBy: superAdmin.id,
+    invitedBy: operatorUser.id,
     providerMode: inviteProvider ? "mocked_isolated_provider" : "supabase_auth_admin_invite",
   });
 
   if (!persistRes.ok) {
+    const persistErr = String(persistRes.error || "PERSIST_INVITATION_FAILED");
+    const status =
+      persistErr === "COUNTRY_SUPER_ADMIN_MANAGED_BY_CREATOR" || persistErr.startsWith("FORBIDDEN")
+        ? 403
+        : 500;
     return jsonResponse(
       req,
       {
         success: false,
-        error: persistRes.error || "PERSIST_INVITATION_FAILED",
-        message: "Invitation was dispatched, but saving its status failed. Please refresh and verify.",
+        error: persistErr,
+        message:
+          persistErr === "COUNTRY_SUPER_ADMIN_MANAGED_BY_CREATOR"
+            ? "Country Super Admin access is managed exclusively by the Global Creator."
+            : "Invitation was dispatched, but saving its status failed. Please refresh and verify.",
       },
-      500,
+      status,
       allowedOriginsEnv
     );
   }
 
   await writeInviteAuditLog(supabase, {
-    actorAuthUserId: superAdmin.id,
+    actorAuthUserId: operatorUser.id,
+    actorRole,
     action: "STUDIO_COUNTRY_TEAM_INVITE_SENT",
     countryCode,
     resourceId: persistRes.invitationId,

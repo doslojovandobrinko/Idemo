@@ -5,11 +5,10 @@
  * IDEMO Group — Studio Multi-Country Scope & Franchise Governance Service
  *
  * Queries Supabase (`idemo_get_my_studio_country_scope` + `countries`) as the
- * Single Source of Truth (Principle 36), with strict fail-safe behavior if the
- * multi-country SQL migration has not yet been executed on the live database:
- *   - Super Admin sees all configured IDEMO Group countries (RS, ME, HR) with
- *     `migrationPending: true` so editorial setup can begin immediately.
- *   - Non-Super-Admin operators fail safe to RS-only with `canPublishPublic: false`.
+ * Single Source of Truth (Principle 36).
+ * Strictly FAILS CLOSED when Supabase RPC is unavailable, malformed, or
+ * unauthenticated: never fabricates Super Admin, never grants public publish
+ * authority, and never falls back to Serbia ('RS') on missing scope.
  */
 
 import {
@@ -36,6 +35,12 @@ export interface StudioCountryAccessEntry {
   config?: Record<string, any>;
   canPublishPublic: boolean;
   assignedRole: string;
+  isCountrySuperAdmin?: boolean;
+  canApproveMedia?: boolean;
+  canManageCountryTeam?: boolean;
+  canManageCountryDrafts?: boolean;
+  canPublishLiveUpdates?: boolean;
+  canActivateCountry?: boolean;
 }
 
 export interface StudioCountryScopeResult {
@@ -91,31 +96,65 @@ export function countryIdToCode(id?: CountryId | string | null): CountryIsoCode 
 
 export function getCountryServiceAreaSeeds(countryCode: CountryIsoCode): ServiceAreaOption[] {
   const clean = String(countryCode || '').trim().toUpperCase();
+  if (!clean) return [];
   if (clean === 'RS') return SERVICE_AREA_OPTIONS;
   if (clean === 'ME') return MONTENEGRO_SERVICE_AREA_OPTIONS;
   if (clean === 'HR') return CROATIA_SERVICE_AREA_OPTIONS;
   if (clean === 'HU') return HUNGARY_SERVICE_AREA_OPTIONS;
+
+  // Dynamic registry support for future / synthetic / franchise countries (ES, IT, GR, TR, ZZ, ZQ, PT, XA, etc.)
+  const cfg = findCountryConfigStrict(clean);
+  if (cfg && Array.isArray(cfg.serviceAreas) && cfg.serviceAreas.length > 0) {
+    const ccLower = cfg.countryCode.toLowerCase();
+    return cfg.serviceAreas.map((area) => {
+      const rawSlug = String(area.slug || '').trim().toLowerCase();
+      const canonicalCode = rawSlug.startsWith('sa-')
+        ? rawSlug
+        : `sa-${ccLower}-${rawSlug.replace(/_/g, '-')}`;
+      return {
+        id: canonicalCode,
+        code: canonicalCode,
+        name_en: area.nameEn,
+        name_sr: area.nameLocal || area.nameEn,
+        destination_code: cfg.countryCode,
+      };
+    });
+  }
+
   return [];
 }
 
 export function registerCountryFromScopeRow(row: Record<string, any>): void {
   const code = String(row.country_code || row.code || '').trim().toUpperCase();
   if (!code || COUNTRY_BY_CODE[code]) return;
+  const existing = findCountryConfigStrict(code);
   const dynamicCfg = buildDynamicCountryConfigFromDbRow(row);
   if (dynamicCfg) {
-    registerDynamicCountryConfig(dynamicCfg);
+    if (existing && (!dynamicCfg.serviceAreas || dynamicCfg.serviceAreas.length === 0) && existing.serviceAreas?.length) {
+      registerDynamicCountryConfig({
+        ...dynamicCfg,
+        serviceAreas: existing.serviceAreas,
+      });
+    } else {
+      registerDynamicCountryConfig(dynamicCfg);
+    }
   }
 }
 
 /**
- * Fetches country-scoped service areas from Supabase `public.service_areas`,
- * merging with canonical seeds for the active country so Montenegro / Croatia
- * curators always have their 6 canonical regions ready.
+ * Fetches country-scoped service areas from Supabase `public.service_areas`
+ * using verified SQL columns only (never unverified columns such as `is_active`),
+ * merging with canonical registry seeds for the requested country.
  */
 export async function fetchServiceAreasForCountry(
   countryCode: CountryIsoCode
 ): Promise<ServiceAreaOption[]> {
-  const seeds = getCountryServiceAreaSeeds(countryCode);
+  const cleanCountry = String(countryCode || '').trim().toUpperCase();
+  if (!cleanCountry || !/^[A-Z]{2,8}$/.test(cleanCountry)) {
+    return [];
+  }
+
+  const seeds = getCountryServiceAreaSeeds(cleanCountry);
   let dbAreas: ServiceAreaOption[] = [];
 
   if (isSupabaseConfigured()) {
@@ -124,20 +163,46 @@ export async function fetchServiceAreasForCountry(
       try {
         const { data, error } = await supabase
           .from('service_areas')
-          .select('*')
-          .eq('country_code', countryCode)
-          .order('name_en', { ascending: true });
+          .select('id, code, name_en, name_sr, country_code')
+          .eq('country_code', cleanCountry)
+          .order('id', { ascending: true });
 
         if (!error && Array.isArray(data) && data.length > 0) {
-          dbAreas = data as ServiceAreaOption[];
-        } else if (error && countryCode === 'RS') {
+          dbAreas = (data as Array<Record<string, any>>)
+            .filter((row) => {
+              const rowCountry = String(row?.country_code || '').trim().toUpperCase();
+              return !rowCountry || rowCountry === cleanCountry;
+            })
+            .map((row) => ({
+              id: String(row.id || ''),
+              code: row.code ? String(row.code) : undefined,
+              name_en: String(row.name_en || row.code || row.id || ''),
+              name_sr: row.name_sr ? String(row.name_sr) : undefined,
+              destination_code: cleanCountry,
+            }))
+            .filter((row) => row.id.length > 0);
+        } else if (error && cleanCountry === 'RS') {
           // Pre-migration fallback for Serbia when country_code column is not yet present
           const fallbackRes = await supabase
             .from('service_areas')
-            .select('*')
-            .order('name_en', { ascending: true });
+            .select('id, code, name_en, name_sr')
+            .order('id', { ascending: true });
           if (!fallbackRes.error && Array.isArray(fallbackRes.data)) {
-            dbAreas = fallbackRes.data as ServiceAreaOption[];
+            dbAreas = (fallbackRes.data as Array<Record<string, any>>)
+              .filter((row) => {
+                const rawCode = String(row?.code || '').trim().toLowerCase();
+                return !/^sa-(?!rs-|belgrade|novisad|vojvodina|west|western|macva|sumadija|east|eastern|south|southern)[a-z]{2,3}-/.test(
+                  rawCode
+                );
+              })
+              .map((row) => ({
+                id: String(row.id || ''),
+                code: row.code ? String(row.code) : undefined,
+                name_en: String(row.name_en || row.code || row.id || ''),
+                name_sr: row.name_sr ? String(row.name_sr) : undefined,
+                destination_code: 'RS',
+              }))
+              .filter((row) => row.id.length > 0);
           }
         }
       } catch {
@@ -158,7 +223,7 @@ export async function fetchServiceAreasForCountry(
     merged.push({
       ...area,
       code: area.code || matchedSeed?.code || area.id,
-      destination_code: countryCode,
+      destination_code: cleanCountry,
     });
     if (area.id) seenIds.add(area.id);
     if (keyName) seenNames.add(keyName);
@@ -303,48 +368,18 @@ export function resolveServiceAreaForCountryLocation(
 }
 
 /**
- * Builds deterministic fallback country scope when Supabase RPC is unavailable
- * (e.g., before running 20261209000000_multi_country_franchise_foundation.sql).
- * Strictly fails SAFE for non-Super-Admin operators.
+ * Strictly fail-closed fallback country scope when Supabase RPC is unavailable,
+ * unconfigured, or returns a malformed/contradictory payload (AUD-059).
+ * NEVER fabricates Super Admin, NEVER grants canPublishPublic, and NEVER
+ * defaults operators to Serbia ('RS') without authoritative server confirmation.
  */
-export function buildFallbackStudioCountryScope(role: StudioRole): StudioCountryScopeResult {
-  const isSuperAdmin = role === 'Super Admin';
-  if (isSuperAdmin) {
-    return {
-      authenticated: true,
-      isSuperAdmin: true,
-      isCreator: false,
-      allowedCountries: COUNTRIES.map((c) => ({
-        countryCode: c.countryCode,
-        slug: c.id,
-        nameEn: c.name.en.charAt(0) + c.name.en.slice(1).toLowerCase(),
-        publicLaunchStatus: c.publicLaunchStatus,
-        allowFranchiseDirectPublish: c.allowFranchiseDirectPublishByDefault,
-        canPublishPublic: true,
-        assignedRole: 'super_admin',
-      })),
-      source: 'local_fallback',
-      migrationPending: true,
-    };
-  }
-
-  // Non-super-admin fails safe to Serbia only, with no unverified direct publish grant
-  const rs = COUNTRIES[0];
+export function buildFallbackStudioCountryScope(_role?: StudioRole): StudioCountryScopeResult {
   return {
-    authenticated: true,
+    authenticated: false,
     isSuperAdmin: false,
     isCreator: false,
-    allowedCountries: [
-      {
-        countryCode: rs.countryCode,
-        slug: rs.id,
-        nameEn: 'Serbia',
-        publicLaunchStatus: rs.publicLaunchStatus,
-        allowFranchiseDirectPublish: rs.allowFranchiseDirectPublishByDefault,
-        canPublishPublic: false,
-        assignedRole: role.toLowerCase().replace(/\s+/g, '_'),
-      },
-    ],
+    isDesignatedSuccessor: false,
+    allowedCountries: [],
     source: 'local_fallback',
     migrationPending: true,
   };
@@ -352,55 +387,123 @@ export function buildFallbackStudioCountryScope(role: StudioRole): StudioCountry
 
 /**
  * Fetches the authoritative Studio country scope for the logged-in operator.
+ * Authentication is strictly separated from authorization:
+ * - Client-provided `role` can NEVER elevate `isSuperAdmin`, `isCreator`,
+ *   `allowedCountries`, or `canPublishPublic`.
+ * - Missing, malformed, or contradictory RPC payloads strictly fail closed.
  */
-export async function fetchMyStudioCountryScope(role: StudioRole): Promise<StudioCountryScopeResult> {
-  if (!isSupabaseConfigured()) {
-    return buildFallbackStudioCountryScope(role);
-  }
+export async function fetchMyStudioCountryScope(
+  role: StudioRole,
+  options?: { supabaseClientOverride?: any }
+): Promise<StudioCountryScopeResult> {
+  const supabase =
+    options?.supabaseClientOverride !== undefined
+      ? options.supabaseClientOverride
+      : isSupabaseConfigured()
+        ? getSupabaseClient()
+        : null;
 
-  const supabase = getSupabaseClient();
-  if (!supabase) {
+  if (!supabase || typeof supabase.rpc !== 'function') {
     return buildFallbackStudioCountryScope(role);
   }
 
   try {
     const { data, error } = await supabase.rpc('idemo_get_my_studio_country_scope');
-    if (error || !data || typeof data !== 'object') {
+    if (error || !data || typeof data !== 'object' || Array.isArray(data)) {
       return buildFallbackStudioCountryScope(role);
     }
 
-    const rawCountries = Array.isArray((data as any).allowed_countries)
-      ? (data as any).allowed_countries
+    const payload = data as Record<string, any>;
+    if (typeof payload.authenticated !== 'boolean') {
+      return buildFallbackStudioCountryScope(role);
+    }
+
+    if (payload.allowed_countries !== undefined && !Array.isArray(payload.allowed_countries)) {
+      return buildFallbackStudioCountryScope(role);
+    }
+
+    const authenticated = payload.authenticated === true;
+    const isSuperAdmin = payload.is_super_admin === true;
+    const isCreator = payload.is_creator === true;
+    const isDesignatedSuccessor = payload.is_designated_successor === true;
+    const rawCountries: unknown[] = Array.isArray(payload.allowed_countries)
+      ? payload.allowed_countries
       : [];
 
-    const mapped: StudioCountryAccessEntry[] = rawCountries
-      .filter((row: any) => Boolean(row && row.country_code))
-      .map((row: any) => {
-        registerCountryFromScopeRow(row);
-        const cc = String(row.country_code).trim().toUpperCase() as CountryIsoCode;
-        return {
-          countryCode: cc,
-          slug: String(row.slug || countryCodeToId(cc)).trim().toLowerCase(),
-          nameEn: String(row.name_en || cc),
-          publicLaunchStatus: (row.public_launch_status || 'STUDIO_DRAFT') as CountryLaunchStatus | 'SUSPENDED',
-          allowFranchiseDirectPublish: Boolean(row.allow_franchise_direct_publish),
-          isTestCountry: Boolean(row.is_test_country),
-          config: row.config && typeof row.config === 'object' ? row.config : undefined,
-          canPublishPublic: Boolean(row.can_publish_public),
-          assignedRole: String(row.assigned_role || 'curator'),
-        };
-      });
+    if (!authenticated) {
+      // Contradictory unauthenticated payload claiming privileges or countries fails closed.
+      if (isSuperAdmin || isCreator || isDesignatedSuccessor || rawCountries.length > 0) {
+        return buildFallbackStudioCountryScope(role);
+      }
+      return {
+        authenticated: false,
+        isSuperAdmin: false,
+        isCreator: false,
+        isDesignatedSuccessor: false,
+        allowedCountries: [],
+        source: 'supabase',
+        migrationPending: false,
+      };
+    }
 
-    // If Supabase session isn't mapped yet but Studio session is Super Admin, keep full visibility
-    if (mapped.length === 0 && role === 'Super Admin') {
-      return buildFallbackStudioCountryScope(role);
+    const mapped: StudioCountryAccessEntry[] = [];
+    const seenCountryCodes = new Set<string>();
+
+    for (const rawRow of rawCountries) {
+      if (!rawRow || typeof rawRow !== 'object' || Array.isArray(rawRow)) {
+        continue;
+      }
+      const row = rawRow as Record<string, any>;
+      const cc = String(row.country_code || '').trim().toUpperCase();
+      if (!cc || !/^[A-Z]{2,8}$/.test(cc) || seenCountryCodes.has(cc)) {
+        continue;
+      }
+      seenCountryCodes.add(cc);
+      registerCountryFromScopeRow(row);
+
+      const resolvedSlug = String(row.slug || countryCodeToId(cc)).trim().toLowerCase();
+      if (!resolvedSlug) {
+        continue;
+      }
+
+      const isTestCountry = row.is_test_country === true;
+      const isCountrySuperAdmin = row.is_country_super_admin === true;
+      const allowFranchiseDirectPublish = isTestCountry
+        ? false
+        : row.allow_franchise_direct_publish === true;
+      const canPublishPublic = isTestCountry ? false : row.can_publish_public === true;
+      const canApproveMedia = row.can_approve_media === true;
+      const canManageCountryTeam = row.can_manage_country_team === true;
+      const canManageCountryDrafts = row.can_manage_country_drafts === true;
+      const canPublishLiveUpdates = isTestCountry ? false : row.can_publish_live_updates === true;
+      const canActivateCountry = isTestCountry ? false : row.can_activate_country === true;
+
+      mapped.push({
+        countryCode: cc as CountryIsoCode,
+        slug: resolvedSlug as CountryId,
+        nameEn: String(row.name_en || cc),
+        publicLaunchStatus: (row.public_launch_status || 'STUDIO_DRAFT') as
+          | CountryLaunchStatus
+          | 'SUSPENDED',
+        allowFranchiseDirectPublish,
+        isTestCountry,
+        config: row.config && typeof row.config === 'object' ? row.config : undefined,
+        canPublishPublic,
+        assignedRole: String(row.assigned_role || 'curator'),
+        isCountrySuperAdmin,
+        canApproveMedia,
+        canManageCountryTeam,
+        canManageCountryDrafts,
+        canPublishLiveUpdates,
+        canActivateCountry,
+      });
     }
 
     return {
-      authenticated: Boolean((data as any).authenticated),
-      isSuperAdmin: Boolean((data as any).is_super_admin) || role === 'Super Admin',
-      isCreator: Boolean((data as any).is_creator),
-      isDesignatedSuccessor: Boolean((data as any).is_designated_successor),
+      authenticated: true,
+      isSuperAdmin,
+      isCreator,
+      isDesignatedSuccessor,
       allowedCountries: mapped,
       source: 'supabase',
       migrationPending: false,
@@ -459,7 +562,155 @@ export async function activatePendingCountryTeamInvitationsOnLogin(): Promise<{
 }
 
 /**
- * Super Admin ONLY: updates country-level franchise release gate or launch status in Supabase.
+ * Global Creator ONLY: appoints, updates, or revokes a country-scoped Country Super Admin
+ * via the audited server RPC `idemo_creator_set_country_super_admin_secure`.
+ */
+export async function setCountrySuperAdminViaSupabase(
+  params: {
+    countryCode: CountryIsoCode;
+    targetEmail: string;
+    active: boolean;
+    canPublishPublic?: boolean;
+    notes?: string;
+  },
+  options?: { supabaseClientOverride?: any }
+): Promise<{
+  success: boolean;
+  error?: string;
+  message?: string;
+  countryCode?: string;
+  targetEmail?: string;
+  active?: boolean;
+  canPublishPublic?: boolean;
+}> {
+  const supabase =
+    options?.supabaseClientOverride !== undefined
+      ? options.supabaseClientOverride
+      : isSupabaseConfigured()
+        ? getSupabaseClient()
+        : null;
+  if (!supabase || typeof supabase.rpc !== 'function') {
+    return {
+      success: false,
+      error: 'SUPABASE_UNAVAILABLE',
+      message: 'Supabase is not configured in this environment.',
+    };
+  }
+
+  const { data, error } = await supabase.rpc('idemo_creator_set_country_super_admin_secure', {
+    p_country_code: String(params.countryCode || '').trim().toUpperCase(),
+    p_target_email: String(params.targetEmail || '').trim().toLowerCase(),
+    p_active: Boolean(params.active),
+    p_can_publish_public: Boolean(params.canPublishPublic),
+    p_notes: params.notes?.trim() || null,
+  });
+
+  if (error) {
+    return {
+      success: false,
+      error: 'RPC_ERROR',
+      message: error.message || 'Could not update Country Super Admin appointment.',
+    };
+  }
+  if (!data || !(data as any).success) {
+    return {
+      success: false,
+      error: String((data as any)?.error || 'APPOINTMENT_FAILED'),
+      message: String(
+        (data as any)?.message ||
+          (data as any)?.error ||
+          'Server rejected Country Super Admin update.'
+      ),
+    };
+  }
+
+  return {
+    success: true,
+    countryCode: String((data as any).country_code || params.countryCode).toUpperCase(),
+    targetEmail: String((data as any).target_email || params.targetEmail).toLowerCase(),
+    active: Boolean((data as any).is_active),
+    canPublishPublic: Boolean((data as any).can_publish_public),
+    message: String(
+      (data as any).message ||
+        (params.active
+          ? 'Country Super Admin appointed for this country.'
+          : 'Country Super Admin authority revoked.')
+    ),
+  };
+}
+
+/**
+ * Global Creator ONLY: toggles a country's franchise direct-publish entitlement
+ * via the audited server RPC `idemo_creator_set_country_publish_entitlement_secure`.
+ * Test countries (such as ZZ) are permanently denied server-side.
+ */
+export async function setCountryPublishEntitlementViaSupabase(
+  params: {
+    countryCode: CountryIsoCode;
+    allowFranchiseDirectPublish: boolean;
+    reason?: string;
+  },
+  options?: { supabaseClientOverride?: any }
+): Promise<{
+  success: boolean;
+  error?: string;
+  message?: string;
+  allowFranchiseDirectPublish?: boolean;
+}> {
+  const supabase =
+    options?.supabaseClientOverride !== undefined
+      ? options.supabaseClientOverride
+      : isSupabaseConfigured()
+        ? getSupabaseClient()
+        : null;
+  if (!supabase || typeof supabase.rpc !== 'function') {
+    return {
+      success: false,
+      error: 'SUPABASE_UNAVAILABLE',
+      message: 'Supabase is not configured in this environment.',
+    };
+  }
+
+  const { data, error } = await supabase.rpc(
+    'idemo_creator_set_country_publish_entitlement_secure',
+    {
+      p_country_code: String(params.countryCode || '').trim().toUpperCase(),
+      p_allow_franchise_direct_publish: Boolean(params.allowFranchiseDirectPublish),
+      p_reason: params.reason?.trim() || null,
+    }
+  );
+
+  if (error) {
+    return {
+      success: false,
+      error: 'RPC_ERROR',
+      message: error.message || 'Could not update country publish entitlement.',
+    };
+  }
+  if (!data || !(data as any).success) {
+    return {
+      success: false,
+      error: String((data as any)?.error || 'ENTITLEMENT_UPDATE_FAILED'),
+      message: String(
+        (data as any)?.message ||
+          (data as any)?.error ||
+          'Server rejected country publish entitlement update.'
+      ),
+    };
+  }
+
+  return {
+    success: true,
+    allowFranchiseDirectPublish: Boolean((data as any).allow_franchise_direct_publish),
+    message: String(
+      (data as any).message ||
+        'Country franchise publish entitlement updated.'
+    ),
+  };
+}
+
+/**
+ * Global Creator ONLY: updates country-level franchise release gate or launch status in Supabase.
  */
 export async function updateCountryFranchiseGovernance(
   countryCode: CountryIsoCode,
@@ -468,6 +719,18 @@ export async function updateCountryFranchiseGovernance(
     publicLaunchStatus?: CountryLaunchStatus | 'SUSPENDED';
   }
 ): Promise<{ success: boolean; error?: string }> {
+  if (
+    typeof patch.allowFranchiseDirectPublish === 'boolean' &&
+    !patch.publicLaunchStatus
+  ) {
+    const res = await setCountryPublishEntitlementViaSupabase({
+      countryCode,
+      allowFranchiseDirectPublish: patch.allowFranchiseDirectPublish,
+      reason: 'Updated via Studio country governance controls',
+    });
+    return { success: res.success, error: res.success ? undefined : (res.message || res.error) };
+  }
+
   if (!isSupabaseConfigured()) {
     return { success: false, error: 'Supabase is not configured in this environment.' };
   }

@@ -4,7 +4,7 @@
  */
 
 import { InquiryRecordV2, Recommendation, VisitorStatusResult, VisitorProposalResult, VisitorActionResult } from '../types';
-import { saveInquiryRecordV2, saveVisitorCredential, getVisitorCredential, removeVisitorCredential, getAllInquiriesV2, getAuthenticatedVisitorInquiriesPayload, markProposalAsSeen } from './inquiryStorage';
+import { saveInquiryRecordV2, saveVisitorCredential, getVisitorCredential, removeVisitorCredential, getAllInquiriesV2, getAuthenticatedVisitorInquiriesPayload, markProposalAsSeen, isExplicitDevLocalFixtureMatch } from './inquiryStorage';
 import {
   bootstrapTaxonomy,
   getTaxonomyCache,
@@ -19,7 +19,13 @@ import { refreshPartnerOpportunitiesBackground, unmarkPartnerInquiriesAsSeen } f
 import { partnerSessionStorage } from './partnerSessionStorage';
 import { type CountryId, getPersistedCountryId } from '../config/countries';
 import { getDestinationTodayIso } from './plannerDates';
-import { inferCountryFromInquiry } from './destinationIsolation';
+import {
+  inferCountryFromCanonicalRegion,
+  inferCountryFromInquiry,
+  normalizeCanonicalServiceAreaCodeForCountry,
+  resolveRegisteredCountryIdentity,
+  type CountryIdentityFailureReason,
+} from './destinationIsolation';
 import {
   hasAlternativeLanguageChoice,
   UNAVAILABLE_SEEN_SIGNATURE,
@@ -74,6 +80,200 @@ export interface SubmitInquiryResult {
   error?: string;
 }
 
+export interface InquiryCountryRoutingValidationInput {
+  providedCountryCode?: string | null;
+  recommendation?: (Partial<Recommendation> & Record<string, any>) | null;
+  effectiveRecId?: string;
+  effectiveTitle?: string;
+  fallbackCountryId?: CountryId | string | null;
+  isStandalone?: boolean;
+  allowAuthorizedNonPublic?: boolean;
+}
+
+export type InquiryCountryRoutingFailureReason =
+  | CountryIdentityFailureReason
+  | 'SERVICE_AREA_COUNTRY_CONFLICT';
+
+export type InquiryCountryRoutingValidationResult =
+  | {
+      ok: true;
+      countryId: CountryId;
+      countryCode: string;
+      normalizedServiceAreaCode: string | null;
+    }
+  | {
+      ok: false;
+      reason: InquiryCountryRoutingFailureReason;
+      error: string;
+    };
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Validates and resolves authoritative inquiry country routing against the dynamic
+ * country registry. Strictly fails closed on missing, unknown, conflicting,
+ * inactive/suspended, non-LIVE public, test-country public, or service-area
+ * cross-country ownership mismatches — NEVER defaults to Serbia ('RS').
+ */
+export function validateInquiryCountryRouting(
+  input: InquiryCountryRoutingValidationInput
+): InquiryCountryRoutingValidationResult {
+  const requirePublicLive = !input.allowAuthorizedNonPublic;
+  const providedCode = typeof input.providedCountryCode === 'string' ? input.providedCountryCode.trim() : '';
+  const rec = input.recommendation || undefined;
+  const recCode = typeof (rec?.countryCode || rec?.country_code) === 'string'
+    ? String(rec?.countryCode || rec?.country_code).trim()
+    : '';
+  const recCountryId = typeof (rec?.countryId || rec?.country_id) === 'string'
+    ? String(rec?.countryId || rec?.country_id).trim()
+    : '';
+  const recServiceArea = typeof (rec?.serviceAreaId || rec?.service_area_id) === 'string'
+    ? String(rec?.serviceAreaId || rec?.service_area_id).trim()
+    : '';
+
+  const providedRes = providedCode
+    ? resolveRegisteredCountryIdentity({
+        countryCode: providedCode,
+        requirePublicLive,
+        allowAuthorizedNonPublic: input.allowAuthorizedNonPublic,
+      })
+    : null;
+  if (providedRes && !providedRes.ok) {
+    return {
+      ok: false,
+      reason: providedRes.reason,
+      error: `COUNTRY_ROUTING_BLOCKED: ${providedRes.message}`,
+    };
+  }
+
+  const recExplicitRes = recCode || recCountryId
+    ? resolveRegisteredCountryIdentity({
+        countryCode: recCode || undefined,
+        countryId: recCountryId || undefined,
+        requirePublicLive,
+        allowAuthorizedNonPublic: input.allowAuthorizedNonPublic,
+      })
+    : null;
+  if (recExplicitRes && !recExplicitRes.ok) {
+    return {
+      ok: false,
+      reason: recExplicitRes.reason,
+      error: `COUNTRY_ROUTING_BLOCKED: ${recExplicitRes.message}`,
+    };
+  }
+
+  if (providedRes?.ok && recExplicitRes?.ok && providedRes.countryCode !== recExplicitRes.countryCode) {
+    return {
+      ok: false,
+      reason: 'CONFLICTING_COUNTRY',
+      error: `COUNTRY_ROUTING_BLOCKED: Explicit country "${providedRes.countryCode}" conflicts with recommendation country "${recExplicitRes.countryCode}".`,
+    };
+  }
+
+  let resolved = providedRes?.ok ? providedRes : recExplicitRes?.ok ? recExplicitRes : null;
+
+  // Cross-check inferred recommendation identity when recommendation is present
+  if (rec) {
+    const inferredRecCountry = inferCountryFromInquiry({
+      country_code: providedCode || recCode || undefined,
+      country_id: recCountryId || undefined,
+      service_area_id: recServiceArea || undefined,
+      recommendation_id: input.effectiveRecId || rec.id,
+      recommendation_title: input.effectiveTitle || rec.title,
+      location: rec.location,
+    });
+
+    if (!resolved) {
+      if (!inferredRecCountry) {
+        return {
+          ok: false,
+          reason: recServiceArea ? 'CONFLICTING_COUNTRY' : 'MISSING_COUNTRY',
+          error: 'COUNTRY_ROUTING_BLOCKED: Unable to determine an unambiguous registered country for this recommendation.',
+        };
+      }
+      const inferredRes = resolveRegisteredCountryIdentity({
+        countryId: inferredRecCountry,
+        requirePublicLive,
+        allowAuthorizedNonPublic: input.allowAuthorizedNonPublic,
+      });
+      if (!inferredRes.ok) {
+        return {
+          ok: false,
+          reason: inferredRes.reason,
+          error: `COUNTRY_ROUTING_BLOCKED: ${inferredRes.message}`,
+        };
+      }
+      resolved = inferredRes;
+    } else if (inferredRecCountry && inferredRecCountry !== resolved.countryId) {
+      return {
+        ok: false,
+        reason: 'CONFLICTING_COUNTRY',
+        error: `COUNTRY_ROUTING_BLOCKED: Resolved country "${resolved.countryCode}" conflicts with recommendation signals "${inferredRecCountry}".`,
+      };
+    }
+  }
+
+  if (!resolved) {
+    if (input.isStandalone) {
+      const fallbackRaw =
+        typeof input.fallbackCountryId === 'string' && input.fallbackCountryId.trim().length > 0
+          ? input.fallbackCountryId.trim()
+          : '';
+      const fallbackRes = resolveRegisteredCountryIdentity({
+        countryId: fallbackRaw || undefined,
+        requirePublicLive,
+        allowAuthorizedNonPublic: input.allowAuthorizedNonPublic,
+      });
+      if (!fallbackRes.ok) {
+        return {
+          ok: false,
+          reason: fallbackRes.reason,
+          error: `COUNTRY_ROUTING_BLOCKED: ${fallbackRes.message}`,
+        };
+      }
+      resolved = fallbackRes;
+    } else {
+      return {
+        ok: false,
+        reason: 'MISSING_COUNTRY',
+        error: 'COUNTRY_ROUTING_BLOCKED: Country identity is required for inquiry routing.',
+      };
+    }
+  }
+
+  // Enforce strict service-area ownership against the resolved country
+  let normalizedServiceAreaCode: string | null = null;
+  if (recServiceArea) {
+    const inferredRegionCountry = inferCountryFromCanonicalRegion(recServiceArea);
+    if (inferredRegionCountry && inferredRegionCountry !== resolved.countryId) {
+      return {
+        ok: false,
+        reason: 'SERVICE_AREA_COUNTRY_CONFLICT',
+        error: `COUNTRY_ROUTING_BLOCKED: Service area "${recServiceArea}" belongs to "${inferredRegionCountry}", not "${resolved.countryCode}".`,
+      };
+    }
+
+    if (!UUID_PATTERN.test(recServiceArea)) {
+      const normalized = normalizeCanonicalServiceAreaCodeForCountry(resolved.countryCode, recServiceArea);
+      if (!normalized) {
+        return {
+          ok: false,
+          reason: 'SERVICE_AREA_COUNTRY_CONFLICT',
+          error: `COUNTRY_ROUTING_BLOCKED: Service area "${recServiceArea}" is not valid for country "${resolved.countryCode}".`,
+        };
+      }
+      normalizedServiceAreaCode = normalized;
+    }
+  }
+
+  return {
+    ok: true,
+    countryId: resolved.countryId,
+    countryCode: resolved.countryCode,
+    normalizedServiceAreaCode,
+  };
+}
+
 export async function submitInquiry(params: SubmitInquiryParams): Promise<SubmitInquiryResult> {
   const {
     recommendation,
@@ -104,6 +304,36 @@ export async function submitInquiry(params: SubmitInquiryParams): Promise<Submit
     };
   }
 
+  const effectiveRecId =
+    recommendation?.id ||
+    (isPartnerPrivilege
+      ? `priv_${partnerPrivilegeId}`
+      : isMadeInSerbia
+        ? `mis_${madeInSerbiaOfferId}`
+        : 'unknown');
+  const effectiveTitle =
+    inquiryTitle ||
+    recommendation?.title ||
+    (isPartnerPrivilege ? 'Private Opening Request' : 'Made in Serbia Tasting');
+
+  // 1b. Strict fail-closed dynamic country & service-area ownership validation (AUD-032/057)
+  const routingCheck = validateInquiryCountryRouting({
+    providedCountryCode,
+    recommendation: recommendation as (Partial<Recommendation> & Record<string, any>) | undefined,
+    effectiveRecId,
+    effectiveTitle,
+    fallbackCountryId: isMadeInSerbia || isPartnerPrivilege ? getPersistedCountryId() : undefined,
+    isStandalone: isMadeInSerbia || isPartnerPrivilege,
+  });
+  if (!routingCheck.ok) {
+    return {
+      success: false,
+      error: routingCheck.error,
+    };
+  }
+  const inferredCountryId: CountryId = routingCheck.countryId;
+  const resolvedCountryCode = routingCheck.countryCode;
+
   // 2. Ensure taxonomy is bootstrapped
   let taxonomy = getTaxonomyCache();
   if (!taxonomy.isLoaded) {
@@ -125,37 +355,6 @@ export async function submitInquiry(params: SubmitInquiryParams): Promise<Submit
         ? crypto.randomUUID()
         : `${Date.now()}-${Math.random().toString(36).substring(2, 10)}`;
   const localQueueId = `local_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
-
-  const effectiveRecId =
-    recommendation?.id ||
-    (isPartnerPrivilege
-      ? `priv_${partnerPrivilegeId}`
-      : isMadeInSerbia
-        ? `mis_${madeInSerbiaOfferId}`
-        : 'unknown');
-  const effectiveTitle =
-    inquiryTitle ||
-    recommendation?.title ||
-    (isPartnerPrivilege ? 'Private Opening Request' : 'Made in Serbia Tasting');
-  const inferredCountryId: CountryId = recommendation
-    ? inferCountryFromInquiry({
-        country_code: providedCountryCode || (recommendation as any)?.countryCode || (recommendation as any)?.country_code,
-        country_id: (recommendation as any)?.countryId || (recommendation as any)?.country_id,
-        recommendation_id: effectiveRecId,
-        recommendation_title: effectiveTitle,
-        location: (recommendation as any)?.location,
-      })
-    : getPersistedCountryId();
-  const countryCodeMap: Record<CountryId, 'RS' | 'ME' | 'HR' | 'HU'> = {
-    serbia: 'RS',
-    montenegro: 'ME',
-    croatia: 'HR',
-    hungary: 'HU',
-  };
-  const resolvedCountryCode =
-    (providedCountryCode && providedCountryCode.trim().toUpperCase()) ||
-    countryCodeMap[inferredCountryId] ||
-    'RS';
 
   // Convert preferredDate and preferredTime into ISO timestamps
   let requestedStartAt: string;
@@ -246,9 +445,22 @@ export async function submitInquiry(params: SubmitInquiryParams): Promise<Submit
           .eq('id', recommendation.dbId)
           .maybeSingle();
         if (recAreaRow?.service_area_id) {
-          const authCountry = String(recAreaRow.country_code || resolvedCountryCode).trim().toUpperCase();
+          const authCountry = String(recAreaRow.country_code || '').trim().toUpperCase();
+          if (authCountry && authCountry !== resolvedCountryCode) {
+            const errorMsg = `COUNTRY_ROUTING_BLOCKED: Authoritative recommendation country "${authCountry}" conflicts with requested country "${resolvedCountryCode}".`;
+            const failedRecord: InquiryRecordV2 = {
+              ...initialRecord,
+              status: 'failed',
+              last_error: errorMsg,
+            };
+            saveInquiryRecordV2(failedRecord);
+            return {
+              success: false,
+              error: errorMsg,
+            };
+          }
           resolvedServiceAreaId = resolveServiceAreaIdForCountry(
-            authCountry,
+            resolvedCountryCode,
             String(recAreaRow.service_area_id),
             taxonomy
           );
@@ -534,8 +746,8 @@ export async function fetchInquiryStatus(inquiryId: string): Promise<VisitorStat
     return { success: false, error: 'NO_CREDENTIAL: Recovery token not found on this device.' };
   }
 
-  const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-  const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+  const supabaseUrl = getEnvVar('VITE_SUPABASE_URL');
+  const anonKey = getEnvVar('VITE_SUPABASE_ANON_KEY');
 
   try {
     const url = `${supabaseUrl}/functions/v1/visitor_resolution/status?inquiry_id=${encodeURIComponent(inquiryId)}`;
@@ -619,8 +831,8 @@ export async function fetchActiveProposal(inquiryId: string): Promise<VisitorPro
     return { success: false, error: 'NO_CREDENTIAL: Recovery token not found on this device.' };
   }
 
-  const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-  const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+  const supabaseUrl = getEnvVar('VITE_SUPABASE_URL');
+  const anonKey = getEnvVar('VITE_SUPABASE_ANON_KEY');
 
   try {
     const url = `${supabaseUrl}/functions/v1/visitor_resolution/proposal?inquiry_id=${encodeURIComponent(inquiryId)}`;
@@ -660,9 +872,10 @@ export async function fetchActiveProposal(inquiryId: string): Promise<VisitorPro
       visitor_read_at: resData.visitor_read_at ?? null,
       unread_count: typeof resData.unread_count === 'number' ? resData.unread_count : undefined,
       has_countered: resData.has_countered,
-    };
+      ...(typeof resData.expires_at === 'string' || resData.expires_at === null ? { expires_at: resData.expires_at } : {}),
+    } as VisitorProposalResult & { expires_at?: string | null };
   } catch (err: any) {
-    return { success: false, error: 'Unable to check active proposal. Please try again.' };
+    return { success: false, error: 'NETWORK_FAILURE: Unable to check active proposal. Please try again.' };
   }
 }
 
@@ -675,8 +888,11 @@ export async function markProposalReadOnBackend(
     return { success: false, error: 'NO_CREDENTIAL: Recovery token not found on this device.' };
   }
 
-  const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-  const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+  const supabaseUrl = getEnvVar('VITE_SUPABASE_URL');
+  const anonKey = getEnvVar('VITE_SUPABASE_ANON_KEY');
+  if (!supabaseUrl || !anonKey) {
+    return { success: false, error: 'NETWORK_FAILURE: Proposal read service is not configured.' };
+  }
 
   try {
     const siblingInquiries = getAuthenticatedVisitorInquiriesPayload();
@@ -695,9 +911,15 @@ export async function markProposalReadOnBackend(
       }),
     });
 
-    const resData = await response.json();
-    if (!response.ok || !resData.success) {
-      return { success: false, error: resData.error || 'Failed to mark proposal as read.' };
+    const resData = await response.json().catch(() => null);
+    if (!response.ok || !resData || resData.success !== true) {
+      const isNetworkOrTransient = response.status >= 500 || response.status === 408 || response.status === 429 || !resData;
+      return {
+        success: false,
+        error: isNetworkOrTransient
+          ? `NETWORK_FAILURE: ${resData?.error || 'Unable to confirm proposal read status.'}`
+          : (resData?.error || 'Failed to mark proposal as read.'),
+      };
     }
 
     return {
@@ -709,8 +931,8 @@ export async function markProposalReadOnBackend(
       visitor_read_at: resData.visitor_read_at || new Date().toISOString(),
       unread_count: typeof resData.unread_count === 'number' ? resData.unread_count : undefined,
     };
-  } catch (err: any) {
-    return { success: false, error: 'Unable to mark proposal as read. Please try again.' };
+  } catch {
+    return { success: false, error: 'NETWORK_FAILURE: Unable to mark proposal as read. Please try again.' };
   }
 }
 
@@ -800,24 +1022,75 @@ export async function unbindVisitorPushIdentity(): Promise<VisitorActionResult> 
   }
 }
 
-export async function confirmProposal(inquiryId: string, matchId: string): Promise<VisitorActionResult> {
+export type VisitorActionFailureKind = 'rejected' | 'network' | 'no_credential' | 'invalid_input';
+
+export interface HandshakeActionResult extends VisitorActionResult {
+  failureKind?: VisitorActionFailureKind;
+  httpStatus?: number;
+}
+
+export interface AuthoritativeConfirmResult {
+  outcome: 'confirmed' | 'reconciled_confirmed' | 'proposal_expired' | 'network_uncertain' | 'rejected';
+  inquiry_id: string;
+  match_id: string;
+  status?: string;
+  error?: string;
+  failureKind?: VisitorActionFailureKind;
+  reconciledProposal?: VisitorProposalResult | null;
+}
+
+export interface AuthoritativeDeclineResult {
+  outcome: 'declined' | 'reconciled_declined' | 'reconciled_advanced' | 'network_uncertain' | 'rejected';
+  inquiry_id: string;
+  match_id: string;
+  status?: string;
+  error?: string;
+  failureKind?: VisitorActionFailureKind;
+  reconciledProposal?: VisitorProposalResult | null;
+}
+
+const inFlightConfirmActions = new Map<string, Promise<AuthoritativeConfirmResult>>();
+const inFlightDeclineActions = new Map<string, Promise<AuthoritativeDeclineResult>>();
+
+export async function confirmProposal(inquiryId: string, matchId: string): Promise<HandshakeActionResult> {
+  const cleanInquiryId = typeof inquiryId === 'string' ? inquiryId.trim() : '';
+  const cleanMatchId = typeof matchId === 'string' ? matchId.trim() : '';
   const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  if (!uuidRegex.test(inquiryId) || !uuidRegex.test(matchId)) {
+
+  if (!uuidRegex.test(cleanInquiryId) || !uuidRegex.test(cleanMatchId)) {
+    if (isExplicitDevLocalFixtureMatch(cleanMatchId)) {
+      return {
+        success: true,
+        inquiry_id: cleanInquiryId,
+        match_id: cleanMatchId,
+        status: 'confirmed',
+      };
+    }
     return {
-      success: true,
-      inquiry_id: inquiryId,
-      match_id: matchId,
-      status: 'confirmed',
+      success: false,
+      failureKind: 'invalid_input',
+      error: 'Invalid inquiry or match identifier. Authoritative confirmation requires valid server identifiers.',
     };
   }
 
-  const token = getVisitorCredential(inquiryId);
+  const token = getVisitorCredential(cleanInquiryId);
   if (!token) {
-    return { success: false, error: 'NO_CREDENTIAL: Recovery token not found on this device.' };
+    return {
+      success: false,
+      failureKind: 'no_credential',
+      error: 'NO_CREDENTIAL: Recovery token not found on this device.',
+    };
   }
 
-  const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-  const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+  const supabaseUrl = getEnvVar('VITE_SUPABASE_URL');
+  const anonKey = getEnvVar('VITE_SUPABASE_ANON_KEY');
+  if (!supabaseUrl || !anonKey) {
+    return {
+      success: false,
+      failureKind: 'network',
+      error: 'Unable to reach confirmation service. Please try again.',
+    };
+  }
 
   try {
     const response = await fetch(`${supabaseUrl}/functions/v1/visitor_resolution/confirm`, {
@@ -829,45 +1102,169 @@ export async function confirmProposal(inquiryId: string, matchId: string): Promi
         'x-visitor-token': token,
       },
       body: JSON.stringify({
-        inquiry_id: inquiryId,
-        match_id: matchId,
+        inquiry_id: cleanInquiryId,
+        match_id: cleanMatchId,
       }),
     });
 
-    const resData = await response.json();
-    if (!response.ok || !resData.success) {
-      return { success: false, error: resData.error || 'Failed to confirm proposal.' };
+    let resData: any = null;
+    try {
+      resData = await response.json();
+    } catch {
+      resData = null;
+    }
+
+    if (!response.ok || !resData || resData.success !== true) {
+      const isUncertainTransport =
+        response.status >= 500 || response.status === 408 || response.status === 429 || resData === null;
+      return {
+        success: false,
+        failureKind: isUncertainTransport ? 'network' : 'rejected',
+        httpStatus: response.status,
+        error: resData?.error || 'Failed to confirm proposal.',
+      };
     }
 
     return {
       success: true,
-      inquiry_id: resData.inquiry_id,
-      match_id: resData.match_id,
-      status: resData.status,
+      inquiry_id: resData.inquiry_id || cleanInquiryId,
+      match_id: resData.match_id || cleanMatchId,
+      status: resData.status || 'confirmed',
     };
-  } catch (err: any) {
-    return { success: false, error: 'Unable to confirm proposal. Please try again.' };
+  } catch {
+    return {
+      success: false,
+      failureKind: 'network',
+      error: 'Unable to confirm proposal due to a network interruption.',
+    };
   }
 }
 
-export async function declineProposal(inquiryId: string, matchId: string, reason?: string): Promise<VisitorActionResult> {
-  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  if (!uuidRegex.test(inquiryId) || !uuidRegex.test(matchId)) {
+export async function executeAuthoritativeConfirmProposal(
+  inquiryId: string,
+  matchId: string
+): Promise<AuthoritativeConfirmResult> {
+  const cleanInquiryId = typeof inquiryId === 'string' ? inquiryId.trim() : '';
+  const cleanMatchId = typeof matchId === 'string' ? matchId.trim() : '';
+  const lockKey = `${cleanInquiryId}:${cleanMatchId}`;
+
+  const existingInFlight = inFlightConfirmActions.get(lockKey);
+  if (existingInFlight) {
+    return existingInFlight;
+  }
+
+  const run = (async (): Promise<AuthoritativeConfirmResult> => {
+    const res = await confirmProposal(cleanInquiryId, cleanMatchId);
+    if (res.success) {
+      return {
+        outcome: 'confirmed',
+        inquiry_id: res.inquiry_id || cleanInquiryId,
+        match_id: res.match_id || cleanMatchId,
+        status: res.status || 'confirmed',
+      };
+    }
+
+    if (res.failureKind === 'network') {
+      // Safeguard 2: Reconcile authoritative server state before prompting retry
+      try {
+        const statusRes = await fetchInquiryStatus(cleanInquiryId);
+        const normalizedSrvStatus =
+          statusRes.success && statusRes.status ? String(statusRes.status).toLowerCase() : '';
+        if (normalizedSrvStatus === 'confirmed' || normalizedSrvStatus === 'in_progress') {
+          return {
+            outcome: 'reconciled_confirmed',
+            inquiry_id: cleanInquiryId,
+            match_id: cleanMatchId,
+            status: normalizedSrvStatus,
+          };
+        }
+
+        const propRes = await fetchActiveProposal(cleanInquiryId);
+        if (propRes.success && propRes.proposal_found === false) {
+          return {
+            outcome: 'proposal_expired',
+            inquiry_id: cleanInquiryId,
+            match_id: cleanMatchId,
+            status: normalizedSrvStatus || undefined,
+            reconciledProposal: propRes,
+            error: 'This partner proposal is no longer active on the server.',
+          };
+        }
+        return {
+          outcome: 'network_uncertain',
+          inquiry_id: cleanInquiryId,
+          match_id: cleanMatchId,
+          failureKind: 'network',
+          reconciledProposal: propRes.success ? propRes : null,
+          error: res.error || 'Connection interrupted during confirmation. Please try again.',
+        };
+      } catch {
+        return {
+          outcome: 'network_uncertain',
+          inquiry_id: cleanInquiryId,
+          match_id: cleanMatchId,
+          failureKind: 'network',
+          error: res.error || 'Connection interrupted during confirmation. Please try again.',
+        };
+      }
+    }
+
     return {
-      success: true,
-      inquiry_id: inquiryId,
-      match_id: matchId,
-      status: 'matching',
+      outcome: 'rejected',
+      inquiry_id: cleanInquiryId,
+      match_id: cleanMatchId,
+      failureKind: res.failureKind || 'rejected',
+      error: res.error || 'Failed to confirm proposal.',
+    };
+  })();
+
+  inFlightConfirmActions.set(lockKey, run);
+  try {
+    return await run;
+  } finally {
+    inFlightConfirmActions.delete(lockKey);
+  }
+}
+
+export async function declineProposal(inquiryId: string, matchId: string, reason?: string): Promise<HandshakeActionResult> {
+  const cleanInquiryId = typeof inquiryId === 'string' ? inquiryId.trim() : '';
+  const cleanMatchId = typeof matchId === 'string' ? matchId.trim() : '';
+  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  if (!uuidRegex.test(cleanInquiryId) || !uuidRegex.test(cleanMatchId)) {
+    if (isExplicitDevLocalFixtureMatch(cleanMatchId)) {
+      return {
+        success: true,
+        inquiry_id: cleanInquiryId,
+        match_id: cleanMatchId,
+        status: 'matching',
+      };
+    }
+    return {
+      success: false,
+      failureKind: 'invalid_input',
+      error: 'Invalid inquiry or match identifier. Authoritative rejection requires valid server identifiers.',
     };
   }
 
-  const token = getVisitorCredential(inquiryId);
+  const token = getVisitorCredential(cleanInquiryId);
   if (!token) {
-    return { success: false, error: 'NO_CREDENTIAL: Recovery token not found on this device.' };
+    return {
+      success: false,
+      failureKind: 'no_credential',
+      error: 'NO_CREDENTIAL: Recovery token not found on this device.',
+    };
   }
 
-  const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-  const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+  const supabaseUrl = getEnvVar('VITE_SUPABASE_URL');
+  const anonKey = getEnvVar('VITE_SUPABASE_ANON_KEY');
+  if (!supabaseUrl || !anonKey) {
+    return {
+      success: false,
+      failureKind: 'network',
+      error: 'Unable to reach proposal service. Please try again.',
+    };
+  }
 
   try {
     const response = await fetch(`${supabaseUrl}/functions/v1/visitor_resolution/decline`, {
@@ -879,15 +1276,28 @@ export async function declineProposal(inquiryId: string, matchId: string, reason
         'x-visitor-token': token,
       },
       body: JSON.stringify({
-        inquiry_id: inquiryId,
-        match_id: matchId,
+        inquiry_id: cleanInquiryId,
+        match_id: cleanMatchId,
         reason: reason || '',
       }),
     });
 
-    const resData = await response.json();
-    if (!response.ok || !resData.success) {
-      return { success: false, error: resData.error || 'Failed to decline partner proposal.' };
+    let resData: any = null;
+    try {
+      resData = await response.json();
+    } catch {
+      resData = null;
+    }
+
+    if (!response.ok || !resData || resData.success !== true) {
+      const isUncertainTransport =
+        response.status >= 500 || response.status === 408 || response.status === 429 || resData === null;
+      return {
+        success: false,
+        failureKind: isUncertainTransport ? 'network' : 'rejected',
+        httpStatus: response.status,
+        error: resData?.error || 'Failed to decline partner proposal.',
+      };
     }
 
     // Candidate rejected: inquiry returns to matching to find next eligible partner.
@@ -895,54 +1305,177 @@ export async function declineProposal(inquiryId: string, matchId: string, reason
 
     return {
       success: true,
-      inquiry_id: resData.inquiry_id,
-      match_id: resData.match_id,
-      status: resData.status,
+      inquiry_id: resData.inquiry_id || cleanInquiryId,
+      match_id: resData.match_id || cleanMatchId,
+      status: resData.status || 'matching',
     };
-  } catch (err: any) {
-    return { success: false, error: 'Unable to decline partner proposal. Please try again.' };
+  } catch {
+    return {
+      success: false,
+      failureKind: 'network',
+      error: 'Unable to decline partner proposal due to a network interruption.',
+    };
   }
 }
 
-export async function cancelInquiry(inquiryId: string, reason?: string): Promise<VisitorActionResult> {
-  const token = getVisitorCredential(inquiryId);
-  if (!token) {
-    return { success: false, error: 'NO_CREDENTIAL: Recovery token not found on this device.' };
+export async function executeAuthoritativeDeclineProposal(
+  inquiryId: string,
+  matchId: string,
+  reason?: string
+): Promise<AuthoritativeDeclineResult> {
+  const cleanInquiryId = typeof inquiryId === 'string' ? inquiryId.trim() : '';
+  const cleanMatchId = typeof matchId === 'string' ? matchId.trim() : '';
+  const lockKey = `${cleanInquiryId}:${cleanMatchId}`;
+
+  const existingInFlight = inFlightDeclineActions.get(lockKey);
+  if (existingInFlight) {
+    return existingInFlight;
   }
 
-  const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-  const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
-
-  try {
-    const response = await fetch(`${supabaseUrl}/functions/v1/visitor_resolution/cancel`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${anonKey}`,
-        apikey: anonKey,
-        'x-visitor-token': token,
-      },
-      body: JSON.stringify({
-        inquiry_id: inquiryId,
-        reason: reason || '',
-      }),
-    });
-
-    const resData = await response.json();
-    if (!response.ok || !resData.success) {
-      return { success: false, error: resData.error || 'Failed to cancel inquiry.' };
+  const run = (async (): Promise<AuthoritativeDeclineResult> => {
+    const res = await declineProposal(cleanInquiryId, cleanMatchId, reason);
+    if (res.success) {
+      return {
+        outcome: 'declined',
+        inquiry_id: res.inquiry_id || cleanInquiryId,
+        match_id: res.match_id || cleanMatchId,
+        status: res.status || 'matching',
+      };
     }
 
-    // Explicit cancellation: purge credential
-    removeVisitorCredential(inquiryId);
+    if (res.failureKind === 'network') {
+      // Safeguard 2: Reconcile authoritative server state before prompting retry
+      try {
+        const propRes = await fetchActiveProposal(cleanInquiryId);
+        if (propRes.success && propRes.proposal_found === false) {
+          return {
+            outcome: 'reconciled_declined',
+            inquiry_id: cleanInquiryId,
+            match_id: cleanMatchId,
+            status: 'matching',
+            reconciledProposal: propRes,
+          };
+        }
+        if (
+          propRes.success &&
+          propRes.proposal_found === true &&
+          propRes.match_id &&
+          propRes.match_id.trim() !== cleanMatchId
+        ) {
+          return {
+            outcome: 'reconciled_advanced',
+            inquiry_id: cleanInquiryId,
+            match_id: propRes.match_id.trim(),
+            status: 'awaiting_visitor',
+            reconciledProposal: propRes,
+          };
+        }
+        return {
+          outcome: 'network_uncertain',
+          inquiry_id: cleanInquiryId,
+          match_id: cleanMatchId,
+          failureKind: 'network',
+          reconciledProposal: propRes.success ? propRes : null,
+          error: res.error || 'Connection interrupted while rejecting partner. Please try again.',
+        };
+      } catch {
+        return {
+          outcome: 'network_uncertain',
+          inquiry_id: cleanInquiryId,
+          match_id: cleanMatchId,
+          failureKind: 'network',
+          error: res.error || 'Connection interrupted while rejecting partner. Please try again.',
+        };
+      }
+    }
 
     return {
-      success: true,
-      inquiry_id: resData.inquiry_id,
-      status: 'canceled',
+      outcome: 'rejected',
+      inquiry_id: cleanInquiryId,
+      match_id: cleanMatchId,
+      failureKind: res.failureKind || 'rejected',
+      error: res.error || 'Failed to decline partner proposal.',
     };
-  } catch (err: any) {
-    return { success: false, error: 'Unable to cancel inquiry. Please try again.' };
+  })();
+
+  inFlightDeclineActions.set(lockKey, run);
+  try {
+    return await run;
+  } finally {
+    inFlightDeclineActions.delete(lockKey);
+  }
+}
+
+const inFlightCancelActions = new Map<string, Promise<VisitorActionResult>>();
+const inFlightCounterActions = new Map<string, Promise<VisitorActionResult>>();
+const inFlightAlternativeActions = new Map<string, Promise<VisitorActionResult>>();
+
+export async function cancelInquiry(inquiryId: string, reason?: string): Promise<VisitorActionResult> {
+  const cleanInquiryId = typeof inquiryId === 'string' ? inquiryId.trim() : '';
+  if (!cleanInquiryId) {
+    return { success: false, error: 'INVALID_INPUT: Inquiry identifier is required.' };
+  }
+  const existingInFlight = inFlightCancelActions.get(cleanInquiryId);
+  if (existingInFlight) {
+    return existingInFlight;
+  }
+
+  const run = (async (): Promise<VisitorActionResult> => {
+    const token = getVisitorCredential(cleanInquiryId);
+    if (!token) {
+      return { success: false, error: 'NO_CREDENTIAL: Recovery token not found on this device.' };
+    }
+
+    const supabaseUrl = getEnvVar('VITE_SUPABASE_URL');
+    const anonKey = getEnvVar('VITE_SUPABASE_ANON_KEY');
+    if (!supabaseUrl || !anonKey) {
+      return { success: false, error: 'NETWORK_FAILURE: Cancellation service is not configured.' };
+    }
+
+    try {
+      const response = await fetch(`${supabaseUrl}/functions/v1/visitor_resolution/cancel`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${anonKey}`,
+          apikey: anonKey,
+          'x-visitor-token': token,
+        },
+        body: JSON.stringify({
+          inquiry_id: cleanInquiryId,
+          reason: reason || '',
+        }),
+      });
+
+      const resData = await response.json().catch(() => null);
+      if (!response.ok || !resData || resData.success !== true) {
+        const isTransient = response.status >= 500 || response.status === 408 || response.status === 429 || !resData;
+        return {
+          success: false,
+          error: isTransient
+            ? `NETWORK_FAILURE: ${resData?.error || 'Connection interrupted while canceling inquiry.'}`
+            : (resData?.error || 'Failed to cancel inquiry.'),
+        };
+      }
+
+      // Explicit authoritative server cancellation: purge credential
+      removeVisitorCredential(cleanInquiryId);
+
+      return {
+        success: true,
+        inquiry_id: resData.inquiry_id || cleanInquiryId,
+        status: 'canceled',
+      };
+    } catch {
+      return { success: false, error: 'NETWORK_FAILURE: Unable to cancel inquiry. Please check your connection and try again.' };
+    }
+  })();
+
+  inFlightCancelActions.set(cleanInquiryId, run);
+  try {
+    return await run;
+  } finally {
+    inFlightCancelActions.delete(cleanInquiryId);
   }
 }
 
@@ -953,86 +1486,152 @@ export async function counterProposal(
   proposedEnd: string,
   notes?: string
 ): Promise<VisitorActionResult> {
-  const token = getVisitorCredential(inquiryId);
-  if (!token) {
-    return { success: false, error: 'NO_CREDENTIAL: Recovery token not found on this device.' };
+  const cleanInquiryId = typeof inquiryId === 'string' ? inquiryId.trim() : '';
+  const cleanMatchId = typeof matchId === 'string' ? matchId.trim() : '';
+  if (!cleanInquiryId || !cleanMatchId) {
+    return { success: false, error: 'INVALID_INPUT: Valid inquiry and match identifiers are required.' };
   }
 
-  const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-  const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+  const startMs = Date.parse(proposedStart);
+  const endMs = Date.parse(proposedEnd);
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+    return { success: false, error: 'INVALID_INPUT: Counter proposal requires valid start and end timestamps.' };
+  }
 
-  try {
-    const response = await fetch(`${supabaseUrl}/functions/v1/visitor_resolution/counter`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${anonKey}`,
-        apikey: anonKey,
-        'x-visitor-token': token,
-      },
-      body: JSON.stringify({
-        inquiry_id: inquiryId,
-        match_id: matchId,
-        proposed_start_at: proposedStart,
-        proposed_end_at: proposedEnd,
-        notes: notes || '',
-      }),
-    });
+  const lockKey = `${cleanInquiryId}:${cleanMatchId}`;
+  const existingInFlight = inFlightCounterActions.get(lockKey);
+  if (existingInFlight) {
+    return existingInFlight;
+  }
 
-    const resData = await response.json();
-    if (!response.ok || !resData.success) {
-      return { success: false, error: resData.error || 'Failed to submit counter date proposal.' };
+  const run = (async (): Promise<VisitorActionResult> => {
+    const token = getVisitorCredential(cleanInquiryId);
+    if (!token) {
+      return { success: false, error: 'NO_CREDENTIAL: Recovery token not found on this device.' };
     }
 
-    return {
-      success: true,
-      inquiry_id: resData.inquiry_id,
-      match_id: resData.match_id,
-      status: resData.status,
-    };
-  } catch (err: any) {
-    return { success: false, error: 'Unable to submit counter date proposal. Please try again.' };
+    const supabaseUrl = getEnvVar('VITE_SUPABASE_URL');
+    const anonKey = getEnvVar('VITE_SUPABASE_ANON_KEY');
+    if (!supabaseUrl || !anonKey) {
+      return { success: false, error: 'NETWORK_FAILURE: Counter-proposal service is not configured.' };
+    }
+
+    try {
+      const response = await fetch(`${supabaseUrl}/functions/v1/visitor_resolution/counter`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${anonKey}`,
+          apikey: anonKey,
+          'x-visitor-token': token,
+        },
+        body: JSON.stringify({
+          inquiry_id: cleanInquiryId,
+          match_id: cleanMatchId,
+          proposed_start_at: proposedStart,
+          proposed_end_at: proposedEnd,
+          notes: notes || '',
+        }),
+      });
+
+      const resData = await response.json().catch(() => null);
+      if (!response.ok || !resData || resData.success !== true) {
+        const isTransient = response.status >= 500 || response.status === 408 || response.status === 429 || !resData;
+        return {
+          success: false,
+          error: isTransient
+            ? `NETWORK_FAILURE: ${resData?.error || 'Connection interrupted while submitting counter proposal.'}`
+            : (resData?.error || 'Failed to submit counter date proposal.'),
+        };
+      }
+
+      return {
+        success: true,
+        inquiry_id: resData.inquiry_id || cleanInquiryId,
+        match_id: resData.match_id || cleanMatchId,
+        status: resData.status,
+      };
+    } catch {
+      return { success: false, error: 'NETWORK_FAILURE: Unable to submit counter date proposal. Please try again.' };
+    }
+  })();
+
+  inFlightCounterActions.set(lockKey, run);
+  try {
+    return await run;
+  } finally {
+    inFlightCounterActions.delete(lockKey);
   }
 }
 
 export async function requestAlternativeProposal(inquiryId: string, matchId: string, reason?: string): Promise<VisitorActionResult> {
-  const token = getVisitorCredential(inquiryId);
-  if (!token) {
-    return { success: false, error: 'NO_CREDENTIAL: Recovery token not found on this device.' };
+  const cleanInquiryId = typeof inquiryId === 'string' ? inquiryId.trim() : '';
+  const cleanMatchId = typeof matchId === 'string' ? matchId.trim() : '';
+  if (!cleanInquiryId || !cleanMatchId) {
+    return { success: false, error: 'INVALID_INPUT: Valid inquiry and match identifiers are required.' };
   }
 
-  const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-  const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+  const lockKey = `${cleanInquiryId}:${cleanMatchId}`;
+  const existingInFlight = inFlightAlternativeActions.get(lockKey);
+  if (existingInFlight) {
+    return existingInFlight;
+  }
 
-  try {
-    const response = await fetch(`${supabaseUrl}/functions/v1/visitor_resolution/request-alternative`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${anonKey}`,
-        apikey: anonKey,
-        'x-visitor-token': token,
-      },
-      body: JSON.stringify({
-        inquiry_id: inquiryId,
-        match_id: matchId,
-        reason: reason || '',
-      }),
-    });
-
-    const resData = await response.json();
-    if (!response.ok || !resData.success) {
-      return { success: false, error: resData.error || 'Failed to request alternative option.' };
+  const run = (async (): Promise<VisitorActionResult> => {
+    const token = getVisitorCredential(cleanInquiryId);
+    if (!token) {
+      return { success: false, error: 'NO_CREDENTIAL: Recovery token not found on this device.' };
     }
 
-    return {
-      success: true,
-      inquiry_id: resData.inquiry_id,
-      match_id: resData.match_id,
-      status: resData.status,
-    };
-  } catch (err: any) {
-    return { success: false, error: 'Unable to request alternative option. Please try again.' };
+    const supabaseUrl = getEnvVar('VITE_SUPABASE_URL');
+    const anonKey = getEnvVar('VITE_SUPABASE_ANON_KEY');
+    if (!supabaseUrl || !anonKey) {
+      return { success: false, error: 'NETWORK_FAILURE: Alternative-request service is not configured.' };
+    }
+
+    try {
+      const response = await fetch(`${supabaseUrl}/functions/v1/visitor_resolution/request-alternative`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${anonKey}`,
+          apikey: anonKey,
+          'x-visitor-token': token,
+        },
+        body: JSON.stringify({
+          inquiry_id: cleanInquiryId,
+          match_id: cleanMatchId,
+          reason: reason || '',
+        }),
+      });
+
+      const resData = await response.json().catch(() => null);
+      if (!response.ok || !resData || resData.success !== true) {
+        const isTransient = response.status >= 500 || response.status === 408 || response.status === 429 || !resData;
+        return {
+          success: false,
+          error: isTransient
+            ? `NETWORK_FAILURE: ${resData?.error || 'Connection interrupted while requesting alternative option.'}`
+            : (resData?.error || 'Failed to request alternative option.'),
+        };
+      }
+
+      return {
+        success: true,
+        inquiry_id: resData.inquiry_id || cleanInquiryId,
+        match_id: resData.match_id || cleanMatchId,
+        status: resData.status,
+      };
+    } catch {
+      return { success: false, error: 'NETWORK_FAILURE: Unable to request alternative option. Please try again.' };
+    }
+  })();
+
+  inFlightAlternativeActions.set(lockKey, run);
+  try {
+    return await run;
+  } finally {
+    inFlightAlternativeActions.delete(lockKey);
   }
 }
 
@@ -1171,6 +1770,15 @@ export async function fetchPartnerIntroduction(inquiryId: string): Promise<Partn
         if (resData.partner_code && resData.partner_code !== 'IDM-PTR') {
           remotePartnerCode = String(resData.partner_code).toUpperCase();
         }
+        const remoteContactPhone =
+          typeof resData.contact_phone === 'string' && resData.contact_phone.trim().length > 0
+            ? resData.contact_phone.trim()
+            : null;
+        const remoteContactEmail =
+          typeof resData.contact_email === 'string' && resData.contact_email.trim().length > 0
+            ? resData.contact_email.trim()
+            : null;
+
         if (resData.introduction_available && resData.introduction) {
           const remotePhotoUrl = resData.photo_url || null;
           return {
@@ -1183,103 +1791,37 @@ export async function fetchPartnerIntroduction(inquiryId: string): Promise<Partn
             introduction: resData.introduction,
             photo_available: !!remotePhotoUrl,
             photo_url: remotePhotoUrl,
-            // Stage 1B: Never fabricate unverified ['English', 'Serbian'] when partner has no verified languages
+            // Stage 1B & Safeguard 5: Never fabricate unverified languages, service areas, or capabilities
             languages: Array.isArray(resData.languages) ? resData.languages : [],
-            service_areas: Array.isArray(resData.service_areas) && resData.service_areas.length > 0 ? resData.service_areas : ['Belgrade'],
-            capabilities: Array.isArray(resData.capabilities) && resData.capabilities.length > 0 ? resData.capabilities : ['Licensed Guide'],
+            service_areas: Array.isArray(resData.service_areas) ? resData.service_areas : [],
+            capabilities: Array.isArray(resData.capabilities) ? resData.capabilities : [],
             portfolio_items: Array.isArray(resData.portfolio_items) ? resData.portfolio_items : [],
-            contact_phone: resData.contact_phone || null,
-            contact_email: resData.contact_email || null,
+            contact_phone: remoteContactPhone,
+            contact_email: remoteContactEmail,
             content_version: resData.content_version,
             message: resData.message,
           };
         }
+
+        // Authoritative remote response states no published introduction is available:
+        // Never substitute unrelated canonical partners (e.g. UNO1) or local draft content.
+        return {
+          success: true,
+          introduction_available: false,
+          partner_name: remotePartnerName,
+          partner_code: remotePartnerCode,
+          contact_phone: remoteContactPhone,
+          contact_email: remoteContactEmail,
+          message: resData.message || 'Partner introduction is not yet published.',
+        };
       }
     } catch (err: any) {
-      console.warn('Remote partner introduction fetch failed, using fallback:', err);
+      console.warn('Remote partner introduction fetch failed, resolving verified local context only:', err);
     }
   }
 
-  // Resilient Fallback: Resolve canonical partner passport from local context (cached_proposal, remote partner code, or confirmed_arrangement)
   const cachedProp = targetInquiry?.cached_proposal;
-  const proposalMsg = cachedProp?.message || '';
-  const matchId = cachedProp?.match_id || '';
-  const cachedCode = (cachedProp?.partner_code || remotePartnerCode || '').toUpperCase();
-  const arrangementCode = (targetInquiry?.confirmed_arrangement?.partner_code || '').toUpperCase();
-  
-  let partnerCode = cachedCode || arrangementCode || 'UNO1';
-  let passport = CANONICAL_PARTNER_PASSPORTS.UNO1; // Default to official UNO Guide
-
-  if (cachedProp?.partner_name || cachedProp?.partner_intro) {
-    partnerCode = (cachedProp.partner_code || remotePartnerCode || 'PTR').toUpperCase();
-    passport = {
-      ...CANONICAL_PARTNER_PASSPORTS.DEFAULT,
-      name: cachedProp.partner_name || remotePartnerName || 'Verified Partner',
-      code: partnerCode,
-      photo_url: cachedProp.partner_photo_url || CANONICAL_PARTNER_PASSPORTS.DEFAULT.photo_url,
-      category: cachedProp.partner_category || 'IDEMO Verified Partner',
-      bio: cachedProp.partner_intro || CANONICAL_PARTNER_PASSPORTS.DEFAULT.bio,
-      languages: cachedProp.partner_languages || CANONICAL_PARTNER_PASSPORTS.DEFAULT.languages,
-    };
-  } else if (cachedCode === 'UNO2' || proposalMsg.includes('UNO2') || matchId.includes('UNO2') || arrangementCode.includes('UNO2')) {
-    partnerCode = 'UNO2';
-    passport = CANONICAL_PARTNER_PASSPORTS.UNO2;
-  } else if (cachedCode === 'UNO1' || proposalMsg.includes('UNO1') || matchId.includes('UNO1') || arrangementCode.includes('UNO1')) {
-    partnerCode = 'UNO1';
-    passport = CANONICAL_PARTNER_PASSPORTS.UNO1;
-  } else if (cachedCode && CANONICAL_PARTNER_PASSPORTS[cachedCode]) {
-    partnerCode = cachedCode;
-    passport = CANONICAL_PARTNER_PASSPORTS[cachedCode];
-  } else if (cachedCode) {
-    partnerCode = cachedCode;
-    passport = {
-      ...CANONICAL_PARTNER_PASSPORTS.DEFAULT,
-      name: cachedProp?.partner_name || remotePartnerName || 'Verified Partner',
-      code: partnerCode,
-      photo_url: cachedProp?.partner_photo_url || CANONICAL_PARTNER_PASSPORTS.DEFAULT.photo_url,
-      category: cachedProp?.partner_category || 'IDEMO Verified Partner',
-      bio: cachedProp?.partner_intro || CANONICAL_PARTNER_PASSPORTS.DEFAULT.bio,
-      languages: cachedProp?.partner_languages || CANONICAL_PARTNER_PASSPORTS.DEFAULT.languages,
-    };
-  } else if (targetInquiry?.confirmed_arrangement?.partner_code) {
-    partnerCode = targetInquiry.confirmed_arrangement.partner_code.toUpperCase();
-    passport = CANONICAL_PARTNER_PASSPORTS[partnerCode] || {
-      ...CANONICAL_PARTNER_PASSPORTS.DEFAULT,
-      name: targetInquiry.confirmed_arrangement.partner_name || 'Verified Partner',
-      code: partnerCode,
-      photo_url: targetInquiry.confirmed_arrangement.photo_url || CANONICAL_PARTNER_PASSPORTS.DEFAULT.photo_url,
-      category: targetInquiry.confirmed_arrangement.category || 'IDEMO Verified Partner',
-      bio: targetInquiry.confirmed_arrangement.introduction || CANONICAL_PARTNER_PASSPORTS.DEFAULT.bio,
-    };
-  } else {
-    partnerCode = 'UNO1';
-    passport = CANONICAL_PARTNER_PASSPORTS.UNO1;
-  }
-
-  // Check for locally saved/updated passport or photo in safeStorage
-  let dynamicBio = cachedProp?.partner_intro || passport.bio;
-  let dynamicPhotoUrl = cachedProp?.partner_photo_url || targetInquiry?.confirmed_arrangement?.photo_url || passport.photo_url || null;
-
-  if (!cachedProp?.partner_intro || !cachedProp?.partner_photo_url) {
-    try {
-      const rawStored = safeStorage.getItem(`idemo_partner_passport_${partnerCode}`) ||
-                        safeStorage.getItem(`idemo_partner_passport_${partnerCode.toLowerCase()}`);
-      if (rawStored) {
-        const parsed = JSON.parse(rawStored);
-        if (!cachedProp?.partner_intro && (parsed.intro_published || parsed.intro_draft || parsed.bio)) {
-          dynamicBio = parsed.intro_published || parsed.intro_draft || parsed.bio;
-        }
-        if (!cachedProp?.partner_photo_url && (parsed.photo_url || parsed.published_photo_path || parsed.draft_photo_path)) {
-          const candidatePhoto = parsed.photo_url || parsed.published_photo_path || parsed.draft_photo_path;
-          if (candidatePhoto && (candidatePhoto.startsWith('/') || candidatePhoto.startsWith('http://') || candidatePhoto.startsWith('https://') || candidatePhoto.startsWith('data:'))) {
-            dynamicPhotoUrl = candidatePhoto;
-          }
-        }
-      }
-    } catch (err) {
-      console.warn('[IDEMO] Failed to read stored partner passport:', err);
-    }
-  }
+  const confirmedArr = targetInquiry?.confirmed_arrangement || null;
 
   // Contact disclosure gate (Principle 41 Stage 3): Disclose verified partner contact ONLY after mutual confirmation
   const normalizedTargetStatus = String(
@@ -1289,43 +1831,132 @@ export async function fetchPartnerIntroduction(inquiryId: string): Promise<Partn
     normalizedTargetStatus === 'confirmed' ||
     normalizedTargetStatus === 'in_progress' ||
     normalizedTargetStatus === 'arrangement confirmed' ||
-    Boolean(targetInquiry?.confirmed_arrangement);
+    Boolean(confirmedArr);
 
-  let resolvedPhone: string | null = isMutuallyConfirmed
-    ? (targetInquiry?.confirmed_arrangement?.contact_phone || cachedProp?.contact_phone || null)
+  // AUD-037 / Safeguard 5: Never fabricate hardcoded fallback phone numbers or emails.
+  const resolvedPhone: string | null = isMutuallyConfirmed
+    ? (confirmedArr?.contact_phone ?? cachedProp?.contact_phone ?? null)
     : null;
-  let resolvedEmail: string | null = isMutuallyConfirmed
-    ? (targetInquiry?.confirmed_arrangement?.contact_email || cachedProp?.contact_email || null)
+  const resolvedEmail: string | null = isMutuallyConfirmed
+    ? (confirmedArr?.contact_email ?? cachedProp?.contact_email ?? null)
     : null;
 
-  if (isMutuallyConfirmed && (!resolvedPhone || !resolvedEmail)) {
-    // Check known verified contact numbers from canonical passports (confirmed arrangements only)
-    if (partnerCode === 'UNO1') {
-      resolvedPhone = resolvedPhone || '+381 62 187 3260';
-      resolvedEmail = resolvedEmail || 'concierge@idemo.travel';
-    } else if (partnerCode === 'UNO2') {
-      resolvedPhone = resolvedPhone || '+381 62 186 9850';
-      resolvedEmail = resolvedEmail || 'concierge@idemo.travel';
-    } else {
-      resolvedPhone = resolvedPhone || '+381 64 372 1524';
-      resolvedEmail = resolvedEmail || 'reservation@belgradeinsider.rs';
+  const isDevFixture = isExplicitDevLocalFixtureMatch(
+    confirmedArr?.match_id || cachedProp?.match_id
+  );
+
+  // Build identity strictly from verified inquiry context (never default to UNO1/DEFAULT in production)
+  const rawCode = (
+    confirmedArr?.partner_code ||
+    cachedProp?.partner_code ||
+    remotePartnerCode ||
+    ''
+  )
+    .trim()
+    .toUpperCase();
+  const normalizedCode = rawCode && rawCode !== 'IDM-PTR' && rawCode !== 'PTR' ? rawCode : '';
+
+  let partnerName: string | undefined =
+    confirmedArr?.partner_name || cachedProp?.partner_name || remotePartnerName || undefined;
+  let partnerCode: string | undefined = normalizedCode || undefined;
+  let category: string | undefined = confirmedArr?.category || cachedProp?.partner_category || undefined;
+  let verificationStatus: string | undefined = confirmedArr?.verification_status || undefined;
+  let dynamicBio: string | null = confirmedArr?.introduction || cachedProp?.partner_intro || null;
+  let dynamicPhotoUrl: string | null =
+    confirmedArr?.photo_url || cachedProp?.partner_photo_url || null;
+  let languages: string[] = confirmedArr?.languages || cachedProp?.partner_languages || [];
+  let serviceAreas: string[] = confirmedArr?.service_areas || [];
+  let capabilities: string[] = confirmedArr?.capabilities || [];
+  let portfolioItems = confirmedArr?.portfolio_items || [];
+
+  // Safeguard 7: Restrict synthetic CANONICAL_PARTNER_PASSPORTS fallback strictly to explicit DEV fixtures
+  if (isDevFixture && (!dynamicBio || !partnerName)) {
+    const devPassport =
+      (partnerCode && CANONICAL_PARTNER_PASSPORTS[partnerCode]) ||
+      CANONICAL_PARTNER_PASSPORTS.DEFAULT;
+    partnerName = partnerName || devPassport.name;
+    partnerCode = partnerCode || devPassport.code;
+    category = category || devPassport.category;
+    verificationStatus = verificationStatus || devPassport.verification_status;
+    dynamicBio = dynamicBio || devPassport.bio;
+    dynamicPhotoUrl = dynamicPhotoUrl || devPassport.photo_url || null;
+    if (languages.length === 0) languages = devPassport.languages;
+    if (serviceAreas.length === 0) serviceAreas = devPassport.service_areas;
+    if (capabilities.length === 0) capabilities = devPassport.capabilities;
+    if (portfolioItems.length === 0) portfolioItems = devPassport.portfolio_items;
+  }
+
+  // AUD-038 / Safeguard 5: Local passport cache lookup may ONLY read explicitly published/approved content.
+  // NEVER read intro_draft, draft_photo_path, or unapproved bio fields.
+  if (partnerCode && (!dynamicBio || !dynamicPhotoUrl)) {
+    try {
+      const rawStored =
+        safeStorage.getItem(`idemo_partner_passport_${partnerCode}`) ||
+        safeStorage.getItem(`idemo_partner_passport_${partnerCode.toLowerCase()}`);
+      if (rawStored) {
+        const parsed = JSON.parse(rawStored);
+        if (
+          !dynamicBio &&
+          typeof parsed.intro_published === 'string' &&
+          parsed.intro_published.trim().length > 0
+        ) {
+          dynamicBio = parsed.intro_published.trim();
+        }
+        if (!dynamicPhotoUrl) {
+          const publishedPhoto =
+            typeof parsed.published_photo_path === 'string' && parsed.published_photo_path.trim().length > 0
+              ? parsed.published_photo_path.trim()
+              : null;
+          if (
+            publishedPhoto &&
+            (publishedPhoto.startsWith('/') ||
+              publishedPhoto.startsWith('http://') ||
+              publishedPhoto.startsWith('https://') ||
+              publishedPhoto.startsWith('data:'))
+          ) {
+            dynamicPhotoUrl = publishedPhoto;
+          }
+        }
+      }
+    } catch (err) {
+      console.warn('[IDEMO] Failed to read stored partner passport:', err);
     }
+  }
+
+  if (!dynamicBio) {
+    return {
+      success: Boolean(partnerName || partnerCode || resolvedPhone || resolvedEmail),
+      introduction_available: false,
+      partner_name: partnerName,
+      partner_code: partnerCode,
+      category,
+      verification_status: verificationStatus,
+      photo_available: Boolean(dynamicPhotoUrl),
+      photo_url: dynamicPhotoUrl,
+      languages,
+      service_areas: serviceAreas,
+      capabilities,
+      portfolio_items: portfolioItems,
+      contact_phone: resolvedPhone,
+      contact_email: resolvedEmail,
+      message: 'Partner introduction is not yet available.',
+    };
   }
 
   return {
     success: true,
     introduction_available: true,
-    partner_name: cachedProp?.partner_name || remotePartnerName || passport.name,
-    partner_code: partnerCode || passport.code,
-    category: cachedProp?.partner_category || passport.category,
-    verification_status: passport.verification_status,
+    partner_name: partnerName,
+    partner_code: partnerCode,
+    category: category || 'IDEMO Verified Partner',
+    verification_status: verificationStatus || 'IDEMO Verified Host',
     introduction: dynamicBio,
-    photo_available: true,
+    photo_available: Boolean(dynamicPhotoUrl),
     photo_url: dynamicPhotoUrl,
-    languages: cachedProp?.partner_languages || passport.languages,
-    service_areas: passport.service_areas,
-    capabilities: passport.capabilities,
-    portfolio_items: passport.portfolio_items,
+    languages,
+    service_areas: serviceAreas,
+    capabilities,
+    portfolio_items: portfolioItems,
     contact_phone: resolvedPhone,
     contact_email: resolvedEmail,
     content_version: 1,

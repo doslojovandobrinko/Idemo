@@ -262,20 +262,36 @@ async function runSuite() {
   }
   console.log('✅ PASS 6: Selector radial wheel assets verified on Supabase Storage CDN.');
 
-  // 7. Studio Country Scope RBAC Fail-Safe (Super Admin vs Curator)
+  // 7. Studio Country Scope RBAC Fail-Closed (AUD-059: fallback must never grant country access or Super Admin)
   const superScope = buildFallbackStudioCountryScope('Super Admin');
-  assert.equal(superScope.isSuperAdmin, true);
-  assert.equal(superScope.allowedCountries.length, 4);
-  assert.equal(superScope.allowedCountries.some((c) => c.countryCode === 'ME'), true);
-  assert.equal(superScope.allowedCountries.some((c) => c.countryCode === 'HR'), true);
-  assert.equal(superScope.allowedCountries.some((c) => c.countryCode === 'HU'), true);
+  assert.equal(superScope.authenticated, false);
+  assert.equal(superScope.isSuperAdmin, false);
+  assert.equal(superScope.isCreator, false);
+  assert.equal(superScope.isDesignatedSuccessor, false);
+  assert.equal(superScope.allowedCountries.length, 0);
+  assert.equal(superScope.source, 'local_fallback');
+  assert.equal(superScope.migrationPending, true);
+  assert.equal(superScope.allowedCountries.some((c) => c.countryCode === 'RS'), false);
 
   const curatorScope = buildFallbackStudioCountryScope('Curator');
+  assert.equal(curatorScope.authenticated, false);
   assert.equal(curatorScope.isSuperAdmin, false);
-  assert.equal(curatorScope.allowedCountries.length, 1);
-  assert.equal(curatorScope.allowedCountries[0].countryCode, 'RS');
-  assert.equal(curatorScope.allowedCountries[0].canPublishPublic, false);
-  console.log('✅ PASS 7: Studio Country Scope RBAC fail-safe verified.');
+  assert.equal(curatorScope.isCreator, false);
+  assert.equal(curatorScope.isDesignatedSuccessor, false);
+  assert.equal(curatorScope.allowedCountries.length, 0);
+  assert.equal(curatorScope.source, 'local_fallback');
+  assert.equal(curatorScope.migrationPending, true);
+
+  const editorScope = buildFallbackStudioCountryScope('Editor');
+  assert.equal(editorScope.authenticated, false);
+  assert.equal(editorScope.isSuperAdmin, false);
+  assert.equal(editorScope.allowedCountries.length, 0);
+
+  const unknownRoleScope = buildFallbackStudioCountryScope();
+  assert.equal(unknownRoleScope.authenticated, false);
+  assert.equal(unknownRoleScope.isSuperAdmin, false);
+  assert.equal(unknownRoleScope.allowedCountries.length, 0);
+  console.log('✅ PASS 7: Studio Country Scope RBAC fail-closed verified.');
 
   // 8. Montenegro Canonical Service Area Resolution
   const kotorArea = resolveServiceAreaForCountryLocation('ME', 'Our Lady of the Rocks, Perast, Kotor');
