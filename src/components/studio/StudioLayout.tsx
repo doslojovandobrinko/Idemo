@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { StudioSidebar } from './StudioSidebar';
 import { StudioDashboard } from './StudioDashboard';
 import { StudioDestinations } from './StudioDestinations';
@@ -18,6 +18,7 @@ import { StudioTab, StudioUserSession } from './types';
 import { Recommendation } from '../../types';
 import { CountryIsoCode, COUNTRY_BY_CODE, findCountryConfigStrict } from '../../config/countries';
 import {
+  StudioCountryAccessEntry,
   StudioCountryScopeResult,
   activatePendingCountryTeamInvitationsOnLogin,
   buildFallbackStudioCountryScope,
@@ -25,6 +26,7 @@ import {
 } from '../../lib/studioCountryScopeService';
 import { getCountryFlagEmoji } from '../../lib/countryOnboardingSelfService';
 import { loadRecommendations } from '../../lib/recommendationsLoader';
+import { getSupabaseClient, isSupabaseConfigured } from '../../lib/supabaseClient';
 import { safeStorage } from '../../lib/safeStorage';
 import IdemoLogo from '../IdemoLogo';
 import {
@@ -38,6 +40,252 @@ import {
 } from 'lucide-react';
 
 const STUDIO_ACTIVE_COUNTRY_STORAGE_KEY = 'idemo_studio_active_country_v1';
+
+export type StudioDraftCatalogStatus =
+  | 'idle'
+  | 'loading'
+  | 'ready'
+  | 'empty_verified'
+  | 'denied'
+  | 'error';
+
+export interface StudioDraftCatalogState {
+  status: StudioDraftCatalogStatus;
+  countryCode: CountryIsoCode;
+  authorityContextKey: string;
+  previewAuthorized: boolean;
+  errorMessage: string | null;
+}
+
+export interface StudioDraftCatalogLoadOutcome {
+  state: StudioDraftCatalogState;
+  recs: Recommendation[];
+}
+
+export function buildStudioAuthorityContextKey(params: {
+  session: Pick<StudioUserSession, 'email' | 'role'>;
+  countryScope: StudioCountryScopeResult;
+  activeCountryCode: CountryIsoCode;
+  activeCountryAccess?: StudioCountryAccessEntry;
+}): string {
+  const email = String(params.session?.email || '').trim().toLowerCase();
+  const uiRole = String(params.session?.role || '').trim();
+  const cc = String(params.activeCountryCode || '').trim().toUpperCase();
+  const access = params.activeCountryAccess;
+  return [
+    email,
+    uiRole,
+    params.countryScope.source,
+    params.countryScope.authenticated ? 'auth1' : 'auth0',
+    params.countryScope.isCreator ? 'cr1' : 'cr0',
+    params.countryScope.isSuperAdmin ? 'sa1' : 'sa0',
+    cc,
+    access ? access.assignedRole : 'no_access',
+    access?.isCountrySuperAdmin ? 'csa1' : 'csa0',
+    access?.canManageCountryDrafts ? 'draft1' : 'draft0',
+    access?.publicLaunchStatus || 'UNKNOWN',
+    access?.isTestCountry ? 'test1' : 'test0',
+  ].join('|');
+}
+
+/**
+ * Queries the authoritative database RLS helper (`public.idemo_user_can_preview_country_editorial`)
+ * directly so an RLS-filtered zero-row response is never misclassified as a genuinely empty catalogue.
+ */
+export async function verifyAuthoritativeCountryPreviewPermission(
+  supabaseClient: any,
+  countryCode: string
+): Promise<{ status: 'authorized' | 'denied' | 'error'; errorMessage: string | null }> {
+  const cc = String(countryCode || '').trim().toUpperCase();
+  if (!cc || !/^[A-Z]{2,8}$/.test(cc)) {
+    return {
+      status: 'denied',
+      errorMessage: 'Invalid or unregistered country code.',
+    };
+  }
+  if (!supabaseClient || typeof supabaseClient.rpc !== 'function') {
+    return {
+      status: 'error',
+      errorMessage: 'Database connection is required to verify editorial preview authority.',
+    };
+  }
+  try {
+    const { data, error } = await supabaseClient.rpc('idemo_user_can_preview_country_editorial', {
+      p_country_code: cc,
+    });
+    if (error) {
+      return {
+        status: 'error',
+        errorMessage: `Unable to verify editorial preview authority (${error.message || 'RPC error'}).`,
+      };
+    }
+    if (data === true) {
+      return { status: 'authorized', errorMessage: null };
+    }
+    return {
+      status: 'denied',
+      errorMessage: `Editorial preview authority for ${cc} is not active for your account.`,
+    };
+  } catch (err: any) {
+    return {
+      status: 'error',
+      errorMessage: `Unable to verify editorial preview authority (${String(err?.message || err || 'unexpected error')}).`,
+    };
+  }
+}
+
+/**
+ * Executes authoritative country-scoped draft loading for Studio.
+ * Enforces:
+ *   1. Authoritative scope resolution & dynamic country registration before querying.
+ *   2. Explicit server-side editorial preview authority check before classifying 0 rows as empty.
+ *   3. Stale-response rejection bound to request generation, country, and authority context.
+ *   4. Strict per-row country equality filtering (zero cross-country leakage).
+ */
+export async function executeScopedStudioDraftLoad(params: {
+  targetCountryCode: CountryIsoCode;
+  authorityContextKey: string;
+  countryScope: StudioCountryScopeResult;
+  activeCountryAccess?: StudioCountryAccessEntry;
+  isRequestCurrent: () => boolean;
+  supabaseClientOverride?: any;
+  loadRecommendationsFn?: typeof loadRecommendations;
+}): Promise<StudioDraftCatalogLoadOutcome | null> {
+  const targetCc = String(params.targetCountryCode || '').trim().toUpperCase() as CountryIsoCode;
+  const ctxKey = params.authorityContextKey;
+
+  if (!params.isRequestCurrent()) return null;
+
+  // Wait until authoritative server scope has resolved & registered dynamic countries
+  if (params.countryScope.source !== 'supabase') {
+    return {
+      state: {
+        status: 'loading',
+        countryCode: targetCc,
+        authorityContextKey: ctxKey,
+        previewAuthorized: false,
+        errorMessage: null,
+      },
+      recs: [],
+    };
+  }
+
+  // Explicitly deny when unauthenticated or active country is outside server-verified scope
+  if (!params.countryScope.authenticated || !params.activeCountryAccess) {
+    return {
+      state: {
+        status: 'denied',
+        countryCode: targetCc,
+        authorityContextKey: ctxKey,
+        previewAuthorized: false,
+        errorMessage: `Your account does not have active Studio access to ${targetCc}.`,
+      },
+      recs: [],
+    };
+  }
+
+  // Fail closed if country config is still not dynamically registered
+  const registeredCfg = findCountryConfigStrict(targetCc);
+  if (!registeredCfg) {
+    return {
+      state: {
+        status: 'error',
+        countryCode: targetCc,
+        authorityContextKey: ctxKey,
+        previewAuthorized: false,
+        errorMessage: `Country configuration for ${targetCc} is not registered yet.`,
+      },
+      recs: [],
+    };
+  }
+
+  const supabaseClient =
+    params.supabaseClientOverride !== undefined
+      ? params.supabaseClientOverride
+      : isSupabaseConfigured()
+        ? getSupabaseClient()
+        : null;
+
+  // Step 1: Establish authoritative server-side editorial preview authority BEFORE querying rows
+  const previewCheck = await verifyAuthoritativeCountryPreviewPermission(supabaseClient, targetCc);
+  if (!params.isRequestCurrent()) return null;
+
+  if (previewCheck.status === 'denied') {
+    return {
+      state: {
+        status: 'denied',
+        countryCode: targetCc,
+        authorityContextKey: ctxKey,
+        previewAuthorized: false,
+        errorMessage: previewCheck.errorMessage,
+      },
+      recs: [],
+    };
+  }
+
+  if (previewCheck.status === 'error') {
+    return {
+      state: {
+        status: 'error',
+        countryCode: targetCc,
+        authorityContextKey: ctxKey,
+        previewAuthorized: false,
+        errorMessage: previewCheck.errorMessage,
+      },
+      recs: [],
+    };
+  }
+
+  // Step 2: Retrieve scoped draft recommendations only after authoritative preview permission is confirmed
+  const loader = params.loadRecommendationsFn || loadRecommendations;
+  try {
+    const res = await loader({
+      includeDraftsForCountryCode: targetCc,
+      supabaseClientOverride: params.supabaseClientOverride,
+    });
+    if (!params.isRequestCurrent()) return null;
+
+    if (res.error || !res.isLive || !Array.isArray(res.data)) {
+      return {
+        state: {
+          status: 'error',
+          countryCode: targetCc,
+          authorityContextKey: ctxKey,
+          previewAuthorized: true,
+          errorMessage: res.error || `Failed to load ${targetCc} editorial recommendations.`,
+        },
+        recs: [],
+      };
+    }
+
+    const strictlyScoped = res.data.filter(
+      (r) => String(r?.countryCode || '').trim().toUpperCase() === targetCc
+    );
+
+    return {
+      state: {
+        status: strictlyScoped.length === 0 ? 'empty_verified' : 'ready',
+        countryCode: targetCc,
+        authorityContextKey: ctxKey,
+        previewAuthorized: true,
+        errorMessage: null,
+      },
+      recs: strictlyScoped,
+    };
+  } catch (err: any) {
+    if (!params.isRequestCurrent()) return null;
+    return {
+      state: {
+        status: 'error',
+        countryCode: targetCc,
+        authorityContextKey: ctxKey,
+        previewAuthorized: true,
+        errorMessage: String(err?.message || err || `Failed to load ${targetCc} editorial recommendations.`),
+      },
+      recs: [],
+    };
+  }
+}
 
 interface StudioLayoutProps {
   session: StudioUserSession;
@@ -99,8 +347,35 @@ export function StudioLayout({
   const isCreator = countryScope.source === 'supabase' && countryScope.isCreator === true;
   const isSuperAdmin = session.role === 'Super Admin' || Boolean(countryScope.isSuperAdmin);
 
+  // Authoritative live Supabase recommendations
+  const [liveSupabaseRecs, setLiveSupabaseRecs] = useState<Recommendation[]>([]);
+  // Scoped Studio draft recommendations bound to (countryCode, authorityContextKey)
+  const [activeCountryDraftCatalog, setActiveCountryDraftCatalog] = useState<{
+    countryCode: CountryIsoCode;
+    authorityContextKey: string;
+    recs: Recommendation[];
+  }>({
+    countryCode: 'RS',
+    authorityContextKey: '',
+    recs: [],
+  });
+  const [draftReloadNonce, setDraftReloadNonce] = useState<number>(0);
+
+  const scopeRequestSeqRef = useRef<number>(0);
+  const draftRequestRef = useRef<{
+    requestId: number;
+    countryCode: CountryIsoCode;
+    authorityContextKey: string;
+  }>({
+    requestId: 0,
+    countryCode: activeCountryCode,
+    authorityContextKey: '',
+  });
+
   const refreshCountryScope = useCallback(async (preferredCode?: CountryIsoCode) => {
+    const seq = ++scopeRequestSeqRef.current;
     const scope = await fetchMyStudioCountryScope(session.role);
+    if (seq !== scopeRequestSeqRef.current) return;
     setCountryScope(scope);
     if (scope.allowedCountries.length > 0) {
       setActiveCountryCode((prev) => {
@@ -111,33 +386,7 @@ export function StudioLayout({
         return stillAllowed ? prev : scope.allowedCountries[0].countryCode;
       });
     }
-  }, [session.role]);
-
-  // Authoritative live Supabase recommendations
-  const [liveSupabaseRecs, setLiveSupabaseRecs] = useState<Recommendation[]>([]);
-  // Scoped Studio draft recommendations loaded via includeDraftsForCountryCode (never written to visitor offline cache)
-  const [activeCountryDraftRecs, setActiveCountryDraftRecs] = useState<Recommendation[]>([]);
-
-  useEffect(() => {
-    let cancelled = false;
-    const fetchLiveCatalog = () => {
-      loadRecommendations()
-        .then((res) => {
-          if (!cancelled && Array.isArray(res?.data)) {
-            setLiveSupabaseRecs(res.data);
-          }
-        })
-        .catch(() => {
-          // Keep existing recommendations if offline
-        });
-    };
-    fetchLiveCatalog();
-    window.addEventListener('idemo_recommendations_updated', fetchLiveCatalog);
-    return () => {
-      cancelled = true;
-      window.removeEventListener('idemo_recommendations_updated', fetchLiveCatalog);
-    };
-  }, []);
+  }, [session.role, session.email]);
 
   const activeCountryAccess = countryScope.allowedCountries.find(
     (c) => c.countryCode === activeCountryCode
@@ -171,38 +420,190 @@ export function StudioLayout({
       (activeLaunchStatus !== 'LIVE' || activeCountryAccess?.isTestCountry)
   );
 
+  const authorityContextKey = useMemo(
+    () =>
+      buildStudioAuthorityContextKey({
+        session,
+        countryScope,
+        activeCountryCode,
+        activeCountryAccess,
+      }),
+    [session, countryScope, activeCountryCode, activeCountryAccess]
+  );
+
+  const [draftCatalogState, setDraftCatalogState] = useState<StudioDraftCatalogState>(() => ({
+    status: isDraftCountryActive ? 'loading' : 'idle',
+    countryCode: activeCountryCode,
+    authorityContextKey: '',
+    previewAuthorized: false,
+    errorMessage: null,
+  }));
+
   useEffect(() => {
     let cancelled = false;
-    setActiveCountryDraftRecs([]);
+    const fetchLiveCatalog = () => {
+      loadRecommendations()
+        .then((res) => {
+          if (!cancelled && Array.isArray(res?.data)) {
+            setLiveSupabaseRecs(res.data);
+          }
+        })
+        .catch(() => {
+          // Keep existing recommendations if offline
+        });
+      setDraftReloadNonce((n) => n + 1);
+    };
+    fetchLiveCatalog();
+    window.addEventListener('idemo_recommendations_updated', fetchLiveCatalog);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('idemo_recommendations_updated', fetchLiveCatalog);
+    };
+  }, []);
+
+  useEffect(() => {
+    const requestId = draftRequestRef.current.requestId + 1;
+    const normalizedCc = String(activeCountryCode || '').trim().toUpperCase() as CountryIsoCode;
+    draftRequestRef.current = {
+      requestId,
+      countryCode: normalizedCc,
+      authorityContextKey,
+    };
+
+    // Immediate catalogue invalidation on any country, identity, or authority context change
+    setActiveCountryDraftCatalog({
+      countryCode: normalizedCc,
+      authorityContextKey,
+      recs: [],
+    });
+
     if (!isDraftCountryActive) {
+      setDraftCatalogState({
+        status: 'idle',
+        countryCode: normalizedCc,
+        authorityContextKey,
+        previewAuthorized: false,
+        errorMessage: null,
+      });
       return;
     }
-    loadRecommendations({ includeDraftsForCountryCode: activeCountryCode })
-      .then((res) => {
-        if (!cancelled && Array.isArray(res?.data)) {
-          setActiveCountryDraftRecs(res.data);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setActiveCountryDraftRecs([]);
+
+    setDraftCatalogState({
+      status: 'loading',
+      countryCode: normalizedCc,
+      authorityContextKey,
+      previewAuthorized: false,
+      errorMessage: null,
+    });
+
+    let cancelled = false;
+    const isRequestCurrent = () =>
+      !cancelled &&
+      draftRequestRef.current.requestId === requestId &&
+      draftRequestRef.current.countryCode === normalizedCc &&
+      draftRequestRef.current.authorityContextKey === authorityContextKey;
+
+    void executeScopedStudioDraftLoad({
+      targetCountryCode: normalizedCc,
+      authorityContextKey,
+      countryScope,
+      activeCountryAccess,
+      isRequestCurrent,
+    }).then((outcome) => {
+      if (!outcome || !isRequestCurrent()) return;
+      setActiveCountryDraftCatalog({
+        countryCode: normalizedCc,
+        authorityContextKey,
+        recs: outcome.recs,
       });
+      setDraftCatalogState(outcome.state);
+    });
+
     return () => {
       cancelled = true;
     };
-  }, [activeCountryCode, isDraftCountryActive]);
+  }, [
+    activeCountryCode,
+    isDraftCountryActive,
+    authorityContextKey,
+    countryScope,
+    activeCountryAccess,
+    draftReloadNonce,
+  ]);
 
   const handleDraftCatalogLoaded = useCallback(
     (countryCode: CountryIsoCode, recs: Recommendation[]) => {
-      const targetCc = String(countryCode || '').trim().toUpperCase();
-      if (targetCc && targetCc === String(activeCountryCode || '').trim().toUpperCase()) {
-        const strictlyScoped = Array.isArray(recs)
-          ? recs.filter((r) => String(r?.countryCode || '').trim().toUpperCase() === targetCc)
-          : [];
-        setActiveCountryDraftRecs(strictlyScoped);
+      const targetCc = String(countryCode || '').trim().toUpperCase() as CountryIsoCode;
+      const activeCc = String(activeCountryCode || '').trim().toUpperCase();
+      if (
+        !targetCc ||
+        targetCc !== activeCc ||
+        countryScope.source !== 'supabase' ||
+        !countryScope.authenticated ||
+        !activeCountryAccess ||
+        draftRequestRef.current.countryCode !== targetCc ||
+        draftRequestRef.current.authorityContextKey !== authorityContextKey
+      ) {
+        return;
+      }
+      const strictlyScoped = Array.isArray(recs)
+        ? recs.filter((r) => String(r?.countryCode || '').trim().toUpperCase() === targetCc)
+        : [];
+      setActiveCountryDraftCatalog({
+        countryCode: targetCc,
+        authorityContextKey,
+        recs: strictlyScoped,
+      });
+      if (strictlyScoped.length > 0) {
+        setDraftCatalogState({
+          status: 'ready',
+          countryCode: targetCc,
+          authorityContextKey,
+          previewAuthorized: true,
+          errorMessage: null,
+        });
       }
     },
-    [activeCountryCode]
+    [activeCountryCode, countryScope, activeCountryAccess, authorityContextKey]
   );
+
+  // Guard rendered draft recs against current country + authority context (prevents transitional flash)
+  const activeCountryDraftRecs = useMemo<Recommendation[]>(() => {
+    const activeCc = String(activeCountryCode || '').trim().toUpperCase();
+    if (
+      activeCountryDraftCatalog.countryCode !== activeCc ||
+      activeCountryDraftCatalog.authorityContextKey !== authorityContextKey
+    ) {
+      return [];
+    }
+    return activeCountryDraftCatalog.recs;
+  }, [activeCountryDraftCatalog, activeCountryCode, authorityContextKey]);
+
+  const effectiveDraftCatalogState = useMemo<StudioDraftCatalogState>(() => {
+    const activeCc = String(activeCountryCode || '').trim().toUpperCase() as CountryIsoCode;
+    if (!isDraftCountryActive) {
+      return {
+        status: 'idle',
+        countryCode: activeCc,
+        authorityContextKey,
+        previewAuthorized: false,
+        errorMessage: null,
+      };
+    }
+    if (
+      draftCatalogState.countryCode !== activeCc ||
+      draftCatalogState.authorityContextKey !== authorityContextKey
+    ) {
+      return {
+        status: 'loading',
+        countryCode: activeCc,
+        authorityContextKey,
+        previewAuthorized: false,
+        errorMessage: null,
+      };
+    }
+    return draftCatalogState;
+  }, [draftCatalogState, activeCountryCode, authorityContextKey, isDraftCountryActive]);
 
   const mergedStudioRecommendations = useMemo<Recommendation[]>(() => {
     const map = new Map<string, Recommendation>();
@@ -222,6 +623,14 @@ export function StudioLayout({
 
   useEffect(() => {
     let cancelled = false;
+    // Immediately invalidate previous scope/catalogue whenever authenticated identity changes
+    draftRequestRef.current.requestId += 1;
+    setCountryScope(buildFallbackStudioCountryScope(session.role));
+    setActiveCountryDraftCatalog({
+      countryCode: activeCountryCode,
+      authorityContextKey: '',
+      recs: [],
+    });
     void activatePendingCountryTeamInvitationsOnLogin()
       .catch(() => ({ activatedCountryCodes: [], errors: [] }))
       .finally(() => {
@@ -232,12 +641,25 @@ export function StudioLayout({
     return () => {
       cancelled = true;
     };
-  }, [refreshCountryScope]);
+  }, [refreshCountryScope, session.email, session.role]);
 
   const handleSelectCountry = (nextCode: CountryIsoCode) => {
     const allowed = countryScope.allowedCountries.some((c) => c.countryCode === nextCode);
     if (!allowed) return;
-    setActiveCountryDraftRecs([]);
+    // Immediately invalidate prior country's catalogue and pending request generation
+    draftRequestRef.current.requestId += 1;
+    setActiveCountryDraftCatalog({
+      countryCode: nextCode,
+      authorityContextKey: '',
+      recs: [],
+    });
+    setDraftCatalogState({
+      status: nextCode === 'RS' ? 'idle' : 'loading',
+      countryCode: nextCode,
+      authorityContextKey: '',
+      previewAuthorized: false,
+      errorMessage: null,
+    });
     setActiveCountryCode(nextCode);
     setTargetRecId(undefined);
     setTargetPartnerId(undefined);
@@ -328,6 +750,12 @@ export function StudioLayout({
             onDraftCatalogLoaded={handleDraftCatalogLoaded}
             onExitToWorkspace={() => setActiveTab('dashboard')}
             onFinishOpenCountry={async (code) => {
+              draftRequestRef.current.requestId += 1;
+              setActiveCountryDraftCatalog({
+                countryCode: code,
+                authorityContextKey: '',
+                recs: [],
+              });
               await refreshCountryScope(code);
               setActiveCountryCode(code);
               try {
@@ -377,6 +805,8 @@ export function StudioLayout({
             canApproveMedia={canApproveMedia}
             canManageCountryDrafts={canManageCountryDrafts}
             customRecommendations={mergedStudioRecommendations}
+            draftCatalogState={effectiveDraftCatalogState}
+            onRetryDraftCatalogLoad={() => setDraftReloadNonce((n) => n + 1)}
             editorialStatuses={editorialStatuses}
             onUpdateEditorialStatuses={onUpdateEditorialStatuses}
             targetRecId={targetRecId}

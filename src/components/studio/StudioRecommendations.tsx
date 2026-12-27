@@ -70,6 +70,7 @@ import {
 import { StudioTab } from './types';
 import { STUDIO_NEUTRAL_MEDIA } from '../../lib/studioCountryMedia';
 import { StudioBulkMediaImportDrawer } from './StudioBulkMediaImportDrawer';
+import type { StudioDraftCatalogState } from './StudioLayout';
 
 interface StudioRecommendationsProps {
   activeCountryCode?: CountryIsoCode;
@@ -78,6 +79,8 @@ interface StudioRecommendationsProps {
   canApproveMedia?: boolean;
   canManageCountryDrafts?: boolean;
   customRecommendations?: Recommendation[];
+  draftCatalogState?: StudioDraftCatalogState;
+  onRetryDraftCatalogLoad?: () => void;
   editorialStatuses?: Record<string, 'CANDIDATE' | 'NEEDS RESEARCH' | 'APPROVED' | 'MERGE CANDIDATE' | 'RETIRED'>;
   onUpdateEditorialStatuses?: (statuses: Record<string, 'CANDIDATE' | 'NEEDS RESEARCH' | 'APPROVED' | 'MERGE CANDIDATE' | 'RETIRED'>) => void;
   onAddCustomRecommendation?: (rec: Recommendation) => void;
@@ -95,6 +98,8 @@ export function StudioRecommendations({
   canApproveMedia = false,
   canManageCountryDrafts = false,
   customRecommendations = [],
+  draftCatalogState,
+  onRetryDraftCatalogLoad,
   editorialStatuses = {},
   onUpdateEditorialStatuses,
   onAddCustomRecommendation,
@@ -1136,28 +1141,81 @@ export function StudioRecommendations({
 
       {/* Visual Photographic Card Grid (Matches Render 02) */}
       {filteredRecs.length === 0 ? (
-        <div className="bg-white border border-[#E4E0D6] rounded-2xl p-10 text-center space-y-3">
-          <p className="font-serif text-xl font-bold text-[#2D3025]">
-            {allRecs.length === 0
-              ? `No recommendations for ${activeCountryName} yet`
-              : 'No recommendations match your search'}
-          </p>
-          <p className="text-sm text-[#6B6D61] max-w-md mx-auto">
-            {allRecs.length === 0
-              ? 'Upload a CSV (opens in Excel) or JSON list using the import bar above, or add your first curated place manually.'
-              : 'Try clearing the search box or switching filter tabs above.'}
-          </p>
-          {allRecs.length === 0 && (
-            <button
-              type="button"
-              onClick={handleCreateNew}
-              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#800020] text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
-            >
-              <Plus size={16} />
-              <span>Add first place</span>
-            </button>
-          )}
-        </div>
+        allRecs.length === 0 && draftCatalogState?.status === 'loading' ? (
+          <div
+            data-testid="recs-catalog-loading-state"
+            className="bg-white border border-[#E4E0D6] rounded-2xl p-10 text-center space-y-3"
+          >
+            <p className="font-serif text-xl font-bold text-[#2D3025]">
+              Loading {activeCountryName} editorial catalogue...
+            </p>
+            <p className="text-sm text-[#6B6D61] max-w-md mx-auto">
+              Verifying authoritative country access and retrieving saved recommendations from Supabase.
+            </p>
+          </div>
+        ) : allRecs.length === 0 && draftCatalogState?.status === 'denied' ? (
+          <div
+            data-testid="recs-catalog-denied-state"
+            className="bg-[#FDF6F6] border border-[#E7C6C6] rounded-2xl p-10 text-center space-y-3"
+          >
+            <p className="font-serif text-xl font-bold text-[#7D1821]">
+              Editorial preview access required for {activeCountryName}
+            </p>
+            <p className="text-sm text-[#5B5D51] max-w-md mx-auto">
+              {draftCatalogState.errorMessage ||
+                `Your account does not currently hold active editorial preview authority for ${activeCountryName}.`}
+            </p>
+          </div>
+        ) : allRecs.length === 0 && draftCatalogState?.status === 'error' ? (
+          <div
+            data-testid="recs-catalog-error-state"
+            className="bg-[#FCF8EE] border border-[#E6D5AA] rounded-2xl p-10 text-center space-y-3"
+          >
+            <p className="font-serif text-xl font-bold text-[#6E4F12]">
+              Could not load {activeCountryName} recommendations
+            </p>
+            <p className="text-sm text-[#5B5D51] max-w-md mx-auto">
+              {draftCatalogState.errorMessage ||
+                'Supabase editorial retrieval failed. Existing saved recommendations have not been modified.'}
+            </p>
+            {onRetryDraftCatalogLoad && (
+              <button
+                type="button"
+                data-testid="recs-catalog-retry-btn"
+                onClick={onRetryDraftCatalogLoad}
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#2D3025] hover:bg-[#3E4234] text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
+              >
+                <span>Retry loading</span>
+              </button>
+            )}
+          </div>
+        ) : (
+          <div
+            data-testid={allRecs.length === 0 ? 'recs-catalog-empty-state' : 'recs-catalog-no-search-match'}
+            className="bg-white border border-[#E4E0D6] rounded-2xl p-10 text-center space-y-3"
+          >
+            <p className="font-serif text-xl font-bold text-[#2D3025]">
+              {allRecs.length === 0
+                ? `No recommendations for ${activeCountryName} yet`
+                : 'No recommendations match your search'}
+            </p>
+            <p className="text-sm text-[#6B6D61] max-w-md mx-auto">
+              {allRecs.length === 0
+                ? 'Upload a CSV (opens in Excel) or JSON list using the import bar above, or add your first curated place manually.'
+                : 'Try clearing the search box or switching filter tabs above.'}
+            </p>
+            {allRecs.length === 0 && effectiveCanManageDrafts && (
+              <button
+                type="button"
+                onClick={handleCreateNew}
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#800020] text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
+              >
+                <Plus size={16} />
+                <span>Add first place</span>
+              </button>
+            )}
+          </div>
+        )
       ) : (
         <div
           data-testid="recommendations-visual-card-grid"
