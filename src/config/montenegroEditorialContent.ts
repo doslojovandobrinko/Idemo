@@ -19,7 +19,7 @@ export interface CountryFooterCopy {
   offlineBanner: string;
 }
 
-export const COUNTRY_FOOTER_COPY: Record<CountryId, CountryFooterCopy> = {
+export const COUNTRY_FOOTER_COPY: Record<string, CountryFooterCopy> = {
   serbia: {
     editionBadge: 'EXPO 2027 • REPUBLIC OF SERBIA',
     disclaimerEn: 'Independent guide and personal planner portfolio. Not affiliated with the official organizers of EXPO 2027 in Belgrade.',
@@ -43,6 +43,30 @@ export const COUNTRY_FOOTER_COPY: Record<CountryId, CountryFooterCopy> = {
     disclaimerEn: 'Independent curated guide and personal travel planner for Hungary. 100% private, zero tracking, offline-ready.',
     disclaimerSr: 'Nezavisni urednički vodič i lični planer putovanja za Mađarsku. 100% privatno, bez praćenja, radi oflajn.',
     offlineBanner: 'Once loaded online, your Hungary recommendations and saved plans remain available without internet.',
+  },
+  turkey: {
+    editionBadge: 'IDEMO TURKEY • BOSPHORUS & ANATOLIA EDITION',
+    disclaimerEn: 'Independent curated guide and personal travel planner for Turkey. 100% private, zero tracking, offline-ready.',
+    disclaimerSr: 'Nezavisni urednički vodič i lični planer putovanja za Tursku. 100% privatno, bez praćenja, radi oflajn.',
+    offlineBanner: 'Once loaded online, your Turkey recommendations and saved plans remain available without internet.',
+  },
+  spain: {
+    editionBadge: 'IDEMO SPAIN • IBERIAN EDITION',
+    disclaimerEn: 'Independent curated guide and personal travel planner for Spain. 100% private, zero tracking, offline-ready.',
+    disclaimerSr: 'Nezavisni urednički vodič i lični planer putovanja za Španiju. 100% privatno, bez praćenja, radi oflajn.',
+    offlineBanner: 'Once loaded online, your Spain recommendations and saved plans remain available without internet.',
+  },
+  greece: {
+    editionBadge: 'IDEMO GREECE • AEGEAN & HELLENIC EDITION',
+    disclaimerEn: 'Independent curated guide and personal travel planner for Greece. 100% private, zero tracking, offline-ready.',
+    disclaimerSr: 'Nezavisni urednički vodič i lični planer putovanja za Grčku. 100% privatno, bez praćenja, radi oflajn.',
+    offlineBanner: 'Once loaded online, your Greece recommendations and saved plans remain available without internet.',
+  },
+  italy: {
+    editionBadge: 'IDEMO ITALY • MEDITERRANEAN & HERITAGE EDITION',
+    disclaimerEn: 'Independent curated guide and personal travel planner for Italy. 100% private, zero tracking, offline-ready.',
+    disclaimerSr: 'Nezavisni urednički vodič i lični planer putovanja za Italiju. 100% privatno, bez praćenja, radi oflajn.',
+    offlineBanner: 'Once loaded online, your Italy recommendations and saved plans remain available without internet.',
   },
 };
 

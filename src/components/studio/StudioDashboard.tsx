@@ -13,6 +13,7 @@ import {
   FileCheck,
   Award,
   Building2,
+  Eye,
 } from 'lucide-react';
 import { StudioUserSession, StudioTab } from './types';
 import { CuratorAttentionRadar } from './CuratorAttentionRadar';
@@ -39,6 +40,7 @@ import {
   isAssetForeignToCountry,
   resolveStudioCountryMedia,
 } from '../../lib/studioCountryMedia';
+import { resolveMediaDisplayUrl } from '../../utils/assetHelper';
 
 interface StudioDashboardProps {
   session: StudioUserSession;
@@ -214,22 +216,48 @@ export function StudioDashboard({
         ).length;
   const draftCount = Math.max(0, activeRecTotal - approvedCount);
 
-  const featuredRecImage = useMemo(() => {
+  const featuredRecMedia = useMemo(() => {
     if (cardPhotos.recommendations.isCountryPhotograph) {
-      return cardPhotos.recommendations.src;
+      return { src: cardPhotos.recommendations.src, privateStoragePath: undefined as string | undefined };
     }
     for (const r of allRecs) {
       const resolved = getStudioCardPreviewMedia(r as any, activeCountryCode);
       if (
         resolved.isApprovedMedia &&
-        resolved.src &&
-        !isAssetForeignToCountry(resolved.src, activeCountryCode)
+        (resolved.privateStoragePath || resolved.src) &&
+        !isAssetForeignToCountry(resolved.privateStoragePath || resolved.src, activeCountryCode)
       ) {
-        return resolved.src;
+        return {
+          src: resolved.src,
+          privateStoragePath: resolved.privateStoragePath,
+        };
       }
     }
-    return cardPhotos.recommendations.src;
+    return { src: cardPhotos.recommendations.src, privateStoragePath: undefined as string | undefined };
   }, [allRecs, activeCountryCode, cardPhotos.recommendations]);
+
+  const [resolvedFeaturedPrivateUrl, setResolvedFeaturedPrivateUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const privPath = featuredRecMedia.privateStoragePath;
+    if (!privPath) {
+      setResolvedFeaturedPrivateUrl(null);
+      return;
+    }
+    void resolveMediaDisplayUrl(privPath, 3600)
+      .then((url) => {
+        if (!cancelled && url) setResolvedFeaturedPrivateUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setResolvedFeaturedPrivateUrl(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [featuredRecMedia.privateStoragePath, activeCountryCode]);
+
+  const featuredRecImage = resolvedFeaturedPrivateUrl || featuredRecMedia.src;
 
   const primaryWorkspaceCards: WorkspacePhotoCardSpec[] = [
     {
@@ -472,6 +500,16 @@ export function StudioDashboard({
                 <span>Add country</span>
               </button>
             )}
+
+            <button
+              type="button"
+              data-testid="dashboard-preview-es-gr-btn"
+              onClick={() => onNavigateTab('preview')}
+              className="min-h-[44px] px-4 py-2.5 rounded-xl bg-white hover:bg-[#FAF6EC] border border-[#2D3025]/40 hover:border-[#800020] text-[#2D3025] hover:text-[#800020] text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer shadow-2xs whitespace-nowrap"
+            >
+              <Eye size={16} className="text-[#800020]" />
+              <span>Preview ES · GR · TR · IT</span>
+            </button>
 
             <button
               type="button"

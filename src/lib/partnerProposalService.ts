@@ -413,7 +413,15 @@ export function savePartnerRecommendationProposal(
           ? 'Croatia'
           : newProposal.countryId === 'montenegro'
             ? 'Montenegro'
-            : 'Serbia';
+            : newProposal.countryId === 'turkey'
+              ? 'Turkey'
+              : newProposal.countryId === 'spain'
+                ? 'Spain'
+                : newProposal.countryId === 'greece'
+                  ? 'Greece'
+                  : newProposal.countryId === 'italy'
+                    ? 'Italy'
+                    : 'Serbia';
     const defaultServiceAreaId =
       newProposal.countryId === 'hungary'
         ? 'sa-hu-budapest-danube-bend'
@@ -421,7 +429,15 @@ export function savePartnerRecommendationProposal(
           ? 'sa-hr-zagreb-inland'
           : newProposal.countryId === 'montenegro'
             ? 'sa-me-kotor-coast'
-            : 'sa-serbia-belgrade';
+            : newProposal.countryId === 'turkey'
+              ? 'sa-tr-istanbul-bosphorus'
+              : newProposal.countryId === 'spain'
+                ? 'sa-es-madrid-castile'
+                : newProposal.countryId === 'greece'
+                  ? 'sa-gr-athens-attica'
+                  : newProposal.countryId === 'italy'
+                    ? 'sa-it-rome-lazio'
+                    : 'sa-serbia-belgrade';
     saveLocalStudioDraft({
       id: recDraftId,
       title: newProposal.title,

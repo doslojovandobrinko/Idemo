@@ -3,7 +3,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import type { CountryIsoCode, CountryId } from '../config/countries';
+import {
+  type CountryIsoCode,
+  type CountryId,
+  findCountryConfigStrict,
+} from '../config/countries';
 
 export type SupportedUnavailabilityLang = 'en' | 'sr' | 'hu' | 'de' | 'es' | 'ru' | 'zh';
 
@@ -35,13 +39,17 @@ export interface PartnerUnavailabilityInput {
 
 const COUNTRY_NAME_BY_LANG: Record<
   SupportedUnavailabilityLang,
-  Record<CountryIsoCode, string>
+  Record<string, string>
 > = {
   en: {
     RS: 'Serbia',
     ME: 'Montenegro',
     HR: 'Croatia',
     HU: 'Hungary',
+    ES: 'Spain',
+    GR: 'Greece',
+    IT: 'Italy',
+    TR: 'Turkey',
   },
   // Genitive case for "Uživajte u otkrivanju {Country} uz IDEMO."
   sr: {
@@ -49,6 +57,10 @@ const COUNTRY_NAME_BY_LANG: Record<
     ME: 'Crne Gore',
     HR: 'Hrvatske',
     HU: 'Mađarske',
+    ES: 'Španije',
+    GR: 'Grčke',
+    IT: 'Italije',
+    TR: 'Turske',
   },
   // Possessor before "felfedezését" in "Élvezze {Country} felfedezését az IDEMO-val."
   hu: {
@@ -56,6 +68,10 @@ const COUNTRY_NAME_BY_LANG: Record<
     ME: 'Montenegró',
     HR: 'Horvátország',
     HU: 'Magyarország',
+    ES: 'Spanyolország',
+    GR: 'Görögország',
+    IT: 'Olaszország',
+    TR: 'Törökország',
   },
   // Dative after "von" in "Viel Freude beim Entdecken von {Country} mit IDEMO."
   de: {
@@ -63,6 +79,10 @@ const COUNTRY_NAME_BY_LANG: Record<
     ME: 'Montenegro',
     HR: 'Kroatien',
     HU: 'Ungarn',
+    ES: 'Spanien',
+    GR: 'Griechenland',
+    IT: 'Italien',
+    TR: 'der Türkei',
   },
   // Direct object after "descubriendo" in "Disfrute descubriendo {Country} con IDEMO."
   es: {
@@ -70,6 +90,10 @@ const COUNTRY_NAME_BY_LANG: Record<
     ME: 'Montenegro',
     HR: 'Croacia',
     HU: 'Hungría',
+    ES: 'España',
+    GR: 'Grecia',
+    IT: 'Italia',
+    TR: 'Turquía',
   },
   // Genitive case after "открытием" in "Наслаждайтесь открытием {Country} вместе с IDEMO."
   ru: {
@@ -77,12 +101,20 @@ const COUNTRY_NAME_BY_LANG: Record<
     ME: 'Черногории',
     HR: 'Хорватии',
     HU: 'Венгрии',
+    ES: 'Испании',
+    GR: 'Греции',
+    IT: 'Италии',
+    TR: 'Турции',
   },
   zh: {
     RS: '塞尔维亚',
     ME: '黑山',
     HR: '克罗地亚',
     HU: '匈牙利',
+    ES: '西班牙',
+    GR: '希腊',
+    IT: '意大利',
+    TR: '土耳其',
   },
 };
 
@@ -105,11 +137,20 @@ export function normalizeUnavailabilityLang(language?: string | null): Supported
 export function normalizeUnavailabilityCountryCode(
   country?: CountryId | CountryIsoCode | string | null
 ): CountryIsoCode {
-  const raw = String(country || 'RS').trim().toUpperCase();
-  if (raw === 'ME' || raw === 'MONTENEGRO') return 'ME';
-  if (raw === 'HR' || raw === 'CROATIA') return 'HR';
-  if (raw === 'HU' || raw === 'HUNGARY') return 'HU';
-  return 'RS';
+  const raw = String(country || '').trim();
+  if (!raw) return 'RS';
+  const upper = raw.toUpperCase();
+  if (upper === 'RS' || upper === 'SERBIA') return 'RS';
+  if (upper === 'ME' || upper === 'MONTENEGRO') return 'ME';
+  if (upper === 'HR' || upper === 'CROATIA') return 'HR';
+  if (upper === 'HU' || upper === 'HUNGARY') return 'HU';
+  if (upper === 'ES' || upper === 'SPAIN') return 'ES';
+  if (upper === 'GR' || upper === 'GREECE') return 'GR';
+  if (upper === 'IT' || upper === 'ITALY') return 'IT';
+  if (upper === 'TR' || upper === 'TURKEY' || upper === 'TÜRKIYE') return 'TR';
+  const cfg = findCountryConfigStrict(raw);
+  if (cfg?.countryCode) return cfg.countryCode;
+  return (/^[A-Z]{2,8}$/.test(upper) ? upper : 'RS') as CountryIsoCode;
 }
 
 export function getConciergeUnavailabilityCopy(
@@ -118,7 +159,12 @@ export function getConciergeUnavailabilityCopy(
 ): ConciergeUnavailabilityCopy {
   const lang = normalizeUnavailabilityLang(language);
   const countryCode = normalizeUnavailabilityCountryCode(country);
-  const countryName = COUNTRY_NAME_BY_LANG[lang][countryCode];
+  const cfg = findCountryConfigStrict(countryCode);
+  const countryName =
+    COUNTRY_NAME_BY_LANG[lang][countryCode] ||
+    cfg?.name?.[lang] ||
+    cfg?.name?.en ||
+    countryCode;
 
   switch (lang) {
     case 'sr':

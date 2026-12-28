@@ -206,6 +206,70 @@ export const HUNGARY_REGIONS = [
   { id: 'hu_gyor', name: { en: 'Győr, Pannonhalma & Sopron', hu: 'Győr, Pannonhalma és Sopron', sr: 'Đer, Panonhalma i Šopron', es: 'Győr, Pannonhalma y Sopron', de: 'Győr, Pannonhalma & Sopron', ru: 'Дьёр, Паннонхалма и Шопрон', zh: '杰尔、潘诺恩哈尔马与肖普朗' }, icon: '⛪', locations: ['Győr', 'Pannonhalma', 'Sopron', 'Fertőd', 'Esterházy', 'Fertő', 'Neusiedl'] },
 ];
 
+export const SPAIN_BASE_HUBS: Hub[] = [
+  { id: 'madrid_sol', name: { en: 'Puerta del Sol, Madrid', es: 'Puerta del Sol, Madrid', sr: 'Puerta del Sol, Madrid', hu: 'Puerta del Sol, Madrid', de: 'Puerta del Sol, Madrid', ru: 'Пуэрта-дель-Соль, Мадрид', zh: '马德里太阳门广场' }, coordinates: { lat: 40.4169, lng: -3.7035 } },
+  { id: 'barcelona_gotic', name: { en: 'Barri Gòtic, Barcelona', es: 'Barri Gòtic, Barcelona', sr: 'Gotska četvrt, Barselona', hu: 'Gótikus negyed, Barcelona', de: 'Barri Gòtic, Barcelona', ru: 'Готический квартал, Барселона', zh: '巴塞罗那哥特区' }, coordinates: { lat: 41.3833, lng: 2.1769 } },
+  { id: 'seville_santa_cruz', name: { en: 'Santa Cruz, Seville', es: 'Santa Cruz, Sevilla', sr: 'Santa Kruz, Sevilja', hu: 'Santa Cruz, Sevilla', de: 'Santa Cruz, Sevilla', ru: 'Санта-Крус, Севилья', zh: '塞维利亚圣克鲁斯区' }, coordinates: { lat: 37.3861, lng: -5.9922 } },
+  { id: 'san_sebastian_concha', name: { en: 'La Concha, San Sebastián', es: 'La Concha, San Sebastián', sr: 'La Konča, San Sebastijan', hu: 'La Concha, San Sebastián', de: 'La Concha, San Sebastián', ru: 'Ла-Конча, Сан-Себастьян', zh: '圣塞巴斯蒂安贝壳湾' }, coordinates: { lat: 43.3183, lng: -1.9812 } },
+  { id: 'madrid_barajas', name: { en: 'Madrid Barajas Airport (MAD)', es: 'Aeropuerto Madrid-Barajas (MAD)', sr: 'Aerodrom Madrid-Barahas (MAD)', hu: 'Madrid-Barajas repülőtér (MAD)', de: 'Flughafen Madrid-Barajas (MAD)', ru: 'Аэропорт Мадрид-Барахас (MAD)', zh: '马德里巴拉哈斯机场 (MAD)' }, coordinates: { lat: 40.4983, lng: -3.5676 } },
+];
+
+export const GREECE_BASE_HUBS: Hub[] = [
+  { id: 'athens_syntagma', name: { en: 'Syntagma & Plaka, Athens', sr: 'Sintagma i Plaka, Atina', hu: 'Szintagma és Plaka, Athén', es: 'Syntagma y Plaka, Atenas', de: 'Syntagma & Plaka, Athen', ru: 'Синтагма и Плака, Афины', zh: '雅典宪法广场与普拉卡' }, coordinates: { lat: 37.9755, lng: 23.7348 } },
+  { id: 'santorini_oia', name: { en: 'Oia & Fira, Santorini', sr: 'Ija i Fira, Santorini', hu: 'Oia és Fira, Szantorini', es: 'Oia y Fira, Santorini', de: 'Oia & Fira, Santorin', ru: 'Ия и Фира, Санторини', zh: '圣托里尼伊亚与费拉' }, coordinates: { lat: 36.4618, lng: 25.3753 } },
+  { id: 'crete_chania', name: { en: 'Chania Old Harbour, Crete', sr: 'Stara luka Hanja, Krit', hu: 'Hania régi kikötő, Kréta', es: 'Puerto Viejo de Chania, Creta', de: 'Alter Hafen Chania, Kreta', ru: 'Старая гавань Ханьи, Крит', zh: '克里特岛干尼亚旧港' }, coordinates: { lat: 35.5180, lng: 24.0180 } },
+  { id: 'thessaloniki_waterfront', name: { en: 'Thessaloniki Waterfront', sr: 'Solunska obala', hu: 'Szaloniki tengerpart', es: 'Paseo marítimo de Tesalónica', de: 'Uferpromenade Thessaloniki', ru: 'Набережная Салоник', zh: '塞萨洛尼基海滨大道' }, coordinates: { lat: 40.6320, lng: 22.9400 } },
+  { id: 'athens_airport', name: { en: 'Athens Intl. Airport (ATH)', sr: 'Aerodrom Atina (ATH)', hu: 'Athéni repülőtér (ATH)', es: 'Aeropuerto de Atenas (ATH)', de: 'Flughafen Athen (ATH)', ru: 'Аэропорт Афин (ATH)', zh: '雅典国际机场 (ATH)' }, coordinates: { lat: 37.9364, lng: 23.9445 } },
+];
+
+export const SPAIN_REGIONS = [
+  { id: 'es_andalusia', name: { en: 'Andalusia', es: 'Andalucía', sr: 'Andaluzija', hu: 'Andalúzia', de: 'Andalusien', ru: 'Андалусия', zh: '安达卢西亚' }, icon: '🏛️', locations: ['Granada', 'Seville', 'Sevilla', 'Córdoba', 'Cordoba', 'Ronda', 'Málaga', 'Malaga', 'Cádiz', 'Cadiz', 'Jerez', 'Alhambra', 'Andalusia', 'Andalucía'] },
+  { id: 'es_madrid_castile', name: { en: 'Madrid & Castile', es: 'Madrid y Castilla', sr: 'Madrid i Kastilja', hu: 'Madrid és Kasztília', de: 'Madrid & Kastilien', ru: 'Мадрид и Кастилия', zh: '马德里与卡斯蒂利亚' }, icon: '👑', locations: ['Madrid', 'Toledo', 'Segovia', 'Salamanca', 'Ávila', 'Avila', 'Cuenca', 'Ribera del Duero', 'Castile', 'Castilla'] },
+  { id: 'es_catalonia', name: { en: 'Catalonia & Levant', es: 'Cataluña y Levante', sr: 'Katalonija i Levante', hu: 'Katalónia és Levante', de: 'Katalonien & Levante', ru: 'Каталония и Левант', zh: '加泰罗尼亚与瓦伦西亚' }, icon: '🎨', locations: ['Barcelona', 'Girona', 'Priorat', 'Costa Brava', 'Tarragona', 'Valencia', 'Catalonia', 'Cataluña', 'Montserrat'] },
+  { id: 'es_north_basque', name: { en: 'Basque Country, Rioja & North', es: 'País Vasco, Rioja y Norte', sr: 'Baskija, Rioha i Sever', hu: 'Baszkföld, Rioja és Észak', de: 'Baskenland, Rioja & Norden', ru: 'Страна Басков, Риоха и Север', zh: '巴斯克、里奥哈与北部' }, icon: '🍷', locations: ['San Sebastián', 'San Sebastian', 'Donostia', 'Bilbao', 'Rioja', 'La Rioja', 'Santiago', 'Galicia', 'Asturias', 'Picos de Europa', 'Cantabria', 'Basque'] },
+  { id: 'es_islands', name: { en: 'Balearic & Canary Islands', es: 'Islas Baleares y Canarias', sr: 'Balearska i Kanarska ostrva', hu: 'Baleár- és Kanári-szigetek', de: 'Balearen & Kanaren', ru: 'Балеарские и Канарские острова', zh: '巴利阿里与加那利群岛' }, icon: '🏝️', locations: ['Mallorca', 'Menorca', 'Ibiza', 'Formentera', 'Tenerife', 'Lanzarote', 'Gran Canaria', 'La Palma', 'Balearic', 'Canary'] },
+];
+
+export const GREECE_REGIONS = [
+  { id: 'gr_athens_attica', name: { en: 'Athens & Attica', sr: 'Atina i Atika', hu: 'Athén és Attika', es: 'Atenas y Ática', de: 'Athen & Attika', ru: 'Афины и Аттика', zh: '雅典与阿提卡' }, icon: '🏛️', locations: ['Athens', 'Atina', 'Attica', 'Acropolis', 'Plaka', 'Sounion', 'Hydra', 'Aegina', 'Delphi', 'Riviera'] },
+  { id: 'gr_cyclades', name: { en: 'Cyclades & Aegean Islands', sr: 'Kikladi i Egejska ostrva', hu: 'Kükládok és Égei-szigetek', es: 'Cícladas e Islas del Egeo', de: 'Kykladen & Ägäis', ru: 'Киклады и Эгейские острова', zh: '基克拉泽斯与爱琴海群岛' }, icon: '🌅', locations: ['Santorini', 'Mykonos', 'Paros', 'Naxos', 'Milos', 'Sifnos', 'Folegandros', 'Syros', 'Delos', 'Rhodes', 'Symi', 'Cyclades', 'Aegean'] },
+  { id: 'gr_crete', name: { en: 'Crete', sr: 'Krit', hu: 'Kréta', es: 'Creta', de: 'Kreta', ru: 'Крит', zh: '克里特岛' }, icon: '⛰️', locations: ['Crete', 'Krit', 'Chania', 'Rethymno', 'Heraklion', 'Knossos', 'Samaria', 'Elounda', 'Balos', 'Elafonisi'] },
+  { id: 'gr_peloponnese', name: { en: 'Peloponnese & Ionian', sr: 'Peloponez i Jonska ostrva', hu: 'Peloponnészosz és Jón-szigetek', es: 'Peloponeso e Islas Jónicas', de: 'Peloponnes & Ionische Inseln', ru: 'Пелопоннес и Ионические острова', zh: '伯罗奔尼撒与爱奥尼亚群岛' }, icon: '🏺', locations: ['Peloponnese', 'Nafplio', 'Monemvasia', 'Mystras', 'Mani', 'Epidaurus', 'Olympia', 'Nemea', 'Corfu', 'Kefalonia', 'Zakynthos', 'Lefkada', 'Paxos', 'Ionian'] },
+  { id: 'gr_north_epirus', name: { en: 'Meteora, Epirus & North', sr: 'Meteori, Epir i Sever', hu: 'Meteora, Epirusz és Észak', es: 'Meteora, Epiro y Norte', de: 'Meteora, Epirus & Norden', ru: 'Метеоры, Эпир и Север', zh: '迈泰奥拉、伊庇鲁斯与北部' }, icon: '🌲', locations: ['Meteora', 'Zagori', 'Vikos', 'Ioannina', 'Epirus', 'Thessaloniki', 'Halkidiki', 'Mount Olympus', 'Olympus', 'Pelion', 'Naoussa', 'Kavala'] },
+];
+
+export const TURKEY_BASE_HUBS: Hub[] = [
+  { id: 'istanbul_sultanahmet', name: { en: 'Sultanahmet & Historic Peninsula, Istanbul', sr: 'Sultanahmet i Istorijsko poluostrvo, Istanbul', hu: 'Sultanahmet és a Történelmi Félsziget, Isztambul', es: 'Sultanahmet y Península Histórica, Estambul', de: 'Sultanahmet & Historische Halbinsel, Istanbul', ru: 'Султанахмет и Исторический полуостров, Стамбул', zh: '伊斯坦布尔苏丹阿合麦特老城' }, coordinates: { lat: 41.0082, lng: 28.9784 } },
+  { id: 'istanbul_karakoy', name: { en: 'Karaköy & Galata, Istanbul', sr: 'Karakoj i Galata, Istanbul', hu: 'Karaköy és Galata, Isztambul', es: 'Karaköy y Gálata, Estambul', de: 'Karaköy & Galata, Istanbul', ru: 'Каракёй и Галата, Стамбул', zh: '伊斯坦布尔卡拉柯伊与加拉太' }, coordinates: { lat: 41.0256, lng: 28.9742 } },
+  { id: 'cappadocia_goreme', name: { en: 'Göreme & Uçhisar, Cappadocia', sr: 'Goreme i Učhisar, Kapadokija', hu: 'Göreme és Uçhisar, Kappadókia', es: 'Göreme y Uçhisar, Capadocia', de: 'Göreme & Uçhisar, Kappadokien', ru: 'Гёреме и Учхисар, Каппадокия', zh: '卡帕多奇亚格雷梅与乌奇萨尔' }, coordinates: { lat: 38.6431, lng: 34.8289 } },
+  { id: 'izmir_ephesus', name: { en: 'Izmir & Urla Aegean Coast', sr: 'Izmir i Urla, Egejska obala', hu: 'Izmir és Urla égei partvidék', es: 'Esmirna y Urla, Costa del Egeo', de: 'Izmir & Urla, Ägäisküste', ru: 'Измир и Урла, Эгейское побережье', zh: '伊兹密尔与乌尔拉爱琴海海岸' }, coordinates: { lat: 38.4237, lng: 27.1428 } },
+  { id: 'istanbul_airport', name: { en: 'Istanbul Airport (IST)', sr: 'Aerodrom Istanbul (IST)', hu: 'Isztambuli repülőtér (IST)', es: 'Aeropuerto de Estambul (IST)', de: 'Flughafen Istanbul (IST)', ru: 'Аэропорт Стамбула (IST)', zh: '伊斯坦布尔国际机场 (IST)' }, coordinates: { lat: 41.2753, lng: 28.7519 } },
+];
+
+export const TURKEY_REGIONS = [
+  { id: 'tr_istanbul', name: { en: 'Istanbul & Bosphorus', sr: 'Istanbul i Bosfor', hu: 'Isztambul és a Boszporusz', es: 'Estambul y el Bósforo', de: 'Istanbul & Bosporus', ru: 'Стамбул и Босфор', zh: '伊斯坦布尔与博斯普鲁斯' }, icon: '🕌', locations: ['Istanbul', 'Sultanahmet', 'Bosphorus', 'Galata', 'Karaköy', 'Karakoy', 'Beyoğlu', 'Beyoglu', 'Kadıköy', 'Kadikoy', 'Üsküdar', 'Uskudar', 'Balat', 'Princes', 'Golden Horn'] },
+  { id: 'tr_cappadocia', name: { en: 'Cappadocia & Central Anatolia', sr: 'Kapadokija i Centralna Anadolija', hu: 'Kappadókia és Közép-Anatólia', es: 'Capadocia y Anatolia Central', de: 'Kappadokien & Zentralanatolien', ru: 'Каппадокия и Центральная Анатолия', zh: '卡帕多奇亚与安纳托利亚中部' }, icon: '🎈', locations: ['Cappadocia', 'Kapadokija', 'Göreme', 'Goreme', 'Uçhisar', 'Uchisar', 'Ürgüp', 'Urgup', 'Avanos', 'Derinkuyu', 'Ihlara', 'Konya', 'Ankara', 'Hattusha', 'Gordion'] },
+  { id: 'tr_aegean', name: { en: 'Aegean Coast & Ephesus', sr: 'Egejska obala i Efes', hu: 'Égei-part és Epheszosz', es: 'Costa del Egeo y Éfeso', de: 'Ägäisküste & Ephesos', ru: 'Эгейское побережье и Эфес', zh: '爱琴海海岸与以弗所' }, icon: '🏛️', locations: ['Ephesus', 'Efes', 'Selçuk', 'Selcuk', 'Şirince', 'Sirince', 'Izmir', 'İzmir', 'Urla', 'Alaçatı', 'Alacati', 'Çeşme', 'Cesme', 'Bodrum', 'Pergamon', 'Bergama', 'Ayvalık', 'Ayvalik', 'Bozcaada', 'Troy', 'Troya', 'Pamukkale', 'Hierapolis', 'Aphrodisias'] },
+  { id: 'tr_turquoise', name: { en: 'Turquoise Coast & Lycia', sr: 'Tirkizna obala i Likija', hu: 'Türkiz-part és Lükia', es: 'Costa Turquesa y Licia', de: 'Türkisküste & Lykien', ru: 'Бирюзовый берег и Ликия', zh: '绿松石海岸与吕基亚' }, icon: '⛵', locations: ['Antalya', 'Kaleiçi', 'Kaleici', 'Kaş', 'Kas', 'Kalkan', 'Kekova', 'Fethiye', 'Göcek', 'Gocek', 'Ölüdeniz', 'Oludeniz', 'Patara', 'Olympos', 'Çıralı', 'Cirali', 'Datça', 'Datca', 'Bozburun', 'Marmaris', 'Aspendos', 'Side', 'Lycia'] },
+  { id: 'tr_southeast_blacksea', name: { en: 'Gaziantep, Mesopotamia & North', sr: 'Gaziantep, Mesopotamija i Sever', hu: 'Gaziantep, Mezopotámia és Észak', es: 'Gaziantep, Mesopotamia y Norte', de: 'Gaziantep, Mesopotamien & Norden', ru: 'Газиантеп, Месопотамия и Север', zh: '加济安泰普、美索不达米亚与北部' }, icon: '🏺', locations: ['Gaziantep', 'Şanlıurfa', 'Sanliurfa', 'Göbekli Tepe', 'Gobekli Tepe', 'Mardin', 'Nemrut', 'Mount Nemrut', 'Adıyaman', 'Adiyaman', 'Trabzon', 'Sümela', 'Sumela', 'Rize', 'Kaçkar', 'Kackar', 'Safranbolu', 'Amasya', 'Van'] },
+];
+
+export const ITALY_BASE_HUBS: Hub[] = [
+  { id: 'rome_centro', name: { en: 'Centro Storico & Piazza Navona, Rome', sr: 'Istorijski centar i Pjaca Navona, Rim', hu: 'Centro Storico és Piazza Navona, Róma', es: 'Centro Storico y Piazza Navona, Roma', de: 'Centro Storico & Piazza Navona, Rom', ru: 'Чентро Сторико и Пьяцца Навона, Рим', zh: '罗马历史中心与纳沃纳广场' }, coordinates: { lat: 41.8992, lng: 12.4731 } },
+  { id: 'florence_duomo', name: { en: 'Duomo & Santa Maria Novella, Florence', sr: 'Duomo i Santa Marija Novela, Firenca', hu: 'Dóm és Santa Maria Novella, Firenze', es: 'Duomo y Santa Maria Novella, Florencia', de: 'Dom & Santa Maria Novella, Florenz', ru: 'Дуомо и Санта-Мария-Новелла, Флоренция', zh: '佛罗伦萨圣母百花大教堂与新圣母车站' }, coordinates: { lat: 43.7731, lng: 11.2560 } },
+  { id: 'venice_grand_canal', name: { en: 'Piazzale Roma & Grand Canal, Venice', sr: 'Pjacale Roma i Kanal Grande, Venecija', hu: 'Piazzale Roma és Canal Grande, Velence', es: 'Piazzale Roma y Gran Canal, Venecia', de: 'Piazzale Roma & Canal Grande, Venedig', ru: 'Пьяццале Рома и Гранд-канал, Венеция', zh: '威尼斯罗马广场与大运河' }, coordinates: { lat: 45.4381, lng: 12.3186 } },
+  { id: 'milan_brera', name: { en: 'Brera & Milano Centrale, Milan', sr: 'Brera i Milano Čentrale, Milano', hu: 'Brera és Milano Centrale, Milánó', es: 'Brera y Milano Centrale, Milán', de: 'Brera & Milano Centrale, Mailand', ru: 'Брера и Милано Чентрале, Милан', zh: '米兰布雷拉与中央车站' }, coordinates: { lat: 45.4722, lng: 9.1878 } },
+  { id: 'rome_fiumicino', name: { en: 'Rome Fiumicino Airport (FCO)', sr: 'Aerodrom Rim Fjumičino (FCO)', hu: 'Róma-Fiumicino repülőtér (FCO)', es: 'Aeropuerto de Roma-Fiumicino (FCO)', de: 'Flughafen Rom-Fiumicino (FCO)', ru: 'Аэропорт Рим Фьюмичино (FCO)', zh: '罗马菲乌米奇诺国际机场 (FCO)' }, coordinates: { lat: 41.8003, lng: 12.2389 } },
+];
+
+export const ITALY_REGIONS = [
+  { id: 'it_rome_lazio', name: { en: 'Rome & Lazio', sr: 'Rim i Lacio', hu: 'Róma és Lazio', es: 'Roma y Lacio', de: 'Rom & Latium', ru: 'Рим и Лацио', zh: '罗马与拉齐奥' }, icon: '🏛️', locations: ['Rome', 'Roma', 'Rim', 'Lazio', 'Vatican', 'Trastevere', 'Tivoli', 'Ostia', 'Appia', 'Colosseum', 'Castelli Romani', 'Civita', 'Orvieto', 'Umbria', 'Assisi', 'Perugia'] },
+  { id: 'it_florence_tuscany', name: { en: 'Florence & Tuscany', sr: 'Firenca i Toskana', hu: 'Firenze és Toszkána', es: 'Florencia y Toscana', de: 'Florenz & Toskana', ru: 'Флоренция и Тоскана', zh: '佛罗伦萨与托斯卡纳' }, icon: '🍷', locations: ['Florence', 'Firenze', 'Firenca', 'Tuscany', 'Toscana', 'Toskana', 'Siena', 'Chianti', 'Val d’Orcia', 'Val d\'Orcia', 'Montalcino', 'Montepulciano', 'Pienza', 'Lucca', 'Pisa', 'San Gimignano', 'Cortona', 'Bolgheri', 'Cinque Terre', 'Liguria', 'Portofino', 'Genoa', 'Bologna', 'Emilia', 'Modena', 'Parma'] },
+  { id: 'it_venice_dolomites', name: { en: 'Venice, Veneto & Dolomites', sr: 'Venecija, Veneto i Dolomiti', hu: 'Velence, Veneto és Dolomitok', es: 'Venecia, Véneto y Dolomitas', de: 'Venedig, Venetien & Dolomiten', ru: 'Венеция, Венето и Доломиты', zh: '威尼斯、威尼托与多洛米蒂' }, icon: '🏔️', locations: ['Venice', 'Venezia', 'Venecija', 'Veneto', 'Murano', 'Burano', 'Verona', 'Padua', 'Padova', 'Vicenza', 'Valpolicella', 'Prosecco', 'Dolomites', 'Dolomiti', 'Cortina', 'Bolzano', 'Trentino', 'Alto Adige', 'South Tyrol', 'Trieste', 'Friuli'] },
+  { id: 'it_milan_lakes', name: { en: 'Milan, Lakes & Piedmont', sr: 'Milano, Jezera i Pijemont', hu: 'Milánó, Tavak és Piemont', es: 'Milán, Lagos y Piamonte', de: 'Mailand, Seen & Piemont', ru: 'Милан, Озёра и Пьемонт', zh: '米兰、北部湖区与皮埃蒙特' }, icon: '⛵', locations: ['Milan', 'Milano', 'Lombardy', 'Lombardia', 'Lake Como', 'Como', 'Bellagio', 'Lake Garda', 'Garda', 'Lake Maggiore', 'Bergamo', 'Mantua', 'Piedmont', 'Piemonte', 'Turin', 'Torino', 'Langhe', 'Barolo', 'Barbaresco', 'Alba', 'Aosta'] },
+  { id: 'it_south_islands', name: { en: 'Naples, Amalfi, Puglia & Sicily', sr: 'Napulj, Amalfi, Pulja i Sicilija', hu: 'Nápoly, Amalfi, Puglia és Szicília', es: 'Nápoles, Amalfi, Apulia y Sicilia', de: 'Neapel, Amalfi, Apulien & Sizilien', ru: 'Неаполь, Амальфи, Апулия и Сицилия', zh: '那不勒斯、阿马尔菲、普利亚与西西里' }, icon: '🍋', locations: ['Naples', 'Napoli', 'Campania', 'Amalfi', 'Positano', 'Ravello', 'Capri', 'Ischia', 'Sorrento', 'Pompeii', 'Paestum', 'Matera', 'Basilicata', 'Puglia', 'Apulia', 'Alberobello', 'Ostuni', 'Lecce', 'Polignano', 'Monopoli', 'Sicily', 'Sicilia', 'Palermo', 'Taormina', 'Etna', 'Syracuse', 'Siracusa', 'Noto', 'Agrigento', 'Cefalù', 'Sardinia', 'Sardegna', 'Cagliari', 'Costa Smeralda'] },
+];
+
 export function getBaseHubsForCountry(
   countryId?: string | null,
   hubAvailability?: HubAvailabilityConfig | readonly string[]
@@ -217,7 +281,15 @@ export function getBaseHubsForCountry(
         ? CROATIA_BASE_HUBS
         : countryId === 'hungary'
           ? HUNGARY_BASE_HUBS
-          : BASE_HUBS;
+          : countryId === 'spain'
+            ? SPAIN_BASE_HUBS
+            : countryId === 'greece'
+              ? GREECE_BASE_HUBS
+              : countryId === 'turkey'
+                ? TURKEY_BASE_HUBS
+                : countryId === 'italy'
+                  ? ITALY_BASE_HUBS
+                  : BASE_HUBS;
 
   if (!hubAvailability) return baseList;
   const filtered = baseList.filter((hub) => isHubIdActive(hub.id, hubAvailability));
@@ -228,6 +300,10 @@ export function getRegionsForCountry(countryId?: string | null) {
   if (countryId === 'montenegro') return MONTENEGRO_REGIONS;
   if (countryId === 'croatia') return CROATIA_REGIONS;
   if (countryId === 'hungary') return HUNGARY_REGIONS;
+  if (countryId === 'spain') return SPAIN_REGIONS;
+  if (countryId === 'greece') return GREECE_REGIONS;
+  if (countryId === 'turkey') return TURKEY_REGIONS;
+  if (countryId === 'italy') return ITALY_REGIONS;
   return REGIONS;
 }
 
@@ -329,7 +405,7 @@ export function calculateDistance(lat1: number, lon1: number, lat2: number, lon2
 export function getTaxiEstimation(
   distanceKm: number,
   countryId?: string | null
-): { rsd: string; eur: string; localDisplay: string; currencyCode: 'RSD' | 'EUR' | 'HUF' } {
+): { rsd: string; eur: string; localDisplay: string; currencyCode: 'RSD' | 'EUR' | 'HUF' | 'TRY' } {
   const normalized = normalizeCountryId(countryId);
   const fare = calculateTaxiFare(distanceKm, normalized);
   return {

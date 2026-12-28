@@ -232,6 +232,43 @@ export const COUNTRY_CAPITAL_HUBS: Record<string, CountryCapitalDefinition> = {
       maxLng: 22.95,
     },
   },
+  turkey: {
+    countryId: 'turkey',
+    coords: { lat: 41.0082, lng: 28.9784 }, // Istanbul — Sultanahmet & Historic Peninsula
+    capitalName: {
+      en: 'Istanbul',
+      sr: 'Istanbul',
+      hu: 'Isztambul',
+      es: 'Estambul',
+      de: 'Istanbul',
+      ru: 'Стамбул',
+      zh: '伊斯坦布尔',
+    },
+    countryName: {
+      en: 'Turkey',
+      sr: 'Turske',
+      hu: 'Törökország',
+      es: 'Turquía',
+      de: 'der Türkei',
+      ru: 'Турции',
+      zh: '土耳其',
+    },
+    hubLabels: {
+      en: 'Istanbul (Sultanahmet)',
+      sr: 'Istanbul (Sultanahmet)',
+      hu: 'Isztambul (Sultanahmet)',
+      es: 'Estambul (Sultanahmet)',
+      de: 'Istanbul (Sultanahmet)',
+      ru: 'Стамбул (Султанахмет)',
+      zh: '伊斯坦布尔（苏丹阿合麦特）',
+    },
+    bounds: {
+      minLat: 35.80,
+      maxLat: 42.15,
+      minLng: 25.65,
+      maxLng: 44.85,
+    },
+  },
 };
 
 export interface LocationState {
@@ -261,7 +298,7 @@ export interface TaxiFareEstimate {
   /** Authoritative local-currency fare display for the active country */
   localDisplay: string;
   /** Active country currency code */
-  currencyCode: 'RSD' | 'EUR' | 'HUF';
+  currencyCode: 'RSD' | 'EUR' | 'HUF' | 'TRY';
 }
 
 export interface TransitMetrics {
@@ -557,6 +594,46 @@ export function calculateTaxiFare(
     };
   }
 
+  if (countryId === 'turkey') {
+    // Istanbul official yellow taxi meter reference: 42 TRY start + 28 TRY/km (min short hop 135 TRY; 1 EUR ≈ 38 TRY)
+    const baseStartTry = 42;
+    const ratePerKmTry = 28;
+    const tryPerEur = 38;
+    const estimatedTry = Math.max(135, Math.round((baseStartTry + safeKm * ratePerKmTry) / 10) * 10);
+    const minTry = Math.max(135, Math.round((estimatedTry * 0.95) / 10) * 10);
+    const maxTry = Math.max(minTry + 30, Math.round((estimatedTry * 1.15) / 10) * 10);
+    const estimatedEur = Math.max(4, Math.round(estimatedTry / tryPerEur));
+    const minEur = Math.max(4, Math.round(minTry / tryPerEur));
+    const maxEur = Math.max(minEur + 1, Math.round(maxTry / tryPerEur));
+    const tryDisplay = `${minTry.toLocaleString('en-US')} - ${maxTry.toLocaleString('en-US')} ₺ (€${minEur} - €${maxEur})`;
+    return {
+      rsd: tryDisplay,
+      eur: `€${minEur} - €${maxEur}`,
+      rsdNum: estimatedTry,
+      eurNum: estimatedEur,
+      localDisplay: tryDisplay,
+      currencyCode: 'TRY',
+    };
+  }
+
+  if (countryId !== 'serbia') {
+    // Clean Eurozone metered tariff reference for non-Serbia EUR destinations (e.g. Spain, Greece, Italy)
+    const baseStartEur = 3.0;
+    const ratePerKmEur = 1.25;
+    const estimatedEur = Math.max(5, Math.round(baseStartEur + safeKm * ratePerKmEur));
+    const minEur = Math.max(5, Math.round(estimatedEur * 0.95));
+    const maxEur = Math.max(minEur + 1, Math.round(estimatedEur * 1.15));
+    const eurDisplay = `€${minEur} - €${maxEur}`;
+    return {
+      rsd: eurDisplay,
+      eur: eurDisplay,
+      rsdNum: Math.round(estimatedEur * 117),
+      eurNum: estimatedEur,
+      localDisplay: eurDisplay,
+      currencyCode: 'EUR',
+    };
+  }
+
   // Serbia — Belgrade Taxi Tariff 1 (preserved unchanged)
   const baseStart = 270;
   const ratePerKm = 100;
@@ -597,7 +674,7 @@ export function getLocalizedLocationError(
   if (!errorCode) return null;
   const lang = String(language || 'en').toLowerCase();
   const activeCountry = countryId || currentState.activeCountryId || 'serbia';
-  const capital = (COUNTRY_CAPITAL_HUBS[activeCountry] || COUNTRY_CAPITAL_HUBS.serbia).capitalName;
+  const capital = getCountryCapitalDefinition(activeCountry).capitalName;
   const cap = capital[lang] || capital.en;
 
   if (errorCode === 'unsupported') {
@@ -684,7 +761,7 @@ export function getLocalizedAbroadNotice(
   const km = Math.round(distanceFromCapitalKm || 0);
   const lang = String(language || 'en').toLowerCase();
   const activeCountry = countryId || currentState.activeCountryId || 'serbia';
-  const cfg = COUNTRY_CAPITAL_HUBS[activeCountry] || COUNTRY_CAPITAL_HUBS.serbia;
+  const cfg = getCountryCapitalDefinition(activeCountry);
   const cap = cfg.capitalName[lang] || cfg.capitalName.en;
   const cName = cfg.countryName[lang] || cfg.countryName.en;
 
@@ -776,7 +853,7 @@ export function formatCapitalTravelTime(
   const isWalking = transit.recommendedMode === 'walking';
   const totalMins = isWalking ? transit.walkingMins : transit.drivingMins;
   const dur = formatDurationParts(totalMins, lang);
-  const capObj = (COUNTRY_CAPITAL_HUBS[countryId] || COUNTRY_CAPITAL_HUBS.serbia).capitalName;
+  const capObj = getCountryCapitalDefinition(countryId).capitalName;
   const cap = capObj[lang] || capObj.en;
 
   if (isWalking) {
@@ -827,7 +904,7 @@ function computeAbroadAndDistance(
   if (!coords) {
     return { isAbroad: false, distanceFromCapitalKm: null };
   }
-  const capital = (COUNTRY_CAPITAL_HUBS[countryId] || COUNTRY_CAPITAL_HUBS.serbia).coords;
+  const capital = getCountryCapitalDefinition(countryId).coords;
   const distFromCapital = calculateDistanceKm(capital.lat, capital.lng, coords.lat, coords.lng);
   const isAbroad = !isWithinCountryBounds(coords.lat, coords.lng, countryId);
   return { isAbroad, distanceFromCapitalKm: distFromCapital };
@@ -1028,9 +1105,15 @@ export const locationService = {
 
   setActiveCountry(countryId: CountryId): void {
     const normalized: CountryId =
-      countryId === 'montenegro' || countryId === 'croatia' || countryId === 'hungary'
+      countryId === 'montenegro' ||
+      countryId === 'croatia' ||
+      countryId === 'hungary' ||
+      countryId === 'turkey' ||
+      countryId === 'spain' ||
+      countryId === 'greece' ||
+      countryId === 'italy'
         ? countryId
-        : 'serbia';
+        : findCountryConfigStrict(countryId)?.id || 'serbia';
 
     if (currentState.activeCountryId === normalized) return;
 

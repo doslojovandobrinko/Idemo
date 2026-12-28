@@ -43,8 +43,12 @@ export interface DiplomaticEmbassyItem {
   emergencyPhone: string;
 }
 
+export type TravelSupportTier = 'full' | 'minimal_emergency_112';
+
 export interface CountryTravelSupportConfig {
   countryId: CountryId;
+  supportTier?: TravelSupportTier;
+  officialReferenceUrl?: string;
   badge: LocalizedTextMap;
   operatorNotice: LocalizedTextMap;
   emergencyContacts: EmergencyContactItem[];
@@ -1495,11 +1499,290 @@ export const COUNTRY_TRAVEL_SUPPORT_CONFIG: Record<CountryId, CountryTravelSuppo
   },
 };
 
-export function getCountryTravelSupportConfig(countryId?: CountryId | string | null): CountryTravelSupportConfig {
-  if (countryId === 'montenegro' || countryId === 'croatia' || countryId === 'hungary' || countryId === 'serbia') {
-    return COUNTRY_TRAVEL_SUPPORT_CONFIG[countryId];
+export type FullTravelSupportCountryId = 'serbia' | 'montenegro' | 'croatia' | 'hungary';
+export type VerifiedMinimalEmergencyCountryId = 'italy' | 'spain' | 'greece' | 'turkey';
+export type SupportedTravelSupportCountryId =
+  | FullTravelSupportCountryId
+  | VerifiedMinimalEmergencyCountryId;
+
+export interface SosMinimalUiStrings {
+  subtitle: string;
+  reference_label: string;
+  local_directory_pending: string;
+}
+
+export interface SosUnavailableUiStrings {
+  title: string;
+  badge: string;
+  heading: string;
+  body: string;
+  secondary_note: string;
+}
+
+export const SOS_MINIMAL_UI_STRINGS: Record<string, SosMinimalUiStrings> = {
+  en: {
+    subtitle: 'Verified single emergency number (112) when you are physically located in this destination.',
+    reference_label: 'Official reference',
+    local_directory_pending:
+      'Verified local parking, licensed taxi, roadside, and embassy directories are not yet published for this destination. Please consult official local authorities or your accommodation.',
+  },
+  sr: {
+    subtitle: 'Verifikovani jedinstveni broj za hitne slučajeve (112) dok se fizički nalazite na ovoj destinaciji.',
+    reference_label: 'Zvanična referenca',
+    local_directory_pending:
+      'Verifikovani lokalni imenici za parking, licencirani taksi, pomoć na putu i ambasade još nisu objavljeni za ovu destinaciju. Obratite se zvaničnim lokalnim službama ili svom smeštaju.',
+  },
+  hu: {
+    subtitle: 'Ellenőrzött egységes segélyhívó szám (112), ha fizikailag ezen az úti célon tartózkodik.',
+    reference_label: 'Hivatalos forrás',
+    local_directory_pending:
+      'Az ellenőrzött helyi parkolási, engedélyezett taxi-, autómentő- és nagykövetségi jegyzékek még nem érhetők el ehhez az úti célhoz. Forduljon a hivatalos helyi hatóságokhoz vagy szálláshelyéhez.',
+  },
+  es: {
+    subtitle: 'Número único de emergencias verificado (112) si se encuentra físicamente en este destino.',
+    reference_label: 'Referencia oficial',
+    local_directory_pending:
+      'Los directorios locales verificados de aparcamiento, taxis oficiales, asistencia en carretera y embajadas aún no están publicados para este destino. Consulte a las autoridades locales o a su alojamiento.',
+  },
+  de: {
+    subtitle: 'Verifizierte einheitliche Notrufnummer (112), wenn Sie sich physisch an diesem Reiseziel befinden.',
+    reference_label: 'Offizielle Referenz',
+    local_directory_pending:
+      'Verifizierte lokale Verzeichnisse für Parken, lizenzierte Taxis, Pannenhilfe und Botschaften sind für dieses Reiseziel noch nicht veröffentlicht. Wenden Sie sich an offizielle lokale Stellen oder Ihre Unterkunft.',
+  },
+  ru: {
+    subtitle: 'Проверенный единый номер экстренных служб (112) при физическом нахождении в этой стране.',
+    reference_label: 'Официальный источник',
+    local_directory_pending:
+      'Проверенные местные справочники парковки, лицензированного такси, дорожной помощи и посольств для этого направления ещё не опубликованы. Обратитесь к официальным местным службам или в ваш отель.',
+  },
+  zh: {
+    subtitle: '当您身处该目的地境内时适用的官方统一紧急救援号码（112）。',
+    reference_label: '官方参考来源',
+    local_directory_pending:
+      '该目的地的官方核验停车、正规出租车、道路救援及使领馆目录尚未发布。如需协助，请联系当地官方机构或您入住的酒店。',
+  },
+};
+
+export const SOS_UNAVAILABLE_UI_STRINGS: Record<string, SosUnavailableUiStrings> = {
+  en: {
+    title: 'Travel Support & SOS',
+    badge: 'Directory Unavailable',
+    heading: 'Verified local emergency directory is not yet published',
+    body: 'IDEMO does not assume or substitute another country’s emergency numbers. If you require urgent assistance, contact official local emergency services where you are physically located or ask your accommodation.',
+    secondary_note: 'No local parking, taxi, roadside, or embassy listings are active for this destination.',
+  },
+  sr: {
+    title: 'SOS i putna asistencija',
+    badge: 'Imenik nije dostupan',
+    heading: 'Verifikovani lokalni imenik hitnih službi još nije objavljen',
+    body: 'IDEMO ne pretpostavlja niti zamenjuje brojeve hitnih službi drugom državom. Ako vam je potrebna hitna pomoć, kontaktirajte zvanične lokalne službe na lokaciji gde se fizički nalazite ili osoblje vašeg smeštaja.',
+    secondary_note: 'Lokalni podaci za parking, taksi, pomoć na putu i ambasade nisu aktivni za ovu destinaciju.',
+  },
+  hu: {
+    title: 'SOS és utazási támogatás',
+    badge: 'Nem elérhető',
+    heading: 'Az ellenőrzött helyi segélyhívó jegyzék még nem jelent meg',
+    body: 'Az IDEMO nem feltételez és nem helyettesít más országból származó segélyhívó számokat. Sürgős esetben lépjen kapcsolatba az aktuális tartózkodási helye szerinti hivatalos helyi segélyszolgálattal vagy szálláshelyével.',
+    secondary_note: 'Ehhez az úti célhoz jelenleg nem aktívak helyi parkolási, taxi-, autómentő- vagy nagykövetségi adatok.',
+  },
+  es: {
+    title: 'Soporte de Viaje y SOS',
+    badge: 'Directorio no disponible',
+    heading: 'El directorio local de emergencias verificado aún no está publicado',
+    body: 'IDEMO no asume ni sustituye números de emergencia de otro país. Si necesita ayuda urgente, contacte con los servicios oficiales locales donde se encuentre físicamente o solicite asistencia en su alojamiento.',
+    secondary_note: 'No hay listados locales activos de aparcamiento, taxis, asistencia en carretera ni embajadas para este destino.',
+  },
+  de: {
+    title: 'SOS & Reiseunterstützung',
+    badge: 'Nicht verfügbar',
+    heading: 'Verifiziertes lokales Notfallverzeichnis noch nicht veröffentlicht',
+    body: 'IDEMO übernimmt oder vermutet niemals Notrufnummern eines anderen Landes. Wenden Sie sich im Notfall an die offiziellen lokalen Notdienste an Ihrem tatsächlichen Aufenthaltsort oder an Ihre Unterkunft.',
+    secondary_note: 'Für dieses Reiseziel sind derzeit keine lokalen Park-, Taxi-, Pannenhilfe- oder Botschaftsdaten aktiv.',
+  },
+  ru: {
+    title: 'Центр помощи и SOS',
+    badge: 'Справочник недоступен',
+    heading: 'Проверенный местный справочник экстренных служб ещё не опубликован',
+    body: 'IDEMO не подставляет и не предполагает номера экстренных служб других стран. При необходимости срочной помощи обратитесь в официальные местные экстренные службы по вашему фактическому месту нахождения или в ваш отель.',
+    secondary_note: 'Для этого направления пока не активны местные данные о парковке, такси, дорожной помощи и посольствах.',
+  },
+  zh: {
+    title: '旅行支持与 SOS',
+    badge: '目录暂不可用',
+    heading: '官方核验的当地紧急联络目录尚未发布',
+    body: 'IDEMO 不会假设或套用其他国家的紧急电话。如需紧急帮助，请联系您当前实际所在地的官方紧急救援机构或咨询入住酒店。',
+    secondary_note: '该目的地目前未启用当地停车、出租车、道路救援或使领馆信息。',
+  },
+};
+
+function buildVerifiedMinimal112Config(params: {
+  countryId: VerifiedMinimalEmergencyCountryId;
+  officialReferenceUrl: string;
+  countryName: LocalizedTextMap;
+}): CountryTravelSupportConfig {
+  const { countryId, officialReferenceUrl, countryName } = params;
+  return {
+    countryId,
+    supportTier: 'minimal_emergency_112',
+    officialReferenceUrl,
+    badge: {
+      en: `${countryName.en} • 112 Emergency`,
+      sr: `${countryName.sr} • Hitni broj 112`,
+      hu: `${countryName.hu} • 112 segélyhívó`,
+      es: `${countryName.es} • Emergencias 112`,
+      de: `${countryName.de} • Notruf 112`,
+      ru: `${countryName.ru} • Экстренный 112`,
+      zh: `${countryName.zh} • 112 紧急救援`,
+    },
+    operatorNotice: {
+      en: `112 is the official free 24/7 emergency number when you are physically located in ${countryName.en} (police, ambulance, and fire services). Do not dial 112 expecting ${countryName.en} dispatch while outside ${countryName.en}.`,
+      sr: `112 je zvanični besplatni 24/7 broj za hitne slučajeve dok se fizički nalazite u destinaciji ${countryName.sr} (policija, hitna pomoć i vatrogasci). Pozivanje broja 112 važi isključivo unutar destinacije ${countryName.sr}.`,
+      hu: `A 112 a hivatalos, ingyenes 0–24 segélyhívó szám, amikor fizikailag itt tartózkodik: ${countryName.hu} (rendőrség, mentők, tűzoltóság). A 112 hívása kizárólag a célország területén irányít helyi diszpécserhez.`,
+      es: `El 112 es el número oficial y gratuito de emergencias 24/7 cuando se encuentra físicamente en ${countryName.es} (policía, ambulancia y bomberos). Solo conecta con los servicios de ${countryName.es} desde su territorio.`,
+      de: `112 ist die offizielle, kostenlose 24/7-Notrufnummer, wenn Sie sich physisch in ${countryName.de} befinden (Polizei, Rettungsdienst und Feuerwehr). Sie verbindet nur innerhalb von ${countryName.de} mit den dortigen Einsatzkräften.`,
+      ru: `112 — официальный бесплатный круглосуточный номер экстренных служб при физическом нахождении в стране ${countryName.ru} (полиция, скорая помощь и пожарная служба). Номер действует исключительно на территории страны ${countryName.ru}.`,
+      zh: `当您实际身处${countryName.zh}境内时，112 为官方免费 24 小时统一紧急救援电话（涵盖警察、急救与消防）。该号码仅在${countryName.zh}境内呼叫当地救援调度中心。`,
+    },
+    emergencyContacts: [
+      {
+        id: `${countryId}-112`,
+        label: {
+          en: `Emergency Services in ${countryName.en} (112)`,
+          sr: `Hitne službe — ${countryName.sr} (112)`,
+          hu: `Segélyhívó — ${countryName.hu} (112)`,
+          es: `Emergencias en ${countryName.es} (112)`,
+          de: `Notruf in ${countryName.de} (112)`,
+          ru: `Экстренные службы — ${countryName.ru} (112)`,
+          zh: `${countryName.zh}境内紧急救援（112）`,
+        },
+        number: '112',
+        dialHref: 'tel:112',
+        highlight: true,
+      },
+    ],
+    parkingTitle: {},
+    parkingSubtitle: {},
+    plateLabel: {},
+    platePlaceholder: '',
+    parkingZones: [],
+    taxiTitle: {},
+    taxiTip: {},
+    taxis: [],
+    embassyTitle: {},
+    embassyAddressLabel: {},
+    embassies: [],
+  };
+}
+
+/**
+ * Minimal verified 112-only emergency configurations for explicitly identified destinations
+ * (Italy, Spain, Greece per EU 112 policy; Turkey per 112.gov.tr).
+ * Strictly excludes unverified local police, ambulance, fire, roadside, taxi, parking, or embassy data.
+ */
+export const VERIFIED_MINIMAL_EMERGENCY_SUPPORT_CONFIG: Record<
+  VerifiedMinimalEmergencyCountryId,
+  CountryTravelSupportConfig
+> = {
+  italy: buildVerifiedMinimal112Config({
+    countryId: 'italy',
+    officialReferenceUrl: 'https://digital-strategy.ec.europa.eu/en/policies/112',
+    countryName: {
+      en: 'Italy',
+      sr: 'Italija',
+      hu: 'Olaszország',
+      es: 'Italia',
+      de: 'Italien',
+      ru: 'Италия',
+      zh: '意大利',
+    },
+  }),
+  spain: buildVerifiedMinimal112Config({
+    countryId: 'spain',
+    officialReferenceUrl: 'https://digital-strategy.ec.europa.eu/en/policies/112',
+    countryName: {
+      en: 'Spain',
+      sr: 'Španija',
+      hu: 'Spanyolország',
+      es: 'España',
+      de: 'Spanien',
+      ru: 'Испания',
+      zh: '西班牙',
+    },
+  }),
+  greece: buildVerifiedMinimal112Config({
+    countryId: 'greece',
+    officialReferenceUrl: 'https://digital-strategy.ec.europa.eu/en/policies/112',
+    countryName: {
+      en: 'Greece',
+      sr: 'Grčka',
+      hu: 'Görögország',
+      es: 'Grecia',
+      de: 'Griechenland',
+      ru: 'Греция',
+      zh: '希腊',
+    },
+  }),
+  turkey: buildVerifiedMinimal112Config({
+    countryId: 'turkey',
+    officialReferenceUrl: 'https://112.gov.tr/',
+    countryName: {
+      en: 'Turkey',
+      sr: 'Turska',
+      hu: 'Törökország',
+      es: 'Turquía',
+      de: 'Türkei',
+      ru: 'Турция',
+      zh: '土耳其',
+    },
+  }),
+};
+
+const COUNTRY_TRAVEL_SUPPORT_ALIASES: Record<string, SupportedTravelSupportCountryId> = {
+  serbia: 'serbia',
+  rs: 'serbia',
+  montenegro: 'montenegro',
+  me: 'montenegro',
+  croatia: 'croatia',
+  hr: 'croatia',
+  hungary: 'hungary',
+  hu: 'hungary',
+  italy: 'italy',
+  it: 'italy',
+  spain: 'spain',
+  es: 'spain',
+  greece: 'greece',
+  gr: 'greece',
+  turkey: 'turkey',
+  tr: 'turkey',
+};
+
+export function getCountryTravelSupportConfig(
+  countryId: FullTravelSupportCountryId | VerifiedMinimalEmergencyCountryId
+): CountryTravelSupportConfig;
+export function getCountryTravelSupportConfig(
+  countryId?: CountryId | string | null
+): CountryTravelSupportConfig | null;
+export function getCountryTravelSupportConfig(
+  countryId?: CountryId | string | null
+): CountryTravelSupportConfig | null {
+  const normalized = typeof countryId === 'string' ? countryId.trim().toLowerCase() : '';
+  if (!normalized) {
+    return null;
   }
-  return COUNTRY_TRAVEL_SUPPORT_CONFIG.serbia;
+  const canonical = COUNTRY_TRAVEL_SUPPORT_ALIASES[normalized];
+  if (!canonical) {
+    return null;
+  }
+  if (
+    canonical === 'serbia' ||
+    canonical === 'montenegro' ||
+    canonical === 'croatia' ||
+    canonical === 'hungary'
+  ) {
+    return COUNTRY_TRAVEL_SUPPORT_CONFIG[canonical];
+  }
+  return VERIFIED_MINIMAL_EMERGENCY_SUPPORT_CONFIG[canonical] ?? null;
 }
 
 export function pickLocalizedSupportText(map: LocalizedTextMap, language: string): string {

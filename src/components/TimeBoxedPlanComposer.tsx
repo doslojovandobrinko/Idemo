@@ -355,7 +355,7 @@ interface PersistedTodayState {
   proposalSnapshot: StablePlannerProposalSnapshot | null;
 }
 
-const persistedTodayStateByCountry: Record<CountryId, PersistedTodayState> = {
+const persistedTodayStateByCountry: Record<string, PersistedTodayState> = {
   serbia: {
     hours: 4,
     startHubId: 'new_belgrade',
@@ -389,6 +389,16 @@ const persistedTodayStateByCountry: Record<CountryId, PersistedTodayState> = {
   hungary: {
     hours: 4,
     startHubId: 'budapest_deak',
+    mobility: 'no_car',
+    budgetMode: 'preferred',
+    returnDeadline: null,
+    activeIndex: 0,
+    expandedPlanId: null,
+    proposalSnapshot: null,
+  },
+  turkey: {
+    hours: 4,
+    startHubId: 'istanbul_sultanahmet',
     mobility: 'no_car',
     budgetMode: 'preferred',
     returnDeadline: null,

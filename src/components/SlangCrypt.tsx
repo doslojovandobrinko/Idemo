@@ -11,6 +11,10 @@ import type { CountryId } from '../config/countries';
 import { MONTENEGRO_SLANG_TERMS } from '../data/montenegroCultureData';
 import { CROATIA_SLANG_TERMS } from '../data/croatiaCultureData';
 import { HUNGARY_SLANG_TERMS } from '../data/hungaryCultureData';
+import { SPAIN_SLANG_TERMS } from '../data/spainCultureData';
+import { GREECE_SLANG_TERMS } from '../data/greeceCultureData';
+import { TURKEY_SLANG_TERMS } from '../data/turkeyCultureData';
+import { ITALY_SLANG_TERMS } from '../data/italyCultureData';
 import PremiumCarousel from './PremiumCarousel';
 import { HorizontalScrollNav } from './HorizontalScrollNav';
 
@@ -263,22 +267,41 @@ export function SlangCrypt({
   language: string;
   selectedCountryId?: CountryId;
 }) {
+  const isSerbia = selectedCountryId === 'serbia';
   const isMontenegro = selectedCountryId === 'montenegro';
   const isCroatia = selectedCountryId === 'croatia';
   const isHungary = selectedCountryId === 'hungary';
-  const activeTerms = isMontenegro
-    ? MONTENEGRO_SLANG_TERMS
-    : isCroatia
-      ? CROATIA_SLANG_TERMS
-      : isHungary
-        ? HUNGARY_SLANG_TERMS
-        : SLANG_TERMS;
+  const isSpain = selectedCountryId === 'spain';
+  const isGreece = selectedCountryId === 'greece';
+  const isTurkey = selectedCountryId === 'turkey';
+  const isItaly = selectedCountryId === 'italy';
+  const activeTerms = isSerbia
+    ? SLANG_TERMS
+    : isMontenegro
+      ? MONTENEGRO_SLANG_TERMS
+      : isCroatia
+        ? CROATIA_SLANG_TERMS
+        : isHungary
+          ? HUNGARY_SLANG_TERMS
+          : isSpain
+            ? SPAIN_SLANG_TERMS
+            : isGreece
+              ? GREECE_SLANG_TERMS
+              : isTurkey
+                ? TURKEY_SLANG_TERMS
+                : isItaly
+                  ? ITALY_SLANG_TERMS
+                  : [];
   const [activeTermIndex, setActiveTermIndex] = useState(0);
   const [pledges, setPledges] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     setActiveTermIndex(0);
   }, [selectedCountryId]);
+
+  if (activeTerms.length === 0) {
+    return null;
+  }
 
   const t_localColors: Record<string, string> = {
     bre: "bg-accent-red/5 border-accent-red/20 text-accent-red",
@@ -307,6 +330,18 @@ export function SlangCrypt({
     furdo: "bg-sky-600/5 border-sky-600/20 text-sky-600",
     borospince: "bg-accent-red/5 border-accent-red/20 text-accent-red",
     cukraszda: "bg-amber-600/5 border-amber-600/20 text-amber-600",
+    sobremesa: "bg-accent-red/5 border-accent-red/20 text-accent-red",
+    paseo: "bg-accent-teal/5 border-accent-teal/20 text-accent-teal",
+    tapear: "bg-amber-600/5 border-amber-600/20 text-amber-600",
+    duende: "bg-emerald-600/5 border-emerald-600/20 text-emerald-600",
+    tertulia: "bg-indigo-600/5 border-indigo-600/20 text-indigo-600",
+    salud: "bg-sky-600/5 border-sky-600/20 text-sky-600",
+    'gr-slang-filoxenia': "bg-accent-red/5 border-accent-red/20 text-accent-red",
+    'gr-slang-kefi': "bg-accent-teal/5 border-accent-teal/20 text-accent-teal",
+    'gr-slang-meraki': "bg-amber-600/5 border-amber-600/20 text-amber-600",
+    'gr-slang-siga-siga': "bg-emerald-600/5 border-emerald-600/20 text-emerald-600",
+    'gr-slang-parea': "bg-indigo-600/5 border-indigo-600/20 text-indigo-600",
+    'gr-slang-yamas': "bg-sky-600/5 border-sky-600/20 text-sky-600",
   };
 
   const currentTerm = activeTerms[activeTermIndex] || activeTerms[0];
@@ -672,15 +707,427 @@ export function SlangCrypt({
     },
   };
 
+  const spainUiLabels: Record<string, any> = {
+    en: {
+      title: "The Spain Codex & Social Etiquette",
+      subtitle: "Essential cultural expressions, dining rhythms, and unspoken local grace across Spain.",
+      pronounced: "PRONOUNCED:",
+      literal: "Meaning & Definition",
+      concierge_spirit: "Concierge Insight",
+      etiquette_oath: "Cultural Etiquette Note",
+      pledge_compliance: "Review & Internalize Protocol",
+      pledged: "noted in travel diary",
+      not_pledged: "mark as studied",
+      example_title: "Daily Application in Spain",
+      copied: "Example copied to clipboard!",
+      copy_cta: "Copy Phrasing",
+    },
+    sr: {
+      title: "Španski kodeks i bonton",
+      subtitle: "Ključni kulturni izrazi, ritam obedovanja i nepisana pravila širom Španije.",
+      pronounced: "IZGOVOR:",
+      literal: "Značenje i kontekst",
+      concierge_spirit: "Savet konsijerža",
+      etiquette_oath: "Kulturni bonton",
+      pledge_compliance: "Prouči pravilo",
+      pledged: "zabeleženo u dnevniku",
+      not_pledged: "označi kao pročitano",
+      example_title: "Svakodnevna primena u Španiji",
+      copied: "Primer kopiran!",
+      copy_cta: "Kopiraj izraz",
+    },
+    hu: {
+      title: "Spanyol kódex és társasági etikett",
+      subtitle: "Alapvető spanyol kulturális kifejezések, étkezési ritmusok és íratlan helyi szokások.",
+      pronounced: "KIEJTÉS:",
+      literal: "Jelentés és meghatározás",
+      concierge_spirit: "Concierge betekintés",
+      etiquette_oath: "Etikett megjegyzés",
+      pledge_compliance: "Protokoll megismerése",
+      pledged: "feljegyezve az útinaplóba",
+      not_pledged: "megjelölés tanulmányozottként",
+      example_title: "Mindennapi használat Spanyolországban",
+      copied: "Példa vágólapra másolva!",
+      copy_cta: "Kifejezés másolása",
+    },
+    es: {
+      title: "El Códice de España y Etiqueta",
+      subtitle: "Expresiones esenciales, ritmo gastronómico y códigos locales de toda España.",
+      pronounced: "PRONUNCIACIÓN:",
+      literal: "Significado y Definición",
+      concierge_spirit: "Perspectiva de Conserje",
+      etiquette_oath: "Nota de Etiqueta",
+      pledge_compliance: "Protocolo Revisado",
+      pledged: "anotado en el diario",
+      not_pledged: "marcar como estudiado",
+      example_title: "Aplicación Diaria en España",
+      copied: "¡Ejemplo copiado!",
+      copy_cta: "Copiar Frase",
+    },
+    de: {
+      title: "Der Spanien-Kodex & Knigge",
+      subtitle: "Authentische Redewendungen, Esskultur und ungeschriebene Regeln in ganz Spanien.",
+      pronounced: "AUSSPRACHE:",
+      literal: "Bedeutung & Definition",
+      concierge_spirit: "Concierge-Einblick",
+      etiquette_oath: "Etikette-Hinweis",
+      pledge_compliance: "Protokoll verinnerlichen",
+      pledged: "im Tagebuch notiert",
+      not_pledged: "als studiert markieren",
+      example_title: "Alltägliche Anwendung in Spanien",
+      copied: "Beispiel kopiert!",
+      copy_cta: "Satz kopieren",
+    },
+    ru: {
+      title: "Испанский кодекс и этикет",
+      subtitle: "Ключевые выражения, ритм застолья и негласные правила общения в Испании.",
+      pronounced: "ПРОИЗНОШЕНИЕ:",
+      literal: "Значение и определение",
+      concierge_spirit: "Совет консьержа",
+      etiquette_oath: "Правило этикета",
+      pledge_compliance: "Изучение протокола",
+      pledged: "сохранено в дневнике",
+      not_pledged: "отметить как изученное",
+      example_title: "Применение в Испании",
+      copied: "Пример скопирован!",
+      copy_cta: "Скопировать фразу",
+    },
+    zh: {
+      title: "西班牙社交密码与地道礼仪",
+      subtitle: "为深度旅人精选的西班牙饮食节奏、在地词汇与优雅待客之道。",
+      pronounced: "发音参考：",
+      literal: "字面含义与释义",
+      concierge_spirit: "礼宾文化洞察",
+      etiquette_oath: "社交礼仪备忘",
+      pledge_compliance: "已掌握该社交礼仪",
+      pledged: "已收录至旅行笔记",
+      not_pledged: "标记为已研读",
+      example_title: "西班牙日常运用示范",
+      copied: "示例已复制！",
+      copy_cta: "复制口语示范",
+    },
+  };
+
+  const greeceUiLabels: Record<string, any> = {
+    en: {
+      title: "The Greece Codex & Social Etiquette",
+      subtitle: "Essential cultural expressions, hospitality codes, and unhurried Aegean grace across Greece.",
+      pronounced: "PRONOUNCED:",
+      literal: "Meaning & Definition",
+      concierge_spirit: "Concierge Insight",
+      etiquette_oath: "Cultural Etiquette Note",
+      pledge_compliance: "Review & Internalize Protocol",
+      pledged: "noted in travel diary",
+      not_pledged: "mark as studied",
+      example_title: "Daily Application in Greece",
+      copied: "Example copied to clipboard!",
+      copy_cta: "Copy Phrasing",
+    },
+    sr: {
+      title: "Grčki kodeks i bonton",
+      subtitle: "Ključni kulturni izrazi, ritam gostoprimstva i nepisana pravila širom Grčke.",
+      pronounced: "IZGOVOR:",
+      literal: "Značenje i kontekst",
+      concierge_spirit: "Savet konsijerža",
+      etiquette_oath: "Kulturni bonton",
+      pledge_compliance: "Prouči pravilo",
+      pledged: "zabeleženo u dnevniku",
+      not_pledged: "označi kao pročitano",
+      example_title: "Svakodnevna primena u Grčkoj",
+      copied: "Primer kopiran!",
+      copy_cta: "Kopiraj izraz",
+    },
+    hu: {
+      title: "Görög kódex és társasági etikett",
+      subtitle: "Alapvető görög kulturális kifejezések, vendégszereteti kódok és íratlan helyi szokások.",
+      pronounced: "KIEJTÉS:",
+      literal: "Jelentés és meghatározás",
+      concierge_spirit: "Concierge betekintés",
+      etiquette_oath: "Etikett megjegyzés",
+      pledge_compliance: "Protokoll megismerése",
+      pledged: "feljegyezve az útinaplóba",
+      not_pledged: "megjelölés tanulmányozottként",
+      example_title: "Mindennapi használat Görögországban",
+      copied: "Példa vágólapra másolva!",
+      copy_cta: "Kifejezés másolása",
+    },
+    es: {
+      title: "El Códice de Grecia y Etiqueta",
+      subtitle: "Expresiones esenciales, hospitalidad y códigos culturales de toda Grecia.",
+      pronounced: "PRONUNCIACIÓN:",
+      literal: "Significado y Definición",
+      concierge_spirit: "Perspectiva de Conserje",
+      etiquette_oath: "Nota de Etiqueta",
+      pledge_compliance: "Protocolo Revisado",
+      pledged: "anotado en el diario",
+      not_pledged: "marcar como estudiado",
+      example_title: "Aplicación Diaria en Grecia",
+      copied: "¡Ejemplo copiado!",
+      copy_cta: "Copiar Frase",
+    },
+    de: {
+      title: "Der Griechenland-Kodex & Knigge",
+      subtitle: "Authentische Redewendungen, Gastfreundschaft und ungeschriebene Regeln in ganz Griechenland.",
+      pronounced: "AUSSPRACHE:",
+      literal: "Bedeutung & Definition",
+      concierge_spirit: "Concierge-Einblick",
+      etiquette_oath: "Etikette-Hinweis",
+      pledge_compliance: "Protokoll verinnerlichen",
+      pledged: "im Tagebuch notiert",
+      not_pledged: "als studiert markieren",
+      example_title: "Alltägliche Anwendung in Griechenland",
+      copied: "Beispiel kopiert!",
+      copy_cta: "Satz kopieren",
+    },
+    ru: {
+      title: "Греческий кодекс и этикет",
+      subtitle: "Ключевые выражения, традиции гостеприимства и негласные правила общения в Греции.",
+      pronounced: "ПРОИЗНОШЕНИЕ:",
+      literal: "Значение и определение",
+      concierge_spirit: "Совет консьержа",
+      etiquette_oath: "Правило этикета",
+      pledge_compliance: "Изучение протокола",
+      pledged: "сохранено в дневнике",
+      not_pledged: "отметить как изученное",
+      example_title: "Применение в Греции",
+      copied: "Пример скопирован!",
+      copy_cta: "Скопировать фразу",
+    },
+    zh: {
+      title: "希腊社交密码与地道礼仪",
+      subtitle: "为深度旅人精选的希腊待客之道、在地词汇与从容爱琴海生活礼仪。",
+      pronounced: "发音参考：",
+      literal: "字面含义与释义",
+      concierge_spirit: "礼宾文化洞察",
+      etiquette_oath: "社交礼仪备忘",
+      pledge_compliance: "已掌握该社交礼仪",
+      pledged: "已收录至旅行笔记",
+      not_pledged: "标记为已研读",
+      example_title: "希腊日常运用示范",
+      copied: "示例已复制！",
+      copy_cta: "复制口语示范",
+    },
+  };
+
+  const turkeyUiLabels: Record<string, any> = {
+    en: {
+      title: "The Turkey Codex & Social Etiquette",
+      subtitle: "Essential cultural expressions, Anatolian hospitality codes, and gracious everyday courtesies across Turkey.",
+      pronounced: "PRONOUNCED:",
+      literal: "Meaning & Definition",
+      concierge_spirit: "Concierge Insight",
+      etiquette_oath: "Cultural Etiquette Note",
+      pledge_compliance: "Review & Internalize Protocol",
+      pledged: "noted in travel diary",
+      not_pledged: "mark as studied",
+      example_title: "Daily Application in Turkey",
+      copied: "Example copied to clipboard!",
+      copy_cta: "Copy Phrasing",
+    },
+    sr: {
+      title: "Turski kodeks i bonton",
+      subtitle: "Ključni kulturni izrazi, anadolijsko gostoprimstvo i nepisana pravila širom Turske.",
+      pronounced: "IZGOVOR:",
+      literal: "Značenje i kontekst",
+      concierge_spirit: "Savet konsijerža",
+      etiquette_oath: "Kulturni bonton",
+      pledge_compliance: "Prouči pravilo",
+      pledged: "zabeleženo u dnevniku",
+      not_pledged: "označi kao pročitano",
+      example_title: "Svakodnevna primena u Turskoj",
+      copied: "Primer kopiran!",
+      copy_cta: "Kopiraj izraz",
+    },
+    hu: {
+      title: "Török kódex és társasági etikett",
+      subtitle: "Alapvető török kulturális kifejezések, anatóliai vendégszeretet és mindennapi udvariassági kódok.",
+      pronounced: "KIEJTÉS:",
+      literal: "Jelentés és meghatározás",
+      concierge_spirit: "Concierge betekintés",
+      etiquette_oath: "Etikett megjegyzés",
+      pledge_compliance: "Protokoll megismerése",
+      pledged: "feljegyezve az útinaplóba",
+      not_pledged: "megjelölés tanulmányozottként",
+      example_title: "Mindennapi használat Törökországban",
+      copied: "Példa vágólapra másolva!",
+      copy_cta: "Kifejezés másolása",
+    },
+    es: {
+      title: "El Códice de Turquía y Etiqueta",
+      subtitle: "Expresiones esenciales, hospitalidad anatolia y códigos de cortesía en toda Turquía.",
+      pronounced: "PRONUNCIACIÓN:",
+      literal: "Significado y Definición",
+      concierge_spirit: "Perspectiva de Conserje",
+      etiquette_oath: "Nota de Etiqueta",
+      pledge_compliance: "Protocolo Revisado",
+      pledged: "anotado en el diario",
+      not_pledged: "marcar como estudiado",
+      example_title: "Aplicación Diaria en Turquía",
+      copied: "¡Ejemplo copiado!",
+      copy_cta: "Copiar Frase",
+    },
+    de: {
+      title: "Der Türkei-Kodex & Knigge",
+      subtitle: "Authentische Redewendungen, anatolische Gastfreundschaft und gelebte Höflichkeit in der Türkei.",
+      pronounced: "AUSSPRACHE:",
+      literal: "Bedeutung & Definition",
+      concierge_spirit: "Concierge-Einblick",
+      etiquette_oath: "Etikette-Hinweis",
+      pledge_compliance: "Protokoll verinnerlichen",
+      pledged: "im Tagebuch notiert",
+      not_pledged: "als studiert markieren",
+      example_title: "Alltägliche Anwendung in der Türkei",
+      copied: "Beispiel kopiert!",
+      copy_cta: "Satz kopieren",
+    },
+    ru: {
+      title: "Турецкий кодекс и этикет",
+      subtitle: "Ключевые выражения, анатолийское гостеприимство и правила тёплого общения в Турции.",
+      pronounced: "ПРОИЗНОШЕНИЕ:",
+      literal: "Значение и определение",
+      concierge_spirit: "Совет консьержа",
+      etiquette_oath: "Правило этикета",
+      pledge_compliance: "Изучение протокола",
+      pledged: "сохранено в дневнике",
+      not_pledged: "отметить как изученное",
+      example_title: "Применение в Турции",
+      copied: "Пример скопирован!",
+      copy_cta: "Скопировать фразу",
+    },
+    zh: {
+      title: "土耳其社交密码与地道礼仪",
+      subtitle: "为深度旅人精选的安纳托利亚待客之道、日常敬语与优雅生活礼仪。",
+      pronounced: "发音参考：",
+      literal: "字面含义与释义",
+      concierge_spirit: "礼宾文化洞察",
+      etiquette_oath: "社交礼仪备忘",
+      pledge_compliance: "已掌握该社交礼仪",
+      pledged: "已收录至旅行笔记",
+      not_pledged: "标记为已研读",
+      example_title: "土耳其日常运用示范",
+      copied: "示例已复制！",
+      copy_cta: "复制口语示范",
+    },
+  };
+
+  const italyUiLabels: Record<string, any> = {
+    en: {
+      title: "Italian Social Codes",
+      subtitle: "Essential phrases, dining customs, and piazza etiquette to read everyday Italy with ease.",
+      pronounced: "Pronounced:",
+      literal: "Literal & Meaning",
+      concierge_spirit: "Local Context",
+      etiquette_oath: "Etiquette Note",
+      pledge_compliance: "Acknowledge Social Code",
+      pledged: "Noted for My Trip",
+      not_pledged: "Mark as Understood",
+      example_title: "In Everyday Italy",
+      copied: "Phrase Copied!",
+      copy_cta: "Copy Example",
+    },
+    sr: {
+      title: "Italijanski društveni kodovi",
+      subtitle: "Ključni izrazi, kultura kafića i pravila bontona za lakše snalaženje širom Italije.",
+      pronounced: "Izgovor:",
+      literal: "Značenje",
+      concierge_spirit: "Lokalni kontekst",
+      etiquette_oath: "Napomena o bontonu",
+      pledge_compliance: "Usvoji lokalni kod",
+      pledged: "Zabeleženo za putovanje",
+      not_pledged: "Označi kao pročitano",
+      example_title: "U svakodnevnoj Italiji",
+      copied: "Izraz kopiran!",
+      copy_cta: "Kopiraj primer",
+    },
+    hu: {
+      title: "Olasz társasági kódok",
+      subtitle: "Alapvető kifejezések, kávéházi és asztali szokások az olasz mindennapok megértéséhez.",
+      pronounced: "Kiejtés:",
+      literal: "Jelentés",
+      concierge_spirit: "Helyi kontextus",
+      etiquette_oath: "Illemtani megjegyzés",
+      pledge_compliance: "Társasági kód elfogadása",
+      pledged: "Elmentve az utazáshoz",
+      not_pledged: "Megjelölés elolvasottként",
+      example_title: "A mindennapi Olaszországban",
+      copied: "Kifejezés másolva!",
+      copy_cta: "Példa másolása",
+    },
+    es: {
+      title: "Códigos sociales italianos",
+      subtitle: "Expresiones esenciales, cultura de piazza y protocolo de mesa para disfrutar Italia con naturalidad.",
+      pronounced: "Pronunciación:",
+      literal: "Significado",
+      concierge_spirit: "Contexto local",
+      etiquette_oath: "Nota de etiqueta",
+      pledge_compliance: "Asimilar código social",
+      pledged: "Anotado para mi viaje",
+      not_pledged: "Marcar como comprendido",
+      example_title: "En la Italia cotidiana",
+      copied: "¡Frase copiada!",
+      copy_cta: "Copiar ejemplo",
+    },
+    de: {
+      title: "Italienische Gesellschaftscodes",
+      subtitle: "Wichtige Ausdrücke, Café-Rituale und Tischkultur für ein müheloses Erleben Italiens.",
+      pronounced: "Aussprache:",
+      literal: "Bedeutung",
+      concierge_spirit: "Lokaler Kontext",
+      etiquette_oath: "Etikette-Hinweis",
+      pledge_compliance: "Gesellschaftscode merken",
+      pledged: "Für meine Reise notiert",
+      not_pledged: "Als verstanden markieren",
+      example_title: "Im italienischen Alltag",
+      copied: "Ausdruck kopiert!",
+      copy_cta: "Beispiel kopieren",
+    },
+    ru: {
+      title: "Итальянские культурные коды",
+      subtitle: "Ключевые выражения, этикет кофеен и традиции гостеприимства для гармоничного путешествия по Италии.",
+      pronounced: "Произношение:",
+      literal: "Значение",
+      concierge_spirit: "Местный контекст",
+      etiquette_oath: "Заметка по этикету",
+      pledge_compliance: "Принять культурный код",
+      pledged: "Отмечено для поездки",
+      not_pledged: "Отметить как изученное",
+      example_title: "В повседневной Италии",
+      copied: "Фраза скопирована!",
+      copy_cta: "Скопировать пример",
+    },
+    zh: {
+      title: "意大利社交文化密码",
+      subtitle: "为深度旅人精选的意式咖啡馆礼仪、餐桌习惯与广场日常表达。",
+      pronounced: "发音参考：",
+      literal: "字面含义与释义",
+      concierge_spirit: "礼宾文化洞察",
+      etiquette_oath: "社交礼仪备忘",
+      pledge_compliance: "已掌握该社交礼仪",
+      pledged: "已收录至旅行笔记",
+      not_pledged: "标记为已研读",
+      example_title: "意大利日常运用示范",
+      copied: "示例已复制！",
+      copy_cta: "复制口语示范",
+    },
+  };
+
   const activeLabelMap = isMontenegro
     ? montenegroUiLabels
     : isCroatia
       ? croatiaUiLabels
       : isHungary
         ? hungaryUiLabels
-        : uiLabels;
+        : isSpain
+          ? spainUiLabels
+          : isGreece
+            ? greeceUiLabels
+            : isTurkey
+              ? turkeyUiLabels
+              : isItaly
+                ? italyUiLabels
+                : uiLabels;
   const l = activeLabelMap[language] || activeLabelMap['en'];
-  const countryFlag = isMontenegro ? '🇲🇪' : isCroatia ? '🇭🇷' : isHungary ? '🇭🇺' : '🇷🇸';
+  const countryFlag = isMontenegro ? '🇲🇪' : isCroatia ? '🇭🇷' : isHungary ? '🇭🇺' : isSpain ? '🇪🇸' : isGreece ? '🇬🇷' : isTurkey ? '🇹🇷' : isItaly ? '🇮🇹' : '🇷🇸';
 
   const handleCopyExample = (text: string) => {
     navigator.clipboard.writeText(text);

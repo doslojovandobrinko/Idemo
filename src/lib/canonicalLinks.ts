@@ -56,6 +56,15 @@ const UPCOMING_COUNTRY_ALIAS_MAP: Record<string, UpcomingCountryId> = {
 export function parseUpcomingCountryId(raw: string | null | undefined): UpcomingCountryId | null {
   if (!raw) return null;
   const cleaned = String(raw).trim().toLowerCase();
+  const liveCfg = findCountryConfigStrict(cleaned);
+  if (
+    liveCfg &&
+    liveCfg.publicLaunchStatus === 'LIVE' &&
+    liveCfg.isTestCountry !== true &&
+    liveCfg.countryCode.toUpperCase() !== 'ZZ'
+  ) {
+    return null;
+  }
   return UPCOMING_COUNTRY_ALIAS_MAP[cleaned] ?? null;
 }
 

@@ -102,30 +102,60 @@ interface PassportEditorCopy {
   taxInvalid: (countryId: CountryId | undefined) => string;
 }
 
-const COUNTRY_NAME_BY_LANG: Record<string, Record<CountryId, string>> = {
-  en: { serbia: 'Serbia', montenegro: 'Montenegro', croatia: 'Croatia', hungary: 'Hungary' },
-  sr: { serbia: 'Srbija', montenegro: 'Crna Gora', croatia: 'Hrvatska', hungary: 'Mađarska' },
-  de: { serbia: 'Serbien', montenegro: 'Montenegro', croatia: 'Kroatien', hungary: 'Ungarn' },
-  es: { serbia: 'Serbia', montenegro: 'Montenegro', croatia: 'Croacia', hungary: 'Hungría' },
-  hu: { serbia: 'Szerbia', montenegro: 'Montenegró', croatia: 'Horvátország', hungary: 'Magyarország' },
-  ru: { serbia: 'Сербия', montenegro: 'Черногория', croatia: 'Хорватия', hungary: 'Венгрия' },
-  zh: { serbia: '塞尔维亚', montenegro: '黑山', croatia: '克罗地亚', hungary: '匈牙利' },
+const COUNTRY_NAME_BY_LANG: Record<string, Record<string, string>> = {
+  en: { serbia: 'Serbia', montenegro: 'Montenegro', croatia: 'Croatia', hungary: 'Hungary', turkey: 'Turkey', spain: 'Spain', greece: 'Greece', italy: 'Italy' },
+  sr: { serbia: 'Srbija', montenegro: 'Crna Gora', croatia: 'Hrvatska', hungary: 'Mađarska', turkey: 'Turska', spain: 'Španija', greece: 'Grčka', italy: 'Italija' },
+  de: { serbia: 'Serbien', montenegro: 'Montenegro', croatia: 'Kroatien', hungary: 'Ungarn', turkey: 'Türkei', spain: 'Spanien', greece: 'Griechenland', italy: 'Italien' },
+  es: { serbia: 'Serbia', montenegro: 'Montenegro', croatia: 'Croacia', hungary: 'Hungría', turkey: 'Turquía', spain: 'España', greece: 'Grecia', italy: 'Italia' },
+  hu: { serbia: 'Szerbia', montenegro: 'Montenegró', croatia: 'Horvátország', hungary: 'Magyarország', turkey: 'Törökország', spain: 'Spanyolország', greece: 'Görögország', italy: 'Olaszország' },
+  ru: { serbia: 'Сербия', montenegro: 'Черногория', croatia: 'Хорватия', hungary: 'Венгрия', turkey: 'Турция', spain: 'Испания', greece: 'Греция', italy: 'Италия' },
+  zh: { serbia: '塞尔维亚', montenegro: '黑山', croatia: '克罗地亚', hungary: '匈牙利', turkey: '土耳其', spain: '西班牙', greece: '希腊', italy: '意大利' },
 };
 
 function makeNationwideLabel(lang: string, countryId: CountryId | undefined): string {
   const c: CountryId = countryId || 'serbia';
-  const name = (COUNTRY_NAME_BY_LANG[lang] || COUNTRY_NAME_BY_LANG.en)[c];
+  const name = (COUNTRY_NAME_BY_LANG[lang] || COUNTRY_NAME_BY_LANG.en)[c] || c;
   switch (lang) {
     case 'sr':
-      return c === 'croatia' ? 'Cijela Hrvatska' : c === 'montenegro' ? 'Cijela Crna Gora' : c === 'hungary' ? 'Cela Mađarska' : 'Cela Srbija';
+      return c === 'croatia'
+        ? 'Cijela Hrvatska'
+        : c === 'montenegro'
+          ? 'Cijela Crna Gora'
+          : c === 'hungary'
+            ? 'Cela Mađarska'
+            : c === 'turkey'
+              ? 'Cela Turska'
+              : c === 'spain'
+                ? 'Cela Španija'
+                : c === 'greece'
+                  ? 'Cela Grčka'
+                  : c === 'italy'
+                    ? 'Cela Italija'
+                    : 'Cela Srbija';
     case 'de':
-      return `Ganz ${name}`;
+      return c === 'turkey' ? 'Gesamte Türkei' : `Ganz ${name}`;
     case 'es':
-      return `Todo ${name}`;
+      return c === 'turkey' || c === 'spain' || c === 'greece' || c === 'italy' ? `Toda ${name}` : `Todo ${name}`;
     case 'hu':
       return `Egész ${name}`;
     case 'ru':
-      return c === 'serbia' ? 'Вся Сербия' : c === 'montenegro' ? 'Вся Черногория' : c === 'croatia' ? 'Вся Хорватия' : 'Вся Венгрия';
+      return c === 'serbia'
+        ? 'Вся Сербия'
+        : c === 'montenegro'
+          ? 'Вся Черногория'
+          : c === 'croatia'
+            ? 'Вся Хорватия'
+            : c === 'hungary'
+              ? 'Вся Венгрия'
+              : c === 'turkey'
+                ? 'Вся Турция'
+                : c === 'spain'
+                  ? 'Вся Испания'
+                  : c === 'greece'
+                    ? 'Вся Греция'
+                    : c === 'italy'
+                      ? 'Вся Италия'
+                      : `Вся ${name}`;
     case 'zh':
       return `${name}全境`;
     default:
@@ -134,8 +164,24 @@ function makeNationwideLabel(lang: string, countryId: CountryId | undefined): st
 }
 
 function makeTaxStrings(lang: string, countryId: CountryId | undefined): { label: string; valid: string; invalid: string } {
-  const taxCode = countryId === 'hungary' ? 'Adószám' : countryId === 'croatia' ? 'OIB' : 'PIB';
-  const digits = countryId === 'hungary' ? '8/11' : countryId === 'croatia' ? '11' : countryId === 'montenegro' ? '8' : '9';
+  const taxCode =
+    countryId === 'hungary'
+      ? 'Adószám'
+      : countryId === 'croatia'
+        ? 'OIB'
+        : countryId === 'turkey'
+          ? 'VKN'
+          : 'PIB';
+  const digits =
+    countryId === 'hungary'
+      ? '8/11'
+      : countryId === 'croatia'
+        ? '11'
+        : countryId === 'turkey'
+          ? '10'
+          : countryId === 'montenegro'
+            ? '8'
+            : '9';
   switch (lang) {
     case 'sr':
       return {
@@ -1078,7 +1124,9 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
                       ? '124'
                       : selectedCountryId === 'hungary'
                         ? '104'
-                        : '194';
+                        : selectedCountryId === 'turkey'
+                          ? '112'
+                          : '194';
                   const isHuLang = activePassportLang === 'hu';
                   if (isHuLang) {
                     return `Nem sürgősségi tájékoztatási megjegyzés: az IDEMO nem nyújt orvosi diagnózist vagy sürgősségi ellátást. Vészhelyzet esetén hívja a ${emergencyNum} vagy a 112 számot.`;
@@ -1584,14 +1632,17 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
     const isMontenegro = selectedCountryId === 'montenegro';
     const isCroatia = selectedCountryId === 'croatia';
     const isHungary = selectedCountryId === 'hungary';
+    const isTurkey = selectedCountryId === 'turkey';
     const pibTrimmed = passportPib.trim();
     const pibValid = isHungary
       ? /^\d{8}$|^\d{11}$/.test(pibTrimmed)
       : isCroatia
         ? /^\d{11}$/.test(pibTrimmed)
-        : isMontenegro
-          ? /^\d{8,9}$/.test(pibTrimmed)
-          : /^\d{9}$/.test(pibTrimmed);
+        : isTurkey
+          ? /^\d{10}$/.test(pibTrimmed)
+          : isMontenegro
+            ? /^\d{8,9}$/.test(pibTrimmed)
+            : /^\d{9}$/.test(pibTrimmed);
 
     return (
       <div className="text-left space-y-6 animate-fade-in" data-testid="partner-contact-licence-editor">
@@ -1613,7 +1664,7 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
             <input
               id="partner-contact-phone"
               type="tel"
-              placeholder={isHungary ? '+36 30 123 4567' : isCroatia ? '+385 91 123 4567' : isMontenegro ? '+382 67 123 456' : '+381 64 1234567'}
+              placeholder={isTurkey ? '+90 532 123 4567' : isHungary ? '+36 30 123 4567' : isCroatia ? '+385 91 123 4567' : isMontenegro ? '+382 67 123 456' : '+381 64 1234567'}
               value={profContactPhone}
               onChange={(e) => {
                 setProfContactPhone(e.target.value);
@@ -1630,7 +1681,7 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
             <input
               id="partner-contact-email"
               type="email"
-              placeholder={isHungary ? 'contact@hungaryguide.hu' : isCroatia ? 'contact@croatiaguide.hr' : isMontenegro ? 'contact@montenegroguide.me' : 'contact@serbiaguide.rs'}
+              placeholder={isTurkey ? 'contact@turkeyguide.tr' : isHungary ? 'contact@hungaryguide.hu' : isCroatia ? 'contact@croatiaguide.hr' : isMontenegro ? 'contact@montenegroguide.me' : 'contact@serbiaguide.rs'}
               value={profContactEmail}
               onChange={(e) => {
                 setProfContactEmail(e.target.value);
@@ -1649,7 +1700,7 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
                 id="partner-guide-licence"
                 data-testid="partner-guide-licence-input"
                 type="text"
-                placeholder={isHungary ? 'HU-VOD-0129' : isCroatia ? 'HR-VOD-0129' : isMontenegro ? 'ME-VOD-0129' : 'RS-VOD-0129'}
+                placeholder={isTurkey ? 'TR-TUR-0129' : isHungary ? 'HU-VOD-0129' : isCroatia ? 'HR-VOD-0129' : isMontenegro ? 'ME-VOD-0129' : 'RS-VOD-0129'}
                 value={passportGuideLicence}
                 onChange={(e) => {
                   setPassportGuideLicence(e.target.value);
@@ -1668,7 +1719,7 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
                   id="partner-org-website"
                   data-testid="partner-org-website-input"
                   type="url"
-                  placeholder={isHungary ? 'https://example.hu' : isCroatia ? 'https://example.hr' : isMontenegro ? 'https://example.me' : 'https://example.rs'}
+                  placeholder={isTurkey ? 'https://example.com.tr' : isHungary ? 'https://example.hu' : isCroatia ? 'https://example.hr' : isMontenegro ? 'https://example.me' : 'https://example.rs'}
                   value={passportWebsite}
                   onChange={(e) => {
                     setPassportWebsite(e.target.value);
@@ -1697,8 +1748,8 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
                   data-testid="partner-org-pib-input"
                   type="text"
                   inputMode="numeric"
-                  maxLength={isCroatia || isHungary ? 11 : 9}
-                  placeholder={isHungary ? '12345678241' : isCroatia ? '12345678901' : isMontenegro ? '02123456' : '101234567'}
+                  maxLength={isCroatia || isHungary ? 11 : isTurkey ? 10 : 9}
+                  placeholder={isTurkey ? '1234567890' : isHungary ? '12345678241' : isCroatia ? '12345678901' : isMontenegro ? '02123456' : '101234567'}
                   value={passportPib}
                   onChange={(e) => {
                     setPassportPib(e.target.value.replace(/\D/g, ''));
@@ -2118,9 +2169,13 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
                         ? isSr
                           ? 'Licenca Nacionalnog centra za javno zdravlje Mađarske (NNGYK)'
                           : 'Hungarian National Public Health Center (NNGYK) License Number'
-                        : isSr
-                          ? 'Rešenje / Licenca Ministarstva zdravlja RS'
-                          : 'Serbian Ministry of Health License Number'}
+                        : selectedCountryId === 'turkey'
+                          ? isSr
+                            ? 'Licenca Ministarstva zdravlja Turske (T.C. Sağlık Bakanlığı)'
+                            : 'Turkish Ministry of Health (T.C. Sağlık Bakanlığı) License Number'
+                          : isSr
+                            ? 'Rešenje / Licenca Ministarstva zdravlja RS'
+                            : 'Serbian Ministry of Health License Number'}
                 </label>
                 <input
                   id="medical-ministry-license"
@@ -2429,7 +2484,15 @@ export const PartnerPassportWorkspace: React.FC<PartnerPassportWorkspaceProps> =
                 ? 'HR'
                 : selectedCountryId === 'hungary'
                   ? 'HU'
-                  : 'RS'
+                  : selectedCountryId === 'turkey'
+                    ? 'TR'
+                    : selectedCountryId === 'spain'
+                      ? 'ES'
+                      : selectedCountryId === 'greece'
+                        ? 'GR'
+                        : selectedCountryId === 'italy'
+                          ? 'IT'
+                          : 'RS'
           }
           draft={passportHospitalityDraft}
           published={passportHospitalityPublished}

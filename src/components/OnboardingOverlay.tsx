@@ -572,6 +572,44 @@ const HUNGARY_ONBOARDING_OVERRIDES: Record<string, { card0Title: string; start: 
   },
 };
 
+const TURKEY_ONBOARDING_OVERRIDES: Record<string, { card0Title: string; start: string; expo_disclosure: string }> = {
+  en: {
+    card0Title: "Discover Turkey. Your way.",
+    start: "Explore Turkey",
+    expo_disclosure: "Independent curated Turkey guide.",
+  },
+  sr: {
+    card0Title: "Otkrijte Tursku. Na vaš način.",
+    start: "Istraži Tursku",
+    expo_disclosure: "Nezavisan kurirani vodič za Tursku.",
+  },
+  es: {
+    card0Title: "Descubre Turquía. A tu manera.",
+    start: "Explorar Turquía",
+    expo_disclosure: "Guía independiente curada de Turquía.",
+  },
+  de: {
+    card0Title: "Entdecken Sie die Türkei. Auf Ihre Weise.",
+    start: "Türkei entdecken",
+    expo_disclosure: "Unabhängiger kuratierter Reiseführer für die Türkei.",
+  },
+  ru: {
+    card0Title: "Откройте Турцию. По-своему.",
+    start: "Открыть Турцию",
+    expo_disclosure: "Независимый курируемый гид по Турции.",
+  },
+  zh: {
+    card0Title: "探索土耳其，由您做主。",
+    start: "探索土耳其",
+    expo_disclosure: "独立精选土耳其旅行指南。",
+  },
+  hu: {
+    card0Title: "Fedezze fel Törökországot. A saját módján.",
+    start: "Törökország felfedezése",
+    expo_disclosure: "Független kurátori útikalauz Törökországhoz.",
+  },
+};
+
 export function OnboardingOverlay({
   language,
   countryId = 'serbia',
@@ -638,7 +676,9 @@ export function OnboardingOverlay({
         ? (CROATIA_ONBOARDING_OVERRIDES[language] || CROATIA_ONBOARDING_OVERRIDES.en)
         : countryId === 'hungary'
           ? (HUNGARY_ONBOARDING_OVERRIDES[language] || HUNGARY_ONBOARDING_OVERRIDES.en)
-          : null;
+          : countryId === 'turkey'
+            ? (TURKEY_ONBOARDING_OVERRIDES[language] || TURKEY_ONBOARDING_OVERRIDES.en)
+            : null;
   const t = countryOverride
     ? {
         ...baseT,

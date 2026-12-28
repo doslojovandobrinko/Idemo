@@ -1347,6 +1347,43 @@ export function RecommendationEditorModal({
     };
   }, [form.image, isOpen, fileLocalPreview]);
 
+  // Resolve authenticated signed URLs for approved gallery photographs (read-only preview)
+  const [resolvedGalleryUrls, setResolvedGalleryUrls] = useState<Record<string, string>>({});
+  const approvedGalleryItems = initialRecommendation?.mediaGallery ?? [];
+
+  useEffect(() => {
+    let mounted = true;
+    if (!isOpen || !Array.isArray(approvedGalleryItems) || approvedGalleryItems.length === 0) {
+      return;
+    }
+    const pendingRefs = approvedGalleryItems
+      .map((g) => (g.publicCdnUrl || g.storageRef || '').trim())
+      .filter((ref) => Boolean(ref) && !resolvedGalleryUrls[ref]);
+    if (pendingRefs.length === 0) return;
+
+    Promise.allSettled(
+      pendingRefs.map(async (ref) => ({
+        ref,
+        url: await resolveMediaDisplayUrl(ref, 3600),
+      }))
+    ).then((results) => {
+      if (!mounted) return;
+      const updates: Record<string, string> = {};
+      results.forEach((res) => {
+        if (res.status === 'fulfilled' && res.value.url) {
+          updates[res.value.ref] = res.value.url;
+        }
+      });
+      if (Object.keys(updates).length > 0) {
+        setResolvedGalleryUrls((prev) => ({ ...prev, ...updates }));
+      }
+    });
+
+    return () => {
+      mounted = false;
+    };
+  }, [isOpen, initialRecommendation?.id, approvedGalleryItems.length]);
+
   // Load country-scoped service areas from public.service_areas
   useEffect(() => {
     let mounted = true;
@@ -2602,6 +2639,47 @@ export function RecommendationEditorModal({
                       <span className="text-[#8C8A7D]">Permanent Storage Reference:</span>
                       <span className="font-bold text-[#1E2E20]">{form.image}</span>
                     </div>
+
+                    {approvedGalleryItems.length > 0 && (
+                      <div
+                        data-testid="editor-approved-gallery-strip"
+                        className="pt-2 border-t border-[#E5E3DB] space-y-2"
+                      >
+                        <div className="flex items-center justify-between text-[10px] font-mono uppercase font-bold text-[#5B5D51]">
+                          <span>Approved Gallery Photographs ({approvedGalleryItems.length})</span>
+                          <span className="text-[#2E7D32] inline-flex items-center gap-1">
+                            <ShieldCheck size={11} /> Verified
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                          {approvedGalleryItems.map((gal, idx) => {
+                            const ref = (gal.publicCdnUrl || gal.storageRef || '').trim();
+                            const displaySrc = resolvedGalleryUrls[ref];
+                            return (
+                              <div
+                                key={gal.assetId || `${ref}-${idx}`}
+                                className="relative aspect-[4/3] rounded-lg overflow-hidden border border-[#E5E3DB] bg-[#FAF9F5]"
+                              >
+                                {displaySrc ? (
+                                  <img
+                                    src={displaySrc}
+                                    alt={gal.altTextEn || `Gallery ${idx + 1}`}
+                                    className="w-full h-full object-cover"
+                                  />
+                                ) : (
+                                  <div className="w-full h-full flex items-center justify-center text-[10px] font-mono text-[#8C8A7D]">
+                                    <Loader2 size={14} className="animate-spin text-[#C5A059]" />
+                                  </div>
+                                )}
+                                <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-black/70 text-white font-mono text-[9px]">
+                                  #{gal.sortOrder || idx + 1}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
 

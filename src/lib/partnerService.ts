@@ -3193,11 +3193,45 @@ export const HUNGARY_CANONICAL_REGIONS: Record<string, CanonicalRegionDefinition
   }
 };
 
+export const TURKEY_CANONICAL_REGIONS: Record<string, CanonicalRegionDefinition> = {
+  'sa-tr-istanbul-bosphorus': {
+    id: 'sa-tr-istanbul-bosphorus',
+    nameEn: 'Istanbul & Bosphorus',
+    nameSr: 'Istanbul i Bosfor',
+    keywords: ['istanbul', 'sultanahmet', 'bosphorus', 'bosporus', 'galata', 'karakoy', 'karaköy', 'beyoglu', 'beyoğlu', 'kadikoy', 'kadıköy', 'uskudar', 'üsküdar', 'balat', 'golden horn', 'princes']
+  },
+  'sa-tr-cappadocia-anatolia': {
+    id: 'sa-tr-cappadocia-anatolia',
+    nameEn: 'Cappadocia & Central Anatolia',
+    nameSr: 'Kapadokija i Centralna Anadolija',
+    keywords: ['cappadocia', 'kapadokija', 'goreme', 'göreme', 'uchisar', 'uçhisar', 'urgup', 'ürgüp', 'avanos', 'derinkuyu', 'ihlara', 'konya', 'ankara', 'hattusha']
+  },
+  'sa-tr-aegean-ephesus': {
+    id: 'sa-tr-aegean-ephesus',
+    nameEn: 'Aegean Coast & Ephesus',
+    nameSr: 'Egejska obala i Efes',
+    keywords: ['ephesus', 'efes', 'selcuk', 'selçuk', 'sirince', 'şirince', 'izmir', 'i̇zmir', 'urla', 'alacati', 'alaçatı', 'cesme', 'çeşme', 'bodrum', 'pergamon', 'bergama', 'ayvalik', 'ayvalık', 'bozcaada', 'troy', 'pamukkale', 'hierapolis']
+  },
+  'sa-tr-turquoise-lycia': {
+    id: 'sa-tr-turquoise-lycia',
+    nameEn: 'Turquoise Coast & Lycia',
+    nameSr: 'Tirkizna obala i Likija',
+    keywords: ['antalya', 'kaleici', 'kaleiçi', 'kas', 'kaş', 'kalkan', 'kekova', 'fethiye', 'gocek', 'göcek', 'oludeniz', 'ölüdeniz', 'patara', 'olympos', 'cirali', 'çıralı', 'datca', 'datça', 'bozburun', 'marmaris', 'aspendos', 'side', 'lycia']
+  },
+  'sa-tr-gaziantep-southeast': {
+    id: 'sa-tr-gaziantep-southeast',
+    nameEn: 'Gaziantep, Mesopotamia & North',
+    nameSr: 'Gaziantep, Mesopotamija i Sever',
+    keywords: ['gaziantep', 'sanliurfa', 'şanlıurfa', 'gobekli', 'göbekli', 'mardin', 'nemrut', 'adiyaman', 'adıyaman', 'trabzon', 'sumela', 'sümela', 'rize', 'kackar', 'kaçkar', 'safranbolu', 'amasya', 'van']
+  },
+};
+
 export const ALL_CANONICAL_REGIONS: Record<string, CanonicalRegionDefinition> = {
   ...CANONICAL_REGIONS,
   ...MONTENEGRO_CANONICAL_REGIONS,
   ...CROATIA_CANONICAL_REGIONS,
   ...HUNGARY_CANONICAL_REGIONS,
+  ...TURKEY_CANONICAL_REGIONS,
 };
 
 export interface PartnerFitAnalysisResult {
@@ -3314,14 +3348,17 @@ export function getPartnerFitAnalysis(
   const isMontenegroPartner = regId.startsWith('sa-me-');
   const isCroatiaPartner = regId.startsWith('sa-hr-');
   const isHungaryPartner = regId.startsWith('sa-hu-');
+  const isTurkeyPartner = regId.startsWith('sa-tr-');
   if (coverageEval.mode === 'nationwide') {
-    rationale = isHungaryPartner
-      ? `Confirmed nationwide Hungary coverage (base: ${regionDef.nameEn}). Regional fit accepts all Hungary destinations.`
-      : isCroatiaPartner
-        ? `Confirmed nationwide Croatia coverage (base: ${regionDef.nameEn}). Regional fit accepts all Croatia destinations.`
-        : isMontenegroPartner
-          ? `Confirmed nationwide Montenegro coverage (base: ${regionDef.nameEn}). Regional fit accepts all Montenegro destinations.`
-          : `Confirmed nationwide Serbia coverage (base: ${regionDef.nameEn}). Regional fit accepts all Serbian destinations.`;
+    rationale = isTurkeyPartner
+      ? `Confirmed nationwide Turkey coverage (base: ${regionDef?.nameEn || regId}). Regional fit accepts all Turkey destinations.`
+      : isHungaryPartner
+        ? `Confirmed nationwide Hungary coverage (base: ${regionDef?.nameEn || regId}). Regional fit accepts all Hungary destinations.`
+        : isCroatiaPartner
+          ? `Confirmed nationwide Croatia coverage (base: ${regionDef?.nameEn || regId}). Regional fit accepts all Croatia destinations.`
+          : isMontenegroPartner
+            ? `Confirmed nationwide Montenegro coverage (base: ${regionDef?.nameEn || regId}). Regional fit accepts all Montenegro destinations.`
+            : `Confirmed nationwide Serbia coverage (base: ${regionDef?.nameEn || regId}). Regional fit accepts all Serbian destinations.`;
   } else if (coverageEval.mode === 'regional') {
     const selectedNames = coverageEval.evaluatedRegionIds
       .map((id) => ALL_CANONICAL_REGIONS[id]?.nameEn || id)

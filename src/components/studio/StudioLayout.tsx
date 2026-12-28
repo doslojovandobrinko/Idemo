@@ -14,7 +14,8 @@ import { StudioMadeInSerbia } from './StudioMadeInSerbia';
 import { StudioAddCountryWizard } from './StudioAddCountryWizard';
 import { StudioTeamAccessSection } from './StudioTeamAccessSection';
 import { StudioAdminGuideDrawer } from './StudioAdminGuideDrawer';
-import { StudioTab, StudioUserSession } from './types';
+import { StudioDestinationPreview } from './StudioDestinationPreview';
+import { StudioCountryPreviewRequest, StudioTab, StudioUserSession } from './types';
 import { Recommendation } from '../../types';
 import { CountryIsoCode, COUNTRY_BY_CODE, findCountryConfigStrict } from '../../config/countries';
 import {
@@ -291,10 +292,12 @@ interface StudioLayoutProps {
   session: StudioUserSession;
   onLogout: () => void;
   onReturnToApp?: () => void;
+  initialTab?: StudioTab;
   customRecommendations?: Recommendation[];
   editorialStatuses?: Record<string, 'CANDIDATE' | 'NEEDS RESEARCH' | 'APPROVED' | 'MERGE CANDIDATE' | 'RETIRED'>;
   onUpdateEditorialStatuses?: (statuses: Record<string, 'CANDIDATE' | 'NEEDS RESEARCH' | 'APPROVED' | 'MERGE CANDIDATE' | 'RETIRED'>) => void;
   onPreviewInTravelerApp?: (recId: string) => void;
+  onLaunchCountryPreview?: (req: StudioCountryPreviewRequest) => void;
 }
 
 function getInitials(name: string, email: string): string {
@@ -308,12 +311,14 @@ export function StudioLayout({
   session,
   onLogout,
   onReturnToApp,
+  initialTab = 'dashboard',
   customRecommendations = [],
   editorialStatuses = {},
   onUpdateEditorialStatuses,
   onPreviewInTravelerApp,
+  onLaunchCountryPreview,
 }: StudioLayoutProps) {
-  const [activeTab, setActiveTab] = useState<StudioTab>('dashboard');
+  const [activeTab, setActiveTab] = useState<StudioTab>(initialTab);
   const [wizardStep, setWizardStep] = useState<number>(1);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
@@ -732,6 +737,19 @@ export function StudioLayout({
             editorialStatuses={editorialStatuses}
           />
         );
+      case 'preview':
+        return (
+          <StudioDestinationPreview
+            session={session}
+            countryScope={countryScope}
+            activeCountryCode={activeCountryCode}
+            onSelectCountry={(code) => {
+              handleSelectCountry(code);
+              setActiveTab('recommendations');
+            }}
+            onLaunchCountryPreview={onLaunchCountryPreview}
+          />
+        );
       case 'add-country':
         return (
           <StudioAddCountryWizard
@@ -1007,12 +1025,23 @@ export function StudioLayout({
               data-testid="studio-visitor-preview-btn"
               onClick={() => {
                 setIsMobileDrawerOpen(false);
+                if (
+                  (activeCountryCode === 'ES' || activeCountryCode === 'GR' || activeCountryCode === 'TR' || activeCountryCode === 'IT') &&
+                  activeTab !== 'preview'
+                ) {
+                  setActiveTab('preview');
+                  return;
+                }
                 onReturnToApp();
               }}
               className="hidden sm:inline-flex min-h-[40px] px-2.5 lg:px-3.5 py-1.5 rounded-xl bg-white border border-[#2D3025]/55 hover:border-[#800020] hover:text-[#800020] text-[#2D3025] text-xs lg:text-sm font-medium items-center gap-1.5 lg:gap-2 transition-colors cursor-pointer whitespace-nowrap"
             >
               <Eye size={16} className="text-[#800020]" />
-              <span>Visitor preview</span>
+              <span>
+                {(activeCountryCode === 'ES' || activeCountryCode === 'GR' || activeCountryCode === 'TR' || activeCountryCode === 'IT') && activeTab !== 'preview'
+                  ? `Preview ${activeCountryCode}`
+                  : 'Visitor preview'}
+              </span>
             </button>
           )}
 

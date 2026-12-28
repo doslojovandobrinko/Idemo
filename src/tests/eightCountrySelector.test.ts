@@ -405,6 +405,59 @@ async function main() {
     }
   });
 
+  // 10. Country Signature Enhancement — All 8 Creator-approved signatures across all 7 languages
+  const spotlightsModule = await import('../config/countrySpotlights');
+  const { COUNTRY_SPOTLIGHTS, resolveCountrySpotlightLabel } = spotlightsModule;
+
+  runTest('All 8 approved country signatures resolve verbatim across all 7 languages while preserving Serbia EXPO unchanged and keeping public/private availability intact', () => {
+    const fixedDate = new Date('2026-12-27T12:00:00Z');
+    const expectedNew: Record<string, string> = {
+      montenegro: 'KOTOR BAY',
+      croatia: 'ADRIATIC ISLANDS',
+      hungary: 'WORLD AQUATICS',
+      italy: "AMERICA'S CUP",
+      turkey: 'EUROPEAN GAMES',
+      spain: 'CAMINO 2027',
+      greece: 'OLYMPIA',
+    };
+
+    // Serbia preserved verbatim (including ru/zh and validity window)
+    assert.equal(COUNTRY_SPOTLIGHTS.serbia.validFrom, '2025-01-01');
+    assert.equal(COUNTRY_SPOTLIGHTS.serbia.validUntil, '2027-12-31');
+    for (const lang of ['en', 'sr', 'hu', 'de', 'es'] as const) {
+      assert.equal(
+        resolveCountrySpotlightLabel({ countryId: 'serbia', language: lang, now: fixedDate }),
+        'EXPO'
+      );
+    }
+    assert.equal(resolveCountrySpotlightLabel({ countryId: 'serbia', language: 'ru', now: fixedDate }), 'ЭКСПО');
+    assert.equal(resolveCountrySpotlightLabel({ countryId: 'serbia', language: 'zh', now: fixedDate }), '世博会');
+
+    // All 7 newly added signatures match exact Creator-approved wording across all 7 languages
+    for (const [countryId, expectedLabel] of Object.entries(expectedNew)) {
+      assert.equal(COUNTRY_SPOTLIGHTS[countryId]?.approved, true, `${countryId} must be approved`);
+      assert.equal(COUNTRY_SPOTLIGHTS[countryId]?.countryId, countryId, `${countryId} countryId must match`);
+      for (const lang of SUPPORTED_INTERFACE_LANGS) {
+        assert.equal(
+          resolveCountrySpotlightLabel({ countryId, language: lang, now: fixedDate }),
+          expectedLabel,
+          `Unexpected signature for ${countryId} (${lang})`
+        );
+      }
+    }
+
+    // Resting state renders zero spotlights until a country is selected
+    const restingHtml = renderToStaticMarkup(
+      React.createElement(CountrySelectorScreen, {
+        language: 'en',
+        setLanguage: () => {},
+        onSelectCountry: () => {},
+        playOpeningAnimation: false,
+      })
+    );
+    assert.ok(!restingHtml.includes('data-testid="country-spotlight-'), 'No spotlight may render before selection');
+  });
+
   console.log(`\nSummary: ${passed} passed, ${failed} failed`);
   if (failed > 0) {
     process.exit(1);

@@ -228,7 +228,7 @@ export interface CountryPersonalRequestExample {
 }
 
 const PAGE06_EXAMPLES: Record<
-  'serbia' | 'montenegro' | 'croatia' | 'hungary',
+  'serbia' | 'montenegro' | 'croatia' | 'hungary' | 'turkey',
   Record<CompanionLang, { caption: string; quote: string }>
 > = {
   serbia: {
@@ -349,6 +349,36 @@ const PAGE06_EXAMPLES: Record<
     zh: {
       caption: '布达佩斯 · 多瑙河畔',
       quote: '“我们想请当地向导陪同午后漫步布达佩斯多瑙河畔。四位客人，10月10日，中文讲解。”',
+    },
+  },
+  turkey: {
+    en: {
+      caption: 'Istanbul · Sultanahmet & Bosphorus',
+      quote: '“We’d like a local guide for a morning walk through Sultanahmet and along the Bosphorus. Four guests, 12 October, in English.”',
+    },
+    sr: {
+      caption: 'Istanbul · Sultanahmet i Bosfor',
+      quote: '„Tražimo lokalnog vodiča za jutarnju šetnju kroz Sultanahmet i duž Bosfora. Četiri gosta, 12. oktobar, na srpskom.“',
+    },
+    de: {
+      caption: 'Istanbul · Sultanahmet & Bosporus',
+      quote: '„Wir suchen einen lokalen Guide für einen Morgenspaziergang durch Sultanahmet und am Bosporus. Vier Gäste, 12. Oktober, auf Deutsch.“',
+    },
+    es: {
+      caption: 'Estambul · Sultanahmet y Bósforo',
+      quote: '«Buscamos un guía local para un paseo matutino por Sultanahmet y el Bósforo. Cuatro personas, 12 de octubre, en español.»',
+    },
+    hu: {
+      caption: 'Isztambul · Sultanahmet és Boszporusz',
+      quote: '„Helyi idegenvezetőt keresünk reggeli sétához Sultanahmetben és a Boszporusz partján. Négy vendég, október 12., magyarul.”',
+    },
+    ru: {
+      caption: 'Стамбул · Султанахмет и Босфор',
+      quote: '«Ищем местного гида для утренней прогулки по Султанахмету и вдоль Босфора. Четыре гостя, 12 октября, на русском.»',
+    },
+    zh: {
+      caption: '伊斯坦布尔 · 苏丹阿合麦特与博斯普鲁斯',
+      quote: '“我们想请当地向导陪同清晨漫步苏丹阿合麦特与博斯普鲁斯海峡沿岸。四位客人，10月12日，中文讲解。”',
     },
   },
 };

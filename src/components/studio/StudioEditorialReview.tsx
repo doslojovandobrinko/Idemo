@@ -1897,9 +1897,9 @@ export function StudioEditorialReview({
                 <Smartphone size={14} /> IDEMO App Preview
               </span>
 
-              {/* Language Switcher */}
+              {/* Language Switcher (7 Canonical Languages) */}
               <div className="flex items-center gap-1 font-mono text-[10px]">
-                {(['en', 'sr', 'de', 'ru', 'es', 'zh'] as const).map(l => (
+                {(['en', 'sr', 'de', 'es', 'hu', 'ru', 'zh'] as const).map(l => (
                   <button
                     key={l}
                     onClick={() => setPreviewLanguage(l)}

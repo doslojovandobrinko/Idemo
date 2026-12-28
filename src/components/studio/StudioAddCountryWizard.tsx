@@ -83,6 +83,7 @@ import {
   parseCsvToCountryDraftV1,
   probeStudio2a3BackendAvailability,
   saveCountryWizardDraft,
+  slugifyCountryName,
   slugifyServiceAreaCode,
   summarizeCountryPackagePreflight,
   translateValidationIssueToPlainEnglish,
@@ -105,6 +106,7 @@ import {
 import { StudioTeamAccessSection, TeamAccessCountsSummary } from './StudioTeamAccessSection';
 import { StudioBulkMediaImportDrawer } from './StudioBulkMediaImportDrawer';
 import { STUDIO_NEUTRAL_MEDIA, resolveStudioCountryMedia } from '../../lib/studioCountryMedia';
+import { resolveMediaDisplayUrl } from '../../utils/assetHelper';
 
 export interface StudioAddCountryWizardProps {
   isSuperAdmin: boolean;
@@ -291,6 +293,7 @@ export function StudioAddCountryWizard({
 
   // Step 5 & 6: Private draft preview + Authoritative persisted database readiness summary + Media ZIP drawer
   const [draftPreviewRecs, setDraftPreviewRecs] = useState<Recommendation[]>([]);
+  const [resolvedWizardPrivateUrls, setResolvedWizardPrivateUrls] = useState<Record<string, string>>({});
   const [draftPreviewError, setDraftPreviewError] = useState<string | null>(null);
   const [draftPreviewIsOffline, setDraftPreviewIsOffline] = useState<boolean>(false);
   const [isLoadingPreview, setIsLoadingPreview] = useState(false);
@@ -550,6 +553,7 @@ export function StudioAddCountryWizard({
         supabase as any,
         {
           code: cleanCode,
+          slug: slugifyCountryName(cleanName, cleanCode),
           name_en: cleanName,
           name_local: countryNameLocal.trim() || cleanName,
           currency_code: cleanCurrency,
@@ -1504,6 +1508,41 @@ export function StudioAddCountryWizard({
       }
     }
   }, [step, countryCode, packageLoadedFromStep2, importMode, backendCaps.countrySetupRpcReady, refreshPersistedReadiness]);
+
+  // Resolve authenticated private storage signed URLs for approved draft preview cards in Step 5
+  useEffect(() => {
+    let cancelled = false;
+    const paths = new Set<string>();
+    draftPreviewRecs.slice(0, 6).forEach((rec) => {
+      const preview = getStudioCardPreviewMedia(rec as any, countryCode);
+      if (preview.privateStoragePath && !resolvedWizardPrivateUrls[preview.privateStoragePath]) {
+        paths.add(preview.privateStoragePath);
+      }
+    });
+    if (paths.size === 0) return;
+
+    Promise.allSettled(
+      Array.from(paths).map(async (storagePath) => ({
+        storagePath,
+        signedUrl: await resolveMediaDisplayUrl(storagePath, 3600),
+      }))
+    ).then((results) => {
+      if (cancelled) return;
+      const updates: Record<string, string> = {};
+      results.forEach((res) => {
+        if (res.status === 'fulfilled' && res.value.signedUrl) {
+          updates[res.value.storagePath] = res.value.signedUrl;
+        }
+      });
+      if (Object.keys(updates).length > 0) {
+        setResolvedWizardPrivateUrls((prev) => ({ ...prev, ...updates }));
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [draftPreviewRecs, countryCode, resolvedWizardPrivateUrls]);
 
   const parsedPreviewItems = useMemo(() => {
     if (!draftJsonText.trim()) return [];
@@ -3900,7 +3939,10 @@ export function StudioAddCountryWizard({
               >
                 {draftPreviewRecs.slice(0, 6).map((rec) => {
                   const media = getStudioCardPreviewMedia(rec as any, countryCode);
-                  const flag = getRecommendationAttentionFlag(rec);
+                  const resolvedPreviewSrc =
+                    (media.privateStoragePath && resolvedWizardPrivateUrls[media.privateStoragePath]) ||
+                    media.src;
+                  const flag = getRecommendationAttentionFlag(rec, countryCode);
                   return (
                     <div
                       key={rec.id}
@@ -3908,8 +3950,8 @@ export function StudioAddCountryWizard({
                     >
                       <div className="relative aspect-[16/10] bg-[#ECE8DE] overflow-hidden">
                         <img
-                          key={`wizard-preview-${countryCode}-${rec.id}`}
-                          src={media.src}
+                          key={`wizard-preview-${countryCode}-${rec.id}-${media.privateStoragePath && resolvedWizardPrivateUrls[media.privateStoragePath] ? 'signed' : 'base'}`}
+                          src={resolvedPreviewSrc}
                           alt={rec.title}
                           referrerPolicy="no-referrer"
                           onError={(e) => {

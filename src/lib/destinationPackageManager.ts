@@ -209,8 +209,10 @@ export async function getActiveDestinationPackage(destinationId: string = 'serbi
       const version = parsed?.manifest?.packageVersion || '1.0.0';
       const hasBrokenImage = parsed?.recommendations?.some(r => !r.image || r.image === '/src/assets/images/.webp' || r.image.endsWith('/.webp'));
       const hasRemovedRec = parsed?.recommendations?.some(r => r.id === 'G-09');
+      const isSerbiaDest = normalizedDest === 'serbia' || normalizedDest === 'rs';
+      const versionAccepted = isSerbiaDest ? version >= '1.3.0' : Boolean(version);
       const validation = await validateDestinationPackage(parsed);
-      if (validation.valid && version >= '1.3.0' && !hasBrokenImage && !hasRemovedRec) {
+      if (validation.valid && versionAccepted && !hasBrokenImage && !hasRemovedRec) {
         return parsed;
       }
       console.warn('[DestinationPackageManager] Active package invalid or outdated (v' + version + '), refreshing canonical baseline package:', validation.reason || 'OUTDATED_PACKAGE_VERSION');
@@ -506,11 +508,14 @@ export async function checkAndSyncDestinationPackage(destinationId: string = 'se
       const syncedCollections = Array.isArray(colRows) && colRows.length > 0
         ? colRows.map((c: any) => ({
             id: c.id,
-            title: c.translations?.en?.title || c.title || c.id,
-            subtitle: c.translations?.en?.subtitle || c.subtitle || '',
-            description: c.translations?.en?.description || c.description || '',
+            countryCode: c.country_code || syncCountryCfg.countryCode,
+            slug: c.slug || c.id,
+            titleEn: c.translations?.en?.title || c.title || c.id,
+            subtitleEn: c.translations?.en?.subtitle || c.subtitle || '',
+            introductionEn: c.translations?.en?.introduction || c.translations?.en?.description || c.description || '',
             recommendationIds: Array.isArray(c.recommendation_ids) ? c.recommendation_ids : [],
-            coverImage: c.cover_image || updatedRecs[0]?.image || '',
+            heroImage: c.hero_image || c.cover_image || updatedRecs[0]?.image || '',
+            category: c.category || 'Heritage & Roots',
             translations: c.translations || {},
           }))
         : syncCountryCfg.id === 'serbia'

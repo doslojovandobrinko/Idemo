@@ -524,10 +524,32 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
   // Sync deep-linked upcoming country modal if provided after initial mount
   useEffect(() => {
     if (initialUpcomingCountryId) {
-      setComingSoonCountryId(initialUpcomingCountryId);
-      completeOpeningAnimation();
+      const operational = resolveOperationalCountryIdForEntry(
+        { id: initialUpcomingCountryId },
+        isPreviewMode
+      );
+      if (operational) {
+        setComingSoonCountryId(null);
+        onClearInitialUpcomingCountry?.();
+      } else {
+        setComingSoonCountryId(initialUpcomingCountryId);
+        completeOpeningAnimation();
+      }
     }
-  }, [initialUpcomingCountryId, completeOpeningAnimation]);
+  }, [initialUpcomingCountryId, isPreviewMode, registryTick, completeOpeningAnimation, onClearInitialUpcomingCountry]);
+
+  // Dismiss any open Coming Soon modal automatically if Supabase LIVE sync unlocks that country
+  useEffect(() => {
+    if (!comingSoonCountryId) return;
+    const operational = resolveOperationalCountryIdForEntry(
+      { id: comingSoonCountryId },
+      isPreviewMode
+    );
+    if (operational) {
+      setComingSoonCountryId(null);
+      onClearInitialUpcomingCountry?.();
+    }
+  }, [comingSoonCountryId, isPreviewMode, registryTick, onClearInitialUpcomingCountry]);
 
   // Honor reduced motion immediately and notify parent if animation was skipped on mount
   useEffect(() => {
@@ -870,7 +892,7 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
       data-opening-animating={isOpeningAnimating ? 'true' : 'false'}
       data-opening-phase={openingPhase}
       data-opening-paused={isOpeningPaused ? 'true' : 'false'}
-      className={`fixed inset-0 z-[130] h-full w-full flex flex-col items-center justify-between bg-[#FAF9F5] overflow-hidden select-none border-0 px-5 pt-6 pb-5 sm:py-8 ${
+      className={`fixed inset-0 z-[130] h-full w-full flex flex-col items-center justify-between bg-[#FAF9F5] overflow-hidden select-none border-0 px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pt-[max(2rem,env(safe-area-inset-top))] sm:pb-[max(2rem,env(safe-area-inset-bottom))] ${
         isOpeningPaused ? 'idemo-opening-paused' : ''
       }`}
     >

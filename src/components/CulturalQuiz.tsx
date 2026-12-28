@@ -32,6 +32,10 @@ export default function CulturalQuiz({
   const isMontenegro = selectedCountryId === 'montenegro';
   const isCroatia = selectedCountryId === 'croatia';
   const isHungary = selectedCountryId === 'hungary';
+  const isSpain = selectedCountryId === 'spain';
+  const isGreece = selectedCountryId === 'greece';
+  const isTurkey = selectedCountryId === 'turkey';
+  const isItaly = selectedCountryId === 'italy';
   const langKey: QuizLangKey = (['en', 'sr', 'hu', 'es', 'de', 'ru', 'zh'].includes(language)
     ? language
     : 'en') as QuizLangKey;
@@ -535,13 +539,530 @@ export default function CulturalQuiz({
     },
   };
 
+  const spainCopy: Record<QuizLangKey, {
+    badge: string;
+    subtitle: string;
+    questionLabel: string;
+    ofLabel: string;
+    correctBadge: string;
+    recommendationPrompt: string;
+    nextButton: string;
+    finishButton: string;
+    completedTitle: string;
+    scoreLabel: string;
+    restartButton: string;
+    connoisseurBadge: string;
+    completionNote: string;
+    exploreButton: string;
+  }> = {
+    en: {
+      badge: 'CULTURAL QUIZ',
+      subtitle: 'Test your discernment & unlock curated destinations across Spain',
+      questionLabel: 'Question',
+      ofLabel: 'of',
+      correctBadge: 'Correct!',
+      recommendationPrompt: 'You may be interested in exploring:',
+      nextButton: 'Next Question',
+      finishButton: 'View Results',
+      completedTitle: 'Quiz Completed!',
+      scoreLabel: 'Score',
+      restartButton: 'Play Another Round (6 New Questions)',
+      connoisseurBadge: 'Spain Cultural Connoisseur',
+      completionNote: 'Your cultural curiosity unlocks Spain’s most captivating historic quarters, bodegas, and coastal sanctuaries.',
+      exploreButton: 'Explore',
+    },
+    sr: {
+      badge: 'KULTURNI KVIZ',
+      subtitle: 'Proverite znanje i otkrijte najlepše destinacije Španije kroz 6 pitanja',
+      questionLabel: 'Pitanje',
+      ofLabel: 'od',
+      correctBadge: 'Tačno!',
+      recommendationPrompt: 'Možda vas zanima da istražite:',
+      nextButton: 'Sledeće pitanje',
+      finishButton: 'Pogledaj rezultate',
+      completedTitle: 'Kviz završen!',
+      scoreLabel: 'Tačnih odgovora',
+      restartButton: 'Nova runda (6 novih pitanja)',
+      connoisseurBadge: 'Poznavalac španske kulture',
+      completionNote: 'Vaša kulturna radoznalost otvara vrata najautentičnijim španskim palatama, bodegama i mediteranskim utočištima.',
+      exploreButton: 'Istraži',
+    },
+    hu: {
+      badge: 'KULTURÁLIS KVÍZ',
+      subtitle: 'Tegye próbára tudását és fedezze fel Spanyolország kincseit 6 kérdésen át',
+      questionLabel: 'Kérdés',
+      ofLabel: '/',
+      correctBadge: 'Helyes!',
+      recommendationPrompt: 'Érdekes lehet felfedezni:',
+      nextButton: 'Következő kérdés',
+      finishButton: 'Eredmények megtekintése',
+      completedTitle: 'Kvíz teljesítve!',
+      scoreLabel: 'Pontszám',
+      restartButton: 'Új kör (6 új kérdés)',
+      connoisseurBadge: 'Spanyol kultúra ismerője',
+      completionNote: 'Kulturális kíváncsisága megnyitja Spanyolország legkülönlegesebb történelmi negyedeit, borpincéit és partvidékeit.',
+      exploreButton: 'Felfedezés',
+    },
+    es: {
+      badge: 'CUESTIONARIO CULTURAL',
+      subtitle: 'Pon a prueba tu mirada y descubre destinos curados de España en 6 preguntas',
+      questionLabel: 'Pregunta',
+      ofLabel: 'de',
+      correctBadge: '¡Correcto!',
+      recommendationPrompt: 'Quizá te interese explorar:',
+      nextButton: 'Siguiente pregunta',
+      finishButton: 'Ver resultados',
+      completedTitle: '¡Cuestionario completado!',
+      scoreLabel: 'Puntuación',
+      restartButton: 'Jugar otra ronda (6 nuevas preguntas)',
+      connoisseurBadge: 'Conocedor de la Cultura Española',
+      completionNote: 'Tu curiosidad cultural abre las puertas a los barrios históricos, bodegas y paisajes más auténticos de España.',
+      exploreButton: 'Explorar',
+    },
+    de: {
+      badge: 'KULTUR-QUIZ',
+      subtitle: 'Prüfen Sie Ihr Gespür und entdecken Sie kuratierte Orte in ganz Spanien in 6 Fragen',
+      questionLabel: 'Frage',
+      ofLabel: 'von',
+      correctBadge: 'Richtig!',
+      recommendationPrompt: 'Das könnte Sie ebenfalls interessieren:',
+      nextButton: 'Nächste Frage',
+      finishButton: 'Ergebnis ansehen',
+      completedTitle: 'Quiz abgeschlossen!',
+      scoreLabel: 'Ergebnis',
+      restartButton: 'Neue Runde (6 neue Fragen)',
+      connoisseurBadge: 'Spanien-Kulturkenner',
+      completionNote: 'Ihre kulturelle Neugier öffnet die Türen zu Spaniens authentischsten Altstädten, Bodegas und Küstenrefugien.',
+      exploreButton: 'Entdecken',
+    },
+    ru: {
+      badge: 'КУЛЬТУРНАЯ ВИКТОРИНА',
+      subtitle: 'Проверьте эрудицию и откройте знаковые места Испании в 6 вопросах',
+      questionLabel: 'Вопрос',
+      ofLabel: 'из',
+      correctBadge: 'Верно!',
+      recommendationPrompt: 'Вам может быть интересно посетить:',
+      nextButton: 'Следующий вопрос',
+      finishButton: 'Смотреть результат',
+      completedTitle: 'Викторина завершена!',
+      scoreLabel: 'Результат',
+      restartButton: 'Новый раунд (6 новых вопросов)',
+      connoisseurBadge: 'Знаток культуры Испании',
+      completionNote: 'Ваш интерес к культуре открывает самые подлинные дворцы, бодеги и исторические кварталы Испании.',
+      exploreButton: 'Открыть',
+    },
+    zh: {
+      badge: '文化问答',
+      subtitle: '通过6道精选问答探访西班牙风土与隐秘胜地',
+      questionLabel: '第',
+      ofLabel: '题 / 共',
+      correctBadge: '回答正确！',
+      recommendationPrompt: '您可能感兴趣的探索目的地：',
+      nextButton: '下一题',
+      finishButton: '查看测试结果',
+      completedTitle: '问答挑战完成！',
+      scoreLabel: '总得分',
+      restartButton: '换一批新题重新测试',
+      connoisseurBadge: '西班牙风情鉴赏家',
+      completionNote: '您对西班牙深厚文化底蕴的敏锐洞察，将开启更具沉浸感的宫殿、酒庄与古城探索之旅。',
+      exploreButton: '探索',
+    },
+  };
+
+  const greeceCopy: Record<QuizLangKey, {
+    badge: string;
+    subtitle: string;
+    questionLabel: string;
+    ofLabel: string;
+    correctBadge: string;
+    recommendationPrompt: string;
+    nextButton: string;
+    finishButton: string;
+    completedTitle: string;
+    scoreLabel: string;
+    restartButton: string;
+    connoisseurBadge: string;
+    completionNote: string;
+    exploreButton: string;
+  }> = {
+    en: {
+      badge: 'CULTURAL QUIZ',
+      subtitle: 'Test your discernment & unlock curated destinations across Greece',
+      questionLabel: 'Question',
+      ofLabel: 'of',
+      correctBadge: 'Correct!',
+      recommendationPrompt: 'You may be interested in exploring:',
+      nextButton: 'Next Question',
+      finishButton: 'View Results',
+      completedTitle: 'Quiz Completed!',
+      scoreLabel: 'Score',
+      restartButton: 'Play Another Round (6 New Questions)',
+      connoisseurBadge: 'Greece Cultural Connoisseur',
+      completionNote: 'Your cultural curiosity unlocks Greece’s most luminous sanctuaries, stone villages, and Aegean islands.',
+      exploreButton: 'Explore',
+    },
+    sr: {
+      badge: 'KULTURNI KVIZ',
+      subtitle: 'Proverite znanje i otkrijte najlepše destinacije Grčke kroz 6 pitanja',
+      questionLabel: 'Pitanje',
+      ofLabel: 'od',
+      correctBadge: 'Tačno!',
+      recommendationPrompt: 'Možda vas zanima da istražite:',
+      nextButton: 'Sledeće pitanje',
+      finishButton: 'Pogledaj rezultate',
+      completedTitle: 'Kviz završen!',
+      scoreLabel: 'Tačnih odgovora',
+      restartButton: 'Nova runda (6 novih pitanja)',
+      connoisseurBadge: 'Poznavalac grčke kulture',
+      completionNote: 'Vaša kulturna radoznalost otvara vrata najautentičnijim grčkim svetilištima, kamenim selima i egejskim ostrvima.',
+      exploreButton: 'Istraži',
+    },
+    hu: {
+      badge: 'KULTURÁLIS KVÍZ',
+      subtitle: 'Tegye próbára tudását és fedezze fel Görögország kincseit 6 kérdésen át',
+      questionLabel: 'Kérdés',
+      ofLabel: '/',
+      correctBadge: 'Helyes!',
+      recommendationPrompt: 'Érdekes lehet felfedezni:',
+      nextButton: 'Következő kérdés',
+      finishButton: 'Eredmények megtekintése',
+      completedTitle: 'Kvíz teljesítve!',
+      scoreLabel: 'Pontszám',
+      restartButton: 'Új kör (6 új kérdés)',
+      connoisseurBadge: 'Görög kultúra ismerője',
+      completionNote: 'Kulturális kíváncsisága megnyitja Görögország legfényesebb szentélyeit, kőfalvait és égei-tengeri szigeteit.',
+      exploreButton: 'Felfedezés',
+    },
+    es: {
+      badge: 'CUESTIONARIO CULTURAL',
+      subtitle: 'Pon a prueba tu mirada y descubre destinos curados de Grecia en 6 preguntas',
+      questionLabel: 'Pregunta',
+      ofLabel: 'de',
+      correctBadge: '¡Correcto!',
+      recommendationPrompt: 'Quizá te interese explorar:',
+      nextButton: 'Siguiente pregunta',
+      finishButton: 'Ver resultados',
+      completedTitle: '¡Cuestionario completado!',
+      scoreLabel: 'Puntuación',
+      restartButton: 'Jugar otra ronda (6 nuevas preguntas)',
+      connoisseurBadge: 'Conocedor de la Cultura Griega',
+      completionNote: 'Tu curiosidad cultural abre las puertas a los santuarios clásicos, pueblos de piedra e islas más auténticas de Grecia.',
+      exploreButton: 'Explorar',
+    },
+    de: {
+      badge: 'KULTUR-QUIZ',
+      subtitle: 'Prüfen Sie Ihr Gespür und entdecken Sie kuratierte Orte in ganz Griechenland in 6 Fragen',
+      questionLabel: 'Frage',
+      ofLabel: 'von',
+      correctBadge: 'Richtig!',
+      recommendationPrompt: 'Das könnte Sie ebenfalls interessieren:',
+      nextButton: 'Nächste Frage',
+      finishButton: 'Ergebnis ansehen',
+      completedTitle: 'Quiz abgeschlossen!',
+      scoreLabel: 'Ergebnis',
+      restartButton: 'Neue Runde (6 neue Fragen)',
+      connoisseurBadge: 'Griechenland-Kulturkenner',
+      completionNote: 'Ihre kulturelle Neugier öffnet die Türen zu Griechenlands eindrucksvollsten Heiligtümern, Steindörfern und Ägäis-Inseln.',
+      exploreButton: 'Entdecken',
+    },
+    ru: {
+      badge: 'КУЛЬТУРНАЯ ВИКТОРИНА',
+      subtitle: 'Проверьте эрудицию и откройте знаковые места Греции в 6 вопросах',
+      questionLabel: 'Вопрос',
+      ofLabel: 'из',
+      correctBadge: 'Верно!',
+      recommendationPrompt: 'Вам может быть интересно посетить:',
+      nextButton: 'Следующий вопрос',
+      finishButton: 'Смотреть результат',
+      completedTitle: 'Викторина завершена!',
+      scoreLabel: 'Результат',
+      restartButton: 'Новый раунд (6 новых вопросов)',
+      connoisseurBadge: 'Знаток культуры Греции',
+      completionNote: 'Ваш интерес к культуре открывает самые подлинные святилища, каменные деревни и острова Эгейского моря.',
+      exploreButton: 'Открыть',
+    },
+    zh: {
+      badge: '文化问答',
+      subtitle: '通过6道精选问答探访希腊风土与隐秘胜地',
+      questionLabel: '第',
+      ofLabel: '题 / 共',
+      correctBadge: '回答正确！',
+      recommendationPrompt: '您可能感兴趣的探索目的地：',
+      nextButton: '下一题',
+      finishButton: '查看测试结果',
+      completedTitle: '问答挑战完成！',
+      scoreLabel: '总得分',
+      restartButton: '换一批新题重新测试',
+      connoisseurBadge: '希腊风情鉴赏家',
+      completionNote: '您对希腊深厚文化底蕴的敏锐洞察，将开启更具沉浸感的古迹圣地、石砌山村与爱琴海岛屿探索之旅。',
+      exploreButton: '探索',
+    },
+  };
+
+  const turkeyCopy: Record<QuizLangKey, {
+    badge: string;
+    subtitle: string;
+    questionLabel: string;
+    ofLabel: string;
+    correctBadge: string;
+    recommendationPrompt: string;
+    nextButton: string;
+    finishButton: string;
+    completedTitle: string;
+    scoreLabel: string;
+    restartButton: string;
+    connoisseurBadge: string;
+    completionNote: string;
+    exploreButton: string;
+  }> = {
+    en: {
+      badge: 'CULTURAL QUIZ',
+      subtitle: 'Test your discernment & unlock curated destinations across Turkey',
+      questionLabel: 'Question',
+      ofLabel: 'of',
+      correctBadge: 'Correct!',
+      recommendationPrompt: 'You may be interested in exploring:',
+      nextButton: 'Next Question',
+      finishButton: 'View Results',
+      completedTitle: 'Quiz Completed!',
+      scoreLabel: 'Score',
+      restartButton: 'Play Another Round (6 New Questions)',
+      connoisseurBadge: 'Turkey Cultural Connoisseur',
+      completionNote: 'Your cultural curiosity unlocks Turkey’s imperial landmarks, volcanic valleys, marble cities, and turquoise coves.',
+      exploreButton: 'Explore',
+    },
+    sr: {
+      badge: 'KULTURNI KVIZ',
+      subtitle: 'Proverite znanje i otkrijte najlepše destinacije Turske kroz 6 pitanja',
+      questionLabel: 'Pitanje',
+      ofLabel: 'od',
+      correctBadge: 'Tačno!',
+      recommendationPrompt: 'Možda vas zanima da istražite:',
+      nextButton: 'Sledeće pitanje',
+      finishButton: 'Pogledaj rezultate',
+      completedTitle: 'Kviz završen!',
+      scoreLabel: 'Tačnih odgovora',
+      restartButton: 'Nova runda (6 novih pitanja)',
+      connoisseurBadge: 'Poznavalac turske kulture',
+      completionNote: 'Vaša kulturna radoznalost otvara vrata najautentičnijim carskim spomenicima, dolinama Kapadokije i uvalama Turske.',
+      exploreButton: 'Istraži',
+    },
+    hu: {
+      badge: 'KULTURÁLIS KVÍZ',
+      subtitle: 'Tegye próbára tudását és fedezze fel Törökország kincseit 6 kérdésen át',
+      questionLabel: 'Kérdés',
+      ofLabel: '/',
+      correctBadge: 'Helyes!',
+      recommendationPrompt: 'Érdekes lehet felfedezni:',
+      nextButton: 'Következő kérdés',
+      finishButton: 'Eredmények megtekintése',
+      completedTitle: 'Kvíz teljesítve!',
+      scoreLabel: 'Pontszám',
+      restartButton: 'Új kör (6 új kérdés)',
+      connoisseurBadge: 'Török kultúra ismerője',
+      completionNote: 'Kulturális kíváncsisága megnyitja Törökország birodalmi palotáit, vulkáni völgyeit, márványvárosait és türkiz öbleit.',
+      exploreButton: 'Felfedezés',
+    },
+    es: {
+      badge: 'CUESTIONARIO CULTURAL',
+      subtitle: 'Pon a prueba tu mirada y descubre destinos curados de Turquía en 6 preguntas',
+      questionLabel: 'Pregunta',
+      ofLabel: 'de',
+      correctBadge: '¡Correcto!',
+      recommendationPrompt: 'Quizá te interese explorar:',
+      nextButton: 'Siguiente pregunta',
+      finishButton: 'Ver resultados',
+      completedTitle: '¡Cuestionario completado!',
+      scoreLabel: 'Puntuación',
+      restartButton: 'Jugar otra ronda (6 nuevas preguntas)',
+      connoisseurBadge: 'Conocedor de la Cultura Turca',
+      completionNote: 'Tu curiosidad cultural abre las puertas a los palacios imperiales, valles volcánicos y calas turquesas de Turquía.',
+      exploreButton: 'Explorar',
+    },
+    de: {
+      badge: 'KULTUR-QUIZ',
+      subtitle: 'Prüfen Sie Ihr Gespür und entdecken Sie kuratierte Orte in der Türkei in 6 Fragen',
+      questionLabel: 'Frage',
+      ofLabel: 'von',
+      correctBadge: 'Richtig!',
+      recommendationPrompt: 'Das könnte Sie ebenfalls interessieren:',
+      nextButton: 'Nächste Frage',
+      finishButton: 'Ergebnis ansehen',
+      completedTitle: 'Quiz abgeschlossen!',
+      scoreLabel: 'Ergebnis',
+      restartButton: 'Neue Runde (6 neue Fragen)',
+      connoisseurBadge: 'Türkei-Kulturkenner',
+      completionNote: 'Ihre kulturelle Neugier öffnet die Türen zu den bedeutendsten Bauwerken, Tufftälern und Buchten der Türkei.',
+      exploreButton: 'Entdecken',
+    },
+    ru: {
+      badge: 'КУЛЬТУРНАЯ ВИКТОРИНА',
+      subtitle: 'Проверьте эрудицию и откройте знаковые места Турции в 6 вопросах',
+      questionLabel: 'Вопрос',
+      ofLabel: 'из',
+      correctBadge: 'Верно!',
+      recommendationPrompt: 'Вам может быть интересно посетить:',
+      nextButton: 'Следующий вопрос',
+      finishButton: 'Смотреть результат',
+      completedTitle: 'Викторина завершена!',
+      scoreLabel: 'Результат',
+      restartButton: 'Новый раунд (6 новых вопросов)',
+      connoisseurBadge: 'Знаток культуры Турции',
+      completionNote: 'Ваш интерес к культуре открывает имперские памятники, долины Каппадокии, античные города и бирюзовые бухты Турции.',
+      exploreButton: 'Открыть',
+    },
+    zh: {
+      badge: '文化问答',
+      subtitle: '通过6道精选问答探访土耳其风土与文明奇观',
+      questionLabel: '第',
+      ofLabel: '题 / 共',
+      correctBadge: '回答正确！',
+      recommendationPrompt: '您可能感兴趣的探索目的地：',
+      nextButton: '下一题',
+      finishButton: '查看测试结果',
+      completedTitle: '问答挑战完成！',
+      scoreLabel: '总得分',
+      restartButton: '换一批新题重新测试',
+      connoisseurBadge: '土耳其文化鉴赏家',
+      completionNote: '您对土耳其文明底蕴的敏锐洞察，将开启更具沉浸感的帝国宫殿、火山峡谷与绿松石海岸探索之旅。',
+      exploreButton: '探索',
+    },
+  };
+
+  const italyCopy: typeof turkeyCopy = {
+    en: {
+      badge: 'CULTURAL QUIZ',
+      subtitle: 'Test your discernment & unlock curated places across Italy in 6 questions',
+      questionLabel: 'Question',
+      ofLabel: 'of',
+      correctBadge: 'Correct!',
+      recommendationPrompt: 'You may be interested in exploring:',
+      nextButton: 'Next Question',
+      finishButton: 'View Results',
+      completedTitle: 'Quiz Completed!',
+      scoreLabel: 'Score',
+      restartButton: 'Play Another Round (6 New Questions)',
+      connoisseurBadge: 'Italian Cultural Connoisseur',
+      completionNote: 'Your cultural curiosity unlocks deeper journeys through Italy’s piazzas, art cities, Alpine passes, and historic tables.',
+      exploreButton: 'Explore',
+    },
+    sr: {
+      badge: 'KULTURNI KVIZ',
+      subtitle: 'Otkrijte autentične dragulje Italije kroz 6 brzih pitanja',
+      questionLabel: 'Pitanje',
+      ofLabel: 'od',
+      correctBadge: 'Tačno!',
+      recommendationPrompt: 'Možda vas zanima da istražite:',
+      nextButton: 'Sledeće pitanje',
+      finishButton: 'Pogledaj rezultate',
+      completedTitle: 'Kviz završen!',
+      scoreLabel: 'Tačnih odgovora',
+      restartButton: 'Igraj ponovo (6 novih pitanja)',
+      connoisseurBadge: 'Poznavalac italijanske kulture',
+      completionNote: 'Vaša kulturna radoznalost otvara dublja putovanja kroz italijanske trgove, gradove umetnosti, obalu i tratorije.',
+      exploreButton: 'Istraži',
+    },
+    hu: {
+      badge: 'KULTURÁLIS KVÍZ',
+      subtitle: 'Tesztelje műveltségét és fedezze fel Olaszország válogatott kincseit 6 kérdésben',
+      questionLabel: 'Kérdés',
+      ofLabel: '/',
+      correctBadge: 'Helyes!',
+      recommendationPrompt: 'Ez is érdekelheti Önt:',
+      nextButton: 'Következő kérdés',
+      finishButton: 'Eredmények megtekintése',
+      completedTitle: 'Kvíz teljesítve!',
+      scoreLabel: 'Pontszám',
+      restartButton: 'Új kör (6 új kérdés)',
+      connoisseurBadge: 'Olasz kulturális ínyenc',
+      completionNote: 'Kulturális kíváncsisága mélyebb utazást nyit meg Olaszország művészvárosai, tengerpartjai és borvidékei felé.',
+      exploreButton: 'Felfedezés',
+    },
+    es: {
+      badge: 'CUESTIONARIO CULTURAL',
+      subtitle: 'Pon a prueba tu criterio y descubre lugares curados de Italia en 6 preguntas',
+      questionLabel: 'Pregunta',
+      ofLabel: 'de',
+      correctBadge: '¡Correcto!',
+      recommendationPrompt: 'Quizás te interese explorar:',
+      nextButton: 'Siguiente pregunta',
+      finishButton: 'Ver resultados',
+      completedTitle: '¡Cuestionario completado!',
+      scoreLabel: 'Puntuación',
+      restartButton: 'Jugar otra ronda (6 nuevas preguntas)',
+      connoisseurBadge: 'Conocedor de la Cultura Italiana',
+      completionNote: 'Tu curiosidad cultural abre las puertas a las plazas, ciudades de arte, colinas y mesas históricas de Italia.',
+      exploreButton: 'Explorar',
+    },
+    de: {
+      badge: 'KULTUR-QUIZ',
+      subtitle: 'Prüfen Sie Ihr Gespür und entdecken Sie kuratierte Orte in Italien in 6 Fragen',
+      questionLabel: 'Frage',
+      ofLabel: 'von',
+      correctBadge: 'Richtig!',
+      recommendationPrompt: 'Das könnte Sie ebenfalls interessieren:',
+      nextButton: 'Nächste Frage',
+      finishButton: 'Ergebnis ansehen',
+      completedTitle: 'Quiz abgeschlossen!',
+      scoreLabel: 'Ergebnis',
+      restartButton: 'Neue Runde (6 neue Fragen)',
+      connoisseurBadge: 'Italien-Kulturkenner',
+      completionNote: 'Ihre kulturelle Neugier öffnet die Türen zu Italiens Kunststädten, historischen Plätzen, Küsten und Trattorien.',
+      exploreButton: 'Entdecken',
+    },
+    ru: {
+      badge: 'КУЛЬТУРНАЯ ВИКТОРИНА',
+      subtitle: 'Проверьте эрудицию и откройте знаковые места Италии в 6 вопросах',
+      questionLabel: 'Вопрос',
+      ofLabel: 'из',
+      correctBadge: 'Верно!',
+      recommendationPrompt: 'Вам может быть интересно посетить:',
+      nextButton: 'Следующий вопрос',
+      finishButton: 'Смотреть результат',
+      completedTitle: 'Викторина завершена!',
+      scoreLabel: 'Результат',
+      restartButton: 'Новый раунд (6 новых вопросов)',
+      connoisseurBadge: 'Знаток культуры Италии',
+      completionNote: 'Ваш интерес к культуре открывает города искусств, исторические площади, винодельни и побережья Италии.',
+      exploreButton: 'Открыть',
+    },
+    zh: {
+      badge: '文化问答',
+      subtitle: '通过6道精选问答探访意大利艺术、风土与在地礼仪',
+      questionLabel: '第',
+      ofLabel: '题 / 共',
+      correctBadge: '回答正确！',
+      recommendationPrompt: '您可能感兴趣的探索目的地：',
+      nextButton: '下一题',
+      finishButton: '查看测试结果',
+      completedTitle: '问答挑战完成！',
+      scoreLabel: '总得分',
+      restartButton: '换一批新题重新测试',
+      connoisseurBadge: '意大利文化鉴赏家',
+      completionNote: '您对意大利艺术与风土的敏锐洞察，将开启更具沉浸感的古城广场、酒庄山丘与海岸之旅。',
+      exploreButton: '探索',
+    },
+  };
+
+  if (questions.length === 0) {
+    return null;
+  }
+
   const t = isMontenegro
     ? montenegroCopy[langKey] || montenegroCopy.en!
     : isCroatia
       ? croatiaCopy[langKey] || croatiaCopy.en!
       : isHungary
         ? hungaryCopy[langKey] || hungaryCopy.en
-        : {
+        : isSpain
+          ? spainCopy[langKey] || spainCopy.en
+          : isGreece
+            ? greeceCopy[langKey] || greeceCopy.en
+            : isTurkey
+              ? turkeyCopy[langKey] || turkeyCopy.en
+              : isItaly
+                ? italyCopy[langKey] || italyCopy.en
+                : {
         badge: language === 'sr' ? 'KULTURNI KVIZ' : language === 'zh' ? '文化问答' : 'CULTURAL QUIZ',
         subtitle: language === 'sr'
           ? 'Otkrijte skrivene dragulje Srbije kroz 6 brzih pitanja'

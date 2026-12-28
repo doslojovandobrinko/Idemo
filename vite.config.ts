@@ -42,6 +42,12 @@ function injectSwPrecacheManifestPlugin() {
         '/idemo_app_store_icon.svg',
       ]);
 
+      for (const iconFile of ['idemo_icon_180.png', 'idemo_icon_192.png', 'idemo_icon_512.png']) {
+        if (fs.existsSync(path.join(distDir, iconFile))) {
+          precacheAssets.add(`/${iconFile}`);
+        }
+      }
+
       if (fs.existsSync(path.join(distDir, 'idemo_hero_custom.png'))) {
         precacheAssets.add('/idemo_hero_custom.png');
         precacheAssets.add('/idemo_hero_custom.png?v=2');

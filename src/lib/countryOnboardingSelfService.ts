@@ -25,6 +25,7 @@ import {
   isAssetForeignToCountry,
   resolveStudioCountryMedia,
 } from './studioCountryMedia';
+import { isRecommendationMediaHumanApproved } from './recommendationMediaService';
 
 export interface CountryPresetOption {
   code: string;
@@ -864,6 +865,20 @@ export function removeCountryWizardDraft(countryCode: string): void {
   }
 }
 
+export function slugifyCountryName(nameEn: string, fallbackCode?: string): string {
+  const slug = String(nameEn || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  if (slug) return slug;
+  return String(fallbackCode || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
 export function slugifyServiceAreaCode(countryCode: string, areaName: string): string {
   const cc = String(countryCode || 'xx').trim().toLowerCase();
   const slug = String(areaName || '')
@@ -1192,11 +1207,22 @@ export function getStudioCardPreviewMedia(
 ): {
   src: string;
   isApprovedMedia: boolean;
+  privateStoragePath?: string;
 } {
   const targetCountry = String(activeCountryCode || rec.countryCode || '')
     .trim()
     .toUpperCase();
-  const directImg = String(rec.image || rec.image_url || '').trim();
+  const directImg = String(
+    rec.image ||
+      rec.image_url ||
+      rec.mediaApproval?.approvedImageUrl ||
+      rec.mediaApproval?.privateStorageRef ||
+      rec.metadata?.mediaApproval?.approvedImageUrl ||
+      rec.metadata?.mediaApproval?.privateStorageRef ||
+      rec.metadata?.mediaApproval?.storagePath ||
+      rec.metadata?.mediaApproval?.objectPath ||
+      ''
+  ).trim();
   const isDraftFallbackImg =
     !directImg ||
     directImg.includes('unsplash.com') ||
@@ -1205,22 +1231,38 @@ export function getStudioCardPreviewMedia(
     directImg === '/assets/countries/croatia.jpg' ||
     directImg === '/assets/countries/hungary.jpg';
 
+  const isHumanApprovedDraft = isRecommendationMediaHumanApproved(rec);
+
   const isPublishedOrApproved =
-    rec.isPublished !== false &&
-    (rec.publicationStatus === 'PUBLISHED' ||
-      rec.publicationStatus === 'CANONICAL' ||
-      rec.metadata?.mediaReviewStatus === 'HUMAN_APPROVED' ||
-      rec.countryCode === 'RS');
+    isHumanApprovedDraft ||
+    (rec.isPublished !== false &&
+      (rec.publicationStatus === 'PUBLISHED' ||
+        rec.publicationStatus === 'CANONICAL' ||
+        rec.countryCode === 'RS'));
+
+  const isPrivateStorageRef =
+    directImg.startsWith('recommendation-media/') ||
+    directImg.startsWith('/recommendation-media/') ||
+    directImg.startsWith('recommendations/') ||
+    directImg.startsWith('/recommendations/');
 
   if (
     !isDraftFallbackImg &&
     isPublishedOrApproved &&
-    (directImg.startsWith('/') || directImg.startsWith('https://')) &&
     (!targetCountry || !isAssetForeignToCountry(directImg, targetCountry))
   ) {
-    const resolvedDirect = getOptimizedImageUrl(directImg);
-    if (resolvedDirect && (!targetCountry || !isAssetForeignToCountry(resolvedDirect, targetCountry))) {
-      return { src: resolvedDirect, isApprovedMedia: true };
+    if (isPrivateStorageRef) {
+      return {
+        src: STUDIO_NEUTRAL_MEDIA.landscapeCard,
+        isApprovedMedia: true,
+        privateStoragePath: directImg,
+      };
+    }
+    if (directImg.startsWith('/') || directImg.startsWith('https://')) {
+      const resolvedDirect = getOptimizedImageUrl(directImg);
+      if (resolvedDirect && (!targetCountry || !isAssetForeignToCountry(resolvedDirect, targetCountry))) {
+        return { src: resolvedDirect, isApprovedMedia: true };
+      }
     }
   }
 
@@ -1264,13 +1306,16 @@ export function getStudioCardPreviewMedia(
   return { src: neutralPool[idx], isApprovedMedia: false };
 }
 
-export function getRecommendationAttentionFlag(rec: Recommendation): string | null {
+export function getRecommendationAttentionFlag(
+  rec: Recommendation,
+  activeCountryCode?: string
+): string | null {
   const hasCoords =
     Boolean(rec.coordinates && typeof rec.coordinates.lat === 'number' && typeof rec.coordinates.lng === 'number') ||
     (typeof (rec as any).latitude === 'number' && typeof (rec as any).longitude === 'number');
   if (!hasCoords) return 'Missing location';
 
-  const media = getStudioCardPreviewMedia(rec as any);
+  const media = getStudioCardPreviewMedia(rec as any, activeCountryCode || rec.countryCode);
   if (!media.isApprovedMedia) return 'Photo pending review';
 
   if (!String(rec.shortDescription || '').trim()) return 'Missing summary';
@@ -1516,6 +1561,57 @@ export async function listCountryReleasesViaSupabase(
     };
   } catch (err: any) {
     return { success: false, releases: [], error: String(err?.message || 'LIST_RELEASES_ERROR') };
+  }
+}
+
+export interface ServerCountryEditorialCollectionRow {
+  id: string;
+  country_code: string;
+  slug: string;
+  category?: string | null;
+  presentation_mode?: string | null;
+  sort_order?: number | null;
+  hero_image?: string | null;
+  recommendation_ids: string[];
+  translations: Record<string, any>;
+  is_published: boolean;
+}
+
+export async function listCountryEditorialCollectionsViaSupabase(
+  supabase: any,
+  countryCode: string
+): Promise<{ success: boolean; collections: ServerCountryEditorialCollectionRow[]; error?: string }> {
+  const cc = String(countryCode || '').trim().toUpperCase();
+  if (!supabase || typeof supabase.from !== 'function' || !cc) {
+    return { success: false, collections: [], error: 'SUPABASE_OR_COUNTRY_UNAVAILABLE' };
+  }
+  try {
+    const { data, error } = await supabase
+      .from('editorial_collections')
+      .select('id, country_code, slug, category, presentation_mode, sort_order, hero_image, recommendation_ids, translations, is_published')
+      .eq('country_code', cc)
+      .order('sort_order', { ascending: true });
+
+    if (error) {
+      return { success: false, collections: [], error: error.message || 'LIST_COLLECTIONS_FAILED' };
+    }
+
+    const rows: ServerCountryEditorialCollectionRow[] = (Array.isArray(data) ? data : []).map((row: any) => ({
+      id: String(row?.id || ''),
+      country_code: String(row?.country_code || cc).toUpperCase(),
+      slug: String(row?.slug || row?.id || ''),
+      category: row?.category ?? null,
+      presentation_mode: row?.presentation_mode ?? null,
+      sort_order: typeof row?.sort_order === 'number' ? row.sort_order : 10,
+      hero_image: row?.hero_image ?? null,
+      recommendation_ids: Array.isArray(row?.recommendation_ids) ? row.recommendation_ids.map(String) : [],
+      translations: row?.translations && typeof row.translations === 'object' ? row.translations : {},
+      is_published: Boolean(row?.is_published),
+    }));
+
+    return { success: true, collections: rows };
+  } catch (err: any) {
+    return { success: false, collections: [], error: String(err?.message || 'LIST_COLLECTIONS_ERROR') };
   }
 }
 

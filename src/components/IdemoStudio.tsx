@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { StudioAuthShell, parseAndValidateStudioRole } from './studio/StudioAuthShell';
 import { StudioLayout } from './studio/StudioLayout';
-import { StudioUserSession } from './studio/types';
+import { StudioCountryPreviewRequest, StudioTab, StudioUserSession } from './studio/types';
 import { Recommendation } from '../types';
 import { safeStorage } from '../lib/safeStorage';
 import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabaseClient';
@@ -9,20 +9,24 @@ import { ensureStudioSupabaseSession } from '../lib/partnerService';
 
 interface IdemoStudioProps {
   onReturnToApp?: () => void;
+  initialTab?: StudioTab;
   customRecommendations?: Recommendation[];
   editorialStatuses?: Record<string, 'CANDIDATE' | 'NEEDS RESEARCH' | 'APPROVED' | 'MERGE CANDIDATE' | 'RETIRED'>;
   onUpdateEditorialStatuses?: (statuses: Record<string, 'CANDIDATE' | 'NEEDS RESEARCH' | 'APPROVED' | 'MERGE CANDIDATE' | 'RETIRED'>) => void;
   onPreviewInTravelerApp?: (recId: string) => void;
+  onLaunchCountryPreview?: (req: StudioCountryPreviewRequest) => void;
 }
 
 const STUDIO_SESSION_KEY = 'idemo_studio_session_v1';
 
 export function IdemoStudio({
   onReturnToApp,
+  initialTab = 'dashboard',
   customRecommendations = [],
   editorialStatuses = {},
   onUpdateEditorialStatuses,
-  onPreviewInTravelerApp
+  onPreviewInTravelerApp,
+  onLaunchCountryPreview,
 }: IdemoStudioProps) {
   const [session, setSession] = useState<StudioUserSession | null>(null);
   const [isInitializing, setIsInitializing] = useState(true);
@@ -243,10 +247,12 @@ export function IdemoStudio({
       session={session}
       onLogout={handleLogout}
       onReturnToApp={onReturnToApp}
+      initialTab={initialTab}
       customRecommendations={customRecommendations}
       editorialStatuses={editorialStatuses}
       onUpdateEditorialStatuses={onUpdateEditorialStatuses}
       onPreviewInTravelerApp={onPreviewInTravelerApp}
+      onLaunchCountryPreview={onLaunchCountryPreview}
     />
   );
 }

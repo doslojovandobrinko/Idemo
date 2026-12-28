@@ -65,12 +65,22 @@ import type { MadeInSerbiaV1Role } from '../lib/madeInSerbiaConfig';
 import {
   COUNTRY_BY_ID,
   type CountryId,
+  findCountryConfigStrict,
   getInvariantBrandName,
 } from '../config/countries';
-import { isRecommendationForCountry, inferCountryFromInquiry } from '../lib/destinationIsolation';
+import {
+  isRecommendationForCountry,
+  isPartnerForCountry,
+  inferCountryFromInquiry,
+} from '../lib/destinationIsolation';
+import { STUDIO_NEUTRAL_MEDIA } from '../lib/studioCountryMedia';
 import { MONTENEGRO_UI_COPY } from '../config/montenegroEditorialContent';
 import { CROATIA_UI_COPY } from '../config/croatiaEditorialContent';
 import { HUNGARY_UI_COPY } from '../config/hungaryEditorialContent';
+import { SPAIN_UI_COPY } from '../config/spainEditorialContent';
+import { GREECE_UI_COPY } from '../config/greeceEditorialContent';
+import { TURKEY_UI_COPY } from '../config/turkeyEditorialContent';
+import { ITALY_UI_COPY } from '../config/italyEditorialContent';
 import { getOptimizedImageUrl } from '../utils/assetHelper';
 import {
   AtelierHeroHeader,
@@ -546,7 +556,14 @@ function PartnerCardTopCarousel({
       ? (slide.tagSr || 'PARTNERSKI PORTFOLIO')
       : (slide.tagEn || 'PARTNER PORTFOLIO');
   const slideSlotLabel = isHu ? (slide.slotLabelHu || slide.slotLabelEn) : isSr ? slide.slotLabelSr : slide.slotLabelEn;
-  const conciergeBadge = PARTNER_CAROUSEL_CONCIERGE_BADGE[countryId] || 'SERBIA CONCIERGE';
+  const fallbackCountryNameUpper = (
+    findCountryConfigStrict(countryId)?.name?.en || String(countryId || '')
+  )
+    .trim()
+    .toUpperCase();
+  const conciergeBadge =
+    PARTNER_CAROUSEL_CONCIERGE_BADGE[countryId] ||
+    (fallbackCountryNameUpper ? `${fallbackCountryNameUpper} CONCIERGE` : 'IDEMO CONCIERGE');
 
   const touchStartXRef = React.useRef<number | null>(null);
 
@@ -985,10 +1002,21 @@ export default function PartnersScreen({
   allRecommendations = [],
 }: any) {
   const activeCountryId: CountryId =
-    selectedCountryId === 'montenegro' || selectedCountryId === 'croatia' || selectedCountryId === 'hungary'
-      ? selectedCountryId
+    selectedCountryId
+      ? findCountryConfigStrict(selectedCountryId)?.id || selectedCountryId
       : 'serbia';
-  const activeCountryIsoCode = COUNTRY_BY_ID[activeCountryId].countryCode;
+  const activeCountryConfig = findCountryConfigStrict(activeCountryId) || COUNTRY_BY_ID[activeCountryId];
+  const activeCountryIsoCode =
+    activeCountryConfig?.countryCode ||
+    (activeCountryId === 'spain'
+      ? 'ES'
+      : activeCountryId === 'greece'
+        ? 'GR'
+        : activeCountryId === 'turkey'
+          ? 'TR'
+          : activeCountryId === 'italy'
+            ? 'IT'
+            : 'RS');
   const networkUnlockStorageKey =
     activeCountryId === 'serbia'
       ? 'idemo_generic_partner_unlocked'
@@ -1118,6 +1146,155 @@ export default function PartnersScreen({
         proposalHighlightsPlaceholder: isHu ? 'pl. Termálfürdő, Történelmi pince, Dunai panoráma, Helyi konyha' : isSr ? 'npr. Termalne kupke, Vinski podrum, Dunavska panorama, Domaća kuhinja' : 'e.g. Thermal bath, Historic cellar, Danube panorama, Local cuisine',
         heroFallbackPath: '/assets/countries/hungary-hero/budapest.jpg',
         communitySubtitleOverride: uiCopy.partnersSubtitle,
+      };
+    }
+    if (activeCountryId === 'spain') {
+      const uiCopy = SPAIN_UI_COPY[langCode] || SPAIN_UI_COPY.en;
+      const isEs = langCode === 'es';
+      return {
+        brandUpper: 'IDEMO SPAIN',
+        brandEn: 'IDEMO Spain',
+        countryNameEn: 'Spain',
+        countryNameSr: 'Španija',
+        countryInSr: 'u Španiji',
+        countryOfSr: 'Španije',
+        defaultGeography: 'Madrid & Spain',
+        defaultCity: 'Madrid',
+        defaultLanguages: ['English', 'Spanish'],
+        defaultIntro: 'I am a licensed local specialist with deep knowledge of Spain, regional heritage across Andalusia, Catalonia, Castile, and the Basque Country, and authentic gastronomy. I enjoy crafting unhurried local experiences tailored to each traveler.',
+        ambulanceNumber: '061',
+        codePlaceholder: isEs ? 'ej. IBERIA1' : isSr ? 'npr. IBERIA1' : 'e.g. IBERIA1',
+        onboardCodePlaceholder: isEs ? 'ej. IBERIA_HOST' : isSr ? 'npr. IBERIA_HOST' : 'e.g. IBERIA_HOST',
+        onboardBrandPlaceholder: 'e.g. Andalusia & Rioja Heritage Guild',
+        onboardGeoPlaceholder: 'e.g. National & Madrid / Andalusia',
+        proposalRecPlaceholder: isEs ? 'ej. Bodega histórica en Haro y mirador de La Rioja' : isSr ? 'npr. Istorijska vinarija u Riohi i stari grad' : 'e.g. Historic Rioja Bodega & Hilltop Quarter',
+        proposalPkgPlaceholder: isEs ? 'ej. Ruta privada de Jerez y pueblos blancos' : isSr ? 'npr. Privatna tura Heres i beli gradovi Andaluzije' : 'e.g. Private Jerez Sherry & White Villages Day',
+        proposalLocPlaceholder: isEs ? 'ej. Rioja Alavesa, España' : isSr ? 'npr. Rioha, Španija' : 'e.g. Rioja Alavesa, Spain',
+        proposalRoutePlaceholder: isEs ? 'ej. Sevilla → Ronda → Jerez de la Frontera' : isSr ? 'npr. Sevilja → Ronda → Heres' : 'e.g. Seville → Ronda → Jerez de la Frontera',
+        proposalStopsPlaceholder: isEs ? 'ej. Casco antiguo, Bodega centenaria, Almuerzo de sobremesa' : isSr ? 'npr. Stari grad, Stara vinarija, Lokalna taberna' : 'e.g. Historic quarter, Heritage bodega, Local taberna',
+        proposalServicesPlaceholder: isEs ? 'ej. Guía oficial, Traslado privado, Cata en bodega, Reservas' : isSr ? 'npr. Licencirani vodič, Privatni prevoz, Degustacija vina, Rezervacije' : 'e.g. Licensed guide, Private transfer, Bodega tasting, Reservations',
+        proposalHighlightsPlaceholder: isEs ? 'ej. Patrimonio histórico, Cata de vino, Mirador al atardecer, Taberna local' : isSr ? 'npr. Istorijska četvrt, Degustacija vina, Vidikovac, Lokalna taberna' : 'e.g. Historic quarter, Wine tasting, Sunset lookout, Local taberna',
+        heroFallbackPath: uiCopy.featuredThumb || STUDIO_NEUTRAL_MEDIA.landscapeCard,
+        communitySubtitleOverride: uiCopy.partnersSubtitle,
+      };
+    }
+    if (activeCountryId === 'greece') {
+      const uiCopy = GREECE_UI_COPY[langCode] || GREECE_UI_COPY.en;
+      return {
+        brandUpper: 'IDEMO GREECE',
+        brandEn: 'IDEMO Greece',
+        countryNameEn: 'Greece',
+        countryNameSr: 'Grčka',
+        countryInSr: 'u Grčkoj',
+        countryOfSr: 'Grčke',
+        defaultGeography: 'Athens & Greece',
+        defaultCity: 'Athens',
+        defaultLanguages: ['English', 'Greek'],
+        defaultIntro: 'I am a licensed local specialist with deep knowledge of Greece, classical sanctuaries across Attica and the Peloponnese, Aegean island traditions, and authentic taverna gastronomy. I enjoy crafting unhurried local experiences tailored to each traveler.',
+        ambulanceNumber: '166',
+        codePlaceholder: isSr ? 'npr. AEGEAN1' : 'e.g. AEGEAN1',
+        onboardCodePlaceholder: isSr ? 'npr. AEGEAN_HOST' : 'e.g. AEGEAN_HOST',
+        onboardBrandPlaceholder: 'e.g. Attica & Peloponnese Heritage Guild',
+        onboardGeoPlaceholder: 'e.g. National & Athens / Cyclades / Peloponnese',
+        proposalRecPlaceholder: isSr ? 'npr. Stara vinarija u Nemeji i antički teatar' : 'e.g. Nemea Heritage Winery & Ancient Sanctuary',
+        proposalPkgPlaceholder: isSr ? 'npr. Privatna tura Delfi i kamena sela Parnasa' : 'e.g. Private Delphi & Mount Parnassus Villages Day',
+        proposalLocPlaceholder: isSr ? 'npr. Peloponez, Grčka' : 'e.g. Peloponnese, Greece',
+        proposalRoutePlaceholder: isSr ? 'npr. Atina → Nafplio → Epidaur → Nemeja' : 'e.g. Athens → Nafplio → Epidaurus → Nemea',
+        proposalStopsPlaceholder: isSr ? 'npr. Stari grad, Porodična vinarija, Primorska taverna' : 'e.g. Historic quarter, Family winery, Seafront taverna',
+        proposalServicesPlaceholder: isSr ? 'npr. Licencirani vodič, Privatni prevoz, Degustacija vina, Rezervacije' : 'e.g. Licensed guide, Private transfer, Wine tasting, Reservations',
+        proposalHighlightsPlaceholder: isSr ? 'npr. Antičko svetilište, Degustacija maslinovog ulja, Vidikovac, Lokalna taverna' : 'e.g. Classical sanctuary, Olive oil tasting, Sunset lookout, Local taverna',
+        heroFallbackPath: uiCopy.featuredThumb || STUDIO_NEUTRAL_MEDIA.landscapeCard,
+        communitySubtitleOverride: uiCopy.partnersSubtitle,
+      };
+    }
+    if (activeCountryId === 'turkey') {
+      const uiCopy = TURKEY_UI_COPY[langCode] || TURKEY_UI_COPY.en;
+      return {
+        brandUpper: 'IDEMO TURKEY',
+        brandEn: 'IDEMO Turkey',
+        countryNameEn: 'Turkey',
+        countryNameSr: 'Turska',
+        countryInSr: 'u Turskoj',
+        countryOfSr: 'Turske',
+        defaultGeography: 'Istanbul & Turkey',
+        defaultCity: 'Istanbul',
+        defaultLanguages: ['English', 'Turkish'],
+        defaultIntro: 'I am a licensed local specialist with deep knowledge of Turkey, Istanbul’s Ottoman and Byzantine heritage, Cappadocia’s volcanic valleys, Aegean marble cities, and authentic Anatolian gastronomy. I enjoy crafting unhurried local experiences tailored to each traveler.',
+        ambulanceNumber: '112',
+        codePlaceholder: isSr ? 'npr. BOSPHORUS1' : 'e.g. BOSPHORUS1',
+        onboardCodePlaceholder: isSr ? 'npr. ANATOLIA_HOST' : 'e.g. ANATOLIA_HOST',
+        onboardBrandPlaceholder: 'e.g. Bosphorus & Cappadocia Heritage Guild',
+        onboardGeoPlaceholder: 'e.g. National & Istanbul / Cappadocia / Aegean',
+        proposalRecPlaceholder: isSr ? 'npr. Vinarija u Urli i antički Efes' : 'e.g. Urla Heritage Winery & Ancient Ephesus',
+        proposalPkgPlaceholder: isSr ? 'npr. Privatna tura Kapadokija i podzemni gradovi' : 'e.g. Private Cappadocia Valleys & Craft Day',
+        proposalLocPlaceholder: isSr ? 'npr. Kapadokija, Turska' : 'e.g. Cappadocia, Turkey',
+        proposalRoutePlaceholder: isSr ? 'npr. Istanbul → Kapadokija → Efes → Urla' : 'e.g. Istanbul → Cappadocia → Ephesus → Urla',
+        proposalStopsPlaceholder: isSr ? 'npr. Istorijska četvrt, Grnčarska radionica, Lokalna mehana' : 'e.g. Historic quarter, Artisan workshop, Local meyhane',
+        proposalServicesPlaceholder: isSr ? 'npr. Licencirani vodič, Privatni prevoz, Kulinarska degustacija, Rezervacije' : 'e.g. Licensed guide, Private transfer, Culinary tasting, Reservations',
+        proposalHighlightsPlaceholder: isSr ? 'npr. Carska palata, Zalazak nad Bosforom, Vidikovac, Lokalna lokanta' : 'e.g. Imperial landmark, Bosphorus sunset, Valley lookout, Local lokanta',
+        heroFallbackPath: uiCopy.featuredThumb || STUDIO_NEUTRAL_MEDIA.landscapeCard,
+        communitySubtitleOverride: uiCopy.partnersSubtitle,
+      };
+    }
+    if (activeCountryId === 'italy') {
+      const uiCopy = ITALY_UI_COPY[langCode] || ITALY_UI_COPY.en;
+      return {
+        brandUpper: 'IDEMO ITALY',
+        brandEn: 'IDEMO Italy',
+        countryNameEn: 'Italy',
+        countryNameSr: 'Italija',
+        countryInSr: 'u Italiji',
+        countryOfSr: 'Italije',
+        defaultGeography: 'Rome & Italy',
+        defaultCity: 'Rome',
+        defaultLanguages: ['English', 'Italian'],
+        defaultIntro: 'I am a licensed local specialist with deep knowledge of Italy, Renaissance and classical heritage across Rome, Florence, and Venice, regional wine estates, and authentic trattoria gastronomy. I enjoy crafting unhurried local experiences tailored to each traveler.',
+        ambulanceNumber: '112',
+        codePlaceholder: isSr ? 'npr. ROMA1' : 'e.g. ROMA1',
+        onboardCodePlaceholder: isSr ? 'npr. ITALIA_HOST' : 'e.g. ITALIA_HOST',
+        onboardBrandPlaceholder: 'e.g. Rome & Tuscany Heritage Guild',
+        onboardGeoPlaceholder: 'e.g. National & Rome / Florence / Venice / Amalfi',
+        proposalRecPlaceholder: isSr ? 'npr. Porodična vinarija u Kjantiju i renesansna vila' : 'e.g. Chianti Classico Family Estate & Historic Villa',
+        proposalPkgPlaceholder: isSr ? 'npr. Privatna tura Val d’Orča i srednjovekovni gradovi' : 'e.g. Private Val d’Orcia Hill Towns & Vineyard Day',
+        proposalLocPlaceholder: isSr ? 'npr. Toskana, Italija' : 'e.g. Tuscany, Italy',
+        proposalRoutePlaceholder: isSr ? 'npr. Firenca → Sijena → Montalčino → Pjenca' : 'e.g. Florence → Siena → Montalcino → Pienza',
+        proposalStopsPlaceholder: isSr ? 'npr. Istorijski centar, Porodični podrum, Tradicionalna tratorija' : 'e.g. Historic quarter, Family cellar, Traditional trattoria',
+        proposalServicesPlaceholder: isSr ? 'npr. Licencirani vodič, Privatni prevoz, Degustacija vina, Rezervacije' : 'e.g. Licensed guide, Private transfer, Wine tasting, Reservations',
+        proposalHighlightsPlaceholder: isSr ? 'npr. Privatna galerija, Maslinjak i degustacija, Vidikovac, Lokalna osterija' : 'e.g. Private gallery, Olive grove tasting, Hilltop lookout, Local osteria',
+        heroFallbackPath: uiCopy.featuredThumb || STUDIO_NEUTRAL_MEDIA.landscapeCard,
+        communitySubtitleOverride: uiCopy.partnersSubtitle,
+      };
+    }
+    if (activeCountryId !== 'serbia') {
+      const cfg = findCountryConfigStrict(activeCountryId);
+      const cNameEn = cfg?.name?.en || String(activeCountryId || 'Destination').replace(/[-_]/g, ' ');
+      const cNameSr = cfg?.name?.sr || cNameEn;
+      const cIso = (cfg?.countryCode || String(activeCountryId || 'INTL')).toUpperCase();
+      return {
+        brandUpper: `IDEMO ${cNameEn.toUpperCase()}`,
+        brandEn: `IDEMO ${cNameEn}`,
+        countryNameEn: cNameEn,
+        countryNameSr: cNameSr,
+        countryInSr: `u ${cNameSr}`,
+        countryOfSr: cNameSr,
+        defaultGeography: cNameEn,
+        defaultCity: cNameEn,
+        defaultLanguages: ['English'],
+        defaultIntro: `I am a licensed local specialist with deep knowledge of ${cNameEn}, its cultural heritage, authentic places, and regional gastronomy.`,
+        ambulanceNumber: '112',
+        codePlaceholder: `e.g. ${cIso}1`,
+        onboardCodePlaceholder: `e.g. ${cIso}_PARTNER`,
+        onboardBrandPlaceholder: `e.g. ${cNameEn} Heritage Guild`,
+        onboardGeoPlaceholder: `e.g. National & Regional ${cNameEn}`,
+        proposalRecPlaceholder: `e.g. Hidden heritage site in ${cNameEn}`,
+        proposalPkgPlaceholder: `e.g. Curated cultural day in ${cNameEn}`,
+        proposalLocPlaceholder: `e.g. Region, ${cNameEn}`,
+        proposalRoutePlaceholder: `e.g. Origin → Heritage Stop → Winery`,
+        proposalStopsPlaceholder: `e.g. Historic quarter, Local atelier, Regional tasting`,
+        proposalServicesPlaceholder: `e.g. Licensed guide, Private transfer, Reservations`,
+        proposalHighlightsPlaceholder: `e.g. Local heritage, Regional gastronomy, Scenic route`,
+        heroFallbackPath: STUDIO_NEUTRAL_MEDIA.landscapeCard,
+        communitySubtitleOverride: null as string | null,
       };
     }
     return {
@@ -2696,7 +2873,7 @@ export default function PartnersScreen({
             import.meta.env.DEV &&
             isUno1PrivateEscapesDemoActive(
               currentPartnerId || authenticatedPartnerProfile?.public_code || null,
-              COUNTRY_BY_ID[activeCountryId]?.countryCode || 'RS'
+              activeCountryIsoCode
             );
           if (import.meta.env.DEV && isDemoUno1Cached) {
             const demoHosp = getDemoHospitalityState();
@@ -2840,7 +3017,7 @@ export default function PartnersScreen({
             import.meta.env.DEV &&
             isUno1PrivateEscapesDemoActive(
               currentPartnerId || authenticatedPartnerProfile?.public_code || null,
-              COUNTRY_BY_ID[activeCountryId]?.countryCode || 'RS'
+              activeCountryIsoCode
             );
           if (import.meta.env.DEV && isDemoUno1LiveHydration) {
             const demoHosp = getDemoHospitalityState();
@@ -2954,7 +3131,7 @@ export default function PartnersScreen({
   // Preserves all existing UNO1 identity, credentials, intro, photo, recommendations, Private Openings, and Personal Requests.
   useEffect(() => {
     if (!import.meta.env.DEV || portalRole !== 'partner') return;
-    const countryIso = COUNTRY_BY_ID[activeCountryId]?.countryCode || 'RS';
+    const countryIso = activeCountryIsoCode;
     const candidateId = activePartnerId || authenticatedPartnerProfile?.public_code || null;
     if (!isUno1PrivateEscapesDemoActive(candidateId, countryIso)) return;
 
@@ -2982,7 +3159,7 @@ export default function PartnersScreen({
       return;
     }
     let cancelled = false;
-    const countryIso = COUNTRY_BY_ID[activeCountryId]?.countryCode || 'RS';
+    const countryIso = activeCountryIsoCode;
     const candidateId = activePartnerId || authenticatedPartnerProfile?.public_code || null;
 
     const loadEligibility = async () => {
@@ -3312,53 +3489,60 @@ export default function PartnersScreen({
     });
     setRedeemedStates(redm);
 
-    // 3. Portal database sync
-    const savedPartners = safeStorage.getItem('idemo_portal_partners');
-    let loadedPartners = INITIAL_PORTAL_PARTNERS;
-    if (savedPartners) {
-      try {
-        const parsed = JSON.parse(savedPartners);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const upgraded = parsed;
-          const existingIds = new Set(upgraded.map((p: any) => p.id));
-          const missingDefaults = INITIAL_PORTAL_PARTNERS.filter(p => !existingIds.has(p.id));
-          loadedPartners = [...upgraded, ...missingDefaults];
+    // 3. Portal database sync (strictly country-isolated — never seed Serbia partners into other countries)
+    const isSerbiaPortal = activeCountryId === 'serbia';
+    let loadedPartners: any[] = [];
+    if (isSerbiaPortal) {
+      const savedPartners = safeStorage.getItem('idemo_portal_partners');
+      loadedPartners = INITIAL_PORTAL_PARTNERS;
+      if (savedPartners) {
+        try {
+          const parsed = JSON.parse(savedPartners);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            const upgraded = parsed;
+            const existingIds = new Set(upgraded.map((p: any) => p.id));
+            const missingDefaults = INITIAL_PORTAL_PARTNERS.filter(p => !existingIds.has(p.id));
+            loadedPartners = [...upgraded, ...missingDefaults];
+          }
+        } catch (e) {
+          loadedPartners = INITIAL_PORTAL_PARTNERS;
         }
-      } catch (e) {
-        loadedPartners = INITIAL_PORTAL_PARTNERS;
       }
+      safeStorage.setItem('idemo_portal_partners', JSON.stringify(loadedPartners));
     }
     setPartnersList(loadedPartners);
-    safeStorage.setItem('idemo_portal_partners', JSON.stringify(loadedPartners));
 
-    fetchPublicApprovedPartnersDirectory().then((res) => {
+    fetchPublicApprovedPartnersDirectory(activeCountryId as any).then((res) => {
       if (res.success && Array.isArray(res.partners) && res.partners.length > 0) {
+        const defaultCountryName = activeCountryPortalMeta.countryNameEn;
         setPartnersList((prev) => {
           const existingIds = new Set(prev.map((p: any) => p.id));
-          const dbPartners: any[] = res.partners.map((p: any) => ({
-            id: p.id,
-            publicCode: p.publicCode || p.id,
-            nameEn: p.nameEn || p.name || 'Partner',
-            nameSr: p.nameSr || p.name || 'Partner',
-            nameZh: p.nameZh || p.name || 'Partner',
-            category: p.category || 'General',
-            partnerType: p.partnerType || p.type || 'Individual',
-            descriptionEn: p.descriptionEn || p.description || '',
-            descriptionSr: p.descriptionSr || p.description || '',
-            descriptionZh: p.descriptionZh || p.description || '',
-            website: p.website || '',
-            languages: p.languages || [],
-            transportCapacity: p.transportCapacity || 'none',
-            noticeWindow: p.noticeWindow || '24h',
-            phone: p.phone || '',
-            email: p.email || '',
-            locationEn: p.locationEn || p.city || 'Serbia',
-            locationSr: p.locationSr || p.city || 'Serbia',
-            locationZh: p.locationZh || p.city || 'Serbia',
-            status: 'Active',
-            eligibility: true,
-            assignedRecs: []
-          }));
+          const dbPartners: any[] = res.partners
+            .filter((p: any) => isPartnerForCountry(activeCountryId, p))
+            .map((p: any) => ({
+              id: p.id,
+              publicCode: p.publicCode || p.id,
+              nameEn: p.nameEn || p.name || 'Partner',
+              nameSr: p.nameSr || p.name || 'Partner',
+              nameZh: p.nameZh || p.name || 'Partner',
+              category: p.category || 'General',
+              partnerType: p.partnerType || p.type || 'Individual',
+              descriptionEn: p.descriptionEn || p.description || '',
+              descriptionSr: p.descriptionSr || p.description || '',
+              descriptionZh: p.descriptionZh || p.description || '',
+              website: p.website || '',
+              languages: p.languages || [],
+              transportCapacity: p.transportCapacity || 'none',
+              noticeWindow: p.noticeWindow || '24h',
+              phone: p.phone || '',
+              email: p.email || '',
+              locationEn: p.locationEn || p.city || defaultCountryName,
+              locationSr: p.locationSr || p.city || defaultCountryName,
+              locationZh: p.locationZh || p.city || defaultCountryName,
+              status: 'Active',
+              eligibility: true,
+              assignedRecs: []
+            }));
           const newEntries = dbPartners.filter((p) => !existingIds.has(p.id));
           if (newEntries.length > 0) {
             return [...prev, ...newEntries];
@@ -3821,7 +4005,7 @@ export default function PartnersScreen({
             ...parsedSnap,
             partner_name: chosenPartnerName,
             partner_code: assignedCode,
-            country_code: activeCountryId === 'montenegro' ? 'ME' : activeCountryId === 'croatia' ? 'HR' : activeCountryId === 'hungary' ? 'HU' : 'RS',
+            country_code: activeCountryIsoCode,
             canonical_region:
               parsedSnap.canonical_region ||
               (activeCountryId === 'montenegro'
@@ -4741,7 +4925,7 @@ export default function PartnersScreen({
     const norm = validation.normalized;
 
     try {
-      const countryIsoForDemo = COUNTRY_BY_ID[activeCountryId]?.countryCode || 'RS';
+      const countryIsoForDemo = activeCountryIsoCode;
       const isUno1DemoMode =
         import.meta.env.DEV &&
         isUno1PrivateEscapesDemoActive(
@@ -5175,8 +5359,9 @@ export default function PartnersScreen({
     safeStorage.removeItem(`idemo_partner_redeemed_${p.id}`);
   };
 
-  // Filter Original Guest Privileges Partners
+  // Filter Original Guest Privileges Partners (strictly country-isolated — never leak Serbia partners)
   const filteredPrivilegePartners = useMemo(() => {
+    if (activeCountryId !== 'serbia') return [];
     return PARTNERS.filter(p => {
       const matchesSearch = p.nameEn.toLowerCase().includes(searchQuery.toLowerCase()) || 
                             p.descriptionEn.toLowerCase().includes(searchQuery.toLowerCase());
@@ -5185,7 +5370,7 @@ export default function PartnersScreen({
       const matchesUnlocked = !showOnlyUnlocked || isUnlocked;
       return matchesSearch && matchesCategory && matchesUnlocked;
     });
-  }, [searchQuery, selectedCategory, unlockedPins, showOnlyUnlocked]);
+  }, [activeCountryId, searchQuery, selectedCategory, unlockedPins, showOnlyUnlocked]);
 
   return (
     <div
@@ -5489,9 +5674,17 @@ export default function PartnersScreen({
               ) : (
                 /* LEVEL 1: UNLOCKED PARTNER COMMUNITY */
                 <div className="space-y-7 text-left">
-                  {/* Editorial Country Community Hero */}
+                  {/* Editorial Country Community Hero (strictly country-isolated — no Serbia fallback for international countries) */}
                   {(() => {
-                    const communityHero = PARTNER_COMMUNITY_HERO_BY_COUNTRY[activeCountryId] || PARTNER_COMMUNITY_HERO_BY_COUNTRY.serbia;
+                    const communityHero =
+                      PARTNER_COMMUNITY_HERO_BY_COUNTRY[activeCountryId] ||
+                      (activeCountryId === 'serbia'
+                        ? PARTNER_COMMUNITY_HERO_BY_COUNTRY.serbia
+                        : {
+                            imageUrl: STUDIO_NEUTRAL_MEDIA.landscapeCard,
+                            fallbackUrl: STUDIO_NEUTRAL_MEDIA.landscapeCard,
+                            alt: `${activeCountryPortalMeta.brandEn} Partner Community`,
+                          });
                     const primaryHeroSrc =
                       communityHero.imageUrl || getOptimizedImageUrl(activeCountryPortalMeta.heroFallbackPath);
                     const secondaryHeroSrc =
@@ -6725,39 +6918,55 @@ export default function PartnersScreen({
                 {/* AUTHENTICATED PERSONAL ATELIER HUB (strictly gated inside portalRole === 'partner'; hidden inside Passport sub-editors) */}
                 {(partnerWorkspaceTab !== 'profile' || passportSection === 'overview') && (
                   <div className="space-y-4 text-left pt-0.5" data-testid="authenticated-associate-hub">
-                    {/* 1. Urgent Actionable Confirmations or Time-Critical Alerts */}
-                    {unacknowledgedConfirmedInquiries.length > 0 ? (
-                      <div data-testid="partner-hub-urgent-confirmation">
-                        <AtelierUrgentActionStrip
-                          toAcknowledgeCount={unacknowledgedConfirmedInquiries.length}
-                          needsAttentionCount={atelierActivityCounts.needsAttention ?? 0}
-                          portalLang={portalLang || language}
-                          onAction={() => {
-                            setPartnerWorkspaceTab('opportunities');
-                            scrollToPartnerAnchor('partner-active-inquiries-anchor');
-                            triggerHaptic(10);
-                          }}
-                        />
-                      </div>
-                    ) : (atelierActivityCounts.isReliable && (atelierActivityCounts.needsAttention ?? 0) > 0) ? (
-                      <AtelierUrgentActionStrip
-                        toAcknowledgeCount={0}
-                        needsAttentionCount={atelierActivityCounts.needsAttention ?? 0}
-                        portalLang={portalLang || language}
-                        onAction={() => {
-                          setPartnerWorkspaceTab('opportunities');
-                          scrollToPartnerAnchor('partner-active-inquiries-anchor');
-                          triggerHaptic(8);
-                        }}
-                      />
-                    ) : null}
+                    {/* 1. Urgent Actionable Confirmations or Time-Critical Alerts (strictly isolated to active country) */}
+                    {(() => {
+                      const sessionCountryCode = (
+                        authenticatedPartnerProfile?.country_code ||
+                        partnerSessionStorage.getPartnerSession()?.countryCode ||
+                        ''
+                      ).toUpperCase();
+                      const isSessionMismatchedCountry =
+                        Boolean(sessionCountryCode) && sessionCountryCode !== activeCountryIsoCode;
+                      if (isSessionMismatchedCountry) return null;
+                      if (unacknowledgedConfirmedInquiries.length > 0) {
+                        return (
+                          <div data-testid="partner-hub-urgent-confirmation">
+                            <AtelierUrgentActionStrip
+                              toAcknowledgeCount={unacknowledgedConfirmedInquiries.length}
+                              needsAttentionCount={atelierActivityCounts.needsAttention ?? 0}
+                              portalLang={portalLang || language}
+                              onAction={() => {
+                                setPartnerWorkspaceTab('opportunities');
+                                scrollToPartnerAnchor('partner-active-inquiries-anchor');
+                                triggerHaptic(10);
+                              }}
+                            />
+                          </div>
+                        );
+                      }
+                      if (atelierActivityCounts.isReliable && (atelierActivityCounts.needsAttention ?? 0) > 0) {
+                        return (
+                          <AtelierUrgentActionStrip
+                            toAcknowledgeCount={0}
+                            needsAttentionCount={atelierActivityCounts.needsAttention ?? 0}
+                            portalLang={portalLang || language}
+                            onAction={() => {
+                              setPartnerWorkspaceTab('opportunities');
+                              scrollToPartnerAnchor('partner-active-inquiries-anchor');
+                              triggerHaptic(8);
+                            }}
+                          />
+                        );
+                      }
+                      return null;
+                    })()}
 
                     {/* 2 & 3. Approved Collaborative Partner Atelier Hero (Uncropped, Unobstructed) + Personalised Greeting */}
                     <AtelierHeroHeader
                       partnerName={verifiedAssociateName || currentSimulatedPartner.name}
                       countryDisplayName={
-                        COUNTRY_BY_ID[activeCountryId]?.name?.[portalLang] ||
-                        COUNTRY_BY_ID[activeCountryId]?.name?.en ||
+                        activeCountryConfig?.name?.[portalLang] ||
+                        activeCountryConfig?.name?.en ||
                         activeCountryPortalMeta.countryNameEn
                       }
                       portalLang={portalLang || language}
@@ -9266,7 +9475,7 @@ export default function PartnersScreen({
                         <PartnerPrivilegesSection
                           isSr={isSr}
                           language={portalLang || language}
-                          countryCode={COUNTRY_BY_ID[activeCountryId]?.countryCode || 'RS'}
+                          countryCode={activeCountryIsoCode}
                           availableRecommendations={(allRecommendations || [])
                             .filter((r: any) => isRecommendationForCountry(activeCountryId, r))
                             .map((r: any) => ({
@@ -9287,7 +9496,7 @@ export default function PartnersScreen({
                           <PartnerPrivateEscapesSection
                             language={portalLang || language}
                             partnerId={activePartnerId || authenticatedPartnerProfile?.public_code || null}
-                            countryCode={COUNTRY_BY_ID[activeCountryId]?.countryCode || 'RS'}
+                            countryCode={activeCountryIsoCode}
                             approvedHospitalityProfile={passportHospitalityPublished}
                             onOpenHospitalityPassport={() => {
                               setPartnerWorkspaceTab('profile');

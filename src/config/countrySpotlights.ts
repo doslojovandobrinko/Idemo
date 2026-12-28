@@ -27,6 +27,20 @@ const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const MAX_SPOTLIGHT_WORDS = 2;
 const MAX_SPOTLIGHT_CHARS = 22;
 
+function createUniformSpotlightLabels(
+  label: string
+): Readonly<Record<SpotlightLanguage, string>> {
+  return Object.freeze({
+    en: label,
+    sr: label,
+    hu: label,
+    de: label,
+    es: label,
+    ru: label,
+    zh: label,
+  });
+}
+
 export const COUNTRY_SPOTLIGHTS: Readonly<Record<string, Readonly<CountrySpotlightConfig>>> = Object.freeze({
   serbia: Object.freeze({
     approved: true,
@@ -42,6 +56,41 @@ export const COUNTRY_SPOTLIGHTS: Readonly<Record<string, Readonly<CountrySpotlig
     }),
     validFrom: '2025-01-01',
     validUntil: '2027-12-31',
+  }),
+  montenegro: Object.freeze({
+    approved: true,
+    countryId: 'montenegro',
+    labels: createUniformSpotlightLabels('KOTOR BAY'),
+  }),
+  croatia: Object.freeze({
+    approved: true,
+    countryId: 'croatia',
+    labels: createUniformSpotlightLabels('ADRIATIC ISLANDS'),
+  }),
+  hungary: Object.freeze({
+    approved: true,
+    countryId: 'hungary',
+    labels: createUniformSpotlightLabels('WORLD AQUATICS'),
+  }),
+  italy: Object.freeze({
+    approved: true,
+    countryId: 'italy',
+    labels: createUniformSpotlightLabels("AMERICA'S CUP"),
+  }),
+  turkey: Object.freeze({
+    approved: true,
+    countryId: 'turkey',
+    labels: createUniformSpotlightLabels('EUROPEAN GAMES'),
+  }),
+  spain: Object.freeze({
+    approved: true,
+    countryId: 'spain',
+    labels: createUniformSpotlightLabels('CAMINO 2027'),
+  }),
+  greece: Object.freeze({
+    approved: true,
+    countryId: 'greece',
+    labels: createUniformSpotlightLabels('OLYMPIA'),
   }),
 });
 

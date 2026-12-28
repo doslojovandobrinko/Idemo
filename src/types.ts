@@ -140,6 +140,9 @@ export interface Recommendation {
   sourceProposalId?: string | null;
   medicalClinic?: import('./lib/medicalTourismConfig').MedicalClinicMetadata;
   mediaApproval?: import('./lib/recommendationMediaService').PersistedMediaApprovalMeta | null;
+  mediaGallery?: import('./lib/recommendationMediaService').PersistedMediaGalleryItem[] | null;
+  mediaReviewStatus?: string | null;
+  mandatoryRoots?: boolean;
 }
 
 export interface Partner {

@@ -167,6 +167,12 @@ export function isOutdoorRecommendation(rec: Partial<Recommendation> | null | un
     'amphitheatre', 'amphitheater', 'cycling', 'truffle hunt', 'sea organ',
     'sailing', 'boardwalk', 'vojak', 'učka', 'ucka', 'pakleni', 'stiniva',
     'kornati', 'brijuni', 'plitvice', 'dry-walls',
+    // Turkey outdoor, Anatolian, archaeological, coastal & balloon cues
+    'cappadocia', 'kapadokija', 'hot air balloon', 'balloon', 'bosphorus', 'bosporus',
+    'ephesus', 'efes', 'pamukkale', 'hierapolis', 'travertine', 'lycian', 'kekova',
+    'patara', 'ölüdeniz', 'oludeniz', 'fethiye', 'göcek', 'gocek', 'sümela', 'sumela',
+    'nemrut', 'göbekli', 'gobekli', 'ihlara', 'göreme', 'goreme', 'uçhisar', 'uchisar',
+    'gulet', 'ferry', 'princes islands', 'bozcaada',
   ];
   if (explicitOutdoorTitleKeywords.some((kw) => titleText.includes(kw))) {
     return true;
@@ -184,6 +190,8 @@ export function isOutdoorRecommendation(rec: Partial<Recommendation> | null | un
     // Croatia indoor heritage, cellar, culinary & artisan cues
     'substructures', 'cathedral', 'olive oil mill', 'stonemasonry', 'castle',
     'dairy', 'coffee ritual', 'kremšnita', 'kremsnita',
+    // Turkey indoor heritage, hammam, cistern, bazaar & culinary cues
+    'hammam', 'hamam', 'cistern', 'grand bazaar', 'spice bazaar', 'meyhane', 'lokanta',
   ];
   if ((normalizedWd === null || normalizedWd <= 0.4) && indoorVenueKeywords.some((kw) => titleText.includes(kw))) {
     return false;
@@ -202,6 +210,9 @@ export function isOutdoorRecommendation(rec: Partial<Recommendation> | null | un
     // Croatia alpine, island & national-park outdoor regions
     'učka', 'ucka', 'plitvice', 'plitvička', 'plitvicka', 'kornati', 'brijuni',
     'lokrum', 'pakleni', 'stiniva',
+    // Turkey outdoor regions
+    'cappadocia', 'göreme', 'goreme', 'ihlara', 'pamukkale', 'ephesus', 'kekova',
+    'patara', 'ölüdeniz', 'oludeniz', 'kaş', 'fethiye', 'datça', 'datca', 'nemrut', 'kaçkar', 'kackar',
   ];
 
   return outdoorLocationKeywords.some((kw) => titleText.includes(kw) || locationText.includes(kw));
@@ -226,6 +237,9 @@ export function isWaterActivityRecommendation(rec: Partial<Recommendation> | nul
     // Croatia Adriatic sailing, island cove, bay & waterfall cues
     'kornati', 'pakleni', 'stiniva', 'lokrum', 'sailing', 'batana',
     'mali ston', 'sea organ', 'plitvice', 'plitvička', 'plitvicka',
+    // Turkey Bosphorus, Aegean & Turquoise Coast water/sailing cues
+    'bosphorus', 'bosporus', 'golden horn', 'kekova', 'gulet', 'göcek', 'gocek',
+    'ölüdeniz', 'oludeniz', 'patara', 'fethiye', 'kaş', 'datça', 'datca', 'bozcaada', 'ferry',
   ];
   return waterKeywords.some((kw) => combined.includes(kw));
 }

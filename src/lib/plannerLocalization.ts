@@ -714,6 +714,58 @@ const HUNGARY_PREVIEW_OVERRIDES: Record<
   },
 };
 
+const TURKEY_PREVIEW_OVERRIDES: Record<SupportedPlannerLang, Partial<PlannerPreviewLabels>> = {
+  en: {
+    serbiaConciergeLabel: 'Turkey Concierge',
+    emergencyDesc: 'Unified nationwide emergency line across Turkey (112 for ambulance, police, and fire).',
+    moneyDesc: 'Turkish Lira (TRY / ₺). Cards are widely accepted in cities; carry small TRY notes for bazaars, ferries, and tips.',
+    usefulPhrases: 'USEFUL TURKISH',
+    footerBrandLine: 'IDEMO BESPOKE TRAVEL DOSSIER • TURKEY PRIVATE CONCIERGE',
+  },
+  sr: {
+    serbiaConciergeLabel: 'Turska Konsijerž',
+    emergencyDesc: 'Jedinstveni hitni broj širom Turske (112 za hitnu pomoć, policiju i vatrogasce).',
+    moneyDesc: 'Turska lira (TRY / ₺). Kartice su široko prihvaćene u gradovima; ponesite sitnije lire za bazare, trajekte i napojnice.',
+    usefulPhrases: 'KORISNI TURSKI IZRAZI',
+    footerBrandLine: 'IDEMO PERSONALIZOVANI DOSIJE • TURSKA PRIVATNI KONSIJERŽ',
+  },
+  de: {
+    serbiaConciergeLabel: 'Türkei Concierge',
+    emergencyDesc: 'Einheitliche Notrufnummer in der gesamten Türkei (112 für Rettung, Polizei und Feuerwehr).',
+    moneyDesc: 'Türkische Lira (TRY / ₺). Karten werden in Städten breit akzeptiert; kleine TRY-Scheine für Basare, Fähren und Trinkgeld mitführen.',
+    usefulPhrases: 'NÜTZLICHES TÜRKISCH',
+    footerBrandLine: 'IDEMO MASSGESCHNEIDERTES REISEDOSSIER • TÜRKEI PRIVAT-CONCIERGE',
+  },
+  es: {
+    serbiaConciergeLabel: 'Conserjería Turquía',
+    emergencyDesc: 'Línea única de emergencias en toda Turquía (112 para ambulancia, policía y bomberos).',
+    moneyDesc: 'Lira turca (TRY / ₺). Las tarjetas se aceptan ampliamente en ciudades; lleve billetes pequeños en TRY para bazares, ferris y propinas.',
+    usefulPhrases: 'TURCO ÚTIL',
+    footerBrandLine: 'DOSIER DE VIAJE A MEDIDA IDEMO • CONSERJERÍA PRIVADA TURQUÍA',
+  },
+  ru: {
+    serbiaConciergeLabel: 'Консьерж Турции',
+    emergencyDesc: 'Единый номер экстренных служб по всей Турции (112 — скорая, полиция, пожарная служба).',
+    moneyDesc: 'Турецкая лира (TRY / ₺). Карты широко принимаются в городах; держите мелкие наличные в TRY для базаров, паромов и чаевых.',
+    usefulPhrases: 'ПОЛЕЗНЫЙ ТУРЕЦКИЙ',
+    footerBrandLine: 'ПЕРСОНАЛЬНОЕ ДОСЬЕ IDEMO • ЧАСТНЫЙ КОНСЬЕРЖ ТУРЦИИ',
+  },
+  zh: {
+    serbiaConciergeLabel: '土耳其私人礼宾',
+    emergencyDesc: '土耳其全境统一紧急求助热线（112，涵盖急救、报警与消防）。',
+    moneyDesc: '土耳其里拉（TRY / ₺）。城市商户普遍支持刷卡，集市、渡轮与小费建议备少量里拉现金。',
+    usefulPhrases: '常用土耳其语',
+    footerBrandLine: 'IDEMO 专属旅行档案 • 土耳其私人礼宾',
+  },
+  hu: {
+    serbiaConciergeLabel: 'Törökország Concierge',
+    emergencyDesc: 'Egységes segélyhívó szám Törökország egész területén (112: mentők, rendőrség, tűzoltóság).',
+    moneyDesc: 'Török líra (TRY / ₺). A városokban széles körben elfogadják a kártyát; bazárokhoz, kompokhoz és borravalóhoz tartson kis címletű lírát.',
+    usefulPhrases: 'HASZNOS TÖRÖK KIFEJEZÉSEK',
+    footerBrandLine: 'IDEMO SZEMÉLYRE SZABOTT DOSSZIÉ • TÖRÖKORSZÁG PRIVÁT CONCIERGE',
+  },
+};
+
 export function getLocalizedPreviewCopy(
   lang: string,
   countryId: CountryId = 'serbia'
@@ -728,6 +780,9 @@ export function getLocalizedPreviewCopy(
   }
   if (countryId === 'hungary') {
     return { ...base, ...HUNGARY_PREVIEW_OVERRIDES[safeLang] };
+  }
+  if (countryId === 'turkey') {
+    return { ...base, ...TURKEY_PREVIEW_OVERRIDES[safeLang] };
   }
   return base;
 }
@@ -855,8 +910,42 @@ export function getLocalizedCategoryTips(
   const isMontenegro = countryId === 'montenegro';
   const isCroatia = countryId === 'croatia';
   const isHungary = countryId === 'hungary';
+  const isTurkey = countryId === 'turkey';
 
   if (norm.includes('gastro') || norm.includes('drink') || norm.includes('food')) {
+    if (isTurkey) {
+      const trMap: Record<SupportedPlannerLang, string[]> = {
+        en: [
+          'Always settle card terminals in Turkish Lira (TRY / ₺), and keep small TRY notes for traditional lokantas, tea houses, and a 5–10% table tip.',
+          'Take meals unhurriedly over shared meze and freshly brewed çay; wish your table "Afiyet olsun!" (Bon appétit) or toast with "Şerefe!"',
+        ],
+        sr: [
+          'Na terminalima uvek birajte naplatu u turskim lirama (TRY / ₺) i ponesite sitnije lire za lokante, čajdžinice i 5–10% napojnice.',
+          'Uživajte polako uz meze i sveže skuvani čaj (çay); za stolom poželite „Afiyet olsun!“ (Prijatno) ili nazdravite uz „Şerefe!“.',
+        ],
+        de: [
+          'Am Kartenterminal stets in Türkischer Lira (TRY / ₺) zahlen und kleine TRY-Scheine für Lokantas, Teehäuser und 5–10 % Trinkgeld bereithalten.',
+          'Genießen Sie Meze und frisch gebrühten Çay ohne Eile; wünschen Sie „Afiyet olsun!“ (Guten Appetit) oder stoßen Sie mit „Şerefe!“ an.',
+        ],
+        es: [
+          'Elija siempre pagar en liras turcas (TRY / ₺) en el datáfono y lleve efectivo pequeño para lokantas tradicionales, teterías y un 5–10 % de propina.',
+          'Disfrute sin prisas del meze compartido y el té recién hecho (çay); diga «¡Afiyet olsun!» al comer o brinde con «¡Şerefe!».',
+        ],
+        ru: [
+          'Всегда выбирайте оплату в турецких лирах (TRY / ₺) и держите мелкие наличные для локант, чайных и чаевых 5–10%.',
+          'Наслаждайтесь мезе и свежезаваренным чаем (çay) не спеша; желайте «Afiyet olsun!» (Приятного аппетита) или говорите «Şerefe!» за тостом.',
+        ],
+        zh: [
+          '刷卡结算时请始终选择土耳其里拉（TRY / ₺），并在传统小馆（Lokanta）、茶馆及 5–10% 小费场景备少量里拉现金。',
+          '放慢节奏品尝拼盘前菜（Meze）与现煮红茶（Çay），用餐可致意“Afiyet olsun!”，举杯可说“Şerefe!”。',
+        ],
+        hu: [
+          'A kártyaterminálon mindig török lírát (TRY / ₺) válasszon, és tartson kis címletű készpénzt lokantákhoz, teázókhoz és 5–10% borravalóhoz.',
+          'Élvezze nyugodtan a közös meze fogásokat és a friss teát (çay); jó étvágyhoz mondja: „Afiyet olsun!”, koccintáskor pedig: „Şerefe!”.',
+        ],
+      };
+      return trMap[safeLang];
+    }
     if (isHungary) {
       const huMap: Record<SupportedPlannerLang, string[]> = {
         en: [
@@ -1024,6 +1113,39 @@ export function getLocalizedCategoryTips(
   }
 
   if (norm.includes('history') || norm.includes('culture') || norm.includes('place')) {
+    if (isTurkey) {
+      const trCultureMap: Record<SupportedPlannerLang, string[]> = {
+        en: [
+          'When visiting active mosques, cover shoulders and knees, remove shoes at the entrance, and bring a light headscarf (for women).',
+          'Arrive early at major Ottoman palaces and archaeological sites such as Ephesus or Topkapı to avoid midday sun and tour queues.',
+        ],
+        sr: [
+          'Prilikom posete aktivnim džamijama pokrijte ramena i kolena, izujte obuću na ulazu i ponesite laganu maramu (za žene).',
+          'Stignite rano na velike otomanske palate i arheološka nalazišta poput Efesa ili Topkapija radi mira i blažeg sunca.',
+        ],
+        de: [
+          'Beim Besuch aktiver Moscheen Schultern und Knie bedecken, Schuhe am Eingang ausziehen und ein leichtes Kopftuch (für Damen) mitführen.',
+          'Besuchen Sie osmanische Paläste und Ausgrabungsstätten wie Ephesos oder Topkapı früh am Morgen vor Mittagshitze und Reisegruppen.',
+        ],
+        es: [
+          'Al visitar mezquitas activas, cubra hombros y rodillas, quítese el calzado en la entrada y lleve un pañuelo ligero para la cabeza (mujeres).',
+          'Llegue temprano a palacios otomanos y yacimientos como Éfeso o Topkapı para evitar el calor del mediodía y las colas.',
+        ],
+        ru: [
+          'При посещении действующих мечетей закрывайте плечи и колени, снимайте обувь на входе и берите лёгкий платок на голову (для женщин).',
+          'Приходите во дворцы и античные комплексы вроде Эфеса и Топкапы к открытию, до полуденной жары и туристических групп.',
+        ],
+        zh: [
+          '进入清真寺参观时请遮盖肩部与膝盖、入口处脱鞋，女性游客请备一条轻薄头巾。',
+          '建议一早前往以弗所、托普卡帕宫等重点古迹，以避开正午烈日与团队高峰。',
+        ],
+        hu: [
+          'Működő mecsetek látogatásakor fedje el a vállát és a térdét, a bejáratnál vegye le a cipőjét, a hölgyek pedig hozzanak könnyű fejkendőt.',
+          'Érkezzen korán az oszmán palotákhoz és olyan régészeti helyszínekre, mint Epheszosz vagy a Topkapı, a déli hőség előtt.',
+        ],
+      };
+      return trCultureMap[safeLang];
+    }
     const map: Record<SupportedPlannerLang, string[]> = {
       en: [
         'Dress modestly (shoulders and knees covered) when entering churches and monasteries.',
@@ -1055,6 +1177,40 @@ export function getLocalizedCategoryTips(
       ],
     };
     return map[safeLang];
+  }
+
+  if (isTurkey) {
+    const trFallback: Record<SupportedPlannerLang, string[]> = {
+      en: [
+        'Use official metered yellow/turquoise taxis (active taksimetre), BiTaksi / Uber, or Istanbulkart for Bosphorus ferries and trams.',
+        'Official currency is the Turkish Lira (TRY / ₺); pay in TRY by card and carry small TRY notes for bazaars, ferries, and cafés.',
+      ],
+      sr: [
+        'Koristite zvanične žute/tirkizne taksije sa uključenim taksimetrom, aplikacije BiTaksi / Uber ili Istanbulkart za trajekte i tramvaje.',
+        'Zvanična valuta je turska lira (TRY / ₺); plaćajte karticom u TRY i ponesite sitnije lire za bazare, trajekte i čajdžinice.',
+      ],
+      de: [
+        'Nutzen Sie offizielle gelbe/türkise Taxis mit aktivem Taxameter, BiTaksi / Uber oder die Istanbulkart für Bosporus-Fähren und Straßenbahnen.',
+        'Landeswährung ist die Türkische Lira (TRY / ₺); per Karte in TRY zahlen und kleine Scheine für Basare, Fähren und Cafés mitführen.',
+      ],
+      es: [
+        'Use taxis oficiales amarillos/turquesas con taxímetro activo, BiTaksi / Uber o la tarjeta Istanbulkart para ferris del Bósforo y tranvías.',
+        'La moneda oficial es la lira turca (TRY / ₺); pague con tarjeta en TRY y lleve billetes pequeños para bazares, ferris y cafeterías.',
+      ],
+      ru: [
+        'Пользуйтесь официальными жёлтыми/бирюзовыми такси со счётчиком, BiTaksi / Uber или картой Istanbulkart для паромов и трамваев.',
+        'Официальная валюта — турецкая лира (TRY / ₺); оплачивайте картой в TRY и имейте мелкие купюры для базаров и паромов.',
+      ],
+      zh: [
+        '建议使用开启计价器的正规黄色/蓝绿色出租车、BiTaksi / Uber，或在伊斯坦布尔使用 Istanbulkart 搭乘博斯普鲁斯渡轮与有轨电车。',
+        '官方货币为土耳其里拉（TRY / ₺）；刷卡请选择 TRY 结算，集市与渡轮建议备少量零钱。',
+      ],
+      hu: [
+        'Használjon hivatalos, taxiórás sárga/türkiz taxit, BiTaksi / Uber alkalmazást, vagy Isztambulban Istanbulkart kártyát kompokhoz és villamosokhoz.',
+        'A hivatalos fizetőeszköz a török líra (TRY / ₺); kártyával mindig TRY-ben fizessen, bazárokhoz és kompokhoz tartson kis címletű készpénzt.',
+      ],
+    };
+    return trFallback[safeLang];
   }
 
   if (isHungary) {
@@ -1224,7 +1380,15 @@ export function getLocalizedKnowBeforeYouGoBullets(
         ? 'Croatia'
         : countryId === 'hungary'
           ? 'Hungary'
-          : 'Serbia';
+          : countryId === 'turkey'
+            ? 'Turkey'
+            : countryId === 'spain'
+              ? 'Spain'
+              : countryId === 'greece'
+                ? 'Greece'
+                : countryId === 'italy'
+                  ? 'Italy'
+                  : 'Serbia';
   const localizedLoc = getLocalizedValue(recItem, 'location', safeLang) || recItem?.location || fallbackCountryName;
   const locSentences: Record<SupportedPlannerLang, string> = {
     en: `Location: ${localizedLoc}. Plan transfer time accordingly.`,
@@ -1254,80 +1418,95 @@ export function getLocalizedWeatherForecast(
   const isMontenegro = countryId === 'montenegro';
   const isCroatia = countryId === 'croatia';
   const isHungary = countryId === 'hungary';
+  const isTurkey = countryId === 'turkey';
   if (month >= 5 && month <= 8) {
     const map: Record<SupportedPlannerLang, { tempRange: string; advise: string }> = {
       en: {
-        tempRange: '26 – 32 °C (Warm & Sunny)',
-        advise: isCroatia
-          ? 'Light breathable clothing, sun protection, and an extra layer if heading inland to Plitvice Lakes or Mount Učka.'
-          : isMontenegro
-            ? 'Light breathable clothing, sun protection, and an extra layer if ascending from the Adriatic coast to Lovćen or Durmitor.'
-            : isHungary
-              ? 'Light breathable clothing, sun protection for Lake Balaton and Danube promenades, plus swimwear for historic thermal baths.'
-              : 'Light breathable clothing, sunglasses, and steady hydration suit warm Serbian afternoons.',
+        tempRange: isTurkey ? '27 – 34 °C (Warm & Sun-Drenched)' : '26 – 32 °C (Warm & Sunny)',
+        advise: isTurkey
+          ? 'Breathable linen, high sun protection, and a light scarf for mosque visits; bring a crisp dawn layer for Cappadocia balloons and Anatolian evenings.'
+          : isCroatia
+            ? 'Light breathable clothing, sun protection, and an extra layer if heading inland to Plitvice Lakes or Mount Učka.'
+            : isMontenegro
+              ? 'Light breathable clothing, sun protection, and an extra layer if ascending from the Adriatic coast to Lovćen or Durmitor.'
+              : isHungary
+                ? 'Light breathable clothing, sun protection for Lake Balaton and Danube promenades, plus swimwear for historic thermal baths.'
+                : 'Light breathable clothing, sunglasses, and steady hydration suit warm Serbian afternoons.',
       },
       sr: {
-        tempRange: '26 – 32 °C (Toplo i sunčano)',
-        advise: isCroatia
-          ? 'Lagana odjeća i zaštita od sunca za obalu i otoke, uz dodatni sloj za Plitvice ili vrh Učke.'
-          : isMontenegro
-            ? 'Lagana odeća i zaštita od sunca za primorje, uz dodatni sloj ako idete ka Lovćenu ili Durmitoru.'
-            : isHungary
-              ? 'Lagana odeća i zaštita od sunca za Balaton i šetališta uz Dunav, uz kupaći kostim za istorijske termalne banje.'
-              : 'Preporučuju se lagana odeća, naočare za sunce i dobra hidratacija tokom toplih popodneva.',
+        tempRange: isTurkey ? '27 – 34 °C (Toplo i sunčano)' : '26 – 32 °C (Toplo i sunčano)',
+        advise: isTurkey
+          ? 'Lagana lanena odeća, zaštita od sunca i tanka marama za džamije; ponesite svež jutarnji sloj za zoru u Kapadokiji.'
+          : isCroatia
+            ? 'Lagana odjeća i zaštita od sunca za obalu i otoke, uz dodatni sloj za Plitvice ili vrh Učke.'
+            : isMontenegro
+              ? 'Lagana odeća i zaštita od sunca za primorje, uz dodatni sloj ako idete ka Lovćenu ili Durmitoru.'
+              : isHungary
+                ? 'Lagana odeća i zaštita od sunca za Balaton i šetališta uz Dunav, uz kupaći kostim za istorijske termalne banje.'
+                : 'Preporučuju se lagana odeća, naočare za sunce i dobra hidratacija tokom toplih popodneva.',
       },
       de: {
-        tempRange: '26 – 32 °C (Warm & sonnig)',
-        advise: isCroatia
-          ? 'Leichte Kleidung und Sonnenschutz für Küste und Inseln sowie eine Schicht für die Plitvicer Seen oder den Učka.'
-          : isMontenegro
-            ? 'Leichte Kleidung und Sonnenschutz für die Adriaküste sowie eine Schicht für kühlere Höhen im Lovćen oder Durmitor.'
-            : isHungary
-              ? 'Leichte Kleidung und Sonnenschutz für den Balaton und die Donaupromenaden sowie Badekleidung für historische Thermalbäder.'
-              : 'Leichte Kleidung, Sonnenbrille und ausreichend Wasser sind an warmen Nachmittagen ideal.',
+        tempRange: isTurkey ? '27 – 34 °C (Warm & sonnig)' : '26 – 32 °C (Warm & sonnig)',
+        advise: isTurkey
+          ? 'Luftiges Leinen, hoher Sonnenschutz und ein leichtes Tuch für Moscheebesuche; morgens in Kappadokien eine leichte Jacke mitnehmen.'
+          : isCroatia
+            ? 'Leichte Kleidung und Sonnenschutz für Küste und Inseln sowie eine Schicht für die Plitvicer Seen oder den Učka.'
+            : isMontenegro
+              ? 'Leichte Kleidung und Sonnenschutz für die Adriaküste sowie eine Schicht für kühlere Höhen im Lovćen oder Durmitor.'
+              : isHungary
+                ? 'Leichte Kleidung und Sonnenschutz für den Balaton und die Donaupromenaden sowie Badekleidung für historische Thermalbäder.'
+                : 'Leichte Kleidung, Sonnenbrille und ausreichend Wasser sind an warmen Nachmittagen ideal.',
       },
       es: {
-        tempRange: '26 – 32 °C (Cálido y soleado)',
-        advise: isCroatia
-          ? 'Ropa ligera y protección solar para la costa y las islas, más una capa extra si visita Plitvice o el monte Učka.'
-          : isMontenegro
-            ? 'Ropa ligera y protección solar para la costa adriática, más una capa extra si sube a Lovćen o Durmitor.'
-            : isHungary
-              ? 'Ropa ligera y protección solar para el lago Balatón y el Danubio, además de bañador para los balnearios termales.'
-              : 'Ropa ligera, gafas de sol e hidratación constante son ideales para tardes cálidas.',
+        tempRange: isTurkey ? '27 – 34 °C (Cálido y soleado)' : '26 – 32 °C (Cálido y soleado)',
+        advise: isTurkey
+          ? 'Ropa fresca de lino, protección solar alta y pañuelo ligero para mezquitas; lleve una capa fina para el amanecer en Capadocia.'
+          : isCroatia
+            ? 'Ropa ligera y protección solar para la costa y las islas, más una capa extra si visita Plitvice o el monte Učka.'
+            : isMontenegro
+              ? 'Ropa ligera y protección solar para la costa adriática, más una capa extra si sube a Lovćen o Durmitor.'
+              : isHungary
+                ? 'Ropa ligera y protección solar para el lago Balatón y el Danubio, además de bañador para los balnearios termales.'
+                : 'Ropa ligera, gafas de sol e hidratación constante son ideales para tardes cálidas.',
       },
       ru: {
-        tempRange: '26 – 32 °C (Тепло и солнечно)',
-        advise: isCroatia
-          ? 'Лёгкая одежда и защита от солнца на побережье и островах, а также кофта для Плитвицких озёр или горы Учка.'
-          : isMontenegro
-            ? 'Лёгкая одежда и защита от солнца на побережье, а также кофта при подъёме в Ловчен или Дурмитор.'
-            : isHungary
-              ? 'Лёгкая одежда и защита от солнца для Балатона и набережных Дуная, а также купальник для исторических термальных купален.'
-              : 'Лёгкая дышащая одежда, солнцезащитные очки и вода комфортны для тёплых дней.',
+        tempRange: isTurkey ? '27 – 34 °C (Тепло и солнечно)' : '26 – 32 °C (Тепло и солнечно)',
+        advise: isTurkey
+          ? 'Лёгкий лён, защита от солнца и тонкий платок для мечетей; для рассвета в Каппадокии пригодится лёгкая кофта.'
+          : isCroatia
+            ? 'Лёгкая одежда и защита от солнца на побережье и островах, а также кофта для Плитвицких озёр или горы Учка.'
+            : isMontenegro
+              ? 'Лёгкая одежда и защита от солнца на побережье, а также кофта при подъёме в Ловчен или Дурмитор.'
+              : isHungary
+                ? 'Лёгкая одежда и защита от солнца для Балатона и набережных Дуная, а также купальник для исторических термальных купален.'
+                : 'Лёгкая дышащая одежда, солнцезащитные очки и вода комфортны для тёплых дней.',
       },
       zh: {
-        tempRange: '26 – 32 °C（晴暖）',
-        advise: isCroatia
-          ? '海岸与岛屿建议穿着轻便透气防晒衣物，如前往普利特维采湖区或乌奇卡山请多备一件外套。'
-          : isMontenegro
-            ? '亚得里亚海沿岸建议穿着轻便透气防晒衣物，如前往洛夫琴或杜米托尔山区请多备一件外套。'
-            : isHungary
-              ? '巴拉顿湖与多瑙河畔建议穿着轻便透气防晒衣物，并随身备好泳衣体验历史温泉浴场。'
-              : '建议穿着轻便透气衣物，佩戴太阳镜并注意及时补水。',
+        tempRange: isTurkey ? '27 – 34 °C（晴暖灿烂）' : '26 – 32 °C（晴暖）',
+        advise: isTurkey
+          ? '建议穿着透气亚麻衣物、做好防晒并备轻薄头巾以便进入清真寺；卡帕多奇亚清晨看热气球需多备一件薄外套。'
+          : isCroatia
+            ? '海岸与岛屿建议穿着轻便透气防晒衣物，如前往普利特维采湖区或乌奇卡山请多备一件外套。'
+            : isMontenegro
+              ? '亚得里亚海沿岸建议穿着轻便透气防晒衣物，如前往洛夫琴或杜米托尔山区请多备一件外套。'
+              : isHungary
+                ? '巴拉顿湖与多瑙河畔建议穿着轻便透气防晒衣物，并随身备好泳衣体验历史温泉浴场。'
+                : '建议穿着轻便透气衣物，佩戴太阳镜并注意及时补水。',
       },
       hu: {
-        tempRange: '26 – 32 °C (Meleg és napos)',
-        advise: isCroatia
-          ? 'Könnyű, szellős öltözet és napvédelem a tengerparton, valamint egy plusz réteg a Plitvicei-tavakhoz.'
-          : isMontenegro
-            ? 'Könnyű öltözet és napvédelem a parton, plusz réteg a Lovćen vagy Durmitor hegyeihez.'
-            : isHungary
-              ? 'Könnyű, szellős ruházat és napvédelem a Balatonhoz és a Duna-partra, valamint fürdőruha a történelmi termálfürdőkhöz.'
-              : 'Könnyű, szellős öltözet, napszemüveg és folyamatos folyadékpótlás ajánlott a meleg délutánokon.',
+        tempRange: isTurkey ? '27 – 34 °C (Meleg és napos)' : '26 – 32 °C (Meleg és napos)',
+        advise: isTurkey
+          ? 'Szellős lenruházat, napvédelem és könnyű kendő mecsetlátogatáshoz; Kappadókia hajnali programjaihoz vigyen plusz réteget.'
+          : isCroatia
+            ? 'Könnyű, szellős öltözet és napvédelem a tengerparton, valamint egy plusz réteg a Plitvicei-tavakhoz.'
+            : isMontenegro
+              ? 'Könnyű öltözet és napvédelem a parton, plusz réteg a Lovćen vagy Durmitor hegyeihez.'
+              : isHungary
+                ? 'Könnyű, szellős ruházat és napvédelem a Balatonhoz és a Duna-partra, valamint fürdőruha a történelmi termálfürdőkhöz.'
+                : 'Könnyű, szellős öltözet, napszemüveg és folyamatos folyadékpótlás ajánlott a meleg délutánokon.',
       },
     };
-    return { ...map[safeLang], day1: '28 °C', day2: '31 °C', day3: '29 °C' };
+    return { ...map[safeLang], day1: isTurkey ? '29 °C' : '28 °C', day2: isTurkey ? '32 °C' : '31 °C', day3: isTurkey ? '30 °C' : '29 °C' };
   }
   if (month >= 2 && month <= 4) {
     const map: Record<SupportedPlannerLang, { tempRange: string; advise: string }> = {
@@ -1353,66 +1532,108 @@ export function getLocalizedWeatherForecast(
     };
     return { ...map[safeLang], day1: '13 °C', day2: '16 °C', day3: '12 °C' };
   }
-  const isAdriatic = isMontenegro || isCroatia;
+  const isAdriatic = isMontenegro || isCroatia || isTurkey;
   const winterMap: Record<SupportedPlannerLang, { tempRange: string; advise: string }> = {
     en: {
-      tempRange: isAdriatic ? '6 – 14 °C Coast / Cold Inland' : '0 – 6 °C (Cold & Crisp)',
-      advise: isCroatia
-        ? 'Mild waterproof jacket for Dubrovnik, Split, and Istria; warm winter coat for Zagreb and Plitvice Lakes.'
-        : isMontenegro
-          ? 'Mild waterproof jacket for coastal old towns; alpine roads and mountain passes require winter gear.'
-          : 'Warm coat, gloves, and scarf are recommended for winter city walks.',
+      tempRange: isTurkey
+        ? '7 – 16 °C Coast / Cold Anatolia'
+        : isAdriatic
+          ? '6 – 14 °C Coast / Cold Inland'
+          : '0 – 6 °C (Cold & Crisp)',
+      advise: isTurkey
+        ? 'Mild windproof jacket for Istanbul, Ephesus, and the Turquoise Coast; warm winter coat and gloves for snowy Cappadocia.'
+        : isCroatia
+          ? 'Mild waterproof jacket for Dubrovnik, Split, and Istria; warm winter coat for Zagreb and Plitvice Lakes.'
+          : isMontenegro
+            ? 'Mild waterproof jacket for coastal old towns; alpine roads and mountain passes require winter gear.'
+            : 'Warm coat, gloves, and scarf are recommended for winter city walks.',
     },
     sr: {
-      tempRange: isAdriatic ? '6 – 14 °C Obala / Hladno u unutrašnjosti' : '0 – 6 °C (Hladno i zimsko)',
-      advise: isCroatia
-        ? 'Lagana nepromočiva jakna za obalu; topao zimski kaput za Zagreb i Plitvice.'
-        : isMontenegro
-          ? 'Lagana nepromočiva jakna za primorje; planinski prevoji zahtevaju zimsku opremu.'
-          : 'Zimski kaput, rukavice i topao šal preporučuju se za zimske šetnje gradom.',
+      tempRange: isTurkey
+        ? '7 – 16 °C Obala / Hladna Anadolija'
+        : isAdriatic
+          ? '6 – 14 °C Obala / Hladno u unutrašnjosti'
+          : '0 – 6 °C (Hladno i zimsko)',
+      advise: isTurkey
+        ? 'Lagana vetrovka za Istanbul, Efes i Tirkiznu obalu; topao zimski kaput za snežnu Kapadokiju.'
+        : isCroatia
+          ? 'Lagana nepromočiva jakna za obalu; topao zimski kaput za Zagreb i Plitvice.'
+          : isMontenegro
+            ? 'Lagana nepromočiva jakna za primorje; planinski prevoji zahtevaju zimsku opremu.'
+            : 'Zimski kaput, rukavice i topao šal preporučuju se za zimske šetnje gradom.',
     },
     hu: {
-      tempRange: isAdriatic ? '6 – 14 °C Part / Hűvös belső vidék' : '0 – 6 °C (Hideg, télies)',
-      advise: isCroatia
-        ? 'Könnyű vízálló dzseki a tengerpartra; meleg télikabát Zágrábhoz és Plitvicéhez.'
-        : isMontenegro
-          ? 'Könnyű esőkabát a parti óvárosokba; hegyi hágókhoz téli felszerelés szükséges.'
-          : 'Meleg télikabát, kesztyű és sál ajánlott a téli városi sétákhoz és szabadtéri termálfürdők előtt.',
+      tempRange: isTurkey
+        ? '7 – 16 °C Partvidék / Hűvös Anatólia'
+        : isAdriatic
+          ? '6 – 14 °C Part / Hűvös belső vidék'
+          : '0 – 6 °C (Hideg, télies)',
+      advise: isTurkey
+        ? 'Szélálló dzseki Isztambulba és a partvidékre; meleg télikabát a téli Kappadókiába.'
+        : isCroatia
+          ? 'Könnyű vízálló dzseki a tengerpartra; meleg télikabát Zágrábhoz és Plitvicéhez.'
+          : isMontenegro
+            ? 'Könnyű esőkabát a parti óvárosokba; hegyi hágókhoz téli felszerelés szükséges.'
+            : 'Meleg télikabát, kesztyű és sál ajánlott a téli városi sétákhoz és szabadtéri termálfürdők előtt.',
     },
     de: {
-      tempRange: isAdriatic ? '6 – 14 °C Küste / Kalt im Landesinneren' : '0 – 6 °C (Kalt & winterlich)',
-      advise: isCroatia
-        ? 'Regenfeste Jacke für die Adriaküste; warmer Wintermantel für Zagreb und die Plitvicer Seen.'
-        : isMontenegro
-          ? 'Regenfeste Jacke für die Küstenstädte; Bergpässe erfordern Winterausrüstung.'
-          : 'Warmer Mantel, Handschuhe und Schal für winterliche Stadtspaziergänge.',
+      tempRange: isTurkey
+        ? '7 – 16 °C Küste / Kalt in Anatolien'
+        : isAdriatic
+          ? '6 – 14 °C Küste / Kalt im Landesinneren'
+          : '0 – 6 °C (Kalt & winterlich)',
+      advise: isTurkey
+        ? 'Windfeste Jacke für Istanbul, Ephesos und die Türkisküste; warmer Wintermantel für das winterliche Kappadokien.'
+        : isCroatia
+          ? 'Regenfeste Jacke für die Adriaküste; warmer Wintermantel für Zagreb und die Plitvicer Seen.'
+          : isMontenegro
+            ? 'Regenfeste Jacke für die Küstenstädte; Bergpässe erfordern Winterausrüstung.'
+            : 'Warmer Mantel, Handschuhe und Schal für winterliche Stadtspaziergänge.',
     },
     es: {
-      tempRange: isAdriatic ? '6 – 14 °C Costa / Frío interior' : '0 – 6 °C (Frío e invernal)',
-      advise: isCroatia
-        ? 'Chaqueta impermeable ligera para la costa; abrigo de invierno para Zagreb y Plitvice.'
-        : isMontenegro
-          ? 'Chaqueta impermeable ligera para la costa; los puertos de montaña requieren equipo de invierno.'
-          : 'Abrigo térmico, guantes y bufanda para pasear cómodamente en invierno.',
+      tempRange: isTurkey
+        ? '7 – 16 °C Costa / Frío en Anatolia'
+        : isAdriatic
+          ? '6 – 14 °C Costa / Frío interior'
+          : '0 – 6 °C (Frío e invernal)',
+      advise: isTurkey
+        ? 'Chaqueta cortavientos para Estambul, Éfeso y la Costa Turquesa; abrigo de invierno para la meseta de Capadocia.'
+        : isCroatia
+          ? 'Chaqueta impermeable ligera para la costa; abrigo de invierno para Zagreb y Plitvice.'
+          : isMontenegro
+            ? 'Chaqueta impermeable ligera para la costa; los puertos de montaña requieren equipo de invierno.'
+            : 'Abrigo térmico, guantes y bufanda para pasear cómodamente en invierno.',
     },
     ru: {
-      tempRange: isAdriatic ? '6 – 14 °C Побережье / Холодно в глубине' : '0 – 6 °C (Холодно, зима)',
-      advise: isCroatia
-        ? 'Непромокаемая куртка для побережья; тёплое зимнее пальто для Загреба и Плитвицких озёр.'
-        : isMontenegro
-          ? 'Непромокаемая куртка для побережья; для горных перевалов требуется зимнее снаряжение.'
-          : 'Тёплое пальто, перчатки и шарф пригодятся для зимних прогулок по городу.',
+      tempRange: isTurkey
+        ? '7 – 16 °C Побережье / Холодная Анатолия'
+        : isAdriatic
+          ? '6 – 14 °C Побережье / Холодно в глубине'
+          : '0 – 6 °C (Холодно, зима)',
+      advise: isTurkey
+        ? 'Ветровка для Стамбула, Эфеса и Бирюзового берега; тёплое зимнее пальто для снежной Каппадокии.'
+        : isCroatia
+          ? 'Непромокаемая куртка для побережья; тёплое зимнее пальто для Загреба и Плитвицких озёр.'
+          : isMontenegro
+            ? 'Непромокаемая куртка для побережья; для горных перевалов требуется зимнее снаряжение.'
+            : 'Тёплое пальто, перчатки и шарф пригодятся для зимних прогулок по городу.',
     },
     zh: {
-      tempRange: isAdriatic ? '6 – 14 °C 沿海 / 内陆寒冷' : '0 – 6 °C（寒冷）',
-      advise: isCroatia
-        ? '沿海古城备防风防雨外套；前往萨格勒布或普利特维采湖区请备厚冬装。'
-        : isMontenegro
-          ? '沿海古城备防风防雨外套；山区垭口冬季请准备防寒装备。'
-          : '冬季出行请备厚外套、手套与围巾。',
+      tempRange: isTurkey
+        ? '7 – 16 °C 沿海 / 安纳托利亚寒冷'
+        : isAdriatic
+          ? '6 – 14 °C 沿海 / 内陆寒冷'
+          : '0 – 6 °C（寒冷）',
+      advise: isTurkey
+        ? '伊斯坦布尔与沿海备防风外套；冬季前往卡帕多奇亚高原请备厚羽绒服与手套。'
+        : isCroatia
+          ? '沿海古城备防风防雨外套；前往萨格勒布或普利特维采湖区请备厚冬装。'
+          : isMontenegro
+            ? '沿海古城备防风防雨外套；山区垭口冬季请准备防寒装备。'
+            : '冬季出行请备厚外套、手套与围巾。',
     },
   };
-  return { ...winterMap[safeLang], day1: isAdriatic ? '11 °C' : '2 °C', day2: isAdriatic ? '12 °C' : '-1 °C', day3: isAdriatic ? '10 °C' : '3 °C' };
+  return { ...winterMap[safeLang], day1: isTurkey ? '12 °C' : isAdriatic ? '11 °C' : '2 °C', day2: isTurkey ? '14 °C' : isAdriatic ? '12 °C' : '-1 °C', day3: isTurkey ? '11 °C' : isAdriatic ? '10 °C' : '3 °C' };
 }
 
 export function getPdfEnglishFallbackDisclosure(lang: string): {
@@ -1530,7 +1751,15 @@ export function buildPublicMapLink(
         ? 'Croatia'
         : countryId === 'hungary'
           ? 'Hungary'
-          : 'Serbia';
+          : countryId === 'turkey'
+            ? 'Turkey'
+            : countryId === 'spain'
+              ? 'Spain'
+              : countryId === 'greece'
+                ? 'Greece'
+                : countryId === 'italy'
+                  ? 'Italy'
+                  : 'Serbia';
   const query = [localizedTitle, localizedLocation, countryLabel].filter(Boolean).join(', ');
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }

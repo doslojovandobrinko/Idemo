@@ -5,7 +5,12 @@
 
 import { Recommendation, Category } from '../types';
 import { getSupabaseClient, isSupabaseConfigured } from './supabaseClient';
-import { getCanonicalMediaReference, getApprovedPrimaryMedia, extractPersistedMediaApproval } from './recommendationMediaService';
+import {
+  getCanonicalMediaReference,
+  getApprovedPrimaryMedia,
+  extractPersistedMediaApproval,
+  extractPersistedMediaGallery,
+} from './recommendationMediaService';
 import { safeStorage } from './safeStorage';
 
 export const STORAGE_KEY_STUDIO_DRAFTS = 'idemo_v9_studio_recommendation_drafts';
@@ -1425,6 +1430,12 @@ export function mapCanonicalDbRowToRecommendation(row: any): Partial<Recommendat
       extractPersistedMediaApproval(row.metadata)
     ),
     mediaApproval: extractPersistedMediaApproval(row.metadata),
+    ...(extractPersistedMediaGallery(row.metadata).length > 0
+      ? { mediaGallery: extractPersistedMediaGallery(row.metadata) }
+      : {}),
+    ...(typeof row.metadata?.mediaReviewStatus === 'string' && row.metadata.mediaReviewStatus.trim()
+      ? { mediaReviewStatus: row.metadata.mediaReviewStatus.trim() }
+      : {}),
     coordinates: (row.coordinates && typeof row.coordinates.lat === 'number' && typeof row.coordinates.lng === 'number')
       ? { lat: row.coordinates.lat, lng: row.coordinates.lng }
       : (typeof row.latitude === 'number' && typeof row.longitude === 'number'

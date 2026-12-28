@@ -71,6 +71,7 @@ import { StudioTab } from './types';
 import { STUDIO_NEUTRAL_MEDIA } from '../../lib/studioCountryMedia';
 import { StudioBulkMediaImportDrawer } from './StudioBulkMediaImportDrawer';
 import type { StudioDraftCatalogState } from './StudioLayout';
+import { resolveMediaDisplayUrl } from '../../utils/assetHelper';
 
 interface StudioRecommendationsProps {
   activeCountryCode?: CountryIsoCode;
@@ -291,12 +292,43 @@ export function StudioRecommendations({
     }
   }, []);
 
-  // Strictly country-isolated recommendations
+  // Strictly country-isolated recommendations.
+  // Authoritative Supabase rows (`customRecommendations`) always preserve human-approved
+  // hero/gallery media even if an older localStorage draft exists for the same ID (Principle 36 & 40).
   const allRecs = useMemo(() => {
+    const supabaseById = new Map<string, Recommendation>();
+    customRecommendations.forEach((r) => {
+      if (r && r.id) supabaseById.set(r.id, r);
+    });
+
+    const reconciledLocalDrafts = localCustomRecs.map((localRec) => {
+      const liveRec = localRec?.id ? supabaseById.get(localRec.id) : undefined;
+      if (!liveRec) return localRec;
+      const liveHasApprovedMedia = Boolean(
+        liveRec.mediaApproval?.status === 'approved' ||
+          String(liveRec.mediaReviewStatus || '').toUpperCase() === 'HUMAN_APPROVED'
+      );
+      const localHasApprovedMedia = Boolean(
+        localRec.mediaApproval?.status === 'approved' ||
+          String(localRec.mediaReviewStatus || '').toUpperCase() === 'HUMAN_APPROVED'
+      );
+      if (liveHasApprovedMedia && !localHasApprovedMedia) {
+        return {
+          ...localRec,
+          image: liveRec.image || localRec.image,
+          mediaApproval: liveRec.mediaApproval,
+          mediaGallery: liveRec.mediaGallery ?? localRec.mediaGallery,
+          mediaReviewStatus: liveRec.mediaReviewStatus ?? localRec.mediaReviewStatus,
+          mandatoryRoots: liveRec.mandatoryRoots ?? localRec.mandatoryRoots,
+        };
+      }
+      return localRec;
+    });
+
     const combined =
       activeCountryCode === 'RS'
-        ? [...localCustomRecs, ...customRecommendations, ...INITIAL_RECOMMENDATIONS, ...draftExpansionPool]
-        : [...localCustomRecs, ...customRecommendations];
+        ? [...reconciledLocalDrafts, ...customRecommendations, ...INITIAL_RECOMMENDATIONS, ...draftExpansionPool]
+        : [...reconciledLocalDrafts, ...customRecommendations];
 
     const map = new Map<string, Recommendation>();
     combined.forEach((r) => {
@@ -387,6 +419,68 @@ export function StudioRecommendations({
     () => allRecs.find((r) => r.id === selectedRecId) || null,
     [allRecs, selectedRecId]
   );
+
+  // Resolve private Supabase Storage signed URLs for Creator/Admin-approved draft hero & gallery photographs
+  const [resolvedPrivateCardUrls, setResolvedPrivateCardUrls] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    let cancelled = false;
+    const pathsToResolve = new Set<string>();
+    const enqueuePrivateRef = (rawRef?: string | null) => {
+      const ref = String(rawRef || '').trim();
+      if (!ref) return;
+      const isPrivateRef =
+        ref.startsWith('recommendation-media/') ||
+        ref.startsWith('/recommendation-media/') ||
+        ref.startsWith('recommendations/') ||
+        ref.startsWith('/recommendations/');
+      if (isPrivateRef && !resolvedPrivateCardUrls[ref]) {
+        pathsToResolve.add(ref);
+      }
+    };
+
+    filteredRecs.forEach((rec) => {
+      const preview = getStudioCardPreviewMedia(rec as any, activeCountryCode);
+      if (preview.privateStoragePath) {
+        enqueuePrivateRef(preview.privateStoragePath);
+      }
+    });
+    if (activeRec) {
+      const activePreview = getStudioCardPreviewMedia(activeRec as any, activeCountryCode);
+      if (activePreview.privateStoragePath) {
+        enqueuePrivateRef(activePreview.privateStoragePath);
+      }
+      if (Array.isArray(activeRec.mediaGallery)) {
+        activeRec.mediaGallery.forEach((g) => {
+          enqueuePrivateRef(g.publicCdnUrl || g.storageRef);
+        });
+      }
+    }
+    if (pathsToResolve.size === 0) return;
+
+    const batch = Array.from(pathsToResolve);
+    Promise.allSettled(
+      batch.map(async (storagePath) => {
+        const signedUrl = await resolveMediaDisplayUrl(storagePath, 3600);
+        return { storagePath, signedUrl };
+      })
+    ).then((results) => {
+      if (cancelled) return;
+      const updates: Record<string, string> = {};
+      results.forEach((res) => {
+        if (res.status === 'fulfilled' && res.value.signedUrl) {
+          updates[res.value.storagePath] = res.value.signedUrl;
+        }
+      });
+      if (Object.keys(updates).length > 0) {
+        setResolvedPrivateCardUrls((prev) => ({ ...prev, ...updates }));
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [filteredRecs, activeRec, activeCountryCode, draftCatalogState?.status, resolvedPrivateCardUrls]);
 
   const configuredServiceAreas = useMemo(() => {
     const raw = Array.isArray(activeCountryAccess?.config?.serviceAreas)
@@ -635,6 +729,7 @@ export function StudioRecommendations({
       if (Array.isArray(loaded?.data)) {
         onDraftCatalogLoaded?.(activeCountryCode, loaded.data);
       }
+      await refreshCountryMediaReadiness(activeCountryCode);
       await onRefreshCountryScope?.();
 
       setToastNotification({
@@ -1223,11 +1318,14 @@ export function StudioRecommendations({
         >
           {filteredRecs.map((rec) => {
             const media = getStudioCardPreviewMedia(rec as any, activeCountryCode);
-            const attentionFlag = getRecommendationAttentionFlag(rec);
+            const resolvedCardImageSrc =
+              (media.privateStoragePath && resolvedPrivateCardUrls[media.privateStoragePath]) || media.src;
+            const attentionFlag = getRecommendationAttentionFlag(rec, activeCountryCode);
             const published = isRecPublished(rec);
             const isMandatoryRoots =
               (rec as any).metadata?.mandatoryRoots === true ||
               (rec as any).mandatoryRoots === true;
+            const approvedGalleryCount = Array.isArray(rec.mediaGallery) ? rec.mediaGallery.length : 0;
 
             return (
               <article
@@ -1242,8 +1340,8 @@ export function StudioRecommendations({
                 {/* Photographic 16:10 Card Visual */}
                 <div className="relative aspect-[16/10] bg-[#ECE8DE] overflow-hidden">
                   <img
-                    key={`rec-img-${activeCountryCode}-${rec.id}`}
-                    src={media.src}
+                    key={`rec-img-${activeCountryCode}-${rec.id}-${media.privateStoragePath && resolvedPrivateCardUrls[media.privateStoragePath] ? 'signed' : 'base'}`}
+                    src={resolvedCardImageSrc}
                     alt={rec.title}
                     loading="lazy"
                     referrerPolicy="no-referrer"
@@ -1257,8 +1355,8 @@ export function StudioRecommendations({
                     className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
                   />
 
-                  {/* Top-Right Honest Attention Indicator (Principle 40 / Missing Location) */}
-                  {attentionFlag && (
+                  {/* Top-Right Honest Attention Indicator (Principle 40 / Missing Location) or Approved Indicator */}
+                  {attentionFlag ? (
                     <span
                       data-testid={`rec-attention-badge-${rec.id}`}
                       className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-[#F7DC79] text-[#4A3408] text-xs font-semibold shadow-xs inline-flex items-center gap-1"
@@ -1266,7 +1364,23 @@ export function StudioRecommendations({
                       <AlertTriangle size={12} className="shrink-0" />
                       <span>{attentionFlag}</span>
                     </span>
-                  )}
+                  ) : media.isApprovedMedia && !published ? (
+                    <span
+                      data-testid={`rec-media-approved-badge-${rec.id}`}
+                      className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-[#2E5228]/90 text-[#FAF9F5] text-[11px] font-semibold shadow-xs inline-flex items-center gap-1 backdrop-blur-xs"
+                    >
+                      <ShieldCheck size={12} className="shrink-0" />
+                      <span>Photo approved{approvedGalleryCount > 0 ? ` · +${approvedGalleryCount}` : ''}</span>
+                    </span>
+                  ) : approvedGalleryCount > 0 ? (
+                    <span
+                      data-testid={`rec-gallery-count-badge-${rec.id}`}
+                      className="absolute top-3 right-3 px-2 py-0.5 rounded-full bg-[#2D3025]/80 text-[#FAF9F5] text-[11px] font-semibold shadow-xs inline-flex items-center gap-1 backdrop-blur-xs"
+                    >
+                      <ImageIcon size={11} className="shrink-0" />
+                      <span>+{approvedGalleryCount}</span>
+                    </span>
+                  ) : null}
 
                   {/* Top-Left ROOTS signature marker when applicable */}
                   {isMandatoryRoots && (
@@ -1332,7 +1446,8 @@ export function StudioRecommendations({
         const activeStatus = getEditorialStatus(activeRec);
         const completeness = calculateRecommendationCompleteness(activeRec, activeStatus);
         const media = getStudioCardPreviewMedia(activeRec as any, activeCountryCode);
-        const attention = getRecommendationAttentionFlag(activeRec);
+        const attention = getRecommendationAttentionFlag(activeRec, activeCountryCode);
+        const activeGallery = Array.isArray(activeRec.mediaGallery) ? activeRec.mediaGallery : [];
 
         return (
           <div className="fixed inset-0 z-50 flex justify-end">
@@ -1370,8 +1485,8 @@ export function StudioRecommendations({
               <div className="flex-1 min-h-0 overflow-y-auto p-6 space-y-5">
                 <div className="relative aspect-[16/10] rounded-2xl overflow-hidden border border-[#E4E0D6]">
                   <img
-                    key={`rec-inspector-${activeCountryCode}-${activeRec.id}`}
-                    src={media.src}
+                    key={`rec-inspector-${activeCountryCode}-${activeRec.id}-${media.privateStoragePath && resolvedPrivateCardUrls[media.privateStoragePath] ? 'signed' : 'base'}`}
+                    src={(media.privateStoragePath && resolvedPrivateCardUrls[media.privateStoragePath]) || media.src}
                     alt={activeRec.title}
                     referrerPolicy="no-referrer"
                     onError={(e) => {
@@ -1383,13 +1498,73 @@ export function StudioRecommendations({
                     }}
                     className="w-full h-full object-cover"
                   />
-                  {attention && (
+                  {attention ? (
                     <span className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-[#F7DC79] text-[#4A3408] text-xs font-semibold inline-flex items-center gap-1">
                       <AlertTriangle size={12} />
                       <span>{attention}</span>
                     </span>
-                  )}
+                  ) : media.isApprovedMedia ? (
+                    <span
+                      data-testid={`rec-inspector-approved-badge-${activeRec.id}`}
+                      className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-[#2E5228]/90 text-[#FAF9F5] text-xs font-semibold inline-flex items-center gap-1 backdrop-blur-xs"
+                    >
+                      <ShieldCheck size={12} />
+                      <span>Photo approved</span>
+                    </span>
+                  ) : null}
                 </div>
+
+                {/* Approved Gallery Photographs Strip (Principle 40 authenticated private preview) */}
+                {activeGallery.length > 0 && (
+                  <div
+                    data-testid={`rec-inspector-gallery-${activeRec.id}`}
+                    className="space-y-2"
+                  >
+                    <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[#5B5D51]">
+                      <span>Approved gallery ({activeGallery.length})</span>
+                      <span className="text-[#3B5728] inline-flex items-center gap-1 normal-case font-medium">
+                        <ShieldCheck size={11} /> Verified
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      {activeGallery.map((gal, idx) => {
+                        const rawRef = gal.publicCdnUrl || gal.storageRef;
+                        const isDirectHttp =
+                          rawRef.startsWith('https://') ||
+                          rawRef.startsWith('http://') ||
+                          rawRef.startsWith('/');
+                        const resolvedGalSrc =
+                          resolvedPrivateCardUrls[rawRef] ||
+                          (isDirectHttp && !rawRef.startsWith('/recommendation-media/') ? rawRef : STUDIO_NEUTRAL_MEDIA.landscapeCard);
+                        return (
+                          <div
+                            key={`${activeRec.id}-gal-${gal.assetId || gal.sortOrder || idx}`}
+                            className="relative aspect-[4/3] rounded-xl overflow-hidden border border-[#E4E0D6] bg-[#ECE8DE]"
+                          >
+                            <img
+                              key={`rec-gal-img-${activeRec.id}-${idx}-${resolvedPrivateCardUrls[rawRef] ? 'signed' : 'base'}`}
+                              src={resolvedGalSrc}
+                              alt={gal.altTextEn || `${activeRec.title} gallery ${idx + 1}`}
+                              loading="lazy"
+                              referrerPolicy="no-referrer"
+                              onError={(e) => {
+                                const img = e.currentTarget;
+                                if (!img.dataset.fallbackApplied) {
+                                  img.dataset.fallbackApplied = '1';
+                                  img.src = STUDIO_NEUTRAL_MEDIA.landscapeCard;
+                                }
+                              }}
+                              className="w-full h-full object-cover"
+                            />
+                            <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-[#2D3025]/75 text-white text-[9px] font-semibold">
+                              #{gal.sortOrder || idx + 1}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 <div className="flex flex-wrap gap-2">
                   <button

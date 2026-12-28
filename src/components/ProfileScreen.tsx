@@ -95,10 +95,7 @@ export default function ProfileScreen({
   onNavigate,
   selectedCountryId = 'serbia',
 }: any) {
-  const isNonSerbiaCountry =
-    selectedCountryId === 'montenegro' ||
-    selectedCountryId === 'croatia' ||
-    selectedCountryId === 'hungary';
+  const isNonSerbiaCountry = selectedCountryId !== 'serbia';
   const t = TRANSLATIONS[language] || TRANSLATIONS['en'];
   const isSr = language === 'sr';
   const isHu = language === 'hu';
@@ -391,6 +388,10 @@ export default function ProfileScreen({
     const isMontenegro = selectedCountryId === 'montenegro';
     const isCroatia = selectedCountryId === 'croatia';
     const isHungary = selectedCountryId === 'hungary';
+    const isSpain = selectedCountryId === 'spain';
+    const isGreece = selectedCountryId === 'greece';
+    const isTurkey = selectedCountryId === 'turkey';
+    const isItaly = selectedCountryId === 'italy';
     const shareUrl = `${window.location.origin}${window.location.pathname}?${params.toString()}`;
     const shareTitle = isSr
       ? 'IDEMO Putna Propusnica'
@@ -405,13 +406,21 @@ export default function ProfileScreen({
               : isZh
                 ? 'IDEMO 专属旅行通行证'
                 : 'IDEMO Travel Pass';
-    const shareText = isHungary
-      ? (isSr ? 'Moje sačuvane rute i preferencije za Mađarsku:' : isHu ? 'Mentett útvonalaim és utazási beállításaim Magyarországra:' : isDe ? 'Meine kuratierten Reisevorlieben und gespeicherten Routen für Ungarn:' : isEs ? 'Mis preferencias de viaje y rutas guardadas para Hungría:' : isRu ? 'Мои сохранённые маршруты и предпочтения по Венгрии:' : isZh ? '您在匈牙利的专属旅行通票：' : 'My curated travel preferences and saved routes for Hungary:')
-      : isCroatia
-        ? (isSr ? 'Moje spremljene rute i preferencije za Hrvatsku:' : isHu ? 'Mentett útvonalaim és utazási beállításaim Horvátországba:' : isDe ? 'Meine kuratierten Reisevorlieben und gespeicherten Routen für Kroatien:' : isEs ? 'Mis preferencias de viaje y rutas guardadas para Croacia:' : isRu ? 'Мои сохранённые маршруты и предпочтения по Хорватии:' : isZh ? '您在克罗地亚的专属旅行通票：' : 'My curated travel preferences and saved routes for Croatia:')
-        : isMontenegro
-          ? (isSr ? 'Moje sačuvane rute i preferencije za Crnu Goru:' : isHu ? 'Mentett útvonalaim és utazási beállításaim Montenegróba:' : isDe ? 'Meine kuratierten Reisevorlieben und gespeicherten Routen für Montenegro:' : isEs ? 'Mis preferencias de viaje y rutas guardadas para Montenegro:' : isRu ? 'Мои сохранённые маршруты и предпочтения по Черногории:' : isZh ? '您在黑山的专属旅行通票：' : 'My curated travel preferences and saved routes for Montenegro:')
-          : (isSr ? 'Moje sačuvane rute i preferencije za Srbiju:' : isHu ? 'Mentett útvonalaim és utazási beállításaim Szerbiába:' : isDe ? 'Meine kuratierten Reisevorlieben und gespeicherten Routen für Serbien:' : isEs ? 'Mis preferencias de viaje y rutas guardadas para Serbia:' : isRu ? 'Мои сохранённые маршруты и предпочтения по Сербии:' : isZh ? '您在塞尔维亚的专属旅行通票：' : 'My curated travel preferences and saved routes for Serbia:');
+    const shareText = isSpain
+      ? (isSr ? 'Moje sačuvane rute i preferencije za Španiju:' : isHu ? 'Mentett útvonalaim és utazási beállításaim Spanyolországba:' : isDe ? 'Meine kuratierten Reisevorlieben und gespeicherten Routen für Spanien:' : isEs ? 'Mis preferencias de viaje y rutas guardadas para España:' : isRu ? 'Мои сохранённые маршруты и предпочтения по Испании:' : isZh ? '您在西班牙的专属旅行通票：' : 'My curated travel preferences and saved routes for Spain:')
+      : isGreece
+        ? (isSr ? 'Moje sačuvane rute i preferencije za Grčku:' : isHu ? 'Mentett útvonalaim és utazási beállításaim Görögországba:' : isDe ? 'Meine kuratierten Reisevorlieben und gespeicherten Routen für Griechenland:' : isEs ? 'Mis preferencias de viaje y rutas guardadas para Grecia:' : isRu ? 'Мои сохранённые маршруты и предпочтения по Греции:' : isZh ? '您在希腊的专属旅行通票：' : 'My curated travel preferences and saved routes for Greece:')
+        : isTurkey
+          ? (isSr ? 'Moje sačuvane rute i preferencije za Tursku:' : isHu ? 'Mentett útvonalaim és utazási beállításaim Törökországba:' : isDe ? 'Meine kuratierten Reisevorlieben und gespeicherten Routen für die Türkei:' : isEs ? 'Mis preferencias de viaje y rutas guardadas para Turquía:' : isRu ? 'Мои сохранённые маршруты и предпочтения по Турции:' : isZh ? '您在土耳其的专属旅行通票：' : 'My curated travel preferences and saved routes for Turkey:')
+          : isItaly
+            ? (isSr ? 'Moje sačuvane rute i preferencije za Italiju:' : isHu ? 'Mentett útvonalaim és utazási beállításaim Olaszországba:' : isDe ? 'Meine kuratierten Reisevorlieben und gespeicherten Routen für Italien:' : isEs ? 'Mis preferencias de viaje y rutas guardadas para Italia:' : isRu ? 'Мои сохранённые маршруты и предпочтения по Италии:' : isZh ? '您在意大利的专属旅行通票：' : 'My curated travel preferences and saved routes for Italy:')
+            : isHungary
+          ? (isSr ? 'Moje sačuvane rute i preferencije za Mađarsku:' : isHu ? 'Mentett útvonalaim és utazási beállításaim Magyarországra:' : isDe ? 'Meine kuratierten Reisevorlieben und gespeicherten Routen für Ungarn:' : isEs ? 'Mis preferencias de viaje y rutas guardadas para Hungría:' : isRu ? 'Мои сохранённые маршруты и предпочтения по Венгрии:' : isZh ? '您在匈牙利的专属旅行通票：' : 'My curated travel preferences and saved routes for Hungary:')
+          : isCroatia
+            ? (isSr ? 'Moje spremljene rute i preferencije za Hrvatsku:' : isHu ? 'Mentett útvonalaim és utazási beállításaim Horvátországba:' : isDe ? 'Meine kuratierten Reisevorlieben und gespeicherten Routen für Kroatien:' : isEs ? 'Mis preferencias de viaje y rutas guardadas para Croacia:' : isRu ? 'Мои сохранённые маршруты и предпочтения по Хорватии:' : isZh ? '您在克罗地亚的专属旅行通票：' : 'My curated travel preferences and saved routes for Croatia:')
+            : isMontenegro
+              ? (isSr ? 'Moje sačuvane rute i preferencije za Crnu Goru:' : isHu ? 'Mentett útvonalaim és utazási beállításaim Montenegróba:' : isDe ? 'Meine kuratierten Reisevorlieben und gespeicherten Routen für Montenegro:' : isEs ? 'Mis preferencias de viaje y rutas guardadas para Montenegro:' : isRu ? 'Мои сохранённые маршруты и предпочтения по Черногории:' : isZh ? '您在黑山的专属旅行通票：' : 'My curated travel preferences and saved routes for Montenegro:')
+              : (isSr ? 'Moje sačuvane rute i preferencije za Srbiju:' : isHu ? 'Mentett útvonalaim és utazási beállításaim Szerbiába:' : isDe ? 'Meine kuratierten Reisevorlieben und gespeicherten Routen für Serbien:' : isEs ? 'Mis preferencias de viaje y rutas guardadas para Serbia:' : isRu ? 'Мои сохранённые маршруты и предпочтения по Сербии:' : isZh ? '您在塞尔维亚的专属旅行通票：' : 'My curated travel preferences and saved routes for Serbia:');
     const shareData = {
       title: shareTitle,
       text: shareText,
@@ -448,51 +457,107 @@ export default function ProfileScreen({
     const isMontenegro = selectedCountryId === 'montenegro';
     const isCroatia = selectedCountryId === 'croatia';
     const isHungary = selectedCountryId === 'hungary';
+    const isSpain = selectedCountryId === 'spain';
+    const isGreece = selectedCountryId === 'greece';
+    const isTurkey = selectedCountryId === 'turkey';
+    const isItaly = selectedCountryId === 'italy';
     const countryQuery = selectedCountryId !== 'serbia' ? `?country=${encodeURIComponent(selectedCountryId)}` : '';
     const appUrl = `${window.location.origin}${window.location.pathname}${countryQuery}`;
     const invariantBrand = getInvariantBrandName(selectedCountryId);
-    const shareTitle = isHungary
+    const shareTitle = isSpain
       ? (isSr
-        ? 'IDEMO — Kurirani vodič i konsijerž za Mađarsku'
+        ? 'IDEMO — Kurirani vodič i planer za Španiju'
+        : isEs
+        ? 'IDEMO — Guía curada y planificador de España'
         : isZh
-        ? `${invariantBrand} — 专属尊享旅行管家`
-        : 'IDEMO — Curated Hungary Concierge & Planner')
-      : isCroatia
+        ? `${invariantBrand} — 专属尊享旅行指南`
+        : 'IDEMO — Curated Spain Guide & Planner')
+      : isGreece
         ? (isSr
-          ? 'IDEMO — Kurirani vodič i konsijerž za Hrvatsku'
+          ? 'IDEMO — Kurirani vodič i planer za Grčku'
           : isZh
-          ? `${invariantBrand} — 专属尊享旅行管家`
-          : 'IDEMO — Curated Croatia Concierge & Planner')
-        : isMontenegro
+          ? `${invariantBrand} — 专属尊享旅行指南`
+          : 'IDEMO — Curated Greece Guide & Planner')
+        : isTurkey
           ? (isSr
-            ? 'IDEMO — Kurirani vodič i konsjerž za Crnu Goru'
+            ? 'IDEMO — Kurirani vodič i planer za Tursku'
             : isZh
-            ? `${invariantBrand} — 专属尊享旅行管家`
-            : 'IDEMO — Curated Montenegro Concierge & Planner')
-          : (isSr 
-            ? 'IDEMO — Kurirani vodič i konsjerž za Srbiju' 
-            : isZh 
-            ? `${invariantBrand} — 专属尊享旅行管家` 
-            : 'IDEMO — Curated Serbia Concierge & Planner');
+            ? `${invariantBrand} — 专属尊享旅行指南`
+            : 'IDEMO — Curated Turkey Guide & Planner')
+          : isItaly
+            ? (isSr
+              ? 'IDEMO — Kurirani vodič i planer za Italiju'
+              : isZh
+              ? `${invariantBrand} — 专属尊享旅行指南`
+              : 'IDEMO — Curated Italy Guide & Planner')
+            : isHungary
+            ? (isSr
+              ? 'IDEMO — Kurirani vodič i konsijerž za Mađarsku'
+              : isZh
+              ? `${invariantBrand} — 专属尊享旅行管家`
+              : 'IDEMO — Curated Hungary Concierge & Planner')
+            : isCroatia
+              ? (isSr
+                ? 'IDEMO — Kurirani vodič i konsijerž za Hrvatsku'
+                : isZh
+                ? `${invariantBrand} — 专属尊享旅行管家`
+                : 'IDEMO — Curated Croatia Concierge & Planner')
+              : isMontenegro
+                ? (isSr
+                  ? 'IDEMO — Kurirani vodič i konsjerž za Crnu Goru'
+                  : isZh
+                  ? `${invariantBrand} — 专属尊享旅行管家`
+                  : 'IDEMO — Curated Montenegro Concierge & Planner')
+                : (isSr 
+                  ? 'IDEMO — Kurirani vodič i konsjerž za Srbiju' 
+                  : isZh 
+                  ? `${invariantBrand} — 专属尊享旅行管家` 
+                  : 'IDEMO — Curated Serbia Concierge & Planner');
     
-    const shareText = isHungary
+    const shareText = isSpain
       ? (isSr
-        ? 'Istraži autentičnu Mađarsku kroz IDEMO — odabrana mesta, termalne banje, vinske regije i lični putni planer.'
+        ? 'Istraži autentičnu Španiju kroz IDEMO — odabrana mesta, lokalna kultura i lični putni planer.'
+        : isEs
+        ? 'Explora la España auténtica con IDEMO — lugares seleccionados, cultura local y planificador personal.'
         : isZh
-        ? '探索匈牙利的温泉文化、历史酒乡与城堡风情：IDEMO 专属旅行管家与本地精选指南。'
-        : 'Explore authentic Hungary with IDEMO — curated highlights, thermal heritage, wine regions, and offline-first travel pass.')
-      : isCroatia
+        ? '通过 IDEMO 探索地道西班牙——精选目的地、在地文化与个人行程规划。'
+        : 'Explore authentic Spain with IDEMO — curated highlights, regional culture, and offline-first travel pass.')
+      : isGreece
         ? (isSr
-          ? 'Istraži autentičnu Hrvatsku kroz IDEMO — odabrana mjesta, skrivene lokacije, lokalni partneri i osobni putni planer.'
+          ? 'Istraži autentičnu Grčku kroz IDEMO — odabrana mesta, ostrva, baština i lični putni planer.'
           : isZh
-          ? '探索克罗地亚的海岛瑰宝与古城风情：IDEMO 专属旅行管家与本地精选指南。'
-          : 'Explore authentic Croatia with IDEMO — curated highlights, hidden gems, verified local partners, and offline-first travel pass.')
-        : isMontenegro
+          ? '通过 IDEMO 探索地道希腊——精选遗迹、爱琴海岛屿与个人行程规划。'
+          : 'Explore authentic Greece with IDEMO — curated highlights, island & mainland heritage, and offline-first travel pass.')
+        : isTurkey
           ? (isSr
-            ? 'Istraži autentičnu Crnu Goru kroz IDEMO — odabrana mesta, skrivene lokacije, lokalni partneri i lični putni planer.'
+            ? 'Istraži autentičnu Tursku kroz IDEMO — odabrana mesta, baština između dva kontinenta i lični putni planer.'
             : isZh
-            ? '探索黑山的山海瑰宝与地道风情：IDEMO 专属旅行管家与本地精选指南。'
-            : 'Explore authentic Montenegro with IDEMO — curated highlights, hidden gems, verified local partners, and offline-first travel pass.')
+            ? '通过 IDEMO 探索地道土耳其——精选欧亚文明瑰宝、火山峡谷与个人行程规划。'
+            : 'Explore authentic Turkey with IDEMO — curated highlights across two continents, living heritage, and offline-first travel pass.')
+          : isItaly
+            ? (isSr
+              ? 'Istraži autentičnu Italiju kroz IDEMO — gradovi umetnosti, obala, vina i lični putni planer.'
+              : isZh
+              ? '通过 IDEMO 探索地道意大利——精选艺术名城、风土酒庄与个人行程规划。'
+              : 'Explore authentic Italy with IDEMO — curated highlights, timeless art cities, regional gastronomy, and offline-first travel pass.')
+            : isHungary
+          ? (isSr
+            ? 'Istraži autentičnu Mađarsku kroz IDEMO — odabrana mesta, termalne banje, vinske regije i lični putni planer.'
+            : isZh
+            ? '探索匈牙利的温泉文化、历史酒乡与城堡风情：IDEMO 专属旅行管家与本地精选指南。'
+            : 'Explore authentic Hungary with IDEMO — curated highlights, thermal heritage, wine regions, and offline-first travel pass.')
+          : isCroatia
+            ? (isSr
+              ? 'Istraži autentičnu Hrvatsku kroz IDEMO — odabrana mjesta, skrivene lokacije, lokalni partneri i osobni putni planer.'
+              : isZh
+              ? '探索克罗地亚的海岛瑰宝与古城风情：IDEMO 专属旅行管家与本地精选指南。'
+              : 'Explore authentic Croatia with IDEMO — curated highlights, hidden gems, verified local partners, and offline-first travel pass.')
+            : isMontenegro
+              ? (isSr
+                ? 'Istraži autentičnu Crnu Goru kroz IDEMO — odabrana mesta, skrivene lokacije, lokalni partneri i lični putni planer.'
+                : isZh
+                ? '探索黑山的山海瑰宝与地道风情：IDEMO 专属旅行管家与本地精选指南。'
+                : 'Explore authentic Montenegro with IDEMO — curated highlights, hidden gems, verified local partners, and offline-first travel pass.')
           : (isSr
             ? 'Istraži autentičnu Srbiju kroz IDEMO — odabrana mesta, skrivene lokacije, lokalni partneri i lični putni planer.'
             : isZh
@@ -1806,7 +1871,15 @@ export default function ProfileScreen({
                               ? 'Curated with care for Croatia'
                               : selectedCountryId === 'hungary'
                                 ? 'Curated with care for Hungary'
-                                : 'Curated with care in Belgrade'}
+                                : selectedCountryId === 'spain'
+                                  ? 'Curated with care for Spain'
+                                  : selectedCountryId === 'greece'
+                                    ? 'Curated with care for Greece'
+                                    : selectedCountryId === 'turkey'
+                                      ? 'Curated with care for Turkey'
+                                      : selectedCountryId === 'italy'
+                                        ? 'Curated with care for Italy'
+                                        : 'Curated with care in Belgrade'}
                         </span>
                       </div>
                       <span className="font-mono text-[11px] font-black text-brand-charcoal bg-[#2D3025]/10 px-2.5 py-0.5 rounded-md">

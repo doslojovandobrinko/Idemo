@@ -25,6 +25,7 @@ export const CANONICAL_STUDIO_ROLE_MAP: Record<CanonicalStudioRole, StudioRole> 
 
 export type StudioTab = 
   | 'dashboard'
+  | 'preview'
   | 'add-country'
   | 'destinations'
   | 'recommendations'
@@ -38,6 +39,17 @@ export type StudioTab =
   | 'operations'
   | 'settings'
   | 'collections';
+
+export type StudioPreviewLanguage = 'en' | 'sr' | 'de' | 'es' | 'hu' | 'ru' | 'zh';
+
+export interface StudioCountryPreviewRequest {
+  countryCode: string;
+  countryId: string;
+  recommendations: import('../../types').Recommendation[];
+  language?: StudioPreviewLanguage;
+  initialScreen?: 'home' | 'explore' | 'plan' | 'partners' | 'details';
+  targetRecId?: string;
+}
 
 export type QualificationState = 'research' | 'preliminary' | 'idemo_selected';
 export type ParticipationState = 'not_contacted' | 'introduction_ready' | 'introduced' | 'confirmed' | 'declined' | 'withdrawn';

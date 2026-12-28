@@ -53,7 +53,7 @@ export interface DestinationScopeInput {
   partners?: Partial<Partner>[];
 }
 
-const CANONICAL_LANG_CODES = ['en', 'sr', 'de', 'ru', 'es', 'zh'] as const;
+const CANONICAL_LANG_CODES = ['en', 'sr', 'de', 'es', 'hu', 'ru', 'zh'] as const;
 
 /**
  * Deterministically scans a destination package scope for actionable health conditions.
@@ -108,8 +108,14 @@ export function scanDestinationHealth(scope: DestinationScopeInput): Destination
         evaluatedAt,
       });
     } else {
-      // Validate bounding box (Serbia & Balkans region approximation: Lat 41.0 to 47.0, Lng 18.0 to 23.5)
-      const isOutOfBounds = coords.lat < 40.0 || coords.lat > 48.0 || coords.lng < 17.0 || coords.lng > 24.5;
+      // Validate bounding box only for Serbia/Balkans legacy scope; international countries validate global lat/lng bounds
+      const isSerbiaScope =
+        !scope.id ||
+        scope.id.toLowerCase() === 'serbia' ||
+        (scope.serviceAreaCode || '').toUpperCase().startsWith('RS');
+      const isOutOfBounds = isSerbiaScope
+        ? coords.lat < 40.0 || coords.lat > 48.0 || coords.lng < 17.0 || coords.lng > 24.5
+        : coords.lat < -90 || coords.lat > 90 || coords.lng < -180 || coords.lng > 180;
       if (isOutOfBounds) {
         findings.push({
           id: `dhf_${recId}_geo_bounds`,
@@ -145,11 +151,19 @@ export function scanDestinationHealth(scope: DestinationScopeInput): Destination
       });
     }
 
-    // 4. Localization Completeness Check across 6 Canonical Languages
+    // 4. Localization Completeness Check across 7 Canonical Languages (EN, SR, DE, ES, HU, RU, ZH)
     const translations = rec.translations || {};
     const missingLangs: string[] = [];
 
     for (const langCode of CANONICAL_LANG_CODES) {
+      if (langCode === 'en') {
+        const hasEnShortDesc = Boolean(
+          (rec.shortDescription && rec.shortDescription.trim() !== '' && rec.shortDescription !== 'PENDING LOCALIZATION') ||
+          (translations.en?.shortDescription && translations.en.shortDescription.trim() !== '' && translations.en.shortDescription !== 'PENDING LOCALIZATION')
+        );
+        if (!hasEnShortDesc) missingLangs.push('EN');
+        continue;
+      }
       const trans = translations[langCode];
       const hasShortDesc = trans && trans.shortDescription && trans.shortDescription.trim() !== '' && trans.shortDescription !== 'PENDING LOCALIZATION';
       if (!hasShortDesc) {
@@ -167,8 +181,8 @@ export function scanDestinationHealth(scope: DestinationScopeInput): Destination
         category: 'LOCALIZATION',
         code: 'INCOMPLETE_LOCALIZATION',
         severity: 'INFO',
-        actionableReason: `Localization is incomplete or pending for ${missingLangs.length} language(s): ${missingLangs.join(', ')}.`,
-        remediationAdvice: 'Generate or review localizations in Step 5 (Six-Language Visitor Localization) of the editor.',
+        actionableReason: `Localization is incomplete or pending for ${missingLangs.length} of 7 languages: ${missingLangs.join(', ')}.`,
+        remediationAdvice: 'Import or review localizations across all 7 canonical visitor languages (EN, SR, DE, ES, HU, RU, ZH).',
         evaluatedAt,
       });
     }

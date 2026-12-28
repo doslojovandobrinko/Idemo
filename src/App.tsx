@@ -113,6 +113,26 @@ import {
   HUNGARY_SEASONAL_TIPS,
 } from './data/hungaryCultureData';
 import {
+  SPAIN_USEFUL_TIPS,
+  SPAIN_DID_YOU_KNOW,
+  SPAIN_SEASONAL_TIPS,
+} from './data/spainCultureData';
+import {
+  GREECE_USEFUL_TIPS,
+  GREECE_DID_YOU_KNOW,
+  GREECE_SEASONAL_TIPS,
+} from './data/greeceCultureData';
+import {
+  TURKEY_USEFUL_TIPS,
+  TURKEY_DID_YOU_KNOW,
+  TURKEY_SEASONAL_TIPS,
+} from './data/turkeyCultureData';
+import {
+  ITALY_USEFUL_TIPS,
+  ITALY_DID_YOU_KNOW,
+  ITALY_SEASONAL_TIPS,
+} from './data/italyCultureData';
+import {
   UI_TRANSLATIONS as TRANSLATIONS,
   ensureUiTranslationLoaded,
   subscribeUiTranslations
@@ -217,6 +237,7 @@ import {
   bootstrapLiveCountriesFromSupabase,
   findCountryConfigStrict,
   getCountryConfig,
+  DEFAULT_COUNTRY_ID,
   getInvariantBrandName,
   getLivePublicCountries,
   getPersistedCountryId,
@@ -226,6 +247,7 @@ import {
   shouldShowPublicCountrySelector,
   subscribeDynamicCountryRegistry,
 } from './config/countries';
+import { fetchPublicApprovedPartnersDirectory } from './lib/partnerLifecycleService';
 import {
   COUNTRY_SWITCH_COPY,
   getWelcomeDailyCollectionForCountry,
@@ -247,6 +269,32 @@ import {
   HUNGARY_LOCAL_EXPRESSIONS,
   HUNGARY_UI_COPY,
 } from './config/hungaryEditorialContent';
+import {
+  SPAIN_ESSENTIALS_NOTES,
+  SPAIN_LOCAL_EXPRESSIONS,
+  SPAIN_UI_COPY,
+} from './config/spainEditorialContent';
+import {
+  GREECE_ESSENTIALS_NOTES,
+  GREECE_LOCAL_EXPRESSIONS,
+  GREECE_UI_COPY,
+} from './config/greeceEditorialContent';
+import {
+  TURKEY_ESSENTIALS_NOTES,
+  TURKEY_LOCAL_EXPRESSIONS,
+  TURKEY_UI_COPY,
+} from './config/turkeyEditorialContent';
+import {
+  ITALY_ESSENTIALS_NOTES,
+  ITALY_LOCAL_EXPRESSIONS,
+  ITALY_UI_COPY,
+} from './config/italyEditorialContent';
+import type { StudioCountryPreviewRequest, StudioTab } from './components/studio/types';
+import {
+  ensureDraftPreviewCountryRegistered,
+  loadAuthorizedDraftPreviewCountry,
+  type PreviewFeaturedCode,
+} from './lib/studioDestinationPreviewHelper';
 import { isRecordForCountry } from './lib/destinationIsolation';
 import { isExploreCategoryCarouselEnabled } from './lib/featureFlags';
 import {
@@ -1478,6 +1526,11 @@ export default function App() {
   selectedCountryIdRef.current = selectedCountryId;
   const [, setLocationTicker] = useState<number>(0);
   const [personalRequestsEnabled, setPersonalRequestsEnabled] = useState<boolean>(false);
+  const [activeCountryHasLocalPartners, setActiveCountryHasLocalPartners] = useState<boolean>(
+    () => getPersistedCountryId() === 'serbia'
+  );
+  const activeCountryHasLocalPartnersRef = useRef<boolean>(activeCountryHasLocalPartners);
+  activeCountryHasLocalPartnersRef.current = activeCountryHasLocalPartners;
   const [personalRequestModalOpen, setPersonalRequestModalOpen] = useState<boolean>(false);
   const [personalRequestRevision, setPersonalRequestRevision] = useState<number>(0);
   const [whiteboardRefreshTick, setWhiteboardRefreshTick] = useState<number>(0);
@@ -1485,12 +1538,27 @@ export default function App() {
   const [initialPlanTabNonce, setInitialPlanTabNonce] = useState<number>(0);
 
   useEffect(() => {
+    const isSerbiaSelected = selectedCountryId === 'serbia';
+    setActiveCountryHasLocalPartners(isSerbiaSelected);
     if (deferStartupBackgroundWork) return;
     let active = true;
     const iso = countryIdToIsoCode(selectedCountryId);
     setPersonalRequestsEnabled(false);
-    fetchPersonalRequestConfig(iso).then((cfg) => {
-      if (active) setPersonalRequestsEnabled(Boolean(cfg.enabled));
+    Promise.all([
+      fetchPersonalRequestConfig(iso),
+      isSerbiaSelected
+        ? Promise.resolve({ success: true, partners: [{}] })
+        : fetchPublicApprovedPartnersDirectory(selectedCountryId as any).catch(() => ({
+            success: false,
+            partners: [],
+          })),
+    ]).then(([cfg, partnerDir]) => {
+      if (!active) return;
+      const hasPartners =
+        isSerbiaSelected ||
+        Boolean(partnerDir?.success && Array.isArray(partnerDir.partners) && partnerDir.partners.length > 0);
+      setActiveCountryHasLocalPartners(hasPartners);
+      setPersonalRequestsEnabled(Boolean(cfg.enabled) && hasPartners);
     });
     return () => {
       active = false;
@@ -1752,6 +1820,12 @@ export default function App() {
   const [isLiveCatalogLoaded, setIsLiveCatalogLoaded] = useState<boolean>(false);
   const [lazyDraftExpansionPool, setLazyDraftExpansionPool] = useState<Recommendation[]>([]);
 
+  const [liveCountryRegistryTick, setLiveCountryRegistryTick] = useState(0);
+  const liveCountryCodesKey = useMemo(
+    () => getLivePublicCountries().map((c) => c.countryCode).sort().join(','),
+    [liveCountryRegistryTick]
+  );
+
   useEffect(() => {
     if (deferStartupBackgroundWork) return;
     let isMounted = true;
@@ -1772,7 +1846,7 @@ export default function App() {
     return () => {
       isMounted = false;
     };
-  }, [deferStartupBackgroundWork]);
+  }, [deferStartupBackgroundWork, liveCountryCodesKey]);
 
   const hasSavedDraftApproval = useMemo(
     () => Object.entries(editorialStatuses).some(([id, status]) => status === 'APPROVED' && id.startsWith('rec-draft-')),
@@ -1883,8 +1957,6 @@ export default function App() {
     [selectedCountryId]
   );
 
-  const [liveCountryRegistryTick, setLiveCountryRegistryTick] = useState(0);
-
   // Hydrate cached live dynamic countries immediately (offline-first) and refresh from Supabase
   useEffect(() => {
     hydrateCachedLiveDynamicCountries();
@@ -1899,6 +1971,21 @@ export default function App() {
     }
     return unsub;
   }, []);
+
+  // If a cold deep link (e.g. ?country=es) initially landed as upcoming before async Supabase
+  // LIVE verification completed, unlock and enter that country immediately once verified LIVE.
+  useEffect(() => {
+    if (!deepLinkedUpcomingCountryId) return;
+    const cfg = findCountryConfigStrict(deepLinkedUpcomingCountryId);
+    if (cfg && cfg.publicLaunchStatus === 'LIVE' && cfg.isTestCountry !== true) {
+      setDeepLinkedUpcomingCountryId(null);
+      setOpeningAnimationPending(false);
+      selectedCountryIdRef.current = cfg.id;
+      setSelectedCountryId(cfg.id);
+      setPersistedCountryId(cfg.id);
+      navigateToScreen('home', { replace: true, countryIdOverride: cfg.id });
+    }
+  }, [deepLinkedUpcomingCountryId, liveCountryRegistryTick, navigateToScreen]);
 
   const bookmarkCatalogContext = useMemo<BookmarkCatalogContext>(() => {
     const expectedCountries = getLivePublicCountries().map((c) => c.countryCode);
@@ -1990,6 +2077,109 @@ export default function App() {
       return resolved;
     });
   }, []);
+
+  const [studioDraftPreview, setStudioDraftPreview] = useState<{
+    countryId: CountryId;
+    countryCode: PreviewFeaturedCode;
+    recs: Recommendation[];
+    previousLiveCountryId: CountryId;
+  } | null>(null);
+  const [isSwitchingDraftPreview, setIsSwitchingDraftPreview] = useState(false);
+  const [studioInitialTab, setStudioInitialTab] = useState<StudioTab>('dashboard');
+
+  const handleLaunchStudioCountryPreview = useCallback((req: StudioCountryPreviewRequest) => {
+    const codeUpper = String(req.countryCode || '').trim().toUpperCase();
+    if (codeUpper !== 'ES' && codeUpper !== 'GR' && codeUpper !== 'TR' && codeUpper !== 'IT') return;
+    const featuredCode = codeUpper as PreviewFeaturedCode;
+    const registeredCfg = ensureDraftPreviewCountryRegistered(featuredCode);
+    const targetCountryId = (req.countryId || registeredCfg.id) as CountryId;
+
+    const priorLiveCountryId =
+      studioDraftPreview?.previousLiveCountryId ||
+      (selectedCountryIdRef.current !== 'spain' &&
+      selectedCountryIdRef.current !== 'greece' &&
+      selectedCountryIdRef.current !== 'turkey' &&
+      selectedCountryIdRef.current !== 'italy'
+        ? selectedCountryIdRef.current
+        : DEFAULT_COUNTRY_ID);
+
+    setStudioDraftPreview({
+      countryId: targetCountryId,
+      countryCode: featuredCode,
+      recs: req.recommendations,
+      previousLiveCountryId: priorLiveCountryId,
+    });
+    setIsPreviewMode(true);
+    setHasAuthorizedStudioSession(true);
+    setShowOnboarding(false);
+    selectedCountryIdRef.current = targetCountryId;
+    setSelectedCountryId(targetCountryId);
+    setSelectedCollectionId(null);
+    setActiveJourneyOrigin(null);
+    setSessionItineraryOriginRef(null);
+    clearSessionItineraryOriginRef();
+
+    if (req.language) {
+      languageRef.current = req.language;
+      setLanguageState(req.language);
+    }
+
+    if (req.targetRecId) {
+      setPreviewPreviousScreen('home');
+      setSelectedRecId(req.targetRecId);
+      setCurrentScreen('details');
+    } else {
+      setSelectedRecId(null);
+      setCurrentScreen(req.initialScreen || 'home');
+    }
+  }, [studioDraftPreview]);
+
+  const handleExitStudioDraftPreview = useCallback((returnToStudio: boolean) => {
+    const restoreCountryId = studioDraftPreview?.previousLiveCountryId || DEFAULT_COUNTRY_ID;
+    setStudioDraftPreview(null);
+    setSelectedRecId(null);
+    setSelectedCollectionId(null);
+    setActiveJourneyOrigin(null);
+    setSessionItineraryOriginRef(null);
+    clearSessionItineraryOriginRef();
+    selectedCountryIdRef.current = restoreCountryId;
+    setSelectedCountryId(restoreCountryId);
+
+    if (returnToStudio) {
+      setStudioInitialTab('preview');
+      setCurrentScreen('studio');
+    } else {
+      setCurrentScreen('home');
+    }
+  }, [studioDraftPreview]);
+
+  const handleSwitchDraftPreviewCountry = useCallback(async (nextCode: PreviewFeaturedCode) => {
+    if (isSwitchingDraftPreview) return;
+    if (studioDraftPreview?.countryCode === nextCode) return;
+    setIsSwitchingDraftPreview(true);
+    try {
+      const result = await loadAuthorizedDraftPreviewCountry(nextCode);
+      if (result.ok) {
+        const priorLive = studioDraftPreview?.previousLiveCountryId || DEFAULT_COUNTRY_ID;
+        setStudioDraftPreview({
+          countryId: result.countryId,
+          countryCode: nextCode,
+          recs: result.recs,
+          previousLiveCountryId: priorLive,
+        });
+        selectedCountryIdRef.current = result.countryId;
+        setSelectedCountryId(result.countryId);
+        setSelectedRecId(null);
+        setSelectedCollectionId(null);
+        if (currentScreenRef.current === 'details') {
+          setCurrentScreen('home');
+        }
+      }
+    } finally {
+      setIsSwitchingDraftPreview(false);
+    }
+  }, [isSwitchingDraftPreview, studioDraftPreview]);
+
   const [translationNonce, setTranslationNonce] = useState(0);
 
   useEffect(() => {
@@ -3588,6 +3778,7 @@ export default function App() {
 
   const openDirectConciergeForRecommendation = useCallback(
     (recOrId: Recommendation | string, initialNote?: string) => {
+      if (!activeCountryHasLocalPartnersRef.current) return;
       const resolvedRec =
         typeof recOrId === 'string'
           ? allRecommendations.find((r) => String(r.id) === String(recOrId) || String(r.dbId) === String(recOrId))
@@ -3921,6 +4112,9 @@ export default function App() {
   );
 
   const userFacingRecommendations = useMemo(() => {
+    if (studioDraftPreview && studioDraftPreview.countryId === selectedCountryId) {
+      return studioDraftPreview.recs;
+    }
     return allRecommendations.filter(r => {
       const inActiveCountry = isRecordForCountry(selectedCountryId, r as Record<string, any>, {
         isKnownCanonicalSerbiaRecord: !r.countryCode,
@@ -3938,7 +4132,7 @@ export default function App() {
       }
       return false;
     });
-  }, [allRecommendations, editorialStatuses, liveIdsSet, selectedCountryId]);
+  }, [studioDraftPreview, allRecommendations, editorialStatuses, liveIdsSet, selectedCountryId]);
 
   const resolvedScheduledItems = React.useMemo(() => {
     return resolvePlannerItems(
@@ -4829,10 +5023,87 @@ export default function App() {
         className={`h-full max-h-full max-w-[420px] mx-auto relative overflow-hidden overscroll-x-contain flex flex-col font-sans select-none transition-all duration-1000 ${
           isCountrySelectorVisible
             ? 'bg-[#FAF9F5]'
-            : `bg-brand-bg shadow-2xl border-x border-border-main ${isAfterSunset ? 'sepia-[0.025] saturate-[0.97]' : ''}`
+            : `pt-[env(safe-area-inset-top,0px)] bg-brand-bg shadow-2xl border-x border-border-main ${isAfterSunset ? 'sepia-[0.025] saturate-[0.97]' : ''}`
         }`}
         style={isCountrySelectorVisible ? undefined : { transform: 'translate3d(0, 0, 0)' }}
       >
+      {studioDraftPreview && currentScreen !== 'studio' && (
+        <div
+          data-testid="studio-draft-preview-banner"
+          className="shrink-0 z-40 bg-[#1F2119] text-[#FAF9F5] px-2.5 py-1.5 border-b border-[#800020]/50 flex items-center justify-between gap-2 text-[11px]"
+        >
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="px-1.5 py-0.5 rounded bg-[#800020] text-white font-mono text-[9.5px] font-bold uppercase tracking-wider shrink-0">
+              Preview
+            </span>
+            <div className="inline-flex items-center bg-white/10 rounded-lg p-0.5 shrink-0">
+              <button
+                type="button"
+                data-testid="preview-banner-switch-ES"
+                disabled={isSwitchingDraftPreview}
+                onClick={() => void handleSwitchDraftPreviewCountry('ES')}
+                className={`px-2.5 py-0.5 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                  studioDraftPreview.countryCode === 'ES'
+                    ? 'bg-[#FAF9F5] text-[#1F2119]'
+                    : 'text-[#FAF9F5]/80 hover:text-white'
+                }`}
+              >
+                Spain
+              </button>
+              <button
+                type="button"
+                data-testid="preview-banner-switch-GR"
+                disabled={isSwitchingDraftPreview}
+                onClick={() => void handleSwitchDraftPreviewCountry('GR')}
+                className={`px-2.5 py-0.5 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                  studioDraftPreview.countryCode === 'GR'
+                    ? 'bg-[#FAF9F5] text-[#1F2119]'
+                    : 'text-[#FAF9F5]/80 hover:text-white'
+                }`}
+              >
+                Greece
+              </button>
+              <button
+                type="button"
+                data-testid="preview-banner-switch-TR"
+                disabled={isSwitchingDraftPreview}
+                onClick={() => void handleSwitchDraftPreviewCountry('TR')}
+                className={`px-2 py-0.5 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                  studioDraftPreview.countryCode === 'TR'
+                    ? 'bg-[#FAF9F5] text-[#1F2119]'
+                    : 'text-[#FAF9F5]/80 hover:text-white'
+                }`}
+              >
+                Turkey
+              </button>
+              <button
+                type="button"
+                data-testid="preview-banner-switch-IT"
+                disabled={isSwitchingDraftPreview}
+                onClick={() => void handleSwitchDraftPreviewCountry('IT')}
+                className={`px-2 py-0.5 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                  studioDraftPreview.countryCode === 'IT'
+                    ? 'bg-[#FAF9F5] text-[#1F2119]'
+                    : 'text-[#FAF9F5]/80 hover:text-white'
+                }`}
+              >
+                Italy
+              </button>
+            </div>
+            {isSwitchingDraftPreview && (
+              <span className="text-[10px] text-[#D4B675] truncate">Loading…</span>
+            )}
+          </div>
+          <button
+            type="button"
+            data-testid="preview-banner-back-to-studio"
+            onClick={() => handleExitStudioDraftPreview(true)}
+            className="px-2.5 py-1 rounded-lg bg-[#FAF9F5]/12 hover:bg-[#FAF9F5]/22 text-[#FAF9F5] font-semibold text-[10.5px] shrink-0 transition-colors cursor-pointer"
+          >
+            ← Studio
+          </button>
+        </div>
+      )}
       <AnimatePresence mode="wait">
         {isCountrySelectorVisible && (
           <CountrySelectorScreen
@@ -4848,6 +5119,7 @@ export default function App() {
             onEmblemTap={handleStudioEmblemTap}
             triggerHaptic={triggerHaptic}
             onSelectCountry={(countryId) => {
+              setStudioDraftPreview(null);
               setOpeningAnimationPending(false);
               selectedCountryIdRef.current = countryId;
               setSelectedCountryId(countryId);
@@ -4901,13 +5173,23 @@ export default function App() {
             language={language}
             setLanguage={setLanguage}
             seasonalTips={
-              selectedCountryId === 'montenegro'
-                ? MONTENEGRO_SEASONAL_TIPS
-                : selectedCountryId === 'croatia'
-                  ? CROATIA_SEASONAL_TIPS
-                  : selectedCountryId === 'hungary'
-                    ? HUNGARY_SEASONAL_TIPS
-                    : SEASONAL_TIPS
+              selectedCountryId === 'serbia'
+                ? SEASONAL_TIPS
+                : selectedCountryId === 'montenegro'
+                  ? MONTENEGRO_SEASONAL_TIPS
+                  : selectedCountryId === 'croatia'
+                    ? CROATIA_SEASONAL_TIPS
+                    : selectedCountryId === 'hungary'
+                      ? HUNGARY_SEASONAL_TIPS
+                      : selectedCountryId === 'spain'
+                        ? SPAIN_SEASONAL_TIPS
+                        : selectedCountryId === 'greece'
+                          ? GREECE_SEASONAL_TIPS
+                          : selectedCountryId === 'turkey'
+                            ? TURKEY_SEASONAL_TIPS
+                            : selectedCountryId === 'italy'
+                              ? ITALY_SEASONAL_TIPS
+                              : []
             }
             landingImage={landingImage}
             triggerHaptic={triggerHaptic}
@@ -4940,7 +5222,11 @@ export default function App() {
             language={language}
             setLanguage={setLanguage}
             recommendations={welcomeCarouselRecommendations}
-            allRecommendations={allRecommendations}
+            allRecommendations={
+              studioDraftPreview && studioDraftPreview.countryId === selectedCountryId
+                ? studioDraftPreview.recs
+                : allRecommendations
+            }
             onNavigateToProfile={() => navigateToScreen('profile')}
             onOpenQuickPlans={() => {
               triggerHaptic(8);
@@ -4952,13 +5238,23 @@ export default function App() {
               navigateToScreen('country-selector');
             }}
             seasonalTips={
-              selectedCountryId === 'montenegro'
-                ? MONTENEGRO_SEASONAL_TIPS
-                : selectedCountryId === 'croatia'
-                  ? CROATIA_SEASONAL_TIPS
-                  : selectedCountryId === 'hungary'
-                    ? HUNGARY_SEASONAL_TIPS
-                    : SEASONAL_TIPS
+              selectedCountryId === 'serbia'
+                ? SEASONAL_TIPS
+                : selectedCountryId === 'montenegro'
+                  ? MONTENEGRO_SEASONAL_TIPS
+                  : selectedCountryId === 'croatia'
+                    ? CROATIA_SEASONAL_TIPS
+                    : selectedCountryId === 'hungary'
+                      ? HUNGARY_SEASONAL_TIPS
+                      : selectedCountryId === 'spain'
+                        ? SPAIN_SEASONAL_TIPS
+                        : selectedCountryId === 'greece'
+                          ? GREECE_SEASONAL_TIPS
+                          : selectedCountryId === 'turkey'
+                            ? TURKEY_SEASONAL_TIPS
+                            : selectedCountryId === 'italy'
+                              ? ITALY_SEASONAL_TIPS
+                              : []
             }
             onSelectRec={handleSelectRec}
             vibeSettings={currentArchetype.targetVibe}
@@ -5045,7 +5341,7 @@ export default function App() {
               allRecommendations={allowUnpublishedPreview ? allRecommendations : userFacingRecommendations}
               scheduledRecIds={new Set(resolvedScheduledItems.map((item: any) => String(item.id)))}
               onSelectRec={handleSelectRec}
-              onInquireRec={openDirectConciergeForRecommendation}
+              onInquireRec={activeCountryHasLocalPartners ? openDirectConciergeForRecommendation : undefined}
               onAddToPlanner={(rec) => {
                 triggerHaptic(10);
                 scheduleItem(rec, getDestinationTodayIso(selectedCountryId), true);
@@ -5081,21 +5377,33 @@ export default function App() {
             vibeSettings={currentArchetype.targetVibe}
             onSelectRec={handleSelectRec}
             lowSignalMode={lowSignalMode}
-            allRecommendations={isPreviewMode || currentScreen === 'studio' ? allRecommendations : userFacingRecommendations}
+            allRecommendations={
+              studioDraftPreview && studioDraftPreview.countryId === selectedCountryId
+                ? studioDraftPreview.recs
+                : isPreviewMode || currentScreen === 'studio'
+                  ? allRecommendations
+                  : userFacingRecommendations
+            }
             isAdminPreview={isPreviewMode || isAdmin}
-            onOpenConcierge={(rec: Recommendation, note?: string) => openDirectConciergeForRecommendation(rec, note)}
+            onOpenConcierge={
+              activeCountryHasLocalPartners
+                ? (rec: Recommendation, note?: string) => openDirectConciergeForRecommendation(rec, note)
+                : undefined
+            }
             onConfirmAccuracy={() => handleOpenAccuracyModal(selectedRec)}
             onNestedModalStateChange={handleDetailNestedModalStateChange}
             onExploreRecoveryPlans={(rec: Recommendation) => {
               const fallbackCenter = getCountryConfig(selectedCountryId).defaultCenter;
               const fallbackLabel =
-                selectedCountryId === 'montenegro'
-                  ? 'Podgorica, Montenegro'
-                  : selectedCountryId === 'croatia'
-                    ? 'Zagreb, Croatia'
-                    : selectedCountryId === 'hungary'
-                      ? 'Budapest, Hungary'
-                      : 'Belgrade';
+                selectedCountryId === 'serbia'
+                  ? 'Belgrade'
+                  : selectedCountryId === 'montenegro'
+                    ? 'Podgorica, Montenegro'
+                    : selectedCountryId === 'croatia'
+                      ? 'Zagreb, Croatia'
+                      : selectedCountryId === 'hungary'
+                        ? 'Budapest, Hungary'
+                        : getCountryConfig(selectedCountryId).brandTitle.replace(/^IDEMO\s+/i, '');
               const coords = rec.coordinates && rec.coordinates.lat !== 0 && rec.coordinates.lng !== 0
                 ? rec.coordinates
                 : fallbackCenter;
@@ -5376,7 +5684,7 @@ export default function App() {
 
       {/* Bottom Navigation: 6 Equal Segments Layout (Strictly hidden on Country Selector & Landing) */}
       {!isCountrySelectorVisible && currentScreen !== 'landing' && currentScreen !== 'country-selector' && (
-        <nav className="fixed bottom-0 left-0 right-0 max-w-[420px] mx-auto bg-white/90 backdrop-blur-xl border-t border-border-main px-2 xs:px-3 pt-3.5 pb-9 z-[110] rounded-t-[40px] shadow-[0_-8px_40px_rgba(0,0,0,0.08)]">
+        <nav className="fixed bottom-0 left-0 right-0 max-w-[420px] mx-auto bg-white/90 backdrop-blur-xl border-t border-border-main px-2 xs:px-3 pt-3.5 pb-[max(2.25rem,env(safe-area-inset-bottom))] z-[110] rounded-t-[40px] shadow-[0_-8px_40px_rgba(0,0,0,0.08)]">
           {/* 6 Equal Segments Grid: Segments 1-4 for consumer icons, Segment 5 empty, Segment 6 for partner icon */}
           <div className="grid grid-cols-6 items-center w-full">
             {/* Segment 1: Home */}
@@ -5433,7 +5741,7 @@ export default function App() {
               role="dialog"
               aria-modal="true"
               data-testid="direct-concierge-sheet"
-              className="fixed bottom-0 left-0 right-0 max-w-[440px] mx-auto bg-[#FAF9F5] border-t border-[#E5E3DB] rounded-t-[28px] z-[510] shadow-2xl flex flex-col max-h-[90vh] overflow-hidden"
+              className="fixed bottom-0 left-0 right-0 max-w-[440px] mx-auto bg-[#FAF9F5] border-t border-[#E5E3DB] rounded-t-[28px] z-[510] shadow-2xl flex flex-col max-h-[90vh] overflow-hidden pb-[env(safe-area-inset-bottom,0px)]"
               initial={{ y: '100%' }}
               animate={{ y: 0 }}
               exit={{ y: '100%' }}
@@ -6586,9 +6894,21 @@ export default function App() {
                   : language === 'sr'
                     ? 'MAĐARSKA • BUDIMPEŠTA • BALATON • TOKAJ'
                     : 'HUNGARY • BUDAPEST • BALATON • TOKAJ')
-              : language === 'sr' 
-                ? 'СРБИЈА • БЕОГРАД • ВИНЧА • ТЕСЛА' 
-                : 'SERBIA • BELGRADE • VINCA • TESLA'}
+              : selectedCountryId === 'turkey'
+                ? (language === 'sr'
+                    ? 'TURSKA • ISTANBUL • KAPADOKIJA • EFES'
+                    : language === 'hu'
+                      ? 'TÖRÖKORSZÁG • ISZTAMBUL • KAPPADÓKIA • EPHESZOSZ'
+                      : 'TURKEY • ISTANBUL • CAPPADOCIA • EPHESUS')
+                : selectedCountryId === 'spain'
+                  ? 'SPAIN • MADRID • SEVILLE • BARCELONA'
+                  : selectedCountryId === 'greece'
+                    ? 'GREECE • ATHENS • CYCLADES • CRETE'
+                    : selectedCountryId === 'italy'
+                      ? 'ITALY • ROME • FLORENCE • VENICE'
+                      : language === 'sr' 
+                        ? 'СРБИЈА • БЕОГРАД • ВИНЧА • ТЕСЛА' 
+                        : 'SERBIA • BELGRADE • VINCA • TESLA'}
       </div>
 
       {/* Crisp Header Box */}
@@ -6597,7 +6917,7 @@ export default function App() {
           {language === 'hu'
             ? 'IDEMO • SZEMÉLYES ÚTITERV'
             : language === 'sr'
-              ? (selectedCountryId === 'croatia' ? 'IDEMO • OSOBNI PLAN PUTOVANJA' : selectedCountryId === 'hungary' ? 'IDEMO • LIČNI PLAN PUTOVANJA' : 'ИДЕМО • ЛИЧНИ ПЛАН ПУТОВАЊА')
+              ? (selectedCountryId === 'croatia' ? 'IDEMO • OSOBNI PLAN PUTOVANJA' : selectedCountryId !== 'serbia' ? 'IDEMO • LIČNI PLAN PUTOVANJA' : 'ИДЕМО • ЛИЧНИ ПЛАН ПУТОВАЊА')
               : 'IDEMO • PERSONAL TRAVEL PLAN'}
         </div>
         <h1 className="font-serif text-[26px] font-bold text-[#1E2E20] tracking-tight leading-none mb-2">
@@ -6607,11 +6927,21 @@ export default function App() {
               ? (language === 'sr' ? 'VAŠE OSOBNO PUTOVANJE KROZ HRVATSKU' : 'YOUR PERSONAL CROATIA JOURNEY')
               : selectedCountryId === 'hungary'
                 ? (language === 'hu' ? 'AZ ÖN SZEMÉLYES MAGYARORSZÁGI UTAZÁSA' : language === 'sr' ? 'VAŠE LIČNO PUTOVANJE KROZ MAĐARSKU' : 'YOUR PERSONAL HUNGARY JOURNEY')
-                : (language === 'sr' ? 'ВАШЕ ЛИЧНО ПУТОВАЊЕ КРОЗ СРБИЈУ' : 'YOUR PERSONAL SERBIA JOURNEY')}
+                : selectedCountryId === 'turkey'
+                  ? (language === 'hu' ? 'AZ ÖN SZEMÉLYES TÖRÖKORSZÁGI UTAZÁSA' : language === 'sr' ? 'VAŠE LIČNO PUTOVANJE KROZ TURSKU' : 'YOUR PERSONAL TURKEY JOURNEY')
+                  : selectedCountryId === 'spain'
+                    ? (language === 'sr' ? 'VAŠE LIČNO PUTOVANJE KROZ ŠPANIJU' : 'YOUR PERSONAL SPAIN JOURNEY')
+                    : selectedCountryId === 'greece'
+                      ? (language === 'sr' ? 'VAŠE LIČNO PUTOVANJE KROZ GRČKU' : 'YOUR PERSONAL GREECE JOURNEY')
+                      : selectedCountryId === 'italy'
+                        ? (language === 'sr' ? 'VAŠE LIČNO PUTOVANJE KROZ ITALIJU' : 'YOUR PERSONAL ITALY JOURNEY')
+                        : (language === 'sr' ? 'ВАШЕ ЛИЧНО ПУТОВАЊЕ КРОЗ СРБИЈУ' : 'YOUR PERSONAL SERBIA JOURNEY')}
         </h1>
         <p className="text-[10px] italic text-[#5C5E54] max-w-[80%] leading-relaxed">
           {language === 'hu'
-            ? 'Személyre szabott, gondosan összeállított magyarországi útiterv kulturális felfedezőknek és látogatóknak.'
+            ? (selectedCountryId === 'hungary'
+                ? 'Személyre szabott, gondosan összeállított magyarországi útiterv kulturális felfedezőknek és látogatóknak.'
+                : 'Személyre szabott, gondosan összeállított útiterv kulturális felfedezőknek és látogatóknak.')
             : language === 'sr' 
               ? 'Prilagođen i kalibrisan plan puta za posetioce – privatno, premium i lokalno vođeno.'
               : 'A premium, custom-calibrated travel plan for cultural explorers and visitors.'}
@@ -6868,11 +7198,16 @@ export default function App() {
         <React.Suspense key="studio-shell" fallback={<div className="fixed inset-0 z-[200] bg-[#FAF9F5] flex items-center justify-center font-mono text-xs text-[#1E2E20]">Loading IDEMO Studio...</div>}>
           <div className="fixed inset-0 z-[200] bg-[#FAF9F5] overflow-y-auto overflow-x-hidden overscroll-y-contain flex flex-col">
             <IdemoStudio
-              onReturnToApp={() => setCurrentScreen('home')}
+              onReturnToApp={() => {
+                setStudioInitialTab('dashboard');
+                setCurrentScreen('home');
+              }}
+              initialTab={studioInitialTab}
               customRecommendations={customRecommendations}
               editorialStatuses={editorialStatuses}
               onUpdateEditorialStatuses={handleUpdateEditorialStatuses}
               onPreviewInTravelerApp={handlePreviewInTravelerApp}
+              onLaunchCountryPreview={handleLaunchStudioCountryPreview}
             />
           </div>
         </React.Suspense>
@@ -7300,12 +7635,53 @@ function LandingScreen({
                   ? (({
                       en: 'INDEPENDENT CURATED GUIDE TO HUNGARY. PRIVACY-FIRST TRAVEL COMPANION.',
                       sr: 'NEZAVISNI KURIRANI VODIČ ZA MAĐARSKU. PUTNI SAPUTNIK BEZ PRAĆENJA.',
+                      hu: 'FÜGGETLEN KURÁTORT ÚTIKALAUZ MAGYARORSZÁGHOZ. ADATVÉDELEM-ELSŐ ÚTITÁRS.',
                       es: 'GUÍA CURADA INDEPENDIENTE DE HUNGRÍA. COMPAÑERO DE VIAJE PRIVADO.',
                       de: 'UNABHÄNGIGER KURATIERTER REISEFÜHRER FÜR UNGARN. DATENSCHUTZFREUNDLICHER BEGLEITER.',
                       ru: 'НЕЗАВИСИМЫЙ КУРИРУЕМЫЙ ПУТЕВОДИТЕЛЬ ПО ВЕНГРИИ. ПРИВАТНЫЙ СПУТНИК В ПУТЕШЕСТВИИ.',
                       zh: '独立精选匈牙利旅行指南。注重隐私的专属旅伴。',
                     } as Record<string, string>)[language] || 'INDEPENDENT CURATED GUIDE TO HUNGARY. PRIVACY-FIRST TRAVEL COMPANION.')
-                  : t.disclaimer_1}
+                  : activeCountryId === 'turkey'
+                    ? (({
+                        en: 'INDEPENDENT CURATED GUIDE TO TURKEY. PRIVACY-FIRST TRAVEL COMPANION.',
+                        sr: 'NEZAVISNI KURIRANI VODIČ ZA TURSKU. PUTNI SAPUTNIK BEZ PRAĆENJA.',
+                        hu: 'FÜGGETLEN KURÁTORT ÚTIKALAUZ TÖRÖKORSZÁGHOZ. ADATVÉDELEM-ELSŐ ÚTITÁRS.',
+                        es: 'GUÍA CURADA INDEPENDIENTE DE TURQUÍA. COMPAÑERO DE VIAJE PRIVADO.',
+                        de: 'UNABHÄNGIGER KURATIERTER REISEFÜHRER FÜR DIE TÜRKEI. DATENSCHUTZFREUNDLICHER BEGLEITER.',
+                        ru: 'НЕЗАВИСИМЫЙ КУРИРУЕМЫЙ ПУТЕВОДИТЕЛЬ ПО ТУРЦИИ. ПРИВАТНЫЙ СПУТНИК В ПУТЕШЕСТВИИ.',
+                        zh: '独立精选土耳其旅行指南。注重隐私的专属旅伴。',
+                      } as Record<string, string>)[language] || 'INDEPENDENT CURATED GUIDE TO TURKEY. PRIVACY-FIRST TRAVEL COMPANION.')
+                    : activeCountryId === 'spain'
+                      ? (({
+                          en: 'INDEPENDENT CURATED GUIDE TO SPAIN. PRIVACY-FIRST TRAVEL COMPANION.',
+                          sr: 'NEZAVISNI KURIRANI VODIČ ZA ŠPANIJU. PUTNI SAPUTNIK BEZ PRAĆENJA.',
+                          hu: 'FÜGGETLEN KURÁTORT ÚTIKALAUZ SPANYOLORSZÁGHOZ. ADATVÉDELEM-ELSŐ ÚTITÁRS.',
+                          es: 'GUÍA CURADA INDEPENDIENTE DE ESPAÑA. COMPAÑERO DE VIAJE PRIVADO.',
+                          de: 'UNABHÄNGIGER KURATIERTER REISEFÜHRER FÜR SPANIEN. DATENSCHUTZFREUNDLICHER BEGLEITER.',
+                          ru: 'НЕЗАВИСИМЫЙ КУРИРУЕМЫЙ ПУТЕВОДИТЕЛЬ ПО ИСПАНИИ. ПРИВАТНЫЙ СПУТНИК В ПУТЕШЕСТВИИ.',
+                          zh: '独立精选西班牙旅行指南。注重隐私的专属旅伴。',
+                        } as Record<string, string>)[language] || 'INDEPENDENT CURATED GUIDE TO SPAIN. PRIVACY-FIRST TRAVEL COMPANION.')
+                      : activeCountryId === 'greece'
+                        ? (({
+                            en: 'INDEPENDENT CURATED GUIDE TO GREECE. PRIVACY-FIRST TRAVEL COMPANION.',
+                            sr: 'NEZAVISNI KURIRANI VODIČ ZA GRČKU. PUTNI SAPUTNIK BEZ PRAĆENJA.',
+                            hu: 'FÜGGETLEN KURÁTORT ÚTIKALAUZ GÖRÖGORSZÁGHOZ. ADATVÉDELEM-ELSŐ ÚTITÁRS.',
+                            es: 'GUÍA CURADA INDEPENDIENTE DE GRECIA. COMPAÑERO DE VIAJE PRIVADO.',
+                            de: 'UNABHÄNGIGER KURATIERTER REISEFÜHRER FÜR GRIECHENLAND. DATENSCHUTZFREUNDLICHER BEGLEITER.',
+                            ru: 'НЕЗАВИСИМЫЙ КУРИРУЕМЫЙ ПУТЕВОДИТЕЛЬ ПО ГРЕЦИИ. ПРИВАТНЫЙ СПУТНИК В ПУТЕШЕСТВИИ.',
+                            zh: '独立精选希腊旅行指南。注重隐私的专属旅伴。',
+                          } as Record<string, string>)[language] || 'INDEPENDENT CURATED GUIDE TO GREECE. PRIVACY-FIRST TRAVEL COMPANION.')
+                        : activeCountryId === 'italy'
+                          ? (({
+                              en: 'INDEPENDENT CURATED GUIDE TO ITALY. PRIVACY-FIRST TRAVEL COMPANION.',
+                              sr: 'NEZAVISNI KURIRANI VODIČ ZA ITALIJU. PUTNI SAPUTNIK BEZ PRAĆENJA.',
+                              hu: 'FÜGGETLEN KURÁTORT ÚTIKALAUZ OLASZORSZÁGHOZ. ADATVÉDELEM-ELSŐ ÚTITÁRS.',
+                              es: 'GUÍA CURADA INDEPENDIENTE DE ITALIA. COMPAÑERO DE VIAJE PRIVADO.',
+                              de: 'UNABHÄNGIGER KURATIERTER REISEFÜHRER FÜR ITALIEN. DATENSCHUTZFREUNDLICHER BEGLEITER.',
+                              ru: 'НЕЗАВИСИМЫЙ КУРИРУЕМЫЙ ПУТЕВОДИТЕЛЬ ПО ИТАЛИИ. ПРИВАТНЫЙ СПУТНИК В ПУТЕШЕСТВИИ.',
+                              zh: '独立精选意大利旅行指南。注重隐私的专属旅伴。',
+                            } as Record<string, string>)[language] || 'INDEPENDENT CURATED GUIDE TO ITALY. PRIVACY-FIRST TRAVEL COMPANION.')
+                          : t.disclaimer_1}
           </p>
           <p className="text-[9px] xs:text-[9.5px] font-medium uppercase tracking-[0.07em] text-[#8C8A7D] leading-normal">
             {t.disclaimer_2}
@@ -7626,30 +8002,65 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
   const [selectedFact, setSelectedFact] = useState<any | null>(null);
   const [expandedSeasonalTip, setExpandedSeasonalTip] = useState<any | null>(null);
   const [activeBriefingTab, setActiveBriefingTab] = useState<'stories' | 'wisdom' | 'slang' | 'quiz'>('stories');
+  const isSerbia = activeCountryId === 'serbia';
   const isMontenegro = activeCountryId === 'montenegro';
   const isCroatia = activeCountryId === 'croatia';
   const isHungary = activeCountryId === 'hungary';
-  const activeUsefulTips = isMontenegro
-    ? MONTENEGRO_USEFUL_TIPS
-    : isCroatia
-      ? CROATIA_USEFUL_TIPS
-      : isHungary
-        ? HUNGARY_USEFUL_TIPS
-        : USEFUL_TIPS;
-  const activeDidYouKnow = isMontenegro
-    ? MONTENEGRO_DID_YOU_KNOW
-    : isCroatia
-      ? CROATIA_DID_YOU_KNOW
-      : isHungary
-        ? HUNGARY_DID_YOU_KNOW
-        : DID_YOU_KNOW;
-  const activeSeasonalTips = isMontenegro
-    ? MONTENEGRO_SEASONAL_TIPS
-    : isCroatia
-      ? CROATIA_SEASONAL_TIPS
-      : isHungary
-        ? HUNGARY_SEASONAL_TIPS
-        : seasonalTips;
+  const isSpain = activeCountryId === 'spain';
+  const isGreece = activeCountryId === 'greece';
+  const isTurkey = activeCountryId === 'turkey';
+  const isItaly = activeCountryId === 'italy';
+  const activeUsefulTips = isSerbia
+    ? USEFUL_TIPS
+    : isMontenegro
+      ? MONTENEGRO_USEFUL_TIPS
+      : isCroatia
+        ? CROATIA_USEFUL_TIPS
+        : isHungary
+          ? HUNGARY_USEFUL_TIPS
+          : isSpain
+            ? SPAIN_USEFUL_TIPS
+            : isGreece
+              ? GREECE_USEFUL_TIPS
+              : isTurkey
+                ? TURKEY_USEFUL_TIPS
+                : isItaly
+                  ? ITALY_USEFUL_TIPS
+                  : [];
+  const activeDidYouKnow = isSerbia
+    ? DID_YOU_KNOW
+    : isMontenegro
+      ? MONTENEGRO_DID_YOU_KNOW
+      : isCroatia
+        ? CROATIA_DID_YOU_KNOW
+        : isHungary
+          ? HUNGARY_DID_YOU_KNOW
+          : isSpain
+            ? SPAIN_DID_YOU_KNOW
+            : isGreece
+              ? GREECE_DID_YOU_KNOW
+              : isTurkey
+                ? TURKEY_DID_YOU_KNOW
+                : isItaly
+                  ? ITALY_DID_YOU_KNOW
+                  : [];
+  const activeSeasonalTips = isSerbia
+    ? seasonalTips
+    : isMontenegro
+      ? MONTENEGRO_SEASONAL_TIPS
+      : isCroatia
+        ? CROATIA_SEASONAL_TIPS
+        : isHungary
+          ? HUNGARY_SEASONAL_TIPS
+          : isSpain
+            ? SPAIN_SEASONAL_TIPS
+            : isGreece
+              ? GREECE_SEASONAL_TIPS
+              : isTurkey
+                ? TURKEY_SEASONAL_TIPS
+                : isItaly
+                  ? ITALY_SEASONAL_TIPS
+                  : [];
 
   useEffect(() => {
     setSelectedTip(null);
@@ -8001,19 +8412,35 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
           const isMontenegroHome = activeCountryId === 'montenegro';
           const isCroatiaHome = activeCountryId === 'croatia';
           const isHungaryHome = activeCountryId === 'hungary';
+          const isSpainHome = activeCountryId === 'spain';
+          const isGreeceHome = activeCountryId === 'greece';
+          const isTurkeyHome = activeCountryId === 'turkey';
+          const isItalyHome = activeCountryId === 'italy';
           const isNonSerbiaHome = activeCountryId !== 'serbia';
           const meHomeCopy = MONTENEGRO_UI_COPY[language] || MONTENEGRO_UI_COPY.en;
           const hrHomeCopy = CROATIA_UI_COPY[language] || CROATIA_UI_COPY.en;
           const huHomeCopy = HUNGARY_UI_COPY[language] || HUNGARY_UI_COPY.en;
+          const esHomeCopy = SPAIN_UI_COPY[language] || SPAIN_UI_COPY.en;
+          const grHomeCopy = GREECE_UI_COPY[language] || GREECE_UI_COPY.en;
+          const trHomeCopy = TURKEY_UI_COPY[language] || TURKEY_UI_COPY.en;
+          const itHomeCopy = ITALY_UI_COPY[language] || ITALY_UI_COPY.en;
           const featuredThumb = isMontenegroHome
             ? meHomeCopy.featuredThumb
             : isCroatiaHome
               ? hrHomeCopy.featuredThumb
               : isHungaryHome
                 ? huHomeCopy.featuredThumb
-                : isNonSerbiaHome
-                  ? '/assets/countries/hungary.jpg'
-                  : kafanaDiscoveryThumb;
+                : isSpainHome
+                  ? esHomeCopy.featuredThumb
+                  : isGreeceHome
+                    ? grHomeCopy.featuredThumb
+                    : isTurkeyHome
+                      ? trHomeCopy.featuredThumb
+                      : isItalyHome
+                        ? itHomeCopy.featuredThumb
+                        : isNonSerbiaHome
+                          ? (activeCountryConfig.wheelImage || '')
+                          : kafanaDiscoveryThumb;
           const activeCountryNameEn = activeCountryConfig.brandTitle.replace(/^IDEMO\s+/i, '');
           const featuredTitle = isMontenegroHome
             ? meHomeCopy.featuredTitle
@@ -8021,27 +8448,51 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
               ? hrHomeCopy.featuredTitle
               : isHungaryHome
                 ? huHomeCopy.featuredTitle
-                : isNonSerbiaHome
-                  ? `Heritage table & local wine in ${activeCountryNameEn}`
-                  : (t.home_discovery_kafana || 'A night in a kafana');
+                : isSpainHome
+                  ? esHomeCopy.featuredTitle
+                  : isGreeceHome
+                    ? grHomeCopy.featuredTitle
+                    : isTurkeyHome
+                      ? trHomeCopy.featuredTitle
+                      : isItalyHome
+                        ? itHomeCopy.featuredTitle
+                        : isNonSerbiaHome
+                          ? `Heritage table & local wine in ${activeCountryNameEn}`
+                          : (t.home_discovery_kafana || 'A night in a kafana');
           const vistaTitle = isMontenegroHome
             ? meHomeCopy.vistaTitle
             : isCroatiaHome
               ? hrHomeCopy.vistaTitle
               : isHungaryHome
                 ? huHomeCopy.vistaTitle
-                : isNonSerbiaHome
-                  ? `Hidden panoramic vista in ${activeCountryNameEn}`
-                  : (t.home_discovery_vista || 'Hidden summit vista');
+                : isSpainHome
+                  ? esHomeCopy.vistaTitle
+                  : isGreeceHome
+                    ? grHomeCopy.vistaTitle
+                    : isTurkeyHome
+                      ? trHomeCopy.vistaTitle
+                      : isItalyHome
+                        ? itHomeCopy.vistaTitle
+                        : isNonSerbiaHome
+                          ? `Hidden panoramic vista in ${activeCountryNameEn}`
+                          : (t.home_discovery_vista || 'Hidden summit vista');
           const eveningTitle = isMontenegroHome
             ? meHomeCopy.eveningTitle
             : isCroatiaHome
               ? hrHomeCopy.eveningTitle
               : isHungaryHome
                 ? huHomeCopy.eveningTitle
-                : isNonSerbiaHome
-                  ? `Old Town evenings in ${activeCountryNameEn}`
-                  : (t.home_discovery_after_hours || 'After-hours Belgrade');
+                : isSpainHome
+                  ? esHomeCopy.eveningTitle
+                  : isGreeceHome
+                    ? grHomeCopy.eveningTitle
+                    : isTurkeyHome
+                      ? trHomeCopy.eveningTitle
+                      : isItalyHome
+                        ? itHomeCopy.eveningTitle
+                        : isNonSerbiaHome
+                          ? `Old Town evenings in ${activeCountryNameEn}`
+                          : (t.home_discovery_after_hours || 'After-hours Belgrade');
           return (
         <section
           data-testid="home-insider-section"
@@ -8198,7 +8649,7 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
             )}
           </div>
 
-          {(isMontenegroHome || isCroatiaHome || isHungaryHome) && (
+          {(isMontenegroHome || isCroatiaHome || isHungaryHome || isSpainHome || isGreeceHome || isTurkeyHome || isItalyHome) && (
             <div className="mt-6 pt-5 border-t border-[#E2DDD1] space-y-4">
               <div>
                 <p className="text-[10px] font-mono uppercase tracking-[0.2em] font-black text-[#800020]">
@@ -8206,33 +8657,73 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
                     ? (language === 'sr' ? 'HRVATSKA — UREDNIČKE BILJEŠKE' : 'CROATIA DECODED')
                     : isHungaryHome
                       ? (language === 'hu' ? 'MAGYARORSZÁG — SZERKESZTŐI JEGYZETEK' : language === 'sr' ? 'MAĐARSKA — UREDNIČKE BELEŠKE' : 'HUNGARY DECODED')
-                      : (language === 'sr' ? 'CRNA GORA — UREDNIČKE BELEŠKE' : 'MONTENEGRO DECODED')}
+                      : isSpainHome
+                        ? (language === 'es' ? 'ESPAÑA — NOTAS EDITORIALES' : language === 'sr' ? 'ŠPANIJA — UREDNIČKE BELEŠKE' : language === 'de' ? 'SPANIEN — REDAKTIONSNOTIZEN' : language === 'hu' ? 'SPANYOLORSZÁG — SZERKESZTŐI JEGYZETEK' : language === 'ru' ? 'ИСПАНИЯ — ЗАМЕТКИ РЕДАКЦИИ' : language === 'zh' ? '西班牙 — 编辑深度指南' : 'SPAIN DECODED')
+                        : isGreeceHome
+                          ? (language === 'sr' ? 'GRČKA — UREDNIČKE BELEŠKE' : language === 'es' ? 'GRECIA — NOTAS EDITORIALES' : language === 'de' ? 'GRIECHENLAND — REDAKTIONSNOTIZEN' : language === 'hu' ? 'GÖRÖGORSZÁG — SZERKESZTŐI JEGYZETEK' : language === 'ru' ? 'ГРЕЦИЯ — ЗАМЕТКИ РЕДАКЦИИ' : language === 'zh' ? '希腊 — 编辑深度指南' : 'GREECE DECODED')
+                          : isTurkeyHome
+                            ? (language === 'sr' ? 'TURSKA — UREDNIČKE BELEŠKE' : language === 'es' ? 'TURQUÍA — NOTAS EDITORIALES' : language === 'de' ? 'TÜRKEI — REDAKTIONSNOTIZEN' : language === 'hu' ? 'TÖRÖKORSZÁG — SZERKESZTŐI JEGYZETEK' : language === 'ru' ? 'ТУРЦИЯ — ЗАМЕТКИ РЕДАКЦИИ' : language === 'zh' ? '土耳其 — 编辑深度指南' : 'TURKEY DECODED')
+                            : isItalyHome
+                              ? (language === 'sr' ? 'ITALIJA — UREDNIČKE BELEŠKE' : language === 'es' ? 'ITALIA — NOTAS EDITORIALES' : language === 'de' ? 'ITALIEN — REDAKTIONSNOTIZEN' : language === 'hu' ? 'OLASZORSZÁG — SZERKESZTŐI JEGYZETEK' : language === 'ru' ? 'ИТАЛИЯ — ЗАМЕТКИ РЕДАКЦИИ' : language === 'zh' ? '意大利 — 编辑深度指南' : 'ITALY DECODED')
+                              : (language === 'sr' ? 'CRNA GORA — UREDNIČKE BELEŠKE' : 'MONTENEGRO DECODED')}
                 </p>
                 <h3 className="font-serif text-[19px] font-bold text-[#1D1F19] mt-0.5">
                   {language === 'hu'
                     ? 'Hasznos tippek és helyi kifejezések'
                     : language === 'sr'
                       ? 'Korisni saveti i lokalni izrazi'
-                      : 'Essential Field Notes & Local Rhythm'}
+                      : language === 'es'
+                        ? 'Notas esenciales y ritmo local'
+                        : language === 'de'
+                          ? 'Wichtige Hinweise & lokaler Rhythmus'
+                          : language === 'ru'
+                            ? 'Полезные заметки и местный ритм'
+                            : language === 'zh'
+                              ? '实用贴士与当地生活节奏'
+                              : 'Essential Field Notes & Local Rhythm'}
                 </h3>
               </div>
               <div className="space-y-2.5">
-                {(isCroatiaHome ? CROATIA_ESSENTIALS_NOTES : isHungaryHome ? HUNGARY_ESSENTIALS_NOTES : MONTENEGRO_ESSENTIALS_NOTES).map((note: any) => (
+                {(isCroatiaHome ? CROATIA_ESSENTIALS_NOTES : isHungaryHome ? HUNGARY_ESSENTIALS_NOTES : isSpainHome ? SPAIN_ESSENTIALS_NOTES : isGreeceHome ? GREECE_ESSENTIALS_NOTES : isTurkeyHome ? TURKEY_ESSENTIALS_NOTES : isItalyHome ? ITALY_ESSENTIALS_NOTES : MONTENEGRO_ESSENTIALS_NOTES).map((note: any) => (
                   <div
                     key={note.titleEn}
                     className="rounded-2xl bg-white border border-[#E5E2D8] p-3.5 space-y-1 text-left"
                   >
                     <p className="text-[13px] font-bold text-[#1D1F19]">
-                      {language === 'hu' && note.titleHu ? note.titleHu : language === 'sr' ? note.titleSr : note.titleEn}
+                      {language === 'hu' && note.titleHu
+                        ? note.titleHu
+                        : language === 'sr' && note.titleSr
+                          ? note.titleSr
+                          : language === 'es' && note.titleEs
+                            ? note.titleEs
+                            : language === 'de' && note.titleDe
+                              ? note.titleDe
+                              : language === 'ru' && note.titleRu
+                                ? note.titleRu
+                                : language === 'zh' && note.titleZh
+                                  ? note.titleZh
+                                  : note.titleEn}
                     </p>
                     <p className="text-[12px] leading-relaxed text-[#555348]">
-                      {language === 'hu' && note.bodyHu ? note.bodyHu : language === 'sr' ? note.bodySr : note.bodyEn}
+                      {language === 'hu' && note.bodyHu
+                        ? note.bodyHu
+                        : language === 'sr' && note.bodySr
+                          ? note.bodySr
+                          : language === 'es' && note.bodyEs
+                            ? note.bodyEs
+                            : language === 'de' && note.bodyDe
+                              ? note.bodyDe
+                              : language === 'ru' && note.bodyRu
+                                ? note.bodyRu
+                                : language === 'zh' && note.bodyZh
+                                  ? note.bodyZh
+                                  : note.bodyEn}
                     </p>
                   </div>
                 ))}
               </div>
               <div className="grid grid-cols-2 gap-2">
-                {(isCroatiaHome ? CROATIA_LOCAL_EXPRESSIONS : isHungaryHome ? HUNGARY_LOCAL_EXPRESSIONS : MONTENEGRO_LOCAL_EXPRESSIONS).map((expr) => (
+                {(isCroatiaHome ? CROATIA_LOCAL_EXPRESSIONS : isHungaryHome ? HUNGARY_LOCAL_EXPRESSIONS : isSpainHome ? SPAIN_LOCAL_EXPRESSIONS : isGreeceHome ? GREECE_LOCAL_EXPRESSIONS : isTurkeyHome ? TURKEY_LOCAL_EXPRESSIONS : isItalyHome ? ITALY_LOCAL_EXPRESSIONS : MONTENEGRO_LOCAL_EXPRESSIONS).map((expr) => (
                   <div
                     key={expr.term}
                     className="rounded-2xl bg-[#F5F2EA] border border-[#E5E2D8] p-3 text-left space-y-0.5"
@@ -8304,17 +8795,47 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
                           : openedEnvelope === 'gastronomy'
                             ? 'The Csárda & Cellar Dispatch'
                             : 'The Thermal & Evening Dispatch'
-                        : activeCountryId !== 'serbia'
+                        : activeCountryId === 'spain'
                           ? openedEnvelope === 'sunset'
-                            ? 'The Coast & Mountain Vista'
+                            ? 'The Plaza & Sierra Vista'
                             : openedEnvelope === 'gastronomy'
-                              ? 'The Konoba & Cellar Dispatch'
-                              : 'The Old Town Evening Dispatch'
-                          : openedEnvelope === 'sunset'
-                            ? 'The Summit & Vapour Link'
-                            : openedEnvelope === 'gastronomy'
-                              ? 'The Kafana Code Link'
-                              : 'The Gilded After-Hours Link'}
+                              ? 'The Taberna & Bodega Dispatch'
+                              : 'The Paseo & Evening Dispatch'
+                          : activeCountryId === 'greece'
+                            ? openedEnvelope === 'sunset'
+                              ? 'The Acropolis & Sanctuary Vista'
+                              : openedEnvelope === 'gastronomy'
+                                ? 'The Taverna & Cellar Dispatch'
+                                : 'The Plaka & Aegean Dispatch'
+                            : activeCountryId === 'turkey'
+                              ? openedEnvelope === 'sunset'
+                                ? 'The Bosphorus & Cappadocia Vista'
+                                : openedEnvelope === 'gastronomy'
+                                  ? 'The Meyhane & Ocakbaşı Dispatch'
+                                  : 'The Galata & Golden Horn Dispatch'
+                              : activeCountryId === 'italy'
+                                ? openedEnvelope === 'sunset'
+                                  ? 'The Dolomites & Amalfi Vista'
+                                  : openedEnvelope === 'gastronomy'
+                                    ? 'The Trattoria & Cellar Dispatch'
+                                    : 'The Trastevere & Lagoon Dispatch'
+                                : activeCountryId === 'montenegro' || activeCountryId === 'croatia'
+                                  ? openedEnvelope === 'sunset'
+                                    ? 'The Coast & Mountain Vista'
+                                    : openedEnvelope === 'gastronomy'
+                                      ? 'The Konoba & Cellar Dispatch'
+                                      : 'The Old Town Evening Dispatch'
+                                  : activeCountryId !== 'serbia'
+                                    ? openedEnvelope === 'sunset'
+                                      ? 'The Panoramic Vista Dispatch'
+                                      : openedEnvelope === 'gastronomy'
+                                        ? 'The Heritage Table Dispatch'
+                                        : 'The Old Town Evening Dispatch'
+                                    : openedEnvelope === 'sunset'
+                                      ? 'The Summit & Vapour Link'
+                                      : openedEnvelope === 'gastronomy'
+                                        ? 'The Kafana Code Link'
+                                        : 'The Gilded After-Hours Link'}
                     </h4>
                     <p className="text-xs text-brand-charcoal/60 leading-relaxed max-w-[240px] mx-auto">
                       {activeCountryId === 'montenegro'
@@ -8323,9 +8844,17 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
                           ? (CROATIA_UI_COPY[language] || CROATIA_UI_COPY.en).dispatchSubtitle
                           : activeCountryId === 'hungary'
                             ? (HUNGARY_UI_COPY[language] || HUNGARY_UI_COPY.en).dispatchSubtitle
-                            : activeCountryId !== 'serbia'
-                              ? `This sealed dispatch selects a curated ${activeCountryConfig.brandTitle.replace(/^IDEMO\s+/i, '')} experience matched to your active Mood Orbit.`
-                              : 'This sealed dispatch contains a personalized recommendation aligned with your active vibe match matrix and the Belgrade Waterfront spring calendar.'}
+                            : activeCountryId === 'spain'
+                              ? (SPAIN_UI_COPY[language] || SPAIN_UI_COPY.en).dispatchSubtitle
+                              : activeCountryId === 'greece'
+                                ? (GREECE_UI_COPY[language] || GREECE_UI_COPY.en).dispatchSubtitle
+                                : activeCountryId === 'turkey'
+                                  ? (TURKEY_UI_COPY[language] || TURKEY_UI_COPY.en).dispatchSubtitle
+                                  : activeCountryId === 'italy'
+                                    ? (ITALY_UI_COPY[language] || ITALY_UI_COPY.en).dispatchSubtitle
+                                    : activeCountryId !== 'serbia'
+                                      ? `This sealed dispatch selects a curated ${activeCountryConfig.brandTitle.replace(/^IDEMO\s+/i, '')} experience matched to your active Mood Orbit.`
+                                      : 'This sealed dispatch contains a personalized recommendation aligned with your active vibe match matrix and the Belgrade Waterfront spring calendar.'}
                     </p>
                   </div>
 
@@ -8647,13 +9176,16 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
         )}
       </AnimatePresence>
 
-      {/* 2. CULTURAL BRIEFINGS PILLAR */}
+      {/* 2. CULTURAL BRIEFINGS PILLAR (rendered only for destinations with curated cultural modules; fail-closed for future countries) */}
+      {(activeUsefulTips.length > 0 || activeDidYouKnow.length > 0) && (
       <section id="home-cultural-briefings" className="space-y-4 pt-2 border-t border-border-main/20">
         <div className="flex items-start justify-between gap-2">
           <div className="space-y-1 min-w-0">
             <h3 className="text-xl font-serif tracking-tight text-brand-charcoal">
-              {isMontenegro || isCroatia
-                ? language === 'sr'
+              {isMontenegro || isCroatia || isHungary || isSpain || isGreece || isTurkey || isItaly
+                ? language === 'hu'
+                  ? 'Kulturális tájékoztató'
+                  : language === 'sr'
                   ? 'Kulturni brifinzi'
                   : language === 'es'
                   ? 'Informes Culturales'
@@ -8695,6 +9227,76 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
                   : language === 'zh'
                   ? '深入了解克罗地亚风土的专属窗口'
                   : 'WHAT SHOULD I KNOW ABOUT CROATIA?'
+                : isHungary
+                ? language === 'hu'
+                  ? 'MIT ÉRDEMES TUDNI MAGYARORSZÁGRÓL?'
+                  : language === 'sr'
+                  ? 'SVE ŠTO TREBA DA ZNATE O MAĐARSKOJ'
+                  : language === 'es'
+                  ? '¿QUÉ DEBO SABER SOBRE HUNGRÍA?'
+                  : language === 'de'
+                  ? 'WAS SOLLTE ICH ÜBER UNGARN WISSEN?'
+                  : language === 'ru'
+                  ? 'ЧТО СТОИТ ЗНАТЬ О ВЕНГРИИ?'
+                  : language === 'zh'
+                  ? '深入了解匈牙利风土的专属窗口'
+                  : 'WHAT SHOULD I KNOW ABOUT HUNGARY?'
+                : isSpain
+                ? language === 'es'
+                  ? '¿QUÉ DEBO SABER SOBRE ESPAÑA?'
+                  : language === 'sr'
+                  ? 'SVE ŠTO TREBA DA ZNATE O ŠPANIJI'
+                  : language === 'hu'
+                  ? 'MIT ÉRDEMES TUDNI SPANYOLORSZÁGRÓL?'
+                  : language === 'de'
+                  ? 'WAS SOLLTE ICH ÜBER SPANIEN WISSEN?'
+                  : language === 'ru'
+                  ? 'ЧТО СТОИТ ЗНАТЬ ОБ ИСПАНИИ?'
+                  : language === 'zh'
+                  ? '深入了解西班牙风土的专属窗口'
+                  : 'WHAT SHOULD I KNOW ABOUT SPAIN?'
+                : isGreece
+                ? language === 'sr'
+                  ? 'SVE ŠTO TREBA DA ZNATE O GRČKOJ'
+                  : language === 'es'
+                  ? '¿QUÉ DEBO SABER SOBRE GRECIA?'
+                  : language === 'hu'
+                  ? 'MIT ÉRDEMES TUDNI GÖRÖGORSZÁGRÓL?'
+                  : language === 'de'
+                  ? 'WAS SOLLTE ICH ÜBER GRIECHENLAND WISSEN?'
+                  : language === 'ru'
+                  ? 'ЧТО СТОИТ ЗНАТЬ О ГРЕЦИИ?'
+                  : language === 'zh'
+                  ? '深入了解希腊风土的专属窗口'
+                  : 'WHAT SHOULD I KNOW ABOUT GREECE?'
+                : isTurkey
+                ? language === 'sr'
+                  ? 'SVE ŠTO TREBA DA ZNATE O TURSKOJ'
+                  : language === 'es'
+                  ? '¿QUÉ DEBO SABER SOBRE TURQUÍA?'
+                  : language === 'hu'
+                  ? 'MIT ÉRDEMES TUDNI TÖRÖKORSZÁGRÓL?'
+                  : language === 'de'
+                  ? 'WAS SOLLTE ICH ÜBER DIE TÜRKEI WISSEN?'
+                  : language === 'ru'
+                  ? 'ЧТО СТОИТ ЗНАТЬ О ТУРЦИИ?'
+                  : language === 'zh'
+                  ? '深入了解土耳其风土的专属窗口'
+                  : 'WHAT SHOULD I KNOW ABOUT TURKEY?'
+                : isItaly
+                ? language === 'sr'
+                  ? 'SVE ŠTO TREBA DA ZNATE O ITALIJI'
+                  : language === 'es'
+                  ? '¿QUÉ DEBO SABER SOBRE ITALIA?'
+                  : language === 'hu'
+                  ? 'MIT ÉRDEMES TUDNI OLASZORSZÁGRÓL?'
+                  : language === 'de'
+                  ? 'WAS SOLLTE ICH ÜBER ITALIEN WISSEN?'
+                  : language === 'ru'
+                  ? 'ЧТО СТОИТ ЗНАТЬ ОБ ИТАЛИИ?'
+                  : language === 'zh'
+                  ? '深入了解意大利风土的专属窗口'
+                  : 'WHAT SHOULD I KNOW ABOUT ITALY?'
                 : language === 'sr'
                 ? 'SVE ŠTO TREBA DA ZNATE O SRBIJI'
                 : language === 'zh'
@@ -8715,29 +9317,29 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
           {[
             {
               id: 'stories',
-              label: isMontenegro || isCroatia
-                ? language === 'sr' ? 'Priče i običaji' : language === 'es' ? 'Historias y Costumbres' : language === 'de' ? 'Geschichten & Bräuche' : language === 'ru' ? 'Истории и обычаи' : language === 'zh' ? '故事与习俗' : 'Stories & Customs'
+              label: isMontenegro || isCroatia || isHungary || isSpain || isGreece || isTurkey || isItaly
+                ? language === 'hu' ? 'Történetek és szokások' : language === 'sr' ? 'Priče i običaji' : language === 'es' ? 'Historias y Costumbres' : language === 'de' ? 'Geschichten & Bräuche' : language === 'ru' ? 'Истории и обычаи' : language === 'zh' ? '故事与习俗' : 'Stories & Customs'
                 : language === 'sr' ? 'Priče i običaji' : language === 'zh' ? '故事与习俗' : 'Stories & Customs',
               icon: <EditorialStoriesCustomsIcon size={18} />
             },
             {
               id: 'quiz',
-              label: isMontenegro || isCroatia
-                ? language === 'sr' ? 'Kulturni kviz' : language === 'es' ? 'Cuestionario Cultural' : language === 'de' ? 'Kultur-Quiz' : language === 'ru' ? 'Культурная викторина' : language === 'zh' ? '文化问答' : 'Cultural Quiz'
+              label: isMontenegro || isCroatia || isHungary || isSpain || isGreece || isTurkey || isItaly
+                ? language === 'hu' ? 'Kulturális kvíz' : language === 'sr' ? 'Kulturni kviz' : language === 'es' ? 'Cuestionario Cultural' : language === 'de' ? 'Kultur-Quiz' : language === 'ru' ? 'Культурная викторина' : language === 'zh' ? '文化问答' : 'Cultural Quiz'
                 : language === 'sr' ? 'Kulturni kviz' : language === 'zh' ? '文化问答' : 'Cultural Quiz',
               icon: '✨'
             },
             {
               id: 'wisdom',
-              label: isMontenegro || isCroatia
-                ? language === 'sr' ? 'Lokalna mudrost' : language === 'es' ? 'Sabiduría Local' : language === 'de' ? 'Lokale Weisheit' : language === 'ru' ? 'Местная мудрость' : language === 'zh' ? '地方智慧' : 'Local Wisdom'
+              label: isMontenegro || isCroatia || isHungary || isSpain || isGreece || isTurkey || isItaly
+                ? language === 'hu' ? 'Helyi bölcsesség' : language === 'sr' ? 'Lokalna mudrost' : language === 'es' ? 'Sabiduría Local' : language === 'de' ? 'Lokale Weisheit' : language === 'ru' ? 'Местная мудрость' : language === 'zh' ? '地方智慧' : 'Local Wisdom'
                 : language === 'sr' ? 'Lokalna mudrost' : language === 'zh' ? '地方智慧' : 'Local Wisdom',
               icon: <EditorialLocalWisdomIcon size={18} />
             },
             {
               id: 'slang',
-              label: isMontenegro || isCroatia
-                ? language === 'sr' ? 'Sleng i bonton' : language === 'es' ? 'Códigos y Jerga' : language === 'de' ? 'Knigge & Slang' : language === 'ru' ? 'Этикет и сленг' : language === 'zh' ? '社交礼仪与方言' : 'Social Codes & Slang'
+              label: isMontenegro || isCroatia || isHungary || isSpain || isGreece || isTurkey || isItaly
+                ? language === 'hu' ? 'Helyi etikett és szleng' : language === 'sr' ? 'Sleng i bonton' : language === 'es' ? 'Códigos y Jerga' : language === 'de' ? 'Knigge & Slang' : language === 'ru' ? 'Этикет и сленг' : language === 'zh' ? '社交礼仪与方言' : 'Social Codes & Slang'
                 : language === 'sr' ? 'Sleng i bonton' : language === 'zh' ? '社交礼仪与方言' : 'Social Codes & Slang',
               icon: '💬'
             }
@@ -8975,8 +9577,10 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
           )}
         </AnimatePresence>
       </section>
+      )}
 
-      {/* Seasonal Tips Carousel (Seasonal Highlights) */}
+      {/* Seasonal Tips Carousel (Seasonal Highlights — fail-closed when destination has no seasonal calendar yet) */}
+      {activeSeasonalTips.length > 0 && (
       <section className="space-y-6 pt-4">
         <div className="flex items-end justify-between">
           <div className="space-y-1">
@@ -9019,6 +9623,62 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
                   : language === 'zh'
                   ? '匈牙利本季限定游览精选'
                   : 'THIS SEASON IN HUNGARY'
+                : isSpain
+                ? language === 'es'
+                  ? 'ESTA TEMPORADA EN ESPAÑA'
+                  : language === 'sr'
+                  ? 'OVA SEZONA U ŠPANIJI'
+                  : language === 'hu'
+                  ? 'EZ A SZEZON SPANYOLORSZÁGBAN'
+                  : language === 'de'
+                  ? 'DIESE SAISON IN SPANIEN'
+                  : language === 'ru'
+                  ? 'ЭТОТ СЕЗОН В ИСПАНИИ'
+                  : language === 'zh'
+                  ? '西班牙本季限定游览精选'
+                  : 'THIS SEASON IN SPAIN'
+                : isGreece
+                ? language === 'sr'
+                  ? 'OVA SEZONA U GRČKOJ'
+                  : language === 'es'
+                  ? 'ESTA TEMPORADA EN GRECIA'
+                  : language === 'hu'
+                  ? 'EZ A SZEZON GÖRÖGORSZÁGBAN'
+                  : language === 'de'
+                  ? 'DIESE SAISON IN GRIECHENLAND'
+                  : language === 'ru'
+                  ? 'ЭТОТ СЕЗОН В ГРЕЦИИ'
+                  : language === 'zh'
+                  ? '希腊本季限定游览精选'
+                  : 'THIS SEASON IN GREECE'
+                : isTurkey
+                ? language === 'sr'
+                  ? 'OVA SEZONA U TURSKOJ'
+                  : language === 'es'
+                  ? 'ESTA TEMPORADA EN TURQUÍA'
+                  : language === 'hu'
+                  ? 'EZ A SZEZON TÖRÖKORSZÁGBAN'
+                  : language === 'de'
+                  ? 'DIESE SAISON IN DER TÜRKEI'
+                  : language === 'ru'
+                  ? 'ЭТОТ СЕЗОН В ТУРЦИИ'
+                  : language === 'zh'
+                  ? '土耳其本季限定游览精选'
+                  : 'THIS SEASON IN TURKEY'
+                : isItaly
+                ? language === 'sr'
+                  ? 'OVA SEZONA U ITALIJI'
+                  : language === 'es'
+                  ? 'ESTA TEMPORADA EN ITALIA'
+                  : language === 'hu'
+                  ? 'EZ A SZEZON OLASZORSZÁGBAN'
+                  : language === 'de'
+                  ? 'DIESE SAISON IN ITALIEN'
+                  : language === 'ru'
+                  ? 'ЭТОТ СЕЗОН В ИТАЛИИ'
+                  : language === 'zh'
+                  ? '意大利本季限定游览精选'
+                  : 'THIS SEASON IN ITALY'
                 : language === 'sr'
                 ? 'AKTUELNA SEZONA U SRBIJI'
                 : language === 'zh'
@@ -9026,7 +9686,7 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
                 : 'THIS SEASON IN SERBIA'}
             </p>
             <h2 className="text-3xl font-serif text-brand-charcoal tracking-tighter">
-              {isMontenegro || isCroatia || isHungary
+              {isMontenegro || isCroatia || isHungary || isSpain || isGreece || isTurkey || isItaly
                 ? language === 'hu'
                   ? 'Szezonális kalendárium'
                   : language === 'sr'
@@ -9063,11 +9723,11 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
               const cardSubtitle = localizedTip?.subtitle || tip.subtitle;
               const cardMood = localizedTip?.mood || tip.mood;
               const curatedLabel =
-                isMontenegro || isCroatia || isHungary
+                isMontenegro || isCroatia || isHungary || isSpain || isGreece || isTurkey || isItaly
                   ? language === 'hu'
                     ? 'Válogatott élmények és helyek'
                     : language === 'sr'
-                    ? 'Odabrani događaji i mjesta'
+                    ? 'Odabrani događaji i mesta'
                     : language === 'es'
                     ? 'Eventos y Experiencias'
                     : language === 'de'
@@ -9130,7 +9790,9 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              onSelectRec(h.linkId);
+                              if (h.linkId) {
+                                onSelectRec(h.linkId);
+                              }
                             }}
                             className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-[13px] font-sans font-bold tracking-[0.02em] border transition-all active:scale-[0.98] flex items-center justify-between gap-2 text-left shadow-sm ${
                               lowSignalMode
@@ -9141,7 +9803,7 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
                             }`}
                           >
                             <span className="leading-snug line-clamp-1">{h.label}</span>
-                            <span aria-hidden="true" className="shrink-0 opacity-75">→</span>
+                            {h.linkId && <span aria-hidden="true" className="shrink-0 opacity-75">→</span>}
                           </button>
                         ))}
                       </div>
@@ -9227,14 +9889,16 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
                       type="button"
                       onClick={() => {
                         setExpandedSeasonalTip(null);
-                        onSelectRec(h.linkId);
+                        if (h.linkId) {
+                          onSelectRec(h.linkId);
+                        }
                       }}
                       className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-white hover:bg-[#F3EFE6] border border-[#E5E0D4] text-left flex items-center justify-between gap-3 transition-colors active:scale-[0.99]"
                     >
                       <span className="font-serif text-[16px] font-bold text-[#1D1F19] leading-snug">
                         {h.label}
                       </span>
-                      <span aria-hidden="true" className="text-[#800020] font-bold shrink-0">→</span>
+                      {h.linkId && <span aria-hidden="true" className="text-[#800020] font-bold shrink-0">→</span>}
                     </button>
                   ))}
                 </div>
@@ -9243,6 +9907,7 @@ function HomeScreen({ selectedCountryId = 'serbia', onOpenCountrySelector, onSwi
           )}
         </AnimatePresence>
       </section>
+      )}
 
       {import.meta.env.DEV && DevSeasonalPreviewDrawer && devPreviewOpen && (
         <React.Suspense fallback={null}>
@@ -9586,16 +10251,24 @@ export const CONCIERGE_T: Record<string, any> = {
 };
 
 export const getConciergePhone = (rec: any, countryId?: CountryId): string => {
+  const recIso = String(rec?.countryCode || '').trim().toUpperCase();
   const isMe =
     countryId === 'montenegro' ||
-    String(rec?.countryCode || '').toUpperCase() === 'ME' ||
+    recIso === 'ME' ||
     String(rec?.id || '').startsWith('me-');
   if (isMe) {
     const raw = String(rec?.phone || '').trim();
     if (raw.startsWith('+382')) return raw;
     return '';
   }
-  return "+381 62 187 3260"; // All Serbia concierge inquiries route to WhatsApp account +381 62 187 3260
+  const isSerbia =
+    (!countryId && (!recIso || recIso === 'RS')) ||
+    countryId === 'serbia' ||
+    recIso === 'RS';
+  if (isSerbia) {
+    return "+381 62 187 3260"; // All Serbia concierge inquiries route to WhatsApp account +381 62 187 3260
+  }
+  return String(rec?.phone || '').trim();
 };
 
 export const getCompactTransportIndicator = (transportStr: string, lang: string): string => {
@@ -9984,19 +10657,18 @@ function DetailsCTA({
 
 function DetailsScreen({ selectedCountryId = 'serbia', recommendation, journeyOrigin = null, onClearJourneyOrigin, isLiked, onToggleLike, onBack, onSchedule, onNavigate, onRemove, language, rating, onSaveRating, vibeSettings, onSelectRec, lowSignalMode, allRecommendations, isAdminPreview = false, onOpenConcierge, onConfirmAccuracy, onNestedModalStateChange, onExploreRecoveryPlans, madeInSerbiaProducers = [], onOpenMadeInSerbiaProducer, publicPrivileges = [], onOpenPrivatePrivileges, triggerHaptic: propHaptic }: any) {
   const activeCountryId: CountryId =
-    recommendation?.countryCode === 'ME'
-      ? 'montenegro'
-      : recommendation?.countryCode === 'HR'
-        ? 'croatia'
-        : recommendation?.countryCode === 'HU'
-          ? 'hungary'
-          : selectedCountryId === 'montenegro' || selectedCountryId === 'croatia' || selectedCountryId === 'hungary'
-            ? selectedCountryId
-            : 'serbia';
+    (recommendation?.countryCode
+      ? findCountryConfigStrict(recommendation.countryCode)?.id
+      : undefined) ||
+    (selectedCountryId ? findCountryConfigStrict(selectedCountryId)?.id || selectedCountryId : 'serbia');
   const isNonSerbiaDetail = activeCountryId !== 'serbia';
   const meDetailCopy = MONTENEGRO_UI_COPY[language] || MONTENEGRO_UI_COPY.en;
   const hrDetailCopy = CROATIA_UI_COPY[language] || CROATIA_UI_COPY.en;
   const huDetailCopy = HUNGARY_UI_COPY[language] || HUNGARY_UI_COPY.en;
+  const esDetailCopy = SPAIN_UI_COPY[language] || SPAIN_UI_COPY.en;
+  const grDetailCopy = GREECE_UI_COPY[language] || GREECE_UI_COPY.en;
+  const trDetailCopy = TURKEY_UI_COPY[language] || TURKEY_UI_COPY.en;
+  const itDetailCopy = ITALY_UI_COPY[language] || ITALY_UI_COPY.en;
   const triggerHaptic = (pattern: number | number[] = 10) => {
     try {
       if (typeof propHaptic === 'function') propHaptic(pattern);
@@ -11430,7 +12102,15 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, journeyOr
                       ? hrDetailCopy.heritageCardSubtitle
                       : activeCountryId === 'hungary'
                         ? huDetailCopy.heritageCardSubtitle
-                        : `Explore the heritage and culture of ${getCountryConfig(activeCountryId).brandTitle.replace(/^IDEMO\s+/i, '')}`
+                        : activeCountryId === 'spain'
+                          ? esDetailCopy.heritageCardSubtitle
+                          : activeCountryId === 'greece'
+                            ? grDetailCopy.heritageCardSubtitle
+                            : activeCountryId === 'turkey'
+                              ? trDetailCopy.heritageCardSubtitle
+                              : activeCountryId === 'italy'
+                                ? itDetailCopy.heritageCardSubtitle
+                                : `Explore the heritage and culture of ${getCountryConfig(activeCountryId).brandTitle.replace(/^IDEMO\s+/i, '')}`
                   : language === 'sr'
                   ? "Saznajte više o istorijskom nasleđu ove beogradske lokacije"
                   : language === 'zh'
@@ -11458,7 +12138,15 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, journeyOr
                               ? hrDetailCopy.heritageFallbackBody
                               : activeCountryId === 'hungary'
                                 ? huDetailCopy.heritageFallbackBody
-                                : `${getCountryConfig(activeCountryId).brandTitle.replace(/^IDEMO\s+/i, '')} blends centuries of architectural heritage, craft, and living culinary traditions.`}
+                                : activeCountryId === 'spain'
+                                  ? esDetailCopy.heritageFallbackBody
+                                  : activeCountryId === 'greece'
+                                    ? grDetailCopy.heritageFallbackBody
+                                    : activeCountryId === 'turkey'
+                                      ? trDetailCopy.heritageFallbackBody
+                                      : activeCountryId === 'italy'
+                                        ? itDetailCopy.heritageFallbackBody
+                                        : `${getCountryConfig(activeCountryId).brandTitle.replace(/^IDEMO\s+/i, '')} blends centuries of architectural heritage, craft, and living culinary traditions.`}
                         </p>
                       );
                     }
@@ -11775,7 +12463,15 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, journeyOr
                               ? hrDetailCopy.savePlanHelpSubtitle
                               : activeCountryId === 'hungary'
                                 ? huDetailCopy.savePlanHelpSubtitle
-                                : `Collect places you love, schedule dates, and build your personal ${getCountryConfig(activeCountryId).brandTitle.replace(/^IDEMO\s+/i, '')} itinerary.`
+                                : activeCountryId === 'spain'
+                                  ? esDetailCopy.savePlanHelpSubtitle
+                                  : activeCountryId === 'greece'
+                                    ? grDetailCopy.savePlanHelpSubtitle
+                                    : activeCountryId === 'turkey'
+                                      ? trDetailCopy.savePlanHelpSubtitle
+                                      : activeCountryId === 'italy'
+                                        ? itDetailCopy.savePlanHelpSubtitle
+                                        : `Collect places you love, schedule dates, and build your personal ${getCountryConfig(activeCountryId).brandTitle.replace(/^IDEMO\s+/i, '')} itinerary.`
                           : (t.details_save_plan_help_subtitle || 'Collect places you love, schedule dates, and build your personal Serbia itinerary.')}
                       </p>
                     </div>
@@ -11898,13 +12594,15 @@ function DetailsScreen({ selectedCountryId = 'serbia', recommendation, journeyOr
 
 function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, onToggleLike, onSelectRec, onUpdateDate, onRemove, language, setLanguage, onEmblemTap, onExplore, currentArchetype, sortedMonths, onAddBundle, onAddBundleWithOrigin, lowSignalMode, allRecommendations, budget, time, days, timeOfDay, selectedCats = [], orbitX, orbitY, hasAppliedMoodOrbit = false, currentWeather = 'Sunny', openQuickPlansSignal = 0, recoveryAnchor = null, onClearRecoveryAnchor, onApplyMoodOrbit, onOpenMadeInSerbiaProducer, onOpenIntroCards, personalRequestsEnabled = false, onOpenPersonalRequest, personalRequestRevision = 0, visitorPrivateEscapeInquiries = [], onOpenPrivateEscapeInquiry, initialPlanTab = 'itinerary', initialPlanTabNonce = 0, triggerHaptic: propHaptic }: any) {
   const activeCountryId: CountryId =
-    selectedCountryId === 'montenegro' || selectedCountryId === 'croatia' || selectedCountryId === 'hungary'
-      ? selectedCountryId
-      : 'serbia';
+    (selectedCountryId ? findCountryConfigStrict(selectedCountryId)?.id || selectedCountryId : 'serbia');
   const isNonSerbiaPlan = activeCountryId !== 'serbia';
   const mePlanCopy = MONTENEGRO_UI_COPY[language] || MONTENEGRO_UI_COPY.en;
   const hrPlanCopy = CROATIA_UI_COPY[language] || CROATIA_UI_COPY.en;
   const huPlanCopy = HUNGARY_UI_COPY[language] || HUNGARY_UI_COPY.en;
+  const esPlanCopy = SPAIN_UI_COPY[language] || SPAIN_UI_COPY.en;
+  const grPlanCopy = GREECE_UI_COPY[language] || GREECE_UI_COPY.en;
+  const trPlanCopy = TURKEY_UI_COPY[language] || TURKEY_UI_COPY.en;
+  const itPlanCopy = ITALY_UI_COPY[language] || ITALY_UI_COPY.en;
   const triggerHaptic = (pattern: number | number[] = 10) => {
     try {
       if (typeof propHaptic === 'function') propHaptic(pattern);
@@ -12170,13 +12868,13 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
     const activePlanCountryNameLocal = getCountryConfig(activeCountryId).nativeName;
     const calendarEmptyMsgs: Record<string, string> = isNonSerbiaPlan
       ? {
-          en: activeCountryId === 'montenegro' ? mePlanCopy.emptyPlanMessage : activeCountryId === 'croatia' ? hrPlanCopy.emptyPlanMessage : activeCountryId === 'hungary' ? huPlanCopy.emptyPlanMessage : `Your ${activePlanCountryNameEn} Planner is empty. Save your favorite places first.`,
-          sr: activeCountryId === 'montenegro' ? MONTENEGRO_UI_COPY.sr.emptyPlanMessage : activeCountryId === 'croatia' ? CROATIA_UI_COPY.sr.emptyPlanMessage : activeCountryId === 'hungary' ? HUNGARY_UI_COPY.sr.emptyPlanMessage : `Vaš planer za ${activePlanCountryNameLocal} je prazan. Sačuvajte omiljena mesta prvo.`,
-          hu: activeCountryId === 'hungary' ? HUNGARY_UI_COPY.hu.emptyPlanMessage : `Az Ön ${activePlanCountryNameLocal} útinaplója üres. Előbb mentsen el kedvenc helyeket.`,
-          de: activeCountryId === 'montenegro' ? MONTENEGRO_UI_COPY.de.emptyPlanMessage : activeCountryId === 'croatia' ? CROATIA_UI_COPY.de.emptyPlanMessage : activeCountryId === 'hungary' ? HUNGARY_UI_COPY.de.emptyPlanMessage : `Ihr ${activePlanCountryNameEn}-Planer ist leer.`,
-          es: activeCountryId === 'montenegro' ? MONTENEGRO_UI_COPY.es.emptyPlanMessage : activeCountryId === 'croatia' ? CROATIA_UI_COPY.es.emptyPlanMessage : activeCountryId === 'hungary' ? HUNGARY_UI_COPY.es.emptyPlanMessage : `Tu planificador de ${activePlanCountryNameEn} está vacío.`,
-          ru: activeCountryId === 'montenegro' ? MONTENEGRO_UI_COPY.ru.emptyPlanMessage : activeCountryId === 'croatia' ? CROATIA_UI_COPY.ru.emptyPlanMessage : activeCountryId === 'hungary' ? HUNGARY_UI_COPY.ru.emptyPlanMessage : `Ваш планировщик пуст.`,
-          zh: activeCountryId === 'montenegro' ? MONTENEGRO_UI_COPY.zh.emptyPlanMessage : activeCountryId === 'croatia' ? CROATIA_UI_COPY.zh.emptyPlanMessage : activeCountryId === 'hungary' ? HUNGARY_UI_COPY.zh.emptyPlanMessage : `您的行程计划为空，请先收藏喜欢的地点。`,
+          en: activeCountryId === 'montenegro' ? mePlanCopy.emptyPlanMessage : activeCountryId === 'croatia' ? hrPlanCopy.emptyPlanMessage : activeCountryId === 'hungary' ? huPlanCopy.emptyPlanMessage : activeCountryId === 'spain' ? esPlanCopy.emptyPlanMessage : activeCountryId === 'greece' ? grPlanCopy.emptyPlanMessage : activeCountryId === 'turkey' ? trPlanCopy.emptyPlanMessage : activeCountryId === 'italy' ? itPlanCopy.emptyPlanMessage : `Your ${activePlanCountryNameEn} Planner is empty. Save your favorite places first.`,
+          sr: activeCountryId === 'montenegro' ? MONTENEGRO_UI_COPY.sr.emptyPlanMessage : activeCountryId === 'croatia' ? CROATIA_UI_COPY.sr.emptyPlanMessage : activeCountryId === 'hungary' ? HUNGARY_UI_COPY.sr.emptyPlanMessage : activeCountryId === 'spain' ? SPAIN_UI_COPY.sr.emptyPlanMessage : activeCountryId === 'greece' ? GREECE_UI_COPY.sr.emptyPlanMessage : activeCountryId === 'turkey' ? TURKEY_UI_COPY.sr.emptyPlanMessage : activeCountryId === 'italy' ? ITALY_UI_COPY.sr.emptyPlanMessage : `Vaš planer za ${activePlanCountryNameLocal} je prazan. Sačuvajte omiljena mesta prvo.`,
+          hu: activeCountryId === 'hungary' ? HUNGARY_UI_COPY.hu.emptyPlanMessage : activeCountryId === 'spain' ? SPAIN_UI_COPY.hu.emptyPlanMessage : activeCountryId === 'greece' ? GREECE_UI_COPY.hu.emptyPlanMessage : activeCountryId === 'turkey' ? TURKEY_UI_COPY.hu.emptyPlanMessage : activeCountryId === 'italy' ? ITALY_UI_COPY.hu.emptyPlanMessage : `Az Ön ${activePlanCountryNameLocal} útinaplója üres. Előbb mentsen el kedvenc helyeket.`,
+          de: activeCountryId === 'montenegro' ? MONTENEGRO_UI_COPY.de.emptyPlanMessage : activeCountryId === 'croatia' ? CROATIA_UI_COPY.de.emptyPlanMessage : activeCountryId === 'hungary' ? HUNGARY_UI_COPY.de.emptyPlanMessage : activeCountryId === 'spain' ? SPAIN_UI_COPY.de.emptyPlanMessage : activeCountryId === 'greece' ? GREECE_UI_COPY.de.emptyPlanMessage : activeCountryId === 'turkey' ? TURKEY_UI_COPY.de.emptyPlanMessage : activeCountryId === 'italy' ? ITALY_UI_COPY.de.emptyPlanMessage : `Ihr ${activePlanCountryNameEn}-Planer ist leer.`,
+          es: activeCountryId === 'montenegro' ? MONTENEGRO_UI_COPY.es.emptyPlanMessage : activeCountryId === 'croatia' ? CROATIA_UI_COPY.es.emptyPlanMessage : activeCountryId === 'hungary' ? HUNGARY_UI_COPY.es.emptyPlanMessage : activeCountryId === 'spain' ? SPAIN_UI_COPY.es.emptyPlanMessage : activeCountryId === 'greece' ? GREECE_UI_COPY.es.emptyPlanMessage : activeCountryId === 'turkey' ? TURKEY_UI_COPY.es.emptyPlanMessage : activeCountryId === 'italy' ? ITALY_UI_COPY.es.emptyPlanMessage : `Tu planificador de ${activePlanCountryNameEn} está vacío.`,
+          ru: activeCountryId === 'montenegro' ? MONTENEGRO_UI_COPY.ru.emptyPlanMessage : activeCountryId === 'croatia' ? CROATIA_UI_COPY.ru.emptyPlanMessage : activeCountryId === 'hungary' ? HUNGARY_UI_COPY.ru.emptyPlanMessage : activeCountryId === 'spain' ? SPAIN_UI_COPY.ru.emptyPlanMessage : activeCountryId === 'greece' ? GREECE_UI_COPY.ru.emptyPlanMessage : activeCountryId === 'turkey' ? TURKEY_UI_COPY.ru.emptyPlanMessage : activeCountryId === 'italy' ? ITALY_UI_COPY.ru.emptyPlanMessage : `Ваш планировщик пуст.`,
+          zh: activeCountryId === 'montenegro' ? MONTENEGRO_UI_COPY.zh.emptyPlanMessage : activeCountryId === 'croatia' ? CROATIA_UI_COPY.zh.emptyPlanMessage : activeCountryId === 'hungary' ? HUNGARY_UI_COPY.zh.emptyPlanMessage : activeCountryId === 'spain' ? SPAIN_UI_COPY.zh.emptyPlanMessage : activeCountryId === 'greece' ? GREECE_UI_COPY.zh.emptyPlanMessage : activeCountryId === 'turkey' ? TURKEY_UI_COPY.zh.emptyPlanMessage : activeCountryId === 'italy' ? ITALY_UI_COPY.zh.emptyPlanMessage : `您的行程计划为空，请先收藏喜欢的地点。`,
         }
       : {
           en: 'Your Event Planner is empty. Find and save some Serbian wonders first!',
@@ -13279,7 +13977,15 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
         ? (isSR ? 'Hrvatska' : isHU ? 'Horvatorszag' : isDE ? 'Kroatien' : isRU ? 'Horvatiya' : isES ? 'Croacia' : 'Croatia')
         : activeCountryId === 'hungary'
           ? (isSR ? 'Mađarska' : isHU ? 'Magyarorszag' : isDE ? 'Ungarn' : isRU ? 'Vengriya' : isES ? 'Hungría' : 'Hungary')
-          : (isSR ? 'Srbija' : isHU ? 'Szerbia' : isDE ? 'Serbien' : isRU ? 'Serbiya' : 'Serbia');
+          : activeCountryId === 'turkey'
+            ? (isSR ? 'Turska' : isHU ? 'Törökország' : isDE ? 'Türkei' : isRU ? 'Турция' : isES ? 'Turquía' : 'Turkey')
+            : activeCountryId === 'spain'
+              ? (isSR ? 'Španija' : isHU ? 'Spanyolország' : isDE ? 'Spanien' : isRU ? 'Испания' : isES ? 'España' : 'Spain')
+              : activeCountryId === 'greece'
+                ? (isSR ? 'Grčka' : isHU ? 'Görögország' : isDE ? 'Griechenland' : isRU ? 'Греция' : isES ? 'Grecia' : 'Greece')
+                : activeCountryId === 'italy'
+                  ? (isSR ? 'Italija' : isHU ? 'Olaszország' : isDE ? 'Italien' : isRU ? 'Италия' : isES ? 'Italia' : 'Italy')
+                  : (isSR ? 'Srbija' : isHU ? 'Szerbia' : isDE ? 'Serbien' : isRU ? 'Serbiya' : 'Serbia');
     const locLabel = getLocalizedValue(recItem, 'location', lang) || recItem.location || defaultRegionLabel;
     if (isSR) {
       bulletsList.push(`Ova lokacija se nalazi u regiji ${locLabel}. Planirajte u skladu sa tim.`);
@@ -14054,6 +14760,7 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(5.8);
       doc.setTextColor(92, 94, 84);
+      const activePdfCountryConfig = getCountryConfig(activeCountryId);
       const emDesc = activeCountryId === 'croatia'
         ? (pdfLang === 'sr'
             ? 'Univerzalni broj za hitne slucajeve sirom Hrvatske (112; pomoc na moru 195).'
@@ -14062,13 +14769,31 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
           ? (pdfLang === 'sr'
               ? 'Univerzalni broj za hitne slucajeve sirom Madjarske (112 / 107 / 105 / 104).'
               : 'Universal emergency dispatch throughout Hungary (112 / 107 / 105 / 104).')
-          : isNonSerbiaPlan
+          : activeCountryId === 'spain'
             ? (pdfLang === 'sr'
-                ? 'Univerzalni broj za hitne slucajeve sirom Crne Gore (112 / 122).'
-                : 'Universal emergency dispatch throughout Montenegro (112 / 122).')
-            : (pdfLang === 'sr'
-                ? 'Univerzalni broj za hitne slucajeve u celoj Srbiji.'
-                : 'Universal emergency dispatch throughout Serbia.');
+                ? 'Univerzalni broj za hitne slucajeve sirom Spanije (112 / 091 Policija / 061 Hitna pomoc).'
+                : 'Universal emergency dispatch throughout Spain (112 / 091 Police / 061 Medical).')
+            : activeCountryId === 'greece'
+              ? (pdfLang === 'sr'
+                  ? 'Univerzalni broj za hitne slucajeve sirom Grcke (112 / 100 Policija / 166 Hitna / 108 Obalska straza).'
+                  : 'Universal emergency dispatch throughout Greece (112 / 100 Police / 166 Medical / 108 Coast Guard).')
+              : activeCountryId === 'turkey'
+                ? (pdfLang === 'sr'
+                    ? 'Univerzalni broj za hitne slucajeve sirom Turske (112 objedinjeni broj za policiju, hitnu pomoc i vatrogasce).'
+                    : 'Universal emergency dispatch throughout Turkey (112 unified police, medical, fire, and coast guard).')
+                : activeCountryId === 'italy'
+                  ? (pdfLang === 'sr'
+                      ? 'Univerzalni broj za hitne slucajeve sirom Italije (112 / 118 Hitna pomoc / 113 Policija).'
+                      : 'Universal emergency dispatch throughout Italy (112 unified / 118 Medical / 113 Police).')
+                  : activeCountryId === 'montenegro'
+                ? (pdfLang === 'sr'
+                    ? 'Univerzalni broj za hitne slucajeve sirom Crne Gore (112 / 122).'
+                    : 'Universal emergency dispatch throughout Montenegro (112 / 122).')
+                : isNonSerbiaPlan
+                  ? `Universal emergency dispatch throughout ${activePdfCountryConfig.brandTitle.replace(/^IDEMO\s+/i, '')} (112).`
+                  : (pdfLang === 'sr'
+                      ? 'Univerzalni broj za hitne slucajeve u celoj Srbiji.'
+                      : 'Universal emergency dispatch throughout Serbia.');
       doc.text(doc.splitTextToSize(sanitizePdfText(emDesc), 36.5), colX1 + 3, colY + 17);
 
       // Card 2: MONEY
@@ -14080,7 +14805,7 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
 
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(10);
-      doc.text(activeCountryId === 'hungary' ? 'HUF' : isNonSerbiaPlan ? 'EUR' : 'RSD', colX2 + 3, colY + 12);
+      doc.text(activePdfCountryConfig.currencyCode || (isNonSerbiaPlan ? 'EUR' : 'RSD'), colX2 + 3, colY + 12);
 
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(5.8);
@@ -14093,13 +14818,31 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
           ? (pdfLang === 'sr'
               ? 'Madjarska forinta (HUF). Kartice se prihvataju; uvek birajte naplatu u HUF.'
               : 'Hungarian Forint (HUF). Cards widely accepted; always pay in HUF on terminals.')
-          : isNonSerbiaPlan
+          : activeCountryId === 'spain'
             ? (pdfLang === 'sr'
-                ? 'Evro (EUR). Kartice se prihvataju; ponesite kes za konobe i camce.'
-                : 'Euro (EUR). Cards widely accepted; carry small Euro notes for konobas and boats.')
-            : (pdfLang === 'sr'
-                ? 'Srpski dinar. Kartice se prihvataju, ponesite kes za pijace.'
-                : 'Serbian Dinar. Cards widely accepted; carry cash for artisan markets.');
+                ? 'Evro (EUR). Kartice se prihvataju skoro svuda; ponesite sitnije novcanice za pijace i tapas barove.'
+                : 'Euro (EUR). Contactless cards accepted widely; carry small notes for markets and tapas bars.')
+            : activeCountryId === 'greece'
+              ? (pdfLang === 'sr'
+                  ? 'Evro (EUR). Kartice se prihvataju sirom Grcke; ponesite sitnije novcanice za taverne, kioske i ostrva.'
+                  : 'Euro (EUR). Contactless cards accepted widely; carry small notes for tavernas, kiosks, and islands.')
+              : activeCountryId === 'turkey'
+                ? (pdfLang === 'sr'
+                    ? 'Turska lira (TRY). Kartice se prihvataju svuda u gradovima; uvek birajte naplatu u TRY i ponesite kes za bazare i cajdzinice.'
+                    : 'Turkish Lira (TRY). Contactless cards widely accepted; always pay in TRY on terminals and carry cash for bazaars and tea houses.')
+                : activeCountryId === 'italy'
+                  ? (pdfLang === 'sr'
+                      ? 'Evro (EUR). Kartice su obavezne svuda; coperto (2-5 EUR) je standardna naknada za sto u restoranima.'
+                      : 'Euro (EUR). Contactless cards accepted nationwide; coperto (2-5 EUR) is a standard table charge at sit-down restaurants.')
+                  : activeCountryId === 'montenegro'
+                ? (pdfLang === 'sr'
+                    ? 'Evro (EUR). Kartice se prihvataju; ponesite kes za konobe i camce.'
+                    : 'Euro (EUR). Cards widely accepted; carry small Euro notes for konobas and boats.')
+                : isNonSerbiaPlan
+                  ? `${activePdfCountryConfig.currencyCode || 'EUR'}. Contactless cards widely accepted; carry small local notes for markets.`
+                  : (pdfLang === 'sr'
+                      ? 'Srpski dinar. Kartice se prihvataju, ponesite kes za pijace.'
+                      : 'Serbian Dinar. Cards widely accepted; carry cash for artisan markets.');
       doc.text(doc.splitTextToSize(sanitizePdfText(moneyDesc), 36.5), colX2 + 3, colY + 17);
 
       // Card 3: USEFUL LOCAL PHRASES
@@ -14109,9 +14852,9 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
       doc.setTextColor(30, 46, 32);
       doc.text(sanitizePdfText(pL.usefulPhrases), colX3 + 3, colY + 5);
 
-      const phrase1 = activeCountryId === 'hungary' ? 'Jo napot' : 'Dobar dan';
-      const phrase2 = activeCountryId === 'hungary' ? 'Koszonom' : 'Hvala';
-      const phrase3 = activeCountryId === 'hungary' ? 'A szamlat kerem' : 'Racun, molim';
+      const phrase1 = activeCountryId === 'hungary' ? 'Jo napot' : activeCountryId === 'spain' ? 'Buenos dias' : activeCountryId === 'greece' ? 'Kalimera' : activeCountryId === 'turkey' ? 'Merhaba' : activeCountryId === 'italy' ? 'Buongiorno' : (activeCountryId === 'serbia' || activeCountryId === 'montenegro' || activeCountryId === 'croatia') ? 'Dobar dan' : 'Good day';
+      const phrase2 = activeCountryId === 'hungary' ? 'Koszonom' : activeCountryId === 'spain' ? 'Gracias' : activeCountryId === 'greece' ? 'Efharisto' : activeCountryId === 'turkey' ? 'Tesekkur ederim' : activeCountryId === 'italy' ? 'Grazie' : (activeCountryId === 'serbia' || activeCountryId === 'montenegro' || activeCountryId === 'croatia') ? 'Hvala' : 'Thank you';
+      const phrase3 = activeCountryId === 'hungary' ? 'A szamlat kerem' : activeCountryId === 'spain' ? 'La cuenta, por favor' : activeCountryId === 'greece' ? 'Ton logariasmo, parakalo' : activeCountryId === 'turkey' ? 'Hesap, lutfen' : activeCountryId === 'italy' ? 'Il conto, per favore' : (activeCountryId === 'serbia' || activeCountryId === 'montenegro' || activeCountryId === 'croatia') ? 'Racun, molim' : 'The bill, please';
 
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(5.8);
@@ -14185,16 +14928,56 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
               ru: 'НЕЗАВИСИМЫЙ КУРИРУЕМЫЙ ПУТЕВОДИТЕЛЬ ПО ВЕНГРИИ. ПРИВАТНЫЙ СПУТНИК В ПУТЕШЕСТВИИ.',
               zh: '独立精选匈牙利旅行指南。注重隐私的专属旅伴。',
             } as Record<string, string>)[pdfLang] || 'INDEPENDENT CURATED GUIDE TO HUNGARY. PRIVACY-FIRST TRAVEL COMPANION.')
-          : isNonSerbiaPlan
+          : activeCountryId === 'spain'
             ? (({
-                en: 'INDEPENDENT CURATED GUIDE TO MONTENEGRO. PRIVACY-FIRST TRAVEL COMPANION.',
-                sr: 'NEZAVISNI KURIRANI VODIČ ZA CRNU GORU. PUTNI SAPUTNIK BEZ PRAĆENJA.',
-                es: 'GUÍA CURADA INDEPENDIENTE DE MONTENEGRO. COMPAÑERO DE VIAJE PRIVADO.',
-                de: 'UNABHÄNGIGER KURATIERTER REISEFÜHRER FÜR MONTENEGRO. DATENSCHUTZFREUNDLICHER BEGLEITER.',
-                ru: 'НЕЗАВИСИМЫЙ КУРИРУЕМЫЙ ПУТЕВОДИТЕЛЬ ПО ЧЕРНОГОРИИ. ПРИВАТНЫЙ СПУТНИК В ПУТЕШЕСТВИИ.',
-                zh: '独立精选黑山旅行指南。注重隐私的专属旅伴。',
-              } as Record<string, string>)[pdfLang] || 'INDEPENDENT CURATED GUIDE TO MONTENEGRO. PRIVACY-FIRST TRAVEL COMPANION.')
-            : activeT.disclaimer_1;
+                en: 'INDEPENDENT CURATED GUIDE TO SPAIN. PRIVACY-FIRST TRAVEL COMPANION.',
+                sr: 'NEZAVISNI KURIRANI VODIČ ZA ŠPANIJU. PUTNI SAPUTNIK BEZ PRAĆENJA.',
+                hu: 'FÜGGETLEN VÁLOGATOTT SPANYOLORSZÁGI ÚTIKALAUZ. ADATVÉDELEM-ELSŐDLEGES ÚTITÁRS.',
+                es: 'GUÍA CURADA INDEPENDIENTE DE ESPAÑA. COMPAÑERO DE VIAJE PRIVADO.',
+                de: 'UNABHÄNGIGER KURATIERTER REISEFÜHRER FÜR SPANIEN. DATENSCHUTZFREUNDLICHER BEGLEITER.',
+                ru: 'НЕЗАВИСИМЫЙ КУРИРУЕМЫЙ ПУТЕВОДИТЕЛЬ ПО ИСПАНИИ. ПРИВАТНЫЙ СПУТНИК В ПУТЕШЕСТВИИ.',
+                zh: '独立精选西班牙旅行指南。注重隐私的专属旅伴。',
+              } as Record<string, string>)[pdfLang] || 'INDEPENDENT CURATED GUIDE TO SPAIN. PRIVACY-FIRST TRAVEL COMPANION.')
+            : activeCountryId === 'greece'
+              ? (({
+                  en: 'INDEPENDENT CURATED GUIDE TO GREECE. PRIVACY-FIRST TRAVEL COMPANION.',
+                  sr: 'NEZAVISNI KURIRANI VODIČ ZA GRČKU. PUTNI SAPUTNIK BEZ PRAĆENJA.',
+                  hu: 'FÜGGETLEN VÁLOGATOTT GÖRÖGORSZÁGI ÚTIKALAUZ. ADATVÉDELEM-ELSŐDLEGES ÚTITÁRS.',
+                  es: 'GUÍA CURADA INDEPENDIENTE DE GRECIA. COMPAÑERO DE VIAJE PRIVADO.',
+                  de: 'UNABHÄNGIGER KURATIERTER REISEFÜHRER FÜR GRIECHENLAND. DATENSCHUTZFREUNDLICHER BEGLEITER.',
+                  ru: 'НЕЗАВИСИМЫЙ КУРИРУЕМЫЙ ПУТЕВОДИТЕЛЬ ПО ГРЕЦИИ. ПРИВАТНЫЙ СПУТНИК В ПУТЕШЕСТВИИ.',
+                  zh: '独立精选希腊旅行指南。注重隐私的专属旅伴。',
+                } as Record<string, string>)[pdfLang] || 'INDEPENDENT CURATED GUIDE TO GREECE. PRIVACY-FIRST TRAVEL COMPANION.')
+              : activeCountryId === 'turkey'
+                ? (({
+                    en: 'INDEPENDENT CURATED GUIDE TO TURKEY. PRIVACY-FIRST TRAVEL COMPANION.',
+                    sr: 'NEZAVISNI KURIRANI VODIČ ZA TURSKU. PUTNI SAPUTNIK BEZ PRAĆENJA.',
+                    hu: 'FÜGGETLEN VÁLOGATOTT TÖRÖKORSZÁGI ÚTIKALAUZ. ADATVÉDELEM-ELSŐDLEGES ÚTITÁRS.',
+                    es: 'GUÍA CURADA INDEPENDIENTE DE TURQUÍA. COMPAÑERO DE VIAJE PRIVADO.',
+                    de: 'UNABHÄNGIGER KURATIERTER REISEFÜHRER FÜR DIE TÜRKEI. DATENSCHUTZFREUNDLICHER BEGLEITER.',
+                    ru: 'НЕЗАВИСИМЫЙ КУРИРУЕМЫЙ ПУТЕВОДИТЕЛЬ ПО ТУРЦИИ. ПРИВАТНЫЙ СПУТНИК В ПУТЕШЕСТВИИ.',
+                    zh: '独立精选土耳其旅行指南。注重隐私的专属旅伴。',
+                  } as Record<string, string>)[pdfLang] || 'INDEPENDENT CURATED GUIDE TO TURKEY. PRIVACY-FIRST TRAVEL COMPANION.')
+                : activeCountryId === 'italy'
+                  ? (({
+                      en: 'INDEPENDENT CURATED GUIDE TO ITALY. PRIVACY-FIRST TRAVEL COMPANION.',
+                      sr: 'NEZAVISNI KURIRANI VODIČ ZA ITALIJU. PUTNI SAPUTNIK BEZ PRAĆENJA.',
+                      hu: 'FÜGGETLEN VÁLOGATOTT OLASZORSZÁGI ÚTIKALAUZ. ADATVÉDELEM-ELSŐDLEGES ÚTITÁRS.',
+                      es: 'GUÍA CURADA INDEPENDIENTE DE ITALIA. COMPAÑERO DE VIAJE PRIVADO.',
+                      de: 'UNABHÄNGIGER KURATIERTER REISEFÜHRER FÜR ITALIEN. DATENSCHUTZFREUNDLICHER BEGLEITER.',
+                      ru: 'НЕЗАВИСИМЫЙ КУРИРУЕМЫЙ ПУТЕВОДИТЕЛЬ ПО ИТАЛИИ. ПРИВАТНЫЙ СПУТНИК В ПУТЕШЕСТВИИ.',
+                      zh: '独立精选意大利旅行指南。注重隐私的专属旅伴。',
+                    } as Record<string, string>)[pdfLang] || 'INDEPENDENT CURATED GUIDE TO ITALY. PRIVACY-FIRST TRAVEL COMPANION.')
+                  : activeCountryId === 'montenegro'
+                  ? (({
+                      en: 'INDEPENDENT CURATED GUIDE TO MONTENEGRO. PRIVACY-FIRST TRAVEL COMPANION.',
+                      sr: 'NEZAVISNI KURIRANI VODIČ ZA CRNU GORU. PUTNI SAPUTNIK BEZ PRAĆENJA.',
+                      es: 'GUÍA CURADA INDEPENDIENTE DE MONTENEGRO. COMPAÑERO DE VIAJE PRIVADO.',
+                      de: 'UNABHÄNGIGER KURATIERTER REISEFÜHRER FÜR MONTENEGRO. DATENSCHUTZFREUNDLICHER BEGLEITER.',
+                      ru: 'НЕЗАВИСИМЫЙ КУРИРУЕМЫЙ ПУТЕВОДИТЕЛЬ ПО ЧЕРНОГОРИИ. ПРИВАТНЫЙ СПУТНИК В ПУТЕШЕСТВИИ.',
+                      zh: '独立精选黑山旅行指南。注重隐私的专属旅伴。',
+                    } as Record<string, string>)[pdfLang] || 'INDEPENDENT CURATED GUIDE TO MONTENEGRO. PRIVACY-FIRST TRAVEL COMPANION.')
+                  : activeT.disclaimer_1;
       const disclaimerText = `${activeT.legal_disclaimer}: ${effectiveDisclaimer1} ${activeT.disclaimer_2}`;
       const wrappedDisclaimer = doc.splitTextToSize(sanitizePdfText(disclaimerText), 180);
       doc.text(wrappedDisclaimer.slice(0, 2), 15, legalY + 3.5);
@@ -14212,9 +14995,17 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
           ? 'IDEMO BESPOKE TRAVEL DOSSIER • CROATIA PRIVATE CONCIERGE'
           : activeCountryId === 'hungary'
             ? 'IDEMO BESPOKE TRAVEL DOSSIER • HUNGARY PRIVATE CONCIERGE'
-            : isNonSerbiaPlan
-              ? 'IDEMO BESPOKE TRAVEL DOSSIER • MONTENEGRO PRIVATE CONCIERGE'
-              : 'IDEMO BESPOKE TRAVEL DOSSIER • SERBIA PRIVATE CONCIERGE'
+            : activeCountryId === 'spain'
+              ? 'IDEMO BESPOKE TRAVEL DOSSIER • SPAIN CURATED GUIDE'
+              : activeCountryId === 'greece'
+                ? 'IDEMO BESPOKE TRAVEL DOSSIER • GREECE CURATED GUIDE'
+                : activeCountryId === 'turkey'
+                  ? 'IDEMO BESPOKE TRAVEL DOSSIER • TURKEY CURATED GUIDE'
+                  : activeCountryId === 'italy'
+                    ? 'IDEMO BESPOKE TRAVEL DOSSIER • ITALY CURATED GUIDE'
+                    : activeCountryId === 'montenegro'
+                    ? 'IDEMO BESPOKE TRAVEL DOSSIER • MONTENEGRO PRIVATE CONCIERGE'
+                    : 'IDEMO BESPOKE TRAVEL DOSSIER • SERBIA PRIVATE CONCIERGE'
       );
       const footerText2 = sanitizePdfText(`${pL.planItem.toUpperCase()} ${idx + 1} OF ${scheduledItems.length}`);
       doc.text(footerText1, 15, pageHeight - 10.5);
@@ -14229,9 +15020,17 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
       ? 'idemo-croatia-travel-plan.pdf'
       : activeCountryId === 'hungary'
         ? 'idemo-hungary-travel-plan.pdf'
-        : isNonSerbiaPlan
-          ? 'idemo-montenegro-travel-plan.pdf'
-          : 'idemo-travel-plan.pdf';
+        : activeCountryId === 'spain'
+          ? 'idemo-spain-travel-plan.pdf'
+          : activeCountryId === 'greece'
+            ? 'idemo-greece-travel-plan.pdf'
+            : activeCountryId === 'turkey'
+              ? 'idemo-turkey-travel-plan.pdf'
+              : activeCountryId === 'italy'
+                ? 'idemo-italy-travel-plan.pdf'
+                : activeCountryId === 'montenegro'
+                ? 'idemo-montenegro-travel-plan.pdf'
+                : 'idemo-travel-plan.pdf';
 
   const handleDownloadPDF = async () => {
     const doc = await generatePdfDocument();
@@ -14263,9 +15062,17 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
                   ? (language === 'sr' ? 'Pogledaj moj skrojeni plan za Hrvatsku!' : 'Check out my custom itinerary for Croatia!')
                   : activeCountryId === 'hungary'
                     ? (language === 'hu' ? 'Nézze meg az egyedi magyarországi útitervemet!' : language === 'sr' ? 'Pogledaj moj skrojeni plan za Mađarsku!' : 'Check out my custom itinerary for Hungary!')
-                    : isNonSerbiaPlan
-                      ? (language === 'sr' ? 'Pogledaj moj skrojeni plan za Crnu Goru!' : 'Check out my custom itinerary for Montenegro!')
-                      : (language === 'sr' ? 'Pogledaj moj skrojeni plan za Srbiju!' : 'Check out my custom itinerary for Serbia!')
+                    : activeCountryId === 'spain'
+                      ? (language === 'es' ? '¡Mira mi itinerario personalizado por España!' : language === 'sr' ? 'Pogledaj moj skrojeni plan za Španiju!' : 'Check out my custom itinerary for Spain!')
+                      : activeCountryId === 'greece'
+                        ? (language === 'sr' ? 'Pogledaj moj skrojeni plan za Grčku!' : 'Check out my custom itinerary for Greece!')
+                        : activeCountryId === 'turkey'
+                          ? (language === 'sr' ? 'Pogledaj moj skrojeni plan za Tursku!' : language === 'es' ? '¡Mira mi itinerario personalizado por Turquía!' : language === 'de' ? 'Schau dir meinen maßgeschneiderten Türkei-Reiseplan an!' : language === 'hu' ? 'Nézze meg az egyedi törökországi útitervemet!' : language === 'ru' ? 'Посмотрите мой авторский маршрут по Турции!' : language === 'zh' ? '快来看看我定制的土耳其专属行程！' : 'Check out my custom itinerary for Turkey!')
+                          : activeCountryId === 'italy'
+                            ? (language === 'sr' ? 'Pogledaj moj skrojeni plan za Italiju!' : language === 'es' ? '¡Mira mi itinerario personalizado por Italia!' : language === 'de' ? 'Schau dir meinen maßgeschneiderten Italien-Reiseplan an!' : language === 'hu' ? 'Nézze meg az egyedi olaszországi útitervemet!' : language === 'ru' ? 'Посмотрите мой авторский маршрут по Италии!' : language === 'zh' ? '快来看看我定制的意大利专属行程！' : 'Check out my custom itinerary for Italy!')
+                            : activeCountryId === 'montenegro'
+                            ? (language === 'sr' ? 'Pogledaj moj skrojeni plan za Crnu Goru!' : 'Check out my custom itinerary for Montenegro!')
+                            : (language === 'sr' ? 'Pogledaj moj skrojeni plan za Srbiju!' : 'Check out my custom itinerary for Serbia!')
               });
               return;
             } catch (shareErr: any) {
@@ -15139,21 +15946,63 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
                                       ? (({
                                           en: 'INDEPENDENT CURATED GUIDE TO HUNGARY. PRIVACY-FIRST TRAVEL COMPANION.',
                                           sr: 'NEZAVISNI KURIRANI VODIČ ZA MAĐARSKU. PUTNI SAPUTNIK BEZ PRAĆENJA.',
+                                          hu: 'FÜGGETLEN KURÁTORT ÚTIKALAUZ MAGYARORSZÁGHOZ. ADATVÉDELEM-ELSŐ ÚTITÁRS.',
                                           es: 'GUÍA CURADA INDEPENDIENTE DE HUNGRÍA. COMPAÑERO DE VIAJE PRIVADO.',
                                           de: 'UNABHÄNGIGER KURATIERTER REISEFÜHRER FÜR UNGARN. DATENSCHUTZFREUNDLICHER BEGLEITER.',
                                           ru: 'НЕЗАВИСИМЫЙ КУРИРУЕМЫЙ ПУТЕВОДИТЕЛЬ ПО ВЕНГРИИ. ПРИВАТНЫЙ СПУТНИК В ПУТЕШЕСТВИИ.',
                                           zh: '独立精选匈牙利旅行指南。注重隐私的专属旅伴。',
                                         } as Record<string, string>)[previewLang] || 'INDEPENDENT CURATED GUIDE TO HUNGARY. PRIVACY-FIRST TRAVEL COMPANION.')
-                                      : isNonSerbiaPlan
+                                      : activeCountryId === 'turkey'
                                         ? (({
-                                            en: 'INDEPENDENT CURATED GUIDE TO MONTENEGRO. PRIVACY-FIRST TRAVEL COMPANION.',
-                                            sr: 'NEZAVISNI KURIRANI VODIČ ZA CRNU GORU. PUTNI SAPUTNIK BEZ PRAĆENJA.',
-                                            es: 'GUÍA CURADA INDEPENDIENTE DE MONTENEGRO. COMPAÑERO DE VIAJE PRIVADO.',
-                                            de: 'UNABHÄNGIGER KURATIERTER REISEFÜHRER FÜR MONTENEGRO. DATENSCHUTZFREUNDLICHER BEGLEITER.',
-                                            ru: 'НЕЗАВИСИМЫЙ КУРИРУЕМЫЙ ПУТЕВОДИТЕЛЬ ПО ЧЕРНОГОРИИ. ПРИВАТНЫЙ СПУТНИК В ПУТЕШЕСТВИИ.',
-                                            zh: '独立精选黑山旅行指南。注重隐私的专属旅伴。',
-                                          } as Record<string, string>)[previewLang] || 'INDEPENDENT CURATED GUIDE TO MONTENEGRO. PRIVACY-FIRST TRAVEL COMPANION.')
-                                        : activeT.disclaimer_1} {activeT.disclaimer_2}
+                                            en: 'INDEPENDENT CURATED GUIDE TO TURKEY. PRIVACY-FIRST TRAVEL COMPANION.',
+                                            sr: 'NEZAVISNI KURIRANI VODIČ ZA TURSKU. PUTNI SAPUTNIK BEZ PRAĆENJA.',
+                                            hu: 'FÜGGETLEN KURÁTORT ÚTIKALAUZ TÖRÖKORSZÁGHOZ. ADATVÉDELEM-ELSŐ ÚTITÁRS.',
+                                            es: 'GUÍA CURADA INDEPENDIENTE DE TURQUÍA. COMPAÑERO DE VIAJE PRIVADO.',
+                                            de: 'UNABHÄNGIGER KURATIERTER REISEFÜHRER FÜR DIE TÜRKEI. DATENSCHUTZFREUNDLICHER BEGLEITER.',
+                                            ru: 'НЕЗАВИСИМЫЙ КУРИРУЕМЫЙ ПУТЕВОДИТЕЛЬ ПО ТУРЦИИ. ПРИВАТНЫЙ СПУТНИК В ПУТЕШЕСТВИИ.',
+                                            zh: '独立精选土耳其旅行指南。注重隐私的专属旅伴。',
+                                          } as Record<string, string>)[previewLang] || 'INDEPENDENT CURATED GUIDE TO TURKEY. PRIVACY-FIRST TRAVEL COMPANION.')
+                                        : activeCountryId === 'spain'
+                                          ? (({
+                                              en: 'INDEPENDENT CURATED GUIDE TO SPAIN. PRIVACY-FIRST TRAVEL COMPANION.',
+                                              sr: 'NEZAVISNI KURIRANI VODIČ ZA ŠPANIJU. PUTNI SAPUTNIK BEZ PRAĆENJA.',
+                                              hu: 'FÜGGETLEN KURÁTORT ÚTIKALAUZ SPANYOLORSZÁGHOZ. ADATVÉDELEM-ELSŐ ÚTITÁRS.',
+                                              es: 'GUÍA CURADA INDEPENDIENTE DE ESPAÑA. COMPAÑERO DE VIAJE PRIVADO.',
+                                              de: 'UNABHÄNGIGER KURATIERTER REISEFÜHRER FÜR SPANIEN. DATENSCHUTZFREUNDLICHER BEGLEITER.',
+                                              ru: 'НЕЗАВИСИМЫЙ КУРИРУЕМЫЙ ПУТЕВОДИТЕЛЬ ПО ИСПАНИИ. ПРИВАТНЫЙ СПУТНИК В ПУТЕШЕСТВИИ.',
+                                              zh: '独立精选西班牙旅行指南。注重隐私的专属旅伴。',
+                                            } as Record<string, string>)[previewLang] || 'INDEPENDENT CURATED GUIDE TO SPAIN. PRIVACY-FIRST TRAVEL COMPANION.')
+                                          : activeCountryId === 'greece'
+                                            ? (({
+                                                en: 'INDEPENDENT CURATED GUIDE TO GREECE. PRIVACY-FIRST TRAVEL COMPANION.',
+                                                sr: 'NEZAVISNI KURIRANI VODIČ ZA GRČKU. PUTNI SAPUTNIK BEZ PRAĆENJA.',
+                                                hu: 'FÜGGETLEN KURÁTORT ÚTIKALAUZ GÖRÖGORSZÁGHOZ. ADATVÉDELEM-ELSŐ ÚTITÁRS.',
+                                                es: 'GUÍA CURADA INDEPENDIENTE DE GRECIA. COMPAÑERO DE VIAJE PRIVADO.',
+                                                de: 'UNABHÄNGIGER KURATIERTER REISEFÜHRER FÜR GRIECHENLAND. DATENSCHUTZFREUNDLICHER BEGLEITER.',
+                                                ru: 'НЕЗАВИСИМЫЙ КУРИРУЕМЫЙ ПУТЕВОДИТЕЛЬ ПО ГРЕЦИИ. ПРИВАТНЫЙ СПУТНИК В ПУТЕШЕСТВИИ.',
+                                                zh: '独立精选希腊旅行指南。注重隐私的专属旅伴。',
+                                              } as Record<string, string>)[previewLang] || 'INDEPENDENT CURATED GUIDE TO GREECE. PRIVACY-FIRST TRAVEL COMPANION.')
+                                            : activeCountryId === 'italy'
+                                              ? (({
+                                                  en: 'INDEPENDENT CURATED GUIDE TO ITALY. PRIVACY-FIRST TRAVEL COMPANION.',
+                                                  sr: 'NEZAVISNI KURIRANI VODIČ ZA ITALIJU. PUTNI SAPUTNIK BEZ PRAĆENJA.',
+                                                  hu: 'FÜGGETLEN KURÁTORT ÚTIKALAUZ OLASZORSZÁGHOZ. ADATVÉDELEM-ELSŐ ÚTITÁRS.',
+                                                  es: 'GUÍA CURADA INDEPENDIENTE DE ITALIA. COMPAÑERO DE VIAJE PRIVADO.',
+                                                  de: 'UNABHÄNGIGER KURATIERTER REISEFÜHRER FÜR ITALIEN. DATENSCHUTZFREUNDLICHER BEGLEITER.',
+                                                  ru: 'НЕЗАВИСИМЫЙ КУРИРУЕМЫЙ ПУТЕВОДИТЕЛЬ ПО ИТАЛИИ. ПРИВАТНЫЙ СПУТНИК В ПУТЕШЕСТВИИ.',
+                                                  zh: '独立精选意大利旅行指南。注重隐私的专属旅伴。',
+                                                } as Record<string, string>)[previewLang] || 'INDEPENDENT CURATED GUIDE TO ITALY. PRIVACY-FIRST TRAVEL COMPANION.')
+                                              : isNonSerbiaPlan
+                                                ? (({
+                                                    en: 'INDEPENDENT CURATED GUIDE TO MONTENEGRO. PRIVACY-FIRST TRAVEL COMPANION.',
+                                                    sr: 'NEZAVISNI KURIRANI VODIČ ZA CRNU GORU. PUTNI SAPUTNIK BEZ PRAĆENJA.',
+                                                    hu: 'FÜGGETLEN KURÁTORT ÚTIKALAUZ MONTENEGRÓHOZ. ADATVÉDELEM-ELSŐ ÚTITÁRS.',
+                                                    es: 'GUÍA CURADA INDEPENDIENTE DE MONTENEGRO. COMPAÑERO DE VIAJE PRIVADO.',
+                                                    de: 'UNABHÄNGIGER KURATIERTER REISEFÜHRER FÜR MONTENEGRO. DATENSCHUTZFREUNDLICHER BEGLEITER.',
+                                                    ru: 'НЕЗАВИСИМЫЙ КУРИРУЕМЫЙ ПУТЕВОДИТЕЛЬ ПО ЧЕРНОГОРИИ. ПРИВАТНЫЙ СПУТНИК В ПУТЕШЕСТВИИ.',
+                                                    zh: '独立精选黑山旅行指南。注重隐私的专属旅伴。',
+                                                  } as Record<string, string>)[previewLang] || 'INDEPENDENT CURATED GUIDE TO MONTENEGRO. PRIVACY-FIRST TRAVEL COMPANION.')
+                                                : activeT.disclaimer_1} {activeT.disclaimer_2}
                                 </p>
                                 <div className="border-t border-[#EBE9E0] pt-1.5 flex justify-between items-center font-bold uppercase tracking-wider">
                                   <span>{pL.footerBrandLine}</span>
@@ -16026,8 +16875,8 @@ function ExploreScreen({
   triggerHaptic: propHaptic
 }: any) {
   const activeCountryId: CountryId =
-    selectedCountryId === 'montenegro' || selectedCountryId === 'croatia' || selectedCountryId === 'hungary'
-      ? selectedCountryId
+    selectedCountryId
+      ? findCountryConfigStrict(selectedCountryId)?.id || selectedCountryId
       : 'serbia';
   const activeRegions = useMemo(() => getRegionsForCountry(activeCountryId), [activeCountryId]);
   const triggerHaptic = (pattern: number | number[] = 10) => {
@@ -16642,7 +17491,63 @@ function ExploreScreen({
                             : language === 'zh'
                               ? '请尝试清除筛选条件或放宽搜索，以查看更多匈牙利精选体验。'
                               : 'Try clearing a filter or broadening your search to view more curated Hungary experiences.')
-                : (t.no_explore_matches_desc || 'Try clearing a filter or broadening your search to view more curated Serbia experiences.')}
+                : activeCountryId === 'spain'
+                  ? (language === 'es'
+                      ? 'Pruebe a quitar un filtro o ampliar la búsqueda para ver más experiencias curadas en España.'
+                      : language === 'sr'
+                        ? 'Pokušajte da uklonite neki filter ili proširite pretragu za više odabranih iskustava u Španiji.'
+                        : language === 'hu'
+                          ? 'Próbáljon meg törölni egy szűrőt vagy bővíteni a keresést további válogatott spanyolországi élményekért.'
+                          : language === 'de'
+                            ? 'Entfernen Sie einen Filter oder erweitern Sie Ihre Suche für weitere kuratierte Erlebnisse in Spanien.'
+                            : language === 'ru'
+                              ? 'Снимите фильтр или расширьте поиск, чтобы увидеть больше авторских впечатлений в Испании.'
+                              : language === 'zh'
+                                ? '请尝试清除筛选条件或放宽搜索，以查看更多西班牙精选体验。'
+                                : 'Try clearing a filter or broadening your search to view more curated Spain experiences.')
+                  : activeCountryId === 'greece'
+                    ? (language === 'sr'
+                        ? 'Pokušajte da uklonite neki filter ili proširite pretragu za više odabranih iskustava u Grčkoj.'
+                        : language === 'es'
+                          ? 'Pruebe a quitar un filtro o ampliar la búsqueda para ver más experiencias curadas en Grecia.'
+                          : language === 'hu'
+                            ? 'Próbáljon meg törölni egy szűrőt vagy bővíteni a keresést további válogatott görögországi élményekért.'
+                            : language === 'de'
+                              ? 'Entfernen Sie einen Filter oder erweitern Sie Ihre Suche für weitere kuratierte Erlebnisse in Griechenland.'
+                              : language === 'ru'
+                                ? 'Снимите фильтр или расширьте поиск, чтобы увидеть больше авторских впечатлений в Греции.'
+                                : language === 'zh'
+                                  ? '请尝试清除筛选条件或放宽搜索，以查看更多希腊精选体验。'
+                                  : 'Try clearing a filter or broadening your search to view more curated Greece experiences.')
+                    : activeCountryId === 'turkey'
+                      ? (language === 'sr'
+                          ? 'Pokušajte da uklonite neki filter ili proširite pretragu za više odabranih iskustava u Turskoj.'
+                          : language === 'es'
+                            ? 'Pruebe a quitar un filtro o ampliar la búsqueda para ver más experiencias curadas en Turquía.'
+                            : language === 'hu'
+                              ? 'Próbáljon meg törölni egy szűrőt vagy bővíteni a keresést további válogatott törökországi élményekért.'
+                              : language === 'de'
+                                ? 'Entfernen Sie einen Filter oder erweitern Sie Ihre Suche für weitere kuratierte Erlebnisse in der Türkei.'
+                                : language === 'ru'
+                                  ? 'Снимите фильтр или расширьте поиск, чтобы увидеть больше авторских впечатлений в Турции.'
+                                  : language === 'zh'
+                                    ? '请尝试清除筛选条件或放宽搜索，以查看更多土耳其精选体验。'
+                                    : 'Try clearing a filter or broadening your search to view more curated Turkey experiences.')
+                      : activeCountryId === 'italy'
+                        ? (language === 'sr'
+                            ? 'Pokušajte da uklonite neki filter ili proširite pretragu za više odabranih iskustava u Italiji.'
+                            : language === 'es'
+                              ? 'Pruebe a quitar un filtro o ampliar la búsqueda para ver más experiencias curadas en Italia.'
+                              : language === 'hu'
+                                ? 'Próbáljon meg törölni egy szűrőt vagy bővíteni a keresést további válogatott olaszországi élményekért.'
+                                : language === 'de'
+                                  ? 'Entfernen Sie einen Filter oder erweitern Sie Ihre Suche für weitere kuratierte Erlebnisse in Italien.'
+                                  : language === 'ru'
+                                    ? 'Снимите фильтр или расширьте поиск, чтобы увидеть больше авторских впечатлений в Италии.'
+                                    : language === 'zh'
+                                      ? '请尝试清除筛选条件或放宽搜索，以查看更多意大利精选体验。'
+                                      : 'Try clearing a filter or broadening your search to view more curated Italy experiences.')
+                        : (t.no_explore_matches_desc || 'Try clearing a filter or broadening your search to view more curated Serbia experiences.')}
         </p>
         <button
           type="button"
@@ -16811,7 +17716,63 @@ function ExploreScreen({
                               : language === 'zh'
                                 ? '探索匈牙利'
                                 : 'Explore Hungary')
-                  : (t.explore_serbia || 'Explore Serbia')}
+                  : activeCountryId === 'spain'
+                    ? (language === 'es'
+                        ? 'Explorar España'
+                        : language === 'sr'
+                          ? 'Istraži Španiju'
+                          : language === 'hu'
+                            ? 'Fedezze fel Spanyolországot'
+                            : language === 'de'
+                              ? 'Spanien entdecken'
+                              : language === 'ru'
+                                ? 'Открыть Испанию'
+                                : language === 'zh'
+                                  ? '探索西班牙'
+                                  : 'Explore Spain')
+                    : activeCountryId === 'greece'
+                      ? (language === 'sr'
+                          ? 'Istraži Grčku'
+                          : language === 'es'
+                            ? 'Explorar Grecia'
+                            : language === 'hu'
+                              ? 'Fedezze fel Görögországot'
+                              : language === 'de'
+                                ? 'Griechenland entdecken'
+                                : language === 'ru'
+                                  ? 'Открыть Грецию'
+                                  : language === 'zh'
+                                    ? '探索希腊'
+                                    : 'Explore Greece')
+                      : activeCountryId === 'turkey'
+                        ? (language === 'sr'
+                            ? 'Istraži Tursku'
+                            : language === 'es'
+                              ? 'Explorar Turquía'
+                              : language === 'hu'
+                                ? 'Fedezze fel Törökországot'
+                                : language === 'de'
+                                  ? 'Türkei entdecken'
+                                  : language === 'ru'
+                                    ? 'Открыть Турцию'
+                                    : language === 'zh'
+                                      ? '探索土耳其'
+                                      : 'Explore Turkey')
+                        : activeCountryId === 'italy'
+                          ? (language === 'sr'
+                              ? 'Istraži Italiju'
+                              : language === 'es'
+                                ? 'Explorar Italia'
+                                : language === 'hu'
+                                  ? 'Fedezze fel Olaszországot'
+                                  : language === 'de'
+                                    ? 'Italien entdecken'
+                                    : language === 'ru'
+                                      ? 'Открыть Италию'
+                                      : language === 'zh'
+                                        ? '探索意大利'
+                                        : 'Explore Italy')
+                          : (t.explore_serbia || 'Explore Serbia')}
           </h1>
           <CompanionHelpButton context="explore_filters" className="-mr-2 shrink-0" />
         </div>
@@ -17146,7 +18107,63 @@ function ExploreScreen({
                                       : language === 'zh'
                                         ? '匈牙利地区'
                                         : 'Hungary Regions')
-                          : (t.areas_label || 'Belgrade Areas')}
+                          : activeCountryId === 'spain'
+                            ? (language === 'es'
+                                ? 'Regiones de España'
+                                : language === 'sr'
+                                  ? 'Regije Španije'
+                                  : language === 'hu'
+                                    ? 'Spanyolország régiói'
+                                    : language === 'de'
+                                      ? 'Regionen Spaniens'
+                                      : language === 'ru'
+                                        ? 'Регионы Испании'
+                                        : language === 'zh'
+                                          ? '西班牙地区'
+                                          : 'Spain Regions')
+                            : activeCountryId === 'greece'
+                              ? (language === 'sr'
+                                  ? 'Regije Grčke'
+                                  : language === 'es'
+                                    ? 'Regiones de Grecia'
+                                    : language === 'hu'
+                                      ? 'Görögország régiói'
+                                      : language === 'de'
+                                        ? 'Regionen Griechenlands'
+                                        : language === 'ru'
+                                          ? 'Регионы Греции'
+                                          : language === 'zh'
+                                            ? '希腊地区'
+                                            : 'Greece Regions')
+                              : activeCountryId === 'turkey'
+                                ? (language === 'sr'
+                                    ? 'Regije Turske'
+                                    : language === 'es'
+                                      ? 'Regiones de Turquía'
+                                      : language === 'hu'
+                                        ? 'Törökország régiói'
+                                        : language === 'de'
+                                          ? 'Regionen der Türkei'
+                                          : language === 'ru'
+                                            ? 'Регионы Турции'
+                                            : language === 'zh'
+                                              ? '土耳其地区'
+                                              : 'Turkey Regions')
+                                : activeCountryId === 'italy'
+                                  ? (language === 'sr'
+                                      ? 'Regije Italije'
+                                      : language === 'es'
+                                        ? 'Regiones de Italia'
+                                        : language === 'hu'
+                                          ? 'Olaszország régiói'
+                                          : language === 'de'
+                                            ? 'Regionen Italiens'
+                                            : language === 'ru'
+                                              ? 'Регионы Италии'
+                                              : language === 'zh'
+                                                ? '意大利地区'
+                                                : 'Italy Regions')
+                                  : (t.areas_label || 'Belgrade Areas')}
                   </span>
                   {selectedAreaId && (
                     <button

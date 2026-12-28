@@ -7,7 +7,11 @@ import { Recommendation } from '../types';
 import { getSupabaseClient, isSupabaseConfigured } from './supabaseClient';
 import { CANONICAL_PRIMARY_MEDIA_MAP } from '../data/canonicalPrimaryMediaMap';
 import { getActiveDestinationPackage } from './destinationPackageManager';
-import { getApprovedPrimaryMedia, extractPersistedMediaApproval } from './recommendationMediaService';
+import {
+  getApprovedPrimaryMedia,
+  extractPersistedMediaApproval,
+  extractPersistedMediaGallery,
+} from './recommendationMediaService';
 import { isRecordForCountry, isSerbiaDestinationRecord } from './destinationIsolation';
 import { safeStorage } from './safeStorage';
 import { CountryIsoCode, findCountryConfigStrict, getAllRegisteredCountries } from '../config/countries';
@@ -612,6 +616,13 @@ export const loadRecommendations = async (
         staticMatch?.image ||
         fallbackCountryImage;
       const persistedMediaApproval = extractPersistedMediaApproval(meta);
+      const persistedMediaGallery = extractPersistedMediaGallery(meta);
+      const persistedMediaReviewStatus =
+        typeof meta.mediaReviewStatus === 'string' && meta.mediaReviewStatus.trim()
+          ? meta.mediaReviewStatus.trim()
+          : undefined;
+      const isMandatoryRoots =
+        meta.mandatoryRoots === true || String(meta.mandatoryRoots || '').toLowerCase() === 'true';
       const approvedImage = getApprovedPrimaryMedia(recId, candidateImage, persistedMediaApproval);
 
       mappedRecommendations.push({
@@ -626,6 +637,9 @@ export const loadRecommendations = async (
         longDescription: row.long_description_en || row.short_description_en || staticMatch?.longDescription || '',
         image: approvedImage,
         mediaApproval: persistedMediaApproval,
+        ...(persistedMediaGallery.length > 0 ? { mediaGallery: persistedMediaGallery } : {}),
+        ...(persistedMediaReviewStatus ? { mediaReviewStatus: persistedMediaReviewStatus } : {}),
+        ...(isMandatoryRoots ? { mandatoryRoots: true } : {}),
         duration: row.duration || staticMatch?.duration || '2-4 hours',
         travelTime: row.travel_time || staticMatch?.travelTime || '1-2 hours',
         travelTimeMinutes: row.travel_time_minutes ?? staticMatch?.travelTimeMinutes ?? 60,

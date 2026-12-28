@@ -32,7 +32,7 @@ import {
   activateDestinationPackage,
   rollbackToPreviousPackage
 } from '../../lib/destinationPackageManager';
-import { DestinationPackage, Recommendation, Partner } from '../../types';
+import { DestinationPackage, EditorialCollection, Recommendation, Partner } from '../../types';
 import { safeStorage } from '../../lib/safeStorage';
 import { INITIAL_RECOMMENDATIONS } from '../../data/recommendations/serbia';
 import { PARTNERS } from '../../data/partners';
@@ -55,6 +55,7 @@ import {
   formatCountryMediaIssueLabel,
   getCountryReadinessSummaryViaSupabase,
   isMandatoryMediaStandardEnforcedCountry,
+  listCountryEditorialCollectionsViaSupabase,
   listCountryReleasesViaSupabase,
   publishCountryReleaseViaEdgeFunction,
   rollbackCountryReleaseViaEdgeFunction,
@@ -115,6 +116,7 @@ export function StudioPublications({
   // Server-authoritative Mandatory Country Media Standard, 7-Language & Release readiness
   const [serverCountryReadiness, setServerCountryReadiness] = useState<CountryPersistedReadinessSummary | null>(null);
   const [serverReleases, setServerReleases] = useState<ServerCountryReleaseRecord[]>([]);
+  const [serverCountryCollections, setServerCountryCollections] = useState<EditorialCollection[]>([]);
   const [isLoadingServerMediaStandard, setIsLoadingServerMediaStandard] = useState<boolean>(false);
   const [isExecutingServerPublish, setIsExecutingServerPublish] = useState<boolean>(false);
   const [isExecutingServerRollback, setIsExecutingServerRollback] = useState<boolean>(false);
@@ -228,14 +230,21 @@ export function StudioPublications({
     return getAllPartners().filter((p) => isPartnerForCountry(activeCountryId, p));
   }, [activeCountryCode, activeCountryId]);
 
-  const countryCollections = useMemo(() => {
-    return activeCountryCode === 'RS' ? INITIAL_EDITORIAL_COLLECTIONS : [];
-  }, [activeCountryCode]);
+  const countryCollections = useMemo<EditorialCollection[]>(() => {
+    if (activeCountryCode === 'RS') {
+      return serverCountryCollections.length > 0 ? serverCountryCollections : INITIAL_EDITORIAL_COLLECTIONS;
+    }
+    return serverCountryCollections;
+  }, [activeCountryCode, serverCountryCollections]);
 
-  // Calculate overall release readiness summary (strictly isolated to active country)
+  // Calculate overall release readiness summary (authoritative server readiness for international countries)
   const readinessSummary: OverallReleaseReadinessResult = useMemo(
-    () => calculateOverallReleaseReadiness(countryRecommendations, countryPartners),
-    [countryRecommendations, countryPartners]
+    () =>
+      calculateOverallReleaseReadiness(countryRecommendations, countryPartners, {
+        countryCode: activeCountryCode,
+        serverReadiness: serverCountryReadiness,
+      }),
+    [countryRecommendations, countryPartners, activeCountryCode, serverCountryReadiness]
   );
 
   const refreshServerGovernanceState = async () => {
@@ -243,17 +252,37 @@ export function StudioPublications({
     if (!sb) {
       setServerCountryReadiness(null);
       setServerReleases([]);
+      setServerCountryCollections([]);
       return;
     }
     setIsLoadingServerMediaStandard(true);
     try {
-      const [summary, releasesRes] = await Promise.all([
+      const [summary, releasesRes, collectionsRes] = await Promise.all([
         getCountryReadinessSummaryViaSupabase(sb, activeCountryCode),
         listCountryReleasesViaSupabase(sb, activeCountryCode),
+        listCountryEditorialCollectionsViaSupabase(sb, activeCountryCode),
       ]);
       const releases = releasesRes.releases || [];
       setServerCountryReadiness(summary);
       setServerReleases(releases);
+      setServerCountryCollections(
+        (collectionsRes.collections || []).map((col) => ({
+          id: col.id,
+          dbId: col.id,
+          countryCode: col.country_code,
+          slug: col.slug,
+          presentationMode: (col.presentation_mode as EditorialCollection['presentationMode']) || 'curated_selection',
+          sortOrder: col.sort_order ?? 10,
+          titleEn: String(col.translations?.en?.title || col.id),
+          subtitleEn: String(col.translations?.en?.subtitle || ''),
+          introductionEn: String(col.translations?.en?.introduction || ''),
+          heroImage: String(col.hero_image || ''),
+          category: String(col.category || 'Heritage & Roots'),
+          recommendationIds: col.recommendation_ids,
+          translations: col.translations,
+          isPublished: col.is_published,
+        }))
+      );
 
       if (releases.length > 0) {
         const mappedHistory: PackageReleaseRecord[] = releases.map((rel) => ({
@@ -308,7 +337,15 @@ export function StudioPublications({
     if (activeCountryCode !== 'RS') {
       try {
         const active = await getActiveDestinationPackage(activeCountryId);
-        if (active && active.manifest?.destinationId === activeCountryId) {
+        const hasRealPublishedPayload = Boolean(
+          active &&
+            active.manifest?.destinationId === activeCountryId &&
+            Array.isArray(active.recommendations) &&
+            active.recommendations.length > 0 &&
+            active.manifest?.packageVersion &&
+            active.manifest.packageVersion !== '0.1.0'
+        );
+        if (hasRealPublishedPayload && active) {
           setActivePkg(active);
           setIntegrityStatus('Server-Synced Offline Package Verified');
           return;
@@ -744,165 +781,192 @@ export function StudioPublications({
         </div>
       )}
 
-      {/* ACTIVE PUBLISHED PACKAGE BANNER */}
-      {activePkg && (
-        <div className="bg-white border border-[#E5E3DB] rounded-3xl p-6 shadow-xs space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E5E3DB] pb-4">
-            <div className="flex items-center gap-3">
-              <div className="p-3 bg-[#FAF9F5] border border-[#E5E3DB] rounded-2xl text-[#8A1F1F]">
-                <PackageCheck size={26} />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-mono uppercase tracking-widest text-[#8C8A7D] font-bold">
-                    CURRENTLY ACTIVE PUBLISHED PACKAGE
-                  </span>
-                  <span className="px-2 py-0.5 bg-[#23251E] text-[#C5A059] rounded-md font-mono text-[9px] font-bold">
-                    CANONICAL RELEASE
-                  </span>
+      {/* ACTIVE PUBLISHED PACKAGE BANNER (shown ONLY when an authoritative published package exists) */}
+      {(() => {
+        const activeServerRelease = serverReleases.find((r) => r.status === 'ACTIVE') || null;
+        const shouldShowPublishedBanner =
+          activeCountryCode === 'RS'
+            ? Boolean(activePkg)
+            : Boolean(activeServerRelease || (isCountryLive && activePkg && (activePkg.recommendations?.length ?? 0) > 0));
+
+        if (!shouldShowPublishedBanner) return null;
+
+        const displayedVersion =
+          activeServerRelease?.package_version || activePkg?.manifest?.packageVersion || '—';
+        const displayedPublishedAt =
+          activeServerRelease?.published_at || activeServerRelease?.created_at || activePkg?.manifest?.publishedAt;
+        const displayedRecCount =
+          activeServerRelease?.recommendation_count ?? activePkg?.recommendations?.length ?? 0;
+        const displayedColCount =
+          activeServerRelease?.collection_count ?? activePkg?.editorialCollections?.length ?? 0;
+        const displayedPartnerCount =
+          activeServerRelease?.partner_count ?? activePkg?.partners?.length ?? 0;
+        const displayedSizeBytes =
+          activeServerRelease?.package_size_bytes ?? activePkg?.manifest?.packageSizeBytes ?? 0;
+        const displayedSha256 =
+          activeServerRelease?.sha256 || activePkg?.manifest?.sha256 || '—';
+
+        return (
+          <div className="bg-white border border-[#E5E3DB] rounded-3xl p-6 shadow-xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E5E3DB] pb-4">
+              <div className="flex items-center gap-3">
+                <div className="p-3 bg-[#FAF9F5] border border-[#E5E3DB] rounded-2xl text-[#8A1F1F]">
+                  <PackageCheck size={26} />
                 </div>
-                <h2 className="font-serif text-xl sm:text-2xl font-bold text-[#1E2E20] mt-0.5">
-                  {selectedDestination.name} (v{activePkg.manifest?.packageVersion || '1.2.0'})
-                </h2>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <div className="flex items-center gap-1.5 px-3 py-1.5 bg-[#E8F5E9] text-[#2E7D32] border border-[#C8E6C9] rounded-full text-xs font-mono font-bold">
-                <ShieldCheck size={15} />
-                <span>{integrityStatus}</span>
-              </div>
-              {/* Seven-Language Translation Completeness Gate (Server-Verified) */}
-              {(isMediaStandardEnforced || serverCountryReadiness) && (() => {
-                const requiredLangs = serverCountryReadiness?.translations_required_count ?? 30;
-                const completeLangs = serverCountryReadiness?.translations_complete_count ?? 0;
-                const missingTranslations = serverCountryReadiness?.missing_translation_recommendations ?? [];
-                const langPct = Math.min(100, Math.round((completeLangs / Math.max(1, requiredLangs)) * 100));
-                const isLangReady = !isMediaStandardEnforced || serverCountryReadiness?.translations_ready === true;
-
-                return (
-                  <div
-                    data-testid="publications-7lang-standard-card"
-                    className={`p-4 rounded-2xl border space-y-3 sm:col-span-2 ${
-                      isLangReady ? 'bg-[#FAF9F5] border-[#C8E6C9]' : 'bg-[#FAF9F5] border-[#DFC7CC]'
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-bold text-[#1E2E20] flex items-center gap-1.5 uppercase text-[10px]">
-                        <Globe2 size={14} className={isLangReady ? 'text-[#2E7D32]' : 'text-[#800020]'} />
-                        Seven-Language Release Standard (EN · SR · DE · ES · HU · RU · ZH)
-                      </span>
-                      <span
-                        data-testid="publications-7lang-progress-ratio"
-                        className={`font-bold tabular-nums text-xs ${
-                          isLangReady ? 'text-[#2E7D32]' : 'text-[#800020]'
-                        }`}
-                      >
-                        {isLoadingServerMediaStandard && !serverCountryReadiness
-                          ? 'Checking server...'
-                          : `${completeLangs}/${requiredLangs} Complete (7 Languages)`}
-                      </span>
-                    </div>
-
-                    <div className="w-full bg-[#E5E3DB] h-1.5 rounded-full overflow-hidden">
-                      <div
-                        className={`h-full transition-all duration-300 ${
-                          isLangReady ? 'bg-[#2E7D32]' : 'bg-[#800020]'
-                        }`}
-                        style={{ width: `${langPct}%` }}
-                      />
-                    </div>
-
-                    <p className="text-[11px] font-sans text-[#4A4C40] leading-relaxed">
-                      {!isMediaStandardEnforced
-                        ? `Existing live country (${activeCountryCode}) preserved. Server snapshot reports ${completeLangs} fully localized recommendations.`
-                        : isLangReady
-                        ? `All ${requiredLangs} recommendations have verified titles and descriptions across all 7 visitor languages (EN, SR, DE, ES, HU, RU, ZH).`
-                        : 'Incomplete private drafts save normally. Public country activation is blocked on the server until every eligible recommendation has human-verified translations across all 7 languages (never fabricated automatically).'}
-                    </p>
-
-                    {missingTranslations.length > 0 && (
-                      <div
-                        data-testid="publications-missing-7lang-list"
-                        className="rounded-xl bg-white border border-[#E5E3DB] overflow-hidden font-sans"
-                      >
-                        <div className="px-3 py-2 border-b border-[#E5E3DB] flex items-center justify-between text-[11px] font-semibold text-[#1E2E20]">
-                          <span>Recommendations Missing Languages ({missingTranslations.length})</span>
-                          <span className="font-mono text-[10px] text-[#8C8A7D]">Server-verified</span>
-                        </div>
-                        <div className="max-h-44 overflow-y-auto divide-y divide-[#ECE8DE]">
-                          {missingTranslations.map((item) => (
-                            <div
-                              key={item.source_id}
-                              className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11.5px]"
-                            >
-                              <div className="flex items-center gap-2 min-w-0">
-                                <span className="font-mono text-[10.5px] font-bold text-[#23251E] shrink-0">
-                                  {item.source_id}
-                                </span>
-                                <span className="text-[#1E2E20] truncate">{item.title_en}</span>
-                              </div>
-                              <div className="flex items-center gap-2 shrink-0">
-                                <span className="font-mono text-[10px] font-bold text-[#800020] uppercase">
-                                  Missing: {(item.missing_languages || []).join(', ')}
-                                </span>
-                                {onNavigateTab && (
-                                  <button
-                                    type="button"
-                                    onClick={() => onNavigateTab('recommendations', item.source_id)}
-                                    className="font-mono text-[10px] font-bold text-[#23251E] underline hover:text-[#800020] cursor-pointer"
-                                  >
-                                    Inspect
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-mono uppercase tracking-widest text-[#8C8A7D] font-bold">
+                      CURRENTLY ACTIVE PUBLISHED PACKAGE
+                    </span>
+                    <span className="px-2 py-0.5 bg-[#23251E] text-[#C5A059] rounded-md font-mono text-[9px] font-bold">
+                      {activeCountryCode === 'RS' ? 'CANONICAL RELEASE' : 'LIVE RELEASE'}
+                    </span>
                   </div>
-                );
-              })()}
+                  <h2 className="font-serif text-xl sm:text-2xl font-bold text-[#1E2E20] mt-0.5">
+                    {selectedDestination.name} (v{displayedVersion})
+                  </h2>
+                </div>
+              </div>
 
+              <div className="flex items-center gap-3">
+                <div className="flex items-center gap-1.5 px-3 py-1.5 bg-[#E8F5E9] text-[#2E7D32] border border-[#C8E6C9] rounded-full text-xs font-mono font-bold">
+                  <ShieldCheck size={15} />
+                  <span>{activeServerRelease ? 'Server Release Verified' : integrityStatus}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs font-mono">
+              <div className="p-4 rounded-2xl bg-[#FAF9F5] border border-[#E5E3DB]">
+                <span className="text-[9.5px] uppercase font-bold text-[#8C8A7D] block">Semantic Version</span>
+                <span className="text-xl font-serif font-bold text-[#1E2E20] mt-1 block">v{displayedVersion}</span>
+                <span className="text-[10px] text-[#8C8A7D] mt-0.5 block">
+                  Published: {displayedPublishedAt ? new Date(displayedPublishedAt).toLocaleDateString() : '—'}
+                </span>
+              </div>
+
+              <div className="p-4 rounded-2xl bg-[#FAF9F5] border border-[#E5E3DB]">
+                <span className="text-[9.5px] uppercase font-bold text-[#8C8A7D] block">Package Content Items</span>
+                <span className="text-xl font-serif font-bold text-[#1E2E20] mt-1 block">
+                  {displayedRecCount} Curations
+                </span>
+                <span className="text-[10px] text-[#8C8A7D] mt-0.5 block">
+                  {displayedColCount} Collections • {displayedPartnerCount} Partners
+                </span>
+              </div>
+
+              <div className="p-4 rounded-2xl bg-[#FAF9F5] border border-[#E5E3DB]">
+                <span className="text-[9.5px] uppercase font-bold text-[#8C8A7D] block">Payload Memory Size</span>
+                <span className="text-xl font-serif font-bold text-[#1E2E20] mt-1 block">
+                  {Math.round(displayedSizeBytes / 1024)} KB
+                </span>
+                <span className="text-[10px] text-[#2E7D32] mt-0.5 block">Optimized for offline cache</span>
+              </div>
+
+              <div className="p-4 rounded-2xl bg-[#FAF9F5] border border-[#E5E3DB]">
+                <span className="text-[9.5px] uppercase font-bold text-[#8C8A7D] block">SHA-256 Checksum Signature</span>
+                <span className="text-[10.5px] font-bold text-[#1E2E20] mt-1.5 block truncate font-mono" title={displayedSha256}>
+                  {displayedSha256}
+                </span>
+                <span className="text-[10px] text-[#8C8A7D] mt-0.5 block">Cryptographic integrity lock</span>
+              </div>
             </div>
           </div>
+        );
+      })()}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs font-mono">
-            <div className="p-4 rounded-2xl bg-[#FAF9F5] border border-[#E5E3DB]">
-              <span className="text-[9.5px] uppercase font-bold text-[#8C8A7D] block">Semantic Version</span>
-              <span className="text-xl font-serif font-bold text-[#1E2E20] mt-1 block">v{activePkg.manifest?.packageVersion || '1.2.0'}</span>
-              <span className="text-[10px] text-[#8C8A7D] mt-0.5 block">Published: {new Date(activePkg.manifest?.publishedAt || Date.now()).toLocaleDateString()}</span>
+      {/* SEVEN-LANGUAGE TRANSLATION COMPLETENESS GATE (Always visible for draft & live countries, Server-Verified) */}
+      {(isMediaStandardEnforced || serverCountryReadiness) && (() => {
+        const requiredLangs = serverCountryReadiness?.translations_required_count ?? 30;
+        const completeLangs = serverCountryReadiness?.translations_complete_count ?? 0;
+        const missingTranslations = serverCountryReadiness?.missing_translation_recommendations ?? [];
+        const langPct = Math.min(100, Math.round((completeLangs / Math.max(1, requiredLangs)) * 100));
+        const isLangReady = !isMediaStandardEnforced || serverCountryReadiness?.translations_ready === true;
+
+        return (
+          <div
+            data-testid="publications-7lang-standard-card"
+            className={`p-5 rounded-3xl border space-y-3 bg-white shadow-xs ${
+              isLangReady ? 'border-[#C8E6C9]' : 'border-[#DFC7CC]'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-mono font-bold text-[#1E2E20] flex items-center gap-1.5 uppercase text-[10px]">
+                <Globe2 size={14} className={isLangReady ? 'text-[#2E7D32]' : 'text-[#800020]'} />
+                Seven-Language Release Standard (EN · SR · DE · ES · HU · RU · ZH)
+              </span>
+              <span
+                data-testid="publications-7lang-progress-ratio"
+                className={`font-mono font-bold tabular-nums text-xs ${
+                  isLangReady ? 'text-[#2E7D32]' : 'text-[#800020]'
+                }`}
+              >
+                {isLoadingServerMediaStandard && !serverCountryReadiness
+                  ? 'Checking server...'
+                  : `${completeLangs}/${requiredLangs} Complete (7 Languages)`}
+              </span>
             </div>
 
-            <div className="p-4 rounded-2xl bg-[#FAF9F5] border border-[#E5E3DB]">
-              <span className="text-[9.5px] uppercase font-bold text-[#8C8A7D] block">Package Content Items</span>
-              <span className="text-xl font-serif font-bold text-[#1E2E20] mt-1 block">
-                {activePkg.recommendations?.length || 113} Curations
-              </span>
-              <span className="text-[10px] text-[#8C8A7D] mt-0.5 block">
-                {activePkg.editorialCollections?.length || 3} Collections • {activePkg.partners?.length || 5} Partners
-              </span>
+            <div className="w-full bg-[#E5E3DB] h-1.5 rounded-full overflow-hidden">
+              <div
+                className={`h-full transition-all duration-300 ${
+                  isLangReady ? 'bg-[#2E7D32]' : 'bg-[#800020]'
+                }`}
+                style={{ width: `${langPct}%` }}
+              />
             </div>
 
-            <div className="p-4 rounded-2xl bg-[#FAF9F5] border border-[#E5E3DB]">
-              <span className="text-[9.5px] uppercase font-bold text-[#8C8A7D] block">Payload Memory Size</span>
-              <span className="text-xl font-serif font-bold text-[#1E2E20] mt-1 block">
-                {Math.round((activePkg.manifest?.packageSizeBytes || 184520) / 1024)} KB
-              </span>
-              <span className="text-[10px] text-[#2E7D32] mt-0.5 block">Optimized for offline cache</span>
-            </div>
+            <p className="text-[11px] font-sans text-[#4A4C40] leading-relaxed">
+              {!isMediaStandardEnforced
+                ? `Existing live country (${activeCountryCode}) preserved. Server snapshot reports ${completeLangs} fully localized recommendations.`
+                : isLangReady
+                ? `All ${requiredLangs} recommendations have verified titles and descriptions across all 7 visitor languages (EN, SR, DE, ES, HU, RU, ZH).`
+                : 'Incomplete private drafts save normally. Public country activation is blocked on the server until every eligible recommendation has human-verified translations across all 7 languages (never fabricated automatically).'}
+            </p>
 
-            <div className="p-4 rounded-2xl bg-[#FAF9F5] border border-[#E5E3DB]">
-              <span className="text-[9.5px] uppercase font-bold text-[#8C8A7D] block">SHA-256 Checksum Signature</span>
-              <span className="text-[10.5px] font-bold text-[#1E2E20] mt-1.5 block truncate font-mono" title={activePkg.manifest?.sha256}>
-                {activePkg.manifest?.sha256 || '6867830f04884464af58d98946dd340c'}
-              </span>
-              <span className="text-[10px] text-[#8C8A7D] mt-0.5 block">Cryptographic integrity lock</span>
-            </div>
+            {missingTranslations.length > 0 && (
+              <div
+                data-testid="publications-missing-7lang-list"
+                className="rounded-xl bg-[#FAF9F5] border border-[#E5E3DB] overflow-hidden font-sans"
+              >
+                <div className="px-3 py-2 border-b border-[#E5E3DB] flex items-center justify-between text-[11px] font-semibold text-[#1E2E20]">
+                  <span>Recommendations Missing Languages ({missingTranslations.length})</span>
+                  <span className="font-mono text-[10px] text-[#8C8A7D]">Server-verified</span>
+                </div>
+                <div className="max-h-44 overflow-y-auto divide-y divide-[#ECE8DE]">
+                  {missingTranslations.map((item) => (
+                    <div
+                      key={item.source_id}
+                      className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11.5px]"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="font-mono text-[10.5px] font-bold text-[#23251E] shrink-0">
+                          {item.source_id}
+                        </span>
+                        <span className="text-[#1E2E20] truncate">{item.title_en}</span>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="font-mono text-[10px] font-bold text-[#800020] uppercase">
+                          Missing: {(item.missing_languages || []).join(', ')}
+                        </span>
+                        {onNavigateTab && (
+                          <button
+                            type="button"
+                            onClick={() => onNavigateTab('recommendations', item.source_id)}
+                            className="font-mono text-[10px] font-bold text-[#23251E] underline hover:text-[#800020] cursor-pointer"
+                          >
+                            Inspect
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* MAIN TWO-COLUMN LAYOUT: READINESS & PREPARATION ENGINE */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

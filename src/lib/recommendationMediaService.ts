@@ -134,12 +134,36 @@ export function clearHumanMediaApprovalsForTesting(): void {
 export interface PersistedMediaApprovalMeta {
   status: 'approved' | 'rolled_back' | 'pending';
   approvedImageUrl: string;
+  privateStorageRef?: string;
+  publicCdnUrl?: string;
   previousImageUrl?: string;
   approvingHuman: string;
   approvalTimestamp: string;
+  approverAuthorityScope?: string;
   reasonForChange?: string;
   licenseType?: string;
   attributionText?: string;
+  provenanceSource?: string;
+  sha256?: string;
+}
+
+export interface PersistedMediaGalleryItem {
+  assetId?: string;
+  storageRef: string;
+  publicCdnUrl?: string;
+  sortOrder: number;
+  licenseType?: string;
+  provenanceSource?: string;
+  attributionText?: string;
+  creatorName?: string;
+  acquisitionMethod?: string;
+  sourceUrl?: string;
+  altTextEn?: string;
+  sourceFilename?: string;
+  sha256?: string;
+  approvedBy?: string;
+  approverAuthorityScope?: string;
+  approvedAt?: string;
 }
 
 export interface ControlledMediaResolutionResult {
@@ -200,13 +224,123 @@ export function extractPersistedMediaApproval(metadata: unknown): PersistedMedia
   return {
     status,
     approvedImageUrl,
+    privateStorageRef: typeof obj.privateStorageRef === 'string' ? obj.privateStorageRef.trim() : undefined,
+    publicCdnUrl: typeof obj.publicCdnUrl === 'string' ? obj.publicCdnUrl.trim() : undefined,
     previousImageUrl: typeof obj.previousImageUrl === 'string' ? obj.previousImageUrl.trim() : undefined,
     approvingHuman,
     approvalTimestamp,
+    approverAuthorityScope: typeof obj.approverAuthorityScope === 'string' ? obj.approverAuthorityScope.trim() : undefined,
     reasonForChange: typeof obj.reasonForChange === 'string' ? obj.reasonForChange : undefined,
     licenseType: typeof obj.licenseType === 'string' ? obj.licenseType : undefined,
     attributionText: typeof obj.attributionText === 'string' ? obj.attributionText : undefined,
+    provenanceSource: typeof obj.provenanceSource === 'string' ? obj.provenanceSource : undefined,
+    sha256: typeof obj.sha256 === 'string' ? obj.sha256 : undefined,
   };
+}
+
+/**
+ * Safely extracts human-approved gallery photography from Supabase
+ * `recommendations.metadata.mediaGallery`, sorted deterministically by `sortOrder`.
+ */
+export function extractPersistedMediaGallery(metadata: unknown): PersistedMediaGalleryItem[] {
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) {
+    return [];
+  }
+  const raw = (metadata as Record<string, unknown>).mediaGallery;
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return [];
+  }
+
+  const items: PersistedMediaGalleryItem[] = [];
+  raw.forEach((entry, idx) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return;
+    const obj = entry as Record<string, unknown>;
+    const storageRef =
+      typeof obj.storageRef === 'string' && obj.storageRef.trim()
+        ? obj.storageRef.trim()
+        : typeof obj.publicCdnUrl === 'string' && obj.publicCdnUrl.trim()
+          ? obj.publicCdnUrl.trim()
+          : '';
+    if (!storageRef || isMalformedEmptyWebpRef(storageRef)) return;
+    const rawSort = typeof obj.sortOrder === 'number' && Number.isFinite(obj.sortOrder)
+      ? obj.sortOrder
+      : idx + 1;
+    items.push({
+      assetId: typeof obj.assetId === 'string' ? obj.assetId.trim() : undefined,
+      storageRef,
+      publicCdnUrl: typeof obj.publicCdnUrl === 'string' ? obj.publicCdnUrl.trim() : undefined,
+      sortOrder: rawSort,
+      licenseType: typeof obj.licenseType === 'string' ? obj.licenseType : undefined,
+      provenanceSource: typeof obj.provenanceSource === 'string' ? obj.provenanceSource : undefined,
+      attributionText: typeof obj.attributionText === 'string' ? obj.attributionText : undefined,
+      creatorName: typeof obj.creatorName === 'string' ? obj.creatorName : undefined,
+      acquisitionMethod: typeof obj.acquisitionMethod === 'string' ? obj.acquisitionMethod : undefined,
+      sourceUrl: typeof obj.sourceUrl === 'string' ? obj.sourceUrl : undefined,
+      altTextEn: typeof obj.altTextEn === 'string' ? obj.altTextEn : undefined,
+      sourceFilename: typeof obj.sourceFilename === 'string' ? obj.sourceFilename : undefined,
+      sha256: typeof obj.sha256 === 'string' ? obj.sha256 : undefined,
+      approvedBy: typeof obj.approvedBy === 'string' ? obj.approvedBy : undefined,
+      approverAuthorityScope: typeof obj.approverAuthorityScope === 'string' ? obj.approverAuthorityScope : undefined,
+      approvedAt: typeof obj.approvedAt === 'string' ? obj.approvedAt : undefined,
+    });
+  });
+
+  return items.sort((a, b) => a.sortOrder - b.sortOrder);
+}
+
+/**
+ * Single authoritative client-side check for whether a recommendation carries
+ * explicit human media approval (Principle 40) across all mapped shapes
+ * (top-level `rec.mediaApproval` from `recommendationsLoader`, `rec.mediaReviewStatus`,
+ * or raw Supabase `rec.metadata.mediaApproval` / `rec.metadata.mediaReviewStatus`).
+ *
+ * Strictly fails closed for unapproved, pending, rolled-back, or empty-image records.
+ */
+export function isRecommendationMediaHumanApproved(
+  rec: Record<string, any> | null | undefined
+): boolean {
+  if (!rec || typeof rec !== 'object') return false;
+
+  const topApproval = rec.mediaApproval;
+  if (
+    topApproval &&
+    typeof topApproval === 'object' &&
+    String(topApproval.status || '').trim().toLowerCase() === 'approved' &&
+    typeof topApproval.approvedImageUrl === 'string' &&
+    !isMalformedEmptyWebpRef(topApproval.approvedImageUrl)
+  ) {
+    return true;
+  }
+
+  const metaApproval = rec.metadata?.mediaApproval;
+  if (metaApproval && typeof metaApproval === 'object') {
+    const metaStatus = String(metaApproval.status || '').trim().toLowerCase();
+    const metaDecision = String(metaApproval.decision || '').trim().toUpperCase();
+    const metaRef = String(
+      metaApproval.approvedImageUrl ||
+        metaApproval.privateStorageRef ||
+        metaApproval.storagePath ||
+        metaApproval.objectPath ||
+        rec.image ||
+        rec.image_url ||
+        ''
+    ).trim();
+    if ((metaStatus === 'approved' || metaDecision === 'APPROVED') && !isMalformedEmptyWebpRef(metaRef)) {
+      return true;
+    }
+  }
+
+  const reviewStatus = String(
+    rec.mediaReviewStatus || rec.metadata?.mediaReviewStatus || ''
+  )
+    .trim()
+    .toUpperCase();
+  const rawImg = String(rec.image || rec.image_url || '').trim();
+  if (reviewStatus === 'HUMAN_APPROVED' && !isMalformedEmptyWebpRef(rawImg)) {
+    return true;
+  }
+
+  return false;
 }
 
 /**

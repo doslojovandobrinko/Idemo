@@ -70,23 +70,34 @@ export const HUNGARY_CANONICAL_REGION_IDS = [
   'sa-hu-gyor-pannonhalma',
 ] as const;
 
+export const TURKEY_CANONICAL_REGION_IDS = [
+  'sa-tr-istanbul-bosphorus',
+  'sa-tr-cappadocia-anatolia',
+  'sa-tr-aegean-ephesus',
+  'sa-tr-turquoise-lycia',
+  'sa-tr-gaziantep-southeast',
+] as const;
+
 export const ALL_CANONICAL_REGION_IDS = [
   ...CANONICAL_REGION_IDS,
   ...MONTENEGRO_CANONICAL_REGION_IDS,
   ...CROATIA_CANONICAL_REGION_IDS,
   ...HUNGARY_CANONICAL_REGION_IDS,
+  ...TURKEY_CANONICAL_REGION_IDS,
 ] as const;
 
 export type SerbiaCanonicalRegionId = (typeof CANONICAL_REGION_IDS)[number];
 export type MontenegroCanonicalRegionId = (typeof MONTENEGRO_CANONICAL_REGION_IDS)[number];
 export type CroatiaCanonicalRegionId = (typeof CROATIA_CANONICAL_REGION_IDS)[number];
 export type HungaryCanonicalRegionId = (typeof HUNGARY_CANONICAL_REGION_IDS)[number];
+export type TurkeyCanonicalRegionId = (typeof TURKEY_CANONICAL_REGION_IDS)[number];
 export type CanonicalRegionId = (typeof ALL_CANONICAL_REGION_IDS)[number];
 
 export function getCanonicalRegionIdsForCountry(countryId: CountryId = 'serbia'): readonly CanonicalRegionId[] {
   if (countryId === 'montenegro') return MONTENEGRO_CANONICAL_REGION_IDS;
   if (countryId === 'croatia') return CROATIA_CANONICAL_REGION_IDS;
   if (countryId === 'hungary') return HUNGARY_CANONICAL_REGION_IDS;
+  if (countryId === 'turkey') return TURKEY_CANONICAL_REGION_IDS;
   return CANONICAL_REGION_IDS;
 }
 
@@ -94,6 +105,7 @@ export function getDefaultCanonicalRegionForCountry(countryId: CountryId = 'serb
   if (countryId === 'montenegro') return 'sa-me-boka-kotor';
   if (countryId === 'croatia') return 'sa-hr-dubrovnik-south';
   if (countryId === 'hungary') return 'sa-hu-budapest-danube';
+  if (countryId === 'turkey') return 'sa-tr-istanbul-bosphorus';
   return 'sa-belgrade-001';
 }
 
@@ -115,6 +127,13 @@ export function isHungaryCanonicalRegionId(value: unknown): value is HungaryCano
   return (
     typeof value === 'string' &&
     (HUNGARY_CANONICAL_REGION_IDS as readonly string[]).includes(value)
+  );
+}
+
+export function isTurkeyCanonicalRegionId(value: unknown): value is TurkeyCanonicalRegionId {
+  return (
+    typeof value === 'string' &&
+    (TURKEY_CANONICAL_REGION_IDS as readonly string[]).includes(value)
   );
 }
 
@@ -317,7 +336,9 @@ export function validateAndNormalizePassportTransportAndCoverage(
         ? 'croatia'
         : isHungaryCanonicalRegionId(input.canonicalRegion)
           ? 'hungary'
-          : 'serbia');
+          : isTurkeyCanonicalRegionId(input.canonicalRegion)
+            ? 'turkey'
+            : 'serbia');
   const defaultRegion = getDefaultCanonicalRegionForCountry(inferredCountry);
   const canonicalRegion = isCanonicalRegionId(input.canonicalRegion)
     ? input.canonicalRegion

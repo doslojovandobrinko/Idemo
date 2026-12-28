@@ -129,14 +129,23 @@ export const MadeInSerbiaPlannerSection: React.FC<MadeInSerbiaPlannerSectionProp
   const items = useMemo(
     () =>
       allItems.filter((item) => {
-        const pid = String(item.producerId || '');
-        const isMe = pid.startsWith('mim-');
-        const isHr = pid.startsWith('mic-');
-        const isHu = pid.startsWith('mih-');
+        const pid = String(item.producerId || '').toLowerCase();
+        const isMe = pid.startsWith('mim-') || pid.startsWith('mis-me-');
+        const isHr = pid.startsWith('mic-') || pid.startsWith('mis-hr-');
+        const isHu = pid.startsWith('mih-') || pid.startsWith('mis-hu-');
+        const isTr = pid.startsWith('mit-') || pid.startsWith('mis-tr-');
+        const isEs = pid.startsWith('mies-') || pid.startsWith('mis-es-');
+        const isGr = pid.startsWith('migr-') || pid.startsWith('mis-gr-');
+        const isIt = pid.startsWith('miit-') || pid.startsWith('mis-it-');
         if (countryId === 'montenegro') return isMe;
         if (countryId === 'croatia') return isHr;
         if (countryId === 'hungary') return isHu;
-        return !isMe && !isHr && !isHu;
+        if (countryId === 'turkey') return isTr;
+        if (countryId === 'spain') return isEs;
+        if (countryId === 'greece') return isGr;
+        if (countryId === 'italy') return isIt;
+        if (countryId === 'serbia') return !isMe && !isHr && !isHu && !isTr && !isEs && !isGr && !isIt;
+        return false;
       }),
     [allItems, countryId]
   );

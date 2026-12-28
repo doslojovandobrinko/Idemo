@@ -29,6 +29,7 @@ import selectorHungaryBudapest from '../assets/images/selector_hungary_budapest_
 import selectorItalyColosseum from '../assets/images/selector_italy_colosseum_1798098540351.jpg';
 import selectorGreeceSantorini from '../assets/images/selector_greece_santorini_1798098539519.jpg';
 import selectorSpainSeville from '../assets/images/selector_spain_seville_1798098538457.jpg';
+import selectorTurkeyCappadocia from '../assets/images/selector_turkey_cappadocia_1798098538748.jpg';
 
 // Neutral, geographically unidentifiable editorial illustrations (shared safely across countries)
 import neutralHeroPanorama from '../assets/images/studio_neutral_hero_panorama_1798226621337.jpg';
@@ -183,6 +184,15 @@ export function isAssetForeignToCountry(
   if (!cleanUrl) return false;
   const active = String(activeCountryCode || '').trim().toUpperCase();
 
+  // Canonical private/public country storage path isolation (`countries/<iso>/...`)
+  const canonicalCountryPathMatch = cleanUrl.match(/(?:^|\/)countries\/([a-z]{2})\//);
+  if (canonicalCountryPathMatch && active) {
+    const pathCountryIso = canonicalCountryPathMatch[1].toUpperCase();
+    if (pathCountryIso !== active) {
+      return true;
+    }
+  }
+
   for (const [ownerCode, markers] of Object.entries(COUNTRY_GEO_MARKERS)) {
     if (ownerCode === active) continue;
     for (const marker of markers) {
@@ -260,6 +270,11 @@ export const STUDIO_COUNTRY_MEDIA_CONFIG: Record<string, StudioCountryMediaProfi
     destinations: selectorGreeceSantorini,
     recommendations: selectorGreeceSantorini,
   },
+  TR: {
+    hero: selectorTurkeyCappadocia,
+    destinations: selectorTurkeyCappadocia,
+    recommendations: selectorTurkeyCappadocia,
+  },
 };
 
 const LOCAL_BUNDLED_STUDIO_ASSETS = new Set<string>([
@@ -272,6 +287,7 @@ const LOCAL_BUNDLED_STUDIO_ASSETS = new Set<string>([
   selectorItalyColosseum,
   selectorGreeceSantorini,
   selectorSpainSeville,
+  selectorTurkeyCappadocia,
   neutralHeroPanorama,
   neutralCardLandscape,
   neutralCardEditorial,

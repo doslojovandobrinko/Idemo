@@ -1,4 +1,6 @@
 import { Recommendation, Partner } from '../../../types';
+import type { CountryPersistedReadinessSummary } from '../../../lib/countryOnboardingSelfService';
+import { isRecommendationMediaHumanApproved } from '../../../lib/recommendationMediaService';
 
 export interface ScoreItem {
   key: string;
@@ -292,14 +294,24 @@ export interface OverallReleaseReadinessResult {
   categoryCounts: Record<DrillDownCategory, number>;
 }
 
+export interface OverallReleaseReadinessOptions {
+  countryCode?: string;
+  serverReadiness?: CountryPersistedReadinessSummary | null;
+}
+
 export function calculateReleaseReadinessDrillDown(
   recommendations: Recommendation[],
-  partners: Partner[]
+  partners: Partner[],
+  countryCode?: string
 ): DrillDownItem[] {
   const items: DrillDownItem[] = [];
+  const normalizedCountryCode = String(countryCode || 'RS').trim().toUpperCase();
+  const isSerbiaBaseline = normalizedCountryCode === 'RS';
 
   recommendations.forEach(r => {
-    const isCanonical = r.publicationStatus === 'CANONICAL' || r.publicationStatus === 'PUBLISHED' || Number(r.id) <= 102;
+    const isCanonical = isSerbiaBaseline
+      ? (r.publicationStatus === 'CANONICAL' || r.publicationStatus === 'PUBLISHED' || Number(r.id) <= 102)
+      : r.publicationStatus !== 'ARCHIVED';
 
     if (!isCanonical) {
       items.push({
@@ -309,27 +321,35 @@ export function calculateReleaseReadinessDrillDown(
         title: r.title,
         subtitle: `${r.category || 'General'} • Status: ${r.publicationStatus || 'NON_CANONICAL'}`,
         category: 'non_canonical_excluded',
-        categoryLabel: 'Excluded Non-Canonical Records (Retained)',
+        categoryLabel: isSerbiaBaseline
+          ? 'Excluded Non-Canonical Records (Retained)'
+          : 'Archived / Excluded Country Drafts',
         reason: r.publicationStatus === 'NEEDS_EDITORIAL_IMPROVEMENT'
-          ? 'Retained for Editorial Improvement — Pending description refine & image check (Excluded from Baseline v2)'
+          ? 'Retained for Editorial Improvement — Pending description refine & image check'
           : r.publicationStatus === 'NEEDS_ADDITIONAL_RESEARCH'
-          ? 'Retained for Additional Research — Geographic itinerary validation pending (Excluded from Baseline v2)'
-          : 'Deferred — Excluded from Baseline v2 release scope',
+          ? 'Retained for Additional Research — Geographic itinerary validation pending'
+          : 'Archived or excluded from release scope',
         severity: 'info'
       });
       return;
     }
 
-    // Canonical record included in release package scope
+    // Record included in release package scope
     items.push({
       id: `dd-rec-inc-${r.id}`,
       type: 'recommendation',
       recordId: r.id,
       title: r.title,
-      subtitle: `${r.category || 'General'} • Canonical Serbia Baseline v2`,
+      subtitle: isSerbiaBaseline
+        ? `${r.category || 'General'} • Canonical Serbia Baseline v2`
+        : `${r.category || 'General'} • ${normalizedCountryCode} Launch Dataset`,
       category: 'canonical_included',
-      categoryLabel: 'Canonical Records Included (135 Target)',
-      reason: 'Approved Canonical Serbia Baseline v2 item included in release package payload',
+      categoryLabel: isSerbiaBaseline
+        ? 'Canonical Records Included (135 Target)'
+        : 'Country Launch Dataset (30 Target + 5 ROOTS)',
+      reason: isSerbiaBaseline
+        ? 'Approved Canonical Serbia Baseline v2 item included in release package payload'
+        : `Included in ${normalizedCountryCode} country launch dataset (30 recommendations + 5 mandatory ROOTS standard)`,
       severity: 'info'
     });
 
@@ -352,33 +372,55 @@ export function calculateReleaseReadinessDrillDown(
       });
     }
 
-    // 2. Incomplete translations
-    const hasSrTitle = Boolean(r.translations?.sr?.title && r.translations.sr.title.trim().length > 0);
-    const hasSrDesc = Boolean(r.translations?.sr?.shortDescription && r.translations.sr.shortDescription.trim().length > 0);
-    const isSrIdenticalToEn = Boolean(r.translations?.sr?.shortDescription && r.translations.sr.shortDescription === r.shortDescription);
+    // 2. Incomplete translations across the 7 canonical visitor languages (EN, SR, DE, ES, HU, RU, ZH)
+    const missingDrillLangs: string[] = [];
+    if (!r.title?.trim() || !r.shortDescription?.trim()) missingDrillLangs.push('EN');
+    (['sr', 'de', 'es', 'hu', 'ru', 'zh'] as const).forEach((lc) => {
+      const entry = r.translations?.[lc];
+      const hasTitle = Boolean(entry?.title && entry.title.trim().length > 0);
+      const hasDesc = Boolean(
+        entry?.shortDescription &&
+          entry.shortDescription.trim().length > 0 &&
+          entry.shortDescription !== 'PENDING LOCALIZATION'
+      );
+      if (!hasTitle || !hasDesc) {
+        missingDrillLangs.push(lc.toUpperCase());
+      }
+    });
 
-    if (!hasSrTitle || !hasSrDesc || isSrIdenticalToEn) {
+    if (missingDrillLangs.length > 0) {
       items.push({
         id: `dd-rec-trans-${r.id}`,
         type: 'recommendation',
         recordId: r.id,
         title: r.title,
-        subtitle: `Language: Serbian (SR) Localization`,
+        subtitle: `7-Language Localization (${7 - missingDrillLangs.length}/7 Complete)`,
         category: 'incomplete_translations',
         categoryLabel: 'Incomplete Translations',
-        reason: !hasSrTitle ? 'Missing Serbian title translation' : (!hasSrDesc ? 'Missing Serbian short description' : 'Serbian description is untranslated English text'),
+        reason: `Missing complete title/shortDescription for: ${missingDrillLangs.join(', ')}`,
         severity: 'warning'
       });
     }
 
-    // 3. Image or metadata issues
-    const hasValidImage = Boolean(r.image && (r.image.startsWith('http') || r.image.startsWith('/assets') || r.image.startsWith('/src/assets')));
-    const isPlaceholderImage = Boolean(r.image && (r.image.includes('placeholder') || r.image.includes('via.placeholder')));
+    // 3. Image or metadata issues (recognizes approved private recommendation-media storage paths)
+    const imgPath = String(r.image || (r as any).image_url || '').trim();
+    const isHumanApprovedMedia = isRecommendationMediaHumanApproved(r as any);
+    const hasValidImage = Boolean(
+      imgPath &&
+        (imgPath.startsWith('http') ||
+          imgPath.startsWith('/assets') ||
+          imgPath.startsWith('/src/assets') ||
+          (isHumanApprovedMedia &&
+            (imgPath.startsWith('recommendation-media/') ||
+              imgPath.startsWith('/recommendation-media/') ||
+              imgPath.startsWith('recommendations/'))))
+    );
+    const isPlaceholderImage = Boolean(imgPath && (imgPath.includes('placeholder') || imgPath.includes('via.placeholder')));
     const hasMoodOrbit = typeof r.coordinateX === 'number' && typeof r.coordinateY === 'number' && !isNaN(r.coordinateX) && !isNaN(r.coordinateY);
 
     if (!hasValidImage || isPlaceholderImage || !hasMoodOrbit || !r.duration || !r.budgetLevel) {
       const issues: string[] = [];
-      if (!hasValidImage || isPlaceholderImage) issues.push('Hero image missing or placeholder URL');
+      if (!hasValidImage || isPlaceholderImage) issues.push('Hero image missing or awaiting human approval');
       if (!hasMoodOrbit) issues.push('Mood Orbit 2D spatial vector uncalibrated');
       if (!r.duration) issues.push('Visit duration missing');
       if (!r.budgetLevel) issues.push('Budget level missing');
@@ -454,26 +496,47 @@ export function calculateReleaseReadinessDrillDown(
 
 /**
  * Calculates overall destination release readiness summary for Publishing Console.
+ * For non-Serbia countries, projects authoritative server readiness directly
+ * (30 recommendations + 5 mandatory ROOTS, 7 canonical languages, approved media,
+ * and zero-partner curated guide launch support) without duplicating server validation.
  */
 export function calculateOverallReleaseReadiness(
   recommendations: Recommendation[],
-  partners: Partner[]
+  partners: Partner[],
+  options?: OverallReleaseReadinessOptions
 ): OverallReleaseReadinessResult {
-  const canonicalRecs = recommendations.filter(r => 
-    r.publicationStatus === 'CANONICAL' || 
-    r.publicationStatus === 'PUBLISHED' ||
-    Number(r.id) <= 102
-  );
-  const approvedRecs = canonicalRecs;
-  const draftCandidates = recommendations.length - canonicalRecs.length; // 13 Non-canonical retained expansion records
+  const normalizedCountryCode = String(options?.countryCode || 'RS').trim().toUpperCase();
+  const isSerbiaBaseline = normalizedCountryCode === 'RS';
+  const serverReadiness = options?.serverReadiness ?? null;
+
+  const scopedRecs = isSerbiaBaseline
+    ? recommendations.filter(r =>
+        r.publicationStatus === 'CANONICAL' ||
+        r.publicationStatus === 'PUBLISHED' ||
+        Number(r.id) <= 102
+      )
+    : recommendations.filter(r => r.publicationStatus !== 'ARCHIVED');
+
+  const approvedRecs = isSerbiaBaseline
+    ? scopedRecs
+    : scopedRecs.filter(r =>
+        r.isPublished === true ||
+        r.publicationStatus === 'PUBLISHED' ||
+        isRecommendationMediaHumanApproved(r as any)
+      );
+  const draftCandidates = isSerbiaBaseline
+    ? Math.max(0, recommendations.length - scopedRecs.length)
+    : serverReadiness
+      ? Math.max(0, serverReadiness.recommendations_draft)
+      : Math.max(0, scopedRecs.length - approvedRecs.length);
 
   let recScoreSum = 0;
-  canonicalRecs.forEach(r => {
+  scopedRecs.forEach(r => {
     const comp = calculateRecommendationCompleteness(r, 'APPROVED');
     recScoreSum += comp.scorePercentage;
   });
-  const recommendationScorePercentage = canonicalRecs.length > 0 
-    ? Math.round(recScoreSum / canonicalRecs.length) 
+  const localRecScorePercentage = scopedRecs.length > 0
+    ? Math.round(recScoreSum / scopedRecs.length)
     : 0;
 
   let partnerScoreSum = 0;
@@ -481,44 +544,179 @@ export function calculateOverallReleaseReadiness(
     const read = calculatePartnerReadiness(p);
     partnerScoreSum += read.scorePercentage;
   });
-  const partnerScorePercentage = partners.length > 0
-    ? Math.round(partnerScoreSum / partners.length)
-    : 0;
-
-  // Translation coverage calculation across all 6 approved baseline languages for Canonical records
-  const totalCanonical = canonicalRecs.length || 1;
-  const enCount = canonicalRecs.filter(r => Boolean(r.title && r.shortDescription)).length;
-  const srCount = canonicalRecs.filter(r => Boolean(r.translations?.sr?.title && r.translations?.sr?.shortDescription && r.translations.sr.shortDescription !== r.shortDescription)).length;
-  const deCount = canonicalRecs.filter(r => Boolean(r.translations?.de?.title && r.translations?.de?.shortDescription && r.translations.de.shortDescription !== r.shortDescription)).length;
-  const ruCount = canonicalRecs.filter(r => Boolean(r.translations?.ru?.title && r.translations?.ru?.shortDescription && r.translations.ru.shortDescription !== r.shortDescription)).length;
-  const esCount = canonicalRecs.filter(r => Boolean(r.translations?.es?.title && r.translations?.es?.shortDescription && r.translations.es.shortDescription !== r.shortDescription)).length;
-  const zhCount = canonicalRecs.filter(r => Boolean(r.translations?.zh?.title && r.translations?.zh?.shortDescription && r.translations.zh.shortDescription !== r.shortDescription)).length;
-
-  const enPercentage = Math.round((enCount / totalCanonical) * 100);
-  const srPercentage = Math.round((srCount / totalCanonical) * 100);
-  const dePercentage = Math.round((deCount / totalCanonical) * 100);
-  const ruPercentage = Math.round((ruCount / totalCanonical) * 100);
-  const esPercentage = Math.round((esCount / totalCanonical) * 100);
-  const zhPercentage = Math.round((zhCount / totalCanonical) * 100);
-
-  const translationScorePercentage = Math.round((enPercentage + srPercentage + dePercentage + ruPercentage + esPercentage + zhPercentage) / 6);
-
-  const translationCoverage = [
-    { lang: 'English (EN - Primary)', percentage: enPercentage },
-    { lang: 'Serbian (SR - Localized)', percentage: srPercentage },
-    { lang: 'German (DE - Baseline)', percentage: dePercentage },
-    { lang: 'Russian (RU - Baseline)', percentage: ruPercentage },
-    { lang: 'Spanish (ES - Baseline)', percentage: esPercentage },
-    { lang: 'Chinese Simplified (ZH - Baseline)', percentage: zhPercentage }
-  ];
-
   const activePartnersCount = partners.filter(p => p.conciergeRoutingEligible === 'Yes').length;
   const pendingPartnersCount = partners.filter(p => p.conciergeRoutingEligible !== 'Yes').length;
 
+  // Curated Visitor Guide Mode: non-Serbia countries with 0 partners are valid without partner penalties
+  const partnerScorePercentage = partners.length > 0
+    ? Math.round(partnerScoreSum / partners.length)
+    : (isSerbiaBaseline ? 0 : 100);
+
+  // Translation coverage calculation across all 7 approved canonical visitor languages (EN, SR, DE, ES, HU, RU, ZH)
+  const totalScoped = scopedRecs.length || 1;
+  const hasLocalizedEntry = (r: Recommendation, lang: 'sr' | 'de' | 'es' | 'hu' | 'ru' | 'zh') =>
+    Boolean(
+      r.translations?.[lang]?.title?.trim() &&
+        r.translations?.[lang]?.shortDescription?.trim() &&
+        r.translations?.[lang]?.shortDescription !== 'PENDING LOCALIZATION'
+    );
+
+  const enCount = scopedRecs.filter(r => Boolean((r.title || r.translations?.en?.title)?.trim() && (r.shortDescription || r.translations?.en?.shortDescription)?.trim())).length;
+  const srCount = scopedRecs.filter(r => hasLocalizedEntry(r, 'sr')).length;
+  const deCount = scopedRecs.filter(r => hasLocalizedEntry(r, 'de')).length;
+  const esCount = scopedRecs.filter(r => hasLocalizedEntry(r, 'es')).length;
+  const huCount = scopedRecs.filter(r => hasLocalizedEntry(r, 'hu')).length;
+  const ruCount = scopedRecs.filter(r => hasLocalizedEntry(r, 'ru')).length;
+  const zhCount = scopedRecs.filter(r => hasLocalizedEntry(r, 'zh')).length;
+
+  const enPercentage = scopedRecs.length > 0 ? Math.round((enCount / totalScoped) * 100) : 0;
+  const srPercentage = scopedRecs.length > 0 ? Math.round((srCount / totalScoped) * 100) : 0;
+  const dePercentage = scopedRecs.length > 0 ? Math.round((deCount / totalScoped) * 100) : 0;
+  const esPercentage = scopedRecs.length > 0 ? Math.round((esCount / totalScoped) * 100) : 0;
+  const huPercentage = scopedRecs.length > 0 ? Math.round((huCount / totalScoped) * 100) : 0;
+  const ruPercentage = scopedRecs.length > 0 ? Math.round((ruCount / totalScoped) * 100) : 0;
+  const zhPercentage = scopedRecs.length > 0 ? Math.round((zhCount / totalScoped) * 100) : 0;
+
+  const localTranslationScorePercentage = Math.round(
+    (enPercentage + srPercentage + dePercentage + esPercentage + huPercentage + ruPercentage + zhPercentage) / 7
+  );
+
+  const translationCoverage = [
+    { lang: 'English (EN - Primary)', percentage: enPercentage },
+    { lang: 'Serbian (SR - Canonical)', percentage: srPercentage },
+    { lang: 'German (DE - Canonical)', percentage: dePercentage },
+    { lang: 'Spanish (ES - Canonical)', percentage: esPercentage },
+    { lang: 'Hungarian (HU - Canonical)', percentage: huPercentage },
+    { lang: 'Russian (RU - Canonical)', percentage: ruPercentage },
+    { lang: 'Chinese Simplified (ZH - Canonical)', percentage: zhPercentage }
+  ];
+
   const validationErrors: OverallReleaseReadinessResult['validationErrors'] = [];
 
-  // Mandatory Blocking Gate 1: Check baseline 135 canonical recommendations count
-  const canonicalCount = canonicalRecs.length;
+  if (!isSerbiaBaseline) {
+    // Authoritative server-driven international launch standard (30 recs + 5 mandatory ROOTS + 7 languages + approved media; 0 partners allowed)
+    const requiredRecs = serverReadiness?.required_approved_media_count || 30;
+    const totalRecs = serverReadiness ? serverReadiness.recommendations_total : scopedRecs.length;
+    const rootsCount = serverReadiness
+      ? serverReadiness.mandatory_roots_count
+      : scopedRecs.filter(r => (r as any).metadata?.mandatoryRoots === true || (r as any).mandatoryRoots === true).length;
+    const approvedMediaCount = serverReadiness?.approved_distinct_media_count ?? approvedRecs.length;
+    const translationsRequired = serverReadiness?.translations_required_count ?? requiredRecs;
+    const translationsComplete = serverReadiness?.translations_complete_count ?? 0;
+
+    const recCountPct = Math.min(100, Math.round((totalRecs / Math.max(1, requiredRecs)) * 100));
+    const mediaPct = Math.min(100, Math.round((approvedMediaCount / Math.max(1, requiredRecs)) * 100));
+    const serverTranslationPct = serverReadiness
+      ? Math.min(100, Math.round((translationsComplete / Math.max(1, translationsRequired)) * 100))
+      : localTranslationScorePercentage;
+
+    const recommendationScorePercentage = serverReadiness
+      ? Math.round((recCountPct * 0.5) + (mediaPct * 0.5))
+      : localRecScorePercentage;
+    const translationScorePercentage = serverTranslationPct;
+
+    if (serverReadiness?.is_test_country) {
+      validationErrors.push({
+        id: 'PROTECTED_TEST_COUNTRY',
+        title: 'Protected Internal Test Country',
+        detail: `${normalizedCountryCode} is marked as an internal test country and cannot be activated publicly.`,
+        severity: 'error'
+      });
+    }
+
+    if (totalRecs < requiredRecs) {
+      validationErrors.push({
+        id: 'COUNTRY_LAUNCH_RECS_INCOMPLETE',
+        title: `Country Launch Dataset Incomplete (${totalRecs}/${requiredRecs})`,
+        detail: `${totalRecs} of ${requiredRecs} required recommendations present for ${normalizedCountryCode} launch standard.`,
+        severity: 'error'
+      });
+    }
+
+    if (rootsCount < 5) {
+      validationErrors.push({
+        id: 'MANDATORY_ROOTS_INCOMPLETE',
+        title: `Mandatory ROOTS Incomplete (${rootsCount}/5)`,
+        detail: `${rootsCount} of 5 mandatory ROOTS experiences present for ${normalizedCountryCode}.`,
+        severity: 'error'
+      });
+    }
+
+    if (serverReadiness ? !serverReadiness.country_activation_media_ready : approvedMediaCount < requiredRecs) {
+      validationErrors.push({
+        id: 'APPROVED_MEDIA_INCOMPLETE',
+        title: `Approved Photography Incomplete (${approvedMediaCount}/${requiredRecs})`,
+        detail: `Server verification reports ${approvedMediaCount} of ${requiredRecs} distinct human-approved hero photographs (Principle 40).`,
+        severity: 'error'
+      });
+    }
+
+    if (serverReadiness ? serverReadiness.translations_ready !== true : localTranslationScorePercentage < 100) {
+      validationErrors.push({
+        id: 'LANGUAGES_BASELINE_INCOMPLETE',
+        title: '7-Language Localization Incomplete',
+        detail: serverReadiness
+          ? `Server verification reports ${translationsComplete}/${translationsRequired} recommendations complete across all 7 canonical languages (EN, SR, DE, ES, HU, RU, ZH).`
+          : `7-language standard (EN, SR, DE, ES, HU, RU, ZH) is pending full editorial translation (EN: ${enPercentage}%, SR: ${srPercentage}%, DE: ${dePercentage}%, ES: ${esPercentage}%, HU: ${huPercentage}%, RU: ${ruPercentage}%, ZH: ${zhPercentage}%).`,
+        severity: 'error'
+      });
+    }
+
+    if (activePartnersCount === 0) {
+      validationErrors.push({
+        id: 'CURATED_GUIDE_NO_PARTNERS',
+        title: 'Curated Visitor Guide Mode (0 Local Partners)',
+        detail: 'Allowed for public activation. Partner-dependent concierge and booking services stay unavailable until eligible local partners are onboarded.',
+        severity: 'warning'
+      });
+    }
+
+    const isReleaseReady = Boolean(
+      serverReadiness &&
+        !serverReadiness.is_test_country &&
+        serverReadiness.country_activation_ready === true
+    );
+
+    const overallScorePercentage = Math.round(
+      (recCountPct * 0.3) +
+      (mediaPct * 0.35) +
+      (translationScorePercentage * 0.35)
+    );
+
+    const drillDown = calculateReleaseReadinessDrillDown(recommendations, partners, normalizedCountryCode);
+    const categoryCounts: Record<DrillDownCategory, number> = {
+      canonical_included: drillDown.filter(d => d.category === 'canonical_included').length,
+      non_canonical_excluded: drillDown.filter(d => d.category === 'non_canonical_excluded').length,
+      preventing_publication: drillDown.filter(d => d.category === 'preventing_publication').length,
+      partner_not_ready: drillDown.filter(d => d.category === 'partner_not_ready').length,
+      incomplete_translations: drillDown.filter(d => d.category === 'incomplete_translations').length,
+      blocking_validation: drillDown.filter(d => d.category === 'blocking_validation').length,
+      warnings: drillDown.filter(d => d.category === 'warnings').length,
+      image_or_metadata: drillDown.filter(d => d.category === 'image_or_metadata').length,
+    };
+
+    return {
+      overallScorePercentage,
+      recommendationScorePercentage,
+      partnerScorePercentage,
+      translationScorePercentage,
+      approvedRecsCount: serverReadiness ? serverReadiness.approved_distinct_media_count : approvedRecs.length,
+      draftCandidatesCount: draftCandidates,
+      activePartnersCount,
+      pendingPartnersCount,
+      translationCoverage,
+      validationErrors,
+      isReleaseReady,
+      drillDown,
+      categoryCounts
+    };
+  }
+
+  // Serbia Canonical Baseline v2 path (preserved, upgraded to 7 canonical languages)
+  const recommendationScorePercentage = localRecScorePercentage;
+  const translationScorePercentage = localTranslationScorePercentage;
+
+  const canonicalCount = scopedRecs.length;
   if (canonicalCount < 135) {
     validationErrors.push({
       id: 'CANONICAL_RECS_INCOMPLETE',
@@ -528,12 +726,11 @@ export function calculateOverallReleaseReadiness(
     });
   }
 
-  // Mandatory Blocking Gate 2: Check 6-language baseline completion
-  if (srPercentage < 100 || dePercentage < 100 || ruPercentage < 100 || esPercentage < 100 || zhPercentage < 100) {
+  if (srPercentage < 100 || dePercentage < 100 || esPercentage < 100 || huPercentage < 100 || ruPercentage < 100 || zhPercentage < 100) {
     validationErrors.push({
       id: 'LANGUAGES_BASELINE_INCOMPLETE',
-      title: '6-Language Localization Incomplete',
-      detail: `Approved 6-language baseline (SR, EN, DE, RU, ES, ZH) is pending full editorial translation (SR: ${srPercentage}%, DE: ${dePercentage}%, RU: ${ruPercentage}%, ES: ${esPercentage}%, ZH: ${zhPercentage}%).`,
+      title: '7-Language Localization Incomplete',
+      detail: `Approved 7-language standard (EN, SR, DE, ES, HU, RU, ZH) is pending full editorial translation (SR: ${srPercentage}%, DE: ${dePercentage}%, ES: ${esPercentage}%, HU: ${huPercentage}%, RU: ${ruPercentage}%, ZH: ${zhPercentage}%).`,
       severity: 'error'
     });
   }
@@ -560,7 +757,7 @@ export function calculateOverallReleaseReadiness(
     validationErrors.push({
       id: 'NO_ACTIVE_PARTNER',
       title: 'No Active Routable Partners',
-      detail: 'At least 1 active partner with Concierge Routing enabled is required for release.',
+      detail: 'At least 1 active partner with Concierge Routing enabled is required for Serbia baseline release.',
       severity: 'error'
     });
   }
@@ -572,10 +769,9 @@ export function calculateOverallReleaseReadiness(
     (validationErrors.filter(e => e.severity === 'error').length === 0 ? 10 : 0)
   );
 
-  // Mandatory Blocking Gates: Release readiness must be FALSE if ANY error severity exists
-  const isReleaseReady = false; // Forced FALSE per WP-08A requirements until 100% 6-language translation & editorial review are signed off
+  const isReleaseReady = validationErrors.filter(e => e.severity === 'error').length === 0;
 
-  const drillDown = calculateReleaseReadinessDrillDown(recommendations, partners);
+  const drillDown = calculateReleaseReadinessDrillDown(recommendations, partners, 'RS');
 
   const categoryCounts: Record<DrillDownCategory, number> = {
     canonical_included: drillDown.filter(d => d.category === 'canonical_included').length,

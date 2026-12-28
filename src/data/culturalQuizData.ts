@@ -7,6 +7,10 @@ import type { CountryId } from '../config/countries';
 import { MONTENEGRO_CULTURAL_QUIZ_POOL } from './montenegroCultureData';
 import { CROATIA_CULTURAL_QUIZ_POOL } from './croatiaCultureData';
 import { HUNGARY_CULTURAL_QUIZ_POOL } from './hungaryCultureData';
+import { SPAIN_CULTURAL_QUIZ_POOL } from './spainCultureData';
+import { GREECE_CULTURAL_QUIZ_POOL } from './greeceCultureData';
+import { TURKEY_CULTURAL_QUIZ_POOL } from './turkeyCultureData';
+import { ITALY_CULTURAL_QUIZ_POOL } from './italyCultureData';
 
 export interface QuizQuestion {
   id: string;
@@ -694,13 +698,23 @@ export function sampleRandomQuizQuestionsForCountry(
   countryId: CountryId = 'serbia'
 ): QuizQuestion[] {
   const sourcePool =
-    countryId === 'montenegro'
-      ? MONTENEGRO_CULTURAL_QUIZ_POOL
-      : countryId === 'croatia'
-        ? CROATIA_CULTURAL_QUIZ_POOL
-        : countryId === 'hungary'
-          ? HUNGARY_CULTURAL_QUIZ_POOL
-          : CULTURAL_QUIZ_POOL;
+    countryId === 'serbia'
+      ? CULTURAL_QUIZ_POOL
+      : countryId === 'montenegro'
+        ? MONTENEGRO_CULTURAL_QUIZ_POOL
+        : countryId === 'croatia'
+          ? CROATIA_CULTURAL_QUIZ_POOL
+          : countryId === 'hungary'
+            ? HUNGARY_CULTURAL_QUIZ_POOL
+            : countryId === 'spain'
+              ? SPAIN_CULTURAL_QUIZ_POOL
+              : countryId === 'greece'
+                ? GREECE_CULTURAL_QUIZ_POOL
+                : countryId === 'turkey'
+                  ? TURKEY_CULTURAL_QUIZ_POOL
+                  : countryId === 'italy'
+                    ? ITALY_CULTURAL_QUIZ_POOL
+                    : [];
   const poolCopy = [...sourcePool];
   for (let i = poolCopy.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));

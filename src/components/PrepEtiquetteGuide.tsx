@@ -1248,13 +1248,347 @@ export function PrepEtiquetteGuide({ recommendation, language, countryId = 'serb
     },
   };
 
+  const turkeyContent = {
+    en: {
+      title: 'Concierge Preparation & Etiquette',
+      subtitle: 'Tailored local guidance for Istanbul, Cappadocia, the Aegean, and Turkey’s Turquoise Coast',
+      tipping_label: 'Local Tipping & Turkish Lira (₺ / TRY)',
+      dress_label: 'Dress Code, Mosques & Comfort',
+      checklist_label: 'Essential Preparation Steps',
+      completed_status: 'Prepared',
+      not_completed: 'Ready to Pack',
+      types: {
+        gastronomy_clubbing: {
+          tipping: '5–10% in Turkish Lira (₺ / TRY) is customary for attentive meyhane and restaurant service; round up slightly at tea houses and lokantas.',
+          dress: 'Refined Istanbul or coastal smart casual. Breathable linen for Aegean evenings and a light shawl for Bosphorus breezes.',
+          items: [
+            { id: 'cash_try', label: 'Carry small Turkish Lira (₺ / TRY) notes for lokantas, tea houses, and table tips' },
+            { id: 'confirm_res', label: 'Confirm Bosphorus waterfront or rooftop sunset reservations ahead of peak hours' },
+            { id: 'pay_try', label: 'Always choose Turkish Lira (TRY) when paying by card to avoid dynamic currency markup' },
+          ],
+        },
+        history_culture: {
+          tipping: 'Not expected at museums or archaeological sites. For private licensed Turkish guides, ₺300–₺800 (or €10–€20) is warmly appreciated.',
+          dress: 'Active mosques require covered shoulders and knees, shoes removed at the doorway, and a light headscarf for women. Wear grippy shoes for marble and cobblestones.',
+          items: [
+            { id: 'modest_attire', label: 'Bring a light headscarf or shawl and easy slip-off shoes for mosque interiors' },
+            { id: 'footwear', label: 'Wear non-slip walking shoes for Sultanahmet cobblestones and Ephesus marble' },
+            { id: 'water_sun', label: 'Pack water and sun protection for open ancient ruins and Ottoman courtyards' },
+          ],
+        },
+        wellbeing_nature: {
+          tipping: 'For historic hammam attendants (tellak / natır), 10–15% in cash is customary; for Cappadocia pilots or gulet crew, ₺300–₺700 is appreciated.',
+          dress: 'Historic hammams provide a traditional peştemal wrap (bring swimwear if preferred). Pack a warm windproof layer for Cappadocia sunrise valleys.',
+          items: [
+            { id: 'layer_up', label: 'Pack a dawn jacket for Cappadocia valleys and open Bosphorus or Kekova boats' },
+            { id: 'hammam_kit', label: 'Bring swimwear and flip-flops if visiting a historic hammam or thermal spring' },
+            { id: 'offline_ok', label: 'Save offline coordinates before exploring Anatolian canyons or coastal coves' },
+          ],
+        },
+        general: {
+          tipping: 'Always settle POS terminals and ATMs in Turkish Lira (TRY). Warm greetings (“Merhaba” / “Teşekkür ederim”) always open doors.',
+          dress: 'Smart, breathable urban or coastal layers with comfortable walking shoes.',
+          items: [
+            { id: 'hello_local', label: 'Keep warm Turkish greetings handy: Merhaba (Hello) & Teşekkür ederim (Thank you)' },
+            { id: 'cash_try', label: 'Keep small TRY notes and an Istanbulkart ready for ferries, trams, and bazaars' },
+            { id: 'battery', label: 'Keep your phone charged for MuseumPass QR codes, BiTaksi, and offline maps' },
+          ],
+        },
+      },
+    },
+    sr: {
+      title: 'Priprema i lokalni bonton',
+      subtitle: 'Praktični saveti za Istanbul, Kapadokiju, Egej i Tirkiznu obalu Turske',
+      tipping_label: 'Napojnice i plaćanje u turskim lirama (₺ / TRY)',
+      dress_label: 'Oblačenje, džamije i udobnost',
+      checklist_label: 'Koraci za pripremu',
+      completed_status: 'Spremno',
+      not_completed: 'Za poneti',
+      types: {
+        gastronomy_clubbing: {
+          tipping: '5–10% u turskim lirama (₺ / TRY) je uobičajeno u restoranima i mejhanama; u čajdžinicama i lokantama račun se blago zaokružuje.',
+          dress: 'Prefinjeni istanbulski ili primorski smart casual. Lagana garderoba i tanji šal za večernji povetarac kraj Bosfora.',
+          items: [
+            { id: 'cash_try', label: 'Ponesite sitnije turske lire (₺ / TRY) za lokante, čajdžinice i napojnice' },
+            { id: 'confirm_res', label: 'Potvrdite sto uz Bosfor ili na krovnoj terasi unapred' },
+            { id: 'pay_try', label: 'Na terminalu uvek birajte naplatu u TRY radi najboljeg kursa' },
+          ],
+        },
+        history_culture: {
+          tipping: 'Nije očekivano u muzejima. Za privatnog licenciranog vodiča ₺300–₺800 (ili €10–€20) je lep znak pažnje.',
+          dress: 'Za aktivne džamije obavezna su pokrivena ramena i kolena, izuvanje na ulazu i lagana marama za žene. Stabilna obuća za mermer i kaldrmu.',
+          items: [
+            { id: 'modest_attire', label: 'Ponesite laganu maramu i obuću koja se lako izuva za ulazak u džamije' },
+            { id: 'footwear', label: 'Stabilna obuća za kaldrmu Sultanahmeta i mermerne ulice Efesa' },
+            { id: 'water_sun', label: 'Voda i zaštita od sunca za otvorena antička nalazišta' },
+          ],
+        },
+        wellbeing_nature: {
+          tipping: 'U istorijskom hamamu uobičajeno je 10–15% u gotovini osoblju; za posadu broda ili vodiče u Kapadokiji ₺300–₺700.',
+          dress: 'U hamamu dobijate peštemal (ponesite kupaći po želji). Za zoru u Kapadokiji ponesite topliji sloj protiv vetra.',
+          items: [
+            { id: 'layer_up', label: 'Ponesite jutarnju jaknu za Kapadokiju i otvorene brodove na Bosforu ili Kekovi' },
+            { id: 'hammam_kit', label: 'Kupaći kostim i papuče za istorijski hamam ili termalne izvore' },
+            { id: 'offline_ok', label: 'Sačuvajte oflajn koordinate pre ulaska u doline Anadolije i uvale' },
+          ],
+        },
+        general: {
+          tipping: 'Na karticama uvek birajte turske lire (TRY). Srdačan pozdrav („Merhaba“ / „Teşekkür ederim“) uvek nailazi na osmeh.',
+          dress: 'Udobna, prozračna slojevita garderoba i kvalitetna obuća za šetnju.',
+          items: [
+            { id: 'hello_local', label: 'Lokalni pozdravi: Merhaba (Zdravo) i Teşekkür ederim (Hvala)' },
+            { id: 'cash_try', label: 'Sitnije lire i Istanbulkart za trajekte, tramvaje i bazare' },
+            { id: 'battery', label: 'Puna baterija za elektronske ulaznice, BiTaksi i oflajn mape' },
+          ],
+        },
+      },
+    },
+    hu: {
+      title: 'Felkészülés és helyi etikett',
+      subtitle: 'Helyi útmutató Isztambulhoz, Kappadókiához, az Égei- és a Türkiz-parthoz',
+      tipping_label: 'Borravaló és török líra (₺ / TRY)',
+      dress_label: 'Öltözködés, mecsetek és kényelem',
+      checklist_label: 'Alapvető felkészülési lépések',
+      completed_status: 'Felkészülve',
+      not_completed: 'Bepakolásra kész',
+      types: {
+        gastronomy_clubbing: {
+          tipping: 'Éttermekben és meyhane helyeken 5–10% borravaló szokásos török lírában (₺ / TRY); teázókban és lokantákban elég kerekíteni.',
+          dress: 'Kifinomult városi vagy tengerparti smart casual; a Boszporusz esti szellőjéhez érdemes könnyű kendőt hozni.',
+          items: [
+            { id: 'cash_try', label: 'Tartson kis címletű török lírát (₺ / TRY) lokantákhoz, teázókhoz és borravalóhoz' },
+            { id: 'confirm_res', label: 'Boszporusz-parti vagy tetőteraszos asztalt foglaljon előre' },
+            { id: 'pay_try', label: 'Kártyás fizetésnél mindig válassza a TRY elszámolást' },
+          ],
+        },
+        history_culture: {
+          tipping: 'Múzeumokban nem elvárt; engedéllyel rendelkező privát idegenvezetőknek ₺300–₺800 (vagy €10–€20) kedves gesztus.',
+          dress: 'Működő mecsetekben fedett váll és térd, cipőlevétel a bejáratnál, hölgyeknek könnyű fejkendő szükséges. Csúszásmentes cipő javasolt.',
+          items: [
+            { id: 'modest_attire', label: 'Vigyen könnyű fejkendőt és könnyen levehető cipőt a mecsetekhez' },
+            { id: 'footwear', label: 'Kényelmes, jól tapadó cipő Sultanahmet és Epheszosz köveihez' },
+            { id: 'water_sun', label: 'Ivóvíz és napvédelem a szabadtéri antik romokhoz' },
+          ],
+        },
+        wellbeing_nature: {
+          tipping: 'Történelmi hammamban 10–15% készpénzes borravaló szokásos; kappadókiai vezetőknek vagy hajószemélyzetnek ₺300–₺700 ajánlott.',
+          dress: 'A hammam biztosít peştemal kendőt (fürdőruhát igény szerint hozzon). Kappadókia hajnali völgyeihez meleg szélálló réteg kell.',
+          items: [
+            { id: 'layer_up', label: 'Csomagoljon hajnali kabátot Kappadókiához és a nyílt tengeri hajóutakhoz' },
+            { id: 'hammam_kit', label: 'Fürdőruha és papucs történelmi hammamhoz vagy hőforrásokhoz' },
+            { id: 'offline_ok', label: 'Mentsen offline térképet anatóliai völgyek és eldugott öblök előtt' },
+          ],
+        },
+        general: {
+          tipping: 'A POS terminálokon mindig török lírát (TRY) válasszon. Egy kedves „Merhaba” vagy „Teşekkür ederim” mindenhol örömet szerez.',
+          dress: 'Szellős, réteges városi vagy tengerparti öltözet kényelmes sétacipővel.',
+          items: [
+            { id: 'hello_local', label: 'Hasznos török kifejezések: Merhaba (Szia) és Teşekkür ederim (Köszönöm)' },
+            { id: 'cash_try', label: 'Kis címletű TRY és Istanbulkart kompokhoz, villamosokhoz és bazárokhoz' },
+            { id: 'battery', label: 'Feltöltött telefon a digitális belépőkhöz, BiTaksihoz és offline térképekhez' },
+          ],
+        },
+      },
+    },
+    es: {
+      title: 'Preparación y Etiqueta Local',
+      subtitle: 'Consejos locales para Estambul, Capadocia, el Egeo y la Costa Turquesa',
+      tipping_label: 'Propinas y Lira Turca (₺ / TRY)',
+      dress_label: 'Vestimenta, Mezquitas y Comodidad',
+      checklist_label: 'Pasos esenciales de preparación',
+      completed_status: 'Preparado',
+      not_completed: 'Por preparar',
+      types: {
+        gastronomy_clubbing: {
+          tipping: 'Un 5–10% en liras turcas (₺ / TRY) es habitual en restaurantes y meyhanes; en teterías y lokantas basta con redondear.',
+          dress: 'Smart casual urbano o costero. Lino fresco de día y un chal ligero para la brisa nocturna del Bósforo.',
+          items: [
+            { id: 'cash_try', label: 'Lleve billetes pequeños en liras turcas (₺ / TRY) para lokantas, té y propinas' },
+            { id: 'confirm_res', label: 'Confirme con antelación mesas junto al Bósforo o en terrazas al atardecer' },
+            { id: 'pay_try', label: 'Seleccione siempre TRY al pagar con tarjeta para evitar sobrecargos de cambio' },
+          ],
+        },
+        history_culture: {
+          tipping: 'No se espera en museos ni ruinas. Para guías privados con licencia, ₺300–₺800 (o €10–€20) es muy apreciado.',
+          dress: 'Las mezquitas activas requieren hombros y rodillas cubiertos, descalzarse en la entrada y pañuelo ligero para mujeres.',
+          items: [
+            { id: 'modest_attire', label: 'Lleve un pañuelo ligero y calzado fácil de quitar para entrar en mezquitas' },
+            { id: 'footwear', label: 'Calzado antideslizante para adoquines de Sultanahmet y mármol de Éfeso' },
+            { id: 'water_sun', label: 'Agua y protección solar para yacimientos antiguos al aire libre' },
+          ],
+        },
+        wellbeing_nature: {
+          tipping: 'En hammams históricos es costumbre dejar 10–15% en efectivo; para pilotos en Capadocia o tripulación de goleta, ₺300–₺700.',
+          dress: 'Los hammams entregan peştemal tradicional. Lleve cortavientos abrigado para el amanecer en los valles de Capadocia.',
+          items: [
+            { id: 'layer_up', label: 'Lleve chaqueta de madrugada para Capadocia y barcos en el Bósforo o Kekova' },
+            { id: 'hammam_kit', label: 'Bañador y chanclas si planea visitar un hammam histórico o aguas termales' },
+            { id: 'offline_ok', label: 'Guarde coordenadas sin conexión antes de rutas por Anatolia o calas' },
+          ],
+        },
+        general: {
+          tipping: 'Pague siempre en TRY en terminales y cajeros. Un saludo amable («Merhaba» / «Teşekkür ederim») siempre abre puertas.',
+          dress: 'Capas frescas y cómodas con buen calzado para caminar.',
+          items: [
+            { id: 'hello_local', label: 'Saludos útiles en turco: Merhaba (Hola) y Teşekkür ederim (Gracias)' },
+            { id: 'cash_try', label: 'Billetes pequeños en TRY y tarjeta Istanbulkart para ferris, tranvías y bazares' },
+            { id: 'battery', label: 'Teléfono cargado para entradas digitales, BiTaksi y mapas sin conexión' },
+          ],
+        },
+      },
+    },
+    de: {
+      title: 'Vorbereitung & Lokale Etikette',
+      subtitle: 'Lokale Hinweise für Istanbul, Kappadokien, die Ägäis und die Türkisküste',
+      tipping_label: 'Trinkgeld & Türkische Lira (₺ / TRY)',
+      dress_label: 'Kleidung, Moscheen & Komfort',
+      checklist_label: 'Wichtige Vorbereitungsschritte',
+      completed_status: 'Vorbereitet',
+      not_completed: 'Bereit zum Packen',
+      types: {
+        gastronomy_clubbing: {
+          tipping: '5–10% in Türkischer Lira (₺ / TRY) sind in Restaurants und Meyhanes üblich; in Teehäusern und Lokantas rundet man leicht auf.',
+          dress: 'Gepflegtes Smart Casual. Luftiges Leinen am Tag und ein leichter Schal für die Abendbrise am Bosporus.',
+          items: [
+            { id: 'cash_try', label: 'Kleine Lira-Scheine (₺ / TRY) für Lokantas, Teehäuser und Trinkgeld bereithalten' },
+            { id: 'confirm_res', label: 'Tische am Bosporus oder auf Dachterrassen zum Sonnenuntergang rechtzeitig bestätigen' },
+            { id: 'pay_try', label: 'Am Kartenterminal stets Türkische Lira (TRY) statt Euro wählen' },
+          ],
+        },
+        history_culture: {
+          tipping: 'In Museen nicht erwartet. Für lizenzierte private Guides sind ₺300–₺800 (oder €10–€20) willkommen.',
+          dress: 'In aktiven Moscheen Schultern und Knie bedecken, Schuhe ausziehen und für Damen ein leichtes Kopftuch mitführen. Griffige Schuhe für Marmor.',
+          items: [
+            { id: 'modest_attire', label: 'Leichtes Tuch und bequem ausziehbare Schuhe für Moscheebesuche mitnehmen' },
+            { id: 'footwear', label: 'Rutschfeste Schuhe für Sultanahmet-Pflaster und den Marmor von Ephesos' },
+            { id: 'water_sun', label: 'Wasser und Sonnenschutz für offene antike Ausgrabungsstätten einpacken' },
+          ],
+        },
+        wellbeing_nature: {
+          tipping: 'In historischen Hamams sind 10–15% bar für das Personal üblich; für Ballon- oder Bootscrews sind ₺300–₺700 angemessen.',
+          dress: 'Hamams stellen ein Peştemal-Tuch bereit. Für den Sonnenaufgang in Kappadokien eine warme winddichte Jacke einpacken.',
+          items: [
+            { id: 'layer_up', label: 'Frühmorgen-Jacke für Kappadokien und offene Bosporus- oder Kekova-Boote einpacken' },
+            { id: 'hammam_kit', label: 'Badekleidung und Badelatschen für historische Hamams oder Thermalquellen' },
+            { id: 'offline_ok', label: 'Offline-Karten vor Ausflügen in anatolische Täler und Buchten speichern' },
+          ],
+        },
+        general: {
+          tipping: 'Immer in TRY abrechnen. Ein freundliches „Merhaba“ oder „Teşekkür ederim“ wird überall herzlich aufgenommen.',
+          dress: 'Atmungsaktive Kleidung im Zwiebellook und bequeme Laufschuhe.',
+          items: [
+            { id: 'hello_local', label: 'Türkische Grüße griffbereit: Merhaba (Hallo) & Teşekkür ederim (Danke)' },
+            { id: 'cash_try', label: 'Kleine TRY-Scheine und Istanbulkart für Fähren, Straßenbahnen und Basare' },
+            { id: 'battery', label: 'Vollen Akku für digitale Museumstickets, BiTaksi und Offline-Karten bereithalten' },
+          ],
+        },
+      },
+    },
+    ru: {
+      title: 'Подготовка и местный этикет',
+      subtitle: 'Практические советы для Стамбула, Каппадокии, Эгеиды и Бирюзового берега',
+      tipping_label: 'Чаевые и турецкая лира (₺ / TRY)',
+      dress_label: 'Дресс-код, мечети и комфорт',
+      checklist_label: 'Важные шаги подготовки',
+      completed_status: 'Готово',
+      not_completed: 'К сборам',
+      types: {
+        gastronomy_clubbing: {
+          tipping: '5–10% в турецких лирах (₺ / TRY) приняты в ресторанах и мейхане; в чайных и локантах счёт обычно слегка округляют.',
+          dress: 'Элегантный городской или прибрежный smart casual; лёгкий шарф пригодится для вечернего бриза на Босфоре.',
+          items: [
+            { id: 'cash_try', label: 'Имейте мелкие лиры (₺ / TRY) для локант, чайных и чаевых' },
+            { id: 'confirm_res', label: 'Заранее подтвердите столик у Босфора или на видовой террасе к закату' },
+            { id: 'pay_try', label: 'На терминалах всегда выбирайте оплату в турецких лирах (TRY)' },
+          ],
+        },
+        history_culture: {
+          tipping: 'В музеях не требуются. Лицензированному частному гиду уместно оставить ₺300–₺800 (или €10–€20).',
+          dress: 'В действующих мечетях нужны закрытые плечи и колени, снятие обуви у входа и лёгкий платок для женщин. Удобная обувь для мрамора.',
+          items: [
+            { id: 'modest_attire', label: 'Возьмите лёгкий платок и удобную обувь для снятия перед входом в мечети' },
+            { id: 'footwear', label: 'Нескользящая обувь для брусчатки Султанахмета и мрамора Эфеса' },
+            { id: 'water_sun', label: 'Вода и защита от солнца для открытых античных комплексов' },
+          ],
+        },
+        wellbeing_nature: {
+          tipping: 'В историческом хаммаме принято оставлять 10–15% наличными банщикам; экипажу гулеты или гидам в Каппадокии — ₺300–₺700.',
+          dress: 'В хаммаме выдают традиционное полотенце пештемаль. Для рассвета в Каппадокии обязательно возьмите тёплую ветровку.',
+          items: [
+            { id: 'layer_up', label: 'Возьмите тёплую куртку для рассвета в Каппадокии и морских прогулок' },
+            { id: 'hammam_kit', label: 'Купальник и шлёпанцы для исторического хаммама или термальных источников' },
+            { id: 'offline_ok', label: 'Сохраните офлайн-карты перед выездом в долины Анатолии и бухты' },
+          ],
+        },
+        general: {
+          tipping: 'Всегда расплачивайтесь в лирах (TRY). Приветливое «Merhaba» и «Teşekkür ederim» всегда располагают хозяев.',
+          dress: 'Дышащая многослойная одежда и удобная обувь для прогулок.',
+          items: [
+            { id: 'hello_local', label: 'Полезные слова: Merhaba (Здравствуйте) и Teşekkür ederim (Спасибо)' },
+            { id: 'cash_try', label: 'Мелкие купюры TRY и карта Istanbulkart для паромов, трамваев и базаров' },
+            { id: 'battery', label: 'Заряженный телефон для электронных билетов, BiTaksi и офлайн-карт' },
+          ],
+        },
+      },
+    },
+    zh: {
+      title: '行前准备与当地礼仪',
+      subtitle: '适用于伊斯坦布尔、卡帕多奇亚、爱琴海与绿松石海岸的专属指南',
+      tipping_label: '小费礼仪与土耳其里拉 (₺ / TRY)',
+      dress_label: '着装、清真寺礼仪与舒适度',
+      checklist_label: '必备行前清单',
+      completed_status: '已就绪',
+      not_completed: '待准备',
+      types: {
+        gastronomy_clubbing: {
+          tipping: '餐厅与传统小酒馆（Meyhane）通常给予 5–10% 土耳其里拉（₺ / TRY）小费；茶馆与小馆（Lokanta）可适当凑整。',
+          dress: '优雅休闲装；白天建议透气亚麻，博斯普鲁斯海峡傍晚微风宜备一条轻薄披肩。',
+          items: [
+            { id: 'cash_try', label: '随身备少量土耳其里拉（₺ / TRY）零钱用于小馆、茶馆与小费' },
+            { id: 'confirm_res', label: '提前确认博斯普鲁斯海峡海景或日落露台餐位' },
+            { id: 'pay_try', label: '刷卡结算时请始终选择当地货币 TRY，避免汇率加价' },
+          ],
+        },
+        history_culture: {
+          tipping: '博物馆与古迹无需小费；私人持证向导可根据服务给予 ₺300–₺800（或 €10–€20）。',
+          dress: '进入清真寺需遮盖肩部与膝盖、入口脱鞋，女性需备头巾；古城大理石与石板路请穿防滑鞋。',
+          items: [
+            { id: 'modest_attire', label: '备好轻薄头巾与方便穿脱的鞋子以便参观清真寺' },
+            { id: 'footwear', label: '穿防滑步行鞋游览苏丹阿合麦特石街与以弗所大理石大道' },
+            { id: 'water_sun', label: '参观露天古迹请携带饮用水与防晒用品' },
+          ],
+        },
+        wellbeing_nature: {
+          tipping: '历史土耳其浴场（Hammam）通常给搓澡师 10–15% 现金小费；热气球团队或木帆船船员可给 ₺300–₺700。',
+          dress: '浴场提供传统佩什特马尔棉布；卡帕多奇亚清晨山谷温差大，请备防风保暖外套。',
+          items: [
+            { id: 'layer_up', label: '前往卡帕多奇亚清晨观景或乘船出海请带防风外套' },
+            { id: 'hammam_kit', label: '体验土耳其浴场或棉花堡温泉请备泳衣与防滑拖鞋' },
+            { id: 'offline_ok', label: '深入安纳托利亚峡谷或海岸前提前保存离线地图' },
+          ],
+        },
+        general: {
+          tipping: '刷卡与取现始终选择土耳其里拉（TRY）。一句“Merhaba”或“Teşekkür ederim”总能收获温暖笑容。',
+          dress: '舒适透气的分层穿搭与轻便步行鞋。',
+          items: [
+            { id: 'hello_local', label: '记住土耳其问候语：Merhaba（你好）与 Teşekkür ederim（谢谢）' },
+            { id: 'cash_try', label: '备好小额 TRY 纸币与 Istanbulkart 交通卡用于渡轮、电车和集市' },
+            { id: 'battery', label: '保持手机电量充足以使用电子门票、BiTaksi 与离线导航' },
+          ],
+        },
+      },
+    },
+  };
+
   const l = countryId === 'croatia'
     ? ((croatiaContent as Record<string, typeof croatiaContent.en>)[language] || croatiaContent.en)
     : countryId === 'hungary'
       ? ((hungaryContent as Record<string, typeof hungaryContent.en>)[language] || hungaryContent.en)
-      : isNonSerbia
-        ? ((nonSerbiaContent as Record<string, typeof nonSerbiaContent.en>)[language] || nonSerbiaContent.en)
-        : (content[language] || content['en']);
+      : countryId === 'turkey'
+        ? ((turkeyContent as Record<string, typeof turkeyContent.en>)[language] || turkeyContent.en)
+        : isNonSerbia
+          ? ((nonSerbiaContent as Record<string, typeof nonSerbiaContent.en>)[language] || nonSerbiaContent.en)
+          : (content[language] || content['en']);
 
   // Match appropriate config based on category string
   const getCategoryConfig = () => {

@@ -295,18 +295,9 @@ export async function resolveMediaDisplayUrl(src: string, expiresInSeconds: numb
       return data.signedUrl;
     }
 
-    // Fallback attempt: getPublicUrl for public-bucket assets if createSignedUrl fails
-    try {
-      const publicResult = supabase.storage
-        .from('recommendation-media')
-        .getPublicUrl(cleanPath);
-      if (publicResult?.data?.publicUrl) {
-        return publicResult.data.publicUrl;
-      }
-    } catch {
-      // ignore fallback error and throw signedUrl error below
-    }
-
+    // Private `recommendation-media` storage must fail closed when signed URL creation
+    // fails (e.g. unauthorized/public visitor or transient auth hydration) — never fall
+    // back to a broken `/object/public/recommendation-media/...` URL.
     throw new Error(error?.message || 'MEDIA_SIGNED_URL_FAILED: Could not generate signed read URL.');
   }
 

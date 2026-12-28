@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   Award,
   Building2,
+  Eye,
   X,
 } from 'lucide-react';
 import { StudioTab, StudioUserSession, StudioNavSection } from './types';
@@ -40,6 +41,7 @@ interface StudioSidebarProps {
 
 export const NAV_ITEMS: StudioNavSection[] = [
   { id: 'dashboard', label: 'Workspace', iconName: 'LayoutDashboard', group: 'Workspace' },
+  { id: 'preview', label: 'ES · GR · TR · IT Preview', iconName: 'Eye', group: 'Workspace' },
   { id: 'add-country', label: 'Add country', iconName: 'Globe', group: 'Workspace' },
   { id: 'destinations', label: 'Destinations', iconName: 'MapPin', group: 'Curation' },
   { id: 'recommendations', label: 'Recommendations', iconName: 'Compass', group: 'Curation' },
@@ -84,6 +86,7 @@ export function StudioSidebar({
   const getIcon = (id: StudioTab) => {
     switch (id) {
       case 'dashboard': return <LayoutDashboard size={17} />;
+      case 'preview': return <Eye size={17} />;
       case 'add-country': return <Globe size={17} />;
       case 'destinations': return <MapPin size={17} />;
       case 'recommendations': return <Compass size={17} />;

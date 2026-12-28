@@ -60,11 +60,18 @@ export type HungaryStartHubId =
   | 'eger_dobo_square'
   | 'pecs_szechenyi'
   | 'gyor_baroque_center';
+export type TurkeyStartHubId =
+  | 'istanbul_sultanahmet'
+  | 'istanbul_karakoy'
+  | 'cappadocia_goreme'
+  | 'izmir_ephesus'
+  | 'istanbul_airport';
 export type PlanStartHubId =
   | SerbiaStartHubId
   | MontenegroStartHubId
   | CroatiaStartHubId
   | HungaryStartHubId
+  | TurkeyStartHubId
   | 'live_gps';
 export type PlanMobilityMode = 'no_car' | 'with_car';
 
@@ -384,6 +391,76 @@ export const PLAN_START_HUBS: Record<Exclude<PlanStartHubId, 'live_gps'>, StartH
       zh: '杰尔与潘诺恩哈尔马',
     },
   },
+  istanbul_sultanahmet: {
+    id: 'istanbul_sultanahmet',
+    countryId: 'turkey',
+    coords: { lat: 41.0082, lng: 28.9784 }, // Sultanahmet & Historic Peninsula, Istanbul
+    labels: {
+      en: 'Istanbul (Sultanahmet)',
+      sr: 'Istanbul (Sultanahmet)',
+      hu: 'Isztambul (Sultanahmet)',
+      es: 'Estambul (Sultanahmet)',
+      de: 'Istanbul (Sultanahmet)',
+      ru: 'Стамбул (Султанахмет)',
+      zh: '伊斯坦布尔（苏丹阿合麦特）',
+    },
+  },
+  istanbul_karakoy: {
+    id: 'istanbul_karakoy',
+    countryId: 'turkey',
+    coords: { lat: 41.0256, lng: 28.9742 }, // Karaköy & Galata, Istanbul
+    labels: {
+      en: 'Karaköy & Galata',
+      sr: 'Karakoj i Galata',
+      hu: 'Karaköy és Galata',
+      es: 'Karaköy y Gálata',
+      de: 'Karaköy & Galata',
+      ru: 'Каракёй и Галата',
+      zh: '卡拉柯伊与加拉太',
+    },
+  },
+  cappadocia_goreme: {
+    id: 'cappadocia_goreme',
+    countryId: 'turkey',
+    coords: { lat: 38.6431, lng: 34.8289 }, // Göreme & Uçhisar, Cappadocia
+    labels: {
+      en: 'Cappadocia (Göreme)',
+      sr: 'Kapadokija (Goreme)',
+      hu: 'Kappadókia (Göreme)',
+      es: 'Capadocia (Göreme)',
+      de: 'Kappadokien (Göreme)',
+      ru: 'Каппадокия (Гёреме)',
+      zh: '卡帕多奇亚（格雷梅）',
+    },
+  },
+  izmir_ephesus: {
+    id: 'izmir_ephesus',
+    countryId: 'turkey',
+    coords: { lat: 38.4237, lng: 27.1428 }, // Izmir & Urla Aegean Coast
+    labels: {
+      en: 'Izmir & Ephesus Coast',
+      sr: 'Izmir i obala Efesa',
+      hu: 'Izmir és Epheszosz',
+      es: 'Esmirna y Éfeso',
+      de: 'Izmir & Ephesos',
+      ru: 'Измир и Эфес',
+      zh: '伊兹密尔与以弗所',
+    },
+  },
+  istanbul_airport: {
+    id: 'istanbul_airport',
+    countryId: 'turkey',
+    coords: { lat: 41.2753, lng: 28.7519 }, // Istanbul International Airport (IST)
+    labels: {
+      en: 'Istanbul Airport (IST)',
+      sr: 'Aerodrom Istanbul (IST)',
+      hu: 'Isztambuli repülőtér (IST)',
+      es: 'Aeropuerto Estambul (IST)',
+      de: 'Flughafen Istanbul (IST)',
+      ru: 'Аэропорт Стамбула (IST)',
+      zh: '伊斯坦布尔机场 (IST)',
+    },
+  },
 };
 
 function buildDynamicStartHubsForCountry(countryId: CountryId): StartHubOption[] {
@@ -424,6 +501,7 @@ export function getDefaultStartHubForCountry(
   if (countryId === 'montenegro') return 'podgorica_hub';
   if (countryId === 'croatia') return 'zagreb_ban_jelacic';
   if (countryId === 'hungary') return 'budapest_deak';
+  if (countryId === 'turkey') return 'istanbul_sultanahmet';
   if (countryId === 'serbia') return 'new_belgrade';
   return '' as Exclude<PlanStartHubId, 'live_gps'>;
 }
@@ -467,7 +545,15 @@ export function getPlanStartHubsForCountry(
                 PLAN_START_HUBS.pecs_szechenyi,
                 PLAN_START_HUBS.gyor_baroque_center,
               ]
-            : buildDynamicStartHubsForCountry(countryId);
+            : countryId === 'turkey'
+              ? [
+                  PLAN_START_HUBS.istanbul_sultanahmet,
+                  PLAN_START_HUBS.istanbul_karakoy,
+                  PLAN_START_HUBS.cappadocia_goreme,
+                  PLAN_START_HUBS.izmir_ephesus,
+                  PLAN_START_HUBS.istanbul_airport,
+                ]
+              : buildDynamicStartHubsForCountry(countryId);
 
   const active = allForCountry.filter((hub) => isHubIdActive(hub.id, hubAvailability));
   return active.length > 0 ? active : allForCountry;
@@ -2955,6 +3041,11 @@ function getStopEditorialPhrase(
     return cleanShortStopTitle(rec, lang);
   }
 
+  // Prevent Serbia-specific editorial phrases from firing on Turkey or other non-Serbia destinations
+  if (countryId !== 'serbia') {
+    return cleanShortStopTitle(rec, lang);
+  }
+
   for (const entry of STOP_EDITORIAL_PHRASES) {
     if (entry.match.test(combined)) {
       return entry[mode][lang] || entry[mode].en;
@@ -3010,14 +3101,22 @@ export function buildGroundedEditorialTitle(
             ? 'Horvátországi kirándulás'
             : countryId === 'hungary'
               ? 'Magyarországi kirándulás'
-              : 'Szerbiai kirándulás'
+              : countryId === 'turkey'
+                ? 'Törökországi kirándulás'
+                : countryId === 'serbia'
+                  ? 'Szerbiai kirándulás'
+                  : 'Kurátori kirándulás'
         : countryId === 'montenegro'
           ? 'Montenegro Outing'
           : countryId === 'croatia'
             ? 'Croatia Outing'
             : countryId === 'hungary'
               ? 'Hungary Outing'
-              : 'Serbia Outing';
+              : countryId === 'turkey'
+                ? 'Turkey Outing'
+                : countryId === 'serbia'
+                  ? 'Serbia Outing'
+                  : 'Curated Outing';
   }
 
   // Guarantee uniqueness within the current plan list

@@ -146,7 +146,12 @@ export function LocalTransitCard({
   };
 
   const getSerbianAddress = () => {
-    const localLang = countryId === 'hungary' ? 'hu' : 'sr';
+    const localLang =
+      countryId === 'hungary'
+        ? 'hu'
+        : countryId === 'serbia' || countryId === 'montenegro' || countryId === 'croatia'
+          ? 'sr'
+          : 'en';
     const localTitle = getLocalizedValue(recommendation, 'title', localLang) || recommendation.title || '';
     const loc = getLocalizedValue(recommendation, 'location', localLang) || recommendation.location || '';
     if (loc.includes(',')) {
@@ -395,11 +400,39 @@ export function LocalTransitCard({
                 ? language === 'sr'
                   ? 'Odaberite polaznu točku u Hrvatskoj:'
                   : 'Set Current Croatia Hub:'
-                : language === 'hu'
-                  ? 'Válassza ki a kiindulópontot Magyarországon:'
-                  : language === 'sr'
-                    ? 'Izaberite polaznu tačku u Mađarskoj:'
-                    : 'Set Current Hungary Hub:'
+                : countryId === 'hungary'
+                  ? language === 'hu'
+                    ? 'Válassza ki a kiindulópontot Magyarországon:'
+                    : language === 'sr'
+                      ? 'Izaberite polaznu tačku u Mađarskoj:'
+                      : 'Set Current Hungary Hub:'
+                  : countryId === 'turkey'
+                    ? language === 'sr'
+                      ? 'Izaberite polaznu tačku u Turskoj:'
+                      : language === 'hu'
+                        ? 'Válassza ki a kiindulópontot Törökországban:'
+                        : language === 'de'
+                          ? 'Ausgangspunkt in der Türkei wählen:'
+                          : language === 'es'
+                            ? 'Punto de partida en Turquía:'
+                            : language === 'ru'
+                              ? 'Выберите отправную точку в Турции:'
+                              : language === 'zh'
+                                ? '选择您当前的土耳其出发点：'
+                                : 'Set Current Turkey Hub:'
+                    : language === 'sr'
+                      ? 'Izaberite polaznu tačku:'
+                      : language === 'hu'
+                        ? 'Válassza ki a kiindulópontot:'
+                        : language === 'de'
+                          ? 'Ausgangspunkt festlegen:'
+                          : language === 'es'
+                            ? 'Seleccione su punto de partida:'
+                            : language === 'ru'
+                              ? 'Выберите отправную точку:'
+                              : language === 'zh'
+                                ? '选择您当前的出发点：'
+                                : 'Set Current Starting Hub:'
             : l.transit_from}
         </label>
         <div
@@ -499,7 +532,7 @@ export function LocalTransitCard({
         <p className="text-[13px] uppercase tracking-wider text-[#155e5b] font-black">{l.scam_free_taxi}</p>
         <div className="flex items-baseline justify-between select-none">
           <span className="text-2xl font-serif font-black text-brand-charcoal">
-            {countryId === 'hungary'
+            {countryId === 'hungary' || countryId === 'turkey'
               ? taxiEst.localDisplay
               : isNonSerbia
                 ? taxiEst.eur
@@ -524,7 +557,25 @@ export function LocalTransitCard({
                   ? language === 'sr'
                     ? 'Koristite licencirani taksi sa taksimetrom (Zagreb start ~€2,50 + €1,10/km) ili aplikacije Bolt/Uber u evrima (€).'
                     : 'Use a licensed metered taxi (Zagreb Tariff 1: ~€2.50 base + €1.10/km) or Bolt/Uber with upfront EUR (€) pricing.'
-                  : l.warning_scam}
+                  : countryId === 'turkey'
+                    ? language === 'sr'
+                      ? 'Koristite zvanične žute ili tirkizne taksije sa uključenim taksimetrom (taksimetre) ili aplikacije BiTaksi / Uber u turskim lirama (₺ / TRY). Izbegavajte fiksne ponude bez taksimetra.'
+                      : language === 'hu'
+                        ? 'Mindig hivatalos sárga vagy türkiz taxit válasszon bekapcsolt taxiórával (taksimetre), illetve használja a BiTaksi vagy Uber alkalmazást török lírában (₺ / TRY).'
+                        : language === 'de'
+                          ? 'Nutzen Sie offizielle gelbe oder türkise Taxis mit eingeschaltetem Taxameter (taksimetre) oder BiTaksi / Uber in Türkischer Lira (₺ / TRY). Keine Festpreis-Werber am Flughafen.'
+                          : language === 'es'
+                            ? 'Use taxis oficiales amarillos o turquesas con taxímetro activo (taksimetre) o las apps BiTaksi / Uber en liras turcas (₺ / TRY). Evite ofertas sin taxímetro en aeropuertos.'
+                            : language === 'ru'
+                              ? 'Пользуйтесь официальными жёлтыми или бирюзовыми такси с включённым счётчиком (taksimetre) или приложениями BiTaksi / Uber в турецких лирах (₺ / TRY).'
+                              : language === 'zh'
+                                ? '请乘坐开启计价器（taksimetre）的正规黄色或蓝绿色出租车，或使用 BiTaksi / Uber 以土耳其里拉（₺ / TRY）结算，拒绝机场无表议价。'
+                                : 'Use official yellow or turquoise metered taxis with an active taksimetre, or book via BiTaksi / Uber in Turkish Lira (₺ / TRY). Decline unmetered airport touts.'
+                    : isNonSerbia
+                      ? language === 'sr'
+                        ? 'Koristite zvanični licencirani taksi sa uključenim taksimetrom ili proverenu aplikaciju sa unapred prikazanom cenom u evrima (€).'
+                        : 'Use an official licensed metered taxi or trusted local ride app with transparent EUR (€) pricing.'
+                      : l.warning_scam}
           </p>
         </div>
       </div>

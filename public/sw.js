@@ -21,6 +21,9 @@ const PRECACHE_ASSETS = Array.isArray(INJECTED_PRECACHE_ASSETS)
       '/index.html',
       '/manifest.json',
       '/idemo_app_store_icon.svg',
+      '/idemo_icon_180.png',
+      '/idemo_icon_192.png',
+      '/idemo_icon_512.png',
       '/idemo_hero_custom.png',
       '/idemo_hero_custom.png?v=2'
     ];
@@ -34,7 +37,7 @@ const ONBOARDING_POSTER_ASSETS = [
 
 const inFlightVideoCaches = new Set();
 
-const OFFLINE_SETUP_HTML = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IDEMO Offline Setup</title><style>body{background:#F5F4EE;color:#23251E;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;text-align:center}.box{max-width:340px;padding:32px 24px;border-radius:20px;background:#FFFFFF;box-shadow:0 12px 30px rgba(0,0,0,0.06);border:1px solid rgba(35,37,30,0.08)}.tag{font-size:10px;font-weight:900;letter-spacing:2px;color:#800020;text-transform:uppercase;margin-bottom:10px}.title{font-size:19px;font-weight:800;line-height:1.35;margin:0 0 12px;color:#23251E}.desc{font-size:13.5px;line-height:1.55;color:#55574E;margin:0 0 22px}.btn{display:inline-block;background:#800020;color:#FFF;padding:12px 24px;border-radius:12px;text-decoration:none;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase}</style></head><body><div class="box"><div class="tag">IDEMO SERBIA</div><h1 class="title">Connect once to get IDEMO ready for offline use.</h1><p class="desc">Once loaded online, your saved plans and Serbia recommendations stay available without internet.</p><a href="/" class="btn" onclick="window.location.reload();return false;">Try Again</a></div></body></html>`;
+const OFFLINE_SETUP_HTML = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>IDEMO Offline Setup</title><style>body{background:#FAF9F5;color:#23251E;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:max(24px,env(safe-area-inset-top)) 24px max(24px,env(safe-area-inset-bottom));text-align:center}.box{max-width:340px;padding:32px 24px;border-radius:20px;background:#FFFFFF;box-shadow:0 12px 30px rgba(0,0,0,0.06);border:1px solid rgba(35,37,30,0.08)}.tag{font-size:10px;font-weight:900;letter-spacing:2px;color:#800020;text-transform:uppercase;margin-bottom:10px}.title{font-size:19px;font-weight:800;line-height:1.35;margin:0 0 12px;color:#23251E}.desc{font-size:13.5px;line-height:1.55;color:#55574E;margin:0 0 22px}.btn{display:inline-block;background:#800020;color:#FFF;padding:12px 24px;border-radius:12px;text-decoration:none;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase}</style></head><body><div class="box"><div class="tag">IDEMO</div><h1 class="title">Connect once to get IDEMO ready for offline use.</h1><p class="desc">Once loaded online, your saved plans and destination recommendations stay available without internet.</p><a href="/" class="btn" onclick="window.location.reload();return false;">Try Again</a></div></body></html>`;
 
 // Helper to determine if a request qualifies for the font cache
 const isFontRequest = (url, request) => {
