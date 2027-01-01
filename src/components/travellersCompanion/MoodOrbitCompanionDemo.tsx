@@ -139,11 +139,11 @@ export const MoodOrbitCompanionDemo: React.FC<MoodOrbitCompanionDemoProps> = ({
           className="absolute inset-0 w-full h-full pointer-events-none"
           aria-hidden="true"
         >
-          <circle cx="160" cy="93" r="52" fill="none" stroke="#2D3025" strokeOpacity="0.16" strokeWidth="0.9" />
-          <circle cx="160" cy="93" r="36" fill="none" stroke="#2D3025" strokeOpacity="0.14" strokeWidth="0.8" strokeDasharray="3 4" />
-          <circle cx="160" cy="93" r="20" fill="none" stroke="#800020" strokeOpacity="0.22" strokeWidth="0.9" />
-          <line x1="160" y1="41" x2="160" y2="145" stroke="#2D3025" strokeOpacity="0.2" strokeWidth="0.9" />
-          <line x1="104" y1="93" x2="216" y2="93" stroke="#2D3025" strokeOpacity="0.2" strokeWidth="0.9" />
+          <circle cx="160" cy="93" r="52" fill="none" stroke="#191919" strokeOpacity="0.16" strokeWidth="0.9" />
+          <circle cx="160" cy="93" r="36" fill="none" stroke="#191919" strokeOpacity="0.14" strokeWidth="0.8" strokeDasharray="3 4" />
+          <circle cx="160" cy="93" r="20" fill="none" stroke="#596B50" strokeOpacity="0.28" strokeWidth="0.9" />
+          <line x1="160" y1="41" x2="160" y2="145" stroke="#191919" strokeOpacity="0.2" strokeWidth="0.9" />
+          <line x1="104" y1="93" x2="216" y2="93" stroke="#191919" strokeOpacity="0.2" strokeWidth="0.9" />
         </svg>
 
         {/* Four Production Axes with crisp minimal icons */}
@@ -193,10 +193,10 @@ export const MoodOrbitCompanionDemo: React.FC<MoodOrbitCompanionDemoProps> = ({
           <span
             className={`absolute -inset-[4px] rounded-full border pointer-events-none transition-opacity duration-300 ${
               frame.id === 'resize'
-                ? 'border-[#800020] border-2 opacity-85'
+                ? 'border-[#596B50] border-2 opacity-90'
                 : frame.id === 'rotate'
-                  ? 'border-[#2D3025]/55 border-dashed border-[1.5px] opacity-90'
-                  : 'border-[#800020]/30 opacity-60'
+                  ? 'border-[#191919]/55 border-dashed border-[1.5px] opacity-90'
+                  : 'border-[#596B50]/35 opacity-65'
             }`}
           />
 
@@ -233,7 +233,7 @@ export const MoodOrbitCompanionDemo: React.FC<MoodOrbitCompanionDemoProps> = ({
         {isApplyActive && (
           <div
             data-testid="companion-mood-demo-applied"
-            className="absolute bottom-1.5 left-2 right-2 px-2.5 py-1 rounded-lg bg-[#800020] text-[#FAF9F5] font-sans text-[11px] font-semibold flex items-center justify-center gap-1.5 shadow-sm"
+            className="absolute bottom-1.5 left-2 right-2 px-2.5 py-1 rounded-lg bg-[#596B50] text-[#FAF9F5] font-sans text-[11px] font-semibold flex items-center justify-center gap-1.5 shadow-sm"
           >
             <Check size={12} strokeWidth={2.5} aria-hidden="true" />
             <span className="truncate">{appliedFeedback}</span>
@@ -261,18 +261,18 @@ export const MoodOrbitCompanionDemo: React.FC<MoodOrbitCompanionDemoProps> = ({
               onClick={() => handleSelectStep(idx)}
               className={`min-h-[50px] sm:min-h-[56px] px-1.5 py-1.5 rounded-xl border flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer overflow-hidden ${
                 isActive
-                  ? 'bg-[#800020] text-[#FAF9F5] border-[#800020] shadow-[0_3px_10px_rgba(128,0,32,0.22)]'
-                  : 'bg-[#FAF9F5] text-[#2D3025] border-[#2D3025]/22 hover:border-[#800020]/50'
+                  ? 'bg-[#596B50] text-[#FAF9F5] border-[#596B50] shadow-[0_3px_10px_rgba(45,56,40,0.2)]'
+                  : 'bg-[#FAF9F5] text-[#191919] border-[#D8D3C8] hover:border-[#596B50]/60'
               }`}
             >
               <IconComp
                 size={13}
                 strokeWidth={2}
-                className={isActive ? 'text-[#FAF9F5]' : 'text-[#2D3025]'}
+                className={isActive ? 'text-[#FAF9F5]' : 'text-[#596B50]'}
                 aria-hidden="true"
               />
               <span className="font-sans text-[9.5px] min-[390px]:text-[10.5px] font-extrabold tracking-[0.02em] uppercase leading-tight whitespace-nowrap max-w-full truncate">
-                <span className={isActive ? 'text-[#FAF9F5]/85 mr-0.5' : 'text-[#800020] mr-0.5'}>
+                <span className={isActive ? 'text-[#FAF9F5]/85 mr-0.5' : 'text-[#596B50] mr-0.5'}>
                   {idx + 1}
                 </span>
                 {action.verb}

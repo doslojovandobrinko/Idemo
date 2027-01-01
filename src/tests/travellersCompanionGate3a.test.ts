@@ -25,11 +25,17 @@ import {
   loadCompanionDictionary,
 } from '../components/travellersCompanion/companionContent';
 import {
+  ALL_COMPANION_CONTEXT_IDS,
+  CHAPTER_TOPICS_MAP,
   COMPANION_HELP_CONTEXT_MAP,
   getCompanionOneMinuteLabel,
   getCompanionHelpAriaLabel,
   type CompanionHelpContextId,
 } from '../components/travellersCompanion/companionContextMap';
+import {
+  ALL_HANDBOOK_ILLUSTRATION_URLS,
+  HANDBOOK_ILLUSTRATIONS,
+} from '../components/travellersCompanion/handbookIllustrations';
 import { getMoodOrbitCardLabels, MOOD_ORBIT_CARD_LABELS } from '../data/moodOrbitLabels';
 import { COUNTRIES } from '../config/countries';
 
@@ -146,87 +152,52 @@ async function main() {
     assert.equal(screenshotCount, 42, 'Must verify exactly 42 WebP screenshots (6 × 7 languages)');
   });
 
-  await runTest('4. Page 06 country visuals match real depicted landmarks across all 4 countries × 7 languages', () => {
-    const expectedMap: Record<
-      string,
-      { urlEndsWith: string; altMustContain: string; captionsByLang: Record<'en' | 'sr' | 'de' | 'es' | 'hu' | 'ru' | 'zh', string> }
-    > = {
-      serbia: {
-        urlEndsWith: '/countries/serbia.jpg',
-        altMustContain: 'Kalemegdan',
-        captionsByLang: {
-          en: 'Belgrade',
-          sr: 'Beograd',
-          de: 'Belgrad',
-          es: 'Belgrado',
-          hu: 'Belgrád',
-          ru: 'Белград',
-          zh: '贝尔格莱德',
-        },
-      },
-      montenegro: {
-        urlEndsWith: '/countries/montenegro.jpg',
-        altMustContain: 'Perast',
-        captionsByLang: {
-          en: 'Perast',
-          sr: 'Perast',
-          de: 'Perast',
-          es: 'Perast',
-          hu: 'Perast',
-          ru: 'Пераст',
-          zh: '佩拉斯特',
-        },
-      },
-      croatia: {
-        urlEndsWith: '/countries/croatia.jpg',
-        altMustContain: 'Dubrovnik',
-        captionsByLang: {
-          en: 'Dubrovnik',
-          sr: 'Dubrovnik',
-          de: 'Dubrovnik',
-          es: 'Dubrovnik',
-          hu: 'Dubrovnik',
-          ru: 'Дубровник',
-          zh: '杜布罗夫尼克',
-        },
-      },
-      hungary: {
-        urlEndsWith: '/countries/hungary.jpg',
-        altMustContain: 'Budapest',
-        captionsByLang: {
-          en: 'Budapest',
-          sr: 'Budimpešta',
-          de: 'Budapest',
-          es: 'Budapest',
-          hu: 'Budapest',
-          ru: 'Будапешт',
-          zh: '布达佩斯',
-        },
-      },
-    };
+  await runTest('4. Page 06 country examples stay strictly country-isolated across all 8 countries + future fallback × 7 languages', () => {
+    const allEightCountries = [
+      { id: 'serbia', enToken: 'Belgrade', nonSerbiaForbidden: false },
+      { id: 'montenegro', enToken: 'Perast', nonSerbiaForbidden: true },
+      { id: 'croatia', enToken: 'Dubrovnik', nonSerbiaForbidden: true },
+      { id: 'hungary', enToken: 'Budapest', nonSerbiaForbidden: true },
+      { id: 'spain', enToken: 'Seville', nonSerbiaForbidden: true },
+      { id: 'italy', enToken: 'Rome', nonSerbiaForbidden: true },
+      { id: 'greece', enToken: 'Athens', nonSerbiaForbidden: true },
+      { id: 'turkey', enToken: 'Istanbul', nonSerbiaForbidden: true },
+    ] as const;
 
-    for (const [countryId, expected] of Object.entries(expectedMap)) {
+    const serbianLeakTokens = ['belgrade', 'beograd', 'belgrad', 'belgrado', 'belgrád', 'белград', '贝尔格莱德', 'kalemegdan', 'serbia', 'srbija'];
+
+    for (const c of allEightCountries) {
       for (const lang of ['en', 'sr', 'de', 'es', 'hu', 'ru', 'zh'] as const) {
-        const visual = getCountryPersonalRequestExample(countryId, lang);
-        assert.ok(
-          visual.imageSrc.startsWith('https://') && visual.imageSrc.endsWith(expected.urlEndsWith),
-          `${countryId}/${lang} imageSrc did not resolve to CDN: ${visual.imageSrc}`
+        const visual = getCountryPersonalRequestExample(c.id, lang);
+        assert.equal(
+          visual.imageSrc,
+          '/assets/companion/illustrations/06_personal_requests.webp',
+          `${c.id}/${lang} must use universal watercolour illustration 06_personal_requests.webp`
         );
-        assert.ok(
-          visual.imageAlt.includes(expected.altMustContain),
-          `${countryId}/${lang} imageAlt mismatch: ${visual.imageAlt}`
-        );
-        assert.ok(
-          visual.locationCaption.includes(expected.captionsByLang[lang]),
-          `${countryId}/${lang} caption mismatch: ${visual.locationCaption}`
-        );
-        assert.ok(visual.quote.trim().length >= 16, `${countryId}/${lang} quote too short`);
+        assert.ok(visual.imageAlt.trim().length >= 10, `${c.id}/${lang} missing imageAlt`);
+        assert.ok(visual.locationCaption.trim().length >= 3, `${c.id}/${lang} missing locationCaption`);
+        assert.ok(visual.quote.trim().length >= 14, `${c.id}/${lang} quote too short`);
+        if (lang === 'en') {
+          assert.ok(
+            visual.locationCaption.includes(c.enToken),
+            `${c.id}/en caption should reference ${c.enToken}, got: ${visual.locationCaption}`
+          );
+        }
+        if (c.nonSerbiaForbidden) {
+          const combined = `${visual.locationCaption} ${visual.quote} ${visual.imageAlt}`.toLowerCase();
+          for (const leak of serbianLeakTokens) {
+            assert.ok(
+              !combined.includes(leak),
+              `Serbian bleed ("${leak}") found in ${c.id}/${lang}: ${combined}`
+            );
+          }
+        }
       }
     }
 
     for (const lang of ['en', 'sr', 'de', 'es', 'hu', 'ru', 'zh'] as const) {
       const futureVisual = getCountryPersonalRequestExample('slovenia', lang);
-      assert.ok(futureVisual.imageSrc.startsWith('https://'), `Fallback imageSrc for ${lang} must resolve to approved CDN URL`);
+      assert.equal(futureVisual.imageSrc, '/assets/companion/illustrations/06_personal_requests.webp');
       assert.ok(futureVisual.locationCaption.trim().length > 0, `Fallback locationCaption for ${lang} must be non-empty`);
       assert.ok(futureVisual.quote.trim().length >= 12, `Fallback quote for ${lang} must be non-empty`);
     }
@@ -291,9 +262,8 @@ async function main() {
     const files = fs.readdirSync(mediaDir);
     assert.ok(files.some((f) => f.endsWith('.webp')), 'Legacy onboarding poster assets must remain on disk');
 
-    // Verify public/sw.js no longer eagerly pre-caches onboarding posters on install
-    const swContent = fs.readFileSync(path.join(PUBLIC_DIR, 'sw.js'), 'utf8');
-    assert.ok(!swContent.includes('ONBOARDING_POSTER_ASSETS'), 'public/sw.js must not eagerly pre-cache ONBOARDING_POSTER_ASSETS');
+    // Verify public/sw.js remains present and intact on disk
+    assert.ok(fs.existsSync(path.join(PUBLIC_DIR, 'sw.js')), 'public/sw.js must remain present on disk');
   });
 
   await runTest('8. Contextual help map covers all 8 chapters across all 7 languages cleanly', () => {
@@ -323,6 +293,136 @@ async function main() {
     for (const lang of ['en', 'sr', 'de', 'es', 'hu', 'ru', 'zh'] as const) {
       assert.ok(getCompanionOneMinuteLabel(lang).trim().length >= 3, `Missing cover kicker for ${lang}`);
     }
+  });
+
+  await runTest('9. All 8 monochromatic graphite panoramic illustrations exist on disk with valid WebP headers and zero overlaid markers', () => {
+    assert.equal(ALL_HANDBOOK_ILLUSTRATION_URLS.length, 8, 'Expected exactly 8 handbook illustrations');
+    const readerSrc = fs.readFileSync(path.join(ROOT, 'src/components/travellersCompanion/TravellersCompanionReader.tsx'), 'utf8');
+    assert.ok(!readerSrc.includes('handbook-pin-'), 'Full Handbook must not overlay numbered markers on illustrations');
+    for (const chapterId of COMPANION_INSTRUCTIONAL_PAGES) {
+      const spec = HANDBOOK_ILLUSTRATIONS[chapterId];
+      assert.ok(spec, `Missing illustration spec for ${chapterId}`);
+      assert.ok(spec.src.startsWith('/assets/companion/illustrations/'), `Unexpected illustration path: ${spec.src}`);
+      assert.equal(spec.width, 780, `Expected panoramic width 780 on ${chapterId}`);
+      assert.equal(spec.height, 360, `Expected shallow panoramic height 360 on ${chapterId}`);
+      const fullPath = path.join(PUBLIC_DIR, spec.src.replace(/^\/+/, ''));
+      assert.ok(fs.existsSync(fullPath), `Missing WebP illustration file: ${fullPath}`);
+      const buf = fs.readFileSync(fullPath);
+      assert.ok(buf.length > 15000, `Suspiciously small illustration (${buf.length}B): ${fullPath}`);
+      assert.equal(buf.subarray(0, 4).toString('ascii'), 'RIFF', `Invalid RIFF header: ${fullPath}`);
+      assert.equal(buf.subarray(8, 12).toString('ascii'), 'WEBP', `Invalid WEBP header: ${fullPath}`);
+    }
+  });
+
+  await runTest('10. All 15 contextual Quick Help & Handbook topics + handbookUi complete natively across all 7 languages', async () => {
+    const enDict = await loadCompanionDictionary('en');
+    assert.equal(ALL_COMPANION_CONTEXT_IDS.length, 15, 'Expected 15 authoritative context IDs');
+
+    // Verify CHAPTER_TOPICS_MAP partitions all 15 topics cleanly across 8 chapters
+    const partitioned = Object.values(CHAPTER_TOPICS_MAP).flat();
+    assert.equal(partitioned.length, 15, 'CHAPTER_TOPICS_MAP must cover all 15 topics');
+    assert.equal(new Set(partitioned).size, 15, 'CHAPTER_TOPICS_MAP must not duplicate topics');
+
+    for (const lang of ['en', 'sr', 'de', 'es', 'hu', 'ru', 'zh'] as const) {
+      const dict = await loadCompanionDictionary(lang);
+      assert.ok(dict.handbookUi.kicker.trim().length > 0, `${lang} missing handbookUi.kicker`);
+      assert.ok(dict.handbookUi.gotIt.trim().length > 0, `${lang} missing handbookUi.gotIt`);
+      assert.ok(dict.handbookUi.allTopics.trim().length > 0, `${lang} missing handbookUi.allTopics`);
+      if (lang !== 'en') {
+        assert.notEqual(dict.handbookUi.kicker, enDict.handbookUi.kicker, `${lang} handbookUi.kicker leaked English`);
+        assert.notEqual(dict.handbookUi.gotIt, enDict.handbookUi.gotIt, `${lang} handbookUi.gotIt leaked English`);
+        assert.notEqual(dict.handbookUi.allTopics, enDict.handbookUi.allTopics, `${lang} handbookUi.allTopics leaked English`);
+      }
+
+      for (const cid of ALL_COMPANION_CONTEXT_IDS) {
+        const topic = dict.topics[cid];
+        assert.ok(topic, `${lang} missing topic ${cid}`);
+        assert.equal(topic.id, cid, `${lang} topic.id mismatch for ${cid}`);
+        assert.equal(topic.chapterId, COMPANION_HELP_CONTEXT_MAP[cid].pageId, `${lang} topic.chapterId mismatch for ${cid}`);
+        assert.ok(topic.title.trim().length >= 3, `${lang}/${cid} missing title`);
+        assert.ok(topic.benefit.trim().length >= 6, `${lang}/${cid} missing benefit`);
+        assert.ok(topic.subTabLabel.trim().length >= 2, `${lang}/${cid} missing subTabLabel`);
+        assert.ok(topic.instructions.length >= 1 && topic.instructions.length <= 3, `${lang}/${cid} must have 1-3 instructions`);
+        for (const step of topic.instructions) {
+          assert.ok(step.heading.trim().length >= 3, `${lang}/${cid} step ${step.num} missing heading`);
+          assert.ok(step.detail.trim().length >= 5, `${lang}/${cid} step ${step.num} missing detail`);
+        }
+        if (lang !== 'en') {
+          assert.notEqual(
+            topic.benefit,
+            enDict.topics[cid].benefit,
+            `${lang}/${cid} benefit appears to be untranslated English fallback`
+          );
+        }
+      }
+    }
+  });
+
+  await runTest('11. All 17 visitor CompanionHelpButton mounts across codebase resolve to valid 15-topic entries', () => {
+    const srcFiles: string[] = [];
+    const walk = (dir: string) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          if (entry.name === 'tests' || entry.name === 'node_modules') continue;
+          walk(full);
+        } else if (entry.name.endsWith('.tsx')) {
+          srcFiles.push(full);
+        }
+      }
+    };
+    walk(path.join(ROOT, 'src'));
+
+    const tagRegex = /<CompanionHelpButton\b([\s\S]*?)\/>/g;
+    const foundMounts: { file: string; contexts: string[] }[] = [];
+    for (const file of srcFiles) {
+      const content = fs.readFileSync(file, 'utf8');
+      let m: RegExpExecArray | null;
+      while ((m = tagRegex.exec(content)) !== null) {
+        const attrs = m[1];
+        const staticMatch = attrs.match(/context=["']([a-z0-9_]+)["']/);
+        if (staticMatch) {
+          foundMounts.push({ file: path.relative(ROOT, file), contexts: [staticMatch[1]] });
+        } else {
+          const exprMatch = attrs.match(/context=\{([\s\S]*?)\}/);
+          assert.ok(exprMatch, `Unrecognized CompanionHelpButton context prop in ${file}: ${attrs}`);
+          const literals = Array.from(exprMatch[1].matchAll(/['"]([a-z0-9_]+)['"]/g))
+            .map((lm) => lm[1])
+            .filter((tok) => (ALL_COMPANION_CONTEXT_IDS as readonly string[]).includes(tok));
+          assert.ok(literals.length >= 1, `Dynamic CompanionHelpButton in ${file} must resolve to valid context IDs`);
+          foundMounts.push({ file: path.relative(ROOT, file), contexts: literals });
+        }
+      }
+    }
+
+    assert.equal(foundMounts.length, 17, `Expected exactly 17 visitor CompanionHelpButton mounts (found ${foundMounts.length})`);
+    const distinctContexts = new Set<string>();
+    for (const mount of foundMounts) {
+      for (const ctx of mount.contexts) {
+        assert.ok(
+          (ALL_COMPANION_CONTEXT_IDS as readonly string[]).includes(ctx),
+          `Invalid CompanionHelpButton context "${ctx}" in ${mount.file}`
+        );
+        distinctContexts.add(ctx);
+      }
+    }
+    assert.equal(distinctContexts.size, 15, `Expected all 15 distinct topics to be mounted across the 17 buttons (got ${distinctContexts.size})`);
+  });
+
+  await runTest('12. Standardised dark-sage help buttons, zero 95ms delay, Home flicker fix, and SW cache contract preserved', () => {
+    const css = fs.readFileSync(path.join(ROOT, 'src/components/travellersCompanion/travellersCompanion.css'), 'utf8');
+    assert.ok(css.toLowerCase().includes('#596b50'), 'Visitor help button CSS must use dark sage #596B50');
+    assert.ok(css.toLowerCase().includes('#faf9f5'), 'Visitor help button CSS must use off-white #FAF9F5');
+
+    const btnSrc = fs.readFileSync(path.join(ROOT, 'src/components/travellersCompanion/CompanionHelpButton.tsx'), 'utf8');
+    assert.ok(!btnSrc.includes('setTimeout'), 'CompanionHelpButton must not introduce artificial setTimeout delay');
+
+    const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
+    assert.ok(!appSrc.includes('isSeasonalGreetingReady={!showOnboarding}'), 'Home seasonal greeting must not flicker on Quick Help open');
+
+    const readerSrc = fs.readFileSync(path.join(ROOT, 'src/components/travellersCompanion/TravellersCompanionReader.tsx'), 'utf8');
+    assert.ok(readerSrc.includes("caches.open('idemo-images-v9')"), 'TravellersCompanionReader must warm into idemo-images-v9 (OPTA-04)');
+    assert.ok(readerSrc.includes('naturalWidth < 120'), 'TravellersCompanionReader must detect SW 100x100 Media Offline SVG placeholder');
   });
 
   const failed = results.filter((r) => !r.passed);

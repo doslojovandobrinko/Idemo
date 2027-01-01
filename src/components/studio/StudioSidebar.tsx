@@ -18,6 +18,7 @@ import {
   Building2,
   Eye,
   X,
+  BarChart3,
 } from 'lucide-react';
 import { StudioTab, StudioUserSession, StudioNavSection } from './types';
 import { CountryIsoCode, COUNTRY_BY_CODE, findCountryConfigStrict } from '../../config/countries';
@@ -37,10 +38,12 @@ interface StudioSidebarProps {
   allowedCountries?: StudioCountryAccessEntry[];
   onSelectCountry?: (code: CountryIsoCode) => void;
   isSuperAdmin?: boolean;
+  canAccessIntelligence?: boolean;
 }
 
 export const NAV_ITEMS: StudioNavSection[] = [
   { id: 'dashboard', label: 'Workspace', iconName: 'LayoutDashboard', group: 'Workspace' },
+  { id: 'intelligence', label: 'Intelligence', iconName: 'BarChart3', group: 'Workspace' },
   { id: 'preview', label: 'ES · GR · TR · IT Preview', iconName: 'Eye', group: 'Workspace' },
   { id: 'add-country', label: 'Add country', iconName: 'Globe', group: 'Workspace' },
   { id: 'destinations', label: 'Destinations', iconName: 'MapPin', group: 'Curation' },
@@ -69,11 +72,15 @@ export function StudioSidebar({
   allowedCountries = [],
   onSelectCountry,
   isSuperAdmin = session.role === 'Super Admin',
+  canAccessIntelligence = false,
 }: StudioSidebarProps) {
   const activeCountryAccess = allowedCountries.find((c) => c.countryCode === activeCountryCode);
   const activeCountryMeta = findCountryConfigStrict(activeCountryCode) || COUNTRY_BY_CODE[activeCountryCode];
 
   const visibleNavItems = NAV_ITEMS.filter((item) => {
+    if (item.id === 'intelligence' && !canAccessIntelligence) {
+      return false;
+    }
     if (item.id === 'made-in-serbia' && activeCountryCode !== 'RS') {
       return false;
     }
@@ -86,6 +93,7 @@ export function StudioSidebar({
   const getIcon = (id: StudioTab) => {
     switch (id) {
       case 'dashboard': return <LayoutDashboard size={17} />;
+      case 'intelligence': return <BarChart3 size={17} />;
       case 'preview': return <Eye size={17} />;
       case 'add-country': return <Globe size={17} />;
       case 'destinations': return <MapPin size={17} />;

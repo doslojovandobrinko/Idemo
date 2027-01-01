@@ -12,7 +12,7 @@
 import type { UsefulTip, DidYouKnow } from '../types';
 import type { QuizQuestion } from './culturalQuizData';
 import type { SlangTerm } from '../components/SlangCrypt';
-import selectorGreeceSantorini from '../assets/images/selector_greece_santorini_1798098539519.jpg';
+import selectorGreeceSantorini from '../assets/images/selector_opt/selector_greece.webp';
 
 export interface GreeceMonthlyCalendarCard {
   id: string;
@@ -86,7 +86,7 @@ export const GREECE_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
         '为了使屋瓦顺应爱琴海夏至风向',
       ],
     },
-    correctIndex: 0,
+    correctAnswerIndex: 0,
     explanation: {
       en: 'Architects Ictinus and Callicrates engineered gentle upward curves and slight inward column tilts so the eye perceives monumental poise rather than rigid heaviness.',
       sr: 'Arhitekte Iktin i Kalikrat ugradili su blage krivine i nagib stubova ka unutra kako bi oko doživelo monumentalnu lakoću umesto krutosti.',
@@ -96,6 +96,7 @@ export const GREECE_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
       ru: 'Архитекторы Иктин и Калликрат рассчитали тонкие изгибы и лёгкий наклон колонн, благодаря чему храм воспринимается лёгким и гармоничным.',
       zh: '建筑师伊克提诺斯与卡利克拉底斯精心设计了微弧与柱身内倾，让神庙在人眼中呈现庄严而灵动的平衡。',
     },
+    recommendedRecIds: [],
   },
   {
     id: 'gr-quiz-02-epidaurus-acoustics',
@@ -153,7 +154,7 @@ export const GREECE_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
         '石阶下方流淌的地下泉水',
       ],
     },
-    correctIndex: 0,
+    correctAnswerIndex: 0,
     explanation: {
       en: 'Acoustic physicists confirmed that Polycleitus the Younger’s stepped limestone rows filter out low-frequency background noise under 500 Hz while reflecting human voice frequencies cleanly upward.',
       sr: 'Akustičari su potvrdili da stepenasti krečnjački redovi Polikleta Mlađeg filtriraju niskofrekventnu buku ispod 500 Hz, dok ljudski glas kristalno prenose nagore.',
@@ -163,6 +164,7 @@ export const GREECE_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
       ru: 'Акустики доказали, что известняковые ступени Поликлета Младшего гасят фоновый шум ниже 500 Гц, чисто отражая человеческую речь вверх.',
       zh: '声学研究证实，小波利克莱托斯设计的阶梯石灰岩座位可滤除500赫兹以下的低频环境噪音，使人声清晰传至最高排。',
     },
+    recommendedRecIds: [],
   },
   {
     id: 'gr-quiz-03-santorini-kouloura',
@@ -220,7 +222,7 @@ export const GREECE_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
         '方便马匹在采收时跨过葡萄藤',
       ],
     },
-    correctIndex: 0,
+    correctAnswerIndex: 0,
     explanation: {
       en: 'Santorini’s volcanic soil also resisted phylloxera, leaving some self-rooted Assyrtiko vines over 150 years old—producing razor-crisp, saline white wines.',
       sr: 'Vulkansko tlo Santorinija odolelo je filokseri, pa pojedini čokoti Asirtika na sopstvenom korenu imaju više od 150 godina i daju izrazito mineralna vina.',
@@ -230,6 +232,7 @@ export const GREECE_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
       ru: 'Вулканические почвы Санторини к тому же устояли перед филлоксерой: некоторым корнесобственным лозам Ассиртико более 150 лет.',
       zh: '圣托里尼的火山土还抵御了根瘤蚜病害，保留了树龄超150年的原生根阿斯提可老藤，酿出矿感清冽的海风白葡萄酒。',
     },
+    recommendedRecIds: [],
   },
   {
     id: 'gr-quiz-04-meteora-monasteries',
@@ -287,7 +290,7 @@ export const GREECE_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
         '骑骡子沿之字形土坡盘旋而上',
       ],
     },
-    correctIndex: 0,
+    correctAnswerIndex: 0,
     explanation: {
       en: 'Founded from the 14th century onward as sanctuaries of quiet contemplation, six of Meteora’s monasteries remain active today above the Thessalian plain.',
       sr: 'Osnovani od 14. veka kao utočišta tihovanja, šest manastira Meteora i danas je aktivno iznad tesalske ravnice.',
@@ -297,6 +300,7 @@ export const GREECE_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
       ru: 'Основанные с XIV века как обители уединения, шесть монастырей Метеоры остаются действующими и сегодня над Фессалийской равниной.',
       zh: '自14世纪起作为静修圣地兴建，如今仍有六座迈泰奥拉修道院矗立在色萨利平原之上并持续运作。',
     },
+    recommendedRecIds: [],
   },
   {
     id: 'gr-quiz-05-crete-minoan-knossos',
@@ -354,7 +358,7 @@ export const GREECE_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
         '腓力二世统治下的马其顿人',
       ],
     },
-    correctIndex: 0,
+    correctAnswerIndex: 0,
     explanation: {
       en: 'Europe’s earliest literate maritime civilisation left behind Linear A tablets, palace workshops, and an enduring Cretan respect for sea trade and hospitality.',
       sr: 'Najstarija evropska pomorska civilizacija sa pismom ostavila je tablice linearnog pisma A, radionice i duboku kritsku tradiciju gostoprimstva.',
@@ -364,6 +368,7 @@ export const GREECE_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
       ru: 'Древнейшая морская цивилизация Европы оставила таблички линейного письма А, дворцовые мастерские и знаменитое критское гостеприимство.',
       zh: '这支欧洲最早的海洋文字文明留下了线形文字A泥板、宫廷作坊以及延续至今的克里特好客传统。',
     },
+    recommendedRecIds: [],
   },
   {
     id: 'gr-quiz-06-delphi-omphalos',
@@ -421,7 +426,7 @@ export const GREECE_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
         '所有奥林匹克火炬接力都从这里的青铜泉出发',
       ],
     },
-    correctIndex: 0,
+    correctAnswerIndex: 0,
     explanation: {
       en: 'For over a thousand years, envoys from across the Mediterranean climbed the Sacred Way to consult Apollo’s oracle beneath the sheer Phaedriades cliffs.',
       sr: 'Više od hiljadu godina izaslanici iz celog Mediterana penjali su se Svetim putem da pitaju Apolonovo proročište pod strmim liticama Fedrijada.',
@@ -431,6 +436,7 @@ export const GREECE_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
       ru: 'Более тысячи лет послы со всего Средиземноморья поднимались по Священной дороге к оракулу Аполлона у скал Федриад.',
       zh: '千余年间，来自地中海各地的使节沿圣道攀登至悬崖之下，向阿波罗神谕求问吉凶。',
     },
+    recommendedRecIds: [],
   },
   {
     id: 'gr-quiz-07-chios-mastic',
@@ -488,7 +494,7 @@ export const GREECE_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
         '佐泽卡尼索斯的罗德岛中部',
       ],
     },
-    correctIndex: 0,
+    correctAnswerIndex: 0,
     explanation: {
       en: 'UNESCO-recognised mastic cultivation in villages such as Pyrgi and Mesta gives Greek desserts, liqueurs, and tsoureki brioche their unmistakable pine-and-cedar perfume.',
       sr: 'Uzgoj mastike pod zaštitom UNESCO-a u selima poput Pirgija i Meste daje grčkim poslasticama, likerima i curekiju prepoznatljivu aromu bora i kedra.',
@@ -498,6 +504,7 @@ export const GREECE_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
       ru: 'Внесённое в список ЮНЕСКО выращивание мастики в Пирги и Месте придаёт греческим сладостям, ликёрам и сдобе цуреки неповторимый хвойный аромат.',
       zh: '皮尔吉和梅斯塔等村落的乳香栽培被列入联合国教科文组织非遗，为希腊甜点、利口酒和复活节甜面包赋予独特的松木清香。',
     },
+    recommendedRecIds: [],
   },
   {
     id: 'gr-quiz-08-zagori-stone-bridges',
@@ -555,7 +562,7 @@ export const GREECE_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
         '银矿工人修建的铁索吊桥',
       ],
     },
-    correctIndex: 0,
+    correctAnswerIndex: 0,
     explanation: {
       en: 'Masterpiece spans like the three-arched Plakidas (Kalogeriko) and Kokkoris bridges frame the Vikos Gorge, one of the deepest limestone canyons in the world.',
       sr: 'Remek-dela poput trosvodnog mosta Plakidas (Kalogeriko) i mosta Kokoris uokviruju kanjon Vikos, jedan od najdubljih krečnjačkih kanjona na svetu.',
@@ -565,6 +572,7 @@ export const GREECE_CULTURAL_QUIZ_POOL: QuizQuestion[] = [
       ru: 'Шедевры вроде трёхарочного моста Плакидас (Калогерико) и моста Коккориса обрамляют ущелье Викос — один из самых глубоких каньонов мира.',
       zh: '三孔的普拉基达斯桥（Kalogeriko）和科科里斯石桥等杰作勾勒出世界最深石灰岩峡谷之一——维科斯峡谷的壮阔画卷。',
     },
+    recommendedRecIds: [],
   },
 ];
 
@@ -578,7 +586,7 @@ export const GREECE_USEFUL_TIPS: UsefulTip[] = [
     title: 'Visit Major Sanctuaries at Opening Hour',
     description:
       'Timed-entry tickets are mandatory for the Acropolis of Athens. Book the 08:00 slot (or the final 90 minutes before sunset) to experience Pentelic marble in calm morning light before cruise crowds and midday heat arrive.',
-    equivalentPhrases: ['08:00 Entry', 'Hellenic Heritage App', 'Shaded Hat & Water'],
+    equivalentPhrases: '08:00 Entry · Hellenic Heritage App · Shaded Hat & Water',
     translations: {
       sr: {
         title: 'Posetite velika svetilišta odmah po otvaranju',
@@ -618,7 +626,7 @@ export const GREECE_USEFUL_TIPS: UsefulTip[] = [
     title: 'Order for the Middle of the Table ("Sti Mesi")',
     description:
       'Greek tavernas are built around shared abundance rather than strict individual courses. Order salads, seasonal greens (horta), fava, grilled octopus, and cheeses for the centre of the table—dishes arrive freshly cooked as soon as they are ready.',
-    equivalentPhrases: ['Sti mesi (for the middle)', 'Horta (wild greens)', 'Meze sharing'],
+    equivalentPhrases: 'Sti mesi (for the middle) · Horta (wild greens) · Meze sharing',
     translations: {
       sr: {
         title: 'Naručujte za sredinu stola („Sti mesi“)',
@@ -658,7 +666,7 @@ export const GREECE_USEFUL_TIPS: UsefulTip[] = [
     title: 'Choose Conventional Ferries When Meltemi Blows',
     description:
       'Between mainland ports (Piraeus, Rafina, Lavrio) and the Cyclades, large conventional ferries handle summer winds gracefully and let you step onto open decks. Always arrive at the gate 30–45 minutes before departure.',
-    equivalentPhrases: ['Piraeus Gates E1–E10', 'Open-Deck Crossing', 'E-Ticket Check-in'],
+    equivalentPhrases: 'Piraeus Gates E1–E10 · Open-Deck Crossing · E-Ticket Check-in',
     translations: {
       sr: {
         title: 'Birajte velike trajekte kada duva meltemi',
@@ -698,7 +706,7 @@ export const GREECE_USEFUL_TIPS: UsefulTip[] = [
     title: 'Know Your Coffee: Freddo Espresso vs. Ellinikos',
     description:
       'Greek café culture moves at an unhurried pace. Order a "freddo espresso" (chilled double espresso whipped over ice) for warm afternoons, or traditional "ellinikos" brewed in a copper briki—specify sketos (unsweetened), metrios (medium), or glykos (sweet).',
-    equivalentPhrases: ['Sketos (no sugar)', 'Metrios (medium)', 'Freddo Espresso'],
+    equivalentPhrases: 'Sketos (no sugar) · Metrios (medium) · Freddo Espresso',
     translations: {
       sr: {
         title: 'Upoznajte grčku kafu: Fredo espreso i elinikos',
@@ -738,7 +746,7 @@ export const GREECE_USEFUL_TIPS: UsefulTip[] = [
     title: 'Modest Dress for Living Monasteries',
     description:
       'Monasteries at Meteora, Patmos, and the Peloponnese are active spiritual communities, not mere museums. Shoulders must be covered, men wear long trousers, and women wear knee-length or longer skirts (wraps are usually lent at the entrance).',
-    equivalentPhrases: ['Covered Shoulders', 'Quiet Voices', 'No Flash Inside'],
+    equivalentPhrases: 'Covered Shoulders · Quiet Voices · No Flash Inside',
     translations: {
       sr: {
         title: 'Pristojna odeća za žive manastire',
@@ -778,7 +786,7 @@ export const GREECE_USEFUL_TIPS: UsefulTip[] = [
     title: 'Explore Greece’s Indigenous Grape Varieties',
     description:
       'Skip international grapes and ask sommeliers for Greece’s noble natives: volcanic Assyrtiko (Santorini), perfumed Moschofilero (Mantinia), structured Xinomavro (Naoussa), velvety Agiorgitiko (Nemea), and Vidiano (Crete).',
-    equivalentPhrases: ['Assyrtiko', 'Xinomavro', 'Agiorgitiko'],
+    equivalentPhrases: 'Assyrtiko · Xinomavro · Agiorgitiko',
     translations: {
       sr: {
         title: 'Otkrijte autohtone grčke sorte grožđa',

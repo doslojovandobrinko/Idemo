@@ -14,3 +14,4 @@ supabase/
 !.env.example
 *.log
 *.zip
+.recovery_checkpoints/

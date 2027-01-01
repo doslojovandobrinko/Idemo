@@ -9,7 +9,20 @@
 
 import { safeStorage } from './safeStorage';
 import { getOptimizedImageUrl } from '../utils/assetHelper';
-import type { CountryId } from '../config/countries';
+import {
+  findCountryConfigStrict,
+  getCountryCapabilities,
+  type CountryId,
+} from '../config/countries';
+import {
+  STUDIO_NEUTRAL_MEDIA,
+  isAssetForeignToCountry,
+} from './studioCountryMedia';
+import type {
+  StudioCountryAccessEntry,
+  StudioCountryScopeResult,
+} from './studioCountryScopeService';
+import type { StudioUserSession } from '../components/studio/types';
 
 // ── SERBIA (RS) Curated Local Assets (resolved via canonical Supabase Storage CDN) ──
 const uvacImg = getOptimizedImageUrl('/assets/images/uvac_meanders_1778841048759.webp');
@@ -1021,16 +1034,617 @@ export const CANONICAL_PARTNER_CAROUSEL_BY_COUNTRY: Record<CountryId, PartnerCar
 };
 
 const STORAGE_KEY = 'idemo_partner_carousel_config_v1';
+const DRAFT_STORAGE_KEY = 'idemo_partner_carousel_draft_v1';
 export const EVENT_PARTNER_CAROUSEL_UPDATED = 'idemo_partner_carousel_updated';
+export const EVENT_PARTNER_CAROUSEL_DRAFT_UPDATED = 'idemo_partner_carousel_draft_updated';
 
-function getStorageKeyForCountry(countryId: CountryId = 'serbia'): string {
-  return countryId === 'serbia' ? STORAGE_KEY : `${STORAGE_KEY}_${countryId}`;
+function normalizeCarouselCountryKey(countryId?: CountryId | string | null): string {
+  const raw = String(countryId ?? '').trim().toLowerCase();
+  if (!raw) return '';
+  if (raw === 'rs' || raw === 'serbia') return 'serbia';
+  if (raw === 'me' || raw === 'montenegro') return 'montenegro';
+  if (raw === 'hr' || raw === 'croatia') return 'croatia';
+  if (raw === 'hu' || raw === 'hungary') return 'hungary';
+  if (raw === 'es' || raw === 'spain') return 'spain';
+  if (raw === 'gr' || raw === 'greece') return 'greece';
+  if (raw === 'it' || raw === 'italy') return 'italy';
+  if (raw === 'tr' || raw === 'turkey') return 'turkey';
+  if (raw === 'zz' || raw === 'zedland') return 'zz';
+  return raw;
 }
 
+function getStorageKeyForCountry(countryId: CountryId = 'serbia'): string {
+  const key = normalizeCarouselCountryKey(countryId) || 'serbia';
+  return key === 'serbia' ? STORAGE_KEY : `${STORAGE_KEY}_${key}`;
+}
+
+function getDraftStorageKeyForCountry(countryId: CountryId = 'serbia'): string {
+  const key = normalizeCarouselCountryKey(countryId) || 'serbia';
+  return key === 'serbia' ? DRAFT_STORAGE_KEY : `${DRAFT_STORAGE_KEY}_${key}`;
+}
+
+function resolveCarouselIsoCode(countryId?: CountryId | string | null): string {
+  const key = normalizeCarouselCountryKey(countryId);
+  if (!key) return '';
+  if (key === 'zz') return 'ZZ';
+  const cfg = findCountryConfigStrict(countryId);
+  if (cfg?.countryCode) return cfg.countryCode.toUpperCase();
+  const map: Record<string, string> = {
+    serbia: 'RS',
+    montenegro: 'ME',
+    croatia: 'HR',
+    hungary: 'HU',
+    spain: 'ES',
+    greece: 'GR',
+    italy: 'IT',
+    turkey: 'TR',
+  };
+  return map[key] || (/^[a-z]{2,8}$/.test(key) ? key.toUpperCase() : '');
+}
+
+const SERBIA_EXTRA_CAROUSEL_ASSET_MARKERS: readonly string[] = [
+  'silosi_belgrade',
+  'salon_1905',
+  'tara_forest',
+  'zemun_danube',
+  'fruska_gora',
+  'hype_belgrade',
+  'rajacke_pimnice',
+  'vrnjacka_banja',
+  'saint_sava',
+  'felix_romuliana',
+  'kopaonik_mountain',
+  'stara_planina',
+  'banjska_stena',
+  'mokra_gora',
+  'sargan_eight',
+];
+
+const CAROUSEL_TEXT_GEO_MARKERS: Record<string, readonly string[]> = {
+  RS: [
+    'uvac',
+    'sjenica',
+    'pešter',
+    'pester',
+    'kalemegdan',
+    'belgrade',
+    'beograd',
+    'golubac',
+    'silosi',
+    'manasija',
+    'salon 1905',
+    'zemun',
+    'fruška gora',
+    'fruska gora',
+    'ovčar-kablar',
+    'ovcar-kablar',
+    'rajačke pimnice',
+    'rajacke pimnice',
+    'vrnjačka banja',
+    'vrnjacka banja',
+    'saint sava',
+    'sveti sava',
+    'felix romuliana',
+    'subotica',
+    'kopaonik',
+    'stara planina',
+    ', serbia',
+    ', srbija',
+  ],
+  ME: [
+    'perast',
+    'boka bay',
+    'boka kotorska',
+    'kotor',
+    'durmitor',
+    'lovćen',
+    'lovcen',
+    'sveti stefan',
+    'skadar lake',
+    'ada bojana',
+    ', montenegro',
+    ', crna gora',
+  ],
+  HR: [
+    'dubrovnik',
+    'plitvice',
+    'rovinj',
+    'hvar',
+    'korčula',
+    'korcula',
+    'trogir',
+    'opatijski',
+    'opatija, kvarner',
+    'opatija riviera',
+    ', croatia',
+    ', hrvatska',
+  ],
+  HU: [
+    'budapest',
+    'buda castle',
+    'balaton',
+    'tihany',
+    'tokaj',
+    'hortobágy',
+    'hortobagy',
+    'lillafüred',
+    'sárospatak',
+    'fertőd',
+    ', hungary',
+    ', mađarska',
+  ],
+};
+
+const SLIDE_ID_COUNTRY_PREFIX_MAP: Record<string, string> = {
+  rs: 'RS',
+  serbia: 'RS',
+  me: 'ME',
+  montenegro: 'ME',
+  hr: 'HR',
+  croatia: 'HR',
+  hu: 'HU',
+  hungary: 'HU',
+  es: 'ES',
+  spain: 'ES',
+  gr: 'GR',
+  greece: 'GR',
+  it: 'IT',
+  italy: 'IT',
+  tr: 'TR',
+  turkey: 'TR',
+};
+
+export interface PartnerCarouselSlideValidationResult {
+  valid: boolean;
+  reason?: string;
+}
+
+export interface PartnerCarouselCollectionValidationResult {
+  valid: boolean;
+  reason?: string;
+  rejectedSlideIds: string[];
+}
+
+function isSafeCarouselImageUrl(rawUrl: string): boolean {
+  const clean = rawUrl.trim();
+  if (!clean) return false;
+  const lower = clean.toLowerCase();
+  if (
+    lower.startsWith('javascript:') ||
+    lower.startsWith('vbscript:') ||
+    lower.startsWith('file:') ||
+    lower.startsWith('data:text/html')
+  ) {
+    return false;
+  }
+  return (
+    clean.startsWith('/') ||
+    clean.startsWith('https://') ||
+    clean.startsWith('http://') ||
+    clean.startsWith('data:image/') ||
+    clean.startsWith('blob:')
+  );
+}
+
+/**
+ * Validates a single carousel slide against its target country.
+ * Rejects malformed schemas, unsafe URLs, cross-country slide IDs, foreign
+ * media asset paths, and foreign geographic copy while preserving legitimate
+ * country-specific custom slides and neutral illustrations.
+ */
+export function validatePartnerCarouselSlideForCountry(
+  slide: unknown,
+  countryId: CountryId | string
+): PartnerCarouselSlideValidationResult {
+  const key = normalizeCarouselCountryKey(countryId);
+  const targetIso = resolveCarouselIsoCode(countryId);
+  const cfg = findCountryConfigStrict(countryId);
+  if (!key || !targetIso || key === 'zz' || targetIso === 'ZZ' || cfg?.isTestCountry === true) {
+    return { valid: false, reason: 'TARGET_COUNTRY_INVALID_OR_TEST' };
+  }
+
+  if (!slide || typeof slide !== 'object' || Array.isArray(slide)) {
+    return { valid: false, reason: 'MALFORMED_SLIDE_OBJECT' };
+  }
+  const s = slide as Partial<PartnerCarouselSlide>;
+
+  const id = typeof s.id === 'string' ? s.id.trim() : '';
+  if (!id || id.length > 120) {
+    return { valid: false, reason: 'INVALID_SLIDE_ID' };
+  }
+  if (typeof s.dayIndex !== 'number' || !Number.isInteger(s.dayIndex) || s.dayIndex < 0 || s.dayIndex > 6) {
+    return { valid: false, reason: 'INVALID_DAY_INDEX' };
+  }
+  if (s.slotTime !== 'AM' && s.slotTime !== 'PM') {
+    return { valid: false, reason: 'INVALID_SLOT_TIME' };
+  }
+  const titleEn = typeof s.titleEn === 'string' ? s.titleEn.trim() : '';
+  const locationEn = typeof s.locationEn === 'string' ? s.locationEn.trim() : '';
+  const imageUrl = typeof s.imageUrl === 'string' ? s.imageUrl.trim() : '';
+  if (!titleEn || titleEn.length > 180) {
+    return { valid: false, reason: 'INVALID_TITLE_EN' };
+  }
+  if (!locationEn || locationEn.length > 180) {
+    return { valid: false, reason: 'INVALID_LOCATION_EN' };
+  }
+  if (!isSafeCarouselImageUrl(imageUrl)) {
+    return { valid: false, reason: 'INVALID_OR_UNSAFE_IMAGE_URL' };
+  }
+
+  // 1. Cross-country slide ID ownership check
+  const lowerId = id.toLowerCase();
+  if (/^(mon|tue|wed|thu|fri|sat|sun)-(am|pm)$/.test(lowerId) && targetIso !== 'RS') {
+    return { valid: false, reason: 'FOREIGN_CANONICAL_SERBIA_SLIDE_ID' };
+  }
+  const prefixMatch = lowerId.match(/^([a-z]+)-/);
+  if (prefixMatch) {
+    const ownerIso = SLIDE_ID_COUNTRY_PREFIX_MAP[prefixMatch[1]];
+    if (ownerIso && ownerIso !== targetIso) {
+      return { valid: false, reason: `FOREIGN_SLIDE_ID_OWNER_${ownerIso}` };
+    }
+  }
+
+  // 2. Cross-country media URL check (reuses canonical SSOT isAssetForeignToCountry + extra RS carousel assets)
+  if (isAssetForeignToCountry(imageUrl, targetIso)) {
+    return { valid: false, reason: 'FOREIGN_MEDIA_ASSET_URL' };
+  }
+  if (targetIso !== 'RS') {
+    const lowerUrl = imageUrl.toLowerCase();
+    for (const marker of SERBIA_EXTRA_CAROUSEL_ASSET_MARKERS) {
+      if (lowerUrl.includes(marker)) {
+        return { valid: false, reason: 'FOREIGN_SERBIA_CAROUSEL_ASSET' };
+      }
+    }
+  }
+
+  // 3. Cross-country geographic text check
+  const combinedText = `${titleEn} ${String(s.titleSr || '')} ${locationEn} ${String(s.locationSr || '')}`.toLowerCase();
+  for (const [ownerIso, markers] of Object.entries(CAROUSEL_TEXT_GEO_MARKERS)) {
+    if (ownerIso === targetIso) continue;
+    for (const marker of markers) {
+      if (combinedText.includes(marker)) {
+        return { valid: false, reason: `FOREIGN_GEO_TEXT_${ownerIso}` };
+      }
+    }
+  }
+
+  return { valid: true };
+}
+
+/**
+ * Validates an entire stored/submitted carousel slide array against its target country.
+ * Fails closed if empty, non-array, or if any slide is malformed or foreign.
+ */
+export function validatePartnerCarouselSlidesForCountry(
+  slides: unknown,
+  countryId: CountryId | string
+): PartnerCarouselCollectionValidationResult {
+  if (!Array.isArray(slides) || slides.length === 0) {
+    return { valid: false, reason: 'EMPTY_OR_NON_ARRAY_SLIDES', rejectedSlideIds: [] };
+  }
+
+  const rejectedSlideIds: string[] = [];
+  let firstReason: string | undefined;
+  for (let i = 0; i < slides.length; i++) {
+    const item = slides[i];
+    const res = validatePartnerCarouselSlideForCountry(item, countryId);
+    if (!res.valid) {
+      const id =
+        item && typeof item === 'object' && typeof (item as any).id === 'string'
+          ? (item as any).id
+          : `index-${i}`;
+      rejectedSlideIds.push(id);
+      if (!firstReason) firstReason = res.reason;
+    }
+  }
+
+  if (rejectedSlideIds.length > 0) {
+    return {
+      valid: false,
+      reason: firstReason || 'INVALID_SLIDES',
+      rejectedSlideIds,
+    };
+  }
+  return { valid: true, rejectedSlideIds: [] };
+}
+
+// =============================================================================
+// WAVE 3A — AUTHORITATIVE STUDIO CAROUSEL OPERATOR AUTHORITY ENFORCEMENT
+// =============================================================================
+
+const CAROUSEL_EDIT_DELEGATED_ROLES = new Set<string>([
+  'country_super_admin',
+  'editorial_lead',
+  'partner_manager',
+  'release_manager',
+]);
+
+export type StudioCarouselAuthorityCode =
+  | 'AUTHORIZED_GLOBAL_CREATOR'
+  | 'AUTHORIZED_SUPER_ADMIN'
+  | 'AUTHORIZED_COUNTRY_OPERATOR'
+  | 'DENIED_MISSING_AUTHORITY'
+  | 'DENIED_UNAUTHENTICATED'
+  | 'DENIED_COUNTRY_OUT_OF_SCOPE'
+  | 'DENIED_ROLE_READ_ONLY'
+  | 'DENIED_TEST_COUNTRY_BLOCKED';
+
+export interface StudioCarouselAuthorityDecision {
+  authorized: boolean;
+  canView: boolean;
+  canEditDraft: boolean;
+  canReset: boolean;
+  canSaveLocalPreview: boolean;
+  /** Always false in Wave 3A until Wave 3B authoritative cross-device publication exists */
+  canPublishAuthoritative: false;
+  isGlobalCreator: boolean;
+  isSuperAdmin: boolean;
+  isCountryScoped: boolean;
+  allowedCountryIds: CountryId[];
+  assignedRole: string | null;
+  code: StudioCarouselAuthorityCode;
+  reason: string;
+}
+
+/**
+ * Evaluates authoritative Studio carousel permissions from the server-resolved
+ * `StudioCountryScopeResult`. Strictly fails closed whenever `countryScope` is
+ * missing, unauthenticated, or not sourced from Supabase. Never elevates from
+ * client-side `session.role` alone.
+ */
+export function resolveStudioCarouselAuthority(
+  countryId: CountryId | string,
+  countryScope?: StudioCountryScopeResult | null,
+  _session?: StudioUserSession | null
+): StudioCarouselAuthorityDecision {
+  const deniedBase = (
+    code: StudioCarouselAuthorityCode,
+    reason: string,
+    overrides?: Partial<StudioCarouselAuthorityDecision>
+  ): StudioCarouselAuthorityDecision => ({
+    authorized: false,
+    canView: false,
+    canEditDraft: false,
+    canReset: false,
+    canSaveLocalPreview: false,
+    canPublishAuthoritative: false,
+    isGlobalCreator: false,
+    isSuperAdmin: false,
+    isCountryScoped: false,
+    allowedCountryIds: [],
+    assignedRole: null,
+    code,
+    reason,
+    ...overrides,
+  });
+
+  if (!countryScope || countryScope.source !== 'supabase') {
+    return deniedBase(
+      'DENIED_MISSING_AUTHORITY',
+      'Authoritative Studio country scope is unavailable or unresolved. Carousel editing is locked (fail-closed).'
+    );
+  }
+
+  if (!countryScope.authenticated) {
+    return deniedBase(
+      'DENIED_UNAUTHENTICATED',
+      'Operator session is not authenticated with authoritative Studio scope.'
+    );
+  }
+
+  const targetKey = normalizeCarouselCountryKey(countryId);
+  const targetIso = resolveCarouselIsoCode(countryId);
+  const strictCfg = findCountryConfigStrict(countryId);
+
+  const allowedEntries: StudioCountryAccessEntry[] = Array.isArray(countryScope.allowedCountries)
+    ? countryScope.allowedCountries.filter((entry) => entry && entry.isTestCountry !== true)
+    : [];
+
+  const allowedCountryIds: CountryId[] = Array.from(
+    new Set(
+      allowedEntries
+        .map((entry) => normalizeCarouselCountryKey(entry.slug || entry.countryCode))
+        .filter((id): id is CountryId => Boolean(id && id !== 'zz'))
+    )
+  );
+
+  const isGlobalCreator = countryScope.isCreator === true;
+  const isSuperAdmin = countryScope.isSuperAdmin === true;
+
+  if (!targetKey || !targetIso || targetKey === 'zz' || targetIso === 'ZZ' || strictCfg?.isTestCountry === true) {
+    return deniedBase(
+      'DENIED_TEST_COUNTRY_BLOCKED',
+      'Test or unresolved countries (including ZZ) are permanently blocked from Partner Carousel management.',
+      {
+        isGlobalCreator,
+        isSuperAdmin,
+        allowedCountryIds,
+      }
+    );
+  }
+
+  const matchingEntry = allowedEntries.find(
+    (entry) =>
+      String(entry.countryCode || '').trim().toUpperCase() === targetIso ||
+      normalizeCarouselCountryKey(entry.slug) === targetKey
+  );
+
+  const capabilities = getCountryCapabilities(targetKey);
+  const canSaveLocalPreviewForCountry = capabilities.partnerCarouselConfigured === true;
+
+  if (isGlobalCreator) {
+    return {
+      authorized: true,
+      canView: true,
+      canEditDraft: true,
+      canReset: true,
+      canSaveLocalPreview: canSaveLocalPreviewForCountry,
+      canPublishAuthoritative: false,
+      isGlobalCreator: true,
+      isSuperAdmin: true,
+      isCountryScoped: false,
+      allowedCountryIds: allowedCountryIds.length > 0 ? allowedCountryIds : [targetKey],
+      assignedRole: 'creator',
+      code: 'AUTHORIZED_GLOBAL_CREATOR',
+      reason: 'Global Creator authority verified.',
+    };
+  }
+
+  if (isSuperAdmin) {
+    return {
+      authorized: true,
+      canView: true,
+      canEditDraft: true,
+      canReset: true,
+      canSaveLocalPreview: canSaveLocalPreviewForCountry,
+      canPublishAuthoritative: false,
+      isGlobalCreator: false,
+      isSuperAdmin: true,
+      isCountryScoped: false,
+      allowedCountryIds: allowedCountryIds.length > 0 ? allowedCountryIds : [targetKey],
+      assignedRole: 'super_admin',
+      code: 'AUTHORIZED_SUPER_ADMIN',
+      reason: 'Global Super Admin authority verified.',
+    };
+  }
+
+  if (!matchingEntry) {
+    return deniedBase(
+      'DENIED_COUNTRY_OUT_OF_SCOPE',
+      `Operator is not assigned to ${targetIso}. Cross-country carousel access is blocked.`,
+      {
+        isCountryScoped: true,
+        allowedCountryIds,
+      }
+    );
+  }
+
+  const roleNorm = String(matchingEntry.assignedRole || '').trim().toLowerCase();
+  const canManageCarousel =
+    matchingEntry.isCountrySuperAdmin === true ||
+    matchingEntry.canManageCountryDrafts === true ||
+    CAROUSEL_EDIT_DELEGATED_ROLES.has(roleNorm);
+
+  if (!canManageCarousel) {
+    return deniedBase(
+      'DENIED_ROLE_READ_ONLY',
+      `Role "${roleNorm || 'unknown'}" for ${targetIso} has read-only carousel access.`,
+      {
+        canView: true,
+        isCountryScoped: true,
+        allowedCountryIds,
+        assignedRole: roleNorm || null,
+      }
+    );
+  }
+
+  return {
+    authorized: true,
+    canView: true,
+    canEditDraft: true,
+    canReset: true,
+    canSaveLocalPreview: canSaveLocalPreviewForCountry,
+    canPublishAuthoritative: false,
+    isGlobalCreator: false,
+    isSuperAdmin: false,
+    isCountryScoped: true,
+    allowedCountryIds,
+    assignedRole: matchingEntry.isCountrySuperAdmin ? 'country_super_admin' : roleNorm,
+    code: 'AUTHORIZED_COUNTRY_OPERATOR',
+    reason: `Country-scoped operator authority verified for ${targetIso}.`,
+  };
+}
+
+// =============================================================================
+// WAVE 3A — NEUTRAL IMAGE FAILURE RECOVERY (ZERO INFINITE RETRY)
+// =============================================================================
+
+export interface CarouselFallbackImageElementLike {
+  src: string;
+  dataset: Record<string, string | undefined>;
+  onerror: ((...args: any[]) => any) | null;
+  style: { opacity?: string; display?: string };
+}
+
+export type NeutralImageFallbackOutcome =
+  | 'neutral_applied'
+  | 'terminal_failed'
+  | 'already_failed';
+
+/**
+ * Deterministic `onError` recovery handler for Partner Portal and Studio carousel
+ * `<img>` elements:
+ *   1. First load error swaps once to `STUDIO_NEUTRAL_MEDIA.landscapeCard`.
+ *   2. If the neutral fallback itself fails, enters terminal failed state, detaches
+ *      `onerror`, hides the broken image cleanly, and invokes `onTerminalFailure`
+ *      — guaranteeing zero infinite retry loops.
+ */
+export function applyNeutralCarouselImageFallback(
+  img: CarouselFallbackImageElementLike | null | undefined,
+  onTerminalFailure?: () => void
+): NeutralImageFallbackOutcome {
+  if (!img) return 'already_failed';
+  const state = img.dataset?.carouselImgFallback;
+  if (state === 'failed') {
+    img.onerror = null;
+    return 'already_failed';
+  }
+  const neutralSrc = STUDIO_NEUTRAL_MEDIA.landscapeCard;
+  const currentSrc = String(img.src || '');
+  const alreadyUsingNeutral =
+    state === 'neutral' || (Boolean(neutralSrc) && currentSrc.endsWith(neutralSrc));
+
+  if (!alreadyUsingNeutral && neutralSrc) {
+    img.dataset.carouselImgFallback = 'neutral';
+    img.src = neutralSrc;
+    return 'neutral_applied';
+  }
+
+  img.dataset.carouselImgFallback = 'failed';
+  img.onerror = null;
+  if (img.style) {
+    img.style.opacity = '0';
+  }
+  onTerminalFailure?.();
+  return 'terminal_failed';
+}
+
+export function resetCarouselImageFallbackState(
+  img: CarouselFallbackImageElementLike | null | undefined
+): void {
+  if (!img) return;
+  if (img.dataset) {
+    delete img.dataset.carouselImgFallback;
+  }
+  if (img.style) {
+    img.style.opacity = '';
+  }
+}
+
+/**
+ * Returns canonical offline-first carousel slides ONLY for countries with an
+ * approved canonical schedule (RS, ME, HR, HU). Strictly returns `[]` for
+ * unconfigured expansion countries (ES, GR, IT, TR), unknown, or `ZZ` test
+ * countries — NEVER falls back to Serbia slides.
+ */
 export function getCanonicalPartnerCarouselSlides(
   countryId: CountryId = 'serbia'
 ): PartnerCarouselSlide[] {
-  return CANONICAL_PARTNER_CAROUSEL_BY_COUNTRY[countryId] || CANONICAL_PARTNER_CAROUSEL_SLIDES;
+  const key = normalizeCarouselCountryKey(countryId);
+  if (!key || key === 'zz') return [];
+  const list = CANONICAL_PARTNER_CAROUSEL_BY_COUNTRY[key];
+  return Array.isArray(list) ? list : [];
+}
+
+/**
+ * Strictly country-scoped rotating showcase images. Returns `[]` when the country
+ * has no curated asset set (never leaks Serbia photos).
+ */
+export function getPartnerCarouselRotatingImages(countryId: CountryId = 'serbia'): string[] {
+  const key = normalizeCarouselCountryKey(countryId);
+  if (!key || key === 'zz') return [];
+  const list = PARTNER_ROTATING_IMAGES_BY_COUNTRY[key];
+  return Array.isArray(list) ? list : [];
 }
 
 /**
@@ -1054,55 +1668,332 @@ export function getActiveSlotIndex(slides: PartnerCarouselSlide[], customDate?: 
 }
 
 /**
- * Loads carousel configuration with safe local storage persistence, scoped per country.
+ * Loads active carousel slides scoped per country (browser-local preview override
+ * if valid for this country, otherwise compiled canonical schedule).
+ * Strictly fails closed (`[]`) when the country is `ZZ`/test or when
+ * `getCountryCapabilities(countryId).partnerCarouselConfigured === false`.
+ * Rejects foreign, malformed, or cross-country cached overrides without mutating
+ * unrelated countries. Never falls back to Serbia for non-Serbia destinations.
  */
 export function getPartnerCarouselSlides(countryId: CountryId = 'serbia'): PartnerCarouselSlide[] {
+  const key = normalizeCarouselCountryKey(countryId);
+  const cfg = findCountryConfigStrict(countryId);
+  if (!key || key === 'zz' || cfg?.isTestCountry === true) {
+    return [];
+  }
+  const caps = getCountryCapabilities(countryId);
+  if (!caps.partnerCarouselConfigured) {
+    return [];
+  }
   try {
     const raw = safeStorage.getItem(getStorageKeyForCountry(countryId));
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
+      const validation = validatePartnerCarouselSlidesForCountry(parsed, countryId);
+      if (validation.valid) {
+        return parsed as PartnerCarouselSlide[];
       }
+      console.warn(
+        `[PartnerCarousel] Rejected invalid/foreign local override for "${key}" (${validation.reason || 'invalid'}); serving canonical baseline.`
+      );
     }
   } catch (err) {
-    console.warn('[PartnerCarousel] Failed to parse custom config, using canonical', err);
+    console.warn('[PartnerCarousel] Failed to parse local override, using canonical', err);
   }
   return getCanonicalPartnerCarouselSlides(countryId);
 }
 
 /**
- * Saves updated carousel configuration and dispatches live notification.
+ * Returns true when a valid, country-isolated browser-local preview override
+ * is currently stored for `countryId` (distinct from authoritative server publication).
+ */
+export function hasPartnerCarouselLocalPreviewOverride(countryId: CountryId = 'serbia'): boolean {
+  const key = normalizeCarouselCountryKey(countryId);
+  const cfg = findCountryConfigStrict(countryId);
+  if (!key || key === 'zz' || cfg?.isTestCountry === true) return false;
+  if (!getCountryCapabilities(countryId).partnerCarouselConfigured) return false;
+  try {
+    const raw = safeStorage.getItem(getStorageKeyForCountry(countryId));
+    if (!raw) return false;
+    const parsed = JSON.parse(raw);
+    return validatePartnerCarouselSlidesForCountry(parsed, countryId).valid;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Loads Studio working LOCAL DRAFT slides if valid unpublished local changes exist,
+ * otherwise returns the active local/canonical slides (or `[]` for unconfigured destinations).
+ * Rejects malformed or foreign draft entries safely without corrupting other countries.
+ */
+export function getPartnerCarouselDraftSlides(countryId: CountryId = 'serbia'): PartnerCarouselSlide[] {
+  const key = normalizeCarouselCountryKey(countryId);
+  const cfg = findCountryConfigStrict(countryId);
+  if (!key || key === 'zz' || cfg?.isTestCountry === true) {
+    return [];
+  }
+  try {
+    const raw = safeStorage.getItem(getDraftStorageKeyForCountry(countryId));
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      const validation = validatePartnerCarouselSlidesForCountry(parsed, countryId);
+      if (validation.valid) {
+        return parsed as PartnerCarouselSlide[];
+      }
+      console.warn(
+        `[PartnerCarousel] Rejected invalid/foreign local draft for "${key}" (${validation.reason || 'invalid'}).`
+      );
+    }
+  } catch (err) {
+    console.warn('[PartnerCarousel] Failed to parse local draft config', err);
+  }
+  return getPartnerCarouselSlides(countryId);
+}
+
+export function hasPartnerCarouselUnpublishedDraft(countryId: CountryId = 'serbia'): boolean {
+  const key = normalizeCarouselCountryKey(countryId);
+  const cfg = findCountryConfigStrict(countryId);
+  if (!key || key === 'zz' || cfg?.isTestCountry === true) return false;
+  try {
+    const raw = safeStorage.getItem(getDraftStorageKeyForCountry(countryId));
+    if (!raw || raw.trim().length === 0) return false;
+    const parsed = JSON.parse(raw);
+    return validatePartnerCarouselSlidesForCountry(parsed, countryId).valid;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Saves Studio edits to isolated browser-local DRAFT storage ONLY — never modifies
+ * active portal slides or independent devices. Rejects malformed, foreign, or ZZ slides.
+ */
+export function savePartnerCarouselDraftSlides(
+  slides: PartnerCarouselSlide[],
+  countryId: CountryId = 'serbia'
+): boolean {
+  const key = normalizeCarouselCountryKey(countryId);
+  const cfg = findCountryConfigStrict(countryId);
+  if (!key || key === 'zz' || cfg?.isTestCountry === true) return false;
+  const validation = validatePartnerCarouselSlidesForCountry(slides, countryId);
+  if (!validation.valid) {
+    console.warn(
+      `[PartnerCarousel] Blocked local draft save for "${key}": ${validation.reason || 'invalid'}`
+    );
+    return false;
+  }
+  try {
+    safeStorage.setItem(getDraftStorageKeyForCountry(countryId), JSON.stringify(slides));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent(EVENT_PARTNER_CAROUSEL_DRAFT_UPDATED, { detail: { countryId, slides } })
+      );
+    }
+    return true;
+  } catch (err) {
+    console.error('[PartnerCarousel] Local draft save failed', err);
+    return false;
+  }
+}
+
+export function discardPartnerCarouselDraft(countryId: CountryId = 'serbia'): PartnerCarouselSlide[] {
+  try {
+    safeStorage.removeItem(getDraftStorageKeyForCountry(countryId));
+    const active = getPartnerCarouselSlides(countryId);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent(EVENT_PARTNER_CAROUSEL_DRAFT_UPDATED, {
+          detail: { countryId, slides: active },
+        })
+      );
+    }
+    return active;
+  } catch (err) {
+    console.error('[PartnerCarousel] Local draft discard failed', err);
+    return getPartnerCarouselSlides(countryId);
+  }
+}
+
+/**
+ * Saves a validated browser-local preview override and clears any pending local draft.
+ * NOTE (Wave 3A): This persists strictly to browser-local `safeStorage` (local preview
+ * only — NOT authoritative cross-device public publication, which requires Wave 3B).
+ * Refuses `ZZ`/test, unconfigured destinations (`partnerCarouselConfigured: false`),
+ * and any malformed or foreign-country slide records.
  */
 export function savePartnerCarouselSlides(
   slides: PartnerCarouselSlide[],
   countryId: CountryId = 'serbia'
-): void {
+): boolean {
+  const key = normalizeCarouselCountryKey(countryId);
+  const cfg = findCountryConfigStrict(countryId);
+  if (!key || key === 'zz' || cfg?.isTestCountry === true) {
+    return false;
+  }
+  if (!getCountryCapabilities(countryId).partnerCarouselConfigured) {
+    return false;
+  }
+  const validation = validatePartnerCarouselSlidesForCountry(slides, countryId);
+  if (!validation.valid) {
+    console.warn(
+      `[PartnerCarousel] Blocked local preview save for "${key}": ${validation.reason || 'invalid'}`
+    );
+    return false;
+  }
   try {
     safeStorage.setItem(getStorageKeyForCountry(countryId), JSON.stringify(slides));
+    safeStorage.removeItem(getDraftStorageKeyForCountry(countryId));
     if (typeof window !== 'undefined') {
       window.dispatchEvent(
         new CustomEvent(EVENT_PARTNER_CAROUSEL_UPDATED, { detail: { countryId, slides } })
       );
     }
+    return true;
   } catch (err) {
-    console.error('[PartnerCarousel] Save failed', err);
+    console.error('[PartnerCarousel] Local preview save failed', err);
+    return false;
   }
 }
 
 /**
- * Resets carousel configuration to canonical IDEMO curation for the specified country.
+ * Promotes the current browser-local Studio draft to browser-local preview storage
+ * when the country is capability-configured (`partnerCarouselConfigured: true`)
+ * and all slides pass country-isolation validation.
+ * NOTE: Does NOT perform cross-device authoritative publication.
+ */
+export function publishPartnerCarouselDraft(countryId: CountryId = 'serbia'): {
+  published: boolean;
+  localPreviewApplied: boolean;
+  slides: PartnerCarouselSlide[];
+} {
+  const draft = getPartnerCarouselDraftSlides(countryId);
+  if (!getCountryCapabilities(countryId).partnerCarouselConfigured) {
+    return { published: false, localPreviewApplied: false, slides: draft };
+  }
+  if (!Array.isArray(draft) || draft.length === 0) {
+    return { published: false, localPreviewApplied: false, slides: [] };
+  }
+  const ok = savePartnerCarouselSlides(draft, countryId);
+  return { published: ok, localPreviewApplied: ok, slides: ok ? draft : [] };
+}
+
+/**
+ * Resets local preview override & local draft configuration to canonical IDEMO curation
+ * strictly for the specified country without touching any other country's storage keys.
  */
 export function resetPartnerCarouselSlides(countryId: CountryId = 'serbia'): void {
   try {
     const canonical = getCanonicalPartnerCarouselSlides(countryId);
     safeStorage.removeItem(getStorageKeyForCountry(countryId));
+    safeStorage.removeItem(getDraftStorageKeyForCountry(countryId));
     if (typeof window !== 'undefined') {
       window.dispatchEvent(
         new CustomEvent(EVENT_PARTNER_CAROUSEL_UPDATED, { detail: { countryId, slides: canonical } })
+      );
+      window.dispatchEvent(
+        new CustomEvent(EVENT_PARTNER_CAROUSEL_DRAFT_UPDATED, { detail: { countryId, slides: canonical } })
       );
     }
   } catch (err) {
     console.error('[PartnerCarousel] Reset failed', err);
   }
+}
+
+// =============================================================================
+// WAVE 3A — AUTHORIZED STUDIO MUTATION WRAPPERS (BUSINESS-LOGIC ENFORCEMENT)
+// =============================================================================
+
+export interface AuthorizedCarouselActionResult {
+  ok: boolean;
+  code: StudioCarouselAuthorityCode | 'INVALID_CONTENT' | 'UNCONFIGURED_COUNTRY' | 'STORAGE_ERROR';
+  reason: string;
+  slides?: PartnerCarouselSlide[];
+}
+
+export function savePartnerCarouselDraftSlidesAuthorized(
+  slides: PartnerCarouselSlide[],
+  countryId: CountryId,
+  countryScope?: StudioCountryScopeResult | null,
+  session?: StudioUserSession | null
+): AuthorizedCarouselActionResult {
+  const auth = resolveStudioCarouselAuthority(countryId, countryScope, session);
+  if (!auth.authorized || !auth.canEditDraft) {
+    return { ok: false, code: auth.code, reason: auth.reason };
+  }
+  const validation = validatePartnerCarouselSlidesForCountry(slides, countryId);
+  if (!validation.valid) {
+    return {
+      ok: false,
+      code: 'INVALID_CONTENT',
+      reason: `Slide rejected for ${countryId}: ${validation.reason || 'invalid content'}`,
+    };
+  }
+  const saved = savePartnerCarouselDraftSlides(slides, countryId);
+  return saved
+    ? { ok: true, code: auth.code, reason: 'Saved to local browser draft.', slides }
+    : { ok: false, code: 'STORAGE_ERROR', reason: 'Could not save local draft.' };
+}
+
+export function discardPartnerCarouselDraftAuthorized(
+  countryId: CountryId,
+  countryScope?: StudioCountryScopeResult | null,
+  session?: StudioUserSession | null
+): AuthorizedCarouselActionResult {
+  const auth = resolveStudioCarouselAuthority(countryId, countryScope, session);
+  if (!auth.authorized || !auth.canEditDraft) {
+    return { ok: false, code: auth.code, reason: auth.reason };
+  }
+  const active = discardPartnerCarouselDraft(countryId);
+  return { ok: true, code: auth.code, reason: 'Local draft discarded.', slides: active };
+}
+
+export function resetPartnerCarouselSlidesAuthorized(
+  countryId: CountryId,
+  countryScope?: StudioCountryScopeResult | null,
+  session?: StudioUserSession | null
+): AuthorizedCarouselActionResult {
+  const auth = resolveStudioCarouselAuthority(countryId, countryScope, session);
+  if (!auth.authorized || !auth.canReset) {
+    return { ok: false, code: auth.code, reason: auth.reason };
+  }
+  resetPartnerCarouselSlides(countryId);
+  const canonical = getPartnerCarouselSlides(countryId);
+  return { ok: true, code: auth.code, reason: 'Country carousel reset to canonical baseline.', slides: canonical };
+}
+
+export function savePartnerCarouselLocalPreviewAuthorized(
+  slides: PartnerCarouselSlide[],
+  countryId: CountryId,
+  countryScope?: StudioCountryScopeResult | null,
+  session?: StudioUserSession | null
+): AuthorizedCarouselActionResult {
+  const auth = resolveStudioCarouselAuthority(countryId, countryScope, session);
+  if (!auth.authorized || !auth.canEditDraft) {
+    return { ok: false, code: auth.code, reason: auth.reason };
+  }
+  if (!auth.canSaveLocalPreview || !getCountryCapabilities(countryId).partnerCarouselConfigured) {
+    return {
+      ok: false,
+      code: 'UNCONFIGURED_COUNTRY',
+      reason: `${countryId} does not have approved carousel capability yet (fail-closed).`,
+    };
+  }
+  const validation = validatePartnerCarouselSlidesForCountry(slides, countryId);
+  if (!validation.valid) {
+    return {
+      ok: false,
+      code: 'INVALID_CONTENT',
+      reason: `Local preview rejected for ${countryId}: ${validation.reason || 'invalid content'}`,
+    };
+  }
+  const ok = savePartnerCarouselSlides(slides, countryId);
+  return ok
+    ? {
+        ok: true,
+        code: auth.code,
+        reason: 'Applied to this browser only (local preview — cross-device sync unavailable).',
+        slides,
+      }
+    : { ok: false, code: 'STORAGE_ERROR', reason: 'Could not persist local preview override.' };
 }

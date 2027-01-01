@@ -774,3 +774,781 @@ export function formatAtelierGuestCount(
   if (n === 1) return copy.guestsSingle;
   return interpolateAtelierCount(copy.guestsPlural, n);
 }
+
+export interface PartnerOnboardingCopyBundle {
+  // Two-path community lobby
+  firstTimeTitle: string;
+  firstTimeSubtitle: string;
+  firstTimeCta: string;
+  returningTitle: string;
+  returningSubtitle: string;
+  returningCta: string;
+  // First-time guided activation (Step 1 & Step 2)
+  activationStep1Eyebrow: string;
+  activationStep1Title: string;
+  activationStep1Intro: string;
+  activationCodeLabel: string;
+  activationPinLabel: string;
+  activationContinueBtn: string;
+  activationStep2Eyebrow: string;
+  activationStep2Title: string;
+  activationStep2Intro: string;
+  personalCodeLabel: string;
+  personalPinLabel: string;
+  personalPinConfirmLabel: string;
+  activationSubmitBtn: string;
+  activationSubmittingBtn: string;
+  activationCancelBtn: string;
+  // Post-creation outcomes
+  accountCreatedReadyTitle: string;
+  accountCreatedReadyBody: string;
+  accountCreatedAutoLoginFailedTitle: string;
+  accountCreatedAutoLoginFailedBody: string;
+  accountCreatedOpenLoginCta: string;
+  accountCreationUnknownTitle: string;
+  accountCreationUnknownBody: string;
+  accountCreationCheckLoginCta: string;
+  // Returning-partner guidance & neutral assistance
+  returningLoginHint: string;
+  returningHelpTrigger: string;
+  returningHelpBody: string;
+  returningEnteredViaActivationNotice: string;
+  // RC-9 non-RS containment notice (Stage P1)
+  nonRsContainmentTitle: string;
+  nonRsContainmentBody: string;
+  nonRsContainmentReturningCta: string;
+  // Returning incomplete passport banner
+  incompletePassportBannerTitle: string;
+  incompletePassportBannerBody: string;
+  changesRequestedBannerTitle: string;
+  completePassportCta: string;
+  pendingReviewBannerTitle: string;
+  pendingReviewBannerBody: string;
+  // Guided 4-step Partner Passport
+  passportHeading: string;
+  passportProgressLabel: string;
+  step1Title: string;
+  step2Title: string;
+  step3Title: string;
+  step4Title: string;
+  stepSavedLabel: string;
+  stepNeedsAttentionLabel: string;
+  stepReadyToSubmitLabel: string;
+  stepSubmittedLabel: string;
+  saveAndContinueCta: string;
+  continueLaterCta: string;
+  submitForReviewCta: string;
+  submittingForReviewCta: string;
+  missingChecklistTitle: string;
+  missingContactItem: string;
+  missingLanguagesItem: string;
+  missingTransportCapacityItem: string;
+  missingCoverageRegionsItem: string;
+  missingBaseRegionItem: string;
+  missingIntroOrPhotoItem: string;
+  missingIntroWordLimitItem: string;
+  optionalModulesHeading: string;
+  // Authoritative 6-state save & submit messages (A–F)
+  stateDraftSavedRemote: string;
+  stateDraftSavedLocalOnly: string;
+  stateSubmissionConfirmedLine1: string;
+  stateSubmissionConfirmedLine2: string;
+  stateSubmissionConfirmedLine3: string;
+  stateSubmissionRejectedPrefix: string;
+  stateSubmissionUnknownTitle: string;
+  stateSubmissionUnknownBody: string;
+  stateSubmissionCheckStatusCta: string;
+  stateBackendUnavailableTitle: string;
+  stateBackendUnavailableBody: string;
+  openAtelierCta: string;
+  // Partner context navigation bar
+  navPassportLabel: string;
+  navAtelierLabel: string;
+  navBackToVisitorLabel: string;
+  unsavedChangesConfirm: string;
+}
+
+const ONBOARDING_COPY_BY_LANG: Record<AtelierLangCode, PartnerOnboardingCopyBundle> = {
+  sr: {
+    firstTimeTitle: 'Prvi put ste ovde?',
+    firstTimeSubtitle: 'Kreirajte svoj partnerski profil i pasoš.',
+    firstTimeCta: 'Postanite IDEMO partner',
+    returningTitle: 'Već ste IDEMO partner?',
+    returningSubtitle: 'Pristupite svojoj radionici.',
+    returningCta: 'Moja radionica',
+    activationStep1Eyebrow: 'KORAK 1 OD 2 · AKTIVACIJA POZIVA',
+    activationStep1Title: 'Postanite IDEMO partner',
+    activationStep1Intro:
+      'Unesite aktivacioni kod i privremeni PIN koje ste dobili od IDEMO tima. Korisničko ime nije potrebno. Pozivni PIN za zajednicu je odvojen od ovih podataka.',
+    activationCodeLabel: 'Aktivacioni kod',
+    activationPinLabel: 'Privremeni aktivacioni PIN',
+    activationContinueBtn: 'Nastavi',
+    activationStep2Eyebrow: 'KORAK 2 OD 2 · LIČNI PRISTUP',
+    activationStep2Title: 'Kreirajte svoj lični kod i PIN',
+    activationStep2Intro:
+      'Izaberite svoj lični partnerski kod i četvorocifreni PIN. Sačuvajte ih — koristićete ih svaki put kada ulazite u Moju radionicu.',
+    personalCodeLabel: 'Vaš lični partnerski kod (max 16)',
+    personalPinLabel: 'Vaš lični PIN (4 cifre)',
+    personalPinConfirmLabel: 'Potvrdite lični PIN',
+    activationSubmitBtn: 'Kreiraj profil i otvori Partnerski pasoš',
+    activationSubmittingBtn: 'Kreiranje profila…',
+    activationCancelBtn: 'Odustani',
+    accountCreatedReadyTitle: 'Vaš lični pristup je spreman.',
+    accountCreatedReadyBody:
+      'Sačuvajte svoj lični partnerski kod ({code}) i PIN za buduće prijave u Moju radionicu.',
+    accountCreatedAutoLoginFailedTitle: 'Vaš partnerski nalog je već kreiran.',
+    accountCreatedAutoLoginFailedBody:
+      'Automatska prijava nije uspela zbog veze. Ne morate ponovo kreirati nalog — prijavite se u Moju radionicu sa svojim kodom ({code}) i novim PIN-om.',
+    accountCreatedOpenLoginCta: 'Prijavi se u Moju radionicu',
+    accountCreationUnknownTitle: 'Proverite status pre ponovnog pokušaja',
+    accountCreationUnknownBody:
+      'Veza je prekinuta nakon slanja zahteva, pa je moguće da je vaš nalog već kreiran. Prvo pokušajte prijavu u Mojoj radionici sa izabranim kodom ({code}) i PIN-om pre novog pokušaja.',
+    accountCreationCheckLoginCta: 'Proveri prijavu u Mojoj radionici',
+    returningLoginHint:
+      'Prijavite se pomoću svog ličnog partnerskog koda i ličnog četvorocifrenog PIN-a. Korisničko ime nije potrebno.',
+    returningHelpTrigger: 'Potrebna vam je pomoć oko koda ili PIN-a?',
+    returningHelpBody:
+      'Ako ne možete da pronađete svoj lični partnerski kod ili PIN, kontaktirajte IDEMO tim na office@idemo.group radi provere i daljih uputstava.',
+    returningEnteredViaActivationNotice:
+      'Ovi podaci pripadaju već postojećem partnerskom nalogu — preusmereni ste u Moju radionicu.',
+    nonRsContainmentTitle: 'Registracija novih partnera za {country}',
+    nonRsContainmentBody:
+      'Samostalna prva registracija novih partnera za {country} privremeno se koordinira direktno sa IDEMO timom dok završavamo podešavanje dodele zemlje. Za otvaranje novog partnerskog profila pišite na office@idemo.group. Postojeći partneri nastavljaju normalan rad kroz Moju radionicu.',
+    nonRsContainmentReturningCta: 'Već imam nalog · Moja radionica',
+    incompletePassportBannerTitle: 'Vaš partnerski pasoš još nije poslat na pregled',
+    incompletePassportBannerBody:
+      'Dovršite obavezne korake i pošaljite pasoš na pregled IDEMO timu.',
+    changesRequestedBannerTitle: 'IDEMO tim je zatražio izmene na pasošu',
+    completePassportCta: 'Dovršite partnerski pasoš',
+    pendingReviewBannerTitle: 'Vaš partnerski pasoš je na pregledu',
+    pendingReviewBannerBody:
+      'IDEMO tim pregleda vaš profil. Status možete proveriti u bilo kom trenutku ovde u Mojoj radionici.',
+    passportHeading: 'PARTNERSKI PASOŠ',
+    passportProgressLabel: 'Završeno {done} od {total} koraka',
+    step1Title: '1. Osnovni podaci i kontakt',
+    step2Title: '2. Koje usluge pružate i gde radite',
+    step3Title: '3. Vaše predstavljanje i fotografija',
+    step4Title: '4. Provera i slanje na pregled',
+    stepSavedLabel: 'Sačuvano',
+    stepNeedsAttentionLabel: 'Potrebno dopuniti',
+    stepReadyToSubmitLabel: 'Spremno za slanje',
+    stepSubmittedLabel: 'Poslato na pregled',
+    saveAndContinueCta: 'Sačuvaj i nastavi',
+    continueLaterCta: 'Nastavi kasnije',
+    submitForReviewCta: 'Pošalji na pregled',
+    submittingForReviewCta: 'Slanje na pregled…',
+    missingChecklistTitle: 'Pre slanja proverite sledeće stavke:',
+    missingContactItem: 'Dodajte telefon ili e-mail u koraku 1 (Osnovni podaci i kontakt).',
+    missingLanguagesItem: 'Izaberite bar jedan jezik rada u koraku 2.',
+    missingTransportCapacityItem: 'Izaberite kapacitet prevoza u koraku 2.',
+    missingCoverageRegionsItem: 'Izaberite bar jednu oblast rada u koraku 2.',
+    missingBaseRegionItem: 'Izaberite matičnu oblast u koraku 2.',
+    missingIntroOrPhotoItem: 'Dodajte kratko predstavljanje ili fotografiju u koraku 3.',
+    missingIntroWordLimitItem: 'Skratite predstavljanje na najviše 200 reči u koraku 3.',
+    optionalModulesHeading: 'Dodatni moduli (opciono)',
+    stateDraftSavedRemote: 'Izmene su uspešno sačuvane na serveru.',
+    stateDraftSavedLocalOnly:
+      'Sačuvano samo lokalno na ovom uređaju (veza sa serverom trenutno nije dostupna). Pasoš još nije poslat na pregled.',
+    stateSubmissionConfirmedLine1: 'Hvala vam.',
+    stateSubmissionConfirmedLine2: 'Vaš partnerski pasoš je uspešno poslat na pregled.',
+    stateSubmissionConfirmedLine3: 'Status možete proveriti u Mojoj radionici.',
+    stateSubmissionRejectedPrefix: 'Slanje na pregled nije prihvaćeno:',
+    stateSubmissionUnknownTitle: 'Status slanja još nije potvrđen',
+    stateSubmissionUnknownBody:
+      'Veza je prekinuta nakon slanja zahteva, pa je moguće da je vaš pasoš već primljen na serveru. Proverite status na serveru pre ponovnog slanja.',
+    stateSubmissionCheckStatusCta: 'Proveri status na serveru',
+    stateBackendUnavailableTitle: 'Server trenutno nije dostupan',
+    stateBackendUnavailableBody:
+      'Slanje na pregled nije pokrenuto jer veza sa serverom trenutno nije dostupna. Vaš pasoš ostaje sačuvan kao nacrt — pokušajte ponovo kada veza bude dostupna.',
+    openAtelierCta: 'Moja radionica',
+    navPassportLabel: 'Partnerski pasoš',
+    navAtelierLabel: 'Moja radionica',
+    navBackToVisitorLabel: 'Povratak na aplikaciju za posetioce',
+    unsavedChangesConfirm:
+      'Imate nesačuvane izmene u Partnerskom pasošu. Da li želite da napustite bez čuvanja?',
+  },
+  en: {
+    firstTimeTitle: 'First time here?',
+    firstTimeSubtitle: 'Create your partner profile and Passport.',
+    firstTimeCta: 'Become an IDEMO Partner',
+    returningTitle: 'Already an IDEMO Partner?',
+    returningSubtitle: 'Access your Atelier.',
+    returningCta: 'My Atelier',
+    activationStep1Eyebrow: 'STEP 1 OF 2 · INVITATION ACTIVATION',
+    activationStep1Title: 'Become an IDEMO Partner',
+    activationStep1Intro:
+      'Enter the activation code and temporary PIN provided by the IDEMO team. No separate username is required. Your Community invitation PIN is separate from these activation details.',
+    activationCodeLabel: 'Activation code',
+    activationPinLabel: 'Temporary activation PIN',
+    activationContinueBtn: 'Continue',
+    activationStep2Eyebrow: 'STEP 2 OF 2 · PERSONAL ACCESS',
+    activationStep2Title: 'Create your personal code and PIN',
+    activationStep2Intro:
+      'Choose your own personal partner code and 4-digit PIN. Save them safely — you will use them every time you sign in to My Atelier.',
+    personalCodeLabel: 'Your personal partner code (max 16)',
+    personalPinLabel: 'Your personal PIN (4 digits)',
+    personalPinConfirmLabel: 'Confirm personal PIN',
+    activationSubmitBtn: 'Create profile & open Partner Passport',
+    activationSubmittingBtn: 'Creating profile…',
+    activationCancelBtn: 'Cancel',
+    accountCreatedReadyTitle: 'Your personal access is ready.',
+    accountCreatedReadyBody:
+      'Please save your personal partner code ({code}) and PIN for future sign-ins to My Atelier.',
+    accountCreatedAutoLoginFailedTitle: 'Your partner account has already been created.',
+    accountCreatedAutoLoginFailedBody:
+      'Automatic sign-in could not complete due to a connection issue. Do not create the account again — sign in to My Atelier using your code ({code}) and new PIN.',
+    accountCreatedOpenLoginCta: 'Sign in to My Atelier',
+    accountCreationUnknownTitle: 'Check your account before retrying',
+    accountCreationUnknownBody:
+      'The connection was interrupted after sending your request, so your account may already exist. Try signing in to My Atelier with your chosen code ({code}) and PIN first before retrying.',
+    accountCreationCheckLoginCta: 'Try signing in to My Atelier',
+    returningLoginHint:
+      'Sign in using your personal partner code and personal 4-digit PIN. No separate username is needed.',
+    returningHelpTrigger: 'Need help with your partner code or PIN?',
+    returningHelpBody:
+      'If you need assistance with your personal partner code or PIN, contact the IDEMO team at office@idemo.group.',
+    returningEnteredViaActivationNotice:
+      'These credentials belong to an existing partner account — signed in to My Atelier.',
+    nonRsContainmentTitle: 'New partner registration for {country}',
+    nonRsContainmentBody:
+      'Self-service first-time partner registration for {country} is temporarily coordinated directly by the IDEMO team while country assignment is finalized. Contact office@idemo.group to open a new profile. Existing partners can sign in normally via My Atelier.',
+    nonRsContainmentReturningCta: 'I already have an account · My Atelier',
+    incompletePassportBannerTitle: 'Your Partner Passport has not been submitted yet',
+    incompletePassportBannerBody:
+      'Complete your remaining steps and submit your Passport for IDEMO editorial review.',
+    changesRequestedBannerTitle: 'Editorial updates requested on your Passport',
+    completePassportCta: 'Complete Partner Passport',
+    pendingReviewBannerTitle: 'Your Partner Passport is under review',
+    pendingReviewBannerBody:
+      'The IDEMO team is reviewing your Passport. You can check your status anytime in My Atelier.',
+    passportHeading: 'PARTNER PASSPORT',
+    passportProgressLabel: 'Completed {done} of {total} steps',
+    step1Title: '1. Basic details & contact',
+    step2Title: '2. Services & coverage area',
+    step3Title: '3. Introduction & photograph',
+    step4Title: '4. Review & submit for review',
+    stepSavedLabel: 'Saved',
+    stepNeedsAttentionLabel: 'Needs completion',
+    stepReadyToSubmitLabel: 'Ready to submit',
+    stepSubmittedLabel: 'Submitted for review',
+    saveAndContinueCta: 'Save & continue',
+    continueLaterCta: 'Continue later',
+    submitForReviewCta: 'Submit for review',
+    submittingForReviewCta: 'Submitting…',
+    missingChecklistTitle: 'Review these items before submitting:',
+    missingContactItem: 'Add a phone number or email in Step 1 (Basic details & contact).',
+    missingLanguagesItem: 'Select at least one working language in Step 2.',
+    missingTransportCapacityItem: 'Select passenger transport capacity in Step 2.',
+    missingCoverageRegionsItem: 'Select at least one service region in Step 2.',
+    missingBaseRegionItem: 'Select your base region in Step 2.',
+    missingIntroOrPhotoItem: 'Add your short introduction or portrait photo in Step 3.',
+    missingIntroWordLimitItem: 'Shorten your introduction to 200 words or fewer in Step 3.',
+    optionalModulesHeading: 'Additional modules (optional)',
+    stateDraftSavedRemote: 'Draft saved on server.',
+    stateDraftSavedLocalOnly:
+      'Saved locally on this device only (server currently unavailable). Your Passport has not been submitted for review.',
+    stateSubmissionConfirmedLine1: 'Thank you.',
+    stateSubmissionConfirmedLine2: 'Your Partner Passport has been submitted for review.',
+    stateSubmissionConfirmedLine3: 'You can check your status in My Atelier.',
+    stateSubmissionRejectedPrefix: 'Submission could not be accepted:',
+    stateSubmissionUnknownTitle: 'Submission status not yet confirmed',
+    stateSubmissionUnknownBody:
+      'The connection was interrupted after sending your request, so the server may have already received your Passport. Please check your status on the server before trying again.',
+    stateSubmissionCheckStatusCta: 'Check status on server',
+    stateBackendUnavailableTitle: 'Server currently unavailable',
+    stateBackendUnavailableBody:
+      'Submission was not started because the server could not be reached. Your Passport remains a draft — please try again once connected.',
+    openAtelierCta: 'My Atelier',
+    navPassportLabel: 'Partner Passport',
+    navAtelierLabel: 'My Atelier',
+    navBackToVisitorLabel: 'Return to visitor app',
+    unsavedChangesConfirm:
+      'You have unsaved changes in your Partner Passport. Leave without saving?',
+  },
+  hu: {
+    firstTimeTitle: 'Először jár itt?',
+    firstTimeSubtitle: 'Hozza létre partnerprofilját és Partner Útlevelét.',
+    firstTimeCta: 'Legyen IDEMO partner',
+    returningTitle: 'Már IDEMO partner?',
+    returningSubtitle: 'Lépjen be a Műhelyébe.',
+    returningCta: 'Műhelyem',
+    activationStep1Eyebrow: '1 / 2. LÉPÉS · MEGHÍVÁS AKTIVÁLÁSA',
+    activationStep1Title: 'Legyen IDEMO partner',
+    activationStep1Intro:
+      'Adja meg az IDEMO csapattól kapott aktiválási kódot és ideiglenes PIN-kódot. Külön felhasználónévre nincs szükség. A közösségi meghívó PIN-kód ezektől független.',
+    activationCodeLabel: 'Aktiválási kód',
+    activationPinLabel: 'Ideiglenes aktiválási PIN',
+    activationContinueBtn: 'Tovább',
+    activationStep2Eyebrow: '2 / 2. LÉPÉS · SZEMÉLYES BELÉPÉS',
+    activationStep2Title: 'Hozza létre személyes kódját és PIN-kódját',
+    activationStep2Intro:
+      'Válasszon saját személyes partnerkódot és 4 számjegyű PIN-kódot. Őrizze meg őket — minden alkalommal ezekkel lép be a Műhelyembe.',
+    personalCodeLabel: 'Személyes partnerkódja (max. 16)',
+    personalPinLabel: 'Személyes PIN-kódja (4 számjegy)',
+    personalPinConfirmLabel: 'Személyes PIN megerősítése',
+    activationSubmitBtn: 'Profil létrehozása és Partner Útlevél megnyitása',
+    activationSubmittingBtn: 'Profil létrehozása…',
+    activationCancelBtn: 'Mégse',
+    accountCreatedReadyTitle: 'Személyes hozzáférése elkészült.',
+    accountCreatedReadyBody:
+      'Őrizze meg személyes partnerkódját ({code}) és PIN-kódját a későbbi belépésekhez.',
+    accountCreatedAutoLoginFailedTitle: 'Partnerfiókja már létrejött.',
+    accountCreatedAutoLoginFailedBody:
+      'Az automatikus belépés megszakadt. Ne hozza létre újra a fiókot — jelentkezzen be a Műhelyembe a kódjával ({code}) és az új PIN-kódjával.',
+    accountCreatedOpenLoginCta: 'Belépés a Műhelyembe',
+    accountCreationUnknownTitle: 'Ellenőrizze fiókját újrapróbálás előtt',
+    accountCreationUnknownBody:
+      'A kapcsolat megszakadt a kérés elküldése után, így a fiókja már létrejöhetett. Először próbáljon belépni a Műhelyembe a választott kóddal ({code}) és PIN-kóddal.',
+    accountCreationCheckLoginCta: 'Belépés ellenőrzése',
+    returningLoginHint:
+      'Lépjen be személyes partnerkódjával és 4 számjegyű PIN-kódjával. Külön felhasználónév nem szükséges.',
+    returningHelpTrigger: 'Segítségre van szüksége a kódhoz vagy PIN-kódhoz?',
+    returningHelpBody:
+      'Ha segítségre van szüksége személyes partnerkódjával vagy PIN-kódjával kapcsolatban, írjon az IDEMO csapatának: office@idemo.group.',
+    returningEnteredViaActivationNotice:
+      'Ezek az adatok egy meglévő partnerfiókhoz tartoznak — megnyitottuk a Műhelyem felületet.',
+    nonRsContainmentTitle: 'Új partnerek regisztrációja — {country}',
+    nonRsContainmentBody:
+      'Az önálló első partnerregisztrációt {country} esetében átmenetileg közvetlenül az IDEMO csapata intézi az ország-hozzárendelés véglegesítéséig. Új profilhoz írjon az office@idemo.group címre. A meglévő partnerek zavartalanul beléphetnek a Műhelyem felületen.',
+    nonRsContainmentReturningCta: 'Már van fiókom · Műhelyem',
+    incompletePassportBannerTitle: 'Partner Útlevele még nincs beküldve ellenőrzésre',
+    incompletePassportBannerBody:
+      'Fejezze be a hiányzó lépéseket, majd küldje be Partner Útlevelét az IDEMO csapatának.',
+    changesRequestedBannerTitle: 'Módosítás szükséges a Partner Útlevelében',
+    completePassportCta: 'Partner Útlevél befejezése',
+    pendingReviewBannerTitle: 'Partner Útlevele ellenőrzés alatt áll',
+    pendingReviewBannerBody:
+      'Az IDEMO csapata átnézi profilját. Az állapotot bármikor ellenőrizheti itt, a Műhelyemben.',
+    passportHeading: 'PARTNER ÚTLEVÉL',
+    passportProgressLabel: '{done} / {total} lépés kész',
+    step1Title: '1. Alapadatok és elérhetőség',
+    step2Title: '2. Szolgáltatások és működési terület',
+    step3Title: '3. Bemutatkozás és fénykép',
+    step4Title: '4. Ellenőrzés és beküldés',
+    stepSavedLabel: 'Mentve',
+    stepNeedsAttentionLabel: 'Kiegészítés szükséges',
+    stepReadyToSubmitLabel: 'Beküldésre kész',
+    stepSubmittedLabel: 'Beküldve ellenőrzésre',
+    saveAndContinueCta: 'Mentés és tovább',
+    continueLaterCta: 'Folytatás később',
+    submitForReviewCta: 'Beküldés ellenőrzésre',
+    submittingForReviewCta: 'Beküldés…',
+    missingChecklistTitle: 'Beküldés előtt ellenőrizze:',
+    missingContactItem: 'Adjon meg telefonszámot vagy e-mail címet az 1. lépésben.',
+    missingLanguagesItem: 'Válasszon legalább egy nyelvet a 2. lépésben.',
+    missingTransportCapacityItem: 'Válasszon szállítási kapacitást a 2. lépésben.',
+    missingCoverageRegionsItem: 'Válasszon legalább egy működési régiót a 2. lépésben.',
+    missingBaseRegionItem: 'Válassza ki a kiindulási régióját a 2. lépésben.',
+    missingIntroOrPhotoItem: 'Adjon meg rövid bemutatkozást vagy portréfotót a 3. lépésben.',
+    missingIntroWordLimitItem: 'Rövidítse bemutatkozását legfeljebb 200 szóra a 3. lépésben.',
+    optionalModulesHeading: 'További modulok (opcionális)',
+    stateDraftSavedRemote: 'Piszkozat mentve a szerveren.',
+    stateDraftSavedLocalOnly:
+      'Csak helyben mentve ezen az eszközön (a szerver jelenleg nem elérhető). Az Útlevél még nincs beküldve.',
+    stateSubmissionConfirmedLine1: 'Köszönjük.',
+    stateSubmissionConfirmedLine2: 'Partner Útlevele sikeresen beküldésre került ellenőrzésre.',
+    stateSubmissionConfirmedLine3: 'Az állapotot a Műhelyem felületen ellenőrizheti.',
+    stateSubmissionRejectedPrefix: 'A beküldést nem sikerült elfogadni:',
+    stateSubmissionUnknownTitle: 'A beküldés állapota még nincs megerősítve',
+    stateSubmissionUnknownBody:
+      'A kapcsolat megszakadt a kérés elküldése után, ezért a szerver már megkaphatta Útlevelét. Újraküldés előtt ellenőrizze a szerver állapotát.',
+    stateSubmissionCheckStatusCta: 'Állapot ellenőrzése a szerveren',
+    stateBackendUnavailableTitle: 'A szerver jelenleg nem elérhető',
+    stateBackendUnavailableBody:
+      'A beküldés nem indult el, mert a szerver nem érhető el. Adatai piszkozatként megmaradtak.',
+    openAtelierCta: 'Műhelyem',
+    navPassportLabel: 'Partner Útlevél',
+    navAtelierLabel: 'Műhelyem',
+    navBackToVisitorLabel: 'Vissza a látogatói alkalmazáshoz',
+    unsavedChangesConfirm:
+      'Nem mentett módosításai vannak a Partner Útlevélben. Kilép mentés nélkül?',
+  },
+  de: {
+    firstTimeTitle: 'Zum ersten Mal hier?',
+    firstTimeSubtitle: 'Erstellen Sie Ihr Partnerprofil und Ihren Partner-Pass.',
+    firstTimeCta: 'IDEMO-Partner werden',
+    returningTitle: 'Bereits IDEMO-Partner?',
+    returningSubtitle: 'Zugriff auf Ihr Atelier.',
+    returningCta: 'Mein Atelier',
+    activationStep1Eyebrow: 'SCHRITT 1 VON 2 · EINLADUNG AKTIVIEREN',
+    activationStep1Title: 'IDEMO-Partner werden',
+    activationStep1Intro:
+      'Geben Sie den Aktivierungscode und die temporäre PIN des IDEMO-Teams ein. Ein Benutzername ist nicht erforderlich. Die Einladungs-PIN der Gemeinschaft ist davon getrennt.',
+    activationCodeLabel: 'Aktivierungscode',
+    activationPinLabel: 'Temporäre Aktivierungs-PIN',
+    activationContinueBtn: 'Weiter',
+    activationStep2Eyebrow: 'SCHRITT 2 VON 2 · PERSÖNLICHER ZUGANG',
+    activationStep2Title: 'Persönlichen Code und PIN festlegen',
+    activationStep2Intro:
+      'Wählen Sie Ihren persönlichen Partnercode und Ihre 4-stellige PIN. Bewahren Sie beides auf — Sie nutzen es für jeden Login in Mein Atelier.',
+    personalCodeLabel: 'Ihr persönlicher Partnercode (max. 16)',
+    personalPinLabel: 'Ihre persönliche PIN (4 Ziffern)',
+    personalPinConfirmLabel: 'Persönliche PIN bestätigen',
+    activationSubmitBtn: 'Profil erstellen & Partner-Pass öffnen',
+    activationSubmittingBtn: 'Profil wird erstellt…',
+    activationCancelBtn: 'Abbrechen',
+    accountCreatedReadyTitle: 'Ihr persönlicher Zugang ist bereit.',
+    accountCreatedReadyBody:
+      'Bitte bewahren Sie Ihren Partnercode ({code}) und Ihre PIN für zukünftige Anmeldungen auf.',
+    accountCreatedAutoLoginFailedTitle: 'Ihr Partnerkonto wurde bereits erstellt.',
+    accountCreatedAutoLoginFailedBody:
+      'Die automatische Anmeldung konnte nicht abgeschlossen werden. Erstellen Sie das Konto nicht erneut — melden Sie sich mit Ihrem Code ({code}) und Ihrer neuen PIN an.',
+    accountCreatedOpenLoginCta: 'In Mein Atelier anmelden',
+    accountCreationUnknownTitle: 'Konto vor erneutem Versuch prüfen',
+    accountCreationUnknownBody:
+      'Die Verbindung wurde nach dem Senden unterbrochen; Ihr Konto existiert möglicherweise bereits. Versuchen Sie zuerst die Anmeldung mit Ihrem Code ({code}) und Ihrer PIN.',
+    accountCreationCheckLoginCta: 'Anmeldung prüfen',
+    returningLoginHint:
+      'Melden Sie sich mit Ihrem persönlichen Partnercode und Ihrer 4-stelligen PIN an. Kein Benutzername nötig.',
+    returningHelpTrigger: 'Hilfe zu Partnercode oder PIN?',
+    returningHelpBody:
+      'Wenn Sie Unterstützung zu Ihrem persönlichen Partnercode oder Ihrer PIN benötigen, kontaktieren Sie das IDEMO-Team unter office@idemo.group.',
+    returningEnteredViaActivationNotice:
+      'Diese Zugangsdaten gehören zu einem bestehenden Partnerkonto — weitergeleitet zu Mein Atelier.',
+    nonRsContainmentTitle: 'Neuregistrierung für {country}',
+    nonRsContainmentBody:
+      'Die eigenständige Erstregistrierung für {country} wird vorübergehend direkt über das IDEMO-Team koordiniert, bis die Länderzuordnung abgeschlossen ist. Schreiben Sie für ein neues Profil an office@idemo.group. Bestehende Partner melden sich regulär über Mein Atelier an.',
+    nonRsContainmentReturningCta: 'Ich habe bereits ein Konto · Mein Atelier',
+    incompletePassportBannerTitle: 'Ihr Partner-Pass wurde noch nicht eingereicht',
+    incompletePassportBannerBody:
+      'Vervollständigen Sie die offenen Schritte und reichen Sie Ihren Partner-Pass zur Prüfung ein.',
+    changesRequestedBannerTitle: 'Änderungen am Partner-Pass angefordert',
+    completePassportCta: 'Partner-Pass vervollständigen',
+    pendingReviewBannerTitle: 'Ihr Partner-Pass wird geprüft',
+    pendingReviewBannerBody:
+      'Das IDEMO-Team prüft Ihr Profil. Den aktuellen Status sehen Sie jederzeit in Mein Atelier.',
+    passportHeading: 'PARTNER-PASS',
+    passportProgressLabel: '{done} von {total} Schritten erledigt',
+    step1Title: '1. Basisdaten & Kontakt',
+    step2Title: '2. Leistungen & Einsatzgebiet',
+    step3Title: '3. Vorstellung & Foto',
+    step4Title: '4. Prüfung & Einreichen',
+    stepSavedLabel: 'Gespeichert',
+    stepNeedsAttentionLabel: 'Noch offen',
+    stepReadyToSubmitLabel: 'Bereit zum Einreichen',
+    stepSubmittedLabel: 'Zur Prüfung eingereicht',
+    saveAndContinueCta: 'Speichern & weiter',
+    continueLaterCta: 'Später fortfahren',
+    submitForReviewCta: 'Zur Prüfung einreichen',
+    submittingForReviewCta: 'Wird eingereicht…',
+    missingChecklistTitle: 'Vor dem Einreichen prüfen:',
+    missingContactItem: 'Telefonnummer oder E-Mail in Schritt 1 ergänzen.',
+    missingLanguagesItem: 'Mindestens eine Arbeitssprache in Schritt 2 wählen.',
+    missingTransportCapacityItem: 'Transportkapazität in Schritt 2 auswählen.',
+    missingCoverageRegionsItem: 'Mindestens eine Einsatzregion in Schritt 2 wählen.',
+    missingBaseRegionItem: 'Basisregion in Schritt 2 auswählen.',
+    missingIntroOrPhotoItem: 'Vorstellungstext oder Porträtfoto in Schritt 3 ergänzen.',
+    missingIntroWordLimitItem: 'Vorstellung in Schritt 3 auf maximal 200 Wörter kürzen.',
+    optionalModulesHeading: 'Zusätzliche Module (optional)',
+    stateDraftSavedRemote: 'Entwurf auf dem Server gespeichert.',
+    stateDraftSavedLocalOnly:
+      'Nur lokal auf diesem Gerät gespeichert (Server derzeit nicht erreichbar). Noch nicht eingereicht.',
+    stateSubmissionConfirmedLine1: 'Vielen Dank.',
+    stateSubmissionConfirmedLine2: 'Ihr Partner-Pass wurde erfolgreich zur Prüfung eingereicht.',
+    stateSubmissionConfirmedLine3: 'Sie können den Status jederzeit in Mein Atelier prüfen.',
+    stateSubmissionRejectedPrefix: 'Einreichung nicht akzeptiert:',
+    stateSubmissionUnknownTitle: 'Einreichungsstatus noch unbestätigt',
+    stateSubmissionUnknownBody:
+      'Die Verbindung wurde nach dem Senden unterbrochen; Ihr Pass wurde möglicherweise bereits empfangen. Prüfen Sie zuerst den Status auf dem Server.',
+    stateSubmissionCheckStatusCta: 'Status auf Server prüfen',
+    stateBackendUnavailableTitle: 'Server derzeit nicht erreichbar',
+    stateBackendUnavailableBody:
+      'Die Einreichung wurde nicht gestartet, da der Server nicht erreichbar ist. Ihr Entwurf bleibt erhalten.',
+    openAtelierCta: 'Mein Atelier',
+    navPassportLabel: 'Partner-Pass',
+    navAtelierLabel: 'Mein Atelier',
+    navBackToVisitorLabel: 'Zurück zur Besucher-App',
+    unsavedChangesConfirm:
+      'Sie haben ungespeicherte Änderungen im Partner-Pass. Ohne Speichern verlassen?',
+  },
+  es: {
+    firstTimeTitle: '¿Primera vez aquí?',
+    firstTimeSubtitle: 'Crea tu perfil de socio y tu Pasaporte.',
+    firstTimeCta: 'Convertirse en socio de IDEMO',
+    returningTitle: '¿Ya eres socio de IDEMO?',
+    returningSubtitle: 'Accede a tu Taller.',
+    returningCta: 'Mi Taller',
+    activationStep1Eyebrow: 'PASO 1 DE 2 · ACTIVACIÓN DE INVITACIÓN',
+    activationStep1Title: 'Convertirse en socio de IDEMO',
+    activationStep1Intro:
+      'Introduce el código de activación y el PIN temporal enviados por el equipo de IDEMO. No se necesita nombre de usuario. El PIN de invitación de la comunidad es independiente.',
+    activationCodeLabel: 'Código de activación',
+    activationPinLabel: 'PIN temporal de activación',
+    activationContinueBtn: 'Continuar',
+    activationStep2Eyebrow: 'PASO 2 DE 2 · ACCESO PERSONAL',
+    activationStep2Title: 'Crea tu código personal y PIN',
+    activationStep2Intro:
+      'Elige tu código personal de socio y un PIN de 4 dígitos. Guárdalos bien: los usarás cada vez que entres en Mi Taller.',
+    personalCodeLabel: 'Tu código personal de socio (máx. 16)',
+    personalPinLabel: 'Tu PIN personal (4 dígitos)',
+    personalPinConfirmLabel: 'Confirmar PIN personal',
+    activationSubmitBtn: 'Crear perfil y abrir Pasaporte',
+    activationSubmittingBtn: 'Creando perfil…',
+    activationCancelBtn: 'Cancelar',
+    accountCreatedReadyTitle: 'Tu acceso personal está listo.',
+    accountCreatedReadyBody:
+      'Guarda tu código personal ({code}) y tu PIN para futuros inicios de sesión en Mi Taller.',
+    accountCreatedAutoLoginFailedTitle: 'Tu cuenta de socio ya ha sido creada.',
+    accountCreatedAutoLoginFailedBody:
+      'No se pudo completar el acceso automático por un problema de conexión. No vuelvas a crear la cuenta: entra en Mi Taller con tu código ({code}) y tu nuevo PIN.',
+    accountCreatedOpenLoginCta: 'Entrar a Mi Taller',
+    accountCreationUnknownTitle: 'Comprueba tu cuenta antes de reintentar',
+    accountCreationUnknownBody:
+      'La conexión se interrumpió tras enviar la solicitud, por lo que tu cuenta puede existir ya. Prueba primero a entrar en Mi Taller con el código ({code}) y PIN elegidos.',
+    accountCreationCheckLoginCta: 'Comprobar acceso en Mi Taller',
+    returningLoginHint:
+      'Inicia sesión con tu código personal de socio y tu PIN personal de 4 dígitos. No necesitas nombre de usuario.',
+    returningHelpTrigger: '¿Necesitas ayuda con tu código o PIN?',
+    returningHelpBody:
+      'Si necesitas asistencia con tu código personal de socio o tu PIN, escribe al equipo de IDEMO a office@idemo.group.',
+    returningEnteredViaActivationNotice:
+      'Estas credenciales corresponden a una cuenta existente — acceso abierto en Mi Taller.',
+    nonRsContainmentTitle: 'Registro de nuevos socios para {country}',
+    nonRsContainmentBody:
+      'El registro inicial para {country} se coordina temporalmente directamente con el equipo de IDEMO mientras finalizamos la asignación de país. Escribe a office@idemo.group para crear un perfil nuevo. Los socios existentes pueden entrar normalmente en Mi Taller.',
+    nonRsContainmentReturningCta: 'Ya tengo cuenta · Mi Taller',
+    incompletePassportBannerTitle: 'Tu Pasaporte de Socio aún no se ha enviado',
+    incompletePassportBannerBody:
+      'Completa los pasos pendientes y envía tu Pasaporte a revisión editorial.',
+    changesRequestedBannerTitle: 'El equipo solicitó ajustes en tu Pasaporte',
+    completePassportCta: 'Completar Pasaporte de Socio',
+    pendingReviewBannerTitle: 'Tu Pasaporte de Socio está en revisión',
+    pendingReviewBannerBody:
+      'El equipo de IDEMO está revisando tu perfil. Puedes consultar el estado en cualquier momento en Mi Taller.',
+    passportHeading: 'PASAPORTE DE SOCIO',
+    passportProgressLabel: '{done} de {total} pasos completados',
+    step1Title: '1. Datos básicos y contacto',
+    step2Title: '2. Servicios y zona de trabajo',
+    step3Title: '3. Presentación y fotografía',
+    step4Title: '4. Revisión y envío',
+    stepSavedLabel: 'Guardado',
+    stepNeedsAttentionLabel: 'Pendiente',
+    stepReadyToSubmitLabel: 'Listo para enviar',
+    stepSubmittedLabel: 'Enviado a revisión',
+    saveAndContinueCta: 'Guardar y continuar',
+    continueLaterCta: 'Continuar más tarde',
+    submitForReviewCta: 'Enviar a revisión',
+    submittingForReviewCta: 'Enviando…',
+    missingChecklistTitle: 'Revisa estos puntos antes de enviar:',
+    missingContactItem: 'Añade teléfono o correo en el paso 1.',
+    missingLanguagesItem: 'Selecciona al menos un idioma en el paso 2.',
+    missingTransportCapacityItem: 'Selecciona la capacidad de transporte en el paso 2.',
+    missingCoverageRegionsItem: 'Selecciona al menos una región en el paso 2.',
+    missingBaseRegionItem: 'Selecciona tu región base en el paso 2.',
+    missingIntroOrPhotoItem: 'Añade tu presentación o fotografía en el paso 3.',
+    missingIntroWordLimitItem: 'Reduce tu presentación a 200 palabras o menos en el paso 3.',
+    optionalModulesHeading: 'Módulos adicionales (opcional)',
+    stateDraftSavedRemote: 'Borrador guardado en el servidor.',
+    stateDraftSavedLocalOnly:
+      'Guardado solo localmente en este dispositivo (servidor no disponible). Tu Pasaporte aún no ha sido enviado.',
+    stateSubmissionConfirmedLine1: 'Gracias.',
+    stateSubmissionConfirmedLine2: 'Tu Pasaporte de Socio se ha enviado correctamente a revisión.',
+    stateSubmissionConfirmedLine3: 'Puedes consultar el estado en Mi Taller.',
+    stateSubmissionRejectedPrefix: 'No se pudo aceptar el envío:',
+    stateSubmissionUnknownTitle: 'Estado del envío aún sin confirmar',
+    stateSubmissionUnknownBody:
+      'La conexión se interrumpió tras enviar la solicitud, por lo que el servidor puede haber recibido tu Pasaporte. Comprueba el estado en el servidor antes de reintentar.',
+    stateSubmissionCheckStatusCta: 'Comprobar estado en el servidor',
+    stateBackendUnavailableTitle: 'Servidor no disponible actualmente',
+    stateBackendUnavailableBody:
+      'No se inició el envío porque el servidor no está disponible. Tus datos siguen en borrador.',
+    openAtelierCta: 'Mi Taller',
+    navPassportLabel: 'Pasaporte de Socio',
+    navAtelierLabel: 'Mi Taller',
+    navBackToVisitorLabel: 'Volver a la app de visitantes',
+    unsavedChangesConfirm:
+      'Tienes cambios sin guardar en tu Pasaporte de Socio. ¿Salir sin guardar?',
+  },
+  ru: {
+    firstTimeTitle: 'Вы здесь впервые?',
+    firstTimeSubtitle: 'Создайте профиль и Паспорт партнёра.',
+    firstTimeCta: 'Стать партнёром IDEMO',
+    returningTitle: 'Вы уже партнёр IDEMO?',
+    returningSubtitle: 'Войдите в Мою мастерскую.',
+    returningCta: 'Моя мастерская',
+    activationStep1Eyebrow: 'ШАГ 1 ИЗ 2 · АКТИВАЦИЯ ПРИГЛАШЕНИЯ',
+    activationStep1Title: 'Стать партнёром IDEMO',
+    activationStep1Intro:
+      'Введите код активации и временный PIN от команды IDEMO. Отдельное имя пользователя не требуется. Пригласительный PIN сообщества используется отдельно.',
+    activationCodeLabel: 'Код активации',
+    activationPinLabel: 'Временный PIN активации',
+    activationContinueBtn: 'Продолжить',
+    activationStep2Eyebrow: 'ШАГ 2 ИЗ 2 · ЛИЧНЫЙ ДОСТУП',
+    activationStep2Title: 'Создайте личный код и PIN',
+    activationStep2Intro:
+      'Выберите личный код партнёра и 4-значный PIN. Сохраните их — они понадобятся для всех будущих входов в Мою мастерскую.',
+    personalCodeLabel: 'Ваш личный код партнёра (макс. 16)',
+    personalPinLabel: 'Ваш личный PIN (4 цифры)',
+    personalPinConfirmLabel: 'Подтвердите личный PIN',
+    activationSubmitBtn: 'Создать профиль и открыть Паспорт',
+    activationSubmittingBtn: 'Создание профиля…',
+    activationCancelBtn: 'Отмена',
+    accountCreatedReadyTitle: 'Ваш личный доступ готов.',
+    accountCreatedReadyBody:
+      'Сохраните личный код ({code}) и PIN для будущих входов в Мою мастерскую.',
+    accountCreatedAutoLoginFailedTitle: 'Ваш аккаунт партнёра уже создан.',
+    accountCreatedAutoLoginFailedBody:
+      'Автоматический вход не завершился из-за сбоя связи. Не создавайте аккаунт повторно — войдите в Мою мастерскую с вашим кодом ({code}) и новым PIN.',
+    accountCreatedOpenLoginCta: 'Войти в Мою мастерскую',
+    accountCreationUnknownTitle: 'Проверьте статус перед повтором',
+    accountCreationUnknownBody:
+      'Связь прервалась после отправки запроса, поэтому аккаунт уже может быть создан. Сначала попробуйте войти в Мою мастерскую с выбранным кодом ({code}) и PIN.',
+    accountCreationCheckLoginCta: 'Проверить вход в Мою мастерскую',
+    returningLoginHint:
+      'Войдите с личным кодом партнёра и 4-значным PIN. Отдельное имя пользователя не нужно.',
+    returningHelpTrigger: 'Нужна помощь с кодом или PIN?',
+    returningHelpBody:
+      'Если вам нужна помощь с личным кодом партнёра или PIN, свяжитесь с командой IDEMO: office@idemo.group.',
+    returningEnteredViaActivationNotice:
+      'Эти данные относятся к действующему аккаунту — открыта Моя мастерская.',
+    nonRsContainmentTitle: 'Регистрация новых партнёров — {country}',
+    nonRsContainmentBody:
+      'Самостоятельная первичная регистрация для {country} временно координируется напрямую командой IDEMO до завершения настройки привязки страны. Напишите на office@idemo.group для создания профиля. Действующие партнёры входят в Мою мастерскую в обычном режиме.',
+    nonRsContainmentReturningCta: 'У меня уже есть аккаунт · Моя мастерская',
+    incompletePassportBannerTitle: 'Ваш Паспорт партнёра ещё не отправлен на проверку',
+    incompletePassportBannerBody:
+      'Завершите оставшиеся шаги и отправьте Паспорт на редакционную проверку.',
+    changesRequestedBannerTitle: 'Требуются правки в Паспорте партнёра',
+    completePassportCta: 'Завершить Паспорт партнёра',
+    pendingReviewBannerTitle: 'Ваш Паспорт партнёра на проверке',
+    pendingReviewBannerBody:
+      'Команда IDEMO проверяет ваш профиль. Вы можете проверить статус в любой момент в Моей мастерской.',
+    passportHeading: 'ПАСПОРТ ПАРТНЁРА',
+    passportProgressLabel: 'Завершено {done} из {total} шагов',
+    step1Title: '1. Основные данные и контакты',
+    step2Title: '2. Услуги и регион работы',
+    step3Title: '3. Представление и фотография',
+    step4Title: '4. Проверка и отправка',
+    stepSavedLabel: 'Сохранено',
+    stepNeedsAttentionLabel: 'Нужно заполнить',
+    stepReadyToSubmitLabel: 'Готово к отправке',
+    stepSubmittedLabel: 'Отправлено на проверку',
+    saveAndContinueCta: 'Сохранить и продолжить',
+    continueLaterCta: 'Продолжить позже',
+    submitForReviewCta: 'Отправить на проверку',
+    submittingForReviewCta: 'Отправка…',
+    missingChecklistTitle: 'Проверьте перед отправкой:',
+    missingContactItem: 'Укажите телефон или e-mail на шаге 1.',
+    missingLanguagesItem: 'Выберите хотя бы один язык на шаге 2.',
+    missingTransportCapacityItem: 'Выберите вместимость транспорта на шаге 2.',
+    missingCoverageRegionsItem: 'Выберите хотя бы один регион на шаге 2.',
+    missingBaseRegionItem: 'Выберите базовый регион на шаге 2.',
+    missingIntroOrPhotoItem: 'Добавьте описание или портретное фото на шаге 3.',
+    missingIntroWordLimitItem: 'Сократите описание до 200 слов или меньше на шаге 3.',
+    optionalModulesHeading: 'Дополнительные модули (опционально)',
+    stateDraftSavedRemote: 'Черновик сохранён на сервере.',
+    stateDraftSavedLocalOnly:
+      'Сохранено только локально на устройстве (сервер сейчас недоступен). Паспорт ещё не отправлен на проверку.',
+    stateSubmissionConfirmedLine1: 'Спасибо.',
+    stateSubmissionConfirmedLine2: 'Ваш Паспорт партнёра успешно отправлен на проверку.',
+    stateSubmissionConfirmedLine3: 'Вы можете проверить статус в Моей мастерской.',
+    stateSubmissionRejectedPrefix: 'Отправка не принята:',
+    stateSubmissionUnknownTitle: 'Статус отправки ещё не подтверждён',
+    stateSubmissionUnknownBody:
+      'Связь прервалась после отправки запроса — возможно, сервер уже получил ваш Паспорт. Проверьте статус на сервере перед повторной отправкой.',
+    stateSubmissionCheckStatusCta: 'Проверить статус на сервере',
+    stateBackendUnavailableTitle: 'Сервер временно недоступен',
+    stateBackendUnavailableBody:
+      'Отправка не выполнена, так как сервер недоступен. Ваши данные сохранены как черновик.',
+    openAtelierCta: 'Моя мастерская',
+    navPassportLabel: 'Паспорт партнёра',
+    navAtelierLabel: 'Моя мастерская',
+    navBackToVisitorLabel: 'Вернуться в приложение для гостей',
+    unsavedChangesConfirm:
+      'В Паспорте партнёра есть несохранённые изменения. Выйти без сохранения?',
+  },
+  zh: {
+    firstTimeTitle: '首次来到这里？',
+    firstTimeSubtitle: '创建您的合作伙伴资料与护照。',
+    firstTimeCta: '成为 IDEMO 合作伙伴',
+    returningTitle: '已经是 IDEMO 合作伙伴？',
+    returningSubtitle: '进入您的工作室。',
+    returningCta: '我的工作室',
+    activationStep1Eyebrow: '第 1 / 2 步 · 邀请激活',
+    activationStep1Title: '成为 IDEMO 合作伙伴',
+    activationStep1Intro:
+      '请输入 IDEMO 团队提供的激活代码和临时 PIN 码。无需单独用户名。社区邀请 PIN 码与此激活信息不同。',
+    activationCodeLabel: '激活代码',
+    activationPinLabel: '临时激活 PIN 码',
+    activationContinueBtn: '继续',
+    activationStep2Eyebrow: '第 2 / 2 步 · 个人访问',
+    activationStep2Title: '创建您的个人代码与 PIN 码',
+    activationStep2Intro:
+      '请设置您的个人合作伙伴代码和 4 位 PIN 码并妥善保存，以后每次登录“我的工作室”都将使用它们。',
+    personalCodeLabel: '您的个人合作伙伴代码（最多 16 位）',
+    personalPinLabel: '您的个人 PIN 码（4 位数字）',
+    personalPinConfirmLabel: '确认个人 PIN 码',
+    activationSubmitBtn: '创建资料并打开合作伙伴护照',
+    activationSubmittingBtn: '正在创建资料…',
+    activationCancelBtn: '取消',
+    accountCreatedReadyTitle: '您的个人访问已准备就绪。',
+    accountCreatedReadyBody: '请妥善保存您的个人代码（{code}）与 PIN 码，用于日后登录“我的工作室”。',
+    accountCreatedAutoLoginFailedTitle: '您的合作伙伴账号已创建成功。',
+    accountCreatedAutoLoginFailedBody:
+      '由于网络原因未能自动登录。请勿重复创建账号，请直接使用您的代码（{code}）与新 PIN 码登录“我的工作室”。',
+    accountCreatedOpenLoginCta: '登录我的工作室',
+    accountCreationUnknownTitle: '重试前请先核实账号状态',
+    accountCreationUnknownBody:
+      '发送请求后连接中断，您的账号可能已创建成功。请先尝试使用您设置的代码（{code}）与 PIN 码登录“我的工作室”。',
+    accountCreationCheckLoginCta: '尝试登录我的工作室',
+    returningLoginHint: '请使用您的个人合作伙伴代码和 4 位个人 PIN 码登录，无需单独用户名。',
+    returningHelpTrigger: '需要关于代码或 PIN 码的协助？',
+    returningHelpBody: '如需关于个人合作伙伴代码或 PIN 码的协助，请联系 IDEMO 团队：office@idemo.group。',
+    returningEnteredViaActivationNotice: '这些凭据属于已有合作伙伴账号，已为您进入“我的工作室”。',
+    nonRsContainmentTitle: '{country} 新合作伙伴注册',
+    nonRsContainmentBody:
+      '在国家归属配置完成前，{country} 的首次合作伙伴注册暂由 IDEMO 团队直接协助办理。请联系 office@idemo.group 创建新资料。现有合作伙伴可正常通过“我的工作室”登录。',
+    nonRsContainmentReturningCta: '我已有账号 · 我的工作室',
+    incompletePassportBannerTitle: '您的合作伙伴护照尚未提交审核',
+    incompletePassportBannerBody: '请完成剩余步骤并提交给 IDEMO 团队审核。',
+    changesRequestedBannerTitle: 'IDEMO 团队请您更新护照信息',
+    completePassportCta: '完善合作伙伴护照',
+    pendingReviewBannerTitle: '您的合作伙伴护照正在审核中',
+    pendingReviewBannerBody: 'IDEMO 团队正在审核您的资料。您随时可在“我的工作室”查看进度。',
+    passportHeading: '合作伙伴护照',
+    passportProgressLabel: '已完成 {done} / {total} 步',
+    step1Title: '1. 基本信息与联系方式',
+    step2Title: '2. 服务内容与覆盖区域',
+    step3Title: '3. 个人介绍与照片',
+    step4Title: '4. 核对并提交审核',
+    stepSavedLabel: '已保存',
+    stepNeedsAttentionLabel: '待补充',
+    stepReadyToSubmitLabel: '可以提交',
+    stepSubmittedLabel: '已提交审核',
+    saveAndContinueCta: '保存并继续',
+    continueLaterCta: '稍后继续',
+    submitForReviewCta: '提交审核',
+    submittingForReviewCta: '正在提交…',
+    missingChecklistTitle: '提交前请核对以下项目：',
+    missingContactItem: '请在第 1 步填写电话或电子邮箱。',
+    missingLanguagesItem: '请在第 2 步至少选择一种工作语言。',
+    missingTransportCapacityItem: '请在第 2 步选择交通载客能力。',
+    missingCoverageRegionsItem: '请在第 2 步至少选择一个服务区域。',
+    missingBaseRegionItem: '请在第 2 步选择您的常驻区域。',
+    missingIntroOrPhotoItem: '请在第 3 步添加个人介绍或头像照片。',
+    missingIntroWordLimitItem: '请在第 3 步将个人介绍控制在 200 词以内。',
+    optionalModulesHeading: '附加模块（选填）',
+    stateDraftSavedRemote: '草稿已保存至服务器。',
+    stateDraftSavedLocalOnly: '仅保存在本机（服务器暂不可用）。您的护照尚未提交审核。',
+    stateSubmissionConfirmedLine1: '谢谢您。',
+    stateSubmissionConfirmedLine2: '您的合作伙伴护照已成功提交审核。',
+    stateSubmissionConfirmedLine3: '您可以在“我的工作室”查看审核状态。',
+    stateSubmissionRejectedPrefix: '提交未被接受：',
+    stateSubmissionUnknownTitle: '提交状态尚未确认',
+    stateSubmissionUnknownBody:
+      '发送请求后连接中断，服务器可能已收到您的护照。请在重新提交前先查询服务器状态。',
+    stateSubmissionCheckStatusCta: '查询服务器状态',
+    stateBackendUnavailableTitle: '服务器暂不可用',
+    stateBackendUnavailableBody: '由于无法连接服务器，提交未启动。您的资料仍保存为草稿。',
+    openAtelierCta: '我的工作室',
+    navPassportLabel: '合作伙伴护照',
+    navAtelierLabel: '我的工作室',
+    navBackToVisitorLabel: '返回游客应用',
+    unsavedChangesConfirm: '您的合作伙伴护照有未保存的更改，确定不保存离开吗？',
+  },
+};
+
+export function getPartnerOnboardingCopy(lang?: string | null): PartnerOnboardingCopyBundle {
+  return ONBOARDING_COPY_BY_LANG[resolveAtelierLang(lang)];
+}
+

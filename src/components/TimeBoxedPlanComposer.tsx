@@ -75,6 +75,8 @@ export interface TimeBoxedPlanComposerProps {
   orbitX?: number;
   orbitY?: number;
   hasAppliedMoodOrbit?: boolean;
+  /** Optional Mood Orbit duration in hours; inherited only when applied and equal to 2, 4, 6, or 8. */
+  moodOrbitTime?: number;
   budget?: number;
   selectedCategories?: string[];
   currentWeather?: 'Sunny' | 'Rainy' | 'Snowy' | 'Cloudy';
@@ -96,6 +98,29 @@ export interface TimeBoxedPlanComposerProps {
 }
 
 const TIME_WINDOWS: PlanTimeWindowHours[] = [2, 4, 6, 8];
+
+export function resolveMoodOrbitTimeWindow(
+  moodOrbitTime: number | undefined,
+  hasAppliedMoodOrbit: boolean
+): PlanTimeWindowHours | null {
+  if (!hasAppliedMoodOrbit || typeof moodOrbitTime !== 'number' || !Number.isFinite(moodOrbitTime)) {
+    return null;
+  }
+  return TIME_WINDOWS.includes(moodOrbitTime as PlanTimeWindowHours)
+    ? (moodOrbitTime as PlanTimeWindowHours)
+    : null;
+}
+
+export function resolveInitialOutingHours(
+  state: Pick<PersistedTodayState, 'hours' | 'hasManualHoursOverride'>,
+  moodOrbitTime: number | undefined,
+  hasAppliedMoodOrbit: boolean
+): PlanTimeWindowHours {
+  if (state.hasManualHoursOverride) {
+    return state.hours;
+  }
+  return resolveMoodOrbitTimeWindow(moodOrbitTime, hasAppliedMoodOrbit) ?? state.hours;
+}
 
 export interface BudgetModeStorageAdapter {
   getItem: (key: string) => string | null;
@@ -345,6 +370,8 @@ export function getSuggestedDefaultDeadlineTime(countryId: CountryId, now: Date)
  */
 interface PersistedTodayState {
   hours: PlanTimeWindowHours;
+  /** True only after explicit user duration change; preserves manual choice across remounts until reset. */
+  hasManualHoursOverride?: boolean;
   startHubId: PlanStartHubId;
   mobility: PlanMobilityMode;
   budgetMode: BudgetMode;
@@ -425,11 +452,18 @@ export function setCountryProposalSnapshot(
 export function resetCountryProposalSnapshot(countryId?: CountryId): void {
   if (countryId) {
     const target = persistedTodayStateByCountry[countryId];
-    if (target) target.proposalSnapshot = null;
+    if (target) {
+      target.proposalSnapshot = null;
+      target.hasManualHoursOverride = false;
+      target.hours = 4;
+    }
     return;
   }
   (Object.keys(persistedTodayStateByCountry) as CountryId[]).forEach((cid) => {
-    persistedTodayStateByCountry[cid].proposalSnapshot = null;
+    const target = persistedTodayStateByCountry[cid];
+    target.proposalSnapshot = null;
+    target.hasManualHoursOverride = false;
+    target.hours = 4;
   });
 }
 
@@ -643,6 +677,7 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
   orbitX,
   orbitY,
   hasAppliedMoodOrbit = false,
+  moodOrbitTime,
   budget,
   selectedCategories,
   currentWeather,
@@ -669,7 +704,9 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
   const [revalidationNow, setRevalidationNow] = useState<Date>(() => nowProp ?? new Date());
   const effectiveNow = nowProp ?? revalidationNow;
 
-  const [hours, setHours] = useState<PlanTimeWindowHours>(countryPersistedState.hours);
+  const [hours, setHours] = useState<PlanTimeWindowHours>(() =>
+    resolveInitialOutingHours(countryPersistedState, moodOrbitTime, hasAppliedMoodOrbit)
+  );
   const [startHubId, setStartHubId] = useState<PlanStartHubId>(countryPersistedState.startHubId);
   const [mobility, setMobility] = useState<PlanMobilityMode>(countryPersistedState.mobility);
   // Restore persisted budget mode synchronously on initial render so Strict never flashes Preferred outings
@@ -1171,6 +1208,9 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
     }
 
     const appliedBudgetMode = commitCountryBudgetMode(selectedCountryId, draftBudgetMode);
+    if (draftHours !== hours) {
+      countryPersistedState.hasManualHoursOverride = true;
+    }
     setHours(draftHours);
     setStartHubId(draftStartHubId);
     setMobility(draftMobility);
@@ -1195,6 +1235,7 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
   }, [
     selectedCountryId,
     countryPersistedState,
+    hours,
     draftHours,
     draftStartHubId,
     draftMobility,
@@ -1243,6 +1284,7 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
       setSaveErrorPlanId(null);
       setActionBlockError(null);
       setActiveIndex(0);
+      countryPersistedState.hasManualHoursOverride = true;
       countryPersistedState.hours = nextHours;
       countryPersistedState.activeIndex = 0;
       countryPersistedState.expandedPlanId = null;
@@ -1252,6 +1294,44 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
     },
     [countryPersistedState]
   );
+
+  // Inherit matching applied Mood Orbit duration (2/4/6/8h) if adjusted while Daily Outing is open,
+  // strictly without overwriting any manual outing duration override.
+  useEffect(() => {
+    if (countryPersistedState.hasManualHoursOverride) return;
+    const inherited = resolveMoodOrbitTimeWindow(moodOrbitTime, hasAppliedMoodOrbit);
+    if (inherited === null || inherited === hours) return;
+    setHours(inherited);
+    if (!isSheetOpen) setDraftHours(inherited);
+    countryPersistedState.hours = inherited;
+    countryPersistedState.activeIndex = 0;
+    countryPersistedState.expandedPlanId = null;
+    setActiveIndex(0);
+    setExpandedPlanId(null);
+  }, [moodOrbitTime, hasAppliedMoodOrbit, countryPersistedState, hours, isSheetOpen]);
+
+  const matchedMoodOrbitHours = resolveMoodOrbitTimeWindow(moodOrbitTime, hasAppliedMoodOrbit);
+  const canRestoreMoodOrbitTime = Boolean(
+    countryPersistedState.hasManualHoursOverride && matchedMoodOrbitHours !== null
+  );
+
+  // Clear only the current country's manual duration override and restore Mood Orbit inheritance
+  const handleRestoreMoodOrbitTime = useCallback(() => {
+    if (matchedMoodOrbitHours === null) return;
+    countryPersistedState.hasManualHoursOverride = false;
+    countryPersistedState.hours = matchedMoodOrbitHours;
+    countryPersistedState.activeIndex = 0;
+    countryPersistedState.expandedPlanId = null;
+    setHours(matchedMoodOrbitHours);
+    setDraftHours(matchedMoodOrbitHours);
+    setExpandedPlanId(null);
+    setSaveErrorPlanId(null);
+    setActionBlockError(null);
+    setActiveIndex(0);
+    window.requestAnimationFrame(() => {
+      carouselRef.current?.scrollTo({ left: 0, behavior: 'auto' });
+    });
+  }, [countryPersistedState, matchedMoodOrbitHours]);
 
   const handleRefreshIdeas = useCallback(() => {
     const freshNow = nowProp ?? new Date();
@@ -1452,8 +1532,18 @@ export const TimeBoxedPlanComposer: React.FC<TimeBoxedPlanComposerProps> = ({
               <div className="py-4 space-y-5">
                 {/* 1. Time available */}
                 <fieldset className="space-y-2">
-                  <legend className="text-[13px] font-sans font-semibold text-[#2D3025]">
-                    {t.planner_today_time_label || 'Time available'}
+                  <legend className="w-full flex items-center justify-between gap-2 text-[13px] font-sans font-semibold text-[#2D3025]">
+                    <span>{t.planner_today_time_label || 'Time available'}</span>
+                    {canRestoreMoodOrbitTime && (
+                      <button
+                        type="button"
+                        data-testid="timeboxed-use-mood-orbit-time-btn"
+                        onClick={handleRestoreMoodOrbitTime}
+                        className="min-h-[44px] -my-2.5 px-1 text-[13px] font-sans font-medium text-[#596B50] hover:text-[#44533C] underline underline-offset-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#596B50] rounded"
+                      >
+                        {t.planner_today_use_mood_orbit_time || 'Use Mood Orbit time'}
+                      </button>
+                    )}
                   </legend>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {TIME_WINDOWS.map((w) => {

@@ -20,7 +20,7 @@ export const HANDBOOK_HU: HandbookDictionary = {
     philosophyLine1: 'Látogatóink felejthetetlen életélményeket gyűjtenek.',
     philosophyLine2: 'Partnereink és munkatársaink azok a mesterek, akik életre keltik őket.',
     philosophyLine3: 'Az IDEMO a kurátor, aki összeköti őket.',
-    note: 'Tizenkét tömör oldal a Partner Útlevélről, ajánlatokról, Nyitott kérésekről és közvetlen foglalásokról (0% jutalék).',
+    note: 'Első belépés: a közösségi PIN feloldja a Partnerek oldalt; válassza a Legyen IDEMO partner gombot saját kódja és 4 számjegyű PIN-je beállításához (felhasználónév nem szükséges), töltse ki a 4 lépéses Partner Útlevelet és küldje be ellenőrzésre. Később a Műhelyem felületen léphet be saját kódjával és PIN-jével (segítség: office@idemo.group). Tizenkét tömör oldal az Útlevélről, ajánlatokról, Nyitott kérésekről és közvetlen foglalásokról (0% jutalék).',
     beginAction: 'Kezdjük →',
     contentsAction: 'Mind a 12 oldal',
   },
@@ -42,10 +42,11 @@ export const HANDBOOK_HU: HandbookDictionary = {
         ],
       },
       steps: [
-        'Nyissa meg a Profil és Útlevél fület, és kezdje a Bemutatkozás és fotó résszel.',
-        'Töltse ki a Kapcsolat, Szállítás és nyelvek, valamint Működési terület részeket.',
+        'Válassza a Legyen IDEMO partner opciót, és állítsa be saját kódját és PIN-jét.',
+        'Töltse ki a Partner Útlevél 4 lépését: adatok, szolgáltatások, bemutatkozás, ellenőrzés.',
+        'Küldje be jóváhagyásra, és kövesse az állapotot a Műhelyem részben.',
       ],
-      outcome: 'Minden kötelező szakasz mentett összefoglalót mutat ellenőrzés előtt.',
+      outcome: 'Később saját kódjával és PIN-jével léphet be a Műhelyem felületre.',
     },
     {
       pageId: 'page_03',

@@ -49,15 +49,19 @@ function injectSwPrecacheManifestPlugin() {
       }
 
       if (fs.existsSync(path.join(distDir, 'idemo_hero_custom.png'))) {
-        precacheAssets.add('/idemo_hero_custom.png');
         precacheAssets.add('/idemo_hero_custom.png?v=2');
       }
 
+      const NON_TRAVELER_LAZY_CHUNK_RE = /^(?:IdemoStudio|StudioIntelligence|jspdf\.es\.min|html2canvas\.esm|index\.es|QRScanner|draft_expansion|MadeInSerbiaCandidateReview|SignatureOpeningReviewSpace)-.*\.js$/i;
       const assetsDir = path.join(distDir, 'assets');
       if (fs.existsSync(assetsDir)) {
         const entries = fs.readdirSync(assetsDir, { withFileTypes: true });
         for (const entry of entries) {
-          if (entry.isFile() && /\.(?:js|css)$/i.test(entry.name)) {
+          if (
+            entry.isFile() &&
+            /\.(?:js|css)$/i.test(entry.name) &&
+            !NON_TRAVELER_LAZY_CHUNK_RE.test(entry.name)
+          ) {
             precacheAssets.add(`/assets/${entry.name}`);
           }
         }

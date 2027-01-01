@@ -25,6 +25,7 @@ export const CANONICAL_STUDIO_ROLE_MAP: Record<CanonicalStudioRole, StudioRole> 
 
 export type StudioTab = 
   | 'dashboard'
+  | 'intelligence'
   | 'preview'
   | 'add-country'
   | 'destinations'

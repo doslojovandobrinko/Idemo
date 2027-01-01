@@ -458,6 +458,204 @@ async function main() {
     assert.ok(!restingHtml.includes('data-testid="country-spotlight-'), 'No spotlight may render before selection');
   });
 
+  // 11. Six Signature Opening Animations — Geometry, <=3s budget, random selection, seamless handoff & reduced motion
+  const signatureOpeningModule = await import('../lib/signatureOpeningAnimations');
+  const { SignatureOpeningWordmark } = await import('../components/SignatureOpeningWordmark');
+
+  runTest('All 6 signature opening animations obey <=3s duration, exact shared-coordinate O math, uniform random selection without back-to-back repeat, seamless -1200ms handoff, and reduced-motion compliance', () => {
+    const {
+      SIGNATURE_OPENING_VARIANTS,
+      SIGNATURE_JOURNEY_DURATION_MS,
+      SIGNATURE_VEHICLE_META,
+      parseSignatureOpeningVariant,
+      selectSignatureOpeningVariant,
+      computeWheelStageTransform,
+    } = signatureOpeningModule;
+    const { OPENING_WORDMARK_GEOMETRY } = selectorModule;
+
+    // 1. Exact 6 variants & <= 3000ms duration
+    assert.deepEqual(
+      [...SIGNATURE_OPENING_VARIANTS],
+      ['sailboat', 'racing-car', 'bicycle', 'train', 'aeroplane', 'hot-air-balloon']
+    );
+    assert.ok(
+      SIGNATURE_JOURNEY_DURATION_MS > 0 && SIGNATURE_JOURNEY_DURATION_MS <= 3000,
+      `Signature journey duration (${SIGNATURE_JOURNEY_DURATION_MS}ms) must be <= 3000ms`
+    );
+
+    // 2. Exact shared-coordinate match for resting O
+    const restingO = computeWheelStageTransform(720, 150, 160);
+    assert.equal(restingO.txPct, OPENING_WORDMARK_GEOMETRY.wheelInitialTranslateXPct);
+    assert.equal(restingO.tyPct, OPENING_WORDMARK_GEOMETRY.wheelInitialTranslateYPct);
+    assert.equal(restingO.scale, OPENING_WORDMARK_GEOMETRY.wheelInitialScale);
+
+    // 3. Random selection avoids immediate repeat and supports ?opening=<variant> override
+    for (const variant of SIGNATURE_OPENING_VARIANTS) {
+      assert.equal(parseSignatureOpeningVariant(variant), variant);
+      assert.equal(
+        selectSignatureOpeningVariant({ search: `?opening=${variant}`, persistLast: false }),
+        variant
+      );
+      const nextRandom = selectSignatureOpeningVariant({
+        search: '',
+        lastVariant: variant,
+        random: () => 0.42,
+        persistLast: false,
+      });
+      assert.notEqual(nextRandom, variant, `Random selector must avoid immediate repeat of ${variant}`);
+      assert.ok(SIGNATURE_VEHICLE_META[variant].label.length > 0);
+    }
+    assert.equal(parseSignatureOpeningVariant('invalid-vehicle'), null);
+
+    // 4. Every variant renders native SVG (no GIF/video) during journey & drops journey classes during handoff
+    const mockSegments = SELECTOR_COUNTRIES.map((entry) => ({
+      id: entry.id,
+      imageUrl: entry.imageUrl,
+      wedgePath: 'M 300 300 L 300 100 A 200 200 0 0 1 440 160 Z',
+      imgBox: entry.imgBox,
+      preserveAspectRatio: entry.preserveAspectRatio,
+    }));
+
+    const root = process.cwd();
+    const indexCss = fs.readFileSync(path.join(root, 'src/index.css'), 'utf8');
+    const selectorTsx = fs.readFileSync(path.join(root, 'src/components/CountrySelectorScreen.tsx'), 'utf8');
+
+    for (const variant of SIGNATURE_OPENING_VARIANTS) {
+      const journeyHtml = renderToStaticMarkup(
+        React.createElement(SignatureOpeningWordmark, {
+          variant,
+          phase: 'journey',
+          segments: mockSegments,
+        })
+      );
+      assert.ok(journeyHtml.includes(`data-opening-variant="${variant}"`), `Missing variant attr for ${variant}`);
+      assert.ok(journeyHtml.includes(`idemo-journey-${variant}`), `Missing journey class for ${variant}`);
+      assert.ok(journeyHtml.includes(`idemo-jv-rig-${variant}`), `Missing rig class for ${variant}`);
+      assert.ok(!journeyHtml.includes('<video') && !journeyHtml.includes('.gif'), `No video/GIF allowed for ${variant}`);
+
+      const handoffHtml = renderToStaticMarkup(
+        React.createElement(SignatureOpeningWordmark, {
+          variant,
+          phase: 'handoff',
+          segments: mockSegments,
+        })
+      );
+      assert.ok(handoffHtml.includes('idemo-opening-idem-wordmark idemo-opening-handoff'), `Handoff must attach exact existing wordmark handoff class for ${variant}`);
+      assert.ok(!handoffHtml.includes(`idemo-jv-rig-${variant}`), `Handoff must not keep journey rig class for ${variant}`);
+      assert.ok(!handoffHtml.includes('idemo-je-'), `Handoff must not render multi-wheel echo medallions for ${variant}`);
+
+      assert.ok(indexCss.includes(`.idemo-journey-wheel-${variant}`), `CSS missing wheel journey class for ${variant}`);
+      assert.ok(indexCss.includes(`.idemo-jv-rig-${variant}`), `CSS missing rig class for ${variant}`);
+    }
+
+    // 5. Seamless handoff CSS & skip-to-handoff wiring
+    assert.ok(indexCss.includes('animation-delay: -1200ms;'), 'Seamless handoff must offset existing 2500ms timeline by -1200ms');
+    assert.ok(indexCss.includes('animation: idemo-journey-clock 2800ms linear 0ms 1 both;'), 'Journey clock must run 2800ms');
+    assert.ok(selectorTsx.includes('advanceJourneyToHandoff'), 'CountrySelectorScreen must wire clean journey->handoff transition');
+    assert.ok(selectorTsx.includes("handleOpeningSkip('keyboard')"), 'CountrySelectorScreen must support keyboard skip');
+  });
+
+  // 12. Signature Opening Animations Review Space (?opening=review / ?screen=opening-review)
+  const { SignatureOpeningReviewSpace } = await import('../components/SignatureOpeningReviewSpace');
+
+  runTest('SignatureOpeningReviewSpace renders all 6 interactive review cards, scrubber controls, and safe ?opening=review deep-link routing', () => {
+    const { SIGNATURE_OPENING_VARIANTS } = signatureOpeningModule;
+
+    const reviewLink = parseCampaignDeepLink('?opening=review');
+    assert.equal(reviewLink.openingReviewParam, true);
+
+    const screenLink = parseCampaignDeepLink('?screen=opening-review');
+    assert.equal(screenLink.openingReviewParam, true);
+
+    const normalLink = parseCampaignDeepLink('?opening=sailboat');
+    assert.equal(normalLink.openingReviewParam, false);
+
+    const reviewHtml = renderToStaticMarkup(
+      React.createElement(SignatureOpeningReviewSpace, {
+        language: 'en',
+        onExit: () => {},
+        onTestLiveLaunch: () => {},
+      })
+    );
+    assert.ok(reviewHtml.includes('data-testid="signature-opening-review-space"'));
+    for (const variant of SIGNATURE_OPENING_VARIANTS) {
+      assert.ok(
+        reviewHtml.includes(`data-testid="opening-review-card-${variant}"`),
+        `Review space missing card for ${variant}`
+      );
+    }
+    assert.ok(reviewHtml.includes('data-testid="opening-review-replay-all"'));
+    assert.ok(reviewHtml.includes('data-testid="opening-review-freeze-all-peak"'));
+  });
+
+  // 13. Universal Country Spotlight Radial Geometry (wheel rim < spotlight < country name)
+  runTest('Universal radial spotlight geometry enforces wheel rim < spotlight < country name across all 8 countries, reversed lower-semicircle arcs, and future N-segment wheels while preserving Serbia verbatim', () => {
+    const { SELECTOR_RADIAL_GEOMETRY, deriveSelectorLabelRadii } = selectorModule;
+
+    // Serbia / upper-semicircle benchmark preserved verbatim
+    const upper = deriveSelectorLabelRadii(false);
+    assert.equal(upper.labelRadius, 242);
+    assert.equal(upper.spotlightRadius, 223);
+    assert.ok(
+      SELECTOR_RADIAL_GEOMETRY.wheelRadius < upper.spotlightRadius &&
+        upper.spotlightRadius < upper.labelRadius,
+      'Upper semicircle must satisfy R_WHEEL < R_SPOTLIGHT < R_LABEL'
+    );
+
+    // Reversed lower-semicircle (Greece, Croatia, Italy, and any future bottom-half countries)
+    const lower = deriveSelectorLabelRadii(true);
+    assert.equal(lower.labelRadius, 262);
+    assert.equal(lower.spotlightRadius, 236);
+    assert.ok(
+      SELECTOR_RADIAL_GEOMETRY.wheelRadius < lower.spotlightRadius &&
+        lower.spotlightRadius < lower.labelRadius,
+      'Lower semicircle must strictly satisfy R_WHEEL < R_SPOTLIGHT < R_LABEL'
+    );
+
+    // Verify rendered SVG arc paths in CountrySelectorScreen match the radial ordering for all 8 countries
+    const html = renderToStaticMarkup(
+      React.createElement(CountrySelectorScreen, {
+        language: 'en',
+        setLanguage: () => {},
+        onSelectCountry: () => {},
+        playOpeningAnimation: false,
+      })
+    );
+
+    const extractArcRadius = (id: string): { r: number; sweep: number } => {
+      const m = html.match(new RegExp(`id="${id}"[^>]*d="M[^"]*A\\s*([\\d.]+)\\s+([\\d.]+)\\s+0\\s+0\\s+([01])`));
+      assert.ok(m, `Expected SVG arc path for ${id}`);
+      assert.equal(m[1], m[2], `Arc ${id} must be circular`);
+      return { r: Number(m[1]), sweep: Number(m[3]) };
+    };
+
+    SELECTOR_COUNTRIES.forEach((seg, idx) => {
+      const { reverseLabelArc } = deriveSelectorSegmentAngles(idx, SELECTOR_COUNTRIES.length);
+      const labelArc = extractArcRadius(`country-label-arc-${seg.id}`);
+      const spotlightArc = extractArcRadius(`country-spotlight-arc-${seg.id}`);
+      const expectedSweep = reverseLabelArc ? 0 : 1;
+
+      assert.equal(labelArc.sweep, expectedSweep, `${seg.id} label sweep direction mismatch`);
+      assert.equal(spotlightArc.sweep, expectedSweep, `${seg.id} spotlight sweep direction mismatch`);
+      assert.ok(
+        SELECTOR_RADIAL_GEOMETRY.wheelRadius < spotlightArc.r && spotlightArc.r < labelArc.r,
+        `${seg.id} radial invariant failed: rim=${SELECTOR_RADIAL_GEOMETRY.wheelRadius}, spotlight=${spotlightArc.r}, label=${labelArc.r}`
+      );
+    });
+
+    // Future N-segment wheel scalability check (e.g. 6, 10, 12 countries)
+    for (const count of [6, 8, 10, 12]) {
+      for (let i = 0; i < count; i += 1) {
+        const { reverseLabelArc } = deriveSelectorSegmentAngles(i, count);
+        const { labelRadius, spotlightRadius } = deriveSelectorLabelRadii(reverseLabelArc);
+        assert.ok(
+          SELECTOR_RADIAL_GEOMETRY.wheelRadius < spotlightRadius && spotlightRadius < labelRadius,
+          `Future ${count}-segment wheel index ${i} failed radial ordering`
+        );
+      }
+    }
+  });
+
   console.log(`\nSummary: ${passed} passed, ${failed} failed`);
   if (failed > 0) {
     process.exit(1);

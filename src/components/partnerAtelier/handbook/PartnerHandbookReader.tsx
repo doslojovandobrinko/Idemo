@@ -2,74 +2,71 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * IDEMO Partner's Pocket Handbook — Interactive 12-Page 3D Page-Turning Reader Overlay
+ * IDEMO Partner's Handbook — Universal Monochrome Editorial Reader (12 Chapters)
  *
- * - Preserves weathered oxblood leather binding frame, darkened creased spine with
- *   four raised bands, gently yellowed layered page edges, and burgundy silk bookmark ribbon.
- * - Single unified navigation system:
- *   • Top bar: Contents drawer toggle (16px), Calm/3D toggle (14px), Close (16px)
- *   • Bottom bar: Previous (16px), exact 01 / 12 .. 12 / 12 counter, Next (16px)
- * - Tap-to-enlarge modal for authentic IDEMO screenshots + direct 12-page Contents overlay.
- * - Swipe gestures with iOS < 24px edge guard, desktop keyboard navigation, reduced-motion mode.
+ * - Built on the shared `HandbookReaderShell` (#FAF9F5 warm ivory, #191919 ink-black
+ *   editorial serif headings, #596B50 dark sage controls, authentic <IdemoLogo />).
+ * - Uses 3 shared monochromatic graphite panoramic WebPs (~110 KB total) as the
+ *   primary visual anchor.
+ * - Retains ALL existing 7-language screenshots (70 WebPs) as OPTIONAL expandable
+ *   visual references — loaded ONLY when the partner taps "View screen reference"
+ *   in their active language (zero eager screenshot network fetches!).
+ * - Preserves exact EN & SR welcome philosophy on Page 01, all operational limits,
+ *   Dos & Don'ts on Page 12, enlarged screenshot lightbox, keyboard/swipe nav with
+ *   EDGE_GUARD_PX = 24, and zero backend/network dependencies.
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { BookOpen, ChevronLeft, ChevronRight, List, X } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Eye, EyeOff, Maximize2 } from 'lucide-react';
 import {
   getHandbookCoverCopy,
   HANDBOOK_PAGE_ORDER,
   loadHandbookDictionary,
+  resolveHandbookLang,
   type HandbookDictionary,
   type HandbookPageId,
   type HandbookScreenshotSpec,
 } from './partnerHandbookContent';
-import { PartnerHandbookBookObject } from './PartnerHandbookCover';
-import { PartnerHandbookPage } from './PartnerHandbookPage';
-import { HandbookCoverOrnament } from './partnerHandbookIllustrations';
+import { PARTNER_HANDBOOK_ARTWORK } from './partnerHandbookArtwork';
+import {
+  PARTNER_QUICK_HELP_UI,
+  type PartnerLifecycleGuidanceState,
+} from './partnerQuickHelpContent';
 import { HandbookEnlargedScreenshotModal } from './HandbookScreenshotFrame';
+import { HandbookReaderShell } from '../../handbookEngine/HandbookReaderShell';
 import './partnerHandbook.css';
 
 export interface PartnerHandbookReaderProps {
   language?: string | null;
   onClose: () => void;
   initialPageId?: HandbookPageId;
+  lifecycleState?: PartnerLifecycleGuidanceState | null;
 }
 
-interface ActiveTurnState {
-  direction: 'forward' | 'backward';
-  leavingPageId: HandbookPageId;
-  enteringPageId: HandbookPageId;
-  startDeg: number;
-}
-
-const TURN_DURATION_MS = 440;
-const COVER_OPEN_DURATION_MS = 530;
+// Preserved native OS edge-back swipe guard
 const EDGE_GUARD_PX = 24;
-const SWIPE_COMMIT_PX = 54;
-
-function detectPrefersReducedMotion(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-    return false;
-  }
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
 
 const PartnerHandbookReader: React.FC<PartnerHandbookReaderProps> = ({
   language,
   onClose,
   initialPageId = 'page_01',
+  lifecycleState,
 }) => {
+  const lang = resolveHandbookLang(language);
+  const ui = PARTNER_QUICK_HELP_UI[lang];
   const coverCopy = getHandbookCoverCopy(language);
   const [dict, setDict] = useState<HandbookDictionary | null>(null);
   const [currentPageId, setCurrentPageId] = useState<HandbookPageId>(initialPageId);
-  const [reducedMotion, setReducedMotion] = useState<boolean>(detectPrefersReducedMotion);
-  const [showCoverFlap, setShowCoverFlap] = useState<boolean>(() => !detectPrefersReducedMotion());
-  const [activeTurn, setActiveTurn] = useState<ActiveTurnState | null>(null);
-  const [dragTiltDeg, setDragTiltDeg] = useState<number>(0);
-  const [contentsOpen, setContentsOpen] = useState<boolean>(false);
+  const [expandedShotPageId, setExpandedShotPageId] = useState<HandbookPageId | null>(null);
+  const [shotFailedMap, setShotFailedMap] = useState<Record<string, boolean>>({});
   const [enlargedScreenshot, setEnlargedScreenshot] = useState<HandbookScreenshotSpec | null>(null);
 
-  // Dynamically load ONLY the selected language's handbook module on demand
+  useEffect(() => {
+    setCurrentPageId(initialPageId);
+    setExpandedShotPageId(null);
+  }, [initialPageId]);
+
+  // Dynamically load ONLY the active language's handbook module on demand
   useEffect(() => {
     let cancelled = false;
     void loadHandbookDictionary(language).then((loaded) => {
@@ -82,497 +79,302 @@ const PartnerHandbookReader: React.FC<PartnerHandbookReaderProps> = ({
     };
   }, [language]);
 
-  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
-  const turnTimerRef = useRef<number | null>(null);
-  const touchTrackRef = useRef<{
-    active: boolean;
-    startX: number;
-    startY: number;
-    lockedAxis: 'none' | 'horizontal' | 'vertical';
-    lastDx: number;
-  }>({
-    active: false,
-    startX: 0,
-    startY: 0,
-    lockedAxis: 'none',
-    lastDx: 0,
+  const currentIndex = Math.max(0, HANDBOOK_PAGE_ORDER.indexOf(currentPageId));
+
+  const handleSelectPage = useCallback((pageId: string) => {
+    if (HANDBOOK_PAGE_ORDER.includes(pageId as HandbookPageId)) {
+      setCurrentPageId(pageId as HandbookPageId);
+      setExpandedShotPageId(null);
+    }
+  }, []);
+
+  const handlePrev = useCallback(() => {
+    if (currentIndex > 0) {
+      setCurrentPageId(HANDBOOK_PAGE_ORDER[currentIndex - 1]);
+      setExpandedShotPageId(null);
+    }
+  }, [currentIndex]);
+
+  const handleNext = useCallback(() => {
+    if (currentIndex < HANDBOOK_PAGE_ORDER.length - 1) {
+      setCurrentPageId(HANDBOOK_PAGE_ORDER[currentIndex + 1]);
+      setExpandedShotPageId(null);
+    }
+  }, [currentIndex]);
+
+  // Build concise chapter tabs directly from active dictionary (or compact placeholders until ready)
+  const tabs = HANDBOOK_PAGE_ORDER.map((id, idx) => {
+    const num = String(idx + 1).padStart(2, '0');
+    const found = dict?.contents.find((c) => c.pageId === id);
+    return {
+      id,
+      number: num,
+      label: found ? `${num} · ${found.title.split(' ').slice(0, 2).join(' ')}` : num,
+      fullTitle: found ? found.title : `${num}`,
+    };
   });
 
-  const currentIndex = HANDBOOK_PAGE_ORDER.indexOf(currentPageId);
-  const canGoPrev = currentIndex > 0;
-  const canGoNext = currentIndex < HANDBOOK_PAGE_ORDER.length - 1;
+  const activeOperationalPage = dict?.pages.find((p) => p.pageId === currentPageId) ?? null;
+  const activeArtwork = PARTNER_HANDBOOK_ARTWORK[currentPageId];
+  const lifecycleNote = lifecycleState ? ui.lifecycleNotes[lifecycleState] : null;
 
-  // Focus Close control immediately on open for screen-reader & keyboard accessibility
-  useEffect(() => {
-    closeBtnRef.current?.focus();
-  }, []);
+  const activeTitle = (() => {
+    if (!dict) return coverCopy.title;
+    if (currentPageId === 'page_01') return dict.welcome.title;
+    if (currentPageId === 'page_12') return dict.dosAndDonts.title;
+    return activeOperationalPage?.title ?? coverCopy.title;
+  })();
 
-  // Dismiss opening cover flap once hinge swing finishes
-  useEffect(() => {
-    if (!showCoverFlap) return;
-    const timer = window.setTimeout(() => {
-      setShowCoverFlap(false);
-    }, COVER_OPEN_DURATION_MS);
-    return () => window.clearTimeout(timer);
-  }, [showCoverFlap]);
+  const activeSubtitle = (() => {
+    if (!dict) return undefined;
+    if (currentPageId === 'page_01') return dict.welcome.eyebrow;
+    if (currentPageId === 'page_12') return dict.dosAndDonts.eyebrow;
+    return activeOperationalPage?.eyebrow;
+  })();
 
-  // Clear any active turn timeout on unmount
-  useEffect(() => {
-    return () => {
-      if (turnTimerRef.current !== null) {
-        window.clearTimeout(turnTimerRef.current);
-      }
-    };
-  }, []);
-
-  const navigateToPage = useCallback(
-    (targetPageId: HandbookPageId, startDegOverride?: number) => {
-      setContentsOpen(false);
-      if (targetPageId === currentPageId) return;
-      if (activeTurn) return;
-
-      const fromIdx = HANDBOOK_PAGE_ORDER.indexOf(currentPageId);
-      const toIdx = HANDBOOK_PAGE_ORDER.indexOf(targetPageId);
-      if (toIdx < 0) return;
-
-      setDragTiltDeg(0);
-
-      if (reducedMotion) {
-        setCurrentPageId(targetPageId);
-        return;
-      }
-
-      const direction: 'forward' | 'backward' = toIdx > fromIdx ? 'forward' : 'backward';
-      const defaultStartDeg = direction === 'forward' ? 0 : -172;
-      const startDeg =
-        typeof startDegOverride === 'number' ? startDegOverride : defaultStartDeg;
-
-      setActiveTurn({
-        direction,
-        leavingPageId: currentPageId,
-        enteringPageId: targetPageId,
-        startDeg,
-      });
-
-      if (turnTimerRef.current !== null) {
-        window.clearTimeout(turnTimerRef.current);
-      }
-      turnTimerRef.current = window.setTimeout(() => {
-        setCurrentPageId(targetPageId);
-        setActiveTurn(null);
-        turnTimerRef.current = null;
-      }, TURN_DURATION_MS);
-    },
-    [activeTurn, currentPageId, reducedMotion]
-  );
-
-  const handleGoNext = useCallback(
-    (startDegOverride?: number) => {
-      if (!canGoNext) return;
-      const nextId = HANDBOOK_PAGE_ORDER[currentIndex + 1];
-      navigateToPage(nextId, startDegOverride);
-    },
-    [canGoNext, currentIndex, navigateToPage]
-  );
-
-  const handleGoPrev = useCallback(
-    (startDegOverride?: number) => {
-      if (!canGoPrev) return;
-      const prevId = HANDBOOK_PAGE_ORDER[currentIndex - 1];
-      navigateToPage(prevId, startDegOverride);
-    },
-    [canGoPrev, currentIndex, navigateToPage]
-  );
-
-  // Desktop keyboard navigation (Escape, ArrowRight, ArrowLeft)
-  useEffect(() => {
-    if (enlargedScreenshot) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        if (contentsOpen) {
-          setContentsOpen(false);
-        } else {
-          onClose();
-        }
-      } else if (!contentsOpen && e.key === 'ArrowRight') {
-        e.preventDefault();
-        handleGoNext();
-      } else if (!contentsOpen && e.key === 'ArrowLeft') {
-        e.preventDefault();
-        handleGoPrev();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [contentsOpen, enlargedScreenshot, handleGoNext, handleGoPrev, onClose]);
-
-  // Touch gesture handling with iOS 24px left-edge back gesture guard
-  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (activeTurn || showCoverFlap || contentsOpen || e.touches.length !== 1) return;
-    const touch = e.touches[0];
-    if (touch.clientX < EDGE_GUARD_PX) {
-      touchTrackRef.current.active = false;
-      return;
-    }
-    touchTrackRef.current = {
-      active: true,
-      startX: touch.clientX,
-      startY: touch.clientY,
-      lockedAxis: 'none',
-      lastDx: 0,
-    };
-  };
-
-  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
-    const track = touchTrackRef.current;
-    if (!track.active || e.touches.length !== 1) return;
-
-    const dx = e.touches[0].clientX - track.startX;
-    const dy = e.touches[0].clientY - track.startY;
-    track.lastDx = dx;
-
-    if (track.lockedAxis === 'none') {
-      if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) {
-        track.lockedAxis = 'vertical';
-        setDragTiltDeg(0);
-        return;
-      }
-      if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.35) {
-        track.lockedAxis = 'horizontal';
-      }
-    }
-
-    if (track.lockedAxis === 'horizontal' && !reducedMotion) {
-      if (dx < 0 && canGoNext) {
-        const lift = Math.max(-44, (dx / 240) * 44);
-        setDragTiltDeg(lift);
-      } else if (dx > 0 && canGoPrev) {
-        const lift = Math.min(20, (dx / 240) * 20);
-        setDragTiltDeg(lift);
-      }
-    }
-  };
-
-  const handleTouchEnd = () => {
-    const track = touchTrackRef.current;
-    if (!track.active) return;
-    track.active = false;
-
-    const dx = track.lastDx;
-    const currentTilt = dragTiltDeg;
-    setDragTiltDeg(0);
-
-    if (track.lockedAxis !== 'horizontal') return;
-
-    if (dx <= -SWIPE_COMMIT_PX && canGoNext) {
-      handleGoNext(currentTilt < 0 ? currentTilt : 0);
-    } else if (dx >= SWIPE_COMMIT_PX && canGoPrev) {
-      handleGoPrev();
-    }
-  };
-
-  const basePageId: HandbookPageId = activeTurn
-    ? activeTurn.direction === 'forward'
-      ? activeTurn.enteringPageId
-      : activeTurn.leavingPageId
-    : currentPageId;
-
-  const turningLeafPageId: HandbookPageId | null = activeTurn
-    ? activeTurn.direction === 'forward'
-      ? activeTurn.leavingPageId
-      : activeTurn.enteringPageId
-    : null;
-
-  const displayedPageNumber =
-    HANDBOOK_PAGE_ORDER.indexOf(activeTurn ? activeTurn.enteringPageId : currentPageId) + 1;
-
-  if (!dict) {
-    return (
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={coverCopy.title}
-        data-testid="partner-handbook-reader"
-        className="fixed inset-0 z-[120] h-[100dvh] w-full bg-[#1C1815]/84 backdrop-blur-[3px] flex items-center justify-center p-6"
-      >
-        <div className="w-full max-w-[320px] aspect-[3/4] rounded-r-[14px] rounded-l-[5px] overflow-hidden shadow-2xl">
-          <PartnerHandbookBookObject
-            title={coverCopy.title}
-            size="cover-flap"
-            editionLabel={coverCopy.coverEditionLabel}
-          />
-        </div>
-      </div>
-    );
-  }
+  const showExpandedShot =
+    Boolean(activeOperationalPage) && expandedShotPageId === currentPageId;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={dict.controls.dialogAria}
-      data-testid="partner-handbook-reader"
-      data-reduced-motion={reducedMotion ? 'true' : 'false'}
-      className="fixed inset-0 z-[120] h-[100dvh] w-full bg-[#1C1815]/84 backdrop-blur-[3px] flex flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] overflow-hidden"
-    >
-      {/* Top minimal chrome: Contents (16px), Calm/3D toggle (14px), Close (16px) */}
-      <header className="shrink-0 w-full max-w-[540px] mx-auto px-2.5 sm:px-3 pt-1.5 pb-1 flex items-center justify-between gap-1.5 sm:gap-2 text-[#FAF9F5]">
-        <button
-          type="button"
-          data-testid="handbook-top-contents-btn"
-          aria-expanded={contentsOpen}
-          onClick={() => setContentsOpen((prev) => !prev)}
-          className={`min-h-[44px] px-3 sm:px-3.5 rounded-xl border text-[16px] font-sans font-semibold whitespace-nowrap inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-            contentsOpen
-              ? 'border-[#C9AB76] bg-[#800020] text-[#FAF9F5]'
-              : 'border-[#FAF9F5]/26 bg-[#FAF9F5]/10 hover:bg-[#FAF9F5]/18 text-[#FAF9F5]'
-          }`}
-        >
-          <List size={17} strokeWidth={2} aria-hidden="true" />
-          <span>{dict.controls.contents}</span>
-        </button>
-
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          <button
-            type="button"
-            data-testid="handbook-reduced-motion-toggle"
-            aria-pressed={reducedMotion}
-            aria-label={dict.controls.reducedMotionAria}
-            onClick={() => setReducedMotion((prev) => !prev)}
-            className="min-h-[44px] px-2.5 sm:px-3 rounded-xl border border-[#FAF9F5]/20 bg-[#FAF9F5]/8 hover:bg-[#FAF9F5]/16 text-[14px] font-sans font-semibold text-[#EAD3A6] whitespace-nowrap inline-flex items-center gap-1 cursor-pointer transition-colors"
-          >
-            <BookOpen size={15} strokeWidth={1.9} aria-hidden="true" />
-            <span>{reducedMotion ? dict.controls.reducedMotionOn : dict.controls.reducedMotionOff}</span>
-          </button>
-
-          <button
-            ref={closeBtnRef}
-            type="button"
-            data-testid="handbook-close-btn"
-            aria-label={dict.controls.close}
-            onClick={onClose}
-            className="min-w-[44px] min-h-[44px] px-3 sm:px-3.5 rounded-xl border border-[#FAF9F5]/28 bg-[#FAF9F5]/14 hover:bg-[#FAF9F5]/24 text-[#FAF9F5] text-[16px] font-sans font-semibold whitespace-nowrap inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
-          >
-            <X size={18} strokeWidth={2.2} aria-hidden="true" />
-            <span>{dict.controls.close}</span>
-          </button>
-        </div>
-      </header>
-
-      {/* Main Book Reading Stage — aged leather board frame + clean single-screen ivory page */}
-      <main
-        className="flex-1 min-h-0 w-full max-w-[520px] mx-auto px-2.5 sm:px-4 py-1 flex items-center justify-center"
-        onTouchStart={handleTouchStart}
-        onTouchMove={handleTouchMove}
-        onTouchEnd={handleTouchEnd}
-      >
-        <div className="hb-reader-stage hb-reader-board-frame relative w-full h-full max-h-[760px] p-[3px] pr-[11px] rounded-r-[16px] rounded-l-[8px] flex">
-          {/* Darkened, creased weathered oxblood leather spine with 4 raised bands */}
-          <div
-            aria-hidden="true"
-            className="hb-book-spine relative w-4 sm:w-5 h-full rounded-l-[6px] flex flex-col justify-between py-10 px-[1.5px] shrink-0"
-          >
-            <span className="hb-spine-band block" />
-            <span className="hb-spine-band block" />
-            <span className="hb-spine-band block" />
-            <span className="hb-spine-band block" />
-            <span className="hb-ribbon-tail absolute -bottom-[11px] left-1/2 -translate-x-1/2 w-[9px] h-[14px]" />
-          </div>
-
-          {/* Layered Open Page Block */}
-          <div className="hb-open-page-stack relative flex-1 min-w-0 h-full rounded-r-[12px]">
-            <div
-              key={reducedMotion ? currentPageId : 'stationary-base'}
-              className={`w-full h-full ${reducedMotion ? 'hb-calm-fade' : ''}`}
-              style={
-                !activeTurn && dragTiltDeg !== 0
-                  ? {
-                      transformOrigin: 'left center',
-                      transform: `rotateY(${dragTiltDeg}deg)`,
-                      transition: 'none',
-                    }
-                  : undefined
-              }
-            >
-              <PartnerHandbookPage
-                pageId={basePageId}
-                dict={dict}
-                onGoNext={() => handleGoNext()}
-                onOpenContents={() => setContentsOpen(true)}
-                onEnlargeScreenshot={(shot) => setEnlargedScreenshot(shot)}
-              />
-            </div>
-
-            {/* Cast shadow during 3D page turn */}
-            {activeTurn && !reducedMotion && (
-              <div
-                aria-hidden="true"
-                className={`pointer-events-none absolute inset-0 rounded-r-[12px] bg-gradient-to-r from-[#1E1A15]/32 via-[#1E1A15]/12 to-transparent ${
-                  activeTurn.direction === 'forward'
-                    ? 'hb-cast-shadow-forward'
-                    : 'hb-cast-shadow-backward'
-                }`}
-              />
-            )}
-
-            {/* 3D Turning Page Leaf */}
-            {activeTurn && turningLeafPageId && !reducedMotion && (
-              <div
-                aria-hidden="true"
-                data-testid="handbook-turning-leaf"
-                className={`hb-turning-leaf pointer-events-none absolute inset-0 z-20 ${
-                  activeTurn.direction === 'forward' ? 'hb-turn-forward' : 'hb-turn-backward'
-                }`}
-                style={{ '--hb-start-deg': `${activeTurn.startDeg}deg` } as React.CSSProperties}
-              >
-                <div className="hb-leaf-face absolute inset-0">
-                  <PartnerHandbookPage
-                    pageId={turningLeafPageId}
-                    dict={dict}
-                    onGoNext={() => {}}
-                    onOpenContents={() => {}}
-                    isInertSnapshot={true}
-                  />
-                </div>
-
-                <div className="hb-leaf-back absolute inset-0 rounded-l-[12px] rounded-r-[4px] border border-[#2D3025]/12 flex items-center justify-center">
-                  <div className="opacity-25">
-                    <HandbookCoverOrnament className="w-24 h-12" />
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Hinged aged leather front cover opening animation */}
-            {showCoverFlap && !reducedMotion && (
-              <div
-                aria-hidden="true"
-                data-testid="handbook-cover-opening-flap"
-                className="hb-cover-flap pointer-events-none absolute inset-0 z-30"
-              >
-                <PartnerHandbookBookObject
-                  title={dict.title}
-                  size="cover-flap"
-                  editionLabel={dict.coverEditionLabel}
-                />
-              </div>
-            )}
-
-            {/* Direct 12-Page Contents Drawer Overlay inside the book */}
-            {contentsOpen && (
-              <div
-                data-testid="handbook-contents-drawer"
-                className="absolute inset-0 z-40 rounded-r-[12px] rounded-l-[3px] bg-[#FAF9F5] border border-[#B08D57]/55 flex flex-col overflow-hidden shadow-xl"
-              >
-                <div className="shrink-0 px-4 py-3 border-b border-[#2D3025]/14 flex items-center justify-between gap-2 bg-[#F4EFE3]">
-                  <div className="text-left">
-                    <h3 className="font-serif text-[20px] font-bold text-[#1E2019] leading-tight">
-                      {dict.labels.contentsTitle}
-                    </h3>
-                    <p className="font-sans text-[14px] font-medium text-[#2D3025]/75">
-                      {dict.labels.contentsSubtitle}
-                    </p>
-                  </div>
+    <>
+      <HandbookReaderShell
+        kicker={ui.kicker}
+        dialogAriaLabel={dict?.controls.dialogAria ?? coverCopy.openBookAria}
+        tabs={tabs}
+        activeTabId={currentPageId}
+        onSelectTab={handleSelectPage}
+        activeIndex={currentIndex}
+        totalCount={HANDBOOK_PAGE_ORDER.length}
+        onPrev={handlePrev}
+        onNext={handleNext}
+        prevLabel={dict?.controls.previousPage ?? ui.prevLabel}
+        nextLabel={dict?.controls.nextPage ?? ui.nextLabel}
+        onClose={onClose}
+        backAriaLabel={dict?.controls.close ?? ui.closeAria}
+        contentsAriaLabel={dict?.controls.contents ?? 'Contents'}
+        contentsTitle={dict?.labels.contentsTitle ?? ui.contentsTitle}
+        contentsSubtitle={dict?.labels.contentsSubtitle ?? ui.contentsSubtitle}
+        renderContentsBody={(closeContents) => (
+          <ul className="divide-y divide-[#E4E0D6]">
+            {tabs.map((tab) => {
+              const isActive = tab.id === currentPageId;
+              return (
+                <li key={tab.id}>
                   <button
                     type="button"
-                    data-testid="handbook-contents-close-btn"
-                    onClick={() => setContentsOpen(false)}
-                    className="min-w-[44px] min-h-[44px] rounded-xl bg-white border border-[#2D3025]/20 text-[#1E2019] inline-flex items-center justify-center cursor-pointer"
-                    aria-label={dict.controls.close}
+                    onClick={() => {
+                      handleSelectPage(tab.id);
+                      closeContents();
+                    }}
+                    className={`w-full py-3 px-2.5 flex items-start gap-3 text-left rounded-lg transition-colors cursor-pointer ${
+                      isActive ? 'bg-[#596B50]/10' : 'hover:bg-black/[0.03]'
+                    }`}
                   >
-                    <X size={18} strokeWidth={2.2} aria-hidden="true" />
+                    <span className="font-mono text-[12px] font-semibold text-[#596B50] w-6 shrink-0 pt-0.5 tabular-nums">
+                      {tab.number}
+                    </span>
+                    <span className="font-serif text-[16px] text-[#191919] leading-snug flex-1 min-w-0">
+                      {tab.fullTitle}
+                    </span>
                   </button>
-                </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        title={activeTitle}
+        subtitle={activeSubtitle}
+        illustration={activeArtwork}
+        belowTitleSlot={
+          lifecycleNote && (currentPageId === 'page_02' || currentPageId === 'page_06' || currentPageId === 'page_08') ? (
+            <p className="mx-auto max-w-[460px] rounded-xl border border-[#E4E0D6] bg-white/80 px-3.5 py-2 text-center text-[13px] text-[#4E4C46] leading-snug">
+              {lifecycleNote}
+            </p>
+          ) : undefined
+        }
+        returnLabel={ui.returnToAtelier}
+        suspendGlobalShortcuts={Boolean(enlargedScreenshot)}
+        testId="partner-handbook-reader"
+        returnBtnTestId="partner-handbook-return-btn"
+        edgeGuardPx={EDGE_GUARD_PX}
+      >
+        {!dict ? (
+          <div className="py-8 text-center text-[14px] text-[#4E4C46]" aria-live="polite">
+            {coverCopy.subtitle}
+          </div>
+        ) : currentPageId === 'page_01' ? (
+          /* Page 01: Welcome Philosophy (preserved verbatim in EN & SR) */
+          <div className="space-y-5 pt-1" data-testid="partner-handbook-page-01">
+            <div className="space-y-3 border-t border-b border-[#E4E0D6] py-5 text-center">
+              <p className="font-serif text-[19px] sm:text-[21px] text-[#191919] leading-snug">
+                {dict.welcome.philosophyLine1}
+              </p>
+              <p className="font-serif text-[19px] sm:text-[21px] text-[#191919] leading-snug">
+                {dict.welcome.philosophyLine2}
+              </p>
+              <p className="font-serif italic text-[19px] sm:text-[21px] text-[#596B50] leading-snug">
+                {dict.welcome.philosophyLine3}
+              </p>
+            </div>
 
-                <nav
-                  aria-label={dict.labels.contentsTitle}
-                  className="flex-1 min-h-0 overflow-y-auto px-3 py-2 divide-y divide-[#2D3025]/12"
+            <p className="font-sans text-[14.5px] text-[#4E4C46] leading-relaxed text-center max-w-[44ch] mx-auto">
+              {dict.welcome.note}
+            </p>
+
+            <div className="flex justify-center pt-1">
+              <button
+                type="button"
+                onClick={handleNext}
+                className="min-h-[44px] px-6 rounded-xl border border-[#596B50]/45 text-[#47593F] hover:bg-[#596B50]/8 text-[14.5px] font-semibold transition-colors cursor-pointer"
+              >
+                {dict.welcome.beginAction}
+              </button>
+            </div>
+          </div>
+        ) : currentPageId === 'page_12' ? (
+          /* Page 12: Essential Dos & Don'ts */
+          <div className="space-y-5 pt-1" data-testid="partner-handbook-page-12">
+            <div className="rounded-2xl border border-[#E4E0D6] bg-white/75 p-4 space-y-2.5">
+              <h2 className="font-serif text-[18px] font-bold text-[#191919]">
+                {dict.dosAndDonts.doHeading}
+              </h2>
+              <ul className="divide-y divide-[#E4E0D6]">
+                {dict.dosAndDonts.dos.map((item, idx) => (
+                  <li key={idx} className="py-2.5 flex items-start gap-3">
+                    <span className="w-6 h-6 rounded-full bg-[#596B50] text-[#FAF9F5] font-sans text-[12px] font-semibold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
+                      {idx + 1}
+                    </span>
+                    <span className="font-sans text-[14.5px] text-[#2D3025] leading-snug">
+                      {item}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="rounded-2xl border border-[#DFCCA0] bg-[#FBF5E8] p-4 space-y-2.5">
+              <h2 className="font-serif text-[18px] font-bold text-[#6F4E14]">
+                {dict.dosAndDonts.dontHeading}
+              </h2>
+              <ul className="divide-y divide-[#DFCCA0]/70">
+                {dict.dosAndDonts.donts.map((item, idx) => (
+                  <li key={idx} className="py-2.5 flex items-start gap-3">
+                    <span
+                      aria-hidden="true"
+                      className="w-2 h-2 rounded-full bg-[#6F4E14] shrink-0 mt-2"
+                    />
+                    <span className="font-sans text-[14.5px] text-[#5B4011] leading-snug">
+                      {item}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <p className="text-center font-serif italic text-[14.5px] text-[#4E4C46]">
+              {dict.dosAndDonts.footerNote}
+            </p>
+          </div>
+        ) : activeOperationalPage ? (
+          /* Pages 02–11: Numbered instructions + optional on-demand screenshot reference */
+          <div className="space-y-4" data-testid={`partner-handbook-${currentPageId}`}>
+            <ol className="divide-y divide-[#E4E0D6] border-t border-b border-[#E4E0D6]">
+              {activeOperationalPage.steps.map((step, idx) => (
+                <li key={idx} className="py-3.5 flex items-start gap-3.5">
+                  <span className="w-7 h-7 rounded-full bg-[#596B50] text-[#FAF9F5] font-sans text-[13.5px] font-semibold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
+                    {idx + 1}
+                  </span>
+                  <span className="font-sans text-[15px] text-[#191919] leading-snug pt-0.5">
+                    {step}
+                  </span>
+                </li>
+              ))}
+            </ol>
+
+            {activeOperationalPage.outcome && (
+              <p className="rounded-xl border border-[#E4E0D6] bg-white/80 px-4 py-3 text-[14px] text-[#2D3025] leading-relaxed">
+                <strong className="font-semibold text-[#191919]">
+                  {dict.labels.outcomePrefix}{' '}
+                </strong>
+                {activeOperationalPage.outcome}
+              </p>
+            )}
+
+            {activeOperationalPage.warning && (
+              <p className="rounded-xl border border-[#DFCCA0] bg-[#FBF5E8] px-4 py-3 text-[14px] text-[#6F4E14] leading-relaxed">
+                <strong className="font-semibold">{dict.labels.warningPrefix} </strong>
+                {activeOperationalPage.warning}
+              </p>
+            )}
+
+            {/* Optional expandable reference screenshot — fetched ONLY when requested */}
+            {activeOperationalPage.screenshot && (
+              <div className="pt-1">
+                <button
+                  type="button"
+                  data-testid="partner-handbook-toggle-screenshot-btn"
+                  aria-expanded={showExpandedShot}
+                  onClick={() =>
+                    setExpandedShotPageId((prev) =>
+                      prev === currentPageId ? null : currentPageId
+                    )
+                  }
+                  className="min-h-[42px] px-3.5 py-2 rounded-xl border border-[#D8D3C8] hover:border-[#596B50] bg-white/70 text-[13.5px] font-medium text-[#47593F] inline-flex items-center gap-2 transition-colors cursor-pointer"
                 >
-                  {dict.contents.map((item) => {
-                    const isActive = item.pageId === currentPageId;
-                    return (
+                  {showExpandedShot ? <EyeOff size={15} /> : <Eye size={15} />}
+                  <span>{showExpandedShot ? ui.hideScreenshot : ui.viewScreenshot}</span>
+                </button>
+
+                {showExpandedShot && (
+                  <div className="mt-3 rounded-2xl border border-[#E4E0D6] bg-white p-2.5">
+                    {shotFailedMap[activeOperationalPage.screenshot.src] ? (
+                      <p className="py-5 text-center text-[13.5px] text-[#4E4C46]">
+                        Reference image is currently unavailable offline. The instructions above remain complete.
+                      </p>
+                    ) : (
                       <button
-                        key={item.pageId}
                         type="button"
-                        data-testid={`handbook-contents-item-${item.number}`}
-                        onClick={() => navigateToPage(item.pageId)}
-                        className={`w-full min-h-[48px] px-2.5 py-2 rounded-lg text-left flex items-center gap-3 transition-colors cursor-pointer ${
-                          isActive
-                            ? 'bg-[#800020]/10 text-[#800020]'
-                            : 'hover:bg-[#B08D57]/12 text-[#1E2019]'
-                        }`}
+                        onClick={() => {
+                          if (enlargedScreenshot) return;
+                          setEnlargedScreenshot(activeOperationalPage.screenshot);
+                        }}
+                        className="relative w-full block rounded-xl overflow-hidden cursor-zoom-in group"
                       >
-                        <span className="font-serif text-[16px] font-bold tabular-nums text-[#7D5E32] w-6 shrink-0">
-                          {item.number}
+                        <img
+                          src={activeOperationalPage.screenshot.src}
+                          alt={activeOperationalPage.screenshot.alt}
+                          loading="lazy"
+                          decoding="async"
+                          onError={() =>
+                            setShotFailedMap((prev) => ({
+                              ...prev,
+                              [activeOperationalPage.screenshot.src]: true,
+                            }))
+                          }
+                          className="w-full h-auto block"
+                        />
+                        <span className="mt-2 inline-flex items-center gap-1.5 text-[12.5px] text-[#4E4C46]">
+                          <Maximize2 size={13} />
+                          <span>{ui.enlargeScreenshot}</span>
                         </span>
-                        <span className="font-serif text-[17px] font-bold leading-snug flex-1">
-                          {item.title}
-                        </span>
-                        <ChevronRight size={17} strokeWidth={2} className="text-[#800020] shrink-0" aria-hidden="true" />
                       </button>
-                    );
-                  })}
-                </nav>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </div>
-        </div>
-      </main>
+        ) : null}
+      </HandbookReaderShell>
 
-      {/* Single Unified Bottom Navigation Bar (01 / 12 .. 12 / 12) */}
-      <footer
-        data-testid="handbook-unified-nav"
-        className="shrink-0 w-full max-w-[540px] mx-auto px-2.5 sm:px-3 pt-1.5 pb-2 flex items-center justify-between gap-2 text-[#FAF9F5]"
-      >
-        <button
-          type="button"
-          data-testid="handbook-prev-btn"
-          disabled={!canGoPrev || Boolean(activeTurn)}
-          onClick={() => handleGoPrev()}
-          className={`min-h-[44px] min-w-[104px] sm:min-w-[118px] px-3 sm:px-4 rounded-xl border text-[16px] font-sans font-semibold whitespace-nowrap inline-flex items-center justify-center gap-1 transition-colors ${
-            canGoPrev && !activeTurn
-              ? 'border-[#FAF9F5]/26 bg-[#FAF9F5]/10 hover:bg-[#FAF9F5]/18 text-[#FAF9F5] cursor-pointer'
-              : 'border-[#FAF9F5]/12 text-[#FAF9F5]/34 cursor-not-allowed'
-          }`}
-        >
-          <ChevronLeft size={18} strokeWidth={2.1} aria-hidden="true" />
-          <span>{dict.controls.previousPage}</span>
-        </button>
-
-        <span
-          aria-live="polite"
-          data-testid="handbook-page-counter"
-          className="font-sans text-[15px] font-semibold tracking-[0.08em] text-[#EAD3A6] tabular-nums whitespace-nowrap shrink-0"
-        >
-          {dict.controls.pageOf(displayedPageNumber, HANDBOOK_PAGE_ORDER.length)}
-        </span>
-
-        <button
-          type="button"
-          data-testid="handbook-next-btn"
-          disabled={!canGoNext || Boolean(activeTurn)}
-          onClick={() => handleGoNext()}
-          className={`min-h-[44px] min-w-[104px] sm:min-w-[118px] px-3 sm:px-4 rounded-xl border text-[16px] font-sans font-semibold whitespace-nowrap inline-flex items-center justify-center gap-1 transition-colors ${
-            canGoNext && !activeTurn
-              ? 'border-[#C9AB76]/55 bg-[#800020] hover:bg-[#660019] text-[#FAF9F5] cursor-pointer'
-              : 'border-[#FAF9F5]/12 text-[#FAF9F5]/34 cursor-not-allowed'
-          }`}
-        >
-          <span>{dict.controls.nextPage}</span>
-          <ChevronRight size={18} strokeWidth={2.1} aria-hidden="true" />
-        </button>
-      </footer>
-
-      {/* Tap-to-enlarge genuine IDEMO screenshot lightbox */}
       {enlargedScreenshot && (
         <HandbookEnlargedScreenshotModal
           screenshot={enlargedScreenshot}
-          lang={dict.lang}
+          lang={lang}
           onClose={() => setEnlargedScreenshot(null)}
         />
       )}
-    </div>
+    </>
   );
 };
 

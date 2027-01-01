@@ -233,7 +233,7 @@ export interface DidYouKnow {
   }>;
 }
 
-export type AppScreen = 'country-selector' | 'landing' | 'home' | 'details' | 'plan' | 'explore' | 'profile' | 'partners' | 'studio' | 'collection' | 'mis-review';
+export type AppScreen = 'country-selector' | 'landing' | 'home' | 'details' | 'plan' | 'explore' | 'profile' | 'partners' | 'studio' | 'collection' | 'mis-review' | 'opening-review';
 
 export interface CachedProposalRecord {
   match_id: string;

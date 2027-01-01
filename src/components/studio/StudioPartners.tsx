@@ -47,7 +47,7 @@ import { StudioPartnerCarousel } from './StudioPartnerCarousel';
 import { StudioInquiryMonitor } from './StudioInquiryMonitor';
 import { CountryIsoCode, COUNTRY_BY_CODE } from '../../config/countries';
 import { isRecordForCountry, isPartnerForCountry } from '../../lib/destinationIsolation';
-import { countryCodeToId } from '../../lib/studioCountryScopeService';
+import { countryCodeToId, type StudioCountryScopeResult } from '../../lib/studioCountryScopeService';
 import {
   AdminPartnerPrivilege,
   AdminPartnerPrivilegePermissionRow,
@@ -64,10 +64,11 @@ interface StudioPartnersProps {
   activeCountryCode?: CountryIsoCode;
   targetPartnerId?: string;
   session?: StudioUserSession;
+  countryScope?: StudioCountryScopeResult;
   initialSubTab?: 'directory' | 'passport-review' | 'gateway-carousel' | 'inquiry-monitor' | 'private-openings' | 'private-escapes';
 }
 
-export function StudioPartners({ activeCountryCode = 'RS', targetPartnerId, session, initialSubTab = 'directory' }: StudioPartnersProps) {
+export function StudioPartners({ activeCountryCode = 'RS', targetPartnerId, session, countryScope, initialSubTab = 'directory' }: StudioPartnersProps) {
   const activeCountryId = countryCodeToId(activeCountryCode);
   const activeCountryMeta = COUNTRY_BY_CODE[activeCountryCode] || COUNTRY_BY_CODE.RS;
   const [partnerList, setPartnerList] = useState<Partner[]>(() => getAllPartners());
@@ -580,7 +581,7 @@ export function StudioPartners({ activeCountryCode = 'RS', targetPartnerId, sess
           </div>
         </div>
       ) : activeSubTab === 'gateway-carousel' ? (
-        <StudioPartnerCarousel activeCountryCode={activeCountryCode} />
+        <StudioPartnerCarousel activeCountryCode={activeCountryCode} session={session} countryScope={countryScope} />
       ) : activeSubTab === 'inquiry-monitor' ? (
         <StudioInquiryMonitor
           partners={countryScopedPartners}
@@ -588,7 +589,7 @@ export function StudioPartners({ activeCountryCode = 'RS', targetPartnerId, sess
           activeCountryCode={activeCountryCode}
         />
       ) : activeSubTab === 'passport-review' ? (
-        <StudioPassportReviewView session={session} activeCountryCode={activeCountryCode} />
+        <StudioPassportReviewView session={session} activeCountryCode={activeCountryCode} countryScope={countryScope} />
       ) : (
         <>
           {/* Filter Bar */}

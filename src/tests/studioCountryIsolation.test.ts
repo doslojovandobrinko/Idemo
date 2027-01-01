@@ -279,8 +279,8 @@ check(
   'HUNO1 matches HU only even with stale DB default country_code=RS'
 );
 
-// 9. Passport-to-directory migration heals countryCode, canonicalRegion, publicCode, and non-Serbia location
-const migratedHuno1 = migrateApprovedPassportToDirectory(
+// 9. Passport-to-directory migration fails closed on cross-country conflicts and preserves consistent HU ownership
+const conflictingHuno1 = migrateApprovedPassportToDirectory(
   {
     partner_id: '5b01b50c-e055-45ab-8358-74ea1994b589',
     partner_code: 'HUNO1',
@@ -294,19 +294,37 @@ const migratedHuno1 = migrateApprovedPassportToDirectory(
   '5b01b50c-e055-45ab-8358-74ea1994b589',
   { suppressEvent: true }
 );
+const consistentHuno1 = migrateApprovedPassportToDirectory(
+  {
+    partner_id: '5b01b50c-e055-45ab-8358-74ea1994b590',
+    partner_code: 'HUNO1',
+    partner_name: 'HUNO1',
+    country_code: 'HU',
+    review_status: 'approved',
+    canonical_region: 'sa-hu-budapest-danube',
+    service_coverage_scope: 'nationwide',
+    service_coverage_regions: [],
+  },
+  '5b01b50c-e055-45ab-8358-74ea1994b590',
+  { suppressEvent: true }
+);
 check(
   'ISO-09',
-  'migrateApprovedPassportToDirectory heals HUNO1 countryCode, canonicalRegion, and locationEn',
-  migratedHuno1.countryCode === 'HU' &&
-    migratedHuno1.publicCode === 'HUNO1' &&
-    migratedHuno1.canonicalRegion === 'sa-hu-budapest-danube' &&
-    migratedHuno1.locationEn === 'Budapest & Hungary' &&
-    isPartnerForCountry('hungary', migratedHuno1) &&
-    !isPartnerForCountry('serbia', migratedHuno1),
-  `countryCode=${migratedHuno1.countryCode}, locationEn="${migratedHuno1.locationEn}", canonicalRegion=${migratedHuno1.canonicalRegion}`
+  'migrateApprovedPassportToDirectory fails closed on RS/HU conflict and isolates consistent HU partner',
+  conflictingHuno1.countryCode === undefined &&
+    conflictingHuno1.locationEn === '' &&
+    conflictingHuno1.canonicalRegion === 'sa-hu-budapest-danube' &&
+    !isPartnerForCountry('serbia', conflictingHuno1) &&
+    consistentHuno1.countryCode === 'HU' &&
+    consistentHuno1.publicCode === 'HUNO1' &&
+    consistentHuno1.canonicalRegion === 'sa-hu-budapest-danube' &&
+    consistentHuno1.locationEn === 'Hungary' &&
+    isPartnerForCountry('hungary', consistentHuno1) &&
+    !isPartnerForCountry('serbia', consistentHuno1),
+  `conflict=(countryCode=${conflictingHuno1.countryCode}, locationEn="${conflictingHuno1.locationEn}"), consistent=(countryCode=${consistentHuno1.countryCode}, locationEn="${consistentHuno1.locationEn}", canonicalRegion=${consistentHuno1.canonicalRegion})`
 );
 
-// 10. Backend partner_resolution supports all 24 multi-country regions & country_code sync
+// 10. Backend partner_resolution supports all 24 multi-country regions & enforces Principle 39 draft country_code guard
 const partnerResolutionSrc = fs.readFileSync(
   path.resolve('supabase/functions/partner_resolution/index.ts'),
   'utf8'
@@ -319,16 +337,19 @@ const requiredBackendPatterns = [
   'sa-hu-balaton-tihany',
   'sa-hu-tokaj-northeast',
   'country_code: partner.country_code || null',
-  '.update({ country_code: inferredCountryCode })',
+  'CROSS_COUNTRY_REGION_FORBIDDEN',
+  'Do NOT overwrite operational partners.country_code',
+  'review_partner_profile_secure',
 ];
 const missingBackend = requiredBackendPatterns.filter((p) => !partnerResolutionSrc.includes(p));
+const hasUnsafeDraftOverwrite = partnerResolutionSrc.includes('.update({ country_code: inferredCountryCode })');
 check(
   'ISO-10',
-  'partner_resolution Edge Function supports RS/ME/HR/HU canonical regions and country_code sync',
-  missingBackend.length === 0,
-  missingBackend.length === 0
-    ? 'All multi-country regions and country_code sync verified'
-    : `Missing: ${missingBackend.join(', ')}`
+  'partner_resolution Edge Function supports RS/ME/HR/HU canonical regions and blocks unapproved draft country_code overwrites',
+  missingBackend.length === 0 && !hasUnsafeDraftOverwrite,
+  missingBackend.length === 0 && !hasUnsafeDraftOverwrite
+    ? 'All multi-country regions, CROSS_COUNTRY_REGION_FORBIDDEN, and Principle 39 draft guard verified'
+    : `${missingBackend.length ? `Missing: ${missingBackend.join(', ')}` : ''}${hasUnsafeDraftOverwrite ? `${missingBackend.length ? '; ' : ''}Unexpected draft overwrite present` : ''}`
 );
 
 // 11. StudioLayout loads live Supabase recommendations for all countries & Coverage/Passport views use ALL_CANONICAL_REGIONS

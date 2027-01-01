@@ -382,6 +382,7 @@ export const sr: Record<string, any> = {
     "planner_today_mood_orbit_label": "Mood Orbit",
     "planner_today_mood_orbit_applied": "Prilagođeno vašem Mood Orbit-u",
     "planner_today_mood_orbit_adjust": "Izmeni",
+    "planner_today_use_mood_orbit_time": "Koristi vreme iz Mood Orbita",
     "planner_today_apply": "Primeni",
     "planner_today_close": "Zatvori",
     "planner_today_plan_details": "Detalji plana",

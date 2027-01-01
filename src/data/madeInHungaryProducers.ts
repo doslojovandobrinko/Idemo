@@ -95,7 +95,7 @@ export const DEFAULT_MADE_IN_HUNGARY_PRODUCERS: MadeInSerbiaProducer[] = [
     travelGuidance: [
       {
         id: 'tg-hu-tokaji-liquids',
-        kind: 'liquids_carry_on',
+        kind: 'airline_liquids',
         verifiedSource: 'EU & ICAO aviation security liquid regulations (100 ml cabin limit; checked baggage protective sleeves)',
         text: {
           en: 'Bottles over 100 ml (Tokaji Aszú is traditionally bottled in 500 ml) must travel in checked luggage using wine-bottle protectors, unless purchased after airport security. EU travelers face no intra-EU personal duty limit; non-EU visitors should verify home-country wine allowances.',
@@ -223,7 +223,7 @@ export const DEFAULT_MADE_IN_HUNGARY_PRODUCERS: MadeInSerbiaProducer[] = [
     travelGuidance: [
       {
         id: 'tg-hu-porcelain-packing',
-        kind: 'fragile_packing',
+        kind: 'handling',
         verifiedSource: 'Airline cabin fragile-item guidance & EU VAT refund thresholds for non-EU residents',
         text: {
           en: 'Carry fine hand-painted porcelain or Zsolnay eosin pieces in padded cabin luggage rather than checked bags. Non-EU visitors may ask participating authorized boutiques for a Global Blue / Tax-Free form when spending above Hungary’s statutory VAT refund threshold.',
@@ -351,7 +351,7 @@ export const DEFAULT_MADE_IN_HUNGARY_PRODUCERS: MadeInSerbiaProducer[] = [
     travelGuidance: [
       {
         id: 'tg-hu-paprika-customs',
-        kind: 'storage_heat',
+        kind: 'handling',
         verifiedSource: 'Standard international air-baggage spice & agricultural declaration guidance',
         text: {
           en: 'Choose factory-sealed tins or airtight foil pouches of ground PDO paprika (rather than loose raw dried pods with seeds) for effortless passage through international customs and to protect the vibrant colour from sunlight.',
@@ -479,7 +479,7 @@ export const DEFAULT_MADE_IN_HUNGARY_PRODUCERS: MadeInSerbiaProducer[] = [
     travelGuidance: [
       {
         id: 'tg-hu-embroidery-pack',
-        kind: 'fragile_packing',
+        kind: 'handling',
         verifiedSource: 'Museum textile care & international air travel best practices',
         text: {
           en: 'Hand-embroidered linen folds flat and feather-light in any cabin bag—no customs restrictions apply. Wash gently in cool water and iron on the reverse side to preserve vibrant cotton thread colours.',
@@ -636,7 +636,7 @@ export const DEFAULT_MADE_IN_HUNGARY_PRODUCERS: MadeInSerbiaProducer[] = [
     travelGuidance: [
       {
         id: 'tg-hu-palinka-liquids',
-        kind: 'liquids_carry_on',
+        kind: 'airline_liquids',
         verifiedSource: 'EU & ICAO aviation liquid & spirit regulations',
         text: {
           en: 'Small lavender essential-oil vials under 100 ml fit in cabin liquid bags; Pálinka bottles over 100 ml must travel sealed in checked luggage. Verify destination spirit limits when flying outside the EU.',

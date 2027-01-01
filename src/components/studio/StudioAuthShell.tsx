@@ -28,6 +28,7 @@ import {
   verifySharedStudioEntry,
   claimPersonalStudioAccount,
 } from '../../lib/studioOnboardingService';
+import { StudioMfaSetupCard } from './StudioMfaSetupCard';
 
 interface StudioAuthShellProps {
   onLoginSuccess: (session: StudioUserSession) => void;
@@ -106,7 +107,7 @@ export function parseAndValidateStudioRole(rawRole: unknown): StudioRole | null 
   return null;
 }
 
-type AuthStage = 'signin' | 'claim_personal' | 'pending_approval';
+type AuthStage = 'signin' | 'claim_personal' | 'pending_approval' | 'mfa_setup_signin' | 'mfa_setup_panel';
 type SignInMode = 'personal' | 'shared_initial';
 
 export function StudioAuthShell({ onLoginSuccess, onCancel }: StudioAuthShellProps) {
@@ -119,6 +120,9 @@ export function StudioAuthShell({ onLoginSuccess, onCancel }: StudioAuthShellPro
   const [passwordInput, setPasswordInput] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Isolated MFA-only setup session (never grants Studio access)
+  const [mfaSetupEmail, setMfaSetupEmail] = useState('');
 
   // Verified shared initial credentials held transiently in memory only for Step 2
   const [verifiedInitialUsername, setVerifiedInitialUsername] = useState('');
@@ -277,6 +281,55 @@ export function StudioAuthShell({ onLoginSuccess, onCancel }: StudioAuthShellPro
     }
   };
 
+  // Isolated sign-in strictly for enrolling/verifying TOTP MFA (grants ZERO Studio access)
+  const handleMfaSetupSignIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg('');
+    const cleanEmail = emailInput.trim();
+    if (!cleanEmail || !passwordInput) {
+      setErrorMsg('Email and password are required to manage MFA.');
+      return;
+    }
+    if (!isSupabaseConfigured()) {
+      setErrorMsg('Supabase Auth is not configured in this environment.');
+      return;
+    }
+    const supabase = getSupabaseClient();
+    if (!supabase) {
+      setErrorMsg('Supabase client failed to initialize.');
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: cleanEmail,
+        password: passwordInput,
+      });
+      if (error || !data?.user) {
+        setErrorMsg(error?.message || 'Could not sign in. Check your email and password.');
+        return;
+      }
+      setMfaSetupEmail(data.user.email || cleanEmail);
+      setPasswordInput('');
+      setAuthStage('mfa_setup_panel');
+    } catch (err: any) {
+      setErrorMsg(String(err?.message || 'Authentication failed.'));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleExitMfaSetup = async () => {
+    const supabase = getSupabaseClient();
+    if (supabase) {
+      await supabase.auth.signOut().catch(() => {});
+    }
+    setMfaSetupEmail('');
+    setPasswordInput('');
+    setErrorMsg('');
+    setAuthStage('signin');
+  };
+
   const handleClaimPersonalAccount = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
@@ -367,14 +420,20 @@ export function StudioAuthShell({ onLoginSuccess, onCancel }: StudioAuthShellPro
               ? 'Set Your Personal Studio Credentials'
               : authStage === 'pending_approval'
                 ? 'Personal Credentials Saved'
-                : 'IDEMO Studio Access'}
+                : authStage === 'mfa_setup_signin' || authStage === 'mfa_setup_panel'
+                  ? 'Authenticator (MFA) Setup'
+                  : 'IDEMO Studio Access'}
           </h2>
           <p className="text-white/70 text-xs sm:text-sm font-sans mt-1 leading-relaxed">
             {authStage === 'claim_personal'
               ? 'Initial Studio entry verified. Create your personal operator email and private password to complete onboarding.'
               : authStage === 'pending_approval'
                 ? 'Verify your email ownership and await Super Admin role activation.'
-                : 'Sign in with your personal Studio credentials, or use First-Time Entry with your Initial Studio Username and Initial Studio PIN.'}
+                : authStage === 'mfa_setup_signin'
+                  ? 'Sign in with your Supabase account solely to enroll or verify your authenticator app. No Studio access is granted here.'
+                  : authStage === 'mfa_setup_panel'
+                    ? 'Scan the QR code in your authenticator app and enter the 6-digit code, then click Done & Sign Out.'
+                    : 'Sign in with your personal Studio credentials, or use First-Time Entry with your Initial Studio Username and Initial Studio PIN.'}
           </p>
         </div>
 
@@ -560,7 +619,116 @@ export function StudioAuthShell({ onLoginSuccess, onCancel }: StudioAuthShellPro
                 <ArrowRight size={14} className="text-[#C5A059]" />
               </button>
             </div>
+
+            <div className="pt-3 border-t border-[#EFECE3] flex items-center justify-center">
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorMsg('');
+                  setPasswordInput('');
+                  setAuthStage('mfa_setup_signin');
+                }}
+                className="min-h-[40px] px-3 text-xs font-medium text-[#4A4C40] hover:text-[#1E2E20] underline underline-offset-4 cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <ShieldCheck size={13} className="text-[#3B5728]" />
+                <span>Enroll Authenticator (MFA) for an account</span>
+              </button>
+            </div>
           </form>
+        )}
+
+        {/* ISOLATED MFA SETUP SIGN-IN (Grants ZERO Studio Access) */}
+        {authStage === 'mfa_setup_signin' && (
+          <form onSubmit={handleMfaSetupSignIn} className="p-6 sm:p-8 space-y-5">
+            <div className="p-3.5 rounded-2xl bg-[#FAF9F5] border border-[#E4E0D6] text-xs text-[#4A4C40] leading-relaxed">
+              Use this screen to enroll an authenticator app (TOTP) on any verified Supabase account — including a new backup Global Creator account before its role is assigned. This session does <strong>not</strong> open Studio.
+            </div>
+
+            <div className="space-y-4">
+              <div>
+                <label className="block font-mono text-[10px] uppercase tracking-wider text-[#8C8A7D] font-bold mb-2">
+                  Account Email
+                </label>
+                <div className="relative">
+                  <input
+                    type="email"
+                    autoComplete="email"
+                    value={emailInput}
+                    onChange={(e) => setEmailInput(e.target.value)}
+                    placeholder="account@example.com"
+                    required
+                    className="w-full h-12 pl-10 pr-4 bg-[#FAF9F5] border border-[#E5E3DB] focus:border-[#23251E] rounded-xl text-base font-mono text-[#1E2E20] outline-none"
+                  />
+                  <Mail size={16} className="absolute left-3.5 top-3.5 text-[#8C8A7D]" />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-mono text-[10px] uppercase tracking-wider text-[#8C8A7D] font-bold mb-2">
+                  Account Password
+                </label>
+                <div className="relative">
+                  <input
+                    type="password"
+                    autoComplete="current-password"
+                    value={passwordInput}
+                    onChange={(e) => setPasswordInput(e.target.value)}
+                    placeholder="Enter account password..."
+                    required
+                    className="w-full h-12 pl-10 pr-4 bg-[#FAF9F5] border border-[#E5E3DB] focus:border-[#23251E] rounded-xl text-base font-mono text-[#1E2E20] outline-none"
+                  />
+                  <Lock size={16} className="absolute left-3.5 top-3.5 text-[#8C8A7D]" />
+                </div>
+              </div>
+
+              {errorMsg && (
+                <p className="text-xs text-[#8A1F1F] font-mono font-bold bg-[#8A1F1F]/10 p-3 rounded-xl border border-[#8A1F1F]/20">
+                  {errorMsg}
+                </p>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorMsg('');
+                  setPasswordInput('');
+                  setAuthStage('signin');
+                }}
+                className="min-h-[44px] px-4 py-2.5 rounded-xl border border-[#E5E3DB] text-xs font-mono uppercase tracking-wider text-[#8C8A7D] hover:text-[#1E2E20] cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <ArrowLeft size={14} />
+                <span>Back to Sign In</span>
+              </button>
+
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="h-12 px-6 bg-[#23251E] hover:bg-[#32352B] text-white rounded-xl font-mono text-xs font-bold uppercase tracking-widest flex items-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                <span>{isSubmitting ? 'Signing In...' : 'Continue to MFA Setup'}</span>
+                <ArrowRight size={14} className="text-[#C5A059]" />
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* ISOLATED MFA SETUP PANEL */}
+        {authStage === 'mfa_setup_panel' && (
+          <div className="p-6 sm:p-8 space-y-5">
+            <StudioMfaSetupCard accountEmail={mfaSetupEmail} />
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => void handleExitMfaSetup()}
+                className="h-12 px-6 bg-[#23251E] hover:bg-[#32352B] text-white rounded-xl font-mono text-xs font-bold uppercase tracking-widest flex items-center gap-2 cursor-pointer"
+              >
+                <span>Done &amp; Sign Out</span>
+                <ArrowRight size={14} className="text-[#C5A059]" />
+              </button>
+            </div>
+          </div>
         )}
 
         {/* STAGE 2: Set Personal Credentials After Shared Initial Entry */}

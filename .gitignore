@@ -16,3 +16,4 @@ public/assets/aistudio/
 backup_*.json
 expo_temp.svg
 generate_frula_image.py
+.recovery_checkpoints/

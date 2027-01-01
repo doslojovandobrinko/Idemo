@@ -2,25 +2,27 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * IDEMO Partner's Pocket Handbook — Self-Contained Entry Component
+ * IDEMO Partner's Handbook — Self-Contained Lazy Entry Component
  *
- * - Keeps initial closed-book rendering lightweight by lazy-loading
- *   `PartnerHandbookReader` via React.lazy (bundled into dist/assets/
- *   for offline availability under the existing Service Worker architecture).
- * - Never auto-opens.
- * - Preserves and restores underlying portal scroll position & trigger focus on close.
- * - Reused identically in both Unlocked Partner Community (compact invitation)
- *   and Authenticated Partner Atelier (discreet secondary access point).
+ * - Keeps initial Partner screen rendering lightweight by lazy-loading
+ *   `PartnerHandbookReader` via React.lazy.
+ * - Supports optional `initialPageId` & controlled open state so contextual
+ *   Quick Help "All topics" jumps straight into the exact originating chapter.
+ * - Never auto-opens; preserves & restores underlying scroll position and focus.
  */
 
 import React, { Suspense, useCallback, useRef, useState } from 'react';
 import { PartnerHandbookCover } from './PartnerHandbookCover';
+import type { HandbookPageId } from './partnerHandbookContent';
+import type { PartnerLifecycleGuidanceState } from './partnerQuickHelpContent';
 
 const LazyPartnerHandbookReader = React.lazy(() => import('./PartnerHandbookReader'));
 
 export interface PartnerHandbookProps {
   language?: string | null;
   variant: 'community-invitation' | 'atelier-link';
+  initialPageId?: HandbookPageId;
+  lifecycleState?: PartnerLifecycleGuidanceState | null;
   /** Reference to the Partner Portal outer scroll container so scroll position is preserved and restored on close */
   scrollContainerRef?: React.RefObject<HTMLDivElement | null>;
   onInteractionHaptic?: (pattern?: number | number[]) => void;
@@ -29,6 +31,8 @@ export interface PartnerHandbookProps {
 export const PartnerHandbook: React.FC<PartnerHandbookProps> = ({
   language,
   variant,
+  initialPageId = 'page_01',
+  lifecycleState,
   scrollContainerRef,
   onInteractionHaptic,
 }) => {
@@ -79,21 +83,11 @@ export const PartnerHandbook: React.FC<PartnerHandbookProps> = ({
       />
 
       {isOpen && (
-        <Suspense
-          fallback={
-            <div
-              role="dialog"
-              aria-modal="true"
-              className="fixed inset-0 z-[120] h-[100dvh] bg-[#1F1D19]/75 flex items-center justify-center"
-            >
-              <div className="px-5 py-3 rounded-xl bg-[#FAF9F5] border border-[#B08D57]/40 font-serif text-[15px] text-[#2D3025]">
-                …
-              </div>
-            </div>
-          }
-        >
+        <Suspense fallback={null}>
           <LazyPartnerHandbookReader
             language={language}
+            initialPageId={initialPageId}
+            lifecycleState={lifecycleState}
             onClose={handleClose}
           />
         </Suspense>

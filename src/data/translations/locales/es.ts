@@ -382,6 +382,7 @@ export const es: Record<string, any> = {
     "planner_today_mood_orbit_label": "Mood Orbit",
     "planner_today_mood_orbit_applied": "Afinado con tu Mood Orbit",
     "planner_today_mood_orbit_adjust": "Ajustar",
+    "planner_today_use_mood_orbit_time": "Usar tiempo de Mood Orbit",
     "planner_today_apply": "Aplicar",
     "planner_today_close": "Cerrar",
     "planner_today_plan_details": "Detalles del plan",

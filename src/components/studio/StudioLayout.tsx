@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { StudioSidebar } from './StudioSidebar';
 import { StudioDashboard } from './StudioDashboard';
+import type { OverviewNavigationTarget } from '../../lib/studioOperationalOverviewService';
 import { StudioDestinations } from './StudioDestinations';
 import { StudioRecommendations } from './StudioRecommendations';
 import { StudioEditorialReview } from './StudioEditorialReview';
@@ -28,8 +29,13 @@ import {
 import { getCountryFlagEmoji } from '../../lib/countryOnboardingSelfService';
 import { loadRecommendations } from '../../lib/recommendationsLoader';
 import { getSupabaseClient, isSupabaseConfigured } from '../../lib/supabaseClient';
+import { isIntelligencePhase1Enabled } from '../../lib/studioIntelligenceService';
 import { safeStorage } from '../../lib/safeStorage';
 import IdemoLogo from '../IdemoLogo';
+
+const StudioIntelligence = React.lazy(() =>
+  import('./StudioIntelligence').then((m) => ({ default: m.StudioIntelligence }))
+);
 import {
   Menu,
   Eye,
@@ -414,6 +420,15 @@ export function StudioLayout({
   const canPublishLiveUpdates = Boolean(activeCountryAccess?.canPublishLiveUpdates === true);
   const canActivateCountry = Boolean(activeCountryAccess?.canActivateCountry === true);
   const canAdminActiveCountry = isCreator || isSuperAdmin || isCountrySuperAdmin;
+  const canAccessIntelligence = Boolean(
+    isIntelligencePhase1Enabled() &&
+      countryScope.source === 'supabase' &&
+      countryScope.authenticated === true &&
+      (isCreator ||
+        (isCountrySuperAdmin &&
+          activeCountryCode !== 'ZZ' &&
+          !activeCountryAccess?.isTestCountry))
+  );
   const displayAuthorityLabel = isCreator
     ? 'Global Creator'
     : isCountrySuperAdmin
@@ -671,6 +686,14 @@ export function StudioLayout({
     if (nextCode !== 'RS' && activeTab === 'made-in-serbia') {
       setActiveTab('dashboard');
     }
+    const nextAccess = countryScope.allowedCountries.find((c) => c.countryCode === nextCode);
+    if (
+      activeTab === 'intelligence' &&
+      !isCreator &&
+      (!nextAccess?.isCountrySuperAdmin || nextCode === 'ZZ' || nextAccess?.isTestCountry)
+    ) {
+      setActiveTab('dashboard');
+    }
     try {
       safeStorage.setItem(STUDIO_ACTIVE_COUNTRY_STORAGE_KEY, nextCode);
     } catch {
@@ -704,6 +727,31 @@ export function StudioLayout({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isMobileDrawerOpen]);
 
+  const prevTabRef = useRef<StudioTab | null>(null);
+  const guideStateBeforeIntelligenceRef = useRef<boolean | null>(null);
+
+  useEffect(() => {
+    const prevTab = prevTabRef.current;
+    if (prevTab === null) {
+      if (activeTab === 'intelligence') {
+        guideStateBeforeIntelligenceRef.current = isAdminGuideOpen;
+        setIsAdminGuideOpen(false);
+      }
+      prevTabRef.current = activeTab;
+      return;
+    }
+    if (prevTab !== activeTab) {
+      if (activeTab === 'intelligence') {
+        guideStateBeforeIntelligenceRef.current = isAdminGuideOpen;
+        setIsAdminGuideOpen(false);
+      } else if (prevTab === 'intelligence' && guideStateBeforeIntelligenceRef.current !== null) {
+        setIsAdminGuideOpen(guideStateBeforeIntelligenceRef.current);
+        guideStateBeforeIntelligenceRef.current = null;
+      }
+      prevTabRef.current = activeTab;
+    }
+  }, [activeTab, isAdminGuideOpen]);
+
   const handleSelectTab = (tab: StudioTab) => {
     setActiveTab(tab);
     setIsMobileDrawerOpen(false);
@@ -717,6 +765,20 @@ export function StudioLayout({
     }
     setActiveTab(tab);
     setIsMobileDrawerOpen(false);
+  };
+
+  const handleNavigateOverviewTarget = (target: OverviewNavigationTarget) => {
+    if (
+      target.countryCode &&
+      target.countryCode !== activeCountryCode &&
+      countryScope.allowedCountries.some((c) => c.countryCode === target.countryCode)
+    ) {
+      handleSelectCountry(target.countryCode);
+    }
+    if (target.partnersSubTab) {
+      setPartnersInitialSubTab(target.partnersSubTab);
+    }
+    handleNavigateTab(target.tab, target.itemId);
   };
 
   const guideContextKey = useMemo(() => {
@@ -733,9 +795,39 @@ export function StudioLayout({
             activeCountryCode={activeCountryCode}
             countryScope={countryScope}
             onNavigateTab={handleNavigateTab}
+            onNavigateOverviewTarget={handleNavigateOverviewTarget}
             customRecommendations={mergedStudioRecommendations}
             editorialStatuses={editorialStatuses}
           />
+        );
+      case 'intelligence':
+        if (!canAccessIntelligence) {
+          return (
+            <StudioDashboard
+              session={session}
+              activeCountryCode={activeCountryCode}
+              countryScope={countryScope}
+              onNavigateTab={handleNavigateTab}
+              onNavigateOverviewTarget={handleNavigateOverviewTarget}
+              customRecommendations={mergedStudioRecommendations}
+              editorialStatuses={editorialStatuses}
+            />
+          );
+        }
+        return (
+          <React.Suspense
+            fallback={
+              <div className="py-12 px-4 text-center text-sm text-[#6E7063]">
+                Loading IDEMO Intelligence…
+              </div>
+            }
+          >
+            <StudioIntelligence
+              countryScope={countryScope}
+              activeCountryCode={activeCountryCode}
+              activeCountryAccess={activeCountryAccess}
+            />
+          </React.Suspense>
         );
       case 'preview':
         return (
@@ -852,6 +944,7 @@ export function StudioLayout({
         return (
           <StudioPartners
             session={session}
+            countryScope={countryScope}
             activeCountryCode={activeCountryCode}
             targetPartnerId={targetPartnerId}
             initialSubTab={partnersInitialSubTab}
@@ -1045,17 +1138,17 @@ export function StudioLayout({
             </button>
           )}
 
-          {/* Standardised Lighter Sage Admin Guide Help Button (#65765F / #FAF9F5) */}
+          {/* Standardised Dark Sage Studio Handbook Help Button (#596B50 / #FAF9F5) */}
           <button
             type="button"
             data-testid="studio-admin-guide-toggle-btn"
             onClick={() => setIsAdminGuideOpen((prev) => !prev)}
             aria-expanded={isAdminGuideOpen}
-            aria-label={isAdminGuideOpen ? 'Hide Admin Guide' : 'Open Admin Guide'}
-            className={`min-h-[38px] min-w-[38px] sm:min-h-[40px] px-2 sm:px-3 py-1.5 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#65765F] focus-visible:ring-offset-1 focus-visible:ring-offset-[#FAF9F5] ${
+            aria-label={isAdminGuideOpen ? 'Hide Studio Handbook' : 'Open Studio Handbook'}
+            className={`min-h-[38px] min-w-[38px] sm:min-h-[40px] px-2 sm:px-3 py-1.5 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#596B50] focus-visible:ring-offset-1 focus-visible:ring-offset-[#FAF9F5] ${
               isAdminGuideOpen
-                ? 'bg-[#4E5D49] text-[#FAF9F5] shadow-xs ring-2 ring-[#65765F]/35'
-                : 'bg-[#65765F] text-[#FAF9F5] hover:bg-[#576752] active:bg-[#4E5D49] shadow-xs'
+                ? 'bg-[#42503B] text-[#FAF9F5] shadow-xs ring-2 ring-[#596B50]/35'
+                : 'bg-[#596B50] text-[#FAF9F5] hover:bg-[#4C5C44] active:bg-[#42503B] shadow-xs'
             }`}
           >
             <HelpCircle size={17} />
@@ -1156,6 +1249,7 @@ export function StudioLayout({
           allowedCountries={countryScope.allowedCountries}
           onSelectCountry={handleSelectCountry}
           isSuperAdmin={canAdminActiveCountry}
+          canAccessIntelligence={canAccessIntelligence}
         />
 
         <main
@@ -1172,6 +1266,12 @@ export function StudioLayout({
           isOpen={isAdminGuideOpen}
           onClose={() => setIsAdminGuideOpen(false)}
           contextKey={guideContextKey}
+          role={session.role}
+          isCreator={isCreator}
+          isSuperAdmin={isSuperAdmin}
+          isCountrySuperAdmin={isCountrySuperAdmin}
+          canPublishLiveUpdates={canPublishLiveUpdates}
+          activeCountryCode={activeCountryCode}
         />
       </div>
     </div>

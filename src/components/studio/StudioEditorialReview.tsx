@@ -47,7 +47,11 @@ import { StudioTab } from './types';
 import { CuratorReviewSection } from './CuratorReviewSection';
 import { CuratorAttentionRadar } from './CuratorAttentionRadar';
 import { aggregateCuratorTasks } from '../../lib/curatorTaskService';
-import { getPartnerRecommendationProposals } from '../../lib/partnerProposalService';
+import {
+  fetchAuthoritativeProposals,
+  adaptPersistentProposalToUi,
+  PartnerRecommendationProposal,
+} from '../../lib/partnerProposalService';
 import { getLocalStudioDrafts, saveLocalStudioDraft } from '../../lib/recommendationWorkflowService';
 import { 
   fetchPartnerProfileReviewQueue, 
@@ -333,16 +337,68 @@ export function StudioEditorialReview({
     });
   }, [activeCountryCode, allRecs]);
 
-  // Live proposals queue (strictly isolated to active country)
-  const proposals = useMemo(() => {
-    try {
-      return getPartnerRecommendationProposals().filter((p) =>
-        isPartnerProposalForCountry(activeCountryId, p as any)
-      );
-    } catch {
-      return [];
+  // Live authoritative proposals queue (strictly isolated to active country)
+  const [authoritativeProposals, setAuthoritativeProposals] = useState<PartnerRecommendationProposal[]>([]);
+  const [proposalRefreshRevision, setProposalRefreshRevision] = useState(0);
+
+  useEffect(() => {
+    const handleProposalRefresh = () => setProposalRefreshRevision((prev) => prev + 1);
+    const handleStorage = (event: StorageEvent) => {
+      if (!event.key || event.key === 'idemo_partner_recommendation_proposals_v2') {
+        handleProposalRefresh();
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    window.addEventListener('focus', handleProposalRefresh);
+    window.addEventListener('idemo_partner_proposals_updated', handleProposalRefresh);
+    return () => {
+      window.removeEventListener('storage', handleStorage);
+      window.removeEventListener('focus', handleProposalRefresh);
+      window.removeEventListener('idemo_partner_proposals_updated', handleProposalRefresh);
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadAuthoritativeProposals() {
+      try {
+        const token = await getStudioAccessToken();
+        const res = await fetchAuthoritativeProposals('all', token);
+        if (cancelled) return;
+        if (!res.success) {
+          const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+          if (!isOffline) {
+            setAuthoritativeProposals([]);
+          }
+          return;
+        }
+        const deduped = new Map<string, PartnerRecommendationProposal>();
+        for (const rawProposal of res.proposals) {
+          const adapted = adaptPersistentProposalToUi(rawProposal);
+          if (adapted.id && !deduped.has(adapted.id)) {
+            deduped.set(adapted.id, adapted);
+          }
+        }
+        setAuthoritativeProposals(Array.from(deduped.values()));
+      } catch {
+        if (cancelled) return;
+        const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+        if (!isOffline) {
+          setAuthoritativeProposals([]);
+        }
+      }
     }
-  }, [activeCountryId]);
+    void loadAuthoritativeProposals();
+    return () => {
+      cancelled = true;
+    };
+  }, [proposalRefreshRevision]);
+
+  const proposals = useMemo(() => {
+    return authoritativeProposals.filter((p) =>
+      isPartnerProposalForCountry(activeCountryId, p as any)
+    );
+  }, [authoritativeProposals, activeCountryId]);
 
   // Aggregated curator tasks with deterministic SLA aging
   const curatorTasks = useMemo(() => {

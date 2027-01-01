@@ -382,6 +382,7 @@ export const zh: Record<string, any> = {
     "planner_today_mood_orbit_label": "Mood Orbit",
     "planner_today_mood_orbit_applied": "已结合您的 Mood Orbit 优化",
     "planner_today_mood_orbit_adjust": "调整",
+    "planner_today_use_mood_orbit_time": "使用 Mood Orbit 时长",
     "planner_today_apply": "应用",
     "planner_today_close": "关闭",
     "planner_today_plan_details": "行程详情",

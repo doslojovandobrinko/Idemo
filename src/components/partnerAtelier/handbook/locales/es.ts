@@ -20,7 +20,7 @@ export const HANDBOOK_ES: HandbookDictionary = {
     philosophyLine1: 'Nuestros visitantes coleccionan momentos inolvidables.',
     philosophyLine2: 'Nuestros socios y colaboradores son los artesanos que les dan vida.',
     philosophyLine3: 'IDEMO es el curador que los reúne.',
-    note: 'Doce páginas claras sobre su Pasaporte de Socio, ofertas, Tablón de Solicitudes Abiertas y reservas directas (0 % comisión).',
+    note: 'Primera visita: el PIN comunitario abre Socios; elija Convertirse en socio de IDEMO para crear su código y PIN personales de 4 dígitos (no necesita nombre de usuario), complete los 4 pasos del Pasaporte de Socio y envíelo a revisión. Luego acceda a Mi Taller con su código y PIN personales (ayuda: office@idemo.group). Doce páginas claras sobre Pasaporte, ofertas, Tablón de Solicitudes Abiertas y reservas directas (0 % comisión).',
     beginAction: 'Empezar →',
     contentsAction: 'Las 12 páginas',
   },
@@ -42,10 +42,11 @@ export const HANDBOOK_ES: HandbookDictionary = {
         ],
       },
       steps: [
-        'Abra Perfil y pasaporte y empiece por Presentación y fotografía.',
-        'Complete Contacto y licencias, Transporte e idiomas y Sede y área de servicio.',
+        'Elija Convertirse en socio de IDEMO y cree su código y PIN personales.',
+        'Complete los 4 pasos del Pasaporte: datos, servicios, presentación y revisión.',
+        'Envíelo a revisión y consulte el estado en Mi Taller.',
       ],
-      outcome: 'Cada sección obligatoria muestra un resumen guardado antes de enviar.',
+      outcome: 'Después acceda a Mi Taller con su código y PIN personales.',
     },
     {
       pageId: 'page_03',

@@ -24,7 +24,6 @@ const PRECACHE_ASSETS = Array.isArray(INJECTED_PRECACHE_ASSETS)
       '/idemo_icon_180.png',
       '/idemo_icon_192.png',
       '/idemo_icon_512.png',
-      '/idemo_hero_custom.png',
       '/idemo_hero_custom.png?v=2'
     ];
 
@@ -312,38 +311,51 @@ self.addEventListener('fetch', (event) => {
         : event.request;
 
     event.respondWith(
-      caches.open(IMAGE_CACHE).then((cache) => {
-        return cache.match(cacheKey).then((cachedResponse) => {
-          if (cachedResponse && isValidImageResponse(cachedResponse)) {
-            if (!useCorsFetch) {
-              fetch(buildFetchRequest())
-                .then((networkResponse) => {
-                  if (isValidImageResponse(networkResponse)) {
-                    cache.put(cacheKey, networkResponse);
-                  }
-                })
-                .catch(() => { /* Silent fallback when offline */ });
-            }
-            return cachedResponse;
+      (async () => {
+        // Reuse matching precached STATIC_CACHE assets (exact origin, path & query string)
+        // so precached same-origin images (e.g. hero) are served without duplicate fetches
+        // and always take priority over stale runtime copies in IMAGE_CACHE.
+        if (requestUrl.origin === self.location.origin) {
+          const staticCache = await caches.open(STATIC_CACHE);
+          const exactStaticKey = requestUrl.origin + requestUrl.pathname + requestUrl.search;
+          const staticMatch = await staticCache.match(exactStaticKey);
+          if (staticMatch && isValidImageResponse(staticMatch)) {
+            return staticMatch;
           }
+        }
 
-          if (cachedResponse) {
-            cache.delete(cacheKey).catch(() => {});
+        const cache = await caches.open(IMAGE_CACHE);
+        const cachedResponse = await cache.match(cacheKey);
+        if (cachedResponse && isValidImageResponse(cachedResponse)) {
+          if (!useCorsFetch) {
+            fetch(buildFetchRequest())
+              .then((networkResponse) => {
+                if (isValidImageResponse(networkResponse)) {
+                  cache.put(cacheKey, networkResponse);
+                }
+              })
+              .catch(() => { /* Silent fallback when offline */ });
           }
+          return cachedResponse;
+        }
 
-          return fetch(buildFetchRequest()).then((networkResponse) => {
-            if (isValidImageResponse(networkResponse)) {
-              cache.put(cacheKey, networkResponse.clone());
-            }
-            return networkResponse;
-          }).catch(() => {
-            return new Response(
-              '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><rect width="100%" height="100%" fill="#F6F5F2"/><text x="50%" y="50%" font-family="system-ui" font-size="8" fill="#8C8A7D" dominant-baseline="middle" text-anchor="middle">Media Offline</text></svg>',
-              { headers: { 'Content-Type': 'image/svg+xml' } }
-            );
-          });
-        });
-      })
+        if (cachedResponse) {
+          cache.delete(cacheKey).catch(() => {});
+        }
+
+        try {
+          const networkResponse = await fetch(buildFetchRequest());
+          if (isValidImageResponse(networkResponse)) {
+            cache.put(cacheKey, networkResponse.clone());
+          }
+          return networkResponse;
+        } catch {
+          return new Response(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><rect width="100%" height="100%" fill="#F6F5F2"/><text x="50%" y="50%" font-family="system-ui" font-size="8" fill="#8C8A7D" dominant-baseline="middle" text-anchor="middle">Media Offline</text></svg>',
+            { headers: { 'Content-Type': 'image/svg+xml' } }
+          );
+        }
+      })()
     );
     return;
   }

@@ -382,6 +382,7 @@ export const ru: Record<string, any> = {
     "planner_today_mood_orbit_label": "Mood Orbit",
     "planner_today_mood_orbit_applied": "Уточнено по вашему Mood Orbit",
     "planner_today_mood_orbit_adjust": "Изменить",
+    "planner_today_use_mood_orbit_time": "Время из Mood Orbit",
     "planner_today_apply": "Применить",
     "planner_today_close": "Закрыть",
     "planner_today_plan_details": "Детали плана",

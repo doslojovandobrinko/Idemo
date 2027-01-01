@@ -20,7 +20,7 @@ export const HANDBOOK_EN: HandbookDictionary = {
     philosophyLine1: "Our visitors collect life's unforgettable moments.",
     philosophyLine2: 'Our partners and associates are the artisans who bring them to life.',
     philosophyLine3: 'IDEMO is the curator who brings them together.',
-    note: 'Twelve concise pages covering your Partner Passport, offers, Open Requests Board, and direct guest bookings (0% commission).',
+    note: 'First visit: enter the Community PIN to unlock Partners, select Become an IDEMO Partner to set your personal code and 4-digit PIN (no username needed), complete the 4-step Partner Passport, and submit for review. Return later via My Atelier with your personal code and PIN (assistance: office@idemo.group). Twelve concise pages covering your Passport, offers, Open Requests Board, and direct guest bookings (0% commission).',
     beginAction: 'Begin exploring →',
     contentsAction: 'All 12 pages',
   },
@@ -42,10 +42,11 @@ export const HANDBOOK_EN: HandbookDictionary = {
         ],
       },
       steps: [
-        'Open Profile & Passport, then start with Introduction & photo.',
-        'Complete Contact & licences, Transport & languages, and Base & service area.',
+        'Select Become an IDEMO Partner and set your personal code and PIN.',
+        'Complete the 4 Passport steps: contact, services and area, introduction, and review.',
+        'Submit for review and track approval inside My Atelier.',
       ],
-      outcome: 'Every required section displays a saved summary before review.',
+      outcome: 'Return anytime via My Atelier with your personal code and PIN.',
     },
     {
       pageId: 'page_03',

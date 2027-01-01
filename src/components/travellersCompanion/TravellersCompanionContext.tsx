@@ -12,9 +12,12 @@
 import React, { createContext, useContext } from 'react';
 import type { CompanionHelpContextId } from './companionContextMap';
 
+export type CompanionPresentationMode = 'quick-help' | 'full-handbook';
+
 export interface OpenContextualCompanionArgs {
   contextId?: CompanionHelpContextId;
   originEl?: HTMLElement | null;
+  mode?: CompanionPresentationMode;
 }
 
 export interface TravellersCompanionContextValue {

@@ -12,3 +12,4 @@ supabase
 .env*
 !package.json
 !package-lock.json
+.recovery_checkpoints/

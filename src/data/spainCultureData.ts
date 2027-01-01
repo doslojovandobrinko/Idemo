@@ -12,7 +12,7 @@
 import type { UsefulTip, DidYouKnow } from '../types';
 import type { QuizQuestion } from './culturalQuizData';
 import type { SlangTerm } from '../components/SlangCrypt';
-import studioHeroSpain from '../assets/images/studio_hero_spain_1798225296936.jpg';
+import studioHeroSpain from '../assets/images/studio_opt/studio_hero_spain.webp';
 
 export interface SpainMonthlyCalendarCard {
   id: string;

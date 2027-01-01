@@ -777,6 +777,16 @@ export interface CreatorContinuityHistoryEntry {
   summary: Record<string, any>;
 }
 
+export interface ActiveCreatorSeat {
+  user_id?: string;
+  email?: string;
+  authority_source?: string;
+  granted_at?: string;
+  mfa_verified?: boolean;
+  is_caller?: boolean;
+  assigned?: boolean;
+}
+
 export interface CreatorContinuityStatus {
   success: boolean;
   error?: string;
@@ -786,16 +796,14 @@ export interface CreatorContinuityStatus {
   is_designated_successor: boolean;
   can_manage_succession: boolean;
   creator_initialized: boolean;
+  mutual_backup_mode?: boolean;
+  max_active_creators?: number;
+  active_creator_count?: number;
+  can_remove_co_creator_from_ui?: boolean;
   caller_mfa_verified: boolean;
   caller_fresh_mfa_ready: boolean;
-  active_creator: {
-    user_id?: string;
-    email?: string;
-    authority_source?: string;
-    granted_at?: string;
-    mfa_verified?: boolean;
-    assigned?: boolean;
-  } | null;
+  active_creator: ActiveCreatorSeat | null;
+  active_creators?: ActiveCreatorSeat[];
   designated_successor: {
     id: string;
     user_id: string;
@@ -819,9 +827,14 @@ export async function getCreatorContinuityStatusViaSupabase(): Promise<CreatorCo
     is_designated_successor: false,
     can_manage_succession: false,
     creator_initialized: false,
+    mutual_backup_mode: false,
+    max_active_creators: 1,
+    active_creator_count: 0,
+    can_remove_co_creator_from_ui: false,
     caller_mfa_verified: false,
     caller_fresh_mfa_ready: false,
     active_creator: null,
+    active_creators: [],
     designated_successor: null,
     history: [],
   };
@@ -845,6 +858,16 @@ export async function getCreatorContinuityStatusViaSupabase(): Promise<CreatorCo
     return { ...empty, error: String((data as any)?.error || 'Unavailable') };
   }
 
+  const rawActiveCreator = (data as any).active_creator || null;
+  const rawActiveCreators = Array.isArray((data as any).active_creators)
+    ? (data as any).active_creators
+    : rawActiveCreator
+      ? [rawActiveCreator]
+      : [];
+  const rawCount = typeof (data as any).active_creator_count === 'number'
+    ? (data as any).active_creator_count
+    : rawActiveCreators.length;
+
   return {
     success: true,
     is_creator: Boolean((data as any).is_creator),
@@ -852,9 +875,15 @@ export async function getCreatorContinuityStatusViaSupabase(): Promise<CreatorCo
     is_designated_successor: Boolean((data as any).is_designated_successor),
     can_manage_succession: Boolean((data as any).can_manage_succession),
     creator_initialized: Boolean((data as any).creator_initialized),
+    mutual_backup_mode: Boolean((data as any).mutual_backup_mode),
+    max_active_creators:
+      typeof (data as any).max_active_creators === 'number' ? (data as any).max_active_creators : 1,
+    active_creator_count: rawCount,
+    can_remove_co_creator_from_ui: false,
     caller_mfa_verified: Boolean((data as any).caller_mfa_verified),
     caller_fresh_mfa_ready: Boolean((data as any).caller_fresh_mfa_ready),
-    active_creator: (data as any).active_creator || null,
+    active_creator: rawActiveCreator,
+    active_creators: rawActiveCreators,
     designated_successor: (data as any).designated_successor || null,
     history: Array.isArray((data as any).history) ? (data as any).history : [],
   };

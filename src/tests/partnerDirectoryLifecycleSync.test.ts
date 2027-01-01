@@ -12,6 +12,12 @@ import {
   migrateApprovedPassportToDirectory,
   getPersistedPartnerOverrides,
   getPartnerLifecycleState,
+  getLocalizedCountryDisplayName,
+  resolveNeutralCountryLocationFallback,
+  resolveAuthoritativePartnerCountryOwnership,
+  isPartnerEligibleForPublicDirectory,
+  fetchPublicApprovedPartnersDirectory,
+  savePartnerProfile,
 } from '../lib/partnerLifecycleService';
 import { persistPartnerLifecycleToServer } from '../lib/partnerService';
 import { safeStorage } from '../lib/safeStorage';
@@ -58,7 +64,7 @@ async function runTests() {
       path.resolve(process.cwd(), 'supabase/functions/partner_resolution/index.ts'),
       'utf8'
     );
-    assert.match(edgeFnCode, /pathname\.endsWith\("\/admin\/partner-lifecycle"\) && req\.method === "POST"/);
+    assert.match(edgeFnCode, /routePath === "\/admin\/partner-lifecycle" && method === "POST"/);
     assert.match(edgeFnCode, /admin_update_partner_lifecycle_secure/);
     assert.match(edgeFnCode, /studio_lifecycle_stage, studio_verification_status, concierge_routing_eligible/);
 
@@ -208,7 +214,167 @@ async function runTests() {
       `Invariant tests failed: ${failedInvariants.map(f => `${f.testId} (${f.actual})`).join('; ')}`
     );
 
-    console.log(`ALL_SYNC_TESTS_PASSED (${invariantResults.length} lifecycle invariants + 5 cross-device sync checks)`);
+    // 7. P2.2C scalable multi-country directory correction checks (all 8 + future PT + fail-closed ZZ/unknown)
+    const all8Countries = ['RS', 'ME', 'HR', 'HU', 'ES', 'IT', 'GR', 'TR'] as const;
+    const all7Langs = ['en', 'sr', 'hu', 'de', 'es', 'ru', 'zh'] as const;
+
+    // 7a. All 8 countries hydrate cleanly with neutral country-only fallbacks (never fabricated cities, never defaulting to Serbia)
+    safeStorage.removeItem('idemo_partner_overrides_v1');
+    for (let idx = 0; idx < all8Countries.length; idx++) {
+      const cc = all8Countries[idx];
+      const pid = `90000000-0000-4000-8000-0000000000${String(idx + 10)}`;
+      const migrated = migrateApprovedPassportToDirectory(
+        {
+          partner_id: pid,
+          partner_code: `GUIDE${cc}01`,
+          partner_name: `Guide ${cc}`,
+          country_code: cc,
+          review_status: 'approved',
+          studio_lifecycle_stage: 'Active',
+          studio_verification_status: 'verified',
+          concierge_routing_eligible: true,
+        },
+        pid,
+        { suppressEvent: true }
+      );
+      assert.equal(migrated.countryCode, cc, `Country ${cc} should preserve exact countryCode`);
+      assert.ok(migrated.locationEn && migrated.locationEn.trim().length > 0, `${cc} fallback locationEn non-empty`);
+      assert.ok(migrated.locationSr && migrated.locationSr.trim().length > 0, `${cc} fallback locationSr non-empty`);
+      assert.ok(migrated.locationZh && migrated.locationZh.trim().length > 0, `${cc} fallback locationZh non-empty`);
+      if (cc !== 'RS') {
+        assert.ok(
+          !/belgrade|beograd|serbia|srbija/i.test(migrated.locationEn || ''),
+          `${cc} must never fall back to Serbia placeholder (${migrated.locationEn})`
+        );
+      }
+      // Must never fabricate cities for neutral fallback
+      assert.ok(!/kotor|budapest|zagreb|belgrade|madrid|rome|athens|istanbul/i.test(migrated.locationEn || ''));
+    }
+
+    // 7b. Future valid ISO-2 country (PT) resolves localized display names across all 7 languages without crashing
+    for (const lang of all7Langs) {
+      const label = getLocalizedCountryDisplayName('PT', lang);
+      assert.ok(label.length > 0 && label !== 'PT', `Future country PT should resolve localized label in ${lang}`);
+      assert.ok(!/serbia|srbija/i.test(label));
+    }
+    const ptFallback = resolveNeutralCountryLocationFallback('PT');
+    assert.equal(ptFallback.en, 'Portugal');
+    assert.ok(ptFallback.sr.length > 0 && ptFallback.zh.length > 0);
+
+    // 7c. Existing explicit localized locations are preserved intact
+    const explicitLocId = '90000000-0000-4000-8000-000000000055';
+    const withExplicitLoc = migrateApprovedPassportToDirectory(
+      {
+        partner_id: explicitLocId,
+        partner_code: 'ESGUIDE99',
+        partner_name: 'Andalusia Guide',
+        country_code: 'ES',
+        review_status: 'approved',
+        studio_lifecycle_stage: 'Active',
+        studio_profile_overrides: {
+          locationEn: 'Seville & Andalusia',
+          locationSr: 'Sevilja i Andaluzija',
+          locationZh: '塞维利亚与安达卢西亚',
+        },
+      },
+      explicitLocId,
+      { suppressEvent: true }
+    );
+    assert.equal(withExplicitLoc.locationEn, 'Seville & Andalusia');
+    assert.equal(withExplicitLoc.locationSr, 'Sevilja i Andaluzija');
+    assert.equal(withExplicitLoc.locationZh, '塞维利亚与安达卢西亚');
+
+    // 7d. Missing, unknown, malformed, user-assigned, and ZZ countries fail safely to empty fallback (never throw, never default to RS)
+    for (const invalidCc of ['', '   ', 'ZZ', 'zz', 'XA', 'QM', 'INVALID', '123', null, undefined]) {
+      const fb = resolveNeutralCountryLocationFallback(invalidCc as any);
+      assert.deepEqual(fb, { en: '', sr: '', zh: '' }, `Invalid/ZZ country ${String(invalidCc)} must yield empty fallback`);
+    }
+    const missingCountryPartner = migrateApprovedPassportToDirectory(
+      {
+        partner_id: '90000000-0000-4000-8000-000000000066',
+        partner_code: 'UNASSIGNED01',
+        partner_name: 'No Country Guide',
+        review_status: 'approved',
+      },
+      '90000000-0000-4000-8000-000000000066',
+      { suppressEvent: true }
+    );
+    assert.equal(missingCountryPartner.countryCode, undefined, 'Missing country must NEVER default to RS');
+    assert.equal(missingCountryPartner.locationEn, '');
+
+    // 7e. Cross-country conflict fails closed & existing partner country cannot be silently transferred
+    const conflictRes = resolveAuthoritativePartnerCountryOwnership({
+      country_code: 'ES',
+      canonical_region: 'sa-me-boka',
+      partner_code: 'CONFLICT01',
+    });
+    assert.equal(conflictRes.conflict, true);
+    assert.equal(conflictRes.countryCode, null);
+
+    const existingMeId = '90000000-0000-4000-8000-000000000011';
+    const attemptedTransfer = migrateApprovedPassportToDirectory(
+      {
+        partner_id: existingMeId,
+        partner_code: 'GUIDEME01',
+        partner_name: 'Guide ME',
+        country_code: 'HR', // attempted cross-country transfer from ME -> HR
+        review_status: 'approved',
+        studio_lifecycle_stage: 'Active',
+      },
+      existingMeId,
+      { suppressEvent: true }
+    );
+    assert.equal(attemptedTransfer.countryCode, 'ME', 'Existing partner country ownership must never silently transfer');
+
+    const savedTransferAttempt = savePartnerProfile({
+      ...attemptedTransfer,
+      countryCode: 'IT',
+    });
+    assert.equal(savedTransferAttempt.countryCode, 'ME', 'savePartnerProfile must preserve existing countryCode');
+
+    // 7f. Public directory fails closed on ZZ, templates, missing/conflicting country, and cross-country records
+    assert.equal(isPartnerEligibleForPublicDirectory('ZZ', { id: 'p-zz', country_code: 'ZZ', public_code: 'ZZ01' }), false);
+    assert.equal(isPartnerEligibleForPublicDirectory('ES', { id: 'p-zz', country_code: 'ZZ', public_code: 'ZZ01' }), false);
+    assert.equal(
+      isPartnerEligibleForPublicDirectory('RS', {
+        id: 'a0000000-0000-0000-0000-000000000099',
+        country_code: 'RS',
+        public_code: 'IDEMO-RS',
+        is_onboarding_template: true,
+      }),
+      false
+    );
+    assert.equal(
+      isPartnerEligibleForPublicDirectory('ES', {
+        id: '90000000-0000-4000-8000-000000000099',
+        country_code: 'ES',
+        public_code: 'IDEMO-ES',
+        is_onboarding_template: true,
+      }),
+      false
+    );
+    assert.equal(
+      isPartnerEligibleForPublicDirectory('RS', {
+        id: '90000000-0000-4000-8000-000000000066',
+        public_code: 'UNASSIGNED01',
+      }),
+      false
+    );
+
+    // 7g. fetchPublicApprovedPartnersDirectory supports ES/IT/GR/TR/PT and fails closed on ZZ & unknown
+    delete process.env.VITE_SUPABASE_URL;
+    delete process.env.VITE_SUPABASE_ANON_KEY;
+    const esDir = await fetchPublicApprovedPartnersDirectory('ES');
+    assert.equal(esDir.success, true);
+    assert.ok(esDir.partners.some((p) => p.publicCode === 'GUIDEESS01' || p.publicCode === 'GUIDEEST01' || p.publicCode === 'GUIDEES01'));
+    assert.ok(esDir.partners.every((p) => p.countryCode === 'ES'));
+    const zzDir = await fetchPublicApprovedPartnersDirectory('ZZ');
+    assert.equal(zzDir.success, true);
+    assert.equal(zzDir.partners.length, 0);
+
+    console.log(
+      `ALL_SYNC_TESTS_PASSED (${invariantResults.length} lifecycle invariants + 5 cross-device sync checks + 7 P2.2C directory checks)`
+    );
   } finally {
     globalThis.fetch = origFetch;
     if (prevUrl === undefined) delete process.env.VITE_SUPABASE_URL;

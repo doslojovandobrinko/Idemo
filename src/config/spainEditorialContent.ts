@@ -11,7 +11,7 @@
  * Belgrade, RSD, HUF, or EXPO 2027.
  */
 
-import studioHeroSpain from '../assets/images/studio_hero_spain_1798225296936.jpg';
+import studioHeroSpain from '../assets/images/studio_opt/studio_hero_spain.webp';
 
 export interface SpainInsiderCopy {
   featuredTitle: string;

@@ -19,26 +19,26 @@
 
 import { getOptimizedImageUrl } from '../utils/assetHelper';
 
-// Existing Creator-approved local country hero / selector assets
-import studioHeroSerbia from '../assets/images/studio_hero_serbia_1798225294991.jpg';
-import studioHeroSpain from '../assets/images/studio_hero_spain_1798225296936.jpg';
-import selectorSerbiaUvac from '../assets/images/selector_serbia_uvac_1797010609626.jpg';
-import selectorMontenegroKotor from '../assets/images/selector_montenegro_kotor_1797010610272.jpg';
-import selectorCroatiaDubrovnik from '../assets/images/selector_croatia_dubrovnik_clean_1797010636153.jpg';
-import selectorHungaryBudapest from '../assets/images/selector_hungary_budapest_1797010613159.jpg';
-import selectorItalyColosseum from '../assets/images/selector_italy_colosseum_1798098540351.jpg';
-import selectorGreeceSantorini from '../assets/images/selector_greece_santorini_1798098539519.jpg';
-import selectorSpainSeville from '../assets/images/selector_spain_seville_1798098538457.jpg';
-import selectorTurkeyCappadocia from '../assets/images/selector_turkey_cappadocia_1798098538748.jpg';
+// Existing Creator-approved local country hero / selector assets (optimized WebP; originals preserved for Supabase offload)
+import studioHeroSerbia from '../assets/images/studio_opt/studio_hero_serbia.webp';
+import studioHeroSpain from '../assets/images/studio_opt/studio_hero_spain.webp';
+import selectorSerbiaUvac from '../assets/images/selector_opt/selector_serbia.webp';
+import selectorMontenegroKotor from '../assets/images/selector_opt/selector_montenegro.webp';
+import selectorCroatiaDubrovnik from '../assets/images/selector_opt/selector_croatia.webp';
+import selectorHungaryBudapest from '../assets/images/selector_opt/selector_hungary.webp';
+import selectorItalyColosseum from '../assets/images/selector_opt/selector_italy.webp';
+import selectorGreeceSantorini from '../assets/images/selector_opt/selector_greece.webp';
+import selectorSpainSeville from '../assets/images/selector_opt/selector_spain.webp';
+import selectorTurkeyCappadocia from '../assets/images/selector_opt/selector_turkey.webp';
 
 // Neutral, geographically unidentifiable editorial illustrations (shared safely across countries)
-import neutralHeroPanorama from '../assets/images/studio_neutral_hero_panorama_1798226621337.jpg';
-import neutralCardLandscape from '../assets/images/studio_neutral_card_landscape_1798226622178.jpg';
-import neutralCardEditorial from '../assets/images/studio_neutral_card_editorial_1798226622272.jpg';
-import neutralGuideWorkspace from '../assets/images/studio_guide_workspace_1798225298886.jpg';
-import neutralGuideTeamInvite from '../assets/images/studio_guide_team_invite_1798225298669.jpg';
-import neutralGuideImportList from '../assets/images/studio_guide_import_list_1798225297030.jpg';
-import neutralGuideCompass from '../assets/images/studio_guide_neutral_compass_1798226623753.jpg';
+import neutralHeroPanorama from '../assets/images/studio_opt/studio_neutral_hero_panorama.webp';
+import neutralCardLandscape from '../assets/images/studio_opt/studio_neutral_card_landscape.webp';
+import neutralCardEditorial from '../assets/images/studio_opt/studio_neutral_card_editorial.webp';
+import neutralGuideWorkspace from '../assets/images/studio_opt/studio_guide_workspace.webp';
+import neutralGuideTeamInvite from '../assets/images/studio_opt/studio_guide_team_invite.webp';
+import neutralGuideImportList from '../assets/images/studio_opt/studio_guide_import_list.webp';
+import neutralGuideCompass from '../assets/images/studio_opt/studio_guide_neutral_compass.webp';
 
 export type StudioMediaSlotKey =
   | 'hero'

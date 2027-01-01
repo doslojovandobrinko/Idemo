@@ -604,6 +604,9 @@ export async function runDailyAgent007RefreshWorker(
   }
 
   const supabase = getSupabaseClient();
+  if (!supabase) {
+    return { success: false, proposalsCreated: 0, skippedCuratorLocked: 0, error: "Supabase client unavailable" };
+  }
   
   // 1. Acquire Atomic Execution Lock
   const { data: lockAcquired, error: lockErr } = await supabase.rpc("agent_007_acquire_execution_lock_secure", {

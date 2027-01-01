@@ -236,23 +236,51 @@ export function StudioDestinationPreview({
   );
   const activeDeckBucket = buckets[selectedDeckCountry];
 
+  const liveStatusByCode = useMemo(() => {
+    const map: Record<PreviewFeaturedCode, boolean> = {
+      ES: false,
+      GR: false,
+      TR: false,
+      IT: false,
+    };
+    for (const spec of PREVIEW_FEATURED_DESTINATIONS) {
+      const entry = countryScope.allowedCountries.find((c) => c.countryCode === spec.code);
+      map[spec.code] =
+        entry?.publicLaunchStatus === 'LIVE' && entry?.isTestCountry !== true;
+    }
+    return map;
+  }, [countryScope.allowedCountries]);
+
+  const liveCountryCount = useMemo(
+    () => PREVIEW_FEATURED_DESTINATIONS.filter((d) => liveStatusByCode[d.code]).length,
+    [liveStatusByCode]
+  );
+  const allFourLive = liveCountryCount === PREVIEW_FEATURED_DESTINATIONS.length;
+  const activeDeckIsLive = liveStatusByCode[selectedDeckCountry];
+
   return (
     <div className="space-y-6 pb-10" data-testid="studio-destination-preview-section">
       {/* Header Banner */}
       <div className="bg-white border border-[#E4E0D6] rounded-2xl p-5 sm:p-6 shadow-xs">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div className="space-y-1.5">
-            <div className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#800020]">
-              <Lock size={13} />
-              <span>Private Studio Draft Preview · Governance 1.3</span>
+            <div className={`inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] ${allFourLive ? 'text-[#3B5728]' : 'text-[#800020]'}`}>
+              {allFourLive ? <CheckCircle2 size={13} /> : <Lock size={13} />}
+              <span>
+                {allFourLive
+                  ? 'All 4 Destinations Publicly Live · Governance 1.3'
+                  : liveCountryCount > 0
+                    ? `Mixed Release Status (${liveCountryCount}/4 Live) · Governance 1.3`
+                    : 'Private Studio Draft Preview · Governance 1.3'}
+              </span>
             </div>
             <h1 className="font-serif text-2xl sm:text-[28px] font-bold text-[#1F2119] tracking-tight leading-tight">
               Spain, Greece, Turkey &amp; Italy Visitor Preview
             </h1>
             <p className="text-sm text-[#5B5D51] max-w-2xl leading-relaxed">
-              Inspect the full interactive IDEMO Visitor App for Spain, Greece, Turkey, and Italy with live Supabase drafts,
-              approved private Storage photography, and all seven languages — while keeping draft destinations
-              strictly private until public release.
+              {allFourLive
+                ? 'Inspect the full interactive IDEMO Visitor App for Spain, Greece, Turkey, and Italy across all seven languages. All four destinations are currently marked LIVE in Supabase.'
+                : 'Inspect the full interactive IDEMO Visitor App for Spain, Greece, Turkey, and Italy across all seven languages. LIVE destinations are visible publicly; draft destinations remain strictly private until public release.'}
             </p>
           </div>
 
@@ -263,7 +291,7 @@ export function StudioDestinationPreview({
               className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#FAF9F5] border border-[#DED9CD] hover:border-[#2D3025] text-xs font-semibold text-[#2D3025] inline-flex items-center gap-2 transition-colors cursor-pointer"
             >
               <RefreshCw size={14} />
-              <span>Refresh Drafts</span>
+              <span>{allFourLive ? 'Refresh Status' : 'Refresh Drafts'}</span>
             </button>
           </div>
         </div>
@@ -332,6 +360,8 @@ export function StudioDestinationPreview({
           const isReady = bucket.status === 'ready' && bucket.recs.length > 0;
           const isLoading = bucket.status === 'loading';
           const isSelectedDeck = selectedDeckCountry === spec.code;
+          const isCountryLive = liveStatusByCode[spec.code];
+          const publishedCount = bucket.recs.filter((r) => (r as any).isPublished !== false).length;
 
           return (
             <article
@@ -355,12 +385,19 @@ export function StudioDestinationPreview({
                 <div className="absolute top-3.5 left-3.5 right-3.5 flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FAF9F5]/95 text-[#1F2119] text-xs font-semibold shadow-xs">
                     <span>{getCountryFlagEmoji(spec.code)}</span>
-                    <span>{spec.code} · Draft Preview</span>
+                    <span>{isCountryLive ? `${spec.code} · Live` : `${spec.code} · Draft Preview`}</span>
                   </span>
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#1F2119]/80 text-[#FAF9F5] text-[11px] font-medium backdrop-blur-xs">
-                    <ShieldCheck size={12} className="text-[#D4B675]" />
-                    <span>Publicly Hidden</span>
-                  </span>
+                  {isCountryLive ? (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#2E4A21]/90 text-[#FAF9F5] text-[11px] font-medium backdrop-blur-xs">
+                      <CheckCircle2 size={12} className="text-[#C8E6B5]" />
+                      <span>Publicly Live</span>
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#1F2119]/80 text-[#FAF9F5] text-[11px] font-medium backdrop-blur-xs">
+                      <ShieldCheck size={12} className="text-[#D4B675]" />
+                      <span>Publicly Hidden</span>
+                    </span>
+                  )}
                 </div>
 
                 <div className="absolute bottom-3.5 left-4 right-4 text-white">
@@ -386,7 +423,13 @@ export function StudioDestinationPreview({
                       <div className="mt-1 font-serif text-xl font-bold text-[#1F2119]">
                         {isLoading ? '…' : bucket.recs.length}
                       </div>
-                      <div className="text-[11px] text-[#5B5D51]">Live drafts</div>
+                      <div className="text-[11px] text-[#5B5D51]">
+                        {isLoading
+                          ? 'Loading…'
+                          : isCountryLive
+                            ? `${publishedCount} published`
+                            : 'Live drafts'}
+                      </div>
                     </div>
 
                     <div className="bg-[#FAF9F5] border border-[#ECE8DF] rounded-xl p-3">
@@ -501,14 +544,15 @@ export function StudioDestinationPreview({
             <div className="flex items-center gap-2">
               <Sparkles size={15} className="text-[#800020]" />
               <h3 className="font-serif text-xl font-bold text-[#1F2119]">
-                {getCountryFlagEmoji(activeDeckSpec.code)} {activeDeckSpec.nameEn} Live Draft Deck
+                {getCountryFlagEmoji(activeDeckSpec.code)} {activeDeckSpec.nameEn}{' '}
+                {activeDeckIsLive ? 'Live Visitor Deck' : 'Live Draft Deck'}
               </h3>
               <span className="px-2 py-0.5 rounded-md bg-[#FAF6EC] border border-[#E2DBC7] text-[11px] font-semibold text-[#7A5A1A]">
                 {previewLang.toUpperCase()}
               </span>
             </div>
             <p className="text-xs text-[#5B5D51] mt-1">
-              Tap any curation below to open its full Visitor App Detail Screen with signed hero &amp; gallery photography.
+              Tap any curation below to open its full Visitor App Detail Screen with hero &amp; gallery photography.
             </p>
           </div>
 

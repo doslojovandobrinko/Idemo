@@ -95,6 +95,11 @@ const VISIT_POLICY_LABELS: Record<MadeInSerbiaLang, Record<MadeInSerbiaVisitPoli
     appointment_only: '需提前预约',
     check_availability: '请先确认库存',
   },
+  hu: {
+    walk_in: 'Bejelentkezés nélkül',
+    appointment_only: 'Előzetes egyeztetéssel',
+    check_availability: 'Elérhetőség ellenőrzése',
+  },
 };
 
 const REPLY_WINDOW_COPY: Record<
@@ -141,6 +146,12 @@ const REPLY_WINDOW_COPY: Record<
     contactRequiredError: '请填写电子邮箱或电话号码，以便主办方确认。',
     expectedReplyPrefix: '主办方回复期限：',
     sessionCutoffPassed: '该场次已超过预约截止时间。',
+  },
+  hu: {
+    contactRequiredLabel: 'E-mail vagy telefon (a visszaigazoláshoz kötelező)',
+    contactRequiredError: 'Adjon meg egy e-mail-címet vagy telefonszámot, hogy a vendéglátó visszaigazolhasson.',
+    expectedReplyPrefix: 'Vendéglátói válaszidő: legkésőbb',
+    sessionCutoffPassed: 'Erre az időpontra már lejárt a jelentkezési határidő.',
   },
 };
 

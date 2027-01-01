@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import type { CountryIsoCode } from '../../config/countries';
 import { 
   X, 
@@ -38,7 +38,8 @@ import {
   retirePartnerAction, 
   reactivatePartnerAction 
 } from '../../lib/partnerLifecycleService';
-import { provisionNewPartnerOnServer, persistPartnerLifecycleToServer, PartnerDirectoryLifecycleAction } from '../../lib/partnerService';
+import { provisionPartnerInStudio, persistPartnerLifecycleToServer, PartnerDirectoryLifecycleAction } from '../../lib/partnerService';
+import { generateOnboardingIdempotencyKey } from '../../lib/partnerOnboardingState';
 import {
   fetchAdminPartnerPrivileges,
   togglePartnerPrivilegePermissionAdmin,
@@ -177,7 +178,9 @@ export function PartnerEditorModal({
   const [notificationFrequency, setNotificationFrequency] = useState<'Immediate' | 'Daily Digest'>('Immediate');
   const [expertiseInput, setExpertiseInput] = useState<string>('');
   const [linkedRecsInput, setLinkedRecsInput] = useState<string>('');
-  const [initialPinInput, setInitialPinInput] = useState<string>('1002');
+  const [publicCodeInput, setPublicCodeInput] = useState<string>('');
+  const [initialPinInput, setInitialPinInput] = useState<string>('');
+  const provisionIdempotencyKeyRef = useRef<string>(generateOnboardingIdempotencyKey());
   const [activeTab, setActiveTab] = useState<'info' | 'contact' | 'routing' | 'governance'>('info');
   const [syncFeedback, setSyncFeedback] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
   const [isSyncingRemote, setIsSyncingRemote] = useState<boolean>(false);
@@ -258,6 +261,9 @@ export function PartnerEditorModal({
       setLifecycleStage('Candidate');
       setExpertiseInput('Licensed tourist guide service');
       setLinkedRecsInput(defaultRecExample);
+      setPublicCodeInput('');
+      setInitialPinInput('');
+      provisionIdempotencyKeyRef.current = generateOnboardingIdempotencyKey();
     }
   }, [initialPartner, isOpen, effectiveCountryCode, isMontenegro]);
 
@@ -584,7 +590,8 @@ export function PartnerEditorModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.nameEn) {
+    if (isSyncingRemote) return;
+    if (!form.nameEn || !form.nameEn.trim()) {
       setSyncFeedback({ type: 'error', text: 'Please provide a partner name.' });
       return;
     }
@@ -592,14 +599,125 @@ export function PartnerEditorModal({
     const updatedExpertise = expertiseInput.split('\n').map(s => s.trim()).filter(Boolean);
     const updatedLinkedRecs = linkedRecsInput.split('\n').map(s => s.trim()).filter(Boolean);
 
-    let resolvedId = form.id || `P-${Math.floor(100 + Math.random() * 900)}`;
-    if (!isEditing && initialPinInput && /^[0-9]{4}$/.test(initialPinInput.trim()) && initialPinInput.trim() !== '1611') {
-      const provRes = await provisionNewPartnerOnServer(form.nameEn.trim(), initialPinInput.trim());
-      if (provRes.success && provRes.partnerId) {
-        resolvedId = provRes.partnerId;
+    const profileOverrides = {
+      nameEn: form.nameEn.trim(),
+      nameSr: (form.nameSr || form.nameEn).trim(),
+      nameZh: (form.nameZh || form.nameEn || '').trim(),
+      category: form.category || 'Tourist Guide',
+      partnerType: form.partnerType || 'Individual',
+      locationEn: form.locationEn || selectedServiceAreas[0] || (isMontenegro ? 'Boka Bay & Kotor' : 'Belgrade'),
+      locationSr: form.locationSr,
+      locationZh: form.locationZh,
+      phone: form.phone,
+      email: form.email,
+      whatsApp: form.whatsApp,
+      website: form.website,
+      directContactAvailable: form.directContactAvailable,
+      directBookingPhone: form.directBookingPhone,
+      directBookingWhatsApp: form.directBookingWhatsApp,
+      directBookingEmail: form.directBookingEmail,
+      directBookingUrl: form.directBookingUrl,
+      directBookingNotes: form.directBookingNotes,
+      serviceAreas: selectedServiceAreas,
+      languages: selectedLanguages,
+      expertise: updatedExpertise,
+      linkedRecommendations: updatedLinkedRecs,
+    };
+
+    if (!isEditing) {
+      const cleanCountry = String(form.countryCode || effectiveCountryCode || '').trim().toUpperCase();
+      const cleanPublicCode = publicCodeInput.trim().replace(/\s+/g, ' ').toUpperCase();
+      const cleanTempPin = initialPinInput.trim();
+
+      if (!cleanCountry || cleanCountry === 'ZZ') {
+        setSyncFeedback({
+          type: 'error',
+          text: 'Manual partner creation requires a valid non-test destination country.',
+        });
+        return;
+      }
+      if (!cleanPublicCode || cleanPublicCode.length < 3 || cleanPublicCode.length > 16) {
+        setSyncFeedback({
+          type: 'error',
+          text: 'Please provide a unique Partner Public Code (3–16 characters).',
+        });
+        return;
+      }
+      if (/^IDEMO([-_\s]|$)/i.test(cleanPublicCode)) {
+        setSyncFeedback({
+          type: 'error',
+          text: 'Codes starting with IDEMO are reserved for country onboarding templates.',
+        });
+        return;
+      }
+      if (!/^[0-9]{4}$/.test(cleanTempPin)) {
+        setSyncFeedback({
+          type: 'error',
+          text: 'Please provide a temporary 4-digit initial PIN (partner must replace it on first sign-in).',
+        });
+        return;
+      }
+
+      setIsSyncingRemote(true);
+      setSyncFeedback(null);
+      try {
+        const provRes = await provisionPartnerInStudio({
+          countryCode: cleanCountry,
+          partnerName: form.nameEn.trim(),
+          publicCode: cleanPublicCode,
+          tempPin: cleanTempPin,
+          profileOverrides,
+          idempotencyKey: provisionIdempotencyKeyRef.current,
+        });
+
+        if (!provRes.success || !provRes.partnerId) {
+          if (provRes.error === 'IDEMPOTENCY_PAYLOAD_CONFLICT') {
+            provisionIdempotencyKeyRef.current = generateOnboardingIdempotencyKey();
+          }
+          setSyncFeedback({
+            type: 'error',
+            text: `Partner provisioning failed (${provRes.error || 'ERROR'}): ${provRes.message || 'Check Studio permissions and target country scope.'}`,
+          });
+          return;
+        }
+
+        const newlyProvisionedPartner: Partner = {
+          ...form,
+          id: provRes.partnerId,
+          publicCode: provRes.publicCode || cleanPublicCode,
+          countryCode: (provRes.countryCode || cleanCountry) as CountryIsoCode,
+          nameEn: provRes.name || form.nameEn.trim(),
+          nameSr: form.nameSr || form.nameEn.trim(),
+          nameZh: form.nameZh || form.nameEn.trim(),
+          category: form.category || 'Tourist Guide',
+          partnerType: form.partnerType || 'Individual',
+          pinHash: '0000000000000000000000000000000000000000000000000000000000000000',
+          verificationStatus: 'unverified',
+          stage: 'Candidate',
+          status: 'invited',
+          conciergeRoutingEligible: 'No',
+          canPublishPrivileges: false,
+          canPublishPrivateEscapes: false,
+          serviceAreas: selectedServiceAreas,
+          languages: selectedLanguages,
+          locationEn: form.locationEn || selectedServiceAreas[0] || (isMontenegro ? 'Boka Bay & Kotor' : 'Belgrade'),
+          expertise: updatedExpertise,
+          linkedRecommendations: updatedLinkedRecs,
+        } as Partner;
+
+        const savedNew = savePartnerProfile(newlyProvisionedPartner);
+        const stNew = getPartnerLifecycleState(savedNew);
+        setInitialPinInput('');
+        provisionIdempotencyKeyRef.current = generateOnboardingIdempotencyKey();
+        onSave(savedNew, stNew.stage);
+        onClose();
+        return;
+      } finally {
+        setIsSyncingRemote(false);
       }
     }
 
+    const resolvedId = form.id || `P-${Math.floor(100 + Math.random() * 900)}`;
     const updatedPartner: Partner = {
       ...form,
       id: resolvedId,
@@ -625,28 +743,6 @@ export function PartnerEditorModal({
     setIsSyncingRemote(true);
     setSyncFeedback(null);
     try {
-      const profileOverrides = {
-        nameEn: saved.nameEn,
-        nameSr: saved.nameSr,
-        nameZh: saved.nameZh,
-        category: saved.category,
-        partnerType: saved.partnerType,
-        locationEn: saved.locationEn,
-        locationSr: saved.locationSr,
-        locationZh: saved.locationZh,
-        phone: saved.phone,
-        email: saved.email,
-        whatsApp: saved.whatsApp,
-        website: saved.website,
-        directContactAvailable: saved.directContactAvailable,
-        directBookingPhone: saved.directBookingPhone,
-        directBookingWhatsApp: saved.directBookingWhatsApp,
-        directBookingEmail: saved.directBookingEmail,
-        directBookingUrl: saved.directBookingUrl,
-        directBookingNotes: saved.directBookingNotes,
-        expertise: saved.expertise || [],
-        linkedRecommendations: saved.linkedRecommendations || [],
-      };
       const res = await persistPartnerLifecycleToServer(resolvedId, 'save_profile', { profileOverrides });
       if (!res.success) {
         setSyncFeedback({
@@ -802,18 +898,49 @@ export function PartnerEditorModal({
               </div>
 
               {!isEditing && (
-                <div>
-                  <label className="block font-mono text-[10px] uppercase font-bold text-[#8C8A7D] mb-1">
-                    Initial 4-Digit Portal Passcode (PIN)
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={4}
-                    value={initialPinInput}
-                    onChange={(e) => setInitialPinInput(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                    placeholder="e.g. 1002"
-                    className="w-full sm:w-48 h-10 px-3 bg-[#FAF9F5] border border-[#E5E3DB] focus:border-[#23251E] rounded-xl text-xs font-mono font-bold text-[#1E2E20] outline-none tracking-widest"
-                  />
+                <div className="p-4 bg-[#FAF9F5] border border-[#E5E3DB] rounded-2xl space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono text-[10px] uppercase font-bold text-[#1E2E20]">
+                      Authoritative Studio Provisioning ({effectiveCountryCode})
+                    </span>
+                    <span className="font-mono text-[10px] uppercase font-bold text-[#8C8A7D]">
+                      Starts Unverified • Must Replace PIN on First Sign-In
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block font-mono text-[10px] uppercase font-bold text-[#8C8A7D] mb-1">
+                        Partner Public Code (3–16 chars) *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        maxLength={16}
+                        data-testid="studio-provision-public-code-input"
+                        value={publicCodeInput}
+                        onChange={(e) => setPublicCodeInput(e.target.value.toUpperCase().slice(0, 16))}
+                        placeholder="e.g. KAFANA_ZORA"
+                        className="w-full h-10 px-3 bg-white border border-[#E5E3DB] focus:border-[#23251E] rounded-xl text-xs font-mono font-bold text-[#1E2E20] outline-none tracking-wider"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-mono text-[10px] uppercase font-bold text-[#8C8A7D] mb-1">
+                        Temporary 4-Digit Initial PIN *
+                      </label>
+                      <input
+                        type="password"
+                        inputMode="numeric"
+                        autoComplete="new-password"
+                        required
+                        maxLength={4}
+                        data-testid="studio-provision-temp-pin-input"
+                        value={initialPinInput}
+                        onChange={(e) => setInitialPinInput(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                        placeholder="4 digits"
+                        className="w-full sm:w-48 h-10 px-3 bg-white border border-[#E5E3DB] focus:border-[#23251E] rounded-xl text-xs font-mono font-bold text-[#1E2E20] outline-none tracking-widest"
+                      />
+                    </div>
+                  </div>
                 </div>
               )}
 

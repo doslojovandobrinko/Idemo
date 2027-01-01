@@ -384,6 +384,7 @@ export const hu: Record<string, any> = {
     "planner_today_mood_orbit_label": "Hangulat-pálya",
     "planner_today_mood_orbit_applied": "Az Ön Hangulat-pályájához igazítva",
     "planner_today_mood_orbit_adjust": "Módosítás",
+    "planner_today_use_mood_orbit_time": "Mood Orbit-idő használata",
     "planner_today_apply": "Alkalmazás",
     "planner_today_close": "Bezárás",
     "planner_today_plan_details": "Terv részletei",

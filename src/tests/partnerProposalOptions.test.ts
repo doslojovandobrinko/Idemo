@@ -18,6 +18,8 @@ import {
 } from '../lib/partnerProposalService';
 import { safeStorage } from '../lib/safeStorage';
 import { INITIAL_RECOMMENDATIONS } from '../data/recommendations/serbia';
+import { getLocalStudioDrafts } from '../lib/recommendationWorkflowService';
+import type { Recommendation } from '../types';
 
 interface TestResult {
   name: string;
@@ -55,7 +57,7 @@ export function runPartnerProposalOptionsTests(): TestResult[] {
     partnerCode: TEST_PARTNER_CODE,
     partnerName: TEST_PARTNER_NAME,
     partnerEmail: 'guide@homolje.rs',
-    proposalType: 'RECOMMENDATION',
+    proposalType: 'NEW_RECOMMENDATION',
     title: 'Gornjak Cliffside Monastic Sanctuary',
     category: 'History',
     location: 'Homolje Mountains, Eastern Serbia',
@@ -65,19 +67,26 @@ export function runPartnerProposalOptionsTests(): TestResult[] {
   });
 
   record(
-    'Prop-A-01: Option A proposal is created with status REVIEWED_007',
-    propA.status === 'REVIEWED_007' && propA.proposalType === 'RECOMMENDATION',
-    'status: REVIEWED_007, proposalType: RECOMMENDATION',
+    'Prop-A-01: Option A proposal is created with canonical status AGENT_007_RECOMMENDED and NEW_RECOMMENDATION',
+    propA.status === 'AGENT_007_RECOMMENDED' && propA.proposalType === 'NEW_RECOMMENDATION',
+    'status: AGENT_007_RECOMMENDED, proposalType: NEW_RECOMMENDATION',
     `status: ${propA.status}, proposalType: ${propA.proposalType}`
   );
 
   record(
-    'Prop-A-02: Agent 007 generates suitability score between 85 and 99',
-    typeof propA.agent007Evaluation?.suitabilityScore === 'number' &&
-      propA.agent007Evaluation.suitabilityScore >= 85 &&
-      propA.agent007Evaluation.suitabilityScore <= 99,
-    'Score between 85 and 99',
-    `Score: ${propA.agent007Evaluation?.suitabilityScore}`
+    'Prop-A-02: Agent 007 pre-screens Option A deterministically without fabricating a numeric suitabilityScore',
+    Boolean(
+      propA.agent007Evaluation &&
+      propA.agent007Evaluation.confidence === 'HIGH' &&
+      propA.agent007Evaluation.suggestedCategory === 'History' &&
+      typeof propA.agent007Evaluation.evaluatedAt === 'string' &&
+      !Number.isNaN(Date.parse(propA.agent007Evaluation.evaluatedAt)) &&
+      propA.agent007Evaluation.rationale.includes(propA.title) &&
+      propA.agent007Evaluation.rationale.includes(TEST_PARTNER_CODE) &&
+      propA.agent007Evaluation.suitabilityScore === undefined
+    ),
+    'confidence: HIGH, suggestedCategory: History, valid evaluatedAt, rationale names title/code, no synthetic suitabilityScore',
+    JSON.stringify(propA.agent007Evaluation)
   );
 
   record(
@@ -116,11 +125,18 @@ export function runPartnerProposalOptionsTests(): TestResult[] {
   );
 
   record(
-    'Prop-B-02: Agent 007 evaluates package multi-stop itinerary and partner services',
-    typeof propB.agent007Evaluation?.curatorRecommendation === 'string' &&
-      propB.agent007Evaluation.curatorRecommendation.includes('Homolje Monastic Trails'),
-    'Evaluation mentions package title and partner co-assignment',
-    `curatorRecommendation: ${propB.agent007Evaluation?.curatorRecommendation}`
+    'Prop-B-02: Agent 007 pre-screens Option B multi-stop package rationale with title, category and partner code',
+    Boolean(
+      propB.agent007Evaluation &&
+      propB.agent007Evaluation.confidence === 'HIGH' &&
+      propB.agent007Evaluation.suggestedCategory === 'Travel' &&
+      typeof propB.agent007Evaluation.rationale === 'string' &&
+      propB.agent007Evaluation.rationale.includes('multi-stop package') &&
+      propB.agent007Evaluation.rationale.includes('Homolje Monastic Trails') &&
+      propB.agent007Evaluation.rationale.includes(TEST_PARTNER_CODE)
+    ),
+    'rationale references multi-stop package, title, and partner code; suggestedCategory: Travel',
+    `rationale: ${propB.agent007Evaluation?.rationale}, suggestedCategory: ${propB.agent007Evaluation?.suggestedCategory}`
   );
 
   // --- TEST 3: Invariant - Proposal is NOT automatically published before Curator Action ---
@@ -142,28 +158,56 @@ export function runPartnerProposalOptionsTests(): TestResult[] {
     `success: ${approveResB.success}, recId: ${approveResB.recommendation?.id}`
   );
 
-  // Verify partner was co-assigned
+  // Verify exclusive ownership recorded on draft recommendation WITHOUT auto-mutating partner assignments
   const rawUpdatedPartners = safeStorage.getItem('idemo_portal_partners');
   const updatedPartners = rawUpdatedPartners ? JSON.parse(rawUpdatedPartners) : [];
   const testPartnerRecord = updatedPartners.find((p: any) => p.id === TEST_PARTNER_ID);
   const recId = approveResB.recommendation?.id;
+  const approvedRec = approveResB.recommendation as Recommendation & {
+    exclusivePartnerId?: string;
+    isPartnerProprietary?: boolean;
+    sourceProposalId?: string;
+  };
 
   record(
-    'Prop-Approve-02: Partner is automatically co-assigned to the approved package recommendation',
-    Array.isArray(testPartnerRecord?.assignedRecs) && testPartnerRecord.assignedRecs.includes(recId),
-    `assignedRecs includes ${recId}`,
-    `assignedRecs: ${JSON.stringify(testPartnerRecord?.assignedRecs)}`
+    'Prop-Approve-02: Approved package locks exclusive ownership on draft without silently mutating partner assignedRecs',
+    Boolean(
+      approvedRec?.exclusivePartnerId === TEST_PARTNER_ID &&
+      approvedRec?.isPartnerProprietary === true &&
+      approvedRec?.sourceProposalId === propB.id &&
+      Array.isArray(testPartnerRecord?.assignedRecs) &&
+      !testPartnerRecord.assignedRecs.includes(recId)
+    ),
+    'exclusivePartnerId set, isPartnerProprietary: true, sourceProposalId linked, assignedRecs unchanged',
+    `exclusivePartnerId: ${approvedRec?.exclusivePartnerId}, isPartnerProprietary: ${approvedRec?.isPartnerProprietary}, assignedRecs: ${JSON.stringify(testPartnerRecord?.assignedRecs)}`
   );
 
-  // Verify package recommendation stops and details formatted into longDescription
+  // Verify curatorApproveProposal preserves description verbatim while legacy proposal bridge in getLocalStudioDrafts() formats Key Stops & Included
+  const legacyBridgeId = 'legacy-pkg-bridge-test';
+  safeStorage.setItem(
+    'idemo_partner_proposals',
+    JSON.stringify([
+      {
+        ...propB,
+        id: legacyBridgeId,
+        recDraftId: `rec-draft-${legacyBridgeId}`,
+      },
+    ])
+  );
+  const bridgedLegacyDraft = getLocalStudioDrafts().find(d => d.id === `rec-draft-${legacyBridgeId}`);
+  safeStorage.removeItem('idemo_partner_proposals');
+
   record(
-    'Prop-Approve-03: Recommendation highlights and description include route stops and inclusions',
+    'Prop-Approve-03: Curator approval preserves description verbatim and legacy proposal bridge formats Key Stops & Included',
     Boolean(
-      (approveResB.recommendation as any)?.highlights?.includes('Gornjak Monastery') &&
-      approveResB.recommendation?.longDescription?.includes('Key Stops:')
+      approveResB.recommendation?.longDescription === propB.description &&
+      bridgedLegacyDraft?.longDescription?.includes('Key Stops:') &&
+      bridgedLegacyDraft.longDescription.includes('Gornjak Monastery') &&
+      bridgedLegacyDraft.longDescription.includes('Included:') &&
+      bridgedLegacyDraft.highlights?.includes('Gornjak Monastery')
     ),
-    'Stops included in highlights and longDescription',
-    'Verified route stops formatted into recommendation'
+    'approval preserves raw description; legacy bridge draft formats Key Stops, Included, and highlights',
+    `approvalLongDescMatches: ${approveResB.recommendation?.longDescription === propB.description}, bridgedHasKeyStops: ${bridgedLegacyDraft?.longDescription?.includes('Key Stops:')}, bridgedHasIncluded: ${bridgedLegacyDraft?.longDescription?.includes('Included:')}`
   );
 
   // --- TEST 5: Curator Rejection / Archiving ---

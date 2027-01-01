@@ -20,7 +20,7 @@ export const HANDBOOK_ZH: HandbookDictionary = {
     philosophyLine1: '我们的访客珍藏人生中难忘的瞬间。',
     philosophyLine2: '我们的伙伴与合作者是赋予这些瞬间生命的匠人。',
     philosophyLine3: 'IDEMO 是连接双方的策展人。',
-    note: '十二页简明指南，涵盖伙伴通行证、优惠发布、公开需求板与直客预订（0% 佣金）。',
+    note: '首次进入：输入社区 PIN 解锁伙伴入口，选择“成为 IDEMO 伙伴”并设置个人代码与 4 位 PIN（无需用户名），完成 4 步伙伴通行证并提交审核；之后使用个人代码与 PIN 登录“我的工作坊”（协助邮箱：office@idemo.group）。十二页简明指南，涵盖通行证、优惠发布、公开需求板与直客预订（0% 佣金）。',
     beginAction: '开始阅读 →',
     contentsAction: '全部 12 页',
   },
@@ -42,10 +42,11 @@ export const HANDBOOK_ZH: HandbookDictionary = {
         ],
       },
       steps: [
-        '打开“资料与通行证”，先从“简介与照片”开始填写。',
-        '依次完善“联系方式与执照”“交通与语言”及“所在地与服务区域”。',
+        '选择“成为 IDEMO 伙伴”，设置您的个人代码与 4 位 PIN（无需用户名）。',
+        '依次完成伙伴通行证 4 个步骤：联系资料、服务与区域、简介照片与检查。',
+        '提交审核后，可在“我的工作坊”随时查看状态。',
       ],
-      outcome: '所有必填项在提交审核前都会显示已保存摘要。',
+      outcome: '之后请使用个人代码与 PIN 登录“我的工作坊”。',
     },
     {
       pageId: 'page_03',

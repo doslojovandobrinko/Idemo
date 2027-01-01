@@ -5,6 +5,7 @@
 
 import { Partner } from '../types';
 import { PARTNERS as STATIC_PARTNERS } from '../data/partners';
+import { CountryId, findCountryConfigStrict } from '../config/countries';
 import { safeStorage } from './safeStorage';
 import { inferPartnerCountryCode, isPartnerForCountry } from './destinationIsolation';
 
@@ -12,6 +13,291 @@ export interface PublicDirectoryFetchResult {
   success: boolean;
   partners: Partner[];
   error?: string;
+}
+
+const CANONICAL_RS_ONBOARDING_TEMPLATE_ID = 'a0000000-0000-0000-0000-000000000099';
+const RESERVED_TEMPLATE_CODE_RE = /^IDEMO([-_\s]|$)/i;
+const VALID_ISO2_RE = /^[A-Z]{2}$/;
+const USER_ASSIGNED_ISO2_RE = /^(?:AA|Q[M-Z]|X[A-Z]|ZZ)$/;
+
+function formatLocalizedCountryLabel(raw: string, lang: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (lang === 'zh') return trimmed;
+  // Convert ALL-CAPS registry labels (e.g. "SERBIA", "CRNA GORA", "СЕРБИЯ") into readable title case
+  if (trimmed === trimmed.toUpperCase() && trimmed !== trimmed.toLowerCase()) {
+    return trimmed
+      .split(/\s+/)
+      .map((word) => {
+        if (!word) return word;
+        const lower = word.toLocaleLowerCase(lang);
+        return lower.charAt(0).toLocaleUpperCase(lang) + lower.slice(1);
+      })
+      .join(' ');
+  }
+  return trimmed;
+}
+
+/**
+ * Normalizes a valid operational ISO-2 country code (uppercase A-Z x2),
+ * rejecting missing, malformed, test ('ZZ'), and ISO user-assigned codes.
+ */
+export function normalizeOperationalIso2CountryCode(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const registered = findCountryConfigStrict(trimmed);
+  if (registered) {
+    if (registered.isTestCountry === true) return null;
+    const code = String(registered.countryCode || '').trim().toUpperCase();
+    if (!VALID_ISO2_RE.test(code) || USER_ASSIGNED_ISO2_RE.test(code)) return null;
+    return code;
+  }
+  const upper = trimmed.toUpperCase();
+  if (!VALID_ISO2_RE.test(upper) || USER_ASSIGNED_ISO2_RE.test(upper)) {
+    return null;
+  }
+  return upper;
+}
+
+/**
+ * Returns a neutral localized country display name for any registered or valid ISO-2
+ * country across all 7 IDEMO languages without fabricating cities or defaulting to Serbia.
+ * Returns '' for missing, unknown, malformed, or test ('ZZ') country codes.
+ */
+export function getLocalizedCountryDisplayName(
+  countryCode: string | null | undefined,
+  lang: 'en' | 'sr' | 'hu' | 'de' | 'es' | 'ru' | 'zh' = 'en'
+): string {
+  const normalized = normalizeOperationalIso2CountryCode(countryCode);
+  if (!normalized) return '';
+
+  const cfg = findCountryConfigStrict(normalized);
+  if (cfg?.name) {
+    const localized = cfg.name[lang] || (lang === 'sr' ? cfg.nativeName : undefined);
+    if (typeof localized === 'string' && localized.trim()) {
+      return formatLocalizedCountryLabel(localized, lang);
+    }
+  }
+
+  try {
+    if (typeof Intl !== 'undefined' && typeof Intl.DisplayNames === 'function') {
+      const localeMap: Record<string, string> = {
+        en: 'en',
+        sr: 'sr-Latn',
+        hu: 'hu',
+        de: 'de',
+        es: 'es',
+        ru: 'ru',
+        zh: 'zh-Hans',
+      };
+      const displayNames = new Intl.DisplayNames([localeMap[lang] || 'en'], { type: 'region' });
+      const resolved = displayNames.of(normalized);
+      if (resolved && resolved.trim() && resolved.trim().toUpperCase() !== normalized) {
+        return resolved.trim();
+      }
+    }
+  } catch {
+    // Fail safely without throwing if runtime Intl lacks locale data
+  }
+
+  if (cfg?.name?.en) {
+    return formatLocalizedCountryLabel(cfg.name.en, 'en');
+  }
+  return '';
+}
+
+/**
+ * Neutral country-only fallback location strings for directory hydration when a partner
+ * has no explicit localized location. Never fabricates cities/addresses and never defaults to Serbia.
+ */
+export function resolveNeutralCountryLocationFallback(
+  countryCode: string | null | undefined
+): { en: string; sr: string; zh: string } {
+  const normalized = normalizeOperationalIso2CountryCode(countryCode);
+  if (!normalized) {
+    return { en: '', sr: '', zh: '' };
+  }
+  return {
+    en: getLocalizedCountryDisplayName(normalized, 'en'),
+    sr: getLocalizedCountryDisplayName(normalized, 'sr'),
+    zh: getLocalizedCountryDisplayName(normalized, 'zh'),
+  };
+}
+
+/**
+ * Deterministically identifies onboarding template rows so they can never enter
+ * public partner directories or individual partner listings.
+ */
+export function isPartnerRecordTemplate(record: Record<string, any> | null | undefined): boolean {
+  if (!record || typeof record !== 'object') return false;
+  if (record.is_onboarding_template === true || record.isOnboardingTemplate === true) return true;
+  const idLower = String(record.id || record.partner_id || '').trim().toLowerCase();
+  if (idLower === CANONICAL_RS_ONBOARDING_TEMPLATE_ID || idLower === 'p-onboarding-template-000') {
+    return true;
+  }
+  const codeCandidates = [record.public_code, record.publicCode, record.partner_code];
+  return codeCandidates.some((raw) => {
+    if (typeof raw !== 'string') return false;
+    const trimmed = raw.trim();
+    if (!trimmed) return false;
+    return (
+      trimmed.toLowerCase() === 'p-onboarding-template-000' ||
+      RESERVED_TEMPLATE_CODE_RE.test(trimmed)
+    );
+  });
+}
+
+export interface PartnerCountryOwnershipResolution {
+  countryCode: string | null;
+  conflict: boolean;
+  blockedTestCountry: boolean;
+  transferBlocked: boolean;
+}
+
+/**
+ * Resolves authoritative partner country ownership with fail-closed conflict detection
+ * and anti-transfer protection for existing partners. Never defaults unknown records to 'RS'.
+ */
+export function resolveAuthoritativePartnerCountryOwnership(
+  record: Record<string, any> | null | undefined,
+  existingPartner?: Partial<Partner> | null
+): PartnerCountryOwnershipResolution {
+  const existingCountry = normalizeOperationalIso2CountryCode(existingPartner?.countryCode);
+  if (!record || typeof record !== 'object') {
+    return {
+      countryCode: existingCountry,
+      conflict: false,
+      blockedTestCountry: false,
+      transferBlocked: false,
+    };
+  }
+
+  const overrides =
+    record.studio_profile_overrides && typeof record.studio_profile_overrides === 'object'
+      ? record.studio_profile_overrides
+      : {};
+
+  const rawExplicitValues = [
+    record.country_code,
+    record.countryCode,
+    overrides.country_code,
+    overrides.countryCode,
+  ]
+    .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+    .map((v) => v.trim());
+
+  const explicitCodes = new Set<string>();
+  for (const raw of rawExplicitValues) {
+    const upper = raw.toUpperCase();
+    const cfg = findCountryConfigStrict(raw);
+    if (upper === 'ZZ' || cfg?.isTestCountry === true) {
+      return {
+        countryCode: existingCountry,
+        conflict: Boolean(existingCountry),
+        blockedTestCountry: true,
+        transferBlocked: Boolean(existingCountry),
+      };
+    }
+    const normalized = normalizeOperationalIso2CountryCode(raw);
+    if (!normalized) {
+      return {
+        countryCode: existingCountry,
+        conflict: true,
+        blockedTestCountry: false,
+        transferBlocked: false,
+      };
+    }
+    explicitCodes.add(normalized);
+  }
+
+  if (explicitCodes.size > 1) {
+    return {
+      countryCode: existingCountry,
+      conflict: true,
+      blockedTestCountry: false,
+      transferBlocked: Boolean(existingCountry),
+    };
+  }
+
+  const explicitCode = explicitCodes.size === 1 ? Array.from(explicitCodes)[0] : null;
+  const inferredRaw = inferPartnerCountryCode(record);
+  if (inferredRaw && inferredRaw.trim().toUpperCase() === 'ZZ') {
+    return {
+      countryCode: existingCountry,
+      conflict: Boolean(existingCountry),
+      blockedTestCountry: true,
+      transferBlocked: Boolean(existingCountry),
+    };
+  }
+  const inferredCode = normalizeOperationalIso2CountryCode(inferredRaw);
+
+  if (explicitCode && inferredCode && explicitCode !== inferredCode) {
+    return {
+      countryCode: existingCountry,
+      conflict: true,
+      blockedTestCountry: false,
+      transferBlocked: Boolean(existingCountry),
+    };
+  }
+
+  const candidateCode = explicitCode || inferredCode;
+
+  // Anti-transfer invariant: an existing partner cannot silently change country ownership
+  if (existingCountry && candidateCode && existingCountry !== candidateCode) {
+    return {
+      countryCode: existingCountry,
+      conflict: true,
+      blockedTestCountry: false,
+      transferBlocked: true,
+    };
+  }
+
+  return {
+    countryCode: existingCountry || candidateCode || null,
+    conflict: false,
+    blockedTestCountry: false,
+    transferBlocked: false,
+  };
+}
+
+/**
+ * Fail-closed eligibility guard for Public Partner Directory entries.
+ * Excludes templates, removed demo/legacy records, test countries ('ZZ'),
+ * missing/unknown/conflicting country ownership, and cross-country records.
+ */
+export function isPartnerEligibleForPublicDirectory(
+  targetCountry: CountryId | string,
+  partner: Record<string, any> | null | undefined,
+  options: { isKnownCanonicalSerbiaRecord?: boolean } = {}
+): boolean {
+  if (!partner || typeof partner !== 'object') return false;
+  if (isPartnerRecordTemplate(partner)) return false;
+
+  const targetCfg = findCountryConfigStrict(String(targetCountry || '').trim());
+  const targetIso = targetCfg
+    ? (targetCfg.isTestCountry === true ? null : normalizeOperationalIso2CountryCode(targetCfg.countryCode))
+    : normalizeOperationalIso2CountryCode(targetCountry);
+  if (!targetIso) return false;
+
+  const ownership = resolveAuthoritativePartnerCountryOwnership(partner);
+  if (ownership.blockedTestCountry || ownership.conflict) return false;
+
+  if (!ownership.countryCode) {
+    if (options.isKnownCanonicalSerbiaRecord && targetIso === 'RS') {
+      return true;
+    }
+    return false;
+  }
+
+  if (ownership.countryCode !== targetIso) {
+    return false;
+  }
+
+  if (targetCfg) {
+    return isPartnerForCountry(targetCfg.id, { ...partner, country_code: ownership.countryCode }, options);
+  }
+  return true;
 }
 
 const PARTNER_OVERRIDES_STORAGE_KEY = 'idemo_partner_overrides_v1';
@@ -393,25 +679,29 @@ export function migrateApprovedPassportToDirectory(
     matchedExisting?.publicCode ||
     resolvedNameEn;
 
-  const resolvedCountryCode = inferPartnerCountryCode({
-    country_code: passportData.country_code || matchedExisting?.countryCode,
-    canonical_region: resolvedCanonicalRegion,
-    service_coverage_regions: resolvedServiceCoverageRegions,
-    partner_code: resolvedPublicCode,
-    id: partnerId,
-    studio_profile_overrides: srvOverrides,
-    proposed_rec_location: passportData.proposed_rec_location,
-  });
+  const countryOwnership = resolveAuthoritativePartnerCountryOwnership(
+    {
+      country_code: passportData.country_code,
+      countryCode: passportData.countryCode,
+      canonical_region: resolvedCanonicalRegion,
+      service_coverage_regions: resolvedServiceCoverageRegions,
+      partner_code: resolvedPublicCode,
+      id: partnerId,
+      studio_profile_overrides: srvOverrides,
+      proposed_rec_location: passportData.proposed_rec_location,
+    },
+    matchedExisting
+  );
+  const resolvedCountryCode = countryOwnership.countryCode || undefined;
 
-  const defaultLocationByCountry: Record<'RS' | 'ME' | 'HR' | 'HU', { en: string; sr: string; zh: string }> = {
-    RS: { en: 'Belgrade Metro & Serbia', sr: 'Beograd & Srbija', zh: '贝尔格莱德及塞尔维亚' },
-    HU: { en: 'Budapest & Hungary', sr: 'Budimpešta & Mađarska', zh: '布达佩斯及匈牙利' },
-    HR: { en: 'Zagreb & Croatia', sr: 'Zagreb & Hrvatska', zh: '萨格勒布及克罗地亚' },
-    ME: { en: 'Kotor & Montenegro', sr: 'Kotor & Crna Gora', zh: '科托尔及黑山' },
-  };
-  const fallbackLoc = defaultLocationByCountry[resolvedCountryCode];
+  const fallbackLoc = resolveNeutralCountryLocationFallback(resolvedCountryCode);
   const isLegacySerbiaPlaceholder = (loc?: string | null): boolean =>
-    Boolean(loc && resolvedCountryCode !== 'RS' && /^(belgrade metro & serbia|beograd & srbija|贝尔格莱德及塞尔维亚)$/i.test(loc.trim()));
+    Boolean(
+      loc &&
+        resolvedCountryCode &&
+        resolvedCountryCode !== 'RS' &&
+        /^(belgrade metro & serbia|beograd & srbija|贝尔格莱德及塞尔维亚)$/i.test(loc.trim())
+    );
 
   const existingLocationEn = isLegacySerbiaPlaceholder(matchedExisting?.locationEn) ? undefined : matchedExisting?.locationEn;
   const existingLocationSr = isLegacySerbiaPlaceholder(matchedExisting?.locationSr) ? undefined : matchedExisting?.locationSr;
@@ -543,14 +833,25 @@ export function syncApprovedPassportsToDirectory(): void {
 }
 
 export async function fetchPublicApprovedPartnersDirectory(
-  targetCountryId: 'serbia' | 'montenegro' | 'croatia' | 'hungary' = 'serbia'
+  targetCountryId: CountryId | string = 'serbia'
 ): Promise<PublicDirectoryFetchResult> {
   const { getSupabaseClient, isSupabaseConfigured } = await import("./supabaseClient");
-  const ONBOARDING_TEMPLATE_ID = "a0000000-0000-0000-0000-000000000099";
+  const targetCfg = findCountryConfigStrict(String(targetCountryId || '').trim());
+  const targetIso = targetCfg
+    ? (targetCfg.isTestCountry === true ? null : normalizeOperationalIso2CountryCode(targetCfg.countryCode))
+    : normalizeOperationalIso2CountryCode(targetCountryId);
+
+  // Fail closed for missing, unknown, malformed, or test ('ZZ') countries
+  if (!targetIso) {
+    return { success: true, partners: [] };
+  }
 
   if (isSupabaseConfigured()) {
     try {
       const supabase = getSupabaseClient();
+      if (!supabase) {
+        return { success: false, partners: [], error: "Supabase client unavailable" };
+      }
       const { data, error } = await supabase.rpc("fetch_public_approved_partner_directory_secure");
 
       if (error) {
@@ -572,53 +873,54 @@ export async function fetchPublicApprovedPartnersDirectory(
         ]);
 
         const partners = data.partners
-          .filter(
-            (p: any) => {
-              if (
-                !p.id ||
-                p.id.toLowerCase() === ONBOARDING_TEMPLATE_ID ||
-                p.public_code?.toLowerCase() === "p-onboarding-template-000" ||
-                LEGACY_PARTNER_IDS.has(String(p.id).toLowerCase()) ||
-                LEGACY_PARTNER_IDS.has(String(p.public_code || '').toLowerCase())
-              ) {
-                return false;
-              }
-              return isPartnerForCountry(targetCountryId, p);
+          .filter((p: any) => {
+            if (
+              !p?.id ||
+              isPartnerRecordTemplate(p) ||
+              LEGACY_PARTNER_IDS.has(String(p.id).toLowerCase()) ||
+              LEGACY_PARTNER_IDS.has(String(p.public_code || '').toLowerCase())
+            ) {
+              return false;
             }
-          )
-          .map((p: any) => ({
-            id: p.id,
-            publicCode: p.public_code || undefined,
-            countryCode: inferPartnerCountryCode(p),
-            pinHash: "", // Excluded for public security
-            nameEn: p.name,
-            nameSr: p.name,
-            nameZh: p.name,
-            category: p.category,
-            partnerType: p.partner_type || "Individual",
-            descriptionEn: p.description,
-            descriptionSr: p.description,
-            descriptionZh: p.description,
-            website: p.website || "",
-            languages: p.languages || [],
-            transportCapacity: p.transport_capacity || "none",
-            transportArrangement: p.transport_arrangement ?? null,
-            transportCapacities: Array.isArray(p.transport_capacities) ? p.transport_capacities : null,
-            canonicalRegion: p.canonical_region ?? null,
-            serviceCoverageScope: p.service_coverage_scope ?? null,
-            serviceCoverageRegions: Array.isArray(p.service_coverage_regions) ? p.service_coverage_regions : null,
-            noticeWindow: p.notice_window || "24h",
-            phone: p.published_contact_phone,
-            email: p.published_contact_email,
-            directBookingPhone: p.published_contact_phone,
-            directBookingEmail: p.published_contact_email,
-            locationEn: p.location,
-            locationSr: p.location,
-            locationZh: p.location,
-            stage: p.review_status === "approved" ? "Approved" : "Candidate",
-            verificationStatus: p.review_status === "approved" ? "verified" : "unverified",
-            status: p.status || "inactive"
-          }));
+            return isPartnerEligibleForPublicDirectory(targetCountryId, p);
+          })
+          .map((p: any) => {
+            const ownership = resolveAuthoritativePartnerCountryOwnership(p);
+            const fallbackLoc = resolveNeutralCountryLocationFallback(ownership.countryCode);
+            return {
+              id: p.id,
+              publicCode: p.public_code || undefined,
+              countryCode: ownership.countryCode || undefined,
+              pinHash: "", // Excluded for public security
+              nameEn: p.name,
+              nameSr: p.name,
+              nameZh: p.name,
+              category: p.category,
+              partnerType: p.partner_type || "Individual",
+              descriptionEn: p.description,
+              descriptionSr: p.description,
+              descriptionZh: p.description,
+              website: p.website || "",
+              languages: p.languages || [],
+              transportCapacity: p.transport_capacity || "none",
+              transportArrangement: p.transport_arrangement ?? null,
+              transportCapacities: Array.isArray(p.transport_capacities) ? p.transport_capacities : null,
+              canonicalRegion: p.canonical_region ?? null,
+              serviceCoverageScope: p.service_coverage_scope ?? null,
+              serviceCoverageRegions: Array.isArray(p.service_coverage_regions) ? p.service_coverage_regions : null,
+              noticeWindow: p.notice_window || "24h",
+              phone: p.published_contact_phone,
+              email: p.published_contact_email,
+              directBookingPhone: p.published_contact_phone,
+              directBookingEmail: p.published_contact_email,
+              locationEn: p.location || fallbackLoc.en,
+              locationSr: p.location || fallbackLoc.sr,
+              locationZh: p.location || fallbackLoc.zh,
+              stage: p.review_status === "approved" ? "Approved" : "Candidate",
+              verificationStatus: p.review_status === "approved" ? "verified" : "unverified",
+              status: p.status || "inactive"
+            };
+          });
 
         return { success: true, partners };
       }
@@ -629,15 +931,14 @@ export async function fetchPublicApprovedPartnersDirectory(
   }
 
   // Fallback to local memory when Supabase is unconfigured
-  const local = getAllPartners().filter(
-    (p) =>
-      p.id !== ONBOARDING_TEMPLATE_ID &&
-      p.publicCode !== "p-onboarding-template-000" &&
-      !isRemovedDemoPartnerId(p.id) &&
-      isPartnerForCountry(targetCountryId, p, {
-        isKnownCanonicalSerbiaRecord: STATIC_PARTNERS.some((sp) => sp.id === p.id),
-      })
-  );
+  const local = getAllPartners().filter((p) => {
+    if (isPartnerRecordTemplate(p) || isRemovedDemoPartnerId(p.id)) {
+      return false;
+    }
+    return isPartnerEligibleForPublicDirectory(targetCountryId, p, {
+      isKnownCanonicalSerbiaRecord: STATIC_PARTNERS.some((sp) => sp.id === p.id),
+    });
+  });
 
   return {
     success: true,
@@ -673,11 +974,13 @@ export function savePartnerProfile(partner: Partner): Partner {
   STATIC_PARTNERS.forEach((p) => existingMap.set(p.id, p));
   const current = overrides[partner.id] || existingMap.get(partner.id);
 
+  const ownership = resolveAuthoritativePartnerCountryOwnership(partner, current);
   let updated: Partner;
   if (current) {
-    // Preserve lifecycle state when updating ordinary profile fields
+    // Preserve lifecycle state and country ownership when updating ordinary profile fields
     updated = {
       ...partner,
+      countryCode: ownership.countryCode || current.countryCode,
       verificationStatus: current.verificationStatus || partner.verificationStatus || 'unverified',
       stage: current.stage || partner.stage || 'Candidate',
       conciergeRoutingEligible: current.conciergeRoutingEligible || partner.conciergeRoutingEligible || 'No',
@@ -687,6 +990,7 @@ export function savePartnerProfile(partner: Partner): Partner {
     // New partner created: default strictly to Candidate / unverified / non-routable
     updated = {
       ...partner,
+      countryCode: ownership.countryCode || undefined,
       verificationStatus: 'unverified',
       stage: 'Candidate',
       conciergeRoutingEligible: 'No',

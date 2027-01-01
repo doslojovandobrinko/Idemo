@@ -289,7 +289,9 @@ async function run() {
     assert.equal(/supabase|fetch\(|axios|@google\/genai/i.test(allHandbookCode), false);
     assert.equal(/<text[\s>]/i.test(handbookSvgSrc), false);
     assert.ok(handbookCoverSrc.includes('<IdemoLogo'));
-    assert.ok(handbookReaderSrc.includes('100dvh'));
+    const sharedShellSrc = fs.readFileSync('src/components/handbookEngine/HandbookReaderShell.tsx', 'utf-8');
+    assert.ok(handbookReaderSrc.includes('HandbookReaderShell'));
+    assert.ok(sharedShellSrc.includes('100dvh'));
     assert.ok(handbookReaderSrc.includes('EDGE_GUARD_PX = 24'));
     assert.ok(handbookCssSrc.includes('.hb-leather-cover'));
     assert.ok(handbookCssSrc.includes('prefers-reduced-motion: reduce'));
@@ -340,7 +342,11 @@ async function run() {
     assert.ok(partnerResFnSrc.includes('COUNTRY_SCOPE_FORBIDDEN'));
     assert.ok(partnerResFnSrc.includes('CROSS_COUNTRY_REGION_FORBIDDEN'));
     assert.ok(partnerResFnSrc.includes('MIXED_COUNTRY_REGIONS_FORBIDDEN'));
-    assert.ok(partnerResFnSrc.includes('resolveAdminCountryScope'));
+    assert.ok(partnerResFnSrc.includes('verifyAuthoritativeStudioAdmin'));
+    assert.ok(partnerResFnSrc.includes('idemo_get_my_studio_country_scope'));
+    assert.ok(partnerResFnSrc.includes('hasStudioAuthorityForCountry'));
+    assert.ok(partnerResFnSrc.includes('assertPartnerWithinStudioAuthority'));
+    assert.ok(personalReqFnSrc.includes('idemo_get_my_studio_country_scope'));
     assert.ok(personalReqFnSrc.includes('COUNTRY_SCOPE_FORBIDDEN'));
     assert.ok(whiteboardSrc.includes('data-testid="whiteboard-active-country-badge"'));
     assert.ok(partnersScreenSrc.includes('data-testid="partner-country-mismatch-banner"'));

@@ -97,6 +97,53 @@ export interface PartnerOpportunitiesResult {
   scope?: string;
   opportunities?: OpportunityItem[];
   error?: string;
+  errorCode?: string;
+}
+
+export interface PartnerOnboardingAvailabilityResult {
+  success: boolean;
+  country_code: string;
+  available: boolean;
+  reason_code: string;
+  checked_at?: string;
+  aborted?: boolean;
+  error?: string;
+}
+
+export interface PartnerOnboardingLoginResult {
+  success: boolean;
+  sessionToken?: string;
+  expiresAt?: string;
+  httpStatus?: number;
+  partner?: {
+    id: string;
+    public_code: string;
+    name: string;
+    country_code: string;
+    is_onboarding_template: true;
+    must_change_pin: true;
+  };
+  errorCode?: string;
+  error?: string;
+}
+
+export interface PartnerOnboardingCompleteResult {
+  success: boolean;
+  partnerId?: string;
+  publicCode?: string;
+  name?: string;
+  countryCode?: string;
+  code?: string;
+  idempotentReplay?: boolean;
+  studioVerificationStatus?: string;
+  conciergeRoutingEligible?: boolean;
+  isOpenForInquiries?: boolean;
+  mustChangePin?: boolean;
+  sessionHandoff?: string;
+  outcomeUnknown?: boolean;
+  httpStatus?: number;
+  errorCode?: string;
+  error?: string;
 }
 
 export interface PartnerActionResult {
@@ -165,6 +212,216 @@ export interface FetchProfileContentResult {
   partner_id?: string;
   content?: PartnerProfileContent;
   error?: string;
+}
+
+export const VALID_AUTHORITATIVE_PASSPORT_REVIEW_STATUSES = [
+  'draft',
+  'pending_review',
+  'approved',
+  'changes_requested',
+  'rejected',
+  'withdrawn',
+] as const;
+
+export type AuthoritativePassportReviewStatus =
+  (typeof VALID_AUTHORITATIVE_PASSPORT_REVIEW_STATUSES)[number];
+
+export interface PassportReconciliationDecision {
+  resolved: boolean;
+  authoritativeReviewStatus: AuthoritativePassportReviewStatus | null;
+  nextSubmissionOutcomeState: 'submission_confirmed' | 'submission_outcome_unknown' | null;
+  allowResubmit: boolean;
+  clearModifiedFlag: boolean;
+  reason:
+    | 'confirmed'
+    | 'resubmittable'
+    | 'request_failed'
+    | 'missing_expected_partner_id'
+    | 'missing_content'
+    | 'missing_partner_identity'
+    | 'partner_identity_mismatch'
+    | 'missing_review_status'
+    | 'invalid_review_status';
+}
+
+export function reconcilePassportSubmissionStatus(
+  serverProfile: FetchProfileContentResult | null | undefined,
+  expectedPartnerId: string | null | undefined
+): PassportReconciliationDecision {
+  const unresolved = (
+    reason: PassportReconciliationDecision['reason']
+  ): PassportReconciliationDecision => ({
+    resolved: false,
+    authoritativeReviewStatus: null,
+    nextSubmissionOutcomeState: 'submission_outcome_unknown',
+    allowResubmit: false,
+    clearModifiedFlag: false,
+    reason,
+  });
+
+  const normalizedExpectedId =
+    typeof expectedPartnerId === 'string' ? expectedPartnerId.trim().toLowerCase() : '';
+  if (!normalizedExpectedId) {
+    return unresolved('missing_expected_partner_id');
+  }
+
+  if (!serverProfile || typeof serverProfile !== 'object' || serverProfile.success !== true) {
+    return unresolved('request_failed');
+  }
+
+  const content = serverProfile.content;
+  if (!content || typeof content !== 'object' || Array.isArray(content)) {
+    return unresolved('missing_content');
+  }
+
+  const topLevelPartnerId =
+    typeof serverProfile.partner_id === 'string' ? serverProfile.partner_id.trim().toLowerCase() : '';
+  const contentPartnerId =
+    typeof (content as { partner_id?: unknown }).partner_id === 'string'
+      ? String((content as { partner_id?: string }).partner_id).trim().toLowerCase()
+      : '';
+
+  if (!topLevelPartnerId && !contentPartnerId) {
+    return unresolved('missing_partner_identity');
+  }
+
+  if (
+    (topLevelPartnerId && topLevelPartnerId !== normalizedExpectedId) ||
+    (contentPartnerId && contentPartnerId !== normalizedExpectedId)
+  ) {
+    return unresolved('partner_identity_mismatch');
+  }
+
+  const rawStatus = (content as { review_status?: unknown }).review_status;
+  if (typeof rawStatus !== 'string' || !rawStatus.trim()) {
+    return unresolved('missing_review_status');
+  }
+
+  const normalizedStatus = rawStatus.trim().toLowerCase() as AuthoritativePassportReviewStatus;
+  if (!(VALID_AUTHORITATIVE_PASSPORT_REVIEW_STATUSES as readonly string[]).includes(normalizedStatus)) {
+    return unresolved('invalid_review_status');
+  }
+
+  if (normalizedStatus === 'pending_review' || normalizedStatus === 'approved') {
+    return {
+      resolved: true,
+      authoritativeReviewStatus: normalizedStatus,
+      nextSubmissionOutcomeState: 'submission_confirmed',
+      allowResubmit: false,
+      clearModifiedFlag: true,
+      reason: 'confirmed',
+    };
+  }
+
+  return {
+    resolved: true,
+    authoritativeReviewStatus: normalizedStatus,
+    nextSubmissionOutcomeState: null,
+    allowResubmit: true,
+    clearModifiedFlag: false,
+    reason: 'resubmittable',
+  };
+}
+
+export interface PassportSubmitGuardInput {
+  passportSaving: boolean;
+  submitInFlight: boolean;
+  submissionOutcomeState: string | null | undefined;
+  reconcilingSubmitStatus: boolean;
+}
+
+export interface PassportSubmitGuardResult {
+  allowed: boolean;
+  reason?: 'in_flight' | 'reconciliation_unresolved';
+}
+
+export function canSubmitPassportForReview(
+  input: PassportSubmitGuardInput
+): PassportSubmitGuardResult {
+  if (input.passportSaving || input.submitInFlight) {
+    return { allowed: false, reason: 'in_flight' };
+  }
+  if (
+    input.reconcilingSubmitStatus ||
+    input.submissionOutcomeState === 'submission_outcome_unknown'
+  ) {
+    return { allowed: false, reason: 'reconciliation_unresolved' };
+  }
+  return { allowed: true };
+}
+
+export const PORTAL_PARTNERS_STORAGE_KEY = 'idemo_portal_partners';
+
+export interface PortalPartnersSanitizeResult<T> {
+  sanitized: T[];
+  scrubbedCount: number;
+}
+
+export function sanitizePortalPartnersList<T>(
+  records: readonly T[]
+): PortalPartnersSanitizeResult<T> {
+  let scrubbedCount = 0;
+  const sanitized = records.map((record) => {
+    if (!record || typeof record !== 'object' || Array.isArray(record)) {
+      return record;
+    }
+    const rec = record as Record<string, unknown>;
+    if ('pin' in rec && rec.pin !== '') {
+      scrubbedCount += 1;
+      return { ...rec, pin: '' } as T;
+    }
+    return record;
+  });
+  return { sanitized, scrubbedCount };
+}
+
+export interface StorageLike {
+  getItem: (key: string) => string | null;
+  setItem: (key: string, value: string) => void;
+}
+
+export interface CachedPortalPartnersSanitizeOutcome {
+  status: 'sanitized' | 'clean' | 'missing' | 'malformed' | 'storage_unavailable';
+  scrubbedCount: number;
+  parsedPartners: any[] | null;
+}
+
+export function sanitizeCachedPortalPartnersStorage(
+  storage: StorageLike = safeStorage
+): CachedPortalPartnersSanitizeOutcome {
+  let raw: string | null;
+  try {
+    raw = storage.getItem(PORTAL_PARTNERS_STORAGE_KEY);
+  } catch {
+    return { status: 'storage_unavailable', scrubbedCount: 0, parsedPartners: null };
+  }
+
+  if (raw === null || raw === undefined || raw === '') {
+    return { status: 'missing', scrubbedCount: 0, parsedPartners: null };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { status: 'malformed', scrubbedCount: 0, parsedPartners: null };
+  }
+
+  if (!Array.isArray(parsed)) {
+    return { status: 'malformed', scrubbedCount: 0, parsedPartners: null };
+  }
+
+  const { sanitized, scrubbedCount } = sanitizePortalPartnersList(parsed);
+  if (scrubbedCount > 0) {
+    try {
+      storage.setItem(PORTAL_PARTNERS_STORAGE_KEY, JSON.stringify(sanitized));
+    } catch {
+      return { status: 'storage_unavailable', scrubbedCount, parsedPartners: sanitized };
+    }
+    return { status: 'sanitized', scrubbedCount, parsedPartners: sanitized };
+  }
+
+  return { status: 'clean', scrubbedCount: 0, parsedPartners: sanitized };
 }
 
 const metaEnv = (import.meta as unknown as { env?: Record<string, string> }).env || {};
@@ -286,133 +543,632 @@ export async function loginPartner(publicCode: string, pin: string): Promise<Par
   }
 }
 
-export async function provisionNewPartnerOnServer(
-  partnerName: string,
-  newPin: string
-): Promise<{ success: boolean; partnerId?: string; publicCode?: string; error?: string }> {
-  const cleanName = partnerName.trim().replace(/\s+/g, ' ').slice(0, 16);
-  const cleanPin = newPin.trim();
+const VALID_ONBOARDING_COUNTRY_ISO_RE = /^[A-Z]{2}$/;
+const UUID_V4_OR_STANDARD_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-  if (!cleanName) {
-    return { success: false, error: 'Partner name is required.' };
+/**
+ * Authoritative Stage P2.3 country-scoped onboarding availability check.
+ * Calls GET /onboarding/availability?country_code=<ISO2>, fails closed on any
+ * missing/invalid/ZZ/mismatched/malformed response, and never defaults to RS.
+ */
+export async function checkPartnerOnboardingAvailability(
+  countryCode: string,
+  options?: { signal?: AbortSignal }
+): Promise<PartnerOnboardingAvailabilityResult> {
+  const cleanCc = String(countryCode || '').trim().toUpperCase();
+  if (!cleanCc || !VALID_ONBOARDING_COUNTRY_ISO_RE.test(cleanCc)) {
+    return {
+      success: false,
+      country_code: cleanCc,
+      available: false,
+      reason_code: 'INVALID_COUNTRY_CODE',
+      error: 'A valid destination country code is required.',
+    };
   }
-  if (!/^[0-9]{4}$/.test(cleanPin) || cleanPin === '1611') {
-    return { success: false, error: 'Passcode must be a 4-digit PIN (cannot be temporary PIN 1611).' };
+  if (cleanCc === 'ZZ') {
+    return {
+      success: true,
+      country_code: 'ZZ',
+      available: false,
+      reason_code: 'TEST_COUNTRY_BLOCKED',
+    };
   }
 
   const supabaseUrl = getEnvVar('VITE_SUPABASE_URL');
   if (!supabaseUrl) {
-    return { success: false, error: 'CONFIG_ERROR: Database connection URL missing.' };
+    return {
+      success: false,
+      country_code: cleanCc,
+      available: false,
+      reason_code: 'BACKEND_UNAVAILABLE',
+      error: 'BACKEND_UNAVAILABLE: Server configuration missing.',
+    };
   }
 
+  const url = `${getFunctionUrl('onboarding/availability')}?country_code=${encodeURIComponent(cleanCc)}`;
   const anonKey = getAnonKey();
-  const loginUrl = getFunctionUrl('login');
-  const changePinUrl = getFunctionUrl('change-pin');
-  const logoutUrl = getFunctionUrl('logout');
 
   try {
-    // 1. Check if partner already exists with these credentials
-    const existingCheck = await fetch(loginUrl, {
-      method: 'POST',
+    const res = await fetch(url, {
+      method: 'GET',
+      cache: 'no-store',
+      signal: options?.signal,
       headers: {
-        'Content-Type': 'application/json',
-        'apikey': anonKey,
-        'Authorization': `Bearer ${anonKey}`,
+        apikey: anonKey,
+        Authorization: `Bearer ${anonKey}`,
       },
-      body: JSON.stringify({ public_code: cleanName.toUpperCase(), pin: cleanPin }),
     });
-    const existingData = await existingCheck.json().catch(() => ({}));
-    if (existingCheck.ok && existingData.success && existingData.partner) {
-      if (existingData.session_token) {
-        fetch(logoutUrl, {
-          method: 'POST',
-          headers: { 'apikey': anonKey, 'Authorization': `Bearer ${anonKey}`, 'x-partner-session': existingData.session_token },
-        }).catch(() => {});
-      }
-      return {
-        success: true,
-        partnerId: existingData.partner.id,
-        publicCode: existingData.partner.public_code || cleanName.toUpperCase(),
-      };
-    }
-
-    // 2. Obtain temporary onboarding session via IDEMO + 1611
-    const seedRes = await fetch(loginUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'apikey': anonKey,
-        'Authorization': `Bearer ${anonKey}`,
-      },
-      body: JSON.stringify({ public_code: 'IDEMO', pin: '1611' }),
-    });
-    const seedData = await seedRes.json().catch(() => ({}));
-    if (!seedRes.ok || !seedData.success || !seedData.session_token) {
+    const data = await res.json().catch(() => null);
+    if (
+      !res.ok ||
+      !data ||
+      typeof data !== 'object' ||
+      data.success !== true ||
+      typeof data.available !== 'boolean' ||
+      typeof data.country_code !== 'string' ||
+      data.country_code.trim().toUpperCase() !== cleanCc
+    ) {
       return {
         success: false,
-        error: seedData.message || seedData.error || 'Failed to initialize onboarding session.',
-      };
-    }
-
-    // 3. Provision cloned partner record via change-pin
-    const pinRes = await fetch(changePinUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'apikey': anonKey,
-        'Authorization': `Bearer ${anonKey}`,
-        'x-partner-session': seedData.session_token,
-      },
-      body: JSON.stringify({
-        current_pin: '1611',
-        new_pin: cleanPin,
-        confirm_new_pin: cleanPin,
-        partner_name: cleanName,
-      }),
-    });
-    const pinData = await pinRes.json().catch(() => ({}));
-    if (!pinRes.ok || !pinData.success) {
-      return {
-        success: false,
-        error: pinData.message || pinData.error || 'Failed to provision partner credentials.',
-      };
-    }
-
-    // 4. Verify newly created partner to obtain authoritative UUID and public_code
-    const verifyRes = await fetch(loginUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'apikey': anonKey,
-        'Authorization': `Bearer ${anonKey}`,
-      },
-      body: JSON.stringify({ public_code: cleanName.toUpperCase(), pin: cleanPin }),
-    });
-    const verifyData = await verifyRes.json().catch(() => ({}));
-    if (verifyRes.ok && verifyData.success && verifyData.partner) {
-      if (verifyData.session_token) {
-        fetch(logoutUrl, {
-          method: 'POST',
-          headers: { 'apikey': anonKey, 'Authorization': `Bearer ${anonKey}`, 'x-partner-session': verifyData.session_token },
-        }).catch(() => {});
-      }
-      return {
-        success: true,
-        partnerId: verifyData.partner.id,
-        publicCode: verifyData.partner.public_code || cleanName.toUpperCase(),
+        country_code: cleanCc,
+        available: false,
+        reason_code:
+          (data && typeof data.reason_code === 'string' && data.reason_code) ||
+          (data && typeof data.error === 'string' && data.error) ||
+          'INVALID_AVAILABILITY_RESPONSE',
+        error: (data && typeof data.message === 'string' && data.message) || 'Onboarding availability could not be verified.',
       };
     }
 
     return {
       success: true,
-      publicCode: cleanName.toUpperCase(),
+      country_code: cleanCc,
+      available: data.available === true,
+      reason_code: typeof data.reason_code === 'string' ? data.reason_code : (data.available ? 'AVAILABLE' : 'UNAVAILABLE'),
+      checked_at: typeof data.checked_at === 'string' ? data.checked_at : undefined,
+    };
+  } catch (err: any) {
+    if (err?.name === 'AbortError' || options?.signal?.aborted) {
+      return {
+        success: false,
+        country_code: cleanCc,
+        available: false,
+        reason_code: 'REQUEST_ABORTED',
+        aborted: true,
+        error: 'REQUEST_ABORTED',
+      };
+    }
+    return {
+      success: false,
+      country_code: cleanCc,
+      available: false,
+      reason_code: 'NETWORK_FAILURE',
+      error: `NETWORK_FAILURE: ${err?.message || String(err)}`,
+    };
+  }
+}
+
+/**
+ * Authoritative Stage P2.3 Step-1 onboarding authentication.
+ * Calls POST /onboarding/login with mandatory expected_country_code.
+ * Does NOT persist the template session into individual partnerSessionStorage.
+ */
+export async function authenticatePartnerOnboarding(
+  publicCode: string,
+  pin: string,
+  expectedCountryCode: string
+): Promise<PartnerOnboardingLoginResult> {
+  const codeClean = String(publicCode || '').trim().toUpperCase();
+  const pinClean = String(pin || '').trim();
+  const cleanCc = String(expectedCountryCode || '').trim().toUpperCase();
+
+  if (!cleanCc || !VALID_ONBOARDING_COUNTRY_ISO_RE.test(cleanCc)) {
+    return {
+      success: false,
+      errorCode: 'MISSING_COUNTRY_CONTEXT',
+      error: 'Destination country context is required for onboarding.',
+    };
+  }
+  if (cleanCc === 'ZZ') {
+    return {
+      success: false,
+      errorCode: 'TEST_COUNTRY_BLOCKED',
+      error: 'Partner onboarding is permanently disabled for test countries.',
+    };
+  }
+  if (!codeClean || !pinClean) {
+    return {
+      success: false,
+      errorCode: 'MISSING_FIELDS',
+      error: 'Onboarding code and invitation PIN are required.',
+    };
+  }
+
+  const supabaseUrl = getEnvVar('VITE_SUPABASE_URL');
+  if (!supabaseUrl) {
+    return {
+      success: false,
+      errorCode: 'BACKEND_UNAVAILABLE',
+      error: 'BACKEND_UNAVAILABLE: Real backend configuration is required.',
+    };
+  }
+
+  const url = getFunctionUrl('onboarding/login');
+  const anonKey = getAnonKey();
+
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      cache: 'no-store',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: anonKey,
+        Authorization: `Bearer ${anonKey}`,
+      },
+      body: JSON.stringify({
+        public_code: codeClean,
+        pin: pinClean,
+        expected_country_code: cleanCc,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (
+      !res.ok ||
+      !data?.success ||
+      typeof data.session_token !== 'string' ||
+      !data.partner ||
+      data.partner.is_onboarding_template !== true ||
+      String(data.partner.country_code || '').trim().toUpperCase() !== cleanCc
+    ) {
+      return {
+        success: false,
+        httpStatus: res.status,
+        errorCode: data?.error_code || data?.error || `HTTP_${res.status}`,
+        error: data?.message || data?.error || `HTTP ${res.status}: Onboarding authentication failed.`,
+      };
+    }
+
+    return {
+      success: true,
+      httpStatus: res.status,
+      sessionToken: data.session_token,
+      expiresAt: data.expires_at,
+      partner: {
+        id: data.partner.id,
+        public_code: data.partner.public_code,
+        name: data.partner.name,
+        country_code: cleanCc,
+        is_onboarding_template: true,
+        must_change_pin: true,
+      },
     };
   } catch (err: any) {
     return {
       success: false,
+      errorCode: 'NETWORK_FAILURE',
       error: `NETWORK_FAILURE: ${err?.message || String(err)}`,
     };
   }
+}
+
+/**
+ * Authoritative Stage P2.3 Step-2 onboarding completion.
+ * Calls POST /onboarding/complete with explicit separate fields and stable idempotency_key.
+ * Never fabricates success, never rotates idempotency_key on timeout/unknown outcome,
+ * and expects personal /login handoff (zero session_token returned here).
+ */
+export async function completePartnerOnboarding(params: {
+  sessionToken: string;
+  currentPin: string;
+  newPin: string;
+  confirmNewPin: string;
+  partnerName: string;
+  expectedCountryCode: string;
+  idempotencyKey: string;
+}): Promise<PartnerOnboardingCompleteResult> {
+  const sessionToken = String(params.sessionToken || '').trim();
+  const cleanCurrentPin = String(params.currentPin || '').trim();
+  const cleanNewPin = String(params.newPin || '').trim();
+  const cleanConfirmPin = String(params.confirmNewPin || '').trim();
+  const cleanName = String(params.partnerName || '').trim().replace(/\s+/g, ' ');
+  const cleanCc = String(params.expectedCountryCode || '').trim().toUpperCase();
+  const cleanIdemKey = String(params.idempotencyKey || '').trim();
+
+  if (!sessionToken || sessionToken.startsWith('mock_session_')) {
+    return {
+      success: false,
+      errorCode: 'MISSING_SESSION',
+      error: 'Onboarding session is missing or invalid.',
+    };
+  }
+  if (!cleanCc || !VALID_ONBOARDING_COUNTRY_ISO_RE.test(cleanCc) || cleanCc === 'ZZ') {
+    return {
+      success: false,
+      errorCode: cleanCc === 'ZZ' ? 'TEST_COUNTRY_BLOCKED' : 'MISSING_COUNTRY_CONTEXT',
+      error: 'Valid destination country context is required.',
+    };
+  }
+  if (!UUID_V4_OR_STANDARD_RE.test(cleanIdemKey)) {
+    return {
+      success: false,
+      errorCode: 'INVALID_IDEMPOTENCY_KEY',
+      error: 'Invalid registration attempt identifier.',
+    };
+  }
+  if (!cleanName || cleanName.length < 3 || cleanName.length > 16) {
+    return {
+      success: false,
+      errorCode: 'INVALID_PARTNER_NAME',
+      error: 'Partner code must be between 3 and 16 characters.',
+    };
+  }
+  if (cleanNewPin !== cleanConfirmPin) {
+    return {
+      success: false,
+      errorCode: 'PIN_MISMATCH',
+      error: 'New PIN and confirmation do not match.',
+    };
+  }
+  if (!/^[0-9]{4}$/.test(cleanNewPin)) {
+    return {
+      success: false,
+      errorCode: 'INVALID_PIN_FORMAT',
+      error: 'PIN must be exactly 4 digits.',
+    };
+  }
+  if (cleanNewPin === '1234' || cleanNewPin === '4321') {
+    return {
+      success: false,
+      errorCode: 'TRIVIAL_PIN',
+      error: 'PIN cannot be sequential (e.g. 1234 or 4321).',
+    };
+  }
+  if (['0000', '1111', '2222', '3333', '4444', '5555', '6666', '7777', '8888', '9999'].includes(cleanNewPin)) {
+    return {
+      success: false,
+      errorCode: 'REPEATED_PIN',
+      error: 'PIN cannot consist of four identical digits.',
+    };
+  }
+  if (cleanNewPin === cleanCurrentPin) {
+    return {
+      success: false,
+      errorCode: 'PIN_REUSE',
+      error: 'Personal PIN must differ from the invitation PIN.',
+    };
+  }
+
+  const supabaseUrl = getEnvVar('VITE_SUPABASE_URL');
+  if (!supabaseUrl) {
+    return {
+      success: false,
+      errorCode: 'BACKEND_UNAVAILABLE',
+      error: 'BACKEND_UNAVAILABLE: Real backend configuration is required.',
+    };
+  }
+
+  const url = getFunctionUrl('onboarding/complete');
+  const anonKey = getAnonKey();
+
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      cache: 'no-store',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: anonKey,
+        Authorization: `Bearer ${anonKey}`,
+        'x-partner-session': sessionToken,
+      },
+      body: JSON.stringify({
+        current_pin: cleanCurrentPin,
+        new_pin: cleanNewPin,
+        confirm_new_pin: cleanConfirmPin,
+        partner_name: cleanName,
+        expected_country_code: cleanCc,
+        idempotency_key: cleanIdemKey,
+      }),
+    });
+
+    const data = await res.json().catch(() => ({}));
+    const responseErrorCode = data?.error_code || data?.error || `HTTP_${res.status}`;
+
+    if (res.status === 503 || responseErrorCode === 'ONBOARDING_OUTCOME_UNKNOWN') {
+      return {
+        success: false,
+        outcomeUnknown: true,
+        httpStatus: res.status,
+        errorCode: 'ONBOARDING_OUTCOME_UNKNOWN',
+        error: data?.message || 'Registration status is uncertain after a server timeout. Please verify or retry safely.',
+      };
+    }
+
+    if (!res.ok || !data?.success) {
+      return {
+        success: false,
+        httpStatus: res.status,
+        errorCode: responseErrorCode,
+        error: data?.message || data?.error || `HTTP ${res.status}: Partner registration could not be completed.`,
+      };
+    }
+
+    const returnedCountry = String(data.country_code || '').trim().toUpperCase();
+    if (returnedCountry !== cleanCc) {
+      return {
+        success: false,
+        httpStatus: res.status,
+        errorCode: 'COUNTRY_MISMATCH',
+        error: 'Returned registration country did not match the selected destination.',
+      };
+    }
+
+    return {
+      success: true,
+      httpStatus: res.status,
+      partnerId: data.partner_id,
+      publicCode: data.public_code,
+      name: data.name,
+      countryCode: returnedCountry,
+      code: data.code,
+      idempotentReplay: data.idempotent_replay === true,
+      studioVerificationStatus: data.studio_verification_status,
+      conciergeRoutingEligible: data.concierge_routing_eligible === true,
+      isOpenForInquiries: data.is_open_for_inquiries === true,
+      mustChangePin: data.must_change_pin === true,
+      sessionHandoff: data.session_handoff,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      outcomeUnknown: true,
+      errorCode: 'NETWORK_FAILURE',
+      error: `NETWORK_FAILURE: ${err?.message || String(err)}`,
+    };
+  }
+}
+
+/**
+ * Retired legacy helper — hardcoded 'IDEMO' / '1611' template provisioning is
+ * permanently removed in Stage P2.3 (universal IDEMO-<ISO2> templates and
+ * country-scoped /onboarding/login + /onboarding/complete are authoritative).
+ * Preserved as a fail-closed stub so protected Studio callers compile safely
+ * without ever using hardcoded credentials or fabricating success.
+ */
+export async function provisionNewPartnerOnServer(
+  _partnerName: string,
+  _newPin: string
+): Promise<{ success: boolean; partnerId?: string; publicCode?: string; error?: string }> {
+  return {
+    success: false,
+    error:
+      'LEGACY_PROVISIONING_RETIRED: Hardcoded legacy IDEMO template provisioning has been retired. Use country-scoped partner onboarding or the dedicated Studio partner provisioning workflow.',
+  };
+}
+
+export interface StudioProvisionPartnerInput {
+  countryCode: string;
+  partnerName: string;
+  publicCode: string;
+  tempPin: string;
+  profileOverrides?: Record<string, any> | null;
+  idempotencyKey?: string | null;
+  studioToken?: string | null;
+}
+
+export interface StudioProvisionPartnerResult {
+  success: boolean;
+  partnerId?: string;
+  publicCode?: string;
+  name?: string;
+  countryCode?: string;
+  status?: string;
+  studioLifecycleStage?: string;
+  studioVerificationStatus?: string;
+  conciergeRoutingEligible?: boolean;
+  canPublishPrivileges?: boolean;
+  canPublishPrivateEscapes?: boolean;
+  isOpenForInquiries?: boolean;
+  mustChangePin?: boolean;
+  idempotentReplay?: boolean;
+  error?: string;
+  message?: string;
+}
+
+/**
+ * Authoritative Stage P2.4 authenticated Studio manual partner provisioning.
+ * Invokes `admin_provision_partner_secure` under the signed-in Studio operator's
+ * Supabase JWT (with authenticated Edge fallback to POST /admin/provision-partner).
+ * Never uses retired shared IDEMO template credentials and never fabricates local success.
+ */
+export async function provisionPartnerInStudio(
+  input: StudioProvisionPartnerInput
+): Promise<StudioProvisionPartnerResult> {
+  const cleanCc = String(input.countryCode || '').trim().toUpperCase();
+  const cleanName = String(input.partnerName || '').trim().replace(/\s+/g, ' ');
+  const cleanCode = String(input.publicCode || '').trim().replace(/\s+/g, ' ').toUpperCase();
+  const cleanPin = String(input.tempPin || '').trim();
+  const cleanIdem = input.idempotencyKey ? String(input.idempotencyKey).trim() : null;
+
+  if (!cleanCc || !VALID_ONBOARDING_COUNTRY_ISO_RE.test(cleanCc)) {
+    return {
+      success: false,
+      error: 'MISSING_COUNTRY_CONTEXT',
+      message: 'An explicit 2-letter ISO destination country code is required.',
+    };
+  }
+  if (cleanCc === 'ZZ') {
+    return {
+      success: false,
+      error: 'TEST_COUNTRY_BLOCKED',
+      message: 'Manual partner provisioning is permanently disabled for test countries.',
+    };
+  }
+  if (!cleanName || cleanName.length < 2 || cleanName.length > 120) {
+    return {
+      success: false,
+      error: 'INVALID_PARTNER_NAME',
+      message: 'Partner display name must be between 2 and 120 characters.',
+    };
+  }
+  if (!cleanCode || cleanCode.length < 3 || cleanCode.length > 16) {
+    return {
+      success: false,
+      error: 'INVALID_PARTNER_CODE_FORMAT',
+      message: 'Partner public code must be between 3 and 16 characters.',
+    };
+  }
+  if (/^IDEMO([-_\s]|$)/i.test(cleanCode) || cleanCode.toLowerCase() === 'p-onboarding-template-000') {
+    return {
+      success: false,
+      error: 'CODE_RESERVED',
+      message: 'Selected partner code belongs to the reserved IDEMO template namespace.',
+    };
+  }
+  if (!/^[0-9]{4}$/.test(cleanPin)) {
+    return {
+      success: false,
+      error: 'INVALID_PIN_FORMAT',
+      message: 'Temporary initial PIN must be exactly 4 digits.',
+    };
+  }
+  if (cleanPin === '1234' || cleanPin === '4321') {
+    return {
+      success: false,
+      error: 'TRIVIAL_PIN',
+      message: 'Temporary initial PIN cannot be sequential (1234 / 4321).',
+    };
+  }
+  if (['0000', '1111', '2222', '3333', '4444', '5555', '6666', '7777', '8888', '9999'].includes(cleanPin)) {
+    return {
+      success: false,
+      error: 'REPEATED_PIN',
+      message: 'Temporary initial PIN cannot consist of four identical digits.',
+    };
+  }
+  if (cleanIdem && !UUID_V4_OR_STANDARD_RE.test(cleanIdem)) {
+    return {
+      success: false,
+      error: 'INVALID_IDEMPOTENCY_KEY',
+      message: 'Invalid provisioning idempotency identifier.',
+    };
+  }
+
+  let effectiveToken = input.studioToken?.trim() || null;
+  let resultData: any = null;
+  let rpcErrCode: string | null = null;
+  let rpcErrMsg: string | null = null;
+
+  const supabase = getSupabaseClient();
+  if (supabase) {
+    try {
+      const activeSession = await ensureStudioSupabaseSession();
+      if (!effectiveToken && activeSession?.access_token) {
+        effectiveToken = activeSession.access_token;
+      }
+
+      if (effectiveToken) {
+        const { data, error } = await supabase.rpc('admin_provision_partner_secure', {
+          p_country_code: cleanCc,
+          p_partner_name: cleanName,
+          p_public_code: cleanCode,
+          p_temp_pin: cleanPin,
+          p_profile_overrides: input.profileOverrides || null,
+          p_idempotency_key: cleanIdem,
+        });
+
+        if (!error && data && data.success === true) {
+          resultData = data;
+        } else if (!error && data && data.success === false) {
+          return {
+            success: false,
+            error: data.error || 'PROVISIONING_REJECTED',
+            message: data.message || 'Partner provisioning was rejected by Supabase.',
+          };
+        } else if (error) {
+          rpcErrCode = error.code || 'RPC_ERROR';
+          rpcErrMsg = error.message || 'Database RPC error';
+        }
+      }
+    } catch (err: any) {
+      rpcErrCode = 'RPC_EXCEPTION';
+      rpcErrMsg = err?.message || String(err);
+    }
+  }
+
+  if (!resultData && effectiveToken) {
+    const supabaseUrl = getEnvVar('VITE_SUPABASE_URL');
+    const anonKey = getAnonKey();
+    if (supabaseUrl && anonKey) {
+      try {
+        const res = await fetch(getFunctionUrl('admin/provision-partner'), {
+          method: 'POST',
+          cache: 'no-store',
+          headers: {
+            'Content-Type': 'application/json',
+            apikey: anonKey,
+            Authorization: `Bearer ${effectiveToken}`,
+          },
+          body: JSON.stringify({
+            country_code: cleanCc,
+            partner_name: cleanName,
+            public_code: cleanCode,
+            temp_pin: cleanPin,
+            profile_overrides: input.profileOverrides || null,
+            idempotency_key: cleanIdem,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data?.success === true) {
+          resultData = data;
+        } else {
+          return {
+            success: false,
+            error: data?.error || `HTTP_${res.status}`,
+            message: data?.message || rpcErrMsg || `Partner provisioning failed (HTTP ${res.status}).`,
+          };
+        }
+      } catch (err: any) {
+        return {
+          success: false,
+          error: 'NETWORK_FAILURE',
+          message: err?.message || rpcErrMsg || 'Network failure during Studio partner provisioning.',
+        };
+      }
+    }
+  }
+
+  if (!effectiveToken && !resultData) {
+    return {
+      success: false,
+      error: 'UNAUTHORIZED',
+      message: 'Authenticated Studio operator session is required to provision a new partner.',
+    };
+  }
+
+  if (!resultData || resultData.success !== true || !resultData.partner_id) {
+    return {
+      success: false,
+      error: rpcErrCode || 'PROVISIONING_FAILED',
+      message: rpcErrMsg || 'Could not provision partner in Supabase.',
+    };
+  }
+
+  return {
+    success: true,
+    partnerId: String(resultData.partner_id),
+    publicCode: String(resultData.public_code || cleanCode),
+    name: String(resultData.name || cleanName),
+    countryCode: String(resultData.country_code || cleanCc).trim().toUpperCase(),
+    status: String(resultData.status || 'active'),
+    studioLifecycleStage: String(resultData.studio_lifecycle_stage || 'Candidate'),
+    studioVerificationStatus: String(resultData.studio_verification_status || 'unverified'),
+    conciergeRoutingEligible: resultData.concierge_routing_eligible === true,
+    canPublishPrivileges: resultData.can_publish_privileges === true,
+    canPublishPrivateEscapes: resultData.can_publish_private_escapes === true,
+    isOpenForInquiries: resultData.is_open_for_inquiries === true,
+    mustChangePin: resultData.must_change_pin !== false,
+    idempotentReplay: resultData.idempotent_replay === true,
+  };
 }
 
 export async function logoutPartner(): Promise<{ success: boolean }> {
@@ -563,6 +1319,7 @@ export async function fetchPartnerOpportunities(scope: 'new' | 'active' | 'histo
       }
       return {
         success: false,
+        errorCode: data.code || data.error_code || data.error || `HTTP_${res.status}`,
         error: data.message || data.error || `HTTP ${res.status}: Failed to fetch opportunities.`,
       };
     }
@@ -1070,11 +1827,11 @@ export async function changePartnerPin(
 
   const supabaseUrl = getEnvVar('VITE_SUPABASE_URL');
   if (!supabaseUrl || session.sessionToken.startsWith('mock_session_')) {
-    partnerSessionStorage.clearPartnerSession();
     return {
-      success: true,
-      status: 'PIN_CHANGED',
-      message: 'PIN successfully updated offline.'
+      success: false,
+      status: 'BACKEND_UNAVAILABLE',
+      error: 'BACKEND_UNAVAILABLE: Real backend configuration and valid partner session required.',
+      message: 'BACKEND_UNAVAILABLE: Real backend configuration and valid partner session required.',
     };
   }
 
@@ -1091,9 +1848,9 @@ export async function changePartnerPin(
         'x-partner-session': session.sessionToken,
       },
       body: JSON.stringify({
-        current_pin: currentPin.trim(),
-        new_pin: newPin.trim(),
-        confirm_new_pin: trimmedName ? `${confirmNewPin.trim()}:${trimmedName}` : confirmNewPin.trim(),
+        current_pin: cleanCurrentPin,
+        new_pin: cleanNewPin,
+        confirm_new_pin: cleanConfirmPin,
         partner_name: trimmedName || undefined,
       }),
     });
@@ -1723,7 +2480,8 @@ export async function adminReviewPartnerProfile(
         return pp;
       });
       if (portalModified) {
-        safeStorage.setItem('idemo_portal_partners', JSON.stringify(updatedPortalList));
+        const { sanitized: sanitizedPortalList } = sanitizePortalPartnersList(updatedPortalList);
+        safeStorage.setItem('idemo_portal_partners', JSON.stringify(sanitizedPortalList));
       }
     }
 
@@ -3367,9 +4125,11 @@ export function getPartnerFitAnalysis(
       ? `Matches confirmed service coverage (${selectedNames}).`
       : `Outside confirmed service coverage (${selectedNames}).`;
   } else {
-    rationale = isGeoMatch
-      ? `Strong canonical alignment with ${regionDef.nameEn}. Geographic keywords match spot location.`
-      : `Secondary operational scope outside primary ${regionDef.nameEn} territory.`;
+    rationale = regionDef
+      ? (isGeoMatch
+          ? `Strong canonical alignment with ${regionDef.nameEn}. Geographic keywords match spot location.`
+          : `Secondary operational scope outside primary ${regionDef.nameEn} territory.`)
+      : 'Partner region is not recognized or not configured; cannot confirm regional alignment.';
   }
 
   return {
@@ -3379,8 +4139,8 @@ export function getPartnerFitAnalysis(
     fitTier,
     regionMatch: isGeoMatch,
     coverageMode: coverageEval.mode,
-    canonicalRegionId: regionDef.id,
-    canonicalRegionName: regionDef.nameEn,
+    canonicalRegionId: regionDef?.id || regId || '',
+    canonicalRegionName: regionDef?.nameEn || '',
     proposedRank,
     quotaAvailable,
     quotaSummary: {

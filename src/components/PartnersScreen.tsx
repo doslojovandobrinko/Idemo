@@ -9,10 +9,12 @@ import {
   KeyRound, CheckCircle2, Globe, Phone, MapPin, Sparkles, Lock, Unlock, X, 
   AlertCircle, Gift, Map as MapIcon, Search, Filter, CheckCircle, Award,
   ShieldCheck, Plus, Send, Check, Users, MessageCircle, Eye, ChevronRight, ChevronLeft, Briefcase, Loader2, Calendar, XCircle, Trash2, Camera,
-  FolderArchive, ChevronDown, Zap, UserCheck, MessageSquare, Compass, Package, Layers, Image as ImageIcon, User, Building2, ArrowRight
+  FolderArchive, ChevronDown, Zap, UserCheck, MessageSquare, Compass, Package, Layers, Image as ImageIcon, User, Building2, ArrowRight, FileBadge
 } from 'lucide-react';
 import { 
   getPartnerCarouselSlides, 
+  getPartnerCarouselRotatingImages,
+  applyNeutralCarouselImageFallback,
   getActiveSlotIndex, 
   PartnerCarouselSlide, 
   EVENT_PARTNER_CAROUSEL_UPDATED,
@@ -31,6 +33,7 @@ import { PARTNERS } from '../data/partners';
 import { fetchPublicApprovedPartnersDirectory } from '../lib/partnerLifecycleService';
 import { Partner } from '../types';
 import { safeStorage } from '../lib/safeStorage';
+import { isSupabaseConfigured } from '../lib/supabaseClient';
 import {
   canPartnerApplyToRecommendation,
   isPartnerExclusiveOwner,
@@ -66,6 +69,7 @@ import {
   COUNTRY_BY_ID,
   type CountryId,
   findCountryConfigStrict,
+  getCountryCapabilities,
   getInvariantBrandName,
 } from '../config/countries';
 import {
@@ -90,8 +94,52 @@ import {
   AtelierMetaLine,
   AtelierNoticeSurface,
 } from './partnerAtelier/AtelierPrimitives';
-import { getAtelierCopy } from './partnerAtelier/atelierCopy';
+import { getAtelierCopy, getPartnerOnboardingCopy } from './partnerAtelier/atelierCopy';
+import {
+  PartnerOnboardingGuideModal,
+  PartnerSageHelpButton,
+  type PartnerOnboardingHelpTopic,
+} from './partnerAtelier/PartnerOnboardingGuideModal';
+import {
+  isOnboardingTemplatePartner,
+  evaluateFirstTimeRegistrationGuard,
+  deriveCountryOnboardingTemplateCode,
+  normalizeActivationPinInput,
+  evaluateOnboardingStep1Readiness,
+  evaluateMustChangePinGuard,
+  classifyAccountCreationOutcome,
+  classifyDraftSaveOutcome,
+  classifySubmissionOutcome,
+  evaluatePassportReadiness,
+  resolvePostLoginWorkspaceTab,
+  shouldRestoreCommunityUnlockState,
+  generateOnboardingIdempotencyKey,
+  readOnboardingAttemptState,
+  saveOnboardingAttemptState,
+  clearOnboardingAttemptState,
+  setInMemoryOnboardingTemplateSession,
+  getInMemoryOnboardingTemplateSession,
+  clearInMemoryOnboardingTemplateSession,
+  resolveStableOnboardingIdempotencyKey,
+  classifyOnboardingCompleteOutcome,
+  isExpectedPendingVerificationOpportunitiesError,
+  type AuthoritativeSaveSubmitState,
+  type PartnerOnboardingAttemptState,
+  type OnboardingCompleteRecoveryKind,
+} from '../lib/partnerOnboardingState';
 import { PartnerHandbook } from './partnerAtelier/handbook/PartnerHandbook';
+import {
+  PartnerAtelierHelpButton,
+  PartnerQuickHelpSheet,
+} from './partnerAtelier/handbook/PartnerQuickHelpSheet';
+import type { HandbookPageId } from './partnerAtelier/handbook/partnerHandbookContent';
+import type {
+  PartnerLifecycleGuidanceState,
+  PartnerQuickHelpTopicId,
+} from './partnerAtelier/handbook/partnerQuickHelpContent';
+const LazyPartnerHandbookReaderForJump = React.lazy(
+  () => import('./partnerAtelier/handbook/PartnerHandbookReader')
+);
 import { CarouselIndicator } from './CarouselIndicator';
 import { HorizontalScrollNav } from './HorizontalScrollNav';
 import {
@@ -112,6 +160,9 @@ import { routeOutboundAction } from '../lib/outboundRouter';
 import { 
   loginPartner, 
   logoutPartner, 
+  checkPartnerOnboardingAvailability,
+  authenticatePartnerOnboarding,
+  completePartnerOnboarding,
   fetchAuthenticatedPartnerProfile,
   AuthenticatedPartnerProfile,
   fetchPartnerOpportunities, 
@@ -143,6 +194,10 @@ import {
   reserveRecommendationSlot,
   releaseRecommendationSlot,
   sanitizeAppliedRecRanks,
+  reconcilePassportSubmissionStatus,
+  canSubmitPassportForReview,
+  sanitizePortalPartnersList,
+  sanitizeCachedPortalPartnersStorage,
   type SlotAvailabilityMap,
   type SlotPriorityRank,
 } from '../lib/partnerService';
@@ -162,6 +217,10 @@ import {
   TransportCapacityCategory,
   ServiceCoverageScope,
   CanonicalRegionId,
+  getCanonicalRegionIdsForCountry,
+  getCanonicalRegionLabel,
+  getDefaultCanonicalRegionForCountry,
+  getPartnerTaxSpec,
   sanitizeTransportArrangement,
   sanitizeTransportCapacities,
   sanitizeServiceCoverageScope,
@@ -463,7 +522,7 @@ function OpportunitySlaCountdown({ createdAt, isSr, lang }: { createdAt: string;
 const INITIAL_INQUIRIES: Inquiry[] = [];
 
 function PremiumRotatingImage({ countryId = 'serbia' }: { countryId?: CountryId }) {
-  const images = PARTNER_ROTATING_IMAGES_BY_COUNTRY[countryId] || PARTNER_ROTATING_IMAGES_BY_COUNTRY.serbia;
+  const images = getPartnerCarouselRotatingImages(countryId);
   const [index, setIndex] = useState(0);
 
   useEffect(() => {
@@ -471,6 +530,7 @@ function PremiumRotatingImage({ countryId = 'serbia' }: { countryId?: CountryId 
   }, [countryId]);
 
   useEffect(() => {
+    if (images.length <= 1) return;
     const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
     if (mediaQuery.matches) {
       return;
@@ -481,13 +541,16 @@ function PremiumRotatingImage({ countryId = 'serbia' }: { countryId?: CountryId 
     return () => clearInterval(interval);
   }, [images.length]);
 
+  const activeImage = images[index] || STUDIO_NEUTRAL_MEDIA.landscapeCard;
+
   return (
-    <div className="relative w-full aspect-[16/10] bg-brand-charcoal/5 rounded-[24px] overflow-hidden border border-[#2D3025]/10 shadow-[0_4px_20px_rgba(0,0,0,0.02)]">
+    <div className="relative w-full aspect-[16/10] bg-[#23251E] rounded-[24px] overflow-hidden border border-[#2D3025]/10 shadow-[0_4px_20px_rgba(0,0,0,0.02)]">
       <AnimatePresence mode="wait">
         <motion.img
-          key={`${countryId}-${index}`}
-          src={images[index]}
+          key={`${countryId}-${index}-${activeImage}`}
+          src={activeImage}
           alt="IDEMO Curation"
+          onError={(e) => applyNeutralCarouselImageFallback(e.currentTarget)}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -539,6 +602,7 @@ function PartnerCardTopCarousel({
 
   // Periodic check (every 60s) for twice-daily rotation trigger (06:00 AM / 18:00 PM)
   useEffect(() => {
+    if (slides.length === 0) return;
     const interval = setInterval(() => {
       const activeIdx = getActiveSlotIndex(slides);
       setCurrentIndex(activeIdx);
@@ -546,18 +610,10 @@ function PartnerCardTopCarousel({
     return () => clearInterval(interval);
   }, [slides]);
 
-  const slide = slides[currentIndex] || slides[0];
-  const activeSystemIndex = getActiveSlotIndex(slides);
-  const slideTitle = isHu ? (slide.titleHu || slide.titleEn) : isSr ? slide.titleSr : slide.titleEn;
-  const slideLocation = isHu ? (slide.locationHu || slide.locationEn) : isSr ? slide.locationSr : slide.locationEn;
-  const slideTag = isHu
-    ? (slide.tagHu || slide.tagEn || 'PARTNER PORTFÓLIÓ')
-    : isSr
-      ? (slide.tagSr || 'PARTNERSKI PORTFOLIO')
-      : (slide.tagEn || 'PARTNER PORTFOLIO');
-  const slideSlotLabel = isHu ? (slide.slotLabelHu || slide.slotLabelEn) : isSr ? slide.slotLabelSr : slide.slotLabelEn;
+  const strictCountry = findCountryConfigStrict(countryId);
+  const carouselConfigured = getCountryCapabilities(countryId).partnerCarouselConfigured;
   const fallbackCountryNameUpper = (
-    findCountryConfigStrict(countryId)?.name?.en || String(countryId || '')
+    strictCountry?.name?.en || String(countryId || '')
   )
     .trim()
     .toUpperCase();
@@ -586,6 +642,55 @@ function PartnerCardTopCarousel({
     }
   };
 
+  const slide = carouselConfigured && slides.length > 0 ? (slides[currentIndex] || slides[0]) : null;
+  if (!slide) {
+    const neutralTitle = strictCountry?.brandTitle || 'IDEMO';
+    const neutralSubtitle = isSr
+      ? 'Partnerski portal — kustoski raspored u pripremi'
+      : 'Partner Portal — Curation schedule in preparation';
+    return (
+      <div className="w-full select-none" data-testid="partner-carousel-neutral-fallback">
+        <div className="relative w-full h-48 sm:h-52 overflow-hidden bg-[#23251E]">
+          <img
+            key={`neutral-fallback-${countryId}`}
+            src={STUDIO_NEUTRAL_MEDIA.landscapeCard}
+            alt={neutralTitle}
+            loading="lazy"
+            onError={(e) => applyNeutralCarouselImageFallback(e.currentTarget)}
+            className="absolute inset-0 w-full h-full object-cover object-center opacity-75"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/45 to-black/25 pointer-events-none" />
+          <div className="absolute top-4 left-4 right-4 flex items-center justify-between z-10 pointer-events-none">
+            <span className="px-3 py-1 rounded-full bg-black/40 backdrop-blur-md border border-white/20 text-[9px] font-mono font-bold tracking-[0.25em] text-[#C5A059] uppercase">
+              {isSr ? 'PARTNERSKI PORTAL' : 'PARTNER PORTFOLIO'}
+            </span>
+            <span className="text-[9px] font-mono text-white/70 uppercase tracking-widest font-semibold">
+              {conciergeBadge}
+            </span>
+          </div>
+          <div className="absolute bottom-4 left-5 right-5 z-10 pointer-events-none">
+            <h2 className="text-xl sm:text-2xl font-serif font-black text-white tracking-tight leading-tight drop-shadow-sm">
+              {neutralTitle}
+            </h2>
+            <p className="text-[10px] font-mono text-[#C5A059] uppercase tracking-widest font-bold mt-1 drop-shadow-sm">
+              {neutralSubtitle}
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const activeSystemIndex = getActiveSlotIndex(slides);
+  const slideTitle = isHu ? (slide.titleHu || slide.titleEn) : isSr ? slide.titleSr : slide.titleEn;
+  const slideLocation = isHu ? (slide.locationHu || slide.locationEn) : isSr ? slide.locationSr : slide.locationEn;
+  const slideTag = isHu
+    ? (slide.tagHu || slide.tagEn || 'PARTNER PORTFÓLIÓ')
+    : isSr
+      ? (slide.tagSr || 'PARTNERSKI PORTFOLIO')
+      : (slide.tagEn || 'PARTNER PORTFOLIO');
+  const slideSlotLabel = isHu ? (slide.slotLabelHu || slide.slotLabelEn) : isSr ? slide.slotLabelSr : slide.slotLabelEn;
+
   return (
     <div className="w-full select-none">
       <div
@@ -596,10 +701,11 @@ function PartnerCardTopCarousel({
         {/* Background Image with smooth transition */}
         <AnimatePresence mode="wait">
           <motion.img
-            key={`${countryId}-${slide.id || currentIndex}`}
-            src={slide.imageUrl}
+            key={`${countryId}-${slide.id || currentIndex}-${slide.imageUrl || 'neutral'}`}
+            src={slide.imageUrl || STUDIO_NEUTRAL_MEDIA.landscapeCard}
             alt={slideTitle}
             loading="lazy"
+            onError={(e) => applyNeutralCarouselImageFallback(e.currentTarget)}
             className="absolute inset-0 w-full h-full object-cover object-center"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -990,6 +1096,326 @@ const formatCommunityEventDate = (timestampMs: number, langCode: string): string
   return `${day}. ${month}`;
 };
 
+interface P23OnboardingUiCopy {
+  checkingAvailability: string;
+  inviteBadgePrefix: string;
+  invitePreLaunchNote: string;
+  useFirstTimePathNotice: string;
+  invalidOnboardingCredentials: string;
+  rateLimited: string;
+  countryDisabled: string;
+  sessionExpired: string;
+  unknownOutcomeTitle: string;
+  unknownOutcomeBody: string;
+  retrySameKeyCta: string;
+  switchToPersonalLoginCta: string;
+  pinMismatchReplay: string;
+  credentialChangedUseLogin: string;
+  payloadConflict: string;
+  duplicateCode: string;
+  reservedCodeError: string;
+  reenterPinsAfterRefresh: string;
+  pendingVerificationTitle: string;
+  pendingVerificationBody: string;
+  openPassportCta: string;
+  backToCountrySelector: string;
+  serviceUnavailable: string;
+  sessionInvalid: string;
+  enterActivationCode: string;
+  enterActivationPin: string;
+  enterPersonalCode: string;
+  personalCodeMinLength: string;
+  personalCodeMaxLength: string;
+  enterNewPin: string;
+  weakPinError: string;
+  pinConfirmMismatch: string;
+  photoSizeLimit: string;
+  photoUploaded: string;
+  photoUploadFailed: string;
+  rejectedPassportBannerTitle: string;
+  rejectedPassportBannerBody: string;
+}
+
+function getP23OnboardingUiCopy(langRaw?: string): P23OnboardingUiCopy {
+  const code = String(langRaw || 'en').trim().toLowerCase().slice(0, 2);
+  const dict: Record<string, P23OnboardingUiCopy> = {
+    sr: {
+      checkingAvailability: 'Proveravamo dostupnost registracije za ovu destinaciju…',
+      inviteBadgePrefix: 'Pozivnica za registraciju partnera',
+      invitePreLaunchNote: 'Ova destinacija je u pripremi za javno pokretanje. Već sada možete kreirati i popuniti svoj Partnerski pasoš.',
+      useFirstTimePathNotice: 'Ovaj pozivni kod pripada prvoj registraciji. Nastavite kroz korak „Prvi put ste ovde“.',
+      invalidOnboardingCredentials: 'Pozivni kod ili PIN nije prepoznat za ovu destinaciju. Proverite podatke i pokušajte ponovo.',
+      rateLimited: 'Previše pokušaja u kratkom roku. Sačekajte nekoliko minuta i pokušajte ponovo.',
+      countryDisabled: 'Registracija novih partnera trenutno nije otvorena za ovu destinaciju.',
+      sessionExpired: 'Sesija za registraciju je istekla ili je opozvana. Ponovo unesite pozivni kod i PIN za nastavak.',
+      unknownOutcomeTitle: 'Veza je prekinuta pre potvrde',
+      unknownOutcomeBody: 'Nismo primili konačnu potvrdu. Možete bezbedno ponoviti isti zahtev bez dupliranja naloga ili se prijaviti svojim novim kodom.',
+      retrySameKeyCta: 'Bezbedno ponovi isti zahtev',
+      switchToPersonalLoginCta: 'Prijavi se ličnim kodom',
+      pinMismatchReplay: 'Za ovaj pokušaj je već zabeležen drugačiji PIN. Unesite prvobitni PIN ili se prijavite ličnim kodom.',
+      credentialChangedUseLogin: 'Nalog je već kreiran i pristupni podaci su izmenjeni. Prijavite se ličnim partnerskim kodom.',
+      payloadConflict: 'Ovaj pokušaj registracije je već vezan za drugi partnerski kod. Izaberite novi kod ili se prijavite postojećim.',
+      duplicateCode: 'Taj partnerski kod je već zauzet. Izaberite drugi jedinstven kod ili se prijavite ako je nalog vaš.',
+      reservedCodeError: 'Kodovi sa prefiksom IDEMO su rezervisani. Izaberite sopstveni jedinstven partnerski kod.',
+      reenterPinsAfterRefresh: 'Radi vaše bezbednosti, PIN kodovi se nikada ne čuvaju u pregledaču. Unesite PIN-ove ponovo za nastavak.',
+      pendingVerificationTitle: 'Nalog je aktivan — čeka se pregled IDEMO tima',
+      pendingVerificationBody: 'Vaš partnerski nalog je uspešno kreiran. Upiti putnika postaju dostupni čim IDEMO tim pregleda i odobri vaš Partnerski pasoš.',
+      openPassportCta: 'Otvori Partnerski pasoš',
+      backToCountrySelector: '← Nazad na izbor destinacije',
+      serviceUnavailable: 'Veza je trenutno nedostupna. Proverite internet i pokušajte ponovo za trenutak.',
+      sessionInvalid: 'Vaša prijava je istekla. Prijavite se ponovo svojim partnerskim kodom i PIN-om.',
+      enterActivationCode: 'Unesite aktivacioni kod za ovu destinaciju.',
+      enterActivationPin: 'Unesite četvorocifreni aktivacioni PIN.',
+      enterPersonalCode: 'Izaberite svoj lični partnerski kod.',
+      personalCodeMinLength: 'Lični partnerski kod mora imati najmanje 3 karaktera.',
+      personalCodeMaxLength: 'Lični partnerski kod može imati najviše 16 karaktera.',
+      enterNewPin: 'Lični PIN mora imati tačno 4 cifre.',
+      weakPinError: 'Izaberite bezbedniji 4-cifreni PIN (izbegavajte iste cifre, 1234 ili 4321).',
+      pinConfirmMismatch: 'Novi PIN i potvrda se ne poklapaju.',
+      photoSizeLimit: 'Fotografija ne sme biti veća od 5 MB.',
+      photoUploaded: 'Fotografija je uspešno dodata.',
+      photoUploadFailed: 'Otpremanje fotografije nije uspelo. Proverite vezu i pokušajte ponovo.',
+      rejectedPassportBannerTitle: 'Partnerski pasoš nije odobren',
+      rejectedPassportBannerBody: 'Pregledajte napomenu IDEMO tima i ažurirajte svoj Partnerski pasoš pre ponovnog slanja.',
+    },
+    en: {
+      checkingAvailability: 'Checking registration availability for this destination…',
+      inviteBadgePrefix: 'Partner Onboarding Invitation',
+      invitePreLaunchNote: 'This destination is preparing for public launch. You can already register and complete your Partner Passport.',
+      useFirstTimePathNotice: 'This invitation code belongs to first-time registration. Please continue through the First-Time Partner path.',
+      invalidOnboardingCredentials: 'The invitation code or PIN was not recognized for this destination. Please check your details and try again.',
+      rateLimited: 'Too many attempts in a short period. Please wait a few minutes and try again.',
+      countryDisabled: 'First-time partner registration is not currently open for this destination.',
+      sessionExpired: 'Your registration session expired or was revoked. Please re-enter your invitation code and PIN to continue.',
+      unknownOutcomeTitle: 'Connection interrupted before confirmation',
+      unknownOutcomeBody: 'We did not receive final confirmation. You can safely retry with the exact same registration details without creating a duplicate, or sign in with your personal code.',
+      retrySameKeyCta: 'Retry safely with same registration details',
+      switchToPersonalLoginCta: 'Sign in with my personal code',
+      pinMismatchReplay: 'A different PIN was already recorded for this registration attempt. Re-enter your original PIN or sign in with your personal code.',
+      credentialChangedUseLogin: 'This account already exists and its credentials have been updated. Please sign in with your personal partner code.',
+      payloadConflict: 'This registration attempt is already bound to a different partner code. Choose a new code or sign in with the existing one.',
+      duplicateCode: 'That partner code is already taken. Please choose a different unique code or sign in if it belongs to you.',
+      reservedCodeError: 'IDEMO-prefixed codes are reserved. Please choose your own unique partner code.',
+      reenterPinsAfterRefresh: 'For your security, PINs are never saved in the browser. Please re-enter your PINs to continue.',
+      pendingVerificationTitle: 'Account active — awaiting IDEMO review',
+      pendingVerificationBody: 'Your partner account is ready. Live traveler opportunities become available once the IDEMO team reviews and approves your Partner Passport.',
+      openPassportCta: 'Open Partner Passport',
+      backToCountrySelector: '← Back to Destination Selector',
+      serviceUnavailable: 'Connection is temporarily unavailable. Please check your connection and try again in a moment.',
+      sessionInvalid: 'Your sign-in has expired. Please sign in again with your partner code and PIN.',
+      enterActivationCode: 'Please enter the activation code for this destination.',
+      enterActivationPin: 'Please enter your 4-digit activation PIN.',
+      enterPersonalCode: 'Please choose your personal partner code.',
+      personalCodeMinLength: 'Your personal partner code must be at least 3 characters.',
+      personalCodeMaxLength: 'Your personal partner code cannot exceed 16 characters.',
+      enterNewPin: 'Your personal PIN must be exactly 4 digits.',
+      weakPinError: 'Please choose a stronger 4-digit PIN (avoid repeating digits, 1234, or 4321).',
+      pinConfirmMismatch: 'Your new PIN and confirmation do not match.',
+      photoSizeLimit: 'Photo size must not exceed 5 MB.',
+      photoUploaded: 'Photo uploaded successfully.',
+      photoUploadFailed: 'Could not upload your photo right now. Please check your connection and try again.',
+      rejectedPassportBannerTitle: 'Partner Passport was not approved',
+      rejectedPassportBannerBody: 'Review the note from the IDEMO team and update your Partner Passport before resubmitting.',
+    },
+    hu: {
+      checkingAvailability: 'Regisztrációs elérhetőség ellenőrzése ehhez az úti célhoz…',
+      inviteBadgePrefix: 'Partner regisztrációs meghívó',
+      invitePreLaunchNote: 'Ez az úti cél még a nyilvános indulás előtt áll. Már most létrehozhatja és kitöltheti Partner útlevelét.',
+      useFirstTimePathNotice: 'Ez a meghívókód első regisztrációhoz tartozik. Kérjük, folytassa az első regisztrációs útvonalon.',
+      invalidOnboardingCredentials: 'A meghívókód vagy a PIN nem érvényes ehhez az úti célhoz. Ellenőrizze az adatokat, és próbálja újra.',
+      rateLimited: 'Túl sok próbálkozás rövid idő alatt. Várjon néhány percet, majd próbálja újra.',
+      countryDisabled: 'Az új partnerek regisztrációja jelenleg nem elérhető ehhez az úti célhoz.',
+      sessionExpired: 'A regisztrációs munkamenet lejárt vagy visszavonásra került. Adja meg újra a meghívókódot és a PIN-kódot.',
+      unknownOutcomeTitle: 'A kapcsolat megszakadt a visszaigazolás előtt',
+      unknownOutcomeBody: 'Nem érkezett végleges visszaigazolás. Biztonságosan újrapróbálhatja ugyanazokkal az adatokkal duplikáció nélkül, vagy bejelentkezhet személyes kódjával.',
+      retrySameKeyCta: 'Biztonságos újrapróbálás ugyanazokkal az adatokkal',
+      switchToPersonalLoginCta: 'Bejelentkezés személyes kóddal',
+      pinMismatchReplay: 'Ehhez a kísérlethez már más PIN került rögzítésre. Adja meg az eredeti PIN-t, vagy jelentkezzen be személyes kódjával.',
+      credentialChangedUseLogin: 'Ez a fiók már létrejött és a hozzáférés frissült. Jelentkezzen be személyes partnerkódjával.',
+      payloadConflict: 'Ez a regisztrációs kísérlet másik partnerkódhoz kötött. Válasszon új kódot vagy jelentkezzen be a meglévővel.',
+      duplicateCode: 'Ez a partnerkód már foglalt. Válasszon másik egyedi kódot, vagy jelentkezzen be, ha az Öné.',
+      reservedCodeError: 'Az IDEMO előtagú kódok fenntartottak. Válasszon saját egyedi partnerkódot.',
+      reenterPinsAfterRefresh: 'Biztonsági okokból a böngésző nem ment PIN-kódokat. A folytatáshoz adja meg újra a PIN-eket.',
+      pendingVerificationTitle: 'Fiók aktív — IDEMO jóváhagyásra vár',
+      pendingVerificationBody: 'Partnerfiókja aktív. Az utazói megkeresések akkor jelennek meg, amint az IDEMO csapata jóváhagyja Partner útlevelét.',
+      openPassportCta: 'Partner útlevél megnyitása',
+      backToCountrySelector: '← Vissza az úti cél választóhoz',
+      serviceUnavailable: 'A kapcsolat jelenleg nem elérhető. Ellenőrizze az internetkapcsolatot, és próbálja meg újra egy pillanat múlva.',
+      sessionInvalid: 'Bejelentkezése lejárt. Kérjük, jelentkezzen be újra partnerkódjával és PIN-kódjával.',
+      enterActivationCode: 'Adja meg az aktiválási kódot ehhez az úti célhoz.',
+      enterActivationPin: 'Adja meg a 4 számjegyű aktiválási PIN-kódot.',
+      enterPersonalCode: 'Válasszon saját személyes partnerkódot.',
+      personalCodeMinLength: 'A személyes partnerkódnak legalább 3 karakter hosszúnak kell lennie.',
+      personalCodeMaxLength: 'A személyes partnerkód legfeljebb 16 karakter lehet.',
+      enterNewPin: 'A személyes PIN-kódnak pontosan 4 számjegyből kell állnia.',
+      weakPinError: 'Válasszon erősebb 4 számjegyű PIN-kódot (kerülje az azonos számjegyeket, az 1234 és a 4321 kódot).',
+      pinConfirmMismatch: 'Az új PIN-kód és a megerősítés nem egyezik.',
+      photoSizeLimit: 'A fénykép mérete nem haladhatja meg az 5 MB-ot.',
+      photoUploaded: 'A fénykép feltöltése sikerült.',
+      photoUploadFailed: 'A fénykép feltöltése most nem sikerült. Ellenőrizze a kapcsolatot, és próbálja újra.',
+      rejectedPassportBannerTitle: 'Partner útlevele nem került jóváhagyásra',
+      rejectedPassportBannerBody: 'Olvassa el az IDEMO csapat megjegyzését, és frissítse Partner útlevelét újraküldés előtt.',
+    },
+    de: {
+      checkingAvailability: 'Registrierungsverfügbarkeit für dieses Reiseziel wird geprüft…',
+      inviteBadgePrefix: 'Einladung zur Partner-Registrierung',
+      invitePreLaunchNote: 'Dieses Reiseziel befindet sich in der Vorbereitung. Sie können bereits jetzt Ihren Partner-Pass erstellen und ausfüllen.',
+      useFirstTimePathNotice: 'Dieser Einladungscode gehört zur Erstregistrierung. Bitte nutzen Sie den Bereich für neue Partner.',
+      invalidOnboardingCredentials: 'Einladungscode oder PIN wurden für dieses Reiseziel nicht erkannt. Bitte prüfen Sie Ihre Angaben.',
+      rateLimited: 'Zu viele Versuche in kurzer Zeit. Bitte warten Sie einige Minuten und versuchen Sie es erneut.',
+      countryDisabled: 'Die Erstregistrierung neuer Partner ist für dieses Reiseziel derzeit nicht geöffnet.',
+      sessionExpired: 'Ihre Registrierungssitzung ist abgelaufen oder wurde beendet. Bitte geben Sie Einladungscode und PIN erneut ein.',
+      unknownOutcomeTitle: 'Verbindung vor Bestätigung unterbrochen',
+      unknownOutcomeBody: 'Wir haben keine endgültige Bestätigung erhalten. Sie können dieselbe Anfrage sicher wiederholen oder sich mit Ihrem persönlichen Code anmelden.',
+      retrySameKeyCta: 'Mit denselben Angaben sicher wiederholen',
+      switchToPersonalLoginCta: 'Mit persönlichem Code anmelden',
+      pinMismatchReplay: 'Für diesen Versuch wurde bereits eine andere PIN erfasst. Geben Sie die ursprüngliche PIN ein oder melden Sie sich persönlich an.',
+      credentialChangedUseLogin: 'Dieses Konto besteht bereits und die Zugangsdaten wurden aktualisiert. Bitte melden Sie sich mit Ihrem persönlichen Code an.',
+      payloadConflict: 'Dieser Registrierungsversuch ist bereits an einen anderen Partnercode gebunden. Wählen Sie einen neuen Code oder melden Sie sich an.',
+      duplicateCode: 'Dieser Partnercode ist bereits vergeben. Bitte wählen Sie einen anderen eindeutigen Code oder melden Sie sich an.',
+      reservedCodeError: 'Codes mit dem Präfix IDEMO sind reserviert. Bitte wählen Sie einen eigenen Partnercode.',
+      reenterPinsAfterRefresh: 'Aus Sicherheitsgründen werden PINs nie im Browser gespeichert. Bitte geben Sie Ihre PINs erneut ein.',
+      pendingVerificationTitle: 'Konto aktiv — IDEMO-Prüfung ausstehend',
+      pendingVerificationBody: 'Ihr Partnerkonto ist eingerichtet. Reiseanfragen werden freigeschaltet, sobald das IDEMO-Team Ihren Partner-Pass bestätigt.',
+      openPassportCta: 'Partner-Pass öffnen',
+      backToCountrySelector: '← Zurück zur Länderauswahl',
+      serviceUnavailable: 'Die Verbindung ist derzeit nicht verfügbar. Bitte prüfen Sie Ihre Internetverbindung und versuchen Sie es gleich noch einmal.',
+      sessionInvalid: 'Ihre Anmeldung ist abgelaufen. Bitte melden Sie sich erneut mit Ihrem Partnercode und Ihrer PIN an.',
+      enterActivationCode: 'Bitte geben Sie den Aktivierungscode für dieses Reiseziel ein.',
+      enterActivationPin: 'Bitte geben Sie die 4-stellige Aktivierungs-PIN ein.',
+      enterPersonalCode: 'Bitte wählen Sie Ihren persönlichen Partnercode.',
+      personalCodeMinLength: 'Ihr persönlicher Partnercode muss mindestens 3 Zeichen lang sein.',
+      personalCodeMaxLength: 'Ihr persönlicher Partnercode darf höchstens 16 Zeichen lang sein.',
+      enterNewPin: 'Ihre persönliche PIN muss genau 4 Ziffern haben.',
+      weakPinError: 'Bitte wählen Sie eine sicherere 4-stellige PIN (keine gleichen Ziffern, 1234 oder 4321).',
+      pinConfirmMismatch: 'Neue PIN und Bestätigung stimmen nicht überein.',
+      photoSizeLimit: 'Das Foto darf maximal 5 MB groß sein.',
+      photoUploaded: 'Foto erfolgreich hochgeladen.',
+      photoUploadFailed: 'Das Foto konnte gerade nicht hochgeladen werden. Bitte prüfen Sie die Verbindung und versuchen Sie es erneut.',
+      rejectedPassportBannerTitle: 'Partner-Pass wurde nicht genehmigt',
+      rejectedPassportBannerBody: 'Bitte lesen Sie den Hinweis des IDEMO-Teams und aktualisieren Sie Ihren Partner-Pass vor dem erneuten Einreichen.',
+    },
+    es: {
+      checkingAvailability: 'Comprobando disponibilidad de registro para este destino…',
+      inviteBadgePrefix: 'Invitación de registro de socios',
+      invitePreLaunchNote: 'Este destino está en preparación antes del lanzamiento público. Ya puedes registrar y completar tu Pasaporte de Socio.',
+      useFirstTimePathNotice: 'Este código de invitación corresponde al primer registro. Continúa en la opción de nuevo socio.',
+      invalidOnboardingCredentials: 'El código de invitación o el PIN no se reconocen para este destino. Verifica tus datos e inténtalo de nuevo.',
+      rateLimited: 'Demasiados intentos en poco tiempo. Espera unos minutos e inténtalo de nuevo.',
+      countryDisabled: 'El registro de nuevos socios no está abierto actualmente para este destino.',
+      sessionExpired: 'Tu sesión de registro expiró o fue revocada. Vuelve a introducir el código de invitación y el PIN para continuar.',
+      unknownOutcomeTitle: 'Conexión interrumpida antes de la confirmación',
+      unknownOutcomeBody: 'No recibimos confirmación final. Puedes reintentar con los mismos datos de forma segura sin duplicar la cuenta o iniciar sesión con tu código personal.',
+      retrySameKeyCta: 'Reintentar con los mismos datos',
+      switchToPersonalLoginCta: 'Iniciar sesión con mi código personal',
+      pinMismatchReplay: 'Ya se registró un PIN distinto para este intento. Introduce el PIN original o inicia sesión con tu código personal.',
+      credentialChangedUseLogin: 'Esta cuenta ya existe y sus credenciales fueron actualizadas. Inicia sesión con tu código personal.',
+      payloadConflict: 'Este intento de registro ya está vinculado a otro código de socio. Elige otro código o inicia sesión con el existente.',
+      duplicateCode: 'Ese código de socio ya está en uso. Elige otro código único o inicia sesión si es tuyo.',
+      reservedCodeError: 'Los códigos con prefijo IDEMO están reservados. Elige tu propio código único.',
+      reenterPinsAfterRefresh: 'Por seguridad, los PIN nunca se guardan en el navegador. Vuelve a introducir tus PIN para continuar.',
+      pendingVerificationTitle: 'Cuenta activa — pendiente de revisión de IDEMO',
+      pendingVerificationBody: 'Tu cuenta de socio está activa. Las solicitudes de viajeros estarán disponibles cuando el equipo de IDEMO apruebe tu Pasaporte de Socio.',
+      openPassportCta: 'Abrir Pasaporte de Socio',
+      backToCountrySelector: '← Volver al selector de destinos',
+      serviceUnavailable: 'La conexión no está disponible temporalmente. Comprueba tu conexión e inténtalo de nuevo en un momento.',
+      sessionInvalid: 'Tu sesión ha caducado. Vuelve a iniciar sesión con tu código de socio y PIN.',
+      enterActivationCode: 'Introduce el código de activación para este destino.',
+      enterActivationPin: 'Introduce tu PIN de activación de 4 dígitos.',
+      enterPersonalCode: 'Elige tu código personal de socio.',
+      personalCodeMinLength: 'Tu código personal de socio debe tener al menos 3 caracteres.',
+      personalCodeMaxLength: 'Tu código personal de socio no puede superar los 16 caracteres.',
+      enterNewPin: 'Tu PIN personal debe tener exactamente 4 dígitos.',
+      weakPinError: 'Elige un PIN de 4 dígitos más seguro (evita dígitos repetidos, 1234 o 4321).',
+      pinConfirmMismatch: 'El nuevo PIN y la confirmación no coinciden.',
+      photoSizeLimit: 'La fotografía no puede superar los 5 MB.',
+      photoUploaded: 'Fotografía subida correctamente.',
+      photoUploadFailed: 'No se pudo subir la fotografía en este momento. Comprueba tu conexión e inténtalo de nuevo.',
+      rejectedPassportBannerTitle: 'Tu Pasaporte de Socio no fue aprobado',
+      rejectedPassportBannerBody: 'Revisa la nota del equipo de IDEMO y actualiza tu Pasaporte de Socio antes de volver a enviarlo.',
+    },
+    ru: {
+      checkingAvailability: 'Проверяем доступность регистрации для этого направления…',
+      inviteBadgePrefix: 'Приглашение к регистрации партнёра',
+      invitePreLaunchNote: 'Это направление готовится к запуску. Вы уже можете создать аккаунт и заполнить Паспорт партнёра.',
+      useFirstTimePathNotice: 'Этот пригласительный код предназначен для первичной регистрации. Продолжите в разделе для новых партнёров.',
+      invalidOnboardingCredentials: 'Пригласительный код или PIN не распознаны для этого направления. Проверьте данные и повторите попытку.',
+      rateLimited: 'Слишком много попыток за короткое время. Подождите несколько минут и попробуйте снова.',
+      countryDisabled: 'Регистрация новых партнёров для этого направления сейчас закрыта.',
+      sessionExpired: 'Сессия регистрации истекла или была отозвана. Введите пригласительный код и PIN заново.',
+      unknownOutcomeTitle: 'Соединение прервано до подтверждения',
+      unknownOutcomeBody: 'Мы не получили окончательного подтверждения. Вы можете безопасно повторить запрос с теми же данными без дублирования или войти по личному коду.',
+      retrySameKeyCta: 'Безопасно повторить с теми же данными',
+      switchToPersonalLoginCta: 'Войти по личному коду',
+      pinMismatchReplay: 'Для этой попытки уже был указан другой PIN. Введите исходный PIN или войдите по личному коду.',
+      credentialChangedUseLogin: 'Аккаунт уже создан и данные входа обновлены. Войдите по своему личному коду партнёра.',
+      payloadConflict: 'Эта попытка регистрации уже связана с другим кодом партнёра. Выберите другой код или войдите в существующий аккаунт.',
+      duplicateCode: 'Этот код партнёра уже занят. Выберите другой уникальный код или войдите, если аккаунт ваш.',
+      reservedCodeError: 'Коды с префиксом IDEMO зарезервированы. Выберите собственный уникальный код.',
+      reenterPinsAfterRefresh: 'В целях безопасности PIN-коды не сохраняются в браузере. Введите PIN-коды повторно для продолжения.',
+      pendingVerificationTitle: 'Аккаунт активен — ожидает проверки IDEMO',
+      pendingVerificationBody: 'Ваш партнёрский аккаунт готов. Запросы путешественников откроются после проверки и одобрения Паспорта партнёра командой IDEMO.',
+      openPassportCta: 'Открыть Паспорт партнёра',
+      backToCountrySelector: '← Назад к выбору направления',
+      serviceUnavailable: 'Соединение временно недоступно. Проверьте интернет и повторите попытку через минуту.',
+      sessionInvalid: 'Срок входа истёк. Войдите снова, используя ваш код партнёра и PIN.',
+      enterActivationCode: 'Введите код активации для этого направления.',
+      enterActivationPin: 'Введите 4-значный PIN активации.',
+      enterPersonalCode: 'Выберите ваш личный код партнёра.',
+      personalCodeMinLength: 'Личный код партнёра должен содержать не менее 3 символов.',
+      personalCodeMaxLength: 'Личный код партнёра не может превышать 16 символов.',
+      enterNewPin: 'Личный PIN должен состоять ровно из 4 цифр.',
+      weakPinError: 'Выберите более надёжный 4-значный PIN (без одинаковых цифр, 1234 или 4321).',
+      pinConfirmMismatch: 'Новый PIN и подтверждение не совпадают.',
+      photoSizeLimit: 'Размер фотографии не должен превышать 5 МБ.',
+      photoUploaded: 'Фотография успешно загружена.',
+      photoUploadFailed: 'Не удалось загрузить фотографию. Проверьте соединение и повторите попытку.',
+      rejectedPassportBannerTitle: 'Паспорт партнёра не одобрен',
+      rejectedPassportBannerBody: 'Ознакомьтесь с комментарием команды IDEMO и обновите Паспорт партнёра перед повторной отправкой.',
+    },
+    zh: {
+      checkingAvailability: '正在检查该目的地的注册开放状态…',
+      inviteBadgePrefix: '合作伙伴注册邀请',
+      invitePreLaunchNote: '该目的地正在筹备公开上线。您现在就可以注册并填写您的合作伙伴护照。',
+      useFirstTimePathNotice: '此邀请码用于首次注册，请通过“首次注册”入口继续。',
+      invalidOnboardingCredentials: '该目的地的邀请码或 PIN 未通过验证，请核对后重试。',
+      rateLimited: '短时间内尝试次数过多，请等待几分钟后再试。',
+      countryDisabled: '该目的地目前尚未开放新合作伙伴注册。',
+      sessionExpired: '您的注册会话已过期或已失效，请重新输入邀请码和 PIN 继续。',
+      unknownOutcomeTitle: '确认前连接中断',
+      unknownOutcomeBody: '未收到最终确认。您可以安全地使用相同注册信息重试（不会重复创建账号），或直接使用个人代码登录。',
+      retrySameKeyCta: '使用相同信息安全重试',
+      switchToPersonalLoginCta: '使用个人代码登录',
+      pinMismatchReplay: '此次注册尝试已记录了不同的 PIN。请重新输入原 PIN，或使用个人代码登录。',
+      credentialChangedUseLogin: '该账号已存在且凭据已更新，请使用您的个人合作伙伴代码登录。',
+      payloadConflict: '此次注册尝试已绑定到其他合作伙伴代码。请更换代码或使用已有代码登录。',
+      duplicateCode: '该合作伙伴代码已被占用，请选择其他唯一代码，或直接登录已有账号。',
+      reservedCodeError: '以 IDEMO 开头的代码为保留代码，请选择您专属的合作伙伴代码。',
+      reenterPinsAfterRefresh: '为保障安全，浏览器不会保存 PIN 码。请重新输入 PIN 以继续。',
+      pendingVerificationTitle: '账号已激活 — 等待 IDEMO 团队审核',
+      pendingVerificationBody: '您的合作伙伴账号已就绪。IDEMO 团队审核并批准您的合作伙伴护照后，即可接收旅行者咨询。',
+      openPassportCta: '打开合作伙伴护照',
+      backToCountrySelector: '← 返回目的地选择',
+      serviceUnavailable: '连接暂时不可用，请检查网络后稍后再试。',
+      sessionInvalid: '您的登录已过期，请使用个人代码和 PIN 码重新登录。',
+      enterActivationCode: '请输入该目的地的激活代码。',
+      enterActivationPin: '请输入 4 位激活 PIN 码。',
+      enterPersonalCode: '请设置您的个人合作伙伴代码。',
+      personalCodeMinLength: '个人合作伙伴代码至少需要 3 个字符。',
+      personalCodeMaxLength: '个人合作伙伴代码不能超过 16 个字符。',
+      enterNewPin: '个人 PIN 码必须为 4 位数字。',
+      weakPinError: '请设置更安全的 4 位 PIN 码（请勿使用相同数字、1234 或 4321）。',
+      pinConfirmMismatch: '两次输入的个人 PIN 码不一致。',
+      photoSizeLimit: '照片大小不能超过 5 MB。',
+      photoUploaded: '照片已成功上传。',
+      photoUploadFailed: '暂时无法上传照片，请检查网络后重试。',
+      rejectedPassportBannerTitle: '合作伙伴护照未通过审核',
+      rejectedPassportBannerBody: '请查看 IDEMO 团队的说明并更新您的合作伙伴护照后重新提交。',
+    },
+  };
+  return dict[code] || dict.en;
+}
+
 export default function PartnersScreen({
   language,
   setLanguage,
@@ -1000,6 +1426,7 @@ export default function PartnersScreen({
   onNavigate,
   selectedCountryId = 'serbia',
   allRecommendations = [],
+  isPartnerInviteMode = false,
 }: any) {
   const activeCountryId: CountryId =
     selectedCountryId
@@ -1008,15 +1435,23 @@ export default function PartnersScreen({
   const activeCountryConfig = findCountryConfigStrict(activeCountryId) || COUNTRY_BY_ID[activeCountryId];
   const activeCountryIsoCode =
     activeCountryConfig?.countryCode ||
-    (activeCountryId === 'spain'
-      ? 'ES'
-      : activeCountryId === 'greece'
-        ? 'GR'
-        : activeCountryId === 'turkey'
-          ? 'TR'
-          : activeCountryId === 'italy'
-            ? 'IT'
-            : 'RS');
+    (activeCountryId === 'montenegro'
+      ? 'ME'
+      : activeCountryId === 'croatia'
+        ? 'HR'
+        : activeCountryId === 'hungary'
+          ? 'HU'
+          : activeCountryId === 'spain'
+            ? 'ES'
+            : activeCountryId === 'greece'
+              ? 'GR'
+              : activeCountryId === 'turkey'
+                ? 'TR'
+                : activeCountryId === 'italy'
+                  ? 'IT'
+                  : 'RS');
+  const isPreLaunchCountry = !activeCountryConfig || activeCountryConfig.publicLaunchStatus !== 'LIVE';
+  const visitorExitTarget: 'home' | 'country-selector' = isPreLaunchCountry ? 'country-selector' : 'home';
   const networkUnlockStorageKey =
     activeCountryId === 'serbia'
       ? 'idemo_generic_partner_unlocked'
@@ -1355,6 +1790,8 @@ export default function PartnersScreen({
     const key = `partner_passport_region_${regionId.replace(/-/g, '_')}`;
     const translated = tPassport(key);
     if (translated !== key) return translated;
+    const expansionLabel = getCanonicalRegionLabel(regionId, false);
+    if (expansionLabel) return expansionLabel;
     return isSr
       ? (ALL_CANONICAL_REGIONS[regionId]?.nameSr || regionId)
       : (ALL_CANONICAL_REGIONS[regionId]?.nameEn || regionId);
@@ -1518,26 +1955,24 @@ export default function PartnersScreen({
     return dict[key]?.[langKey] || key;
   };
 
-  // Obfuscate standard PINs to prevent minifier constant folding
-  const pin8888 = [56, 56, 56, 56].map(c => String.fromCharCode(c)).join('');
-  const pin9999 = [57, 57, 57, 57].map(c => String.fromCharCode(c)).join('');
-
   // Mode Selection
   const [currentTab, setCurrentTab] = useState<'privileges' | 'portal'>('portal');
   const [portalRole, setPortalRole] = useState<'guest' | 'admin' | 'concierge' | 'partner'>('guest');
   const [restorationState, setRestorationState] = useState<'idle' | 'checking' | 'guest' | 'partner'>('idle');
   const [opportunitiesLoadState, setOpportunitiesLoadState] = useState<AtelierLoadState>('loading');
-  const [networkUnlocked, setNetworkUnlocked] = useState<boolean>(false);
+  const [opportunitiesPendingVerification, setOpportunitiesPendingVerification] = useState<boolean>(false);
+  const [networkUnlocked, setNetworkUnlocked] = useState<boolean>(() => Boolean(isPartnerInviteMode));
   const [dynamicEvents, setDynamicEvents] = useState<CommunityActivityEvent[]>([]);
   const [isLoadingEvents, setIsLoadingEvents] = useState<boolean>(true);
 
   useEffect(() => {
     if (portalRole === 'guest') {
-      const unlocked = safeStorage.getItem(networkUnlockStorageKey) === 'true';
+      const unlocked =
+        safeStorage.getItem(networkUnlockStorageKey) === 'true' || Boolean(isPartnerInviteMode);
       setNetworkUnlocked(unlocked);
       setPinError('');
     }
-  }, [activeCountryId, networkUnlockStorageKey, portalRole]);
+  }, [activeCountryId, networkUnlockStorageKey, portalRole, isPartnerInviteMode]);
 
   useEffect(() => {
     let isMounted = true;
@@ -1906,7 +2341,17 @@ export default function PartnersScreen({
 
         const newOk = Boolean(newOppsRes && newOppsRes.success);
         const activeOk = Boolean(activeOppsRes && activeOppsRes.success);
-        setOpportunitiesLoadState(newOk && activeOk ? 'ready' : (newOk || activeOk) ? 'partial' : 'error');
+        const pendingVerificationOpps =
+          isExpectedPendingVerificationOpportunitiesError(newOppsRes?.errorCode, newOppsRes?.error) ||
+          isExpectedPendingVerificationOpportunitiesError(activeOppsRes?.errorCode, activeOppsRes?.error);
+        setOpportunitiesPendingVerification(pendingVerificationOpps);
+        setOpportunitiesLoadState(
+          (newOk && activeOk) || pendingVerificationOpps
+            ? 'ready'
+            : (newOk || activeOk)
+              ? 'partial'
+              : 'error'
+        );
 
         const fetchedInquiries = combined.map(opp => mapOpportunityToInquiry(opp, profileRes.profile!.id, profileRes.profile!.name));
         const mergedInquiries = mergeServerAndLocalInquiries(fetchedInquiries, profileRes.profile!.id, profileRes.profile!.name, resolvedRecIds);
@@ -1916,15 +2361,28 @@ export default function PartnersScreen({
         window.dispatchEvent(new Event('idemo_partner_badge_change'));
 
         if (profileRes.profile.must_change_pin || session.mustChangePin) {
-          setMustChangePinMode(true);
-          if (
-            profileRes.profile.id === 'a0000000-0000-0000-0000-000000000099' ||
-            (profileRes.profile.public_code || '').toUpperCase() === 'IDEMO'
-          ) {
-            setChangePinCurrent(prev => prev || '1611');
+          const pinGuard = evaluateMustChangePinGuard({
+            activeCountryIsoCode,
+            partnerId: profileRes.profile.id,
+            partnerPublicCode: profileRes.profile.public_code,
+            partnerServerCountryCode: (profileRes.profile as any).country_code ?? null,
+          });
+          if (!pinGuard.allowed) {
+            // Stage P1 RC-9 containment: never enter template cloning on non-RS/ZZ countries
+            logoutPartner().catch(() => {});
+            partnerSessionStorage.clearPartnerSession();
+            setActivePartnerId(null);
+            setAuthenticatedPartnerProfile(null);
+            setMustChangePinMode(false);
+            setNonRsTemplateBlockedNotice(true);
+            setLobbyAuthMode('first_time');
+            setPortalRole('guest');
+            setRestorationState('guest');
+          } else {
+            setMustChangePinMode(true);
+            setPortalRole('guest');
+            setRestorationState('guest');
           }
-          setPortalRole('guest');
-          setRestorationState('guest');
         } else {
           setPortalRole('partner');
           setRestorationState('partner');
@@ -1936,9 +2394,9 @@ export default function PartnersScreen({
         setPortalRole('guest');
         setRestorationState('guest');
         if ((newOppsRes.error && newOppsRes.error.includes('NETWORK_FAILURE')) || (activeOppsRes.error && activeOppsRes.error.includes('NETWORK_FAILURE'))) {
-          setPinError(isSr ? 'Mreža privremeno nedostupna.' : 'Backend temporarily unavailable.');
+          setPinError(p23Copy.serviceUnavailable);
         } else {
-          setPinError(profileRes.error || (isSr ? 'Sesija je nevažeća ili je istekla.' : 'Partner session invalid or expired.'));
+          setPinError(p23Copy.sessionInvalid);
         }
       }
     }).catch(() => {
@@ -1947,7 +2405,7 @@ export default function PartnersScreen({
       setAuthenticatedPartnerProfile(null);
       setPortalRole('guest');
       setRestorationState('guest');
-      setPinError(isSr ? 'Mreža privremeno nedostupna.' : 'Backend temporarily unavailable.');
+      setPinError(p23Copy.serviceUnavailable);
     });
   };
 
@@ -1992,7 +2450,234 @@ export default function PartnersScreen({
   const [changePinConfirm, setChangePinConfirm] = useState<string>('');
   const [changePinError, setChangePinError] = useState<string>('');
   const [changePinSuccess, setChangePinSuccess] = useState<string>('');
+  const [changePinSubmitting, setChangePinSubmitting] = useState<boolean>(false);
   const [portalLoginLoading, setPortalLoginLoading] = useState<boolean>(false);
+
+  // Stage P1 / P2.3 Universal Onboarding States (strictly transient in memory — never persisted with PINs)
+  const [lobbyAuthMode, setLobbyAuthMode] = useState<'idle' | 'first_time' | 'returning'>('idle');
+  const [firstTimePostCreateState, setFirstTimePostCreateState] = useState<'idle' | 'auto_login_failed' | 'outcome_unknown'>('idle');
+  const [lastCreatedCode, setLastCreatedCode] = useState<string>('');
+  const [newlyCreatedAccountCode, setNewlyCreatedAccountCode] = useState<string | null>(null);
+  const [returningViaActivationNotice, setReturningViaActivationNotice] = useState<boolean>(false);
+  const [nonRsTemplateBlockedNotice, setNonRsTemplateBlockedNotice] = useState<boolean>(false);
+  const [returningHelpExpanded, setReturningHelpExpanded] = useState<boolean>(false);
+  const [onboardingHelpTopic, setOnboardingHelpTopic] = useState<PartnerOnboardingHelpTopic | null>(null);
+  const [atelierQuickHelpTopic, setAtelierQuickHelpTopic] = useState<PartnerQuickHelpTopicId | null>(null);
+  const [handbookJumpPageId, setHandbookJumpPageId] = useState<HandbookPageId | null>(null);
+  const onboardingHelpOriginRef = useRef<HTMLButtonElement | null>(null);
+  const [submissionOutcomeState, setSubmissionOutcomeState] = useState<AuthoritativeSaveSubmitState | null>(null);
+  const [reconcilingSubmitStatus, setReconcilingSubmitStatus] = useState<boolean>(false);
+  const submitInFlightRef = useRef<boolean>(false);
+  const [unsavedExitConfirmOpen, setUnsavedExitConfirmOpen] = useState<boolean>(false);
+
+  // Stage P2.3 Authoritative Country Availability & Dedicated Onboarding Attempt State
+  const [onboardingAvailability, setOnboardingAvailability] = useState<
+    | { status: 'loading'; countryCode: string }
+    | { status: 'ready'; countryCode: string; available: boolean }
+    | { status: 'unavailable'; countryCode: string; available: false }
+  >({ status: 'loading', countryCode: activeCountryIsoCode });
+  const availabilityReqSeqRef = useRef<number>(0);
+  const [onboardingAttempt, setOnboardingAttempt] = useState<PartnerOnboardingAttemptState | null>(null);
+  const [onboardingStep2Mode, setOnboardingStep2Mode] = useState<boolean>(false);
+  const [onboardingRestoredNeedsPins, setOnboardingRestoredNeedsPins] = useState<boolean>(false);
+  const [onboardingRecoveryBanner, setOnboardingRecoveryBanner] = useState<{
+    kind: OnboardingCompleteRecoveryKind;
+    message: string;
+    canRetrySameKey: boolean;
+    suggestReturningLogin: boolean;
+  } | null>(null);
+  const onboardingSubmitInFlightRef = useRef<boolean>(false);
+
+  const onboardingCopy = useMemo(
+    () => getPartnerOnboardingCopy(portalLang || language),
+    [portalLang, language]
+  );
+  const p23Copy = useMemo(
+    () => getP23OnboardingUiCopy(portalLang || language),
+    [portalLang, language]
+  );
+
+  const clearTransientCredentials = () => {
+    setPinInput('');
+    setChangePinCurrent('');
+    setChangePinNew('');
+    setChangePinConfirm('');
+    setChangePartnerName('');
+  };
+
+  useEffect(() => {
+    return () => {
+      clearTransientCredentials();
+    };
+  }, []);
+
+  // Stage P2.3 Authoritative Country Onboarding Availability (AbortController + monotonic race guard)
+  useEffect(() => {
+    const targetCc = String(activeCountryIsoCode || '').trim().toUpperCase();
+    const reqSeq = ++availabilityReqSeqRef.current;
+    setOnboardingAvailability({ status: 'loading', countryCode: targetCc });
+
+    if (!targetCc || targetCc === 'ZZ') {
+      setOnboardingAvailability({ status: 'unavailable', countryCode: targetCc || 'ZZ', available: false });
+      return;
+    }
+
+    const controller = new AbortController();
+    checkPartnerOnboardingAvailability(targetCc, { signal: controller.signal })
+      .then((res) => {
+        if (controller.signal.aborted || reqSeq !== availabilityReqSeqRef.current) return;
+        if (res.aborted) return;
+        if (res.success && res.country_code === targetCc && typeof res.available === 'boolean') {
+          setOnboardingAvailability({
+            status: 'ready',
+            countryCode: targetCc,
+            available: res.available,
+          });
+        } else {
+          setOnboardingAvailability({
+            status: 'unavailable',
+            countryCode: targetCc,
+            available: false,
+          });
+        }
+      })
+      .catch(() => {
+        if (controller.signal.aborted || reqSeq !== availabilityReqSeqRef.current) return;
+        setOnboardingAvailability({
+          status: 'unavailable',
+          countryCode: targetCc,
+          available: false,
+        });
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [activeCountryIsoCode]);
+
+  const openOnboardingHelp = (topic: PartnerOnboardingHelpTopic, originEl: HTMLButtonElement | null) => {
+    onboardingHelpOriginRef.current = originEl;
+    setOnboardingHelpTopic(topic);
+    triggerHaptic(6);
+  };
+
+  const closeOnboardingHelp = () => {
+    setOnboardingHelpTopic(null);
+    const origin = onboardingHelpOriginRef.current;
+    if (origin && typeof origin.focus === 'function') {
+      requestAnimationFrame(() => origin.focus());
+    }
+  };
+
+  // Security hygiene: clear all transient PIN/credential inputs on unmount
+  useEffect(() => {
+    return () => {
+      setPinInput('');
+      setChangePinCurrent('');
+      setChangePinNew('');
+      setChangePinConfirm('');
+      setChangePartnerName('');
+    };
+  }, []);
+
+  // Country transition hygiene & non-secret Stage P2.3 attempt restoration (NEVER stores or restores PINs)
+  useEffect(() => {
+    setPinInput('');
+    setChangePinCurrent('');
+    setChangePinNew('');
+    setChangePinConfirm('');
+    setChangePartnerName('');
+    setChangePinError('');
+    setChangePinSuccess('');
+    setLobbyAuthMode('idle');
+    setFirstTimePostCreateState('idle');
+    setNonRsTemplateBlockedNotice(false);
+    setReturningHelpExpanded(false);
+    setSubmissionOutcomeState(null);
+    setOnboardingRecoveryBanner(null);
+    setOnboardingRestoredNeedsPins(false);
+
+    // Deterministic cleanup of any sensitive in-memory onboarding template session on country change
+    clearInMemoryOnboardingTemplateSession();
+
+    const activePersonalSession = partnerSessionStorage.getPartnerSession();
+    const savedAttempt = !activePersonalSession
+      ? readOnboardingAttemptState(activeCountryIsoCode)
+      : null;
+
+    if (savedAttempt) {
+      setOnboardingAttempt(savedAttempt);
+      if (savedAttempt.status === 'created_login_pending' && savedAttempt.createdPublicCode) {
+        setOnboardingStep2Mode(false);
+        setLastCreatedCode(savedAttempt.createdPublicCode);
+        setPartnerCodeInput(savedAttempt.createdPublicCode);
+        setFirstTimePostCreateState('auto_login_failed');
+        setLobbyAuthMode('returning');
+        setShowReturningLoginForm(true);
+        setNetworkUnlocked(true);
+      } else if (savedAttempt.status === 'outcome_unknown' || savedAttempt.status === 'submitting') {
+        // After a browser refresh, the sensitive templateSessionToken is intentionally NOT persisted
+        // in browser storage. Guide partner directly to safe recovery via Personal Login (prefilled)
+        // or fresh first-time registration without risking credential theft.
+        setOnboardingStep2Mode(false);
+        if (savedAttempt.chosenPartnerCode) {
+          setLastCreatedCode(savedAttempt.chosenPartnerCode);
+          setPartnerCodeInput(savedAttempt.chosenPartnerCode);
+        }
+        setFirstTimePostCreateState('outcome_unknown');
+        setLobbyAuthMode('returning');
+        setShowReturningLoginForm(true);
+        setNetworkUnlocked(true);
+      } else {
+        // Stale pre-submit attempt with no live in-memory template token: clear cleanly
+        clearOnboardingAttemptState();
+        setOnboardingAttempt(null);
+        setOnboardingStep2Mode(false);
+      }
+    } else {
+      setOnboardingAttempt(null);
+      setOnboardingStep2Mode(false);
+    }
+
+    if (mustChangePinMode && isOnboardingTemplatePartner(activePartnerId, authenticatedPartnerProfile?.public_code)) {
+      const guard = evaluateMustChangePinGuard({
+        activeCountryIsoCode,
+        partnerId: activePartnerId,
+        partnerPublicCode: authenticatedPartnerProfile?.public_code,
+        partnerServerCountryCode: (authenticatedPartnerProfile as any)?.country_code ?? null,
+      });
+      if (!guard.allowed) {
+        logoutPartner().catch(() => {});
+        partnerSessionStorage.clearPartnerSession();
+        setMustChangePinMode(false);
+        setActivePartnerId(null);
+        setAuthenticatedPartnerProfile(null);
+        setPortalRole('guest');
+      }
+    }
+  }, [activeCountryId, activeCountryIsoCode]);
+
+  // Deterministic cleanup of sensitive in-memory onboarding template session on unmount / tab close
+  useEffect(() => {
+    const handleTabHideOrUnload = () => {
+      clearInMemoryOnboardingTemplateSession();
+      const existing = readOnboardingAttemptState(activeCountryIsoCode);
+      if (existing && existing.status === 'template_authenticated') {
+        clearOnboardingAttemptState();
+      }
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pagehide', handleTabHideOrUnload);
+      window.addEventListener('beforeunload', handleTabHideOrUnload);
+    }
+    return () => {
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('pagehide', handleTabHideOrUnload);
+        window.removeEventListener('beforeunload', handleTabHideOrUnload);
+      }
+      clearInMemoryOnboardingTemplateSession();
+    };
+  }, [activeCountryIsoCode]);
 
   const [newPortalPin, setNewPortalPin] = useState('');
   const [portalPinSuccess, setPortalPinSuccess] = useState('');
@@ -2049,28 +2734,17 @@ export default function PartnersScreen({
   const [slotActionBusyKey, setSlotActionBusyKey] = useState<string | null>(null);
   const [appliedRecsNote, setAppliedRecsNote] = useState<string>('');
   const [canonicalRegion, setCanonicalRegion] = useState<string>(() =>
-    activeCountryId === 'montenegro'
-      ? 'sa-me-boka-kotor'
-      : activeCountryId === 'croatia'
-        ? 'sa-hr-dubrovnik-south'
-        : activeCountryId === 'hungary'
-          ? 'sa-hu-budapest-danube'
-          : 'sa-belgrade-001'
+    getDefaultCanonicalRegionForCountry(activeCountryId)
   );
 
   useEffect(() => {
     setCanonicalRegion((prev) => {
-      if (activeCountryId === 'montenegro' && !prev.startsWith('sa-me-')) {
-        return 'sa-me-boka-kotor';
+      const allowed = getCanonicalRegionIdsForCountry(activeCountryId);
+      if (allowed.length === 0) {
+        return '';
       }
-      if (activeCountryId === 'croatia' && !prev.startsWith('sa-hr-')) {
-        return 'sa-hr-dubrovnik-south';
-      }
-      if (activeCountryId === 'hungary' && !prev.startsWith('sa-hu-')) {
-        return 'sa-hu-budapest-danube';
-      }
-      if (activeCountryId === 'serbia' && (prev.startsWith('sa-me-') || prev.startsWith('sa-hr-') || prev.startsWith('sa-hu-'))) {
-        return 'sa-belgrade-001';
+      if (!allowed.includes(prev as CanonicalRegionId)) {
+        return allowed[0];
       }
       return prev;
     });
@@ -2238,7 +2912,7 @@ export default function PartnersScreen({
 
   // Partner Recommendation & Package Proposal states (Option A & Option B for IDEMO Office)
   const [proposalSectionExpanded, setProposalSectionExpanded] = useState<boolean>(false);
-  const [proposalType, setProposalType] = useState<ProposalType>('RECOMMENDATION');
+  const [proposalType, setProposalType] = useState<ProposalType>('NEW_RECOMMENDATION');
   const [propTitle, setPropTitle] = useState<string>('');
   const [propCategory, setPropCategory] = useState<string>('Nature');
   const [propLocation, setPropLocation] = useState<string>('');
@@ -2540,6 +3214,10 @@ export default function PartnersScreen({
         if (!seen.has(k)) { seen.add(k); combined.push(o); }
       }
     }
+    const pendingVerificationOpps =
+      isExpectedPendingVerificationOpportunitiesError(newOppsRes?.errorCode, newOppsRes?.error) ||
+      isExpectedPendingVerificationOpportunitiesError(activeOppsRes?.errorCode, activeOppsRes?.error);
+    setOpportunitiesPendingVerification(pendingVerificationOpps);
     if (authenticatedPartnerProfile) {
       const fetched = combined.map(opp => mapOpportunityToInquiry(opp, authenticatedPartnerProfile.id, authenticatedPartnerProfile.name));
       const merged = mergeServerAndLocalInquiries(
@@ -3218,25 +3896,15 @@ export default function PartnersScreen({
   const handleUpdatePortalPin = () => {
     setPortalPinError('');
     setPortalPinSuccess('');
-    const trimmed = newPortalPin.trim();
-    if (!/^\d{4}$/.test(trimmed)) {
-      setPortalPinError(isSr ? 'PIN mora biti tačno 4 cifre.' : isZh ? '密码必须为 4 位数字。' : 'PIN must be exactly 4 digits.');
-      triggerHaptic(6);
-      return;
-    }
-
-    const updatedList = partnersList.map(p => {
-      if (p.id === activePartnerId) {
-        return { ...p, pin: trimmed };
-      }
-      return p;
-    });
-
-    setPartnersList(updatedList);
-    safeStorage.setItem('idemo_portal_partners', JSON.stringify(updatedList));
-    setPortalPinSuccess(isSr ? 'Ecosystem Passport PIN je uspešno promenjen!' : isZh ? '安全通行证密码修改成功！' : 'Ecosystem Passport PIN successfully updated!');
     setNewPortalPin('');
-    triggerHaptic([30, 20, 30]);
+    setPortalPinError(
+      isSr
+        ? 'Promena PIN-a se obavlja isključivo putem servera u bezbednosnom obrascu naloga.'
+        : isZh
+          ? '密码更改必须通过服务器安全表单完成，不会保存在本地浏览器中。'
+          : 'PIN updates must be completed through the server-authoritative account security flow.'
+    );
+    triggerHaptic(6);
   };
 
   // Alternative date/time submission form states
@@ -3406,8 +4074,15 @@ export default function PartnersScreen({
 
     // Trigger direct mailto dispatch hook to office@idemo.group
     try {
-      const pName = currentSimulatedPartner?.name || partnerId;
-      const pCode = currentSimulatedPartner?.publicCode || partnerId;
+      const simFallbackAllowed = !isSupabaseConfigured();
+      const pName =
+        authenticatedPartnerProfile?.name ||
+        (simFallbackAllowed ? currentSimulatedPartner?.name : '') ||
+        partnerId;
+      const pCode =
+        authenticatedPartnerProfile?.public_code ||
+        (simFallbackAllowed ? currentSimulatedPartner?.publicCode : '') ||
+        partnerId;
       const subject = encodeURIComponent(`IDEMO Partner Message - ${pName} (${pCode})`);
       const body = encodeURIComponent(`Partner Message:\n\n${text.trim()}\n\n---\nPartner Name: ${pName}\nPartner Code: ${pCode}\nDispatched via IDEMO Partner Portal`);
       const mailtoUrl = `mailto:office@idemo.group?subject=${subject}&body=${body}`;
@@ -3467,7 +4142,13 @@ export default function PartnersScreen({
     if (activeSession) {
       performSessionValidation(activeSession);
     } else {
-      setNetworkUnlocked(false);
+      // RC-7 fix: preserve per-country Community unlock state on remount/refresh
+      // without ever granting authenticated partner authority (portalRole stays 'guest').
+      const restoredUnlock = shouldRestoreCommunityUnlockState({
+        storedFlag: safeStorage.getItem(networkUnlockStorageKey),
+        hasActiveSession: false,
+      });
+      setNetworkUnlocked(restoredUnlock || Boolean(isPartnerInviteMode));
       setPortalRole('guest');
       setRestorationState('guest');
     }
@@ -3489,26 +4170,22 @@ export default function PartnersScreen({
     });
     setRedeemedStates(redm);
 
-    // 3. Portal database sync (strictly country-isolated — never seed Serbia partners into other countries)
+    // 3. Portal database sync (non-destructive plaintext PIN sanitization + strict country isolation)
+    const sanitizedCache = sanitizeCachedPortalPartnersStorage(safeStorage);
     const isSerbiaPortal = activeCountryId === 'serbia';
     let loadedPartners: any[] = [];
     if (isSerbiaPortal) {
-      const savedPartners = safeStorage.getItem('idemo_portal_partners');
-      loadedPartners = INITIAL_PORTAL_PARTNERS;
-      if (savedPartners) {
-        try {
-          const parsed = JSON.parse(savedPartners);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            const upgraded = parsed;
-            const existingIds = new Set(upgraded.map((p: any) => p.id));
-            const missingDefaults = INITIAL_PORTAL_PARTNERS.filter(p => !existingIds.has(p.id));
-            loadedPartners = [...upgraded, ...missingDefaults];
-          }
-        } catch (e) {
-          loadedPartners = INITIAL_PORTAL_PARTNERS;
-        }
+      const sanitizedDefaults = sanitizePortalPartnersList(INITIAL_PORTAL_PARTNERS).sanitized;
+      loadedPartners = sanitizedDefaults;
+      if (sanitizedCache.parsedPartners && sanitizedCache.parsedPartners.length > 0) {
+        const upgraded = sanitizedCache.parsedPartners;
+        const existingIds = new Set(upgraded.map((p: any) => p.id));
+        const missingDefaults = sanitizedDefaults.filter(p => !existingIds.has(p.id));
+        loadedPartners = sanitizePortalPartnersList([...upgraded, ...missingDefaults]).sanitized;
       }
-      safeStorage.setItem('idemo_portal_partners', JSON.stringify(loadedPartners));
+      if (sanitizedCache.status !== 'malformed' && sanitizedCache.status !== 'storage_unavailable') {
+        safeStorage.setItem('idemo_portal_partners', JSON.stringify(loadedPartners));
+      }
     }
     setPartnersList(loadedPartners);
 
@@ -3669,9 +4346,10 @@ export default function PartnersScreen({
     updatedInquiries: Inquiry[],
     updatedInterests?: any
   ) => {
-    setPartnersList(updatedPartners);
+    const { sanitized: sanitizedUpdatedPartners } = sanitizePortalPartnersList(updatedPartners);
+    setPartnersList(sanitizedUpdatedPartners);
     setInquiries(updatedInquiries);
-    safeStorage.setItem('idemo_portal_partners', JSON.stringify(updatedPartners));
+    safeStorage.setItem('idemo_portal_partners', JSON.stringify(sanitizedUpdatedPartners));
     safeStorage.setItem('idemo_portal_inquiries', JSON.stringify(updatedInquiries));
     if (updatedInterests !== undefined) {
       setInterestRequests(updatedInterests);
@@ -3731,7 +4409,543 @@ export default function PartnersScreen({
     }
   };
 
-  const handlePortalLogin = async () => {
+  const switchFromOnboardingToPersonalLogin = (prefillCode?: string, postCreateState: 'idle' | 'auto_login_failed' | 'outcome_unknown' = 'idle') => {
+    const cleanCode = String(prefillCode || onboardingAttempt?.chosenPartnerCode || changePartnerName || '')
+      .trim()
+      .toUpperCase();
+    clearOnboardingAttemptState();
+    setOnboardingAttempt(null);
+    setOnboardingStep2Mode(false);
+    setOnboardingRecoveryBanner(null);
+    setOnboardingRestoredNeedsPins(false);
+    clearTransientCredentials();
+    setChangePinError('');
+    setChangePinSuccess('');
+    setPinError('');
+    if (cleanCode) {
+      setLastCreatedCode(cleanCode);
+      setPartnerCodeInput(cleanCode);
+    }
+    setFirstTimePostCreateState(postCreateState);
+    setLobbyAuthMode('returning');
+    setShowReturningLoginForm(true);
+    setPortalRole('guest');
+    setRestorationState('guest');
+  };
+
+  const handleCancelOnboardingStep2 = () => {
+    triggerHaptic(8);
+    clearOnboardingAttemptState();
+    setOnboardingAttempt(null);
+    setOnboardingStep2Mode(false);
+    setOnboardingRecoveryBanner(null);
+    setOnboardingRestoredNeedsPins(false);
+    clearTransientCredentials();
+    setChangePinError('');
+    setChangePinSuccess('');
+    setPinError('');
+    setLobbyAuthMode('first_time');
+  };
+
+  // Stage P2.3 Step 1: Dedicated Country-Scoped Onboarding Login (POST /onboarding/login)
+  const handleFirstTimeOnboardingLogin = async () => {
+    if (portalLoginLoading) return;
+    badgingService.requestNotificationPermission().catch(() => {});
+    const code = deriveCountryOnboardingTemplateCode(activeCountryIsoCode);
+    const pin = normalizeActivationPinInput(pinInput);
+    setPinError('');
+    setChangePinError('');
+    setChangePinSuccess('');
+    setNonRsTemplateBlockedNotice(false);
+
+    const serverAvailabilityForGuard =
+      onboardingAvailability.status === 'ready' && onboardingAvailability.countryCode === activeCountryIsoCode
+        ? { available: onboardingAvailability.available, country_code: onboardingAvailability.countryCode }
+        : null;
+    const guard = evaluateFirstTimeRegistrationGuard(activeCountryIsoCode, serverAvailabilityForGuard);
+    if (!guard.allowed) {
+      setPinError(p23Copy.countryDisabled);
+      setNonRsTemplateBlockedNotice(true);
+      triggerHaptic([60, 40]);
+      return;
+    }
+
+    if (!code) {
+      setPinError(p23Copy.enterActivationCode);
+      triggerHaptic([60, 40]);
+      return;
+    }
+
+    if (!/^[0-9]{4}$/.test(pin)) {
+      setPinError(p23Copy.enterActivationPin);
+      triggerHaptic([60, 40]);
+      return;
+    }
+
+    setPortalLoginLoading(true);
+    try {
+      const res = await authenticatePartnerOnboarding(code, pin, activeCountryIsoCode);
+      if (res.success && res.sessionToken) {
+        triggerHaptic([30, 20, 40]);
+        const prevAttempt = readOnboardingAttemptState(activeCountryIsoCode);
+        // Fresh template session always receives a fresh idempotencyKey because the DB binds
+        // idempotency keys strictly to the originating template session token hash.
+        const idempotencyKey = generateOnboardingIdempotencyKey();
+
+        setInMemoryOnboardingTemplateSession({
+          countryCode: activeCountryIsoCode,
+          sessionToken: res.sessionToken,
+          templatePublicCode: res.partner?.public_code || code,
+          expiresAt: res.expiresAt,
+        });
+
+        const nextAttempt: PartnerOnboardingAttemptState = {
+          countryCode: activeCountryIsoCode,
+          idempotencyKey,
+          chosenPartnerCode: prevAttempt?.status === 'outcome_unknown' ? prevAttempt.chosenPartnerCode : '',
+          templatePublicCode: res.partner?.public_code || code,
+          templateExpiresAt: res.expiresAt,
+          status: 'template_authenticated',
+          updatedAt: new Date().toISOString(),
+        };
+        saveOnboardingAttemptState(nextAttempt);
+        setOnboardingAttempt(nextAttempt);
+        setOnboardingRecoveryBanner(null);
+        setOnboardingRestoredNeedsPins(false);
+        setPartnerCodeInput('');
+        setPinInput('');
+        // Transient in-memory convenience for immediate Step 2 submission; NEVER persisted to storage
+        setChangePinCurrent(pin);
+        setChangePinNew('');
+        setChangePinConfirm('');
+        if (nextAttempt.chosenPartnerCode) {
+          setChangePartnerName(nextAttempt.chosenPartnerCode);
+        } else {
+          setChangePartnerName('');
+        }
+        setOnboardingStep2Mode(true);
+        return;
+      }
+
+      triggerHaptic([60, 40]);
+      const errCode = String(res.errorCode || '').toUpperCase();
+      if (errCode === 'RATE_LIMITED' || res.httpStatus === 429) {
+        setPinError(p23Copy.rateLimited);
+      } else if (
+        errCode === 'COUNTRY_ONBOARDING_DISABLED' ||
+        errCode === 'COUNTRY_NOT_ELIGIBLE' ||
+        errCode === 'TEST_COUNTRY_BLOCKED'
+      ) {
+        setOnboardingAvailability({ status: 'ready', countryCode: activeCountryIsoCode, available: false });
+        setPinError(p23Copy.countryDisabled);
+      } else if (errCode === 'NETWORK_FAILURE' || errCode === 'CONFIG_ERROR' || errCode === 'BACKEND_UNAVAILABLE') {
+        setPinError(p23Copy.serviceUnavailable);
+      } else {
+        setPinError(p23Copy.invalidOnboardingCredentials);
+      }
+    } finally {
+      setPortalLoginLoading(false);
+    }
+  };
+
+  // Stage P2.3 Step 2: Dedicated Idempotent Onboarding Completion (POST /onboarding/complete -> personal POST /login)
+  const handleOnboardingCompleteSubmit = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (onboardingSubmitInFlightRef.current || changePinSubmitting) return;
+    setChangePinError('');
+    setChangePinSuccess('');
+
+    const cleanName = changePartnerName.trim().replace(/\s+/g, ' ');
+    if (!cleanName) {
+      setChangePinError(p23Copy.enterPersonalCode);
+      triggerHaptic(6);
+      return;
+    }
+
+    if (/^IDEMO($|[-_\s])/i.test(cleanName)) {
+      setChangePinError(p23Copy.reservedCodeError);
+      triggerHaptic(6);
+      return;
+    }
+
+    if (cleanName.length < 3) {
+      setChangePinError(p23Copy.personalCodeMinLength);
+      triggerHaptic(6);
+      return;
+    }
+
+    if (cleanName.length > 16) {
+      setChangePinError(p23Copy.personalCodeMaxLength);
+      triggerHaptic(6);
+      return;
+    }
+
+    if (!/^[0-9]{4}$/.test(changePinCurrent)) {
+      setChangePinError(p23Copy.enterActivationPin);
+      triggerHaptic(6);
+      return;
+    }
+
+    if (!/^[0-9]{4}$/.test(changePinNew)) {
+      setChangePinError(p23Copy.enterNewPin);
+      triggerHaptic(6);
+      return;
+    }
+
+    if (/^(\d)\1{3}$/.test(changePinNew) || changePinNew === '1234' || changePinNew === '4321') {
+      setChangePinError(p23Copy.weakPinError);
+      triggerHaptic(6);
+      return;
+    }
+
+    if (changePinNew !== changePinConfirm) {
+      setChangePinError(p23Copy.pinConfirmMismatch);
+      triggerHaptic(6);
+      return;
+    }
+
+    const activeAttempt = onboardingAttempt || readOnboardingAttemptState(activeCountryIsoCode);
+    const liveTemplateSession = getInMemoryOnboardingTemplateSession(activeCountryIsoCode);
+    if (!activeAttempt || !liveTemplateSession?.sessionToken) {
+      clearInMemoryOnboardingTemplateSession();
+      setOnboardingStep2Mode(false);
+      setLobbyAuthMode('first_time');
+      setPinError(p23Copy.sessionExpired);
+      return;
+    }
+
+    const idempotencyKey = resolveStableOnboardingIdempotencyKey({
+      existingState: activeAttempt,
+      countryCode: activeCountryIsoCode,
+      chosenPartnerCode: cleanName,
+    });
+
+    const submittingAttempt: PartnerOnboardingAttemptState = {
+      ...activeAttempt,
+      countryCode: activeCountryIsoCode,
+      idempotencyKey,
+      chosenPartnerCode: cleanName.toUpperCase(),
+      status: 'submitting',
+      updatedAt: new Date().toISOString(),
+    };
+    saveOnboardingAttemptState(submittingAttempt);
+    setOnboardingAttempt(submittingAttempt);
+    setOnboardingRestoredNeedsPins(false);
+
+    const transientCurrentPin = changePinCurrent;
+    const transientNewPin = changePinNew;
+    const transientConfirmPin = changePinConfirm;
+
+    onboardingSubmitInFlightRef.current = true;
+    setChangePinSubmitting(true);
+    let shouldWipePins = false;
+
+    try {
+      const completeRes = await completePartnerOnboarding({
+        sessionToken: liveTemplateSession.sessionToken,
+        currentPin: transientCurrentPin,
+        newPin: transientNewPin,
+        confirmNewPin: transientConfirmPin,
+        partnerName: cleanName,
+        expectedCountryCode: activeCountryIsoCode,
+        idempotencyKey,
+      });
+
+      const decision = classifyOnboardingCompleteOutcome(completeRes);
+
+      if (decision.kind === 'created') {
+        shouldWipePins = true;
+        // Immediately wipe sensitive in-memory template credential upon completion
+        clearInMemoryOnboardingTemplateSession();
+        const createdCode = String(completeRes.publicCode || cleanName).trim().toUpperCase();
+        const pendingLoginAttempt: PartnerOnboardingAttemptState = {
+          countryCode: activeCountryIsoCode,
+          idempotencyKey,
+          chosenPartnerCode: createdCode,
+          templatePublicCode: activeAttempt.templatePublicCode,
+          status: 'created_login_pending',
+          createdPartnerId: completeRes.partnerId,
+          createdPublicCode: createdCode,
+          updatedAt: new Date().toISOString(),
+        };
+        saveOnboardingAttemptState(pendingLoginAttempt);
+        setOnboardingAttempt(pendingLoginAttempt);
+        setOnboardingRecoveryBanner(null);
+
+        // Single real server-authoritative personal sign-in via POST /login
+        const autoLoginRes = await loginPartner(createdCode, transientNewPin);
+        if (autoLoginRes.success && autoLoginRes.partner) {
+          const profileRes = await fetchAuthenticatedPartnerProfile();
+          if (
+            profileRes.success &&
+            profileRes.profile &&
+            profileRes.profile.id &&
+            !profileRes.profile.must_change_pin
+          ) {
+            const newProfile = profileRes.profile;
+            clearOnboardingAttemptState();
+            setOnboardingAttempt(null);
+            setOnboardingStep2Mode(false);
+            setAuthenticatedPartnerProfile(newProfile);
+            setActivePartnerId(newProfile.id);
+
+            const [newOppsRes, activeOppsRes, assignedRes] = await Promise.all([
+              fetchPartnerOpportunities('new'),
+              fetchPartnerOpportunities('active'),
+              fetchPartnerAssignedRecommendations(),
+            ]);
+
+            let recIds: string[] = [];
+            if (assignedRes && assignedRes.success && Array.isArray(assignedRes.assignments)) {
+              const recItems = assignedRes.assignments.map((a) => ({
+                recId: String(a.recommendation_id),
+                canonicalRecId: a.canonical_recommendation_id ? String(a.canonical_recommendation_id) : undefined,
+                recommendationSourceId: a.recommendation_source_id ? String(a.recommendation_source_id) : null,
+                priorityRank: a.priority_rank && a.priority_rank <= 3 ? (a.priority_rank as 1 | 2 | 3) : undefined,
+                qualificationState: a.qualification_state,
+                participationState: a.participation_state,
+                routingState: a.routing_state,
+              }));
+              recIds = recItems.map((r) => r.recId);
+              setServerAssignedRecs(recItems);
+              setAssignedRecsFetchError(null);
+            }
+
+            const combinedOpps: OpportunityItem[] = [];
+            const seenKeys = new Set<string>();
+            if (newOppsRes.success && newOppsRes.opportunities) {
+              for (const o of newOppsRes.opportunities) {
+                const k = o.match_id || o.inquiry_id;
+                if (!seenKeys.has(k)) {
+                  seenKeys.add(k);
+                  combinedOpps.push(o);
+                }
+              }
+            }
+            if (activeOppsRes.success && activeOppsRes.opportunities) {
+              for (const o of activeOppsRes.opportunities) {
+                const k = o.match_id || o.inquiry_id;
+                if (!seenKeys.has(k)) {
+                  seenKeys.add(k);
+                  combinedOpps.push(o);
+                }
+              }
+            }
+
+            const newOk = Boolean(newOppsRes && newOppsRes.success);
+            const activeOk = Boolean(activeOppsRes && activeOppsRes.success);
+            const pendingVerificationOpps =
+              isExpectedPendingVerificationOpportunitiesError(newOppsRes?.errorCode, newOppsRes?.error) ||
+              isExpectedPendingVerificationOpportunitiesError(activeOppsRes?.errorCode, activeOppsRes?.error);
+            setOpportunitiesPendingVerification(pendingVerificationOpps);
+            setOpportunitiesLoadState(
+              (newOk && activeOk) || pendingVerificationOpps
+                ? 'ready'
+                : (newOk || activeOk)
+                  ? 'partial'
+                  : 'error'
+            );
+
+            const fetchedInquiries: Inquiry[] = combinedOpps.map((opp) =>
+              mapOpportunityToInquiry(opp, newProfile.id, newProfile.name)
+            );
+            const mergedInquiries = mergeServerAndLocalInquiries(
+              fetchedInquiries,
+              newProfile.id,
+              newProfile.name,
+              recIds
+            );
+            setInquiries(mergedInquiries);
+            safeStorage.setItem('idemo_portal_inquiries', JSON.stringify(mergedInquiries));
+
+            setMustChangePinMode(false);
+            setFirstTimePostCreateState('idle');
+            setLobbyAuthMode('idle');
+            setShowReturningLoginForm(false);
+            setSubmissionOutcomeState(null);
+            setNewlyCreatedAccountCode(createdCode);
+            setPartnerWorkspaceTab(
+              resolvePostLoginWorkspaceTab({ isNewlyCreatedAccount: true, reviewStatus: 'draft' })
+            );
+            setPassportSection('overview');
+            setPortalRole('partner');
+            setRestorationState('partner');
+            triggerHaptic([30, 20, 40]);
+            return;
+          }
+        }
+
+        // Personal /login failed AFTER confirmed account creation: NEVER claim registration failed
+        partnerSessionStorage.clearPartnerSession();
+        setOnboardingStep2Mode(false);
+        setMustChangePinMode(false);
+        setPortalRole('guest');
+        setRestorationState('guest');
+        setActivePartnerId(null);
+        setAuthenticatedPartnerProfile(null);
+        setLastCreatedCode(createdCode);
+        setPartnerCodeInput(createdCode);
+        setFirstTimePostCreateState('auto_login_failed');
+        setLobbyAuthMode('returning');
+        setShowReturningLoginForm(true);
+        triggerHaptic([30, 20, 30]);
+        return;
+      }
+
+      if (decision.kind === 'outcome_unknown') {
+        const unknownAttempt: PartnerOnboardingAttemptState = {
+          ...submittingAttempt,
+          status: 'outcome_unknown',
+          lastErrorCode: decision.errorCode,
+          updatedAt: new Date().toISOString(),
+        };
+        saveOnboardingAttemptState(unknownAttempt);
+        setOnboardingAttempt(unknownAttempt);
+        setOnboardingRecoveryBanner({
+          kind: 'outcome_unknown',
+          message: p23Copy.unknownOutcomeBody,
+          canRetrySameKey: true,
+          suggestReturningLogin: true,
+        });
+        triggerHaptic([60, 40]);
+        return;
+      }
+
+      if (decision.kind === 'credential_changed_use_login') {
+        shouldWipePins = true;
+        switchFromOnboardingToPersonalLogin(cleanName, 'auto_login_failed');
+        setPinError(p23Copy.credentialChangedUseLogin);
+        triggerHaptic([30, 20, 30]);
+        return;
+      }
+
+      if (decision.kind === 'pin_mismatch_replay') {
+        const mismatchAttempt: PartnerOnboardingAttemptState = {
+          ...submittingAttempt,
+          status: 'outcome_unknown',
+          lastErrorCode: decision.errorCode,
+          updatedAt: new Date().toISOString(),
+        };
+        saveOnboardingAttemptState(mismatchAttempt);
+        setOnboardingAttempt(mismatchAttempt);
+        setChangePinError(p23Copy.pinMismatchReplay);
+        setOnboardingRecoveryBanner({
+          kind: 'pin_mismatch_replay',
+          message: p23Copy.pinMismatchReplay,
+          canRetrySameKey: true,
+          suggestReturningLogin: true,
+        });
+        triggerHaptic([60, 40]);
+        return;
+      }
+
+      if (decision.kind === 'payload_conflict') {
+        const freshKeyAttempt: PartnerOnboardingAttemptState = {
+          ...submittingAttempt,
+          idempotencyKey: generateOnboardingIdempotencyKey(),
+          status: 'template_authenticated',
+          lastErrorCode: decision.errorCode,
+          updatedAt: new Date().toISOString(),
+        };
+        saveOnboardingAttemptState(freshKeyAttempt);
+        setOnboardingAttempt(freshKeyAttempt);
+        setChangePinError(p23Copy.payloadConflict);
+        setOnboardingRecoveryBanner({
+          kind: 'payload_conflict',
+          message: p23Copy.payloadConflict,
+          canRetrySameKey: false,
+          suggestReturningLogin: true,
+        });
+        triggerHaptic([60, 40]);
+        return;
+      }
+
+      if (decision.kind === 'duplicate_code') {
+        const dupAttempt: PartnerOnboardingAttemptState = {
+          ...submittingAttempt,
+          status: 'template_authenticated',
+          lastErrorCode: decision.errorCode,
+          updatedAt: new Date().toISOString(),
+        };
+        saveOnboardingAttemptState(dupAttempt);
+        setOnboardingAttempt(dupAttempt);
+        setChangePinError(p23Copy.duplicateCode);
+        setOnboardingRecoveryBanner({
+          kind: 'duplicate_code',
+          message: p23Copy.duplicateCode,
+          canRetrySameKey: false,
+          suggestReturningLogin: true,
+        });
+        triggerHaptic([60, 40]);
+        return;
+      }
+
+      if (decision.kind === 'session_expired_or_revoked') {
+        shouldWipePins = true;
+        clearOnboardingAttemptState();
+        setOnboardingAttempt(null);
+        setOnboardingStep2Mode(false);
+        setOnboardingRecoveryBanner(null);
+        setLobbyAuthMode('first_time');
+        setPinError(p23Copy.sessionExpired);
+        triggerHaptic([60, 40]);
+        return;
+      }
+
+      if (decision.kind === 'country_disabled') {
+        shouldWipePins = true;
+        clearOnboardingAttemptState();
+        setOnboardingAttempt(null);
+        setOnboardingStep2Mode(false);
+        setOnboardingRecoveryBanner(null);
+        setOnboardingAvailability({ status: 'ready', countryCode: activeCountryIsoCode, available: false });
+        setLobbyAuthMode('first_time');
+        setPinError(p23Copy.countryDisabled);
+        triggerHaptic([60, 40]);
+        return;
+      }
+
+      if (decision.kind === 'rate_limited') {
+        const rateAttempt: PartnerOnboardingAttemptState = {
+          ...submittingAttempt,
+          status: 'template_authenticated',
+          lastErrorCode: decision.errorCode,
+          updatedAt: new Date().toISOString(),
+        };
+        saveOnboardingAttemptState(rateAttempt);
+        setOnboardingAttempt(rateAttempt);
+        setChangePinError(p23Copy.rateLimited);
+        triggerHaptic([60, 40]);
+        return;
+      }
+
+      const rejectedAttempt: PartnerOnboardingAttemptState = {
+        ...submittingAttempt,
+        status: 'template_authenticated',
+        lastErrorCode: decision.errorCode,
+        updatedAt: new Date().toISOString(),
+      };
+      saveOnboardingAttemptState(rejectedAttempt);
+      setOnboardingAttempt(rejectedAttempt);
+      setChangePinError(
+        decision.errorMessage ||
+          (isSr ? 'Greška pri kreiranju partnerskog naloga.' : 'Failed to complete partner registration.')
+      );
+      triggerHaptic([60, 40]);
+    } finally {
+      onboardingSubmitInFlightRef.current = false;
+      setChangePinSubmitting(false);
+      if (shouldWipePins) {
+        clearTransientCredentials();
+      }
+    }
+  };
+
+  const handlePortalLogin = async (entryMode: 'first_time' | 'returning' = 'returning') => {
+    if (entryMode === 'first_time') {
+      await handleFirstTimeOnboardingLogin();
+      return;
+    }
     if (portalLoginLoading) return;
     badgingService.requestNotificationPermission().catch(() => {});
     const code = partnerCodeInput.trim().toUpperCase();
@@ -3739,6 +4953,7 @@ export default function PartnersScreen({
     setPinError('');
     setChangePinError('');
     setChangePinSuccess('');
+    setNonRsTemplateBlockedNotice(false);
 
     if (!code) {
       setPinError(isSr ? 'Unesite kod partnera.' : 'Please enter partner code.');
@@ -3752,166 +4967,224 @@ export default function PartnersScreen({
       return;
     }
 
-    if (pin === pin9999 || code === pin9999) {
-      triggerHaptic([30, 20, 40]);
-      setPortalRole('admin');
-      setPartnerCodeInput('');
-      setPinInput('');
-    } else if (pin === pin8888 || code === pin8888) {
-      triggerHaptic([30, 20, 40]);
-      setPortalRole('concierge');
-      setPartnerCodeInput('');
-      setPinInput('');
-    } else {
-      setPortalLoginLoading(true);
-      try {
-        // Server authentication
-        const res = await loginPartner(code, pin);
-        if (res.success && res.partner) {
-          triggerHaptic([30, 20, 40]);
+    // Wave 2 (F03): Always authenticate Partner Portal logins strictly on the server.
+    // Client-side hardcoded admin/concierge PIN bypasses (9999 / 8888) are prohibited.
+    setPortalLoginLoading(true);
+    try {
+      // Server authentication
+      const res = await loginPartner(code, pin);
+      if (res.success && res.partner) {
+        triggerHaptic([30, 20, 40]);
 
-          // Step 1: Immediately fetch authenticated partner profile via GET /partner_resolution/me
-          const profileRes = await fetchAuthenticatedPartnerProfile();
+        // Step 1: Immediately fetch authenticated partner profile via GET /partner_resolution/me
+        const profileRes = await fetchAuthenticatedPartnerProfile();
 
-          if (profileRes.success && profileRes.profile) {
-            setPartnerCodeInput('');
-            setPinInput('');
-            // Step 2: Require successful /me response before setting portalRole = "partner"
-            setAuthenticatedPartnerProfile(profileRes.profile);
-            setActivePartnerId(profileRes.profile.id);
+        if (profileRes.success && profileRes.profile) {
+          clearOnboardingAttemptState();
+          setOnboardingAttempt(null);
+          setOnboardingStep2Mode(false);
+          setOnboardingRecoveryBanner(null);
+          setPartnerCodeInput('');
+          setPinInput('');
+          setAuthenticatedPartnerProfile(profileRes.profile);
+          setActivePartnerId(profileRes.profile.id);
 
-            if (profileRes.profile.must_change_pin || res.partner.must_change_pin) {
-              setMustChangePinMode(true);
-              setChangePinCurrent(pin);
+          if (profileRes.profile.must_change_pin || res.partner.must_change_pin) {
+            const pinGuard = evaluateMustChangePinGuard({
+              activeCountryIsoCode,
+              partnerId: profileRes.profile.id,
+              partnerPublicCode: profileRes.profile.public_code,
+              partnerServerCountryCode: (profileRes.profile as any).country_code ?? null,
+            });
+            if (!pinGuard.allowed) {
+              await logoutPartner();
+              partnerSessionStorage.clearPartnerSession();
+              setActivePartnerId(null);
+              setAuthenticatedPartnerProfile(null);
+              clearTransientCredentials();
+              setMustChangePinMode(false);
+              setNonRsTemplateBlockedNotice(pinGuard.reason !== 'TEMPLATE_REQUIRES_DEDICATED_ONBOARDING');
+              if (pinGuard.reason === 'TEMPLATE_REQUIRES_DEDICATED_ONBOARDING') {
+                setPinError(p23Copy.useFirstTimePathNotice);
+              }
+              setLobbyAuthMode('first_time');
+              setShowReturningLoginForm(false);
+              setPortalRole('guest');
               return;
             }
-
-            // Step 3: Fetch both 'new' and 'active' assigned opportunities for authenticated partner (includes confirmed arrangements)
-            const [newOppsRes, activeOppsRes, assignedRes] = await Promise.all([
-              fetchPartnerOpportunities('new'),
-              fetchPartnerOpportunities('active'),
-              fetchPartnerAssignedRecommendations(),
-            ]);
-
-            const profileId = profileRes.profile.id;
-            let loginRecIds: string[] = [];
-            if (assignedRes && assignedRes.success && Array.isArray(assignedRes.assignments)) {
-              if (assignedRes.partner_id && assignedRes.partner_id !== profileId) {
-                setAssignedRecsFetchError(`Security mismatch: Assigned recommendations belong to partner ${assignedRes.partner_id}, but logged in profile is ${profileId}.`);
-                setServerAssignedRecs([]);
-              } else {
-                const recItems = assignedRes.assignments.map(a => ({
-                  recId: String(a.recommendation_id),
-                  canonicalRecId: a.canonical_recommendation_id ? String(a.canonical_recommendation_id) : undefined,
-                  recommendationSourceId: a.recommendation_source_id ? String(a.recommendation_source_id) : null,
-                  priorityRank: a.priority_rank && a.priority_rank <= 3 ? (a.priority_rank as 1 | 2 | 3) : undefined,
-                  qualificationState: a.qualification_state,
-                  participationState: a.participation_state,
-                  routingState: a.routing_state
-                }));
-                loginRecIds = recItems.map(r => r.recId);
-                setServerAssignedRecs(recItems);
-                setAssignedRecsFetchError(null);
-                safeStorage.setItem(`idemo_partner_assigned_recs_${profileId}`, JSON.stringify(recItems));
-              }
-            } else if (assignedRes && !assignedRes.success) {
-              let cachedItems: any[] | null = null;
-              try {
-                const cached = safeStorage.getItem(`idemo_partner_assigned_recs_${profileId}`);
-                if (cached) cachedItems = JSON.parse(cached);
-              } catch {
-                // ignore
-              }
-              if (cachedItems) {
-                loginRecIds = cachedItems.map((r: any) => String(r.recId));
-                setServerAssignedRecs(cachedItems);
-                setAssignedRecsFetchError(`Failed to refresh server assignments (${assignedRes.error || 'Network error'}). Displaying cached data.`);
-              } else {
-                setServerAssignedRecs([]);
-                setAssignedRecsFetchError(assignedRes.error || 'Failed to fetch assigned recommendations.');
-              }
-            }
-            const combinedOpps: OpportunityItem[] = [];
-            const seenKeys = new Set<string>();
-            if (newOppsRes.success && newOppsRes.opportunities) {
-              for (const o of newOppsRes.opportunities) {
-                const k = o.match_id || o.inquiry_id;
-                if (!seenKeys.has(k)) { seenKeys.add(k); combinedOpps.push(o); }
-              }
-            }
-            if (activeOppsRes.success && activeOppsRes.opportunities) {
-              for (const o of activeOppsRes.opportunities) {
-                const k = o.match_id || o.inquiry_id;
-                if (!seenKeys.has(k)) { seenKeys.add(k); combinedOpps.push(o); }
-              }
-            }
-            const loginNewOk = Boolean(newOppsRes && newOppsRes.success);
-            const loginActiveOk = Boolean(activeOppsRes && activeOppsRes.success);
-            setOpportunitiesLoadState(loginNewOk && loginActiveOk ? 'ready' : (loginNewOk || loginActiveOk) ? 'partial' : 'error');
-
-            const fetchedInquiries: Inquiry[] = combinedOpps.map(opp =>
-              mapOpportunityToInquiry(opp, profileRes.profile!.id, profileRes.profile!.name)
-            );
-            const mergedInquiries = mergeServerAndLocalInquiries(
-              fetchedInquiries,
-              profileRes.profile!.id,
-              profileRes.profile!.name,
-              loginRecIds
-            );
-            setInquiries(mergedInquiries);
-            safeStorage.setItem('idemo_portal_inquiries', JSON.stringify(mergedInquiries));
-            window.dispatchEvent(new CustomEvent('idemo_partner_opportunity_change'));
-            window.dispatchEvent(new Event('idemo_partner_badge_change'));
-
-            setPortalRole('partner');
-          } else {
-            // Step 4: Fail closed if /me fails
-            triggerHaptic([60, 40]);
-            partnerSessionStorage.clearPartnerSession();
-            setActivePartnerId(null);
-            setAuthenticatedPartnerProfile(null);
-            setPortalRole('guest');
-            setPinError(profileRes.error || (isSr ? 'Greška pri učitavanju profila.' : 'Failed to load partner profile.'));
+            setMustChangePinMode(true);
+            setChangePinCurrent(pin);
+            return;
           }
+
+          // Step 3: Fetch both 'new' and 'active' assigned opportunities for authenticated partner (includes confirmed arrangements)
+          const [newOppsRes, activeOppsRes, assignedRes] = await Promise.all([
+            fetchPartnerOpportunities('new'),
+            fetchPartnerOpportunities('active'),
+            fetchPartnerAssignedRecommendations(),
+          ]);
+
+          const profileId = profileRes.profile.id;
+          let loginRecIds: string[] = [];
+          if (assignedRes && assignedRes.success && Array.isArray(assignedRes.assignments)) {
+            if (assignedRes.partner_id && assignedRes.partner_id !== profileId) {
+              setAssignedRecsFetchError(`Security mismatch: Assigned recommendations belong to partner ${assignedRes.partner_id}, but logged in profile is ${profileId}.`);
+              setServerAssignedRecs([]);
+            } else {
+              const recItems = assignedRes.assignments.map(a => ({
+                recId: String(a.recommendation_id),
+                canonicalRecId: a.canonical_recommendation_id ? String(a.canonical_recommendation_id) : undefined,
+                recommendationSourceId: a.recommendation_source_id ? String(a.recommendation_source_id) : null,
+                priorityRank: a.priority_rank && a.priority_rank <= 3 ? (a.priority_rank as 1 | 2 | 3) : undefined,
+                qualificationState: a.qualification_state,
+                participationState: a.participation_state,
+                routingState: a.routing_state
+              }));
+              loginRecIds = recItems.map(r => r.recId);
+              setServerAssignedRecs(recItems);
+              setAssignedRecsFetchError(null);
+              safeStorage.setItem(`idemo_partner_assigned_recs_${profileId}`, JSON.stringify(recItems));
+            }
+          } else if (assignedRes && !assignedRes.success) {
+            let cachedItems: any[] | null = null;
+            try {
+              const cached = safeStorage.getItem(`idemo_partner_assigned_recs_${profileId}`);
+              if (cached) cachedItems = JSON.parse(cached);
+            } catch {
+              // ignore
+            }
+            if (cachedItems) {
+              loginRecIds = cachedItems.map((r: any) => String(r.recId));
+              setServerAssignedRecs(cachedItems);
+              setAssignedRecsFetchError(`Failed to refresh server assignments (${assignedRes.error || 'Network error'}). Displaying cached data.`);
+            } else {
+              setServerAssignedRecs([]);
+              setAssignedRecsFetchError(assignedRes.error || 'Failed to fetch assigned recommendations.');
+            }
+          }
+          const combinedOpps: OpportunityItem[] = [];
+          const seenKeys = new Set<string>();
+          if (newOppsRes.success && newOppsRes.opportunities) {
+            for (const o of newOppsRes.opportunities) {
+              const k = o.match_id || o.inquiry_id;
+              if (!seenKeys.has(k)) { seenKeys.add(k); combinedOpps.push(o); }
+            }
+          }
+          if (activeOppsRes.success && activeOppsRes.opportunities) {
+            for (const o of activeOppsRes.opportunities) {
+              const k = o.match_id || o.inquiry_id;
+              if (!seenKeys.has(k)) { seenKeys.add(k); combinedOpps.push(o); }
+            }
+          }
+          const loginNewOk = Boolean(newOppsRes && newOppsRes.success);
+          const loginActiveOk = Boolean(activeOppsRes && activeOppsRes.success);
+          const pendingVerificationOpps =
+            isExpectedPendingVerificationOpportunitiesError(newOppsRes?.errorCode, newOppsRes?.error) ||
+            isExpectedPendingVerificationOpportunitiesError(activeOppsRes?.errorCode, activeOppsRes?.error);
+          setOpportunitiesPendingVerification(pendingVerificationOpps);
+          setOpportunitiesLoadState(
+            (loginNewOk && loginActiveOk) || pendingVerificationOpps
+              ? 'ready'
+              : (loginNewOk || loginActiveOk)
+                ? 'partial'
+                : 'error'
+          );
+
+          const fetchedInquiries: Inquiry[] = combinedOpps.map(opp =>
+            mapOpportunityToInquiry(opp, profileRes.profile!.id, profileRes.profile!.name)
+          );
+          const mergedInquiries = mergeServerAndLocalInquiries(
+            fetchedInquiries,
+            profileRes.profile!.id,
+            profileRes.profile!.name,
+            loginRecIds
+          );
+          setInquiries(mergedInquiries);
+          safeStorage.setItem('idemo_portal_inquiries', JSON.stringify(mergedInquiries));
+          window.dispatchEvent(new CustomEvent('idemo_partner_opportunity_change'));
+          window.dispatchEvent(new Event('idemo_partner_badge_change'));
+
+          setReturningViaActivationNotice(false);
+          setFirstTimePostCreateState('idle');
+          setLobbyAuthMode('idle');
+          setShowReturningLoginForm(false);
+          setPartnerWorkspaceTab(
+            resolvePostLoginWorkspaceTab({
+              isNewlyCreatedAccount: false,
+              reviewStatus: (profileRes.profile as any).review_status ?? null,
+            })
+          );
+          setPortalRole('partner');
         } else {
+          // Step 4: Fail closed if /me fails
           triggerHaptic([60, 40]);
-          const errCode = res.errorCode || '';
-          const errMsg = res.error || '';
-          if (
-            errCode === 'CONFIG_ERROR' ||
-            errCode === 'SERVER_CONFIG_ERROR' ||
-            errCode === 'NETWORK_FAILURE' ||
-            errMsg.includes('NETWORK_FAILURE') ||
-            errMsg.includes('CONFIG_ERROR') ||
-            errMsg.includes('Database connection URL missing')
-          ) {
-            setPinError(isSr ? 'Mreža ili konfiguracija baze nije dostupna.' : 'Backend or database configuration unavailable.');
-          } else if (errCode === 'RATE_LIMITED') {
-            setPinError(
-              isSr
-                ? 'Previše neuspelih pokušaja prijave. Sačekajte 15 minuta i pokušajte ponovo.'
-                : errMsg || 'Too many failed login attempts. Please wait 15 minutes and try again.'
-            );
-          } else if (errCode === 'INVALID_CREDENTIALS') {
-            setPinError(isSr ? 'Kod partnera ili PIN nije ispravan.' : isZh ? '合作伙伴代码或 PIN 不正确。' : 'Partner code or PIN is incorrect.');
-          } else {
-            setPinError(errMsg || (isSr ? 'Greška pri prijavi na server.' : 'Server authentication error. Please try again.'));
-          }
+          partnerSessionStorage.clearPartnerSession();
+          setActivePartnerId(null);
+          setAuthenticatedPartnerProfile(null);
+          setPortalRole('guest');
+          setPinError(profileRes.error || (isSr ? 'Greška pri učitavanju profila.' : 'Failed to load partner profile.'));
         }
-      } finally {
-        setPortalLoginLoading(false);
+      } else {
+        triggerHaptic([60, 40]);
+        const errCode = res.errorCode || '';
+        const errMsg = res.error || '';
+        if (errCode === 'USE_COUNTRY_SCOPED_ONBOARDING_AUTH') {
+          setPinError(p23Copy.useFirstTimePathNotice);
+          setLobbyAuthMode('first_time');
+          setShowReturningLoginForm(false);
+          setPinInput('');
+        } else if (
+          errCode === 'CONFIG_ERROR' ||
+          errCode === 'SERVER_CONFIG_ERROR' ||
+          errCode === 'NETWORK_FAILURE' ||
+          errMsg.includes('NETWORK_FAILURE') ||
+          errMsg.includes('CONFIG_ERROR') ||
+          errMsg.includes('Database connection URL missing')
+        ) {
+          setPinError(isSr ? 'Mreža ili konfiguracija baze nije dostupna.' : 'Backend or database configuration unavailable.');
+        } else if (errCode === 'RATE_LIMITED') {
+          setPinError(p23Copy.rateLimited);
+        } else if (errCode === 'INVALID_CREDENTIALS') {
+          setPinError(isSr ? 'Kod partnera ili PIN nije ispravan.' : isZh ? '合作伙伴代码或 PIN 不正确。' : 'Partner code or PIN is incorrect.');
+        } else {
+          setPinError(errMsg || (isSr ? 'Greška pri prijavi na server.' : 'Server authentication error. Please try again.'));
+        }
       }
+    } finally {
+      setPortalLoginLoading(false);
     }
   };
 
   const handleChangePinSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (changePinSubmitting) return;
     setChangePinError('');
     setChangePinSuccess('');
 
-    const isOnboardingTemplate =
-      activePartnerId === 'a0000000-0000-0000-0000-000000000099' ||
-      (authenticatedPartnerProfile?.public_code || '').toUpperCase() === 'IDEMO';
+    // Stage P1 RC-9 containment safeguard before any account-creation RPC
+    const pinGuard = evaluateMustChangePinGuard({
+      activeCountryIsoCode,
+      partnerId: activePartnerId,
+      partnerPublicCode: authenticatedPartnerProfile?.public_code,
+      partnerServerCountryCode: (authenticatedPartnerProfile as any)?.country_code ?? null,
+    });
+    if (!pinGuard.allowed) {
+      await logoutPartner();
+      partnerSessionStorage.clearPartnerSession();
+      setActivePartnerId(null);
+      setAuthenticatedPartnerProfile(null);
+      clearTransientCredentials();
+      setMustChangePinMode(false);
+      setNonRsTemplateBlockedNotice(true);
+      setLobbyAuthMode('first_time');
+      setPortalRole('guest');
+      return;
+    }
+
+    const isOnboardingTemplate = isOnboardingTemplatePartner(
+      activePartnerId,
+      authenticatedPartnerProfile?.public_code
+    );
 
     const cleanName = changePartnerName.trim().replace(/\s+/g, ' ');
     if (isOnboardingTemplate && !cleanName) {
@@ -3936,6 +5209,12 @@ export default function PartnersScreen({
       return;
     }
 
+    if (changePinCurrent.length !== 4) {
+      setChangePinError(isSr ? 'Unesite trenutni privremeni PIN (4 cifre).' : 'Enter your current temporary PIN (4 digits).');
+      triggerHaptic(6);
+      return;
+    }
+
     if (changePinNew.length !== 4) {
       setChangePinError(isSr ? 'Novi PIN mora sadržati tačno 4 cifre.' : 'New PIN must be exactly 4 digits.');
       triggerHaptic(6);
@@ -3949,141 +5228,301 @@ export default function PartnersScreen({
     }
 
     const chosenPartnerName = cleanName || undefined;
-    const res = await changePartnerPin(changePinCurrent, changePinNew, changePinConfirm, chosenPartnerName);
-    if (res.success) {
-      const assignedCode = chosenPartnerName ? chosenPartnerName.toUpperCase() : '';
-      // Update local portal partners registry with the freshly onboarded partner
-      if (chosenPartnerName) {
-        try {
-          const savedPartners = safeStorage.getItem('idemo_portal_partners');
-          const currentList: PortalPartner[] = savedPartners ? JSON.parse(savedPartners) : partnersList;
-          const assignedId =
-            activePartnerId && activePartnerId !== 'a0000000-0000-0000-0000-000000000099'
-              ? activePartnerId
-              : `partner-${Date.now()}`;
-          const existingIdx = currentList.findIndex(
-            p =>
-              (p.id === assignedId && assignedId !== 'a0000000-0000-0000-0000-000000000099') ||
-              p.name.toLowerCase() === chosenPartnerName.toLowerCase()
-          );
-          
-          if (existingIdx !== -1) {
-            currentList[existingIdx].name = chosenPartnerName;
-            currentList[existingIdx].pin = changePinNew;
-            currentList[existingIdx].publicCode = assignedCode;
-          } else {
-            const isMontenegroOnboard = activeCountryId === 'montenegro';
-            const isCroatiaOnboard = activeCountryId === 'croatia';
-            const isHungaryOnboard = activeCountryId === 'hungary';
-            currentList.push({
-              id: assignedId,
-              pin: changePinNew,
-              name: chosenPartnerName,
-              category: 'Tourist Guide',
-              status: 'Validated',
-              capabilities: ['Cultural Tours', 'Local Guiding'],
-              languages: isHungaryOnboard ? ['Hungarian', 'English'] : isCroatiaOnboard ? ['Croatian', 'English'] : isMontenegroOnboard ? ['Montenegrin', 'English'] : ['Serbian', 'English'],
-              geography: isHungaryOnboard ? 'Budapest & Hungary' : isCroatiaOnboard ? 'Dubrovnik & Croatia' : isMontenegroOnboard ? 'Boka Bay & Montenegro' : 'Belgrade Metro & Serbia',
-              channels: ['WhatsApp'],
-              contactPhone: '',
-              instagram: `@${assignedCode.toLowerCase().replace(/\s+/g, '_')}`,
-              assignedRecs: [],
-              contributions: 0,
-              reliability: 100,
-              eligibility: false,
-              publicCode: assignedCode
-            });
-          }
-          setPartnersList([...currentList]);
-          safeStorage.setItem('idemo_portal_partners', JSON.stringify(currentList));
-          
-          // Pre-populate passport snapshot so Studio immediately displays the chosen name
-          const passportKey = `idemo_partner_passport_${assignedId.toUpperCase()}`;
-          const existingSnap = safeStorage.getItem(passportKey);
-          const parsedSnap = existingSnap ? JSON.parse(existingSnap) : {};
-          safeStorage.setItem(passportKey, JSON.stringify({
-            ...parsedSnap,
-            partner_name: chosenPartnerName,
-            partner_code: assignedCode,
-            country_code: activeCountryIsoCode,
-            canonical_region:
-              parsedSnap.canonical_region ||
-              (activeCountryId === 'montenegro'
-                ? 'sa-me-boka-kotor'
-                : activeCountryId === 'croatia'
-                  ? 'sa-hr-dubrovnik-south'
-                  : activeCountryId === 'hungary'
-                    ? 'sa-hu-budapest-danube'
-                    : 'sa-belgrade-001'),
-            review_status: parsedSnap.review_status || 'draft'
-          }));
-        } catch (storageErr) {
-          console.warn('Failed updating portal partner directory on PIN change:', storageErr);
-        }
-      }
+    const transientCurrentPin = changePinCurrent;
+    const transientNewPin = changePinNew;
+    const transientConfirmPin = changePinConfirm;
+    const fallbackExistingCode = (authenticatedPartnerProfile?.public_code || '').toUpperCase();
 
-      setChangePinSuccess(
-        assignedCode
-          ? (isSr
-              ? `Nalog kreiran! Prijavite se sa Kodom Partnera: ${assignedCode} i novim PIN-om.`
-              : `Partner created! Log in below with Partner Code: ${assignedCode} and your new PIN.`)
-          : (isSr
-              ? 'Podaci uspešno promenjeni. Molimo prijavite se ponovo sa novim PIN-om.'
-              : 'Credentials successfully updated. Please log in again with your new PIN.')
+    setChangePinSubmitting(true);
+    let shouldWipePins = false;
+
+    try {
+      const res = await changePartnerPin(
+        transientCurrentPin,
+        transientNewPin,
+        transientConfirmPin,
+        chosenPartnerName
       );
-      if (assignedCode) {
-        setPartnerCodeInput(assignedCode);
+      const outcome = classifyAccountCreationOutcome(res);
+
+      if (outcome.kind === 'created') {
+        shouldWipePins = true;
+        const assignedCode = chosenPartnerName ? chosenPartnerName.toUpperCase() : fallbackExistingCode;
+
+        // Update local portal partners registry WITHOUT storing plaintext PINs in safeStorage
+        if (chosenPartnerName) {
+          try {
+            const savedPartners = safeStorage.getItem('idemo_portal_partners');
+            let parsedSaved: PortalPartner[] | null = null;
+            if (savedPartners) {
+              try {
+                const candidate = JSON.parse(savedPartners);
+                if (Array.isArray(candidate)) {
+                  parsedSaved = candidate;
+                }
+              } catch {
+                parsedSaved = null;
+              }
+            }
+            const currentList: PortalPartner[] = sanitizePortalPartnersList(
+              parsedSaved ?? partnersList
+            ).sanitized;
+            const assignedId =
+              activePartnerId && !isOnboardingTemplate
+                ? activePartnerId
+                : `partner-${Date.now()}`;
+            const existingIdx = currentList.findIndex(
+              p =>
+                (p.id === assignedId && !isOnboardingTemplate) ||
+                p.name.toLowerCase() === chosenPartnerName.toLowerCase()
+            );
+
+            if (existingIdx !== -1) {
+              currentList[existingIdx] = {
+                ...currentList[existingIdx],
+                name: chosenPartnerName,
+                pin: '',
+                publicCode: assignedCode,
+              };
+            } else {
+              const isMontenegroOnboard = activeCountryId === 'montenegro';
+              const isCroatiaOnboard = activeCountryId === 'croatia';
+              const isHungaryOnboard = activeCountryId === 'hungary';
+              currentList.push({
+                id: assignedId,
+                pin: '',
+                name: chosenPartnerName,
+                category: 'Tourist Guide',
+                status: 'Validated',
+                capabilities: ['Cultural Tours', 'Local Guiding'],
+                languages: isHungaryOnboard ? ['Hungarian', 'English'] : isCroatiaOnboard ? ['Croatian', 'English'] : isMontenegroOnboard ? ['Montenegrin', 'English'] : ['Serbian', 'English'],
+                geography: isHungaryOnboard ? 'Budapest & Hungary' : isCroatiaOnboard ? 'Dubrovnik & Croatia' : isMontenegroOnboard ? 'Boka Bay & Montenegro' : 'Belgrade Metro & Serbia',
+                channels: ['WhatsApp'],
+                contactPhone: '',
+                instagram: `@${assignedCode.toLowerCase().replace(/\s+/g, '_')}`,
+                assignedRecs: [],
+                contributions: 0,
+                reliability: 100,
+                eligibility: false,
+                publicCode: assignedCode
+              });
+            }
+            const { sanitized: sanitizedCurrentList } = sanitizePortalPartnersList(currentList);
+            setPartnersList(sanitizedCurrentList);
+            safeStorage.setItem('idemo_portal_partners', JSON.stringify(sanitizedCurrentList));
+          } catch (storageErr) {
+            console.warn('Failed updating portal partner directory on PIN change:', storageErr);
+          }
+        }
+
+        // Single real server-authoritative sign-in with the newly created personal code + transient PIN
+        if (assignedCode) {
+          const autoLoginRes = await loginPartner(assignedCode, transientNewPin);
+          if (autoLoginRes.success && autoLoginRes.partner) {
+            const profileRes = await fetchAuthenticatedPartnerProfile();
+            if (
+              profileRes.success &&
+              profileRes.profile &&
+              profileRes.profile.id &&
+              !profileRes.profile.must_change_pin
+            ) {
+              const newProfile = profileRes.profile;
+              setAuthenticatedPartnerProfile(newProfile);
+              setActivePartnerId(newProfile.id);
+
+              // Load authoritative opportunities & assignments for the newly verified session
+              const [newOppsRes, activeOppsRes, assignedRes] = await Promise.all([
+                fetchPartnerOpportunities('new'),
+                fetchPartnerOpportunities('active'),
+                fetchPartnerAssignedRecommendations(),
+              ]);
+              let recIds: string[] = [];
+              if (assignedRes && assignedRes.success && Array.isArray(assignedRes.assignments)) {
+                const recItems = assignedRes.assignments.map(a => ({
+                  recId: String(a.recommendation_id),
+                  canonicalRecId: a.canonical_recommendation_id ? String(a.canonical_recommendation_id) : undefined,
+                  recommendationSourceId: a.recommendation_source_id ? String(a.recommendation_source_id) : null,
+                  priorityRank: a.priority_rank && a.priority_rank <= 3 ? (a.priority_rank as 1 | 2 | 3) : undefined,
+                  qualificationState: a.qualification_state,
+                  participationState: a.participation_state,
+                  routingState: a.routing_state
+                }));
+                recIds = recItems.map(r => r.recId);
+                setServerAssignedRecs(recItems);
+                setAssignedRecsFetchError(null);
+              }
+              const combinedOpps: OpportunityItem[] = [];
+              const seenKeys = new Set<string>();
+              if (newOppsRes.success && newOppsRes.opportunities) {
+                for (const o of newOppsRes.opportunities) {
+                  const k = o.match_id || o.inquiry_id;
+                  if (!seenKeys.has(k)) { seenKeys.add(k); combinedOpps.push(o); }
+                }
+              }
+              if (activeOppsRes.success && activeOppsRes.opportunities) {
+                for (const o of activeOppsRes.opportunities) {
+                  const k = o.match_id || o.inquiry_id;
+                  if (!seenKeys.has(k)) { seenKeys.add(k); combinedOpps.push(o); }
+                }
+              }
+              const newOk = Boolean(newOppsRes && newOppsRes.success);
+              const activeOk = Boolean(activeOppsRes && activeOppsRes.success);
+              const pendingVerificationOpps =
+                isExpectedPendingVerificationOpportunitiesError(newOppsRes?.errorCode, newOppsRes?.error) ||
+                isExpectedPendingVerificationOpportunitiesError(activeOppsRes?.errorCode, activeOppsRes?.error);
+              setOpportunitiesPendingVerification(pendingVerificationOpps);
+              setOpportunitiesLoadState(
+                (newOk && activeOk) || pendingVerificationOpps
+                  ? 'ready'
+                  : (newOk || activeOk)
+                    ? 'partial'
+                    : 'error'
+              );
+              const fetchedInquiries: Inquiry[] = combinedOpps.map(opp =>
+                mapOpportunityToInquiry(opp, newProfile.id, newProfile.name)
+              );
+              const mergedInquiries = mergeServerAndLocalInquiries(
+                fetchedInquiries,
+                newProfile.id,
+                newProfile.name,
+                recIds
+              );
+              setInquiries(mergedInquiries);
+              safeStorage.setItem('idemo_portal_inquiries', JSON.stringify(mergedInquiries));
+
+              setMustChangePinMode(false);
+              setFirstTimePostCreateState('idle');
+              setLobbyAuthMode('idle');
+              setShowReturningLoginForm(false);
+              setSubmissionOutcomeState(null);
+              setNewlyCreatedAccountCode(assignedCode);
+              setPartnerWorkspaceTab(
+                resolvePostLoginWorkspaceTab({ isNewlyCreatedAccount: true, reviewStatus: 'draft' })
+              );
+              setPassportSection('overview');
+              setPortalRole('partner');
+              setRestorationState('partner');
+              triggerHaptic([30, 20, 40]);
+              return;
+            }
+          }
+        }
+
+        // Auto-login could not complete: NEVER repeat account creation; guide partner directly to returning login
+        partnerSessionStorage.clearPartnerSession();
+        setMustChangePinMode(false);
+        setPortalRole('guest');
+        setRestorationState('guest');
+        setActivePartnerId(null);
+        setAuthenticatedPartnerProfile(null);
+        setLastCreatedCode(assignedCode);
+        if (assignedCode) {
+          setPartnerCodeInput(assignedCode);
+        }
+        setFirstTimePostCreateState('auto_login_failed');
+        setLobbyAuthMode('returning');
+        setShowReturningLoginForm(true);
+        triggerHaptic([30, 20, 30]);
+      } else if (outcome.kind === 'outcome_unknown') {
+        shouldWipePins = true;
+        const attemptedCode = chosenPartnerName ? chosenPartnerName.toUpperCase() : fallbackExistingCode;
+        partnerSessionStorage.clearPartnerSession();
+        setMustChangePinMode(false);
+        setPortalRole('guest');
+        setRestorationState('guest');
+        setActivePartnerId(null);
+        setAuthenticatedPartnerProfile(null);
+        setLastCreatedCode(attemptedCode);
+        if (attemptedCode) {
+          setPartnerCodeInput(attemptedCode);
+        }
+        setFirstTimePostCreateState('outcome_unknown');
+        setLobbyAuthMode('returning');
+        setShowReturningLoginForm(true);
+        triggerHaptic([60, 40]);
+      } else if (outcome.kind === 'duplicate_code') {
+        setChangePinError(
+          outcome.errorMessage ||
+            (isSr
+              ? 'Taj partnerski kod je već zauzet. Izaberite drugi jedinstven kod.'
+              : 'That partner code is already taken. Please choose a different unique code.')
+        );
+        triggerHaptic([60, 40]);
+      } else {
+        setChangePinError(
+          outcome.errorMessage ||
+            (isSr ? 'Greška pri kreiranju naloga ili promeni PIN-a.' : 'Failed to create account or update PIN.')
+        );
+        triggerHaptic([60, 40]);
       }
-      setMustChangePinMode(false);
-      setPortalRole('guest');
-      setActivePartnerId(null);
-      setChangePartnerName('');
-      setChangePinCurrent('');
-      setChangePinNew('');
-      setChangePinConfirm('');
-      triggerHaptic([30, 20, 30]);
-    } else {
-      setChangePinError(res.error || res.message || (isSr ? 'Greška pri promeni podataka.' : 'Failed to update credentials.'));
-      triggerHaptic([60, 40]);
+    } finally {
+      setChangePinSubmitting(false);
+      if (shouldWipePins) {
+        clearTransientCredentials();
+      }
     }
   };
 
   const handlePartnerLogout = async () => {
     triggerHaptic(10);
     await logoutPartner();
+    clearOnboardingAttemptState();
+    setOnboardingAttempt(null);
+    setOnboardingStep2Mode(false);
+    setOnboardingRecoveryBanner(null);
+    setOnboardingRestoredNeedsPins(false);
+    setOpportunitiesPendingVerification(false);
     setActivePartnerId(null);
+    setAuthenticatedPartnerProfile(null);
     setOpportunitiesLoadState('loading');
     setPortalRole('guest');
+    setRestorationState('guest');
     setMustChangePinMode(false);
-    setChangePinCurrent('');
-    setChangePinNew('');
-    setChangePinConfirm('');
+    setLobbyAuthMode('idle');
+    setShowReturningLoginForm(false);
+    setFirstTimePostCreateState('idle');
+    setNewlyCreatedAccountCode(null);
+    setReturningViaActivationNotice(false);
+    setSubmissionOutcomeState(null);
     setPartnerCodeInput('');
-    setPinInput('');
+    clearTransientCredentials();
     setPinError('');
   };
 
   const handleLockNetwork = async () => {
     triggerHaptic(10);
     await logoutPartner();
+    clearOnboardingAttemptState();
+    setOnboardingAttempt(null);
+    setOnboardingStep2Mode(false);
+    setOnboardingRecoveryBanner(null);
+    setOnboardingRestoredNeedsPins(false);
+    setOpportunitiesPendingVerification(false);
     setActivePartnerId(null);
+    setAuthenticatedPartnerProfile(null);
     setNetworkUnlocked(false);
     setPortalRole('guest');
+    setRestorationState('guest');
     setMustChangePinMode(false);
-    setPinInput('');
+    setLobbyAuthMode('idle');
+    setShowReturningLoginForm(false);
+    setFirstTimePostCreateState('idle');
+    setNewlyCreatedAccountCode(null);
+    setSubmissionOutcomeState(null);
     setPartnerCodeInput('');
+    clearTransientCredentials();
     setPinError('');
     safeStorage.setItem(networkUnlockStorageKey, 'false');
   };
 
-  // Admin Onboarding
+  // Admin Onboarding (legacy local preview helper; zero hardcoded template PINs or plaintext PIN persistence)
   const handleOnboardPartner = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanName = onboardForm.name.trim().replace(/\s+/g, ' ').slice(0, 16);
     if (!cleanName) return;
     triggerHaptic(15);
     const assignedPin =
-      onboardForm.pin && /^[0-9]{4}$/.test(onboardForm.pin.trim()) && onboardForm.pin.trim() !== '1611'
+      onboardForm.pin && /^[0-9]{4}$/.test(onboardForm.pin.trim())
         ? onboardForm.pin.trim()
         : String(Math.floor(1000 + Math.random() * 8000));
 
@@ -4091,28 +5530,34 @@ export default function PartnersScreen({
     const resolvedId = serverProvision.partnerId || `p-custom-${Date.now()}`;
     const resolvedCode = (serverProvision.publicCode || cleanName).toUpperCase();
 
-    const isMontenegroOnboard = activeCountryId === 'montenegro';
-    const isCroatiaOnboard = activeCountryId === 'croatia';
-    const isHungaryOnboard = activeCountryId === 'hungary';
+    const activeCountryTaxSpec = getPartnerTaxSpec(activeCountryId);
+    const activeCountryCfg = findCountryConfigStrict(activeCountryId);
+    const defaultGeography =
+      activeCountryCfg?.partnerMeta?.sampleDestinations ||
+      activeCountryCfg?.name?.en ||
+      '';
     const newPartner: PortalPartner = {
       id: resolvedId,
-      pin: assignedPin,
+      pin: '',
       name: cleanName,
       publicCode: resolvedCode,
       category: onboardForm.category as any,
       status: 'Validated',
       capabilities: onboardForm.capabilities.split(',').map(s => s.trim()).filter(Boolean),
       languages: onboardForm.languages.split(',').map(s => s.trim()).filter(Boolean),
-      geography: onboardForm.geography || (isHungaryOnboard ? 'Budapest & Hungary' : isCroatiaOnboard ? 'Dubrovnik & Croatia' : isMontenegroOnboard ? 'Boka Bay & Montenegro' : 'Belgrade Metro'),
+      geography: onboardForm.geography || defaultGeography,
       channels: [onboardForm.channels],
-      contactPhone: onboardForm.phone || (isHungaryOnboard ? '+36300000000' : isCroatiaOnboard ? '+385910000000' : isMontenegroOnboard ? '+38267000000' : '+381630000000'),
+      contactPhone: onboardForm.phone || activeCountryTaxSpec.samplePhone,
       instagram: onboardForm.instagram || '@idemo_partner',
       assignedRecs: [],
       contributions: 0,
       reliability: 100,
       eligibility: false
     };
-    const updated = [...partnersList.filter(p => p.name.toLowerCase() !== cleanName.toLowerCase()), newPartner];
+    const updated = sanitizePortalPartnersList([
+      ...partnersList.filter(p => p.name.toLowerCase() !== cleanName.toLowerCase()),
+      newPartner,
+    ]).sanitized;
     syncPortalState(updated, inquiries);
     setOnboardForm({ name: '', category: 'Tourist Guide', pin: '', capabilities: '', languages: '', geography: '', channels: 'WhatsApp', phone: '', instagram: '' });
   };
@@ -4236,9 +5681,15 @@ export default function PartnersScreen({
   };
 
   // Partner Express Interest (curated vector assignment)
-  const handlePartnerExpressInterest = (recId: string, recTitle: string, partner: PortalPartner) => {
+  const handlePartnerExpressInterest = (recId: string, recTitle: string, partner: PortalPartner | null) => {
+    const simFallbackAllowed = !isSupabaseConfigured();
+    const resolvedPartnerId = authenticatedPartnerProfile?.id || (simFallbackAllowed ? partner?.id : '') || '';
+    const resolvedPartnerName = authenticatedPartnerProfile?.name || (simFallbackAllowed ? partner?.name : '') || '';
+    if (!resolvedPartnerId || !resolvedPartnerName) {
+      return;
+    }
     triggerHaptic(15);
-    const request = { partnerId: partner.id, partnerName: partner.name, recId, recTitle };
+    const request = { partnerId: resolvedPartnerId, partnerName: resolvedPartnerName, recId, recTitle };
     const updatedInterests = [...interestRequests, request];
     setInterestRequests(updatedInterests);
     safeStorage.setItem('idemo_portal_interest_requests', JSON.stringify(updatedInterests));
@@ -4277,7 +5728,7 @@ export default function PartnersScreen({
         serverResponseId = res.response_id;
       }
       const partner = partnersList.find(p => p.id === partnerId);
-      const partnerName = partner?.name || currentSimulatedPartner?.name || authenticatedPartnerProfile?.name || 'Partner';
+      const partnerName = authenticatedPartnerProfile?.name || partner?.name || (!isSupabaseConfigured() ? currentSimulatedPartner?.name : '') || 'Partner';
 
       const updated = inquiries.map(inq => {
         if (inq.id === inqId) {
@@ -4410,7 +5861,7 @@ export default function PartnersScreen({
       setActiveAnswerText(prev => ({ ...prev, [inqId]: '' }));
 
       const partner = partnersList.find(p => p.id === partnerId);
-      const partnerName = partner?.name || currentSimulatedPartner?.name || authenticatedPartnerProfile?.name || 'Partner';
+      const partnerName = authenticatedPartnerProfile?.name || partner?.name || (!isSupabaseConfigured() ? currentSimulatedPartner?.name : '') || 'Partner';
       bridgePartnerAcceptanceToVisitor(targetInquiry || { id: inqId }, partnerName, ensureEnglishSync(trimmed), undefined, serverResponseId);
       setPartnerActionFeedback({
         type: 'success',
@@ -4703,21 +6154,24 @@ export default function PartnersScreen({
         publicCode: authenticatedPartnerProfile.public_code,
         pin: '',
         name: authenticatedPartnerProfile.name,
-        category: catalogTemplate?.category || 'Tourist Guide',
+        category: catalogTemplate?.category || 'Open Slot',
         status: authenticatedPartnerProfile.status === 'active' ? 'Active' : 'Trusted',
-        capabilities: catalogTemplate?.capabilities || ['Canyon Kayaking', 'Vulture Spotting'],
-        languages: catalogTemplate?.languages || ['English', 'Serbian'],
-        geography: catalogTemplate?.geography || 'Western Serbia (Sjenica)',
-        channels: catalogTemplate?.channels || ['WhatsApp', 'Viber'],
-        contactPhone: catalogTemplate?.contactPhone || '+381631112008',
-        instagram: catalogTemplate?.instagram || '@uvac_navigators',
-        assignedRecs: catalogTemplate?.assignedRecs || ['1'],
-        contributions: catalogTemplate?.contributions || 14,
-        reliability: catalogTemplate?.reliability || 97,
-        eligibility: true,
+        capabilities: catalogTemplate?.capabilities || [],
+        languages: catalogTemplate?.languages || [],
+        geography: catalogTemplate?.geography || '',
+        channels: catalogTemplate?.channels || [],
+        contactPhone: authenticatedPartnerProfile.contact_phone || catalogTemplate?.contactPhone || '',
+        instagram: catalogTemplate?.instagram || '',
+        assignedRecs: catalogTemplate?.assignedRecs || [],
+        contributions: catalogTemplate?.contributions ?? 0,
+        reliability: catalogTemplate?.reliability ?? 0,
+        eligibility: authenticatedPartnerProfile.status === 'active',
         isDemo: false,
       };
     }
+
+    // In production (Supabase configured), never substitute a simulated/hardcoded partner when unauthenticated
+    if (isSupabaseConfigured()) return null;
 
     if (!activePartnerId) return null;
     const matchId = activePartnerId.trim().toUpperCase();
@@ -4781,7 +6235,7 @@ export default function PartnersScreen({
     if (file.size > 5 * 1024 * 1024) {
       setPassportMsg({
         type: 'error',
-        text: isSr ? 'Fotografija ne sme biti veća od 5 MB.' : 'Photo size must not exceed 5 MB.',
+        text: p23Copy.photoSizeLimit,
       });
       return;
     }
@@ -4821,7 +6275,7 @@ export default function PartnersScreen({
           setPassportModified(true);
           setPassportMsg({
             type: 'success',
-            text: isSr ? 'Fotografija uspešno otpremljena.' : 'Photo uploaded successfully.',
+            text: p23Copy.photoUploaded,
           });
           persistPassportSnapshotLocally(targetId, {
             photo_url: dataUrl || authRes.path,
@@ -4833,23 +6287,28 @@ export default function PartnersScreen({
         } else {
           setPassportMsg({
             type: 'error',
-            text: uploadRes.error || (isSr ? 'Otpremanje fotografije nije uspelo.' : 'Failed to upload photo.'),
+            text: p23Copy.photoUploadFailed,
           });
         }
-      } else if (dataUrl) {
+      } else if (dataUrl && String(authRes.error || '').includes('BACKEND_UNAVAILABLE')) {
         setPassportPhotoPath(dataUrl);
         setPassportPhotoMime(file.type);
         setPassportPhotoPreview(dataUrl);
         setPassportModified(true);
         setPassportMsg({
-          type: 'success',
-          text: isSr ? 'Fotografija ažurirana (lokalni pregled).' : 'Photo updated (local preview).',
+          type: 'info',
+          text: p23Copy.photoUploaded,
         });
         persistPassportSnapshotLocally(targetId, {
           photo_url: dataUrl,
           photo_preview_url: dataUrl,
           draft_photo_path: dataUrl,
           photo_consent_given: true,
+        });
+      } else {
+        setPassportMsg({
+          type: 'error',
+          text: p23Copy.photoUploadFailed,
         });
       }
     } finally {
@@ -4893,8 +6352,8 @@ export default function PartnersScreen({
     successMessage?: string;
     includeContactApi?: boolean;
     markEditorialDraft?: boolean;
-  }) => {
-    if (passportSaving) return;
+  }): Promise<boolean> => {
+    if (passportSaving) return false;
     const targetId = activePartnerId;
     const validation = validateAndNormalizePassportTransportAndCoverage({
       canonicalRegion,
@@ -4903,7 +6362,7 @@ export default function PartnersScreen({
       legacyTransportCapacity: passportTransportCapacity,
       serviceCoverageScope,
       serviceCoverageRegions,
-    });
+    }, activeCountryId);
     if (!validation.valid) {
       const errMsg =
         validation.errorCode === 'TRANSPORT_CAPACITY_REQUIRED'
@@ -4911,7 +6370,7 @@ export default function PartnersScreen({
           : tPassport('partner_passport_coverage_regions_required');
       setPassportValidationError(errMsg);
       setPassportMsg({ type: 'error', text: errMsg });
-      return;
+      return false;
     }
 
     setPassportValidationError(null);
@@ -4946,7 +6405,7 @@ export default function PartnersScreen({
               ? 'Demo nacrt ugostiteljskog pasoša je sačuvan lokalno (bez upisa u bazu).'
               : 'Demo Hospitality Passport draft saved locally (zero live Supabase writes).'),
         });
-        return;
+        return true;
       }
 
       if (options?.includeContactApi) {
@@ -4987,7 +6446,7 @@ export default function PartnersScreen({
         }
       );
 
-      if (activePartnerId !== targetId) return;
+      if (activePartnerId !== targetId) return false;
 
       const sanitizedMedForSnapshot = sanitizeMedicalCredentials(passportMedicalCredentials);
       const nextMedVerificationStatus: MedicalVerificationStatus =
@@ -5046,7 +6505,9 @@ export default function PartnersScreen({
           ? 'draft'
           : (passportReviewStatus || 'draft');
 
-      if (res.success) {
+      const draftOutcome = classifyDraftSaveOutcome(res);
+
+      if (draftOutcome === 'draft_saved_remote') {
         setPassportHospitalityVerificationStatus(confirmedHospStatus);
         setPassportHospitalityPublished(confirmedHospPublished);
         if (isSavingHospitalitySection && typeof window !== 'undefined') {
@@ -5058,36 +6519,40 @@ export default function PartnersScreen({
         });
         setPassportReviewStatus(nextReviewStatus);
         setPassportModified(false);
+        setSubmissionOutcomeState('draft_saved_remote');
         const confirmedSuccessText =
           isSavingHospitalitySection && res.profile_complete
             ? (options?.successMessage || (isSr ? 'Profil kompletiran ✓' : 'Profile complete ✓'))
             : isSavingHospitalitySection && !effectiveHospitalityDraft?.enabled
               ? (isSr ? 'Ugostiteljski profil je ažuriran.' : 'Hospitality Profile updated.')
-              : (options?.successMessage || tPassport('partner_passport_saved_draft'));
+              : (options?.successMessage || onboardingCopy.stateDraftSavedRemote);
         setPassportMsg({
           type: 'success',
           text: confirmedSuccessText,
         });
-      } else if (res.error && res.error.includes('BACKEND_UNAVAILABLE')) {
+        return true;
+      } else if (draftOutcome === 'draft_saved_local_only') {
         persistPassportSnapshotLocally(targetId, snapshotPayload);
         setPassportModified(false);
+        setSubmissionOutcomeState('draft_saved_local_only');
         setPassportMsg({
           type: 'info',
           text: isSavingHospitalitySection
             ? (isSr
                 ? 'Sačuvano lokalno; potrebna je veza sa serverom za potvrdu ugostiteljskog profila.'
                 : 'Saved locally only; server connection is required to validate and complete your Hospitality Profile.')
-            : options?.successMessage
-              ? `${options.successMessage} (${tPassport('partner_passport_saved_local')})`
-              : tPassport('partner_passport_saved_local'),
+            : onboardingCopy.stateDraftSavedLocalOnly,
         });
+        return true;
       } else {
+        setSubmissionOutcomeState(null);
         setPassportMsg({
           type: 'error',
           text: isSr
             ? `Čuvanje na serveru nije uspelo: ${res.error || 'greška servera'}`
             : `Save failed: ${res.error || 'server error'}`,
         });
+        return false;
       }
     } finally {
       setPassportSaving(false);
@@ -5097,8 +6562,80 @@ export default function PartnersScreen({
     }
   };
 
+  const handleReconcilePassportSubmissionStatus = async () => {
+    if (reconcilingSubmitStatus || !activePartnerId) return;
+    setReconcilingSubmitStatus(true);
+    try {
+      const serverProfile = await getPartnerProfileContent();
+      const decision = reconcilePassportSubmissionStatus(serverProfile, activePartnerId);
+
+      if (decision.resolved && decision.authoritativeReviewStatus) {
+        setPassportReviewStatus(decision.authoritativeReviewStatus);
+        if (decision.clearModifiedFlag) {
+          setPassportModified(false);
+        }
+        setSubmissionOutcomeState(decision.nextSubmissionOutcomeState);
+
+        if (decision.authoritativeReviewStatus === 'approved') {
+          setPassportMsg({
+            type: 'success',
+            text: isSr
+              ? 'Provera na serveru: vaš partnerski pasoš je već odobren.'
+              : 'Server check: your Partner Passport is already approved.',
+          });
+        } else if (decision.authoritativeReviewStatus === 'pending_review') {
+          setPassportMsg({
+            type: 'success',
+            text: onboardingCopy.stateSubmissionConfirmedLine2,
+          });
+        } else if (decision.authoritativeReviewStatus === 'changes_requested') {
+          setPassportMsg({
+            type: 'info',
+            text: isSr
+              ? 'Provera na serveru: zatražene su izmene na vašem pasošu. Dopunite podatke i pošaljite ponovo.'
+              : 'Server check: changes were requested on your Passport. Please update your details and submit again.',
+          });
+        } else {
+          setPassportMsg({
+            type: 'info',
+            text: isSr
+              ? 'Provera na serveru: pasoš još uvek ima status nacrta i nije poslat. Možete bezbedno pokušati slanje ponovo.'
+              : 'Server check: your Passport is still saved as a draft and has not been submitted yet. You may safely submit again.',
+          });
+        }
+      } else {
+        setSubmissionOutcomeState('submission_outcome_unknown');
+        setPassportMsg({
+          type: 'error',
+          text: isSr
+            ? 'Provera statusa na serveru nije uspela ili odgovor nije potpun. Ne šaljite ponovo dok se status ne potvrdi.'
+            : 'Could not verify authoritative submission status from the server. Please retry the status check before submitting again.',
+        });
+      }
+    } finally {
+      setReconcilingSubmitStatus(false);
+    }
+  };
+
   const handleSubmitPassportForReview = async () => {
-    if (passportSaving) return;
+    const submitGuard = canSubmitPassportForReview({
+      passportSaving,
+      submitInFlight: submitInFlightRef.current,
+      submissionOutcomeState,
+      reconcilingSubmitStatus,
+    });
+    if (!submitGuard.allowed) {
+      if (submitGuard.reason === 'reconciliation_unresolved') {
+        setPassportMsg({
+          type: 'info',
+          text: isSr
+            ? 'Status prethodnog slanja još nije potvrđen. Prvo kliknite na proveru statusa na serveru.'
+            : 'Previous submission status is still unverified. Please check server status first before submitting again.',
+        });
+      }
+      return;
+    }
+    submitInFlightRef.current = true;
     const targetId = activePartnerId;
     const validation = validateAndNormalizePassportTransportAndCoverage({
       canonicalRegion,
@@ -5107,8 +6644,9 @@ export default function PartnersScreen({
       legacyTransportCapacity: passportTransportCapacity,
       serviceCoverageScope,
       serviceCoverageRegions,
-    });
+    }, activeCountryId);
     if (!validation.valid) {
+      submitInFlightRef.current = false;
       const errMsg =
         validation.errorCode === 'TRANSPORT_CAPACITY_REQUIRED'
           ? tPassport('partner_passport_transport_capacity_required')
@@ -5154,30 +6692,18 @@ export default function PartnersScreen({
 
       if (activePartnerId !== targetId) return;
 
-      if (!draftRes.success && !draftRes.error?.includes('BACKEND_UNAVAILABLE')) {
-        setPassportMsg({
-          type: 'error',
-          text: isSr
-            ? `Slanje na pregled nije uspelo (${draftRes.error || 'greška servera'}). Pokušajte ponovo.`
-            : `Submission failed (${draftRes.error || 'server error'}). Please retry.`,
-        });
-        return;
-      }
-
-      const subRes = await submitPartnerProfile();
-      if (activePartnerId !== targetId) return;
-
       const sanitizedMedForSubmit = sanitizeMedicalCredentials(passportMedicalCredentials);
       const effectiveSubmitHospitalityDraft =
         passportPartnerType === 'Organisation' || privateEscapesEligible ? passportHospitalityDraft : null;
-      const snapshotPayload = {
+
+      const buildLocalDraftSnapshot = (statusToPersist: string) => ({
         intro_draft: passportIntroDraft,
         photo_url: passportPhotoPreview || activePhotoUrl,
         photo_preview_url: passportPhotoPreview || activePhotoUrl,
         draft_photo_path: passportPhotoPath,
         published_photo_path: passportPhotoPath,
         photo_consent_given: passportPhotoConsent,
-        review_status: 'pending_review',
+        review_status: statusToPersist,
         draft_contact_phone: profContactPhone || null,
         draft_contact_email: profContactEmail || null,
         contact_phone: profContactPhone || null,
@@ -5192,7 +6718,10 @@ export default function PartnersScreen({
         transport_capacities: norm.transport_capacities,
         notice_window: passportNoticeWindow,
         medical_credentials: sanitizedMedForSubmit,
-        medical_verification_status: sanitizedMedForSubmit?.enabled ? 'pending_review' : passportMedicalVerificationStatus,
+        medical_verification_status:
+          statusToPersist === 'pending_review' && sanitizedMedForSubmit?.enabled
+            ? 'pending_review'
+            : passportMedicalVerificationStatus,
         hospitality_profile_draft: effectiveSubmitHospitalityDraft,
         hospitality_profile_published: passportHospitalityPublished,
         hospitality_verification_status: passportHospitalityVerificationStatus,
@@ -5202,37 +6731,73 @@ export default function PartnersScreen({
         canonical_region: norm.canonical_region,
         service_coverage_scope: norm.service_coverage_scope,
         service_coverage_regions: norm.service_coverage_regions,
-      };
+      });
 
-      if (subRes.success && draftRes.success) {
-        persistPassportSnapshotLocally(targetId, snapshotPayload);
+      if (!draftRes.success) {
+        const earlyState = classifySubmissionOutcome(draftRes, null);
+        setSubmissionOutcomeState(earlyState);
+        if (earlyState === 'backend_unavailable') {
+          // RC-8 truth: NEVER mark pending_review when backend is unavailable
+          persistPassportSnapshotLocally(
+            targetId,
+            buildLocalDraftSnapshot(passportReviewStatus === 'approved' ? 'approved' : 'draft')
+          );
+          setPassportSection('overview');
+          setPassportMsg({ type: 'error', text: onboardingCopy.stateBackendUnavailableBody });
+        } else if (earlyState === 'submission_outcome_unknown') {
+          setPassportSection('overview');
+          setPassportMsg({ type: 'info', text: onboardingCopy.stateSubmissionUnknownBody });
+        } else {
+          setPassportMsg({
+            type: 'error',
+            text: `${onboardingCopy.stateSubmissionRejectedPrefix} ${draftRes.error || ''}`.trim(),
+          });
+        }
+        return;
+      }
+
+      const subRes = await submitPartnerProfile();
+      if (activePartnerId !== targetId) return;
+
+      const finalState = classifySubmissionOutcome(draftRes, subRes);
+      setSubmissionOutcomeState(finalState);
+
+      if (finalState === 'submission_confirmed') {
+        persistPassportSnapshotLocally(targetId, buildLocalDraftSnapshot('pending_review'));
         setPassportReviewStatus('pending_review');
         setPassportModified(false);
+        setPassportSection('overview');
         setPassportMsg({
           type: 'success',
-          text: tPassport('partner_passport_submitted_review'),
+          text: onboardingCopy.stateSubmissionConfirmedLine2,
         });
-      } else if (
-        (subRes.error && subRes.error.includes('BACKEND_UNAVAILABLE')) ||
-        (draftRes.error && draftRes.error.includes('BACKEND_UNAVAILABLE'))
-      ) {
-        persistPassportSnapshotLocally(targetId, snapshotPayload);
-        setPassportReviewStatus('pending_review');
-        setPassportModified(false);
+      } else if (finalState === 'backend_unavailable') {
+        // RC-8 truth: NEVER mark pending_review when backend is unavailable
+        persistPassportSnapshotLocally(
+          targetId,
+          buildLocalDraftSnapshot(passportReviewStatus === 'approved' ? 'approved' : 'draft')
+        );
+        setPassportSection('overview');
+        setPassportMsg({
+          type: 'error',
+          text: onboardingCopy.stateBackendUnavailableBody,
+        });
+      } else if (finalState === 'submission_outcome_unknown') {
+        // RC-8 truth: network/timeout interruption after submit request sent -> unknown until reconciled
+        setPassportSection('overview');
         setPassportMsg({
           type: 'info',
-          text: `${tPassport('partner_passport_submitted_review')} (${tPassport('partner_passport_saved_local')})`,
+          text: onboardingCopy.stateSubmissionUnknownBody,
         });
       } else {
         setPassportMsg({
           type: 'error',
-          text: isSr
-            ? `Slanje na pregled nije uspelo (${subRes.error || 'greška servera'}). Pokušajte ponovo.`
-            : `Submission failed (${subRes.error || 'server error'}). Please retry.`,
+          text: `${onboardingCopy.stateSubmissionRejectedPrefix} ${subRes.error || ''}`.trim(),
         });
       }
     } finally {
       setPassportSaving(false);
+      submitInFlightRef.current = false;
     }
   };
 
@@ -5246,12 +6811,28 @@ export default function PartnersScreen({
       const availability = partnerAvailability[currentSimulatedPartner.id]?.status || 'Available';
       if (availability === 'Unavailable') return false;
       const pausedList = partnerPausedCaps[currentSimulatedPartner.id] || [];
-      if (pausedList.includes(inq.subjectExpertise)) return false;
-      
-      const geoMatches = inq.geography.toLowerCase().includes(currentSimulatedPartner.geography.toLowerCase()) || currentSimulatedPartner.geography.toLowerCase().includes(inq.geography.toLowerCase());
-      const langMatches = currentSimulatedPartner.languages.some(lang => inq.language.toLowerCase().includes(lang.toLowerCase()) || lang.toLowerCase().includes(inq.language.toLowerCase()));
-      const catMatches = currentSimulatedPartner.category.toLowerCase().includes(inq.category.toLowerCase()) || inq.category.toLowerCase().includes(currentSimulatedPartner.category.toLowerCase()) || currentSimulatedPartner.capabilities.some(cap => inq.subjectExpertise.toLowerCase().includes(cap.toLowerCase()) || cap.toLowerCase().includes(inq.subjectExpertise.toLowerCase()));
-      
+      if (inq.subjectExpertise && pausedList.includes(inq.subjectExpertise)) return false;
+
+      const inqGeo = (inq.geography ?? '').toLowerCase();
+      const partnerGeo = (currentSimulatedPartner.geography ?? '').toLowerCase();
+      const geoMatches = Boolean(inqGeo && partnerGeo) && (inqGeo.includes(partnerGeo) || partnerGeo.includes(inqGeo));
+
+      const inqLang = (inq.language ?? '').toLowerCase();
+      const langMatches = Boolean(inqLang) && (currentSimulatedPartner.languages ?? []).some(lang => {
+        const l = (lang ?? '').toLowerCase();
+        return Boolean(l) && (inqLang.includes(l) || l.includes(inqLang));
+      });
+
+      const inqCat = (inq.category ?? '').toLowerCase();
+      const partnerCat = (currentSimulatedPartner.category ?? '').toLowerCase();
+      const inqExp = (inq.subjectExpertise ?? '').toLowerCase();
+      const catMatches =
+        (Boolean(inqCat && partnerCat) && (partnerCat.includes(inqCat) || inqCat.includes(partnerCat))) ||
+        (Boolean(inqExp) && (currentSimulatedPartner.capabilities ?? []).some(cap => {
+          const c = (cap ?? '').toLowerCase();
+          return Boolean(c) && (inqExp.includes(c) || c.includes(inqExp));
+        }));
+
       return geoMatches && langMatches && catMatches;
     });
   }, [inquiries, currentSimulatedPartner, partnerPassedInquiries, partnerAvailability, partnerPausedCaps]);
@@ -5363,8 +6944,9 @@ export default function PartnersScreen({
   const filteredPrivilegePartners = useMemo(() => {
     if (activeCountryId !== 'serbia') return [];
     return PARTNERS.filter(p => {
-      const matchesSearch = p.nameEn.toLowerCase().includes(searchQuery.toLowerCase()) || 
-                            p.descriptionEn.toLowerCase().includes(searchQuery.toLowerCase());
+      const q = searchQuery.toLowerCase();
+      const matchesSearch = (p.nameEn ?? '').toLowerCase().includes(q) || 
+                            (p.descriptionEn ?? '').toLowerCase().includes(q);
       const matchesCategory = selectedCategory === 'All' || p.category === selectedCategory;
       const isUnlocked = unlockedPins.includes(p.pinHash);
       const matchesUnlocked = !showOnlyUnlocked || isUnlocked;
@@ -5435,35 +7017,315 @@ export default function PartnersScreen({
             </div>
           )}
 
-          {/* MANDATORY PIN CHANGE SCREEN */}
-          {mustChangePinMode ? (
-            <div className="bg-[#FAF9F5] border border-[#2D3025]/12 rounded-2xl p-6 sm:p-7 text-left space-y-5 max-w-md mx-auto my-6 animate-fade-in">
-              <div className="border-b border-[#2D3025]/10 pb-4 space-y-1.5">
-                <div className="flex items-center gap-2 text-[11px] font-medium tracking-[0.14em] uppercase text-[#800020]">
-                  <Lock size={14} strokeWidth={1.75} aria-hidden="true" />
-                  <span>{isSr ? 'Sigurnosna izmena' : 'Security step'}</span>
-                </div>
-                <h3 className="font-serif text-[23px] font-semibold text-[#2D3025] leading-snug">
-                  {getAtelierCopy(portalLang).pinChangeTitle}
-                </h3>
-                <p className="text-[14px] leading-relaxed text-[#2D3025]/72">
-                  {isSr
-                    ? 'Prijavljeni ste pomoću privremenog PIN-a. Radi bezbednosti vašeg naloga i IDEMO mreže, zamenite ga ličnim četvorocifrenim PIN-om pre ulaska.'
-                    : getAtelierCopy(portalLang).pinChangeSubtitle}
-                </p>
-              </div>
+          {/* STAGE P2.3 STEP 2 OF 2: DEDICATED IDEMPOTENT PARTNER ACCOUNT CREATION */}
+          {onboardingStep2Mode && onboardingAttempt ? (
+            (() => {
+              const localizedCountryDisplay =
+                activeCountryConfig?.name?.[portalLang] ||
+                activeCountryConfig?.name?.en ||
+                (isSr ? activeCountryPortalMeta.countryNameSr : activeCountryPortalMeta.countryNameEn);
+              const canSubmitOnboardingStep2 =
+                !changePinSubmitting &&
+                changePartnerName.trim().length > 0 &&
+                changePinCurrent.length === 4 &&
+                changePinNew.length === 4 &&
+                changePinConfirm.length === 4;
 
-              <form onSubmit={handleChangePinSubmit} className="space-y-4">
-                {(() => {
-                  const isTemplateOnboarding =
-                    activePartnerId === 'a0000000-0000-0000-0000-000000000099' ||
-                    (authenticatedPartnerProfile?.public_code || '').toUpperCase() === 'IDEMO';
-                  return (
+              return (
+                <div
+                  data-testid="first-time-activation-step2-form"
+                  className="bg-[#FAF9F5] border border-[#2D3025]/12 rounded-2xl p-6 sm:p-7 text-left space-y-5 max-w-md mx-auto my-6 animate-fade-in"
+                >
+                  <div className="border-b border-[#2D3025]/10 pb-4 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-[11px] font-semibold tracking-[0.14em] uppercase text-[#800020]">
+                        <Lock size={14} strokeWidth={1.75} aria-hidden="true" />
+                        <span>
+                          {onboardingCopy.activationStep2Eyebrow} · {localizedCountryDisplay}
+                        </span>
+                      </div>
+                      <PartnerSageHelpButton
+                        testId="step2-activation-help-btn"
+                        topic="first_time_activation"
+                        language={portalLang}
+                        onOpen={openOnboardingHelp}
+                        onHaptic={triggerHaptic}
+                      />
+                    </div>
+                    <h3 className="font-serif text-[23px] font-semibold text-[#2D3025] leading-snug">
+                      {onboardingCopy.activationStep2Title}
+                    </h3>
+                    <p className="text-[14px] leading-relaxed text-[#2D3025]/72">
+                      {onboardingCopy.activationStep2Intro}
+                    </p>
+                  </div>
+
+                  {onboardingRestoredNeedsPins && (
+                    <div
+                      role="status"
+                      data-testid="onboarding-refresh-reenter-pins-notice"
+                      className="p-3 rounded-xl bg-[#F2EFE7] border border-[#2D3025]/15 text-[13px] text-[#2D3025] leading-relaxed"
+                    >
+                      {p23Copy.reenterPinsAfterRefresh}
+                    </div>
+                  )}
+
+                  {onboardingRecoveryBanner?.kind === 'outcome_unknown' && (
+                    <div
+                      role="alert"
+                      data-testid="onboarding-outcome-unknown-panel"
+                      className="p-4 rounded-xl bg-[#FAF4E8] border border-[#9A7B4F]/45 text-[#5B4524] space-y-3 text-[13.5px]"
+                    >
+                      <div className="font-semibold text-[14.5px]">{p23Copy.unknownOutcomeTitle}</div>
+                      <p className="leading-relaxed">{onboardingRecoveryBanner.message}</p>
+                      <div className="flex flex-col gap-2 pt-1">
+                        <button
+                          type="button"
+                          data-testid="onboarding-retry-same-key-btn"
+                          disabled={!canSubmitOnboardingStep2}
+                          onClick={() => handleOnboardingCompleteSubmit()}
+                          className={`w-full min-h-[44px] px-4 rounded-xl text-[13.5px] font-semibold transition-colors cursor-pointer ${
+                            canSubmitOnboardingStep2
+                              ? 'bg-[#800020] hover:bg-[#6A001A] text-[#FAF9F5]'
+                              : 'bg-[#2D3025]/10 text-[#2D3025]/45 cursor-not-allowed'
+                          }`}
+                        >
+                          {p23Copy.retrySameKeyCta}
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="onboarding-switch-to-personal-login-btn"
+                          onClick={() => switchFromOnboardingToPersonalLogin(changePartnerName, 'outcome_unknown')}
+                          className="w-full min-h-[44px] px-4 rounded-xl border border-[#800020] text-[#800020] hover:bg-[#800020]/5 text-[13.5px] font-semibold transition-colors cursor-pointer"
+                        >
+                          {p23Copy.switchToPersonalLoginCta}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {onboardingRecoveryBanner && onboardingRecoveryBanner.kind !== 'outcome_unknown' && (
+                    <div
+                      role="alert"
+                      data-testid="onboarding-recovery-banner"
+                      className="p-3.5 rounded-xl bg-[#FAF4E8] border border-[#9A7B4F]/40 text-[#5B4524] space-y-2.5 text-[13px]"
+                    >
+                      <p className="leading-relaxed">{onboardingRecoveryBanner.message}</p>
+                      {onboardingRecoveryBanner.suggestReturningLogin && (
+                        <button
+                          type="button"
+                          data-testid="onboarding-switch-to-personal-login-btn"
+                          onClick={() => switchFromOnboardingToPersonalLogin(changePartnerName, 'idle')}
+                          className="w-full min-h-[44px] px-4 rounded-xl border border-[#800020] text-[#800020] hover:bg-[#800020]/5 text-[13.5px] font-semibold transition-colors cursor-pointer"
+                        >
+                          {p23Copy.switchToPersonalLoginCta}
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  <form onSubmit={handleOnboardingCompleteSubmit} className="space-y-4">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-[13px] font-medium text-[#2D3025]/80 block">
+                          {onboardingCopy.personalCodeLabel}
+                        </label>
+                        <span className="text-[12px] text-[#2D3025]/50 tabular-nums">
+                          {changePartnerName.length} / 16
+                        </span>
+                      </div>
+                      <input
+                        type="text"
+                        data-testid="step2-personal-code-input"
+                        maxLength={16}
+                        placeholder={activeCountryPortalMeta.onboardCodePlaceholder}
+                        value={changePartnerName}
+                        onChange={(e) => setChangePartnerName(e.target.value)}
+                        className="w-full text-center text-base font-sans font-medium min-h-[48px] bg-white border border-[#2D3025]/20 rounded-xl text-[#2D3025] focus:border-[#800020] focus:ring-2 focus:ring-[#800020]/15 focus:outline-none px-3.5 transition-colors"
+                      />
+                    </div>
+
+                    {(onboardingRestoredNeedsPins || changePinCurrent.length !== 4) && (
+                      <div className="space-y-1.5">
+                        <label className="text-[13px] font-medium text-[#2D3025]/80 block">
+                          {onboardingCopy.activationPinLabel}
+                        </label>
+                        <input
+                          type="password"
+                          data-testid="step2-current-pin-input"
+                          maxLength={4}
+                          inputMode="numeric"
+                          placeholder="••••"
+                          value={changePinCurrent}
+                          onChange={(e) => {
+                            setOnboardingRestoredNeedsPins(true);
+                            setChangePinCurrent(e.target.value.replace(/\D/g, ''));
+                          }}
+                          className="w-full text-center tracking-[0.45em] text-lg font-sans font-semibold min-h-[48px] bg-white border border-[#2D3025]/20 rounded-xl text-[#2D3025] focus:border-[#800020] focus:ring-2 focus:ring-[#800020]/15 focus:outline-none transition-colors"
+                        />
+                      </div>
+                    )}
+
+                    <div className="space-y-1.5">
+                      <label className="text-[13px] font-medium text-[#2D3025]/80 block">
+                        {onboardingCopy.personalPinLabel}
+                      </label>
+                      <input
+                        type="password"
+                        data-testid="step2-new-pin-input"
+                        maxLength={4}
+                        inputMode="numeric"
+                        placeholder="••••"
+                        value={changePinNew}
+                        onChange={(e) => setChangePinNew(e.target.value.replace(/\D/g, ''))}
+                        className="w-full text-center tracking-[0.45em] text-lg font-sans font-semibold min-h-[48px] bg-white border border-[#2D3025]/20 rounded-xl text-[#2D3025] focus:border-[#800020] focus:ring-2 focus:ring-[#800020]/15 focus:outline-none transition-colors"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="text-[13px] font-medium text-[#2D3025]/80 block">
+                        {onboardingCopy.personalPinConfirmLabel}
+                      </label>
+                      <input
+                        type="password"
+                        data-testid="step2-confirm-pin-input"
+                        maxLength={4}
+                        inputMode="numeric"
+                        placeholder="••••"
+                        value={changePinConfirm}
+                        onChange={(e) => setChangePinConfirm(e.target.value.replace(/\D/g, ''))}
+                        className="w-full text-center tracking-[0.45em] text-lg font-sans font-semibold min-h-[48px] bg-white border border-[#2D3025]/20 rounded-xl text-[#2D3025] focus:border-[#800020] focus:ring-2 focus:ring-[#800020]/15 focus:outline-none transition-colors"
+                      />
+                    </div>
+
+                    {changePinError && (
+                      <div className="flex items-start gap-2 text-[13px] text-[#800020] font-medium bg-[#800020]/[0.06] p-3 rounded-xl border border-[#800020]/20">
+                        <AlertCircle size={16} className="shrink-0 mt-0.5" /> <span>{changePinError}</span>
+                      </div>
+                    )}
+
+                    <div className="pt-2 space-y-2.5">
+                      <button
+                        type="submit"
+                        data-testid="step2-create-profile-submit-btn"
+                        disabled={!canSubmitOnboardingStep2}
+                        className={`w-full min-h-[48px] rounded-xl text-[14.5px] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                          canSubmitOnboardingStep2
+                            ? 'bg-[#800020] text-[#FAF9F5] hover:bg-[#6A001A]'
+                            : 'bg-[#2D3025]/8 text-[#2D3025]/35 cursor-not-allowed'
+                        }`}
+                      >
+                        {changePinSubmitting ? (
+                          <Loader2 size={16} className="animate-spin" />
+                        ) : (
+                          <ShieldCheck size={16} strokeWidth={1.75} />
+                        )}
+                        <span>
+                          {changePinSubmitting
+                            ? onboardingCopy.activationSubmittingBtn
+                            : onboardingCopy.activationSubmitBtn}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleCancelOnboardingStep2}
+                        className="w-full min-h-[44px] border border-[#2D3025]/18 text-[#2D3025]/75 rounded-xl text-[13.5px] font-medium flex items-center justify-center gap-1.5 hover:bg-[#2D3025]/[0.04] transition-colors cursor-pointer"
+                      >
+                        {onboardingCopy.activationCancelBtn}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              );
+            })()
+          ) : mustChangePinMode ? (
+            (() => {
+              const step2Guard = evaluateMustChangePinGuard({
+                activeCountryIsoCode,
+                partnerId: activePartnerId,
+                partnerPublicCode: authenticatedPartnerProfile?.public_code,
+                partnerServerCountryCode: (authenticatedPartnerProfile as any)?.country_code ?? null,
+              });
+              const localizedCountryDisplay = isSr
+                ? activeCountryPortalMeta.countryNameSr
+                : activeCountryPortalMeta.countryNameEn;
+
+              if (!step2Guard.allowed) {
+                return (
+                  <div
+                    data-testid="non-rs-step2-containment-notice"
+                    className="bg-[#FAF9F5] border border-[#2D3025]/14 rounded-2xl p-6 text-left space-y-4 max-w-md mx-auto my-6 animate-fade-in"
+                  >
+                    <h3 className="font-serif text-[21px] font-semibold text-[#2D3025] leading-snug">
+                      {onboardingCopy.nonRsContainmentTitle.replace('{country}', localizedCountryDisplay)}
+                    </h3>
+                    <p className="text-[14px] leading-relaxed text-[#2D3025]/80">
+                      {onboardingCopy.nonRsContainmentBody.replace('{country}', localizedCountryDisplay)}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handlePartnerLogout}
+                      className="w-full min-h-[48px] rounded-xl bg-[#800020] hover:bg-[#6A001A] text-[#FAF9F5] text-[14.5px] font-semibold transition-colors cursor-pointer"
+                    >
+                      {onboardingCopy.nonRsContainmentReturningCta}
+                    </button>
+                  </div>
+                );
+              }
+
+              const isTemplateOnboarding = isOnboardingTemplatePartner(
+                activePartnerId,
+                authenticatedPartnerProfile?.public_code
+              );
+              const canSubmitPinChange =
+                !changePinSubmitting &&
+                changePinCurrent.length === 4 &&
+                changePinNew.length === 4 &&
+                changePinConfirm.length === 4 &&
+                (!isTemplateOnboarding || changePartnerName.trim().length > 0);
+
+              return (
+                <div
+                  data-testid="first-time-activation-step2-form"
+                  className="bg-[#FAF9F5] border border-[#2D3025]/12 rounded-2xl p-6 sm:p-7 text-left space-y-5 max-w-md mx-auto my-6 animate-fade-in"
+                >
+                  <div className="border-b border-[#2D3025]/10 pb-4 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-[11px] font-semibold tracking-[0.14em] uppercase text-[#800020]">
+                        <Lock size={14} strokeWidth={1.75} aria-hidden="true" />
+                        <span>
+                          {isTemplateOnboarding
+                            ? onboardingCopy.activationStep2Eyebrow
+                            : (isSr ? 'Sigurnosna izmena' : 'Security step')}
+                        </span>
+                      </div>
+                      <PartnerSageHelpButton
+                        testId="step2-activation-help-btn"
+                        topic="first_time_activation"
+                        language={portalLang}
+                        onOpen={openOnboardingHelp}
+                        onHaptic={triggerHaptic}
+                      />
+                    </div>
+                    <h3 className="font-serif text-[23px] font-semibold text-[#2D3025] leading-snug">
+                      {isTemplateOnboarding
+                        ? onboardingCopy.activationStep2Title
+                        : getAtelierCopy(portalLang).pinChangeTitle}
+                    </h3>
+                    <p className="text-[14px] leading-relaxed text-[#2D3025]/72">
+                      {isTemplateOnboarding
+                        ? onboardingCopy.activationStep2Intro
+                        : getAtelierCopy(portalLang).pinChangeSubtitle}
+                    </p>
+                  </div>
+
+                  <form onSubmit={handleChangePinSubmit} className="space-y-4">
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
                         <label className="text-[13px] font-medium text-[#2D3025]/80 block">
                           {isTemplateOnboarding
-                            ? (isSr ? 'Naziv / kod vašeg partnera (obavezno, max 16)' : 'Your partner name / login code (required, max 16)')
+                            ? onboardingCopy.personalCodeLabel
                             : (isSr ? 'Novi naziv partnera (opciono, max 16 karaktera)' : 'New partner name (optional, max 16 chars)')}
                         </label>
                         <span className="text-[12px] text-[#2D3025]/50 tabular-nums">
@@ -5479,79 +7341,68 @@ export default function PartnersScreen({
                         className="w-full text-center text-base font-sans font-medium min-h-[48px] bg-white border border-[#2D3025]/20 rounded-xl text-[#2D3025] focus:border-[#800020] focus:ring-2 focus:ring-[#800020]/15 focus:outline-none px-3.5 transition-colors"
                       />
                     </div>
-                  );
-                })()}
 
-                <div className="space-y-1.5">
-                  <label className="text-[13px] font-medium text-[#2D3025]/80 block">
-                    {isSr ? 'Trenutni privremeni PIN' : 'Current temporary PIN'}
-                  </label>
-                  <input
-                    type="password"
-                    maxLength={4}
-                    inputMode="numeric"
-                    placeholder="••••"
-                    value={changePinCurrent}
-                    onChange={e => setChangePinCurrent(e.target.value.replace(/\D/g, ''))}
-                    className="w-full text-center tracking-[0.45em] text-lg font-sans font-semibold min-h-[48px] bg-white border border-[#2D3025]/20 rounded-xl text-[#2D3025] focus:border-[#800020] focus:ring-2 focus:ring-[#800020]/15 focus:outline-none transition-colors"
-                  />
-                </div>
+                    <div className="space-y-1.5">
+                      <label className="text-[13px] font-medium text-[#2D3025]/80 block">
+                        {onboardingCopy.activationPinLabel}
+                      </label>
+                      <input
+                        type="password"
+                        maxLength={4}
+                        inputMode="numeric"
+                        placeholder="••••"
+                        value={changePinCurrent}
+                        onChange={e => setChangePinCurrent(e.target.value.replace(/\D/g, ''))}
+                        className="w-full text-center tracking-[0.45em] text-lg font-sans font-semibold min-h-[48px] bg-white border border-[#2D3025]/20 rounded-xl text-[#2D3025] focus:border-[#800020] focus:ring-2 focus:ring-[#800020]/15 focus:outline-none transition-colors"
+                      />
+                    </div>
 
-                <div className="space-y-1.5">
-                  <label className="text-[13px] font-medium text-[#2D3025]/80 block">
-                    {isSr ? 'Novi lični PIN (4 cifre)' : 'New private PIN (4 digits)'}
-                  </label>
-                  <input
-                    type="password"
-                    maxLength={4}
-                    inputMode="numeric"
-                    placeholder="••••"
-                    value={changePinNew}
-                    onChange={e => setChangePinNew(e.target.value.replace(/\D/g, ''))}
-                    className="w-full text-center tracking-[0.45em] text-lg font-sans font-semibold min-h-[48px] bg-white border border-[#2D3025]/20 rounded-xl text-[#2D3025] focus:border-[#800020] focus:ring-2 focus:ring-[#800020]/15 focus:outline-none transition-colors"
-                  />
-                </div>
+                    <div className="space-y-1.5">
+                      <label className="text-[13px] font-medium text-[#2D3025]/80 block">
+                        {onboardingCopy.personalPinLabel}
+                      </label>
+                      <input
+                        type="password"
+                        maxLength={4}
+                        inputMode="numeric"
+                        placeholder="••••"
+                        value={changePinNew}
+                        onChange={e => setChangePinNew(e.target.value.replace(/\D/g, ''))}
+                        className="w-full text-center tracking-[0.45em] text-lg font-sans font-semibold min-h-[48px] bg-white border border-[#2D3025]/20 rounded-xl text-[#2D3025] focus:border-[#800020] focus:ring-2 focus:ring-[#800020]/15 focus:outline-none transition-colors"
+                      />
+                    </div>
 
-                <div className="space-y-1.5">
-                  <label className="text-[13px] font-medium text-[#2D3025]/80 block">
-                    {isSr ? 'Potvrdite novi PIN' : 'Confirm new PIN'}
-                  </label>
-                  <input
-                    type="password"
-                    maxLength={4}
-                    inputMode="numeric"
-                    placeholder="••••"
-                    value={changePinConfirm}
-                    onChange={e => setChangePinConfirm(e.target.value.replace(/\D/g, ''))}
-                    className="w-full text-center tracking-[0.45em] text-lg font-sans font-semibold min-h-[48px] bg-white border border-[#2D3025]/20 rounded-xl text-[#2D3025] focus:border-[#800020] focus:ring-2 focus:ring-[#800020]/15 focus:outline-none transition-colors"
-                  />
-                </div>
+                    <div className="space-y-1.5">
+                      <label className="text-[13px] font-medium text-[#2D3025]/80 block">
+                        {onboardingCopy.personalPinConfirmLabel}
+                      </label>
+                      <input
+                        type="password"
+                        maxLength={4}
+                        inputMode="numeric"
+                        placeholder="••••"
+                        value={changePinConfirm}
+                        onChange={e => setChangePinConfirm(e.target.value.replace(/\D/g, ''))}
+                        className="w-full text-center tracking-[0.45em] text-lg font-sans font-semibold min-h-[48px] bg-white border border-[#2D3025]/20 rounded-xl text-[#2D3025] focus:border-[#800020] focus:ring-2 focus:ring-[#800020]/15 focus:outline-none transition-colors"
+                      />
+                    </div>
 
-                {changePinError && (
-                  <div className="flex items-start gap-2 text-[13px] text-[#800020] font-medium bg-[#800020]/[0.06] p-3 rounded-xl border border-[#800020]/20">
-                    <AlertCircle size={16} className="shrink-0 mt-0.5" /> <span>{changePinError}</span>
-                  </div>
-                )}
+                    {changePinError && (
+                      <div className="flex items-start gap-2 text-[13px] text-[#800020] font-medium bg-[#800020]/[0.06] p-3 rounded-xl border border-[#800020]/20">
+                        <AlertCircle size={16} className="shrink-0 mt-0.5" /> <span>{changePinError}</span>
+                      </div>
+                    )}
 
-                {changePinSuccess && (
-                  <div className="flex items-start gap-2 text-[13px] text-[#35503A] font-medium bg-[#5B7058]/10 p-3 rounded-xl border border-[#5B7058]/25">
-                    <CheckCircle2 size={16} className="shrink-0 mt-0.5" /> <span>{changePinSuccess}</span>
-                  </div>
-                )}
+                    {changePinSuccess && (
+                      <div className="flex items-start gap-2 text-[13px] text-[#35503A] font-medium bg-[#5B7058]/10 p-3 rounded-xl border border-[#5B7058]/25">
+                        <CheckCircle2 size={16} className="shrink-0 mt-0.5" /> <span>{changePinSuccess}</span>
+                      </div>
+                    )}
 
-                <div className="pt-2 space-y-2.5">
-                  {(() => {
-                    const isTemplateOnboarding =
-                      activePartnerId === 'a0000000-0000-0000-0000-000000000099' ||
-                      (authenticatedPartnerProfile?.public_code || '').toUpperCase() === 'IDEMO';
-                    const canSubmitPinChange =
-                      changePinCurrent.length === 4 &&
-                      changePinNew.length === 4 &&
-                      changePinConfirm.length === 4 &&
-                      (!isTemplateOnboarding || changePartnerName.trim().length > 0);
-                    return (
+                    <div className="pt-2 space-y-2.5">
                       <button
                         type="submit"
+                        data-testid="step2-create-profile-submit-btn"
                         disabled={!canSubmitPinChange}
                         className={`w-full min-h-[48px] rounded-xl text-[14.5px] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
                           canSubmitPinChange
@@ -5559,46 +7410,65 @@ export default function PartnersScreen({
                             : 'bg-[#2D3025]/8 text-[#2D3025]/35 cursor-not-allowed'
                         }`}
                       >
-                        <ShieldCheck size={16} strokeWidth={1.75} />
-                        <span>{isSr ? 'Sačuvaj novi PIN' : 'Save new PIN'}</span>
+                        {changePinSubmitting ? (
+                          <Loader2 size={16} className="animate-spin" />
+                        ) : (
+                          <ShieldCheck size={16} strokeWidth={1.75} />
+                        )}
+                        <span>
+                          {changePinSubmitting
+                            ? onboardingCopy.activationSubmittingBtn
+                            : isTemplateOnboarding
+                              ? onboardingCopy.activationSubmitBtn
+                              : (isSr ? 'Sačuvaj novi PIN' : 'Save new PIN')}
+                        </span>
                       </button>
-                    );
-                  })()}
 
-                  <button
-                    type="button"
-                    onClick={handlePartnerLogout}
-                    className="w-full min-h-[44px] border border-[#2D3025]/18 text-[#2D3025]/75 rounded-xl text-[13.5px] font-medium flex items-center justify-center gap-1.5 hover:bg-[#2D3025]/[0.04] transition-colors cursor-pointer"
-                  >
-                    {getAtelierCopy(portalLang).signOut}
-                  </button>
+                      <button
+                        type="button"
+                        onClick={handlePartnerLogout}
+                        className="w-full min-h-[44px] border border-[#2D3025]/18 text-[#2D3025]/75 rounded-xl text-[13.5px] font-medium flex items-center justify-center gap-1.5 hover:bg-[#2D3025]/[0.04] transition-colors cursor-pointer"
+                      >
+                        {onboardingCopy.activationCancelBtn}
+                      </button>
+                    </div>
+                  </form>
                 </div>
-              </form>
-            </div>
+              );
+            })()
           ) : (
             <>
               {/* PORTAL LOGIN SCREEN */}
               {portalRole === 'guest' && (
             <div className="space-y-6">
               {!networkUnlocked ? (
-                /* LEVEL 1: PUBLIC PARTNER LOBBY */
+                /* LEVEL 1: PUBLIC PARTNER LOBBY (COMMUNITY GATE) */
                 <div className="bg-[#FAF9F5] border border-[#2D3025]/12 rounded-2xl overflow-hidden text-left flex flex-col animate-fade-in max-w-md mx-auto">
                   {/* TOP SECTION: Panoramic Hero Carousel (preserved) */}
                   <PartnerCardTopCarousel isSr={isSr} countryId={activeCountryId} portalLang={portalLang} />
 
                   {/* BOTTOM SECTION: Editorial Welcome & Access Controls */}
                   <div className="p-6 sm:p-7 space-y-5 bg-[#FAF9F5]">
-                    <div className="flex items-center gap-2.5 pb-3.5 border-b border-[#2D3025]/12 flex-wrap">
-                      <IdemoCountryBrand
-                        countryId={activeCountryId}
-                        variant="compact"
-                        logoClassName="h-[18px] w-auto shrink-0"
-                        testId="partners-access-brand-header"
+                    <div className="flex items-center justify-between gap-2 pb-3.5 border-b border-[#2D3025]/12">
+                      <div className="flex items-center gap-2.5 flex-wrap min-w-0">
+                        <IdemoCountryBrand
+                          countryId={activeCountryId}
+                          variant="compact"
+                          logoClassName="h-[18px] w-auto shrink-0"
+                          testId="partners-access-brand-header"
+                        />
+                        <span aria-hidden="true" className="text-[#2D3025]/25">·</span>
+                        <span className="text-[11px] uppercase tracking-[0.14em] text-[#9A7B4F] font-semibold">
+                          {getAtelierCopy(portalLang).communityName}
+                        </span>
+                      </div>
+                      <PartnerSageHelpButton
+                        testId="community-pin-help-btn"
+                        topic="community_pin"
+                        language={portalLang}
+                        onOpen={openOnboardingHelp}
+                        onHaptic={triggerHaptic}
                       />
-                      <span aria-hidden="true" className="text-[#2D3025]/25">·</span>
-                      <span className="text-[11px] uppercase tracking-[0.14em] text-[#9A7B4F] font-semibold">
-                        {getAtelierCopy(portalLang).communityName}
-                      </span>
                     </div>
 
                     <div className="space-y-2">
@@ -5653,10 +7523,10 @@ export default function PartnersScreen({
 
                         <button
                           type="button"
-                          onClick={() => onNavigate && onNavigate('home')}
+                          onClick={() => onNavigate && onNavigate(visitorExitTarget)}
                           className="w-full min-h-[44px] border border-[#2D3025]/18 text-[#2D3025]/75 rounded-xl text-[13.5px] font-medium flex items-center justify-center gap-1.5 hover:bg-[#2D3025]/[0.04] transition-colors cursor-pointer"
                         >
-                          {tL0('exitBtn')}
+                          {isPreLaunchCountry ? p23Copy.backToCountrySelector : tL0('exitBtn')}
                         </button>
                       </div>
                     </form>
@@ -5673,7 +7543,7 @@ export default function PartnersScreen({
                 </div>
               ) : (
                 /* LEVEL 1: UNLOCKED PARTNER COMMUNITY */
-                <div className="space-y-7 text-left">
+                <div className="space-y-6 text-left">
                   {/* Editorial Country Community Hero (strictly country-isolated — no Serbia fallback for international countries) */}
                   {(() => {
                     const communityHero =
@@ -5725,23 +7595,99 @@ export default function PartnersScreen({
                     );
                   })()}
 
-                  {/* BRAND PHILOSOPHY & IMMEDIATE RETURNING PARTNER ACCESS */}
+                  {/* BRAND PHILOSOPHY & UNIVERSAL TWO-PATH PARTNER LOBBY */}
                   {(() => {
                     const communityCopy = getAtelierCopy(portalLang || language);
-                    const isLoginFormOpen =
-                      showReturningLoginForm ||
-                      Boolean(pendingWhiteboardRequest) ||
-                      Boolean(pinError) ||
-                      Boolean(changePinSuccess);
-                    const canSubmitPartnerLogin =
+                    const serverAvailabilityForGuard =
+                      onboardingAvailability.status === 'ready' && onboardingAvailability.countryCode === activeCountryIsoCode
+                        ? { available: onboardingAvailability.available, country_code: onboardingAvailability.countryCode }
+                        : null;
+                    const registrationGuard = evaluateFirstTimeRegistrationGuard(
+                      activeCountryIsoCode,
+                      serverAvailabilityForGuard
+                    );
+                    const localizedCountryDisplay =
+                      activeCountryConfig?.name?.[portalLang] ||
+                      activeCountryConfig?.name?.en ||
+                      (isSr ? activeCountryPortalMeta.countryNameSr : activeCountryPortalMeta.countryNameEn);
+
+                    const effectiveAuthMode: 'idle' | 'first_time' | 'returning' =
+                      lobbyAuthMode !== 'idle'
+                        ? lobbyAuthMode
+                        : showReturningLoginForm ||
+                            Boolean(pendingWhiteboardRequest) ||
+                            firstTimePostCreateState !== 'idle' ||
+                            Boolean(changePinSuccess)
+                          ? 'returning'
+                          : 'idle';
+
+                    const onboardingStep1Readiness = evaluateOnboardingStep1Readiness({
+                      activeCountryIsoCode,
+                      pinInput,
+                      availabilityStatus: onboardingAvailability.status,
+                      availabilityCountryCode: onboardingAvailability.countryCode,
+                      available:
+                        onboardingAvailability.status === 'ready'
+                          ? onboardingAvailability.available
+                          : false,
+                      loading: portalLoginLoading,
+                    });
+
+                    const canSubmitOnboardingStep1 = onboardingStep1Readiness.canSubmit;
+
+                    const canSubmitReturningPartnerLogin =
                       !portalLoginLoading &&
-                      ((partnerCodeInput.trim().length > 0 && pinInput.length === 4) ||
-                        pinInput === pin9999 ||
-                        pinInput === pin8888);
+                      partnerCodeInput.trim().length > 0 &&
+                      normalizeActivationPinInput(pinInput).length === 4;
+
+                    const step1DisabledReasonText = (() => {
+                      if (canSubmitOnboardingStep1 || portalLoginLoading) return '';
+                      if (onboardingStep1Readiness.blockedReason === 'MISSING_ACTIVATION_CODE') {
+                        return isHu
+                          ? 'Az országhoz tartozó aktiválási kód nem elérhető.'
+                          : isSr
+                            ? 'Aktivacioni kod za izabranu zemlju nije dostupan.'
+                            : 'Activation code is unavailable for the selected country.';
+                      }
+                      if (onboardingStep1Readiness.blockedReason === 'COUNTRY_UNAVAILABLE') {
+                        return p23Copy.countryDisabled;
+                      }
+                      if (onboardingStep1Readiness.blockedReason === 'LOADING_AVAILABILITY') {
+                        return p23Copy.checkingAvailability;
+                      }
+                      const entered = onboardingStep1Readiness.enteredPinDigits;
+                      if (entered > 0 && entered < 4) {
+                        return isHu
+                          ? `Adjon meg pontosan 4 számjegyet a folytatáshoz (${entered}/4).`
+                          : isSr
+                            ? `Unesite tačno 4 cifre aktivacionog PIN-a za nastavak (${entered}/4).`
+                            : `Enter all 4 numeric digits of your activation PIN to continue (${entered}/4).`;
+                      }
+                      return isHu
+                        ? 'A folytatáshoz adja meg a 4 számjegyű aktiválási PIN-kódot.'
+                        : isSr
+                          ? 'Unesite četvorocifreni aktivacioni PIN da nastavite.'
+                          : 'Enter the 4-digit activation PIN to continue.';
+                    })();
 
                     return (
                       <>
-                        {/* BRAND PHILOSOPHY — Discreet editorial statement beneath public Partner Community hero only */}
+                        {/* PRE-LAUNCH / INVITE DESTINATION CONTEXT BANNER */}
+                        {(isPartnerInviteMode || isPreLaunchCountry) && (
+                          <div
+                            data-testid="partner-invite-destination-banner"
+                            className="p-4 rounded-2xl bg-[#FAF9F5] border border-[#9A7B4F]/35 text-left space-y-1.5"
+                          >
+                            <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#9A7B4F]">
+                              {p23Copy.inviteBadgePrefix} · {localizedCountryDisplay}
+                            </div>
+                            <p className="text-[13.5px] text-[#2D3025]/82 leading-relaxed">
+                              {p23Copy.invitePreLaunchNote}
+                            </p>
+                          </div>
+                        )}
+
+                        {/* BRAND PHILOSOPHY — Discreet editorial statement beneath public Partner Community hero */}
                         <section
                           data-testid="partner-community-brand-philosophy"
                           aria-label="IDEMO Brand Philosophy"
@@ -5760,6 +7706,428 @@ export default function PartnersScreen({
                           </div>
                         </section>
 
+                        {/* UNIVERSAL TWO-PATH ENTRY LOBBY (FIRST-TIME PARTNER + RETURNING PARTNER) */}
+                        <section
+                          ref={partnerLoginCardRef}
+                          data-testid="returning-partner-quick-access"
+                          className="space-y-3 scroll-mt-4"
+                        >
+                          {/* Two-path selection cards */}
+                          <div className="grid grid-cols-1 gap-3" data-testid="partner-lobby-two-paths">
+                            {/* PRIMARY PATH: First-time partner */}
+                            <div
+                              data-testid="lobby-first-time-card"
+                              className={`bg-white rounded-2xl p-5 border transition-colors space-y-3 ${
+                                effectiveAuthMode === 'first_time'
+                                  ? 'border-[#800020]/50 shadow-sm'
+                                  : 'border-[#2D3025]/14'
+                              }`}
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="space-y-1 min-w-0">
+                                  <h3 className="font-serif text-[20px] font-semibold text-[#2D3025] leading-snug">
+                                    {onboardingCopy.firstTimeTitle}
+                                  </h3>
+                                  <p className="text-[13.5px] text-[#2D3025]/72 leading-relaxed">
+                                    {onboardingCopy.firstTimeSubtitle}
+                                  </p>
+                                </div>
+                                <PartnerSageHelpButton
+                                  testId="lobby-first-time-help-btn"
+                                  topic="first_time_activation"
+                                  language={portalLang}
+                                  onOpen={openOnboardingHelp}
+                                  onHaptic={triggerHaptic}
+                                />
+                              </div>
+
+                              <button
+                                type="button"
+                                data-testid="become-partner-cta"
+                                onClick={() => {
+                                  setLobbyAuthMode(effectiveAuthMode === 'first_time' ? 'idle' : 'first_time');
+                                  setShowReturningLoginForm(false);
+                                  setFirstTimePostCreateState('idle');
+                                  setPinError('');
+                                  setPinInput('');
+                                  setPartnerCodeInput('');
+                                  triggerHaptic(8);
+                                }}
+                                className="w-full min-h-[48px] px-5 rounded-xl bg-[#800020] hover:bg-[#6A001A] text-[#FAF9F5] text-[14.5px] font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                              >
+                                <span>{onboardingCopy.firstTimeCta}</span>
+                                <ArrowRight size={16} strokeWidth={1.85} aria-hidden="true" />
+                              </button>
+
+                              {/* Expanded FIRST-TIME Path */}
+                              {effectiveAuthMode === 'first_time' && (
+                                <div className="pt-4 border-t border-[#2D3025]/10 space-y-4 animate-fade-in">
+                                  {onboardingAvailability.status === 'loading' ? (
+                                    <div
+                                      data-testid="onboarding-availability-loading"
+                                      className="p-4 rounded-xl bg-[#FAF8F4] border border-[#2D3025]/14 flex items-center gap-2.5 text-[13.5px] text-[#2D3025]/80"
+                                    >
+                                      <Loader2 size={16} className="animate-spin text-[#800020] shrink-0" />
+                                      <span>{p23Copy.checkingAvailability}</span>
+                                    </div>
+                                  ) : !registrationGuard.allowed || nonRsTemplateBlockedNotice ? (
+                                    <div
+                                      data-testid="non-rs-onboarding-containment-notice"
+                                      className="p-4 rounded-xl bg-[#FAF8F4] border border-[#2D3025]/14 space-y-3"
+                                    >
+                                      <div className="text-[15px] font-serif font-semibold text-[#2D3025]">
+                                        {onboardingCopy.nonRsContainmentTitle.replace('{country}', localizedCountryDisplay)}
+                                      </div>
+                                      <p className="text-[13.5px] text-[#2D3025]/78 leading-relaxed">
+                                        {onboardingCopy.nonRsContainmentBody.replace('{country}', localizedCountryDisplay)}
+                                      </p>
+                                      <button
+                                        type="button"
+                                        data-testid="non-rs-switch-to-returning-btn"
+                                        onClick={() => {
+                                          setNonRsTemplateBlockedNotice(false);
+                                          setLobbyAuthMode('returning');
+                                          setShowReturningLoginForm(true);
+                                          setPinError('');
+                                          triggerHaptic(6);
+                                        }}
+                                        className="w-full min-h-[44px] px-4 rounded-xl border border-[#800020] text-[#800020] hover:bg-[#800020]/5 text-[14px] font-semibold transition-colors cursor-pointer"
+                                      >
+                                        {onboardingCopy.nonRsContainmentReturningCta}
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <form
+                                      data-testid="first-time-activation-step1-form"
+                                      onSubmit={(e) => {
+                                        e.preventDefault();
+                                        handleFirstTimeOnboardingLogin();
+                                      }}
+                                      className="space-y-4"
+                                    >
+                                      <div className="space-y-1">
+                                        <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#800020] block">
+                                          {onboardingCopy.activationStep1Eyebrow} · {localizedCountryDisplay}
+                                        </span>
+                                        <p className="text-[13.5px] text-[#2D3025]/76 leading-relaxed">
+                                          {onboardingCopy.activationStep1Intro}
+                                        </p>
+                                      </div>
+
+                                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                        <div className="space-y-1.5">
+                                          <label
+                                            htmlFor="first-time-step1-code-input"
+                                            className="text-[13px] font-medium text-[#2D3025]/80 block"
+                                          >
+                                            {onboardingCopy.activationCodeLabel}
+                                          </label>
+                                          <input
+                                            id="first-time-step1-code-input"
+                                            type="text"
+                                            data-testid="first-time-step1-code-input"
+                                            readOnly
+                                            aria-readonly="true"
+                                            value={onboardingStep1Readiness.resolvedCode}
+                                            className="w-full text-center tracking-[0.14em] text-base font-sans font-semibold min-h-[48px] bg-[#F2EFE7] border border-[#2D3025]/18 rounded-xl text-[#2D3025] focus:outline-none uppercase select-all cursor-default"
+                                          />
+                                        </div>
+
+                                        <div className="space-y-1.5">
+                                          <label
+                                            htmlFor="first-time-step1-pin-input"
+                                            className="text-[13px] font-medium text-[#2D3025]/80 block"
+                                          >
+                                            {onboardingCopy.activationPinLabel}
+                                          </label>
+                                          <input
+                                            id="first-time-step1-pin-input"
+                                            type="password"
+                                            data-testid="first-time-step1-pin-input"
+                                            maxLength={4}
+                                            inputMode="numeric"
+                                            pattern="[0-9]*"
+                                            autoComplete="one-time-code"
+                                            autoCorrect="off"
+                                            autoCapitalize="off"
+                                            spellCheck={false}
+                                            enterKeyHint="go"
+                                            placeholder="••••"
+                                            value={pinInput}
+                                            onChange={e => {
+                                              setPinInput(normalizeActivationPinInput(e.target.value));
+                                              if (pinError) setPinError('');
+                                              triggerHaptic(8);
+                                            }}
+                                            className="w-full text-center tracking-[0.45em] text-xl font-sans font-semibold min-h-[48px] bg-[#FAF9F5] border border-[#2D3025]/20 rounded-xl text-[#2D3025] focus:border-[#800020] focus:ring-2 focus:ring-[#800020]/15 focus:outline-none scroll-mb-40 transition-colors"
+                                          />
+                                        </div>
+                                      </div>
+
+                                      {pinError && (
+                                        <div className="flex items-start gap-2 text-[13px] text-[#800020] font-medium bg-[#800020]/[0.05] p-3 rounded-xl border border-[#800020]/20">
+                                          <AlertCircle size={16} className="shrink-0 mt-0.5" /> <span>{pinError}</span>
+                                        </div>
+                                      )}
+
+                                      <div className="space-y-1.5">
+                                        <button
+                                          type="submit"
+                                          data-testid="first-time-step1-continue-btn"
+                                          disabled={!canSubmitOnboardingStep1}
+                                          className={`w-full min-h-[48px] rounded-xl text-[14.5px] font-semibold flex items-center justify-center gap-2 transition-colors ${
+                                            canSubmitOnboardingStep1
+                                              ? 'bg-[#800020] text-[#FAF9F5] hover:bg-[#6A001A] cursor-pointer'
+                                              : 'bg-[#2D3025]/8 text-[#2D3025]/35 cursor-not-allowed'
+                                          }`}
+                                        >
+                                          {portalLoginLoading ? (
+                                            <Loader2 size={16} className="animate-spin" />
+                                          ) : (
+                                            <ArrowRight size={16} strokeWidth={1.85} />
+                                          )}
+                                          <span>
+                                            {portalLoginLoading
+                                              ? (isHu ? 'Ellenőrzés…' : isSr ? 'Provera…' : 'Checking…')
+                                              : onboardingCopy.activationContinueBtn}
+                                          </span>
+                                        </button>
+
+                                        {!canSubmitOnboardingStep1 && !pinError && step1DisabledReasonText && (
+                                          <p
+                                            data-testid="first-time-step1-status-hint"
+                                            className="text-[12.5px] text-[#2D3025]/65 text-center leading-snug"
+                                          >
+                                            {step1DisabledReasonText}
+                                          </p>
+                                        )}
+                                      </div>
+                                    </form>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+
+                            {/* SECONDARY PATH: Returning partner */}
+                            <div
+                              data-testid="lobby-returning-card"
+                              className={`bg-white rounded-2xl p-5 border transition-colors space-y-3 ${
+                                effectiveAuthMode === 'returning'
+                                  ? 'border-[#800020]/50 shadow-sm'
+                                  : 'border-[#2D3025]/14'
+                              }`}
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="space-y-1 min-w-0">
+                                  <h3 className="font-serif text-[20px] font-semibold text-[#2D3025] leading-snug">
+                                    {onboardingCopy.returningTitle}
+                                  </h3>
+                                  <p className="text-[13.5px] text-[#2D3025]/72 leading-relaxed">
+                                    {onboardingCopy.returningSubtitle}
+                                  </p>
+                                </div>
+                                <PartnerSageHelpButton
+                                  testId="lobby-returning-help-btn"
+                                  topic="returning_login"
+                                  language={portalLang}
+                                  onOpen={openOnboardingHelp}
+                                  onHaptic={triggerHaptic}
+                                />
+                              </div>
+
+                              {effectiveAuthMode !== 'returning' ? (
+                                <button
+                                  type="button"
+                                  data-testid="returning-partner-open-login-btn"
+                                  onClick={() => {
+                                    setLobbyAuthMode('returning');
+                                    setShowReturningLoginForm(true);
+                                    setPinError('');
+                                    triggerHaptic(8);
+                                  }}
+                                  className="w-full min-h-[48px] px-5 rounded-xl bg-[#FAF9F5] border border-[#2D3025]/25 hover:border-[#800020] hover:text-[#800020] text-[#2D3025] text-[14.5px] font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                                >
+                                  <span>{onboardingCopy.returningCta}</span>
+                                  <ArrowRight size={16} strokeWidth={1.85} aria-hidden="true" />
+                                </button>
+                              ) : (
+                                <div className="pt-3 border-t border-[#2D3025]/10 space-y-4 animate-fade-in">
+                                  {firstTimePostCreateState === 'auto_login_failed' && (
+                                    <div
+                                      role="status"
+                                      data-testid="auto-login-failed-banner"
+                                      className="p-3.5 rounded-xl bg-[#EDF5EF] border border-[#2E6B42]/30 text-[#1F4E2F] space-y-1 text-[13.5px]"
+                                    >
+                                      <div className="font-bold">{onboardingCopy.accountCreatedAutoLoginFailedTitle}</div>
+                                      <p className="leading-relaxed">
+                                        {onboardingCopy.accountCreatedAutoLoginFailedBody.replace(
+                                          '{code}',
+                                          lastCreatedCode || partnerCodeInput
+                                        )}
+                                      </p>
+                                    </div>
+                                  )}
+
+                                  {firstTimePostCreateState === 'outcome_unknown' && (
+                                    <div
+                                      role="alert"
+                                      data-testid="account-creation-unknown-banner"
+                                      className="p-3.5 rounded-xl bg-[#FAF4E8] border border-[#9A7B4F]/40 text-[#5B4524] space-y-1 text-[13.5px]"
+                                    >
+                                      <div className="font-bold">{onboardingCopy.accountCreationUnknownTitle}</div>
+                                      <p className="leading-relaxed">
+                                        {onboardingCopy.accountCreationUnknownBody.replace(
+                                          '{code}',
+                                          lastCreatedCode || partnerCodeInput
+                                        )}
+                                      </p>
+                                    </div>
+                                  )}
+
+                                  {pendingWhiteboardRequest && (
+                                    <div className="p-3.5 rounded-xl bg-[#800020]/[0.05] border border-[#800020]/20 text-[13.5px] text-[#800020] font-medium flex items-center justify-between gap-3">
+                                      <span>
+                                        Sign in to prepare an offer for {pendingWhiteboardRequest.public_reference_code} ({pendingWhiteboardRequest.destination_label})
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() => setPendingWhiteboardRequest(null)}
+                                        className="min-h-[36px] px-2 text-[13px] underline shrink-0 cursor-pointer"
+                                      >
+                                        Cancel
+                                      </button>
+                                    </div>
+                                  )}
+
+                                  <p className="text-[13px] text-[#2D3025]/72 leading-relaxed">
+                                    {onboardingCopy.returningLoginHint}
+                                  </p>
+
+                                  <form
+                                    data-testid="returning-partner-login-form"
+                                    onSubmit={(e) => {
+                                      e.preventDefault();
+                                      handlePortalLogin('returning');
+                                    }}
+                                    className="space-y-4"
+                                  >
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                      <div className="space-y-1.5">
+                                        <label className="text-[13px] font-medium text-[#2D3025]/80 block">
+                                          {isHu ? 'Partner kód' : isSr ? 'Kod partnera' : 'Partner code'}
+                                        </label>
+                                        <input
+                                          type="text"
+                                          enterKeyHint="next"
+                                          placeholder={activeCountryPortalMeta.codePlaceholder}
+                                          value={partnerCodeInput}
+                                          onChange={e => { setPartnerCodeInput(e.target.value.toUpperCase()); triggerHaptic(8); }}
+                                          className="w-full text-center tracking-[0.14em] text-base font-sans font-semibold min-h-[48px] bg-[#FAF9F5] border border-[#2D3025]/20 rounded-xl text-[#2D3025] focus:border-[#800020] focus:ring-2 focus:ring-[#800020]/15 focus:outline-none uppercase scroll-mb-40 transition-colors"
+                                        />
+                                      </div>
+
+                                      <div className="space-y-1.5">
+                                        <label className="text-[13px] font-medium text-[#2D3025]/80 block">
+                                          {isHu ? 'Személyes PIN-kód' : isSr ? 'Lični PIN partnera' : 'Personal PIN'}
+                                        </label>
+                                        <input
+                                          type="password"
+                                          maxLength={4}
+                                          inputMode="numeric"
+                                          pattern="[0-9]*"
+                                          enterKeyHint="go"
+                                          placeholder="••••"
+                                          value={pinInput}
+                                          onChange={e => { setPinInput(normalizeActivationPinInput(e.target.value)); triggerHaptic(8); }}
+                                          className="w-full text-center tracking-[0.45em] text-xl font-sans font-semibold min-h-[48px] bg-[#FAF9F5] border border-[#2D3025]/20 rounded-xl text-[#2D3025] focus:border-[#800020] focus:ring-2 focus:ring-[#800020]/15 focus:outline-none scroll-mb-40 transition-colors"
+                                        />
+                                      </div>
+                                    </div>
+
+                                    {changePinSuccess && (
+                                      <div className="flex items-start gap-2 text-[13px] text-[#35503A] font-medium bg-[#5B7058]/10 p-3 rounded-xl border border-[#5B7058]/25">
+                                        <CheckCircle2 size={16} className="shrink-0 mt-0.5" /> <span>{changePinSuccess}</span>
+                                      </div>
+                                    )}
+
+                                    {pinError && (
+                                      <div className="flex items-start gap-2 text-[13px] text-[#800020] font-medium bg-[#800020]/[0.05] p-3 rounded-xl border border-[#800020]/20">
+                                        <AlertCircle size={16} className="shrink-0 mt-0.5" /> <span>{pinError}</span>
+                                      </div>
+                                    )}
+
+                                    <div className="space-y-2 pt-0.5 scroll-mb-40">
+                                      <button
+                                        type="submit"
+                                        disabled={!canSubmitReturningPartnerLogin}
+                                        className={`w-full min-h-[48px] rounded-xl text-[14.5px] font-semibold flex items-center justify-center gap-2 transition-colors ${
+                                          canSubmitReturningPartnerLogin
+                                            ? 'bg-[#800020] text-[#FAF9F5] hover:bg-[#6A001A] cursor-pointer'
+                                            : 'bg-[#2D3025]/8 text-[#2D3025]/35 cursor-not-allowed'
+                                        }`}
+                                      >
+                                        {portalLoginLoading ? (
+                                          <Loader2 size={16} className="animate-spin" />
+                                        ) : (
+                                          <Unlock size={16} strokeWidth={1.75} />
+                                        )}
+                                        <span>
+                                          {portalLoginLoading
+                                            ? (isHu ? 'Bejelentkezés…' : isSr ? 'Provera prijave…' : 'Signing in…')
+                                            : firstTimePostCreateState === 'auto_login_failed'
+                                              ? onboardingCopy.accountCreatedOpenLoginCta
+                                              : firstTimePostCreateState === 'outcome_unknown'
+                                                ? onboardingCopy.accountCreationCheckLoginCta
+                                                : communityCopy.lobbyPartnerSignIn}
+                                        </span>
+                                      </button>
+
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setLobbyAuthMode('idle');
+                                          setShowReturningLoginForm(false);
+                                          setPendingWhiteboardRequest(null);
+                                          setPinError('');
+                                          setPinInput('');
+                                        }}
+                                        className="w-full min-h-[44px] px-3 rounded-xl border border-[#2D3025]/14 text-[13px] font-medium text-[#2D3025]/70 hover:text-[#2D3025] hover:bg-[#FAF9F5] transition-colors cursor-pointer"
+                                      >
+                                        {communityCopy.showLess}
+                                      </button>
+                                    </div>
+                                  </form>
+
+                                  {/* Neutral assistance disclosure (never promises email reset) */}
+                                  <div className="pt-2 border-t border-[#2D3025]/10">
+                                    <button
+                                      type="button"
+                                      data-testid="returning-help-toggle-btn"
+                                      aria-expanded={returningHelpExpanded}
+                                      onClick={() => setReturningHelpExpanded((v) => !v)}
+                                      className="min-h-[44px] inline-flex items-center gap-1.5 text-[13px] font-medium text-[#2D3025]/75 hover:text-[#800020] cursor-pointer"
+                                    >
+                                      <span>{onboardingCopy.returningHelpTrigger}</span>
+                                      <ChevronDown
+                                        size={14}
+                                        className={`transition-transform ${returningHelpExpanded ? 'rotate-180' : ''}`}
+                                      />
+                                    </button>
+                                    {returningHelpExpanded && (
+                                      <p
+                                        data-testid="returning-help-body"
+                                        className="text-[13px] leading-relaxed text-[#2D3025]/78 bg-[#FAF8F4] border border-[#2D3025]/12 rounded-xl p-3 mt-1"
+                                      >
+                                        {onboardingCopy.returningHelpBody}
+                                      </p>
+                                    )}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </section>
+
                         {/* 3. COMPACT PARTNER'S HANDBOOK INVITATION (never auto-opens; preserves scroll & focus) */}
                         <PartnerHandbook
                           language={portalLang || language}
@@ -5767,150 +8135,6 @@ export default function PartnersScreen({
                           scrollContainerRef={portalScrollContainerRef}
                           onInteractionHaptic={triggerHaptic}
                         />
-
-                        {/* 4. RETURNING PARTNER QUICK ACCESS — Prominent near the top of Partner Community */}
-                        <section
-                          ref={partnerLoginCardRef}
-                          data-testid="returning-partner-quick-access"
-                          className="bg-white border border-[#2D3025]/14 rounded-2xl p-5 sm:p-6 text-left space-y-4 scroll-mt-4"
-                        >
-                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                            <div className="space-y-1 min-w-0">
-                              <span className="text-[11px] uppercase tracking-[0.14em] text-[#9A7B4F] font-semibold block">
-                                {communityCopy.myAtelierLabel}
-                              </span>
-                              <h3 className="font-serif text-[21px] sm:text-[22px] font-semibold text-[#2D3025] leading-snug">
-                                {communityCopy.returningPartnerPrompt}
-                              </h3>
-                              <p className="text-[13.5px] text-[#2D3025]/70 leading-relaxed">
-                                {isLoginFormOpen ? communityCopy.loginSubtitle : communityCopy.returningPartnerHint}
-                              </p>
-                            </div>
-
-                            {!isLoginFormOpen ? (
-                              <button
-                                type="button"
-                                data-testid="returning-partner-open-login-btn"
-                                onClick={() => {
-                                  setShowReturningLoginForm(true);
-                                  triggerHaptic(8);
-                                }}
-                                className="w-full sm:w-auto shrink-0 min-h-[48px] px-5 rounded-xl bg-[#800020] hover:bg-[#6A001A] text-[#FAF9F5] text-[14.5px] font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
-                              >
-                                <span>{communityCopy.lobbyPartnerSignIn}</span>
-                                <ArrowRight size={16} strokeWidth={1.85} aria-hidden="true" />
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setShowReturningLoginForm(false);
-                                  setPendingWhiteboardRequest(null);
-                                  setPinError('');
-                                }}
-                                aria-label="Hide sign-in form"
-                                className="self-end sm:self-center shrink-0 min-h-[44px] px-3 rounded-xl border border-[#2D3025]/14 text-[13px] font-medium text-[#2D3025]/70 hover:text-[#2D3025] hover:bg-[#FAF9F5] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-                              >
-                                <X size={15} strokeWidth={1.75} aria-hidden="true" />
-                                <span>{communityCopy.showLess}</span>
-                              </button>
-                            )}
-                          </div>
-
-                          {isLoginFormOpen && (
-                            <div className="pt-4 border-t border-[#2D3025]/10 space-y-4 animate-fade-in">
-                              {pendingWhiteboardRequest && (
-                                <div className="p-3.5 rounded-xl bg-[#800020]/[0.05] border border-[#800020]/20 text-[13.5px] text-[#800020] font-medium flex items-center justify-between gap-3">
-                                  <span>
-                                    Sign in to prepare an offer for {pendingWhiteboardRequest.public_reference_code} ({pendingWhiteboardRequest.destination_label})
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => setPendingWhiteboardRequest(null)}
-                                    className="min-h-[36px] px-2 text-[13px] underline shrink-0 cursor-pointer"
-                                  >
-                                    Cancel
-                                  </button>
-                                </div>
-                              )}
-
-                              <form
-                                onSubmit={(e) => {
-                                  e.preventDefault();
-                                  handlePortalLogin();
-                                }}
-                                className="space-y-4"
-                              >
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                                  <div className="space-y-1.5">
-                                    <label className="text-[13px] font-medium text-[#2D3025]/80 block">
-                                      {isHu ? 'Partner kód' : isSr ? 'Kod partnera' : 'Partner code'}
-                                    </label>
-                                    <input
-                                      type="text"
-                                      enterKeyHint="next"
-                                      placeholder={activeCountryPortalMeta.codePlaceholder}
-                                      value={partnerCodeInput}
-                                      onChange={e => { setPartnerCodeInput(e.target.value.toUpperCase()); triggerHaptic(8); }}
-                                      className="w-full text-center tracking-[0.14em] text-base font-sans font-semibold min-h-[48px] bg-[#FAF9F5] border border-[#2D3025]/20 rounded-xl text-[#2D3025] focus:border-[#800020] focus:ring-2 focus:ring-[#800020]/15 focus:outline-none uppercase scroll-mb-40 transition-colors"
-                                    />
-                                  </div>
-
-                                  <div className="space-y-1.5">
-                                    <label className="text-[13px] font-medium text-[#2D3025]/80 block">
-                                      {isHu ? 'Személyes PIN-kód' : isSr ? 'Lični PIN partnera' : 'Personal PIN'}
-                                    </label>
-                                    <input
-                                      type="password"
-                                      maxLength={4}
-                                      inputMode="numeric"
-                                      enterKeyHint="go"
-                                      placeholder="••••"
-                                      value={pinInput}
-                                      onChange={e => { setPinInput(e.target.value.replace(/\D/g, '')); triggerHaptic(8); }}
-                                      className="w-full text-center tracking-[0.45em] text-xl font-sans font-semibold min-h-[48px] bg-[#FAF9F5] border border-[#2D3025]/20 rounded-xl text-[#2D3025] focus:border-[#800020] focus:ring-2 focus:ring-[#800020]/15 focus:outline-none scroll-mb-40 transition-colors"
-                                    />
-                                  </div>
-                                </div>
-
-                                {changePinSuccess && (
-                                  <div className="flex items-start gap-2 text-[13px] text-[#35503A] font-medium bg-[#5B7058]/10 p-3 rounded-xl border border-[#5B7058]/25">
-                                    <CheckCircle2 size={16} className="shrink-0 mt-0.5" /> <span>{changePinSuccess}</span>
-                                  </div>
-                                )}
-
-                                {pinError && (
-                                  <div className="flex items-start gap-2 text-[13px] text-[#800020] font-medium bg-[#800020]/[0.05] p-3 rounded-xl border border-[#800020]/20">
-                                    <AlertCircle size={16} className="shrink-0 mt-0.5" /> <span>{pinError}</span>
-                                  </div>
-                                )}
-
-                                <div className="pt-0.5 scroll-mb-40">
-                                  <button
-                                    type="submit"
-                                    disabled={!canSubmitPartnerLogin}
-                                    className={`w-full min-h-[48px] rounded-xl text-[14.5px] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
-                                      canSubmitPartnerLogin
-                                        ? 'bg-[#800020] text-[#FAF9F5] hover:bg-[#6A001A]'
-                                        : 'bg-[#2D3025]/8 text-[#2D3025]/35 cursor-not-allowed'
-                                    }`}
-                                  >
-                                    {portalLoginLoading ? (
-                                      <Loader2 size={16} className="animate-spin" />
-                                    ) : (
-                                      <Unlock size={16} strokeWidth={1.75} />
-                                    )}
-                                    <span>
-                                      {portalLoginLoading
-                                        ? (isHu ? 'Bejelentkezés…' : isSr ? 'Provera prijave…' : 'Signing in…')
-                                        : communityCopy.lobbyPartnerSignIn}
-                                    </span>
-                                  </button>
-                                </div>
-                              </form>
-                            </div>
-                          )}
-                        </section>
 
                         {/* EDITORIAL NOTICES (COMPACT EXPANDABLE HEADLINE ROWS) */}
                         <section className="space-y-3" data-testid="partner-community-editorial-notices">
@@ -7036,6 +9260,166 @@ export default function PartnersScreen({
                       );
                     })()}
 
+                    {/* Stage P1 Onboarding & Returning-Partner Status Banners */}
+                    {newlyCreatedAccountCode && (
+                      <div
+                        role="status"
+                        data-testid="newly-created-account-banner"
+                        className="p-4 rounded-2xl bg-[#EDF5EF] border border-[#2E6B42]/30 text-[#1F4E2F] text-left flex items-start justify-between gap-3"
+                      >
+                        <div className="space-y-1 text-[13.5px]">
+                          <div className="font-bold">{onboardingCopy.accountCreatedReadyTitle}</div>
+                          <p className="leading-relaxed">
+                            {onboardingCopy.accountCreatedReadyBody.replace('{code}', newlyCreatedAccountCode)}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          aria-label="Dismiss"
+                          onClick={() => setNewlyCreatedAccountCode(null)}
+                          className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-lg hover:bg-[#2E6B42]/10 cursor-pointer shrink-0"
+                        >
+                          <X size={16} />
+                        </button>
+                      </div>
+                    )}
+
+                    {returningViaActivationNotice && (
+                      <div
+                        role="status"
+                        data-testid="returning-via-activation-banner"
+                        className="p-3.5 rounded-2xl bg-[#F2EFE7] border border-[#2D3025]/18 text-[#2D3025] text-left flex items-start justify-between gap-3 text-[13.5px]"
+                      >
+                        <p className="leading-relaxed">{onboardingCopy.returningEnteredViaActivationNotice}</p>
+                        <button
+                          type="button"
+                          aria-label="Dismiss"
+                          onClick={() => setReturningViaActivationNotice(false)}
+                          className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-lg hover:bg-[#2D3025]/10 cursor-pointer shrink-0"
+                        >
+                          <X size={16} />
+                        </button>
+                      </div>
+                    )}
+
+                    {partnerWorkspaceTab !== 'profile' &&
+                      (passportReviewStatus === 'draft' ||
+                        !passportReviewStatus ||
+                        passportReviewStatus === 'changes_requested') && (
+                        <div
+                          data-testid="returning-incomplete-passport-banner"
+                          className="p-4 rounded-2xl bg-white border border-[#800020]/30 text-left space-y-2.5"
+                        >
+                          <div className="space-y-1">
+                            <div className="text-[14.5px] font-serif font-semibold text-[#800020]">
+                              {passportReviewStatus === 'changes_requested'
+                                ? onboardingCopy.changesRequestedBannerTitle
+                                : onboardingCopy.incompletePassportBannerTitle}
+                            </div>
+                            <p className="text-[13px] text-[#2D3025]/78 leading-relaxed">
+                              {passportReviewStatus === 'changes_requested' && passportReviewNote
+                                ? passportReviewNote
+                                : onboardingCopy.incompletePassportBannerBody}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            data-testid="banner-complete-passport-cta"
+                            onClick={() => {
+                              const currentReadiness = evaluatePassportReadiness({
+                                selectedCountryId: activeCountryId,
+                                partnerType: passportPartnerType,
+                                phone: profContactPhone,
+                                email: profContactEmail,
+                                guideLicence: passportGuideLicence,
+                                pib: passportPib,
+                                languages: passportLanguages,
+                                canonicalRegion,
+                                transportArrangement: passportTransportArrangement,
+                                transportCapacities: passportTransportCapacities,
+                                legacyTransportCapacity: passportTransportCapacity,
+                                serviceCoverageScope,
+                                serviceCoverageRegions,
+                                introText: passportIntroDraft,
+                                hasPhoto: hasVerifiedPhoto,
+                                reviewStatus: passportReviewStatus,
+                              });
+                              setPartnerWorkspaceTab('profile');
+                              setPassportSection(currentReadiness.firstIncompleteTargetSection);
+                              triggerHaptic(8);
+                            }}
+                            className="w-full min-h-[44px] px-4 py-2 rounded-xl bg-[#800020] hover:bg-[#6A001A] text-white text-[14px] font-semibold transition-colors cursor-pointer"
+                          >
+                            {onboardingCopy.completePassportCta}
+                          </button>
+                        </div>
+                      )}
+
+                    {partnerWorkspaceTab !== 'profile' && passportReviewStatus === 'pending_review' && (
+                      <div
+                        data-testid="pending-review-status-banner"
+                        className="p-3.5 rounded-2xl bg-[#FAF4E8] border border-[#9A7B4F]/35 text-[#5B4524] text-left space-y-1 text-[13.5px]"
+                      >
+                        <div className="font-semibold">{onboardingCopy.pendingReviewBannerTitle}</div>
+                        <p className="text-[13px] leading-relaxed">{onboardingCopy.pendingReviewBannerBody}</p>
+                      </div>
+                    )}
+
+                    {partnerWorkspaceTab !== 'profile' && passportReviewStatus === 'rejected' && (
+                      <div
+                        data-testid="rejected-passport-status-banner"
+                        className="p-4 rounded-2xl bg-white border border-[#800020]/35 text-left space-y-2.5"
+                      >
+                        <div className="space-y-1">
+                          <div className="text-[14.5px] font-serif font-semibold text-[#800020]">
+                            {p23Copy.rejectedPassportBannerTitle}
+                          </div>
+                          <p className="text-[13px] text-[#2D3025]/78 leading-relaxed">
+                            {passportReviewNote || p23Copy.rejectedPassportBannerBody}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPartnerWorkspaceTab('profile');
+                            setPassportSection('overview');
+                            triggerHaptic(8);
+                          }}
+                          className="w-full min-h-[44px] px-4 py-2 rounded-xl bg-[#800020] hover:bg-[#6A001A] text-white text-[14px] font-semibold transition-colors cursor-pointer"
+                        >
+                          {p23Copy.openPassportCta}
+                        </button>
+                      </div>
+                    )}
+
+                    {partnerWorkspaceTab !== 'profile' && opportunitiesPendingVerification && (
+                      <div
+                        role="status"
+                        data-testid="partner-pending-verification-notice"
+                        className="p-4 rounded-2xl bg-[#FAF9F5] border border-[#2D3025]/16 text-left space-y-2.5"
+                      >
+                        <div className="space-y-1">
+                          <div className="text-[14.5px] font-serif font-semibold text-[#2D3025]">
+                            {p23Copy.pendingVerificationTitle}
+                          </div>
+                          <p className="text-[13px] text-[#2D3025]/78 leading-relaxed">
+                            {p23Copy.pendingVerificationBody}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPartnerWorkspaceTab('profile');
+                            setPassportSection('overview');
+                            triggerHaptic(8);
+                          }}
+                          className="min-h-[44px] px-4 py-2 rounded-xl border border-[#800020] text-[#800020] hover:bg-[#800020]/5 text-[13.5px] font-semibold transition-colors cursor-pointer"
+                        >
+                          {p23Copy.openPassportCta}
+                        </button>
+                      </div>
+                    )}
+
                     {/* 4. Activity Counters (Positive Authoritative Classification + Load-State Guard) */}
                     <AtelierActivityCounterRow
                       needsAttention={atelierActivityCounts.needsAttention}
@@ -7359,6 +9743,14 @@ export default function PartnersScreen({
                 {/* CARD 1: MY PARTNER PROFILE & PASSPORT */}
                 {partnerWorkspaceTab === 'profile' && (
                 <div className="space-y-5 text-left">
+                  <div className="flex items-center justify-end -mb-3">
+                    <PartnerAtelierHelpButton
+                      topic={passportSection === 'intro_photo' ? 'credentials_media' : 'passport_overview'}
+                      onOpenTopic={setAtelierQuickHelpTopic}
+                      testId="partner-atelier-passport-help-btn"
+                      ariaLabel={isSr ? 'Pomoć za Partnerski pasoš' : 'Partner Passport help'}
+                    />
+                  </div>
                   <PartnerPassportWorkspace
                     section={passportSection}
                     onSelectSection={setPassportSection}
@@ -7444,6 +9836,14 @@ export default function PartnersScreen({
                     showSubmittedGreen={showSubmittedGreen}
                     onSaveDraft={handleSavePassportDraft}
                     onSubmitForReview={handleSubmitPassportForReview}
+                    submissionOutcomeState={submissionOutcomeState}
+                    reconcilingSubmitStatus={reconcilingSubmitStatus}
+                    onReconcileSubmissionStatus={handleReconcilePassportSubmissionStatus}
+                    onOpenAtelier={() => {
+                      setPartnerWorkspaceTab('opportunities');
+                      triggerHaptic(8);
+                    }}
+                    onOpenOnboardingHelp={(originEl) => openOnboardingHelp('passport_steps', originEl)}
                   />
 
                   {/* SUBVIEW: APPROVED RECOMMENDATIONS & CONCIERGE PRIORITIES */}
@@ -7989,17 +10389,25 @@ export default function PartnersScreen({
                         <button
                           type="button"
                           data-testid="expertise-submit-review-btn"
-                          disabled={passportSaving}
-                          onClick={handleSubmitPassportForReview}
-                          className={`w-full min-h-[48px] px-5 py-2.5 rounded-xl border text-[15px] font-semibold transition-colors cursor-pointer disabled:opacity-55 ${
+                          disabled={
+                            passportSaving ||
+                            reconcilingSubmitStatus ||
+                            submissionOutcomeState === 'submission_outcome_unknown' ||
+                            passportReviewStatus === 'pending_review' ||
                             showSubmittedGreen
+                          }
+                          onClick={handleSubmitPassportForReview}
+                          className={`w-full min-h-[48px] px-5 py-2.5 rounded-xl border text-[15px] font-semibold transition-colors cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed ${
+                            showSubmittedGreen || passportReviewStatus === 'pending_review'
                               ? 'bg-[#5B7058]/10 border-[#5B7058]/35 text-[#2F4733]'
                               : 'bg-[#FAF9F5] border-[#800020] text-[#800020] hover:bg-[#800020]/[0.04]'
                           }`}
                         >
-                          {showSubmittedGreen
-                            ? `✓ ${tPassport('partner_passport_submitted_review')}`
-                            : tPassport('partner_passport_submit_review')}
+                          {passportSaving
+                            ? onboardingCopy.submittingForReviewCta
+                            : showSubmittedGreen || passportReviewStatus === 'pending_review'
+                              ? `✓ ${tPassport('partner_passport_submitted_review')}`
+                              : tPassport('partner_passport_submit_review')}
                         </button>
                       </div>
                     </div>
@@ -8008,14 +10416,24 @@ export default function PartnersScreen({
                   {/* SUBVIEW: PROPOSE NEW OFFER (OPTION A & OPTION B) */}
                   {passportSection === 'propose_new' && (
                     <div className="space-y-5 animate-fade-in" data-testid="partner-propose-new-view">
-                      <PartnerPassportBackHeader
-                        title={tPassport('partner_passport_row_propose_offer')}
-                        backLabel={tPassport('partner_passport_back')}
-                        onBack={() => {
-                          triggerHaptic(6);
-                          setPassportSection('overview');
-                        }}
-                      />
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex-1 min-w-0">
+                          <PartnerPassportBackHeader
+                            title={tPassport('partner_passport_row_propose_offer')}
+                            backLabel={tPassport('partner_passport_back')}
+                            onBack={() => {
+                              triggerHaptic(6);
+                              setPassportSection('overview');
+                            }}
+                          />
+                        </div>
+                        <PartnerAtelierHelpButton
+                          topic="propose_recommendation"
+                          onOpenTopic={setAtelierQuickHelpTopic}
+                          testId="partner-atelier-propose-help-btn"
+                          ariaLabel={isSr ? 'Pomoć za predlaganje preporuke' : 'Propose recommendation help'}
+                        />
+                      </div>
                       <div className="border border-[#2D3025]/12 rounded-2xl p-5 bg-white space-y-4">
                         <div className="space-y-4 animate-fade-in">
                           {/* Option Selector Tabs */}
@@ -8024,11 +10442,11 @@ export default function PartnersScreen({
                               type="button"
                               onClick={() => {
                                 triggerHaptic(6);
-                                setProposalType('RECOMMENDATION');
+                                setProposalType('NEW_RECOMMENDATION');
                                 setProposalFeedbackMsg(null);
                               }}
                               className={`min-h-[44px] flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-[13.5px] font-semibold transition-all cursor-pointer ${
-                                proposalType === 'RECOMMENDATION'
+                                proposalType === 'NEW_RECOMMENDATION'
                                   ? 'bg-[#800020] text-white'
                                   : 'text-[#2D3025]/72 hover:text-[#2D3025] hover:bg-white'
                               }`}
@@ -8072,7 +10490,7 @@ export default function PartnersScreen({
                           </div>
 
                           <p className="text-[13.5px] text-[#2D3025]/72 leading-relaxed">
-                            {proposalType === 'RECOMMENDATION'
+                            {proposalType === 'NEW_RECOMMENDATION'
                               ? (({
                                   sr: `Predložite skriveni biser, vinariju, kulturni spomenik ili prirodnu lokaciju ${activeCountryPortalMeta.countryInSr} koja nedostaje u IDEMO bazi. IDEMO Kancelarija će evaluirati podatke, a urednik odobriti uključenje u bazu.`,
                                   en: `Propose a missing authentic spot, winery, cultural landmark, or nature sanctuary in ${activeCountryPortalMeta.countryNameEn}. IDEMO Office evaluates suitability, and the Curator approves for catalog publication.`,
@@ -8097,7 +10515,7 @@ export default function PartnersScreen({
                           {/* Common Field: Title */}
                           <div className="space-y-1.5">
                             <label className="block text-[13.5px] font-semibold text-[#2D3025]">
-                              {proposalType === 'RECOMMENDATION'
+                              {proposalType === 'NEW_RECOMMENDATION'
                                 ? (({
                                     sr: 'Naziv lokacije / preporuke *',
                                     en: 'Recommendation title / spot name *',
@@ -8119,7 +10537,7 @@ export default function PartnersScreen({
                             </label>
                             <input
                               type="text"
-                              placeholder={proposalType === 'RECOMMENDATION' ? activeCountryPortalMeta.proposalRecPlaceholder : activeCountryPortalMeta.proposalPkgPlaceholder}
+                              placeholder={proposalType === 'NEW_RECOMMENDATION' ? activeCountryPortalMeta.proposalRecPlaceholder : activeCountryPortalMeta.proposalPkgPlaceholder}
                               value={propTitle}
                               onChange={(e) => setPropTitle(e.target.value)}
                               className="w-full min-h-[48px] px-3.5 py-2.5 bg-[#FAF9F5] border border-[#2D3025]/25 rounded-xl text-[16px] text-[#2D3025] focus:border-[#800020] focus:outline-none"
@@ -8156,7 +10574,7 @@ export default function PartnersScreen({
 
                             <div className="space-y-1.5">
                               <label className="block text-[13.5px] font-semibold text-[#2D3025]">
-                                {proposalType === 'RECOMMENDATION'
+                                {proposalType === 'NEW_RECOMMENDATION'
                                   ? (({
                                       sr: `Lokacija / regija ${activeCountryPortalMeta.countryInSr} *`,
                                       en: `Location / region in ${activeCountryPortalMeta.countryNameEn} *`,
@@ -8178,7 +10596,7 @@ export default function PartnersScreen({
                               </label>
                               <input
                                 type="text"
-                                placeholder={proposalType === 'RECOMMENDATION' ? activeCountryPortalMeta.proposalLocPlaceholder : activeCountryPortalMeta.proposalRoutePlaceholder}
+                                placeholder={proposalType === 'NEW_RECOMMENDATION' ? activeCountryPortalMeta.proposalLocPlaceholder : activeCountryPortalMeta.proposalRoutePlaceholder}
                                 value={propLocation}
                                 onChange={(e) => setPropLocation(e.target.value)}
                                 className="w-full min-h-[48px] px-3.5 py-2.5 bg-[#FAF9F5] border border-[#2D3025]/25 rounded-xl text-[16px] text-[#2D3025] focus:border-[#800020] focus:outline-none"
@@ -8272,13 +10690,13 @@ export default function PartnersScreen({
                           {/* Description Textarea */}
                           <div className="space-y-1.5">
                             <label className="block text-[13.5px] font-semibold text-[#2D3025]">
-                              {proposalType === 'RECOMMENDATION'
+                              {proposalType === 'NEW_RECOMMENDATION'
                                 ? (isSr ? 'Opis i karakteristike lokacije *' : 'Grounded description & local character *')
                                 : (isSr ? 'Detaljan narativ i dinamika ture *' : 'Detailed itinerary narrative & pacing *')}
                             </label>
                             <textarea
                               rows={4}
-                              placeholder={proposalType === 'RECOMMENDATION'
+                              placeholder={proposalType === 'NEW_RECOMMENDATION'
                                 ? (isSr ? 'Autentičan opis mesta, istorijat, prirodne odlike i preporuka posetiocima...' : 'Authentic description of the place, history, natural character, and recommendation for travelers...')
                                 : (isSr ? 'Kako teče tura, šta posetioci doživljavaju na svakoj tački i zašto je ovo jedinstveno...' : 'How the tour flows, what travelers experience at each stop, and why it is distinctive...')}
                               value={propDescription}
@@ -8288,7 +10706,7 @@ export default function PartnersScreen({
                           </div>
 
                           {/* Highlights (Option A) */}
-                          {proposalType === 'RECOMMENDATION' && (
+                          {proposalType === 'NEW_RECOMMENDATION' && (
                             <div className="space-y-1.5">
                               <label className="block text-[13.5px] font-semibold text-[#2D3025]">
                                 {isSr ? 'Ključne tačke / izdvajamo (odvojeno zarezom)' : 'Key highlights / inclusions (comma separated)'}
@@ -8309,18 +10727,18 @@ export default function PartnersScreen({
                               <div className="flex items-center gap-2 min-w-0">
                                 <Camera size={16} strokeWidth={1.75} className="text-[#800020] shrink-0" />
                                 <span className="text-[14px] font-semibold text-[#2D3025]">
-                                  {proposalType === 'RECOMMENDATION'
+                                  {proposalType === 'NEW_RECOMMENDATION'
                                     ? (isSr ? 'Fotografija lokacije' : 'Recommendation photo')
                                     : (isSr ? 'Fotografije paketa (do 5 slika)' : 'Package photos (up to 5 images)')}
                                 </span>
                               </div>
                               <span className="text-[12.5px] font-medium text-[#2D3025]/65 tabular-nums shrink-0">
-                                {propAttachedImages.length} / {proposalType === 'RECOMMENDATION' ? '1' : '5'}
+                                {propAttachedImages.length} / {proposalType === 'NEW_RECOMMENDATION' ? '1' : '5'}
                               </span>
                             </div>
 
                             <p className="text-[13px] text-[#2D3025]/70 leading-relaxed">
-                              {proposalType === 'RECOMMENDATION'
+                              {proposalType === 'NEW_RECOMMENDATION'
                                 ? (isSr
                                     ? 'Priložite kvalitetnu fotografiju lokacije. Urednik ima konačnu reč pri odobravanju.'
                                     : 'Attach a high-resolution photo of the spot. The Curator has the final say upon approval.')
@@ -8343,7 +10761,7 @@ export default function PartnersScreen({
                                   const files = Array.from(inputEl.files || []);
                                   inputEl.value = '';
                                   if (files.length === 0) return;
-                                  const maxAllowed = proposalType === 'RECOMMENDATION' ? 1 : 5;
+                                  const maxAllowed = proposalType === 'NEW_RECOMMENDATION' ? 1 : 5;
                                   const remainingSlots = maxAllowed - propAttachedImages.length;
                                   if (remainingSlots <= 0) return;
 
@@ -8354,15 +10772,15 @@ export default function PartnersScreen({
                                     const optimizedUrls = await Promise.all(
                                       toProcess.map((file) =>
                                         optimizeProposalImageFile(file, {
-                                          maxWidth: proposalType === 'RECOMMENDATION' ? 1600 : 1200,
-                                          maxHeight: proposalType === 'RECOMMENDATION' ? 1200 : 900,
-                                          maxDataUrlChars: proposalType === 'RECOMMENDATION' ? 195_000 : 150_000,
+                                          maxWidth: proposalType === 'NEW_RECOMMENDATION' ? 1600 : 1200,
+                                          maxHeight: proposalType === 'NEW_RECOMMENDATION' ? 1200 : 900,
+                                          maxDataUrlChars: proposalType === 'NEW_RECOMMENDATION' ? 195_000 : 150_000,
                                         })
                                       )
                                     );
 
                                     const updated =
-                                      proposalType === 'RECOMMENDATION'
+                                      proposalType === 'NEW_RECOMMENDATION'
                                         ? [optimizedUrls[0]]
                                         : [...propAttachedImages, ...optimizedUrls].slice(0, 5);
                                     handleUpdateAttachedImages(updated, proposalType);
@@ -8382,7 +10800,7 @@ export default function PartnersScreen({
                               <label
                                 htmlFor="proposal-photo-input"
                                 className={`min-h-[44px] px-4 py-2 bg-white border border-[#2D3025]/25 hover:border-[#800020] rounded-xl text-[13.5px] font-semibold text-[#2D3025] flex items-center justify-center gap-2 cursor-pointer transition-colors shrink-0 ${
-                                  propAttachedImages.length >= (proposalType === 'RECOMMENDATION' ? 1 : 5) ? 'opacity-50 pointer-events-none' : ''
+                                  propAttachedImages.length >= (proposalType === 'NEW_RECOMMENDATION' ? 1 : 5) ? 'opacity-50 pointer-events-none' : ''
                                 }`}
                               >
                                 <ImageIcon size={15} strokeWidth={1.75} />
@@ -8409,7 +10827,7 @@ export default function PartnersScreen({
                                         });
                                         return;
                                       }
-                                      const maxAllowed = proposalType === 'RECOMMENDATION' ? 1 : 5;
+                                      const maxAllowed = proposalType === 'NEW_RECOMMENDATION' ? 1 : 5;
                                       if (propAttachedImages.length < maxAllowed) {
                                         setProposalFeedbackMsg(null);
                                         const updated = [...propAttachedImages, candidateUrl].slice(0, maxAllowed);
@@ -8434,7 +10852,7 @@ export default function PartnersScreen({
                                         });
                                         return;
                                       }
-                                      const maxAllowed = proposalType === 'RECOMMENDATION' ? 1 : 5;
+                                      const maxAllowed = proposalType === 'NEW_RECOMMENDATION' ? 1 : 5;
                                       if (propAttachedImages.length < maxAllowed) {
                                         setProposalFeedbackMsg(null);
                                         const updated = [...propAttachedImages, candidateUrl].slice(0, maxAllowed);
@@ -8547,12 +10965,36 @@ export default function PartnersScreen({
                                   return;
                                 }
 
+                                const simFallbackAllowed = !isSupabaseConfigured();
+                                const resolvedProposalPartnerId =
+                                  authenticatedPartnerProfile?.id ||
+                                  (simFallbackAllowed ? (activePartnerId || currentSimulatedPartner?.id) : '') ||
+                                  '';
+
+                                if (!resolvedProposalPartnerId) {
+                                  setProposalFeedbackMsg({
+                                    type: 'error',
+                                    text: isSr
+                                      ? 'Aktivna prijava partnera je obavezna za slanje predloga.'
+                                      : 'An active authenticated partner session is required to submit proposals.'
+                                  });
+                                  return;
+                                }
+
                                 setProposalSubmitting(true);
                                 setProposalFeedbackMsg(null);
 
-                                const pName = currentSimulatedPartner?.name || authenticatedPartnerProfile?.legal_business_name || 'IDEMO Partner';
-                                const pCode = currentSimulatedPartner?.pin || authenticatedPartnerProfile?.public_code || activePartnerId || 'UNO';
-                                const pEmail = authenticatedPartnerProfile?.contact_email || currentSimulatedPartner?.contact || 'partner@idemo.internal';
+                                const pName =
+                                  authenticatedPartnerProfile?.name ||
+                                  (simFallbackAllowed ? currentSimulatedPartner?.name : '') ||
+                                  '';
+                                const pCode =
+                                  authenticatedPartnerProfile?.public_code ||
+                                  (simFallbackAllowed ? (currentSimulatedPartner?.publicCode || currentSimulatedPartner?.pin || activePartnerId) : '') ||
+                                  '';
+                                const pEmail =
+                                  authenticatedPartnerProfile?.contact_email ||
+                                  '';
 
                                 const parsedHighlights = propHighlights
                                   .split(',')
@@ -8573,7 +11015,7 @@ export default function PartnersScreen({
                                   const resolvedPrimaryImg = propCollagePreview || (propAttachedImages.length > 0 ? propAttachedImages[0] : propImageUrl.trim() || undefined);
 
                                   const result = await submitPartnerRecommendationProposal({
-                                    partnerId: activePartnerId || 'a0000000-0000-0000-0000-000000000091',
+                                    partnerId: resolvedProposalPartnerId,
                                     partnerCode: pCode,
                                     partnerName: pName,
                                     partnerEmail: pEmail,
@@ -9472,6 +11914,14 @@ export default function PartnersScreen({
                       )}
 
                       <div id="partner-private-openings-anchor" className="scroll-mt-4">
+                        <div className="flex items-center justify-end -mb-2">
+                          <PartnerAtelierHelpButton
+                            topic="private_openings"
+                            onOpenTopic={setAtelierQuickHelpTopic}
+                            testId="partner-atelier-private-openings-help-btn"
+                            ariaLabel={isSr ? 'Pomoć za Privatna otvaranja' : 'Private Openings help'}
+                          />
+                        </div>
                         <PartnerPrivilegesSection
                           isSr={isSr}
                           language={portalLang || language}
@@ -9508,6 +11958,14 @@ export default function PartnersScreen({
                       </div>
 
                       <div id="partner-active-inquiries-anchor" className="scroll-mt-4">
+                      <div className="flex items-center justify-end -mb-1">
+                        <PartnerAtelierHelpButton
+                          topic="proposals_handshake"
+                          onOpenTopic={setAtelierQuickHelpTopic}
+                          testId="partner-atelier-proposals-help-btn"
+                          ariaLabel={isSr ? 'Pomoć za ponude i potvrde' : 'Proposals and confirmation help'}
+                        />
+                      </div>
                       {assignedInquiries.length === 0 ? (
                         <AtelierNoticeSurface
                           title={atelierCopy.emptyAssignedTitle}
@@ -9587,6 +12045,14 @@ export default function PartnersScreen({
 
                       {/* OPEN REQUESTS WHITEBOARD (Authenticated Partner Workspace — Immediate Reply) */}
                       <div id="partner-whiteboard-anchor" className="pt-4 scroll-mt-4">
+                        <div className="flex items-center justify-end -mb-2">
+                          <PartnerAtelierHelpButton
+                            topic="open_requests"
+                            onOpenTopic={setAtelierQuickHelpTopic}
+                            testId="partner-atelier-open-requests-help-btn"
+                            ariaLabel={isSr ? 'Pomoć za tablu otvorenih upita' : 'Open Requests Board help'}
+                          />
+                        </div>
                         <OpenRequestsWhiteboard
                           defaultCountryCode={activeCountryIsoCode}
                           language={portalLang || language}
@@ -9825,7 +12291,170 @@ export default function PartnersScreen({
         )}
       </AnimatePresence>
 
+      {/* Partner-Context Fixed Bottom Navigation (replaces visitor nav while in Partner mode) */}
+      <nav
+        aria-label="Partner navigation"
+        data-testid="partner-context-bottom-nav"
+        className="fixed bottom-0 left-0 right-0 z-[120] bg-[#FAF9F5]/95 backdrop-blur-md border-t border-[#2D3025]/14 pb-[env(safe-area-inset-bottom)]"
+      >
+        <div className="max-w-[440px] mx-auto px-3 py-1.5 grid grid-cols-3 gap-1.5">
+          <button
+            type="button"
+            data-testid="partner-nav-passport"
+            onClick={() => {
+              triggerHaptic(8);
+              if (portalRole === 'partner') {
+                setPartnerWorkspaceTab('profile');
+                setPassportSection('overview');
+              } else if (networkUnlocked) {
+                setLobbyAuthMode('first_time');
+                setShowReturningLoginForm(false);
+                partnerLoginCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }
+            }}
+            className={`min-h-[48px] px-2 py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] leading-tight font-semibold transition-colors cursor-pointer ${
+              portalRole === 'partner' && partnerWorkspaceTab === 'profile'
+                ? 'bg-[#800020]/10 text-[#800020]'
+                : 'text-[#2D3025]/80 hover:text-[#800020]'
+            }`}
+          >
+            <FileBadge size={17} strokeWidth={1.85} aria-hidden="true" />
+            <span className="truncate max-w-full">{onboardingCopy.navPassportLabel}</span>
+          </button>
 
+          <button
+            type="button"
+            data-testid="partner-nav-atelier"
+            onClick={() => {
+              triggerHaptic(8);
+              if (portalRole === 'partner') {
+                setPartnerWorkspaceTab('opportunities');
+              } else if (networkUnlocked) {
+                setLobbyAuthMode('returning');
+                setShowReturningLoginForm(true);
+                partnerLoginCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }
+            }}
+            className={`min-h-[48px] px-2 py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] leading-tight font-semibold transition-colors cursor-pointer ${
+              portalRole === 'partner' && partnerWorkspaceTab !== 'profile'
+                ? 'bg-[#800020]/10 text-[#800020]'
+                : 'text-[#2D3025]/80 hover:text-[#800020]'
+            }`}
+          >
+            <Briefcase size={17} strokeWidth={1.85} aria-hidden="true" />
+            <span className="truncate max-w-full">{onboardingCopy.navAtelierLabel}</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="partner-nav-back-to-visitor"
+            onClick={() => {
+              triggerHaptic(8);
+              if (portalRole === 'partner' && passportModified) {
+                setUnsavedExitConfirmOpen(true);
+                return;
+              }
+              if (onNavigate) onNavigate(visitorExitTarget);
+            }}
+            className="min-h-[48px] px-2 py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] leading-tight font-semibold text-[#2D3025]/80 hover:text-[#800020] transition-colors cursor-pointer"
+          >
+            <Compass size={17} strokeWidth={1.85} aria-hidden="true" />
+            <span className="truncate max-w-full">{onboardingCopy.navBackToVisitorLabel}</span>
+          </button>
+        </div>
+      </nav>
+
+      {/* Unsaved Passport Changes Confirmation Modal before leaving Partner Mode */}
+      {unsavedExitConfirmOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          data-testid="partner-unsaved-exit-modal"
+          className="fixed inset-0 z-[1500] flex items-center justify-center p-4 bg-[#2D3025]/45 backdrop-blur-xs"
+          onClick={() => setUnsavedExitConfirmOpen(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-[#FAF9F5] border border-[#2D3025]/18 p-5 space-y-4 text-left shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <p className="text-[14.5px] leading-relaxed text-[#2D3025] font-medium">
+              {onboardingCopy.unsavedChangesConfirm}
+            </p>
+            <div className="flex gap-2.5">
+              <button
+                type="button"
+                onClick={() => setUnsavedExitConfirmOpen(false)}
+                className="flex-1 min-h-[44px] rounded-xl border border-[#2D3025]/20 text-[#2D3025] text-[14px] font-semibold cursor-pointer"
+              >
+                {onboardingCopy.activationCancelBtn}
+              </button>
+              <button
+                type="button"
+                data-testid="confirm-leave-partner-mode-btn"
+                onClick={() => {
+                  setUnsavedExitConfirmOpen(false);
+                  if (onNavigate) onNavigate(visitorExitTarget);
+                }}
+                className="flex-1 min-h-[44px] rounded-xl bg-[#800020] hover:bg-[#6A001A] text-white text-[14px] font-semibold cursor-pointer"
+              >
+                {onboardingCopy.navBackToVisitorLabel}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Accessible Universal Partner Onboarding Help Sheet (Dark Sage ? Triggers) */}
+      <PartnerOnboardingGuideModal
+        topic={onboardingHelpTopic}
+        language={portalLang || language}
+        onClose={closeOnboardingHelp}
+        onOpenHandbookPage={(pageId) => {
+          closeOnboardingHelp();
+          setHandbookJumpPageId(pageId);
+        }}
+      />
+
+      {/* Authenticated Partner Atelier Contextual Quick Help Sheet */}
+      {(() => {
+        const rawStatus = String(authenticatedPartnerProfile?.status || '').toLowerCase();
+        const lifecycleState: PartnerLifecycleGuidanceState | null = !authenticatedPartnerProfile
+          ? null
+          : rawStatus === 'suspended'
+            ? 'suspended'
+            : rawStatus === 'inactive'
+              ? 'inactive'
+              : passportReviewStatus === 'approved'
+                ? 'verified'
+                : passportReviewStatus === 'pending_review' || passportReviewStatus === 'changes_requested' || passportReviewStatus === 'rejected'
+                  ? 'unverified'
+                  : 'candidate';
+        return (
+          <>
+            <PartnerQuickHelpSheet
+              topic={atelierQuickHelpTopic}
+              language={portalLang || language}
+              lifecycleState={lifecycleState}
+              onClose={() => setAtelierQuickHelpTopic(null)}
+              onOpenHandbookPage={(pageId) => {
+                setAtelierQuickHelpTopic(null);
+                setHandbookJumpPageId(pageId);
+              }}
+            />
+
+            {handbookJumpPageId && (
+              <React.Suspense fallback={null}>
+                <LazyPartnerHandbookReaderForJump
+                  language={portalLang || language}
+                  initialPageId={handbookJumpPageId}
+                  lifecycleState={lifecycleState}
+                  onClose={() => setHandbookJumpPageId(null)}
+                />
+              </React.Suspense>
+            )}
+          </>
+        );
+      })()}
     </div>
   );
 }

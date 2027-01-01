@@ -9,6 +9,7 @@ import { CountryIsoCode, COUNTRY_BY_CODE, findCountryConfigStrict } from '../../
 import { StudioCountryScopeResult, StudioCountryAccessEntry } from '../../lib/studioCountryScopeService';
 import { StudioTab, StudioUserSession } from './types';
 import { StudioCountryOnboardingSection } from './StudioCountryOnboardingSection';
+import { StudioCreatorPartnerOnboardingControls } from './StudioCreatorPartnerOnboardingControls';
 import { Recommendation } from '../../types';
 import { getLocalStudioDrafts } from '../../lib/recommendationWorkflowService';
 import { isRecordForCountry } from '../../lib/destinationIsolation';
@@ -383,6 +384,12 @@ export function StudioDestinations({
           </div>
         </div>
       </div>
+
+      {/* Global Creator-Exclusive Per-Country Partner Onboarding Controls */}
+      <StudioCreatorPartnerOnboardingControls
+        countryScope={countryScope}
+        onRefreshCountryScope={onRefreshCountryScope}
+      />
 
       {/* Creator-Controlled Country Onboarding, Draft Import & Team Provisioning (Package 2A.3) */}
       <StudioCountryOnboardingSection

@@ -41,6 +41,66 @@ export interface CountryPartnerMeta {
   sampleDestinations: string;
 }
 
+export interface CountryCapabilities {
+  /** Country has an approved partner portal hero/carousel schedule (F01) */
+  partnerCarouselConfigured: boolean;
+  /** Country has verified Planner suggested-outing hubs & transport rules (F12) */
+  suggestedOutingsEnabled: boolean;
+  /** Country has approved macro-regions & currency policy for Private Escapes (F06) */
+  privateEscapesEnabled: boolean;
+  /** Country has curated Made-in-Country regional producer catalog (F06) */
+  madeInCountryEnabled: boolean;
+  /** Country has an active/configured personal request workflow (F05) */
+  personalRequestsConfigured: boolean;
+  /** Country displays the Serbia-specific EXPO 2027 campaign footer (F13) */
+  expo2027CampaignEnabled: boolean;
+  /** Country has a verified canonical region/service-area registry for Partner Passport onboarding (F02) */
+  partnerOnboardingRegionsConfigured: boolean;
+}
+
+/**
+ * Authoritative fail-closed capability default for unconfigured, unknown,
+ * expansion, or test countries. Downstream features MUST consult
+ * `getCountryCapabilities(countryId)` instead of falling back to Serbia.
+ */
+export const DEFAULT_UNCONFIGURED_COUNTRY_CAPABILITIES: Readonly<CountryCapabilities> = Object.freeze({
+  partnerCarouselConfigured: false,
+  suggestedOutingsEnabled: false,
+  privateEscapesEnabled: false,
+  madeInCountryEnabled: false,
+  personalRequestsConfigured: false,
+  expo2027CampaignEnabled: false,
+  partnerOnboardingRegionsConfigured: false,
+});
+
+function sanitizeCapabilitiesOverride(
+  raw: unknown,
+  base: Readonly<CountryCapabilities>,
+  options: { countryCode: string; isTestCountry: boolean }
+): CountryCapabilities {
+  if (options.isTestCountry || options.countryCode.toUpperCase() === 'ZZ') {
+    return { ...DEFAULT_UNCONFIGURED_COUNTRY_CAPABILITIES };
+  }
+  const src =
+    raw && typeof raw === 'object' && !Array.isArray(raw)
+      ? (raw as Record<string, unknown>)
+      : {};
+  const isSerbia = options.countryCode.toUpperCase() === 'RS';
+  const pickBool = (key: keyof CountryCapabilities): boolean =>
+    typeof src[key] === 'boolean' ? (src[key] as boolean) : base[key];
+
+  return {
+    partnerCarouselConfigured: pickBool('partnerCarouselConfigured'),
+    suggestedOutingsEnabled: pickBool('suggestedOutingsEnabled'),
+    privateEscapesEnabled: pickBool('privateEscapesEnabled'),
+    madeInCountryEnabled: pickBool('madeInCountryEnabled'),
+    personalRequestsConfigured: pickBool('personalRequestsConfigured'),
+    // Invariant: Serbia-specific EXPO 2027 campaign can NEVER be enabled for non-RS countries
+    expo2027CampaignEnabled: isSerbia ? pickBool('expo2027CampaignEnabled') : false,
+    partnerOnboardingRegionsConfigured: pickBool('partnerOnboardingRegionsConfigured'),
+  };
+}
+
 export interface CountryConfig {
   id: CountryId;
   countryCode: CountryIsoCode;
@@ -63,6 +123,8 @@ export interface CountryConfig {
   heroHeadline: Record<string, string>;
   serviceAreas: CountryServiceAreaSeed[];
   partnerMeta: CountryPartnerMeta;
+  /** Authoritative per-country feature capability flags; omitted values fail closed */
+  capabilities?: CountryCapabilities;
   /** Optional Creator-approved editorial spotlight rendered discreetly beneath the selected country name */
   spotlight?: CountrySpotlightConfig | null;
 }
@@ -120,6 +182,15 @@ export const COUNTRIES: readonly CountryConfig[] = [
       partnerHeroFallback: '/assets/images/ovcar_kablar_gorge_monastery_1778844065335.webp',
       sampleDestinations: 'Belgrade, Fruška Gora, Zlatibor',
     },
+    capabilities: {
+      partnerCarouselConfigured: true,
+      suggestedOutingsEnabled: true,
+      privateEscapesEnabled: true,
+      madeInCountryEnabled: true,
+      personalRequestsConfigured: true,
+      expo2027CampaignEnabled: true,
+      partnerOnboardingRegionsConfigured: true,
+    },
     spotlight: COUNTRY_SPOTLIGHTS.serbia,
   },
   {
@@ -171,6 +242,15 @@ export const COUNTRIES: readonly CountryConfig[] = [
       partnerHeroFallback: '/assets/countries/montenegro-hero/boka.jpg',
       sampleDestinations: 'Kotor, Perast, Durmitor',
     },
+    capabilities: {
+      partnerCarouselConfigured: true,
+      suggestedOutingsEnabled: true,
+      privateEscapesEnabled: true,
+      madeInCountryEnabled: true,
+      personalRequestsConfigured: true,
+      expo2027CampaignEnabled: false,
+      partnerOnboardingRegionsConfigured: true,
+    },
   },
   {
     id: 'croatia',
@@ -221,6 +301,15 @@ export const COUNTRIES: readonly CountryConfig[] = [
       partnerHeroFallback: '/assets/countries/croatia-hero/dubrovnik.jpg',
       sampleDestinations: 'Dubrovnik, Split, Rovinj',
     },
+    capabilities: {
+      partnerCarouselConfigured: true,
+      suggestedOutingsEnabled: true,
+      privateEscapesEnabled: true,
+      madeInCountryEnabled: true,
+      personalRequestsConfigured: true,
+      expo2027CampaignEnabled: false,
+      partnerOnboardingRegionsConfigured: true,
+    },
   },
   {
     id: 'hungary',
@@ -270,6 +359,15 @@ export const COUNTRIES: readonly CountryConfig[] = [
       ambulanceNumber: '104',
       partnerHeroFallback: '/assets/countries/hungary-hero/budapest.jpg',
       sampleDestinations: 'Budapest, Balaton, Tokaj',
+    },
+    capabilities: {
+      partnerCarouselConfigured: true,
+      suggestedOutingsEnabled: true,
+      privateEscapesEnabled: true,
+      madeInCountryEnabled: true,
+      personalRequestsConfigured: true,
+      expo2027CampaignEnabled: false,
+      partnerOnboardingRegionsConfigured: true,
     },
   },
 ] as const;
@@ -329,6 +427,11 @@ export function registerDynamicCountryConfig(cfg: CountryConfig): void {
     countryCode: codeKey,
     isTestCountry: isTest,
     publicLaunchStatus: isTest && cfg.publicLaunchStatus === 'LIVE' ? 'STUDIO_DRAFT' : cfg.publicLaunchStatus,
+    capabilities: sanitizeCapabilitiesOverride(
+      cfg.capabilities,
+      DEFAULT_UNCONFIGURED_COUNTRY_CAPABILITIES,
+      { countryCode: codeKey, isTestCountry: isTest }
+    ),
   };
   DYNAMIC_COUNTRY_BY_ID.set(idKey, normalized);
   DYNAMIC_COUNTRY_BY_CODE.set(codeKey, normalized);
@@ -414,6 +517,7 @@ const EXPANSION_COUNTRY_METADATA: Readonly<Record<string, ExpansionCountryMetada
       partnerHeroFallback: '',
       sampleDestinations: 'Madrid, Seville, Granada, San Sebastián, Mallorca',
     },
+    capabilities: { ...DEFAULT_UNCONFIGURED_COUNTRY_CAPABILITIES },
   },
   GR: {
     id: 'greece',
@@ -476,6 +580,7 @@ const EXPANSION_COUNTRY_METADATA: Readonly<Record<string, ExpansionCountryMetada
       partnerHeroFallback: '',
       sampleDestinations: 'Athens, Santorini, Crete, Nafplio, Meteora',
     },
+    capabilities: { ...DEFAULT_UNCONFIGURED_COUNTRY_CAPABILITIES },
   },
   IT: {
     id: 'italy',
@@ -538,6 +643,7 @@ const EXPANSION_COUNTRY_METADATA: Readonly<Record<string, ExpansionCountryMetada
       partnerHeroFallback: '',
       sampleDestinations: 'Rome, Florence, Venice, Amalfi, Dolomites',
     },
+    capabilities: { ...DEFAULT_UNCONFIGURED_COUNTRY_CAPABILITIES },
   },
   TR: {
     id: 'turkey',
@@ -600,6 +706,7 @@ const EXPANSION_COUNTRY_METADATA: Readonly<Record<string, ExpansionCountryMetada
       partnerHeroFallback: '',
       sampleDestinations: 'Istanbul, Cappadocia, Ephesus, Kaş, Gaziantep',
     },
+    capabilities: { ...DEFAULT_UNCONFIGURED_COUNTRY_CAPABILITIES },
   },
 };
 
@@ -644,6 +751,13 @@ export function buildDynamicCountryConfigFromDbRow(row: Record<string, any>): Co
   const defaultHeadlineEn =
     template?.heroHeadline?.en || `BECAUSE THE BEST OF ${nameUpper} SHOULD BE EASY TO FIND`;
 
+  const isTestCountry = Boolean(row.is_test_country) || code === 'ZZ' || slug === 'zedland';
+  const capabilities = sanitizeCapabilitiesOverride(
+    cfgObj.capabilities,
+    template?.capabilities ?? DEFAULT_UNCONFIGURED_COUNTRY_CAPABILITIES,
+    { countryCode: code, isTestCountry }
+  );
+
   return {
     id: slug,
     countryCode: code,
@@ -668,7 +782,7 @@ export function buildDynamicCountryConfigFromDbRow(row: Record<string, any>): Co
     defaultCenter: derivedCenter,
     bounds,
     capitalHub: cfgObj.capitalHub || template?.capitalHub,
-    isTestCountry: Boolean(row.is_test_country) || code === 'ZZ' || slug === 'zedland',
+    isTestCountry,
     publicLaunchStatus: (row.public_launch_status || 'STUDIO_DRAFT') as CountryLaunchStatus,
     allowFranchiseDirectPublishByDefault: Boolean(row.allow_franchise_direct_publish),
     wheelImage: safeWheel,
@@ -695,6 +809,7 @@ export function buildDynamicCountryConfigFromDbRow(row: Record<string, any>): Co
       partnerHeroFallback: '',
       sampleDestinations: nameEn,
     },
+    capabilities,
     // Gate 4 invariant: dynamic Supabase configuration must never activate or override spotlights
     spotlight: null,
   };
@@ -1093,6 +1208,55 @@ export function resolveKnownCountryId(raw: unknown): CountryId | null {
 export function getCountryTimeZoneStrict(countryId?: CountryId | string | null): string | null {
   const cfg = findCountryConfigStrict(countryId);
   return cfg ? cfg.ianaTimeZone : null;
+}
+
+/**
+ * Authoritative capability resolver. Uses strict country lookup and fails closed
+ * (all `false`) for unknown, unregistered, or test (`ZZ`) countries — NEVER falls
+ * back to Serbia capabilities.
+ */
+export function getCountryCapabilities(
+  countryId?: CountryId | CountryIsoCode | string | null
+): CountryCapabilities {
+  const cfg = findCountryConfigStrict(countryId);
+  if (!cfg || cfg.isTestCountry === true || cfg.countryCode.toUpperCase() === 'ZZ') {
+    return { ...DEFAULT_UNCONFIGURED_COUNTRY_CAPABILITIES };
+  }
+  return sanitizeCapabilitiesOverride(
+    cfg.capabilities,
+    DEFAULT_UNCONFIGURED_COUNTRY_CAPABILITIES,
+    { countryCode: cfg.countryCode, isTestCountry: Boolean(cfg.isTestCountry) }
+  );
+}
+
+/**
+ * Strict per-country partner metadata lookup (tax label, digits, sample domain).
+ * Returns `null` for unknown, unregistered, or test (`ZZ`) countries — NEVER falls
+ * back to Serbia's `PIB` metadata.
+ */
+export function getCountryPartnerMetaStrict(
+  countryId?: CountryId | CountryIsoCode | string | null
+): CountryPartnerMeta | null {
+  const cfg = findCountryConfigStrict(countryId);
+  if (!cfg || cfg.isTestCountry === true || cfg.countryCode.toUpperCase() === 'ZZ') {
+    return null;
+  }
+  return cfg.partnerMeta ?? null;
+}
+
+/**
+ * Strict per-country canonical service-area lookup.
+ * Returns an empty array for unknown, unregistered, or test (`ZZ`) countries —
+ * NEVER falls back to Serbia's 6 regions.
+ */
+export function getCountryServiceAreasStrict(
+  countryId?: CountryId | CountryIsoCode | string | null
+): readonly CountryServiceAreaSeed[] {
+  const cfg = findCountryConfigStrict(countryId);
+  if (!cfg || cfg.isTestCountry === true || cfg.countryCode.toUpperCase() === 'ZZ') {
+    return [];
+  }
+  return Array.isArray(cfg.serviceAreas) ? cfg.serviceAreas : [];
 }
 
 export function normalizeCountryId(raw: unknown): CountryId {

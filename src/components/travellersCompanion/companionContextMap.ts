@@ -5,10 +5,11 @@
  * IDEMO — Central Contextual Assistance Mapping Registry
  *
  * Single authoritative map connecting every visitor-facing functional context
- * to its exact chapter in The Traveller's Companion (Pages 01–08), along with
- * accessible, context-specific screen-reader labels across all 7 IDEMO languages.
+ * (15 topics across 17 help-button mounts) to its exact chapter in the
+ * Visitor Handbook (Chapters 01–08), its context-sensitive return destination,
+ * and accessible screen-reader labels across all 7 IDEMO languages.
  *
- * Strictly lightweight (~3 kB): NEVER imports the reader or locale manuscripts.
+ * Strictly lightweight (~4 kB): NEVER imports the reader or locale manuscripts.
  */
 
 import type { CompanionLang, CompanionPageId } from './companionContent';
@@ -32,10 +33,19 @@ export type CompanionHelpContextId =
   | 'travel_pass'
   | 'low_signal';
 
+export type CompanionReturnDestination =
+  | 'home'
+  | 'explore'
+  | 'recommendations'
+  | 'planner'
+  | 'profile'
+  | 'previous';
+
 export interface CompanionHelpContextEntry {
   id: CompanionHelpContextId;
   pageId: CompanionInstructionalPageId;
   pageNumber: string;
+  defaultReturnDestination: CompanionReturnDestination;
   ariaLabel: Record<CompanionLang, string>;
 }
 
@@ -47,6 +57,7 @@ export const COMPANION_HELP_CONTEXT_MAP: Record<
     id: 'home_discovery',
     pageId: 'page_01',
     pageNumber: '01',
+    defaultReturnDestination: 'home',
     ariaLabel: {
       en: 'Help with Home and Curators’ Picks',
       sr: 'Pomoć za Početnu i izbor kustosa',
@@ -61,6 +72,7 @@ export const COMPANION_HELP_CONTEXT_MAP: Record<
     id: 'mood_orbit',
     pageId: 'page_02',
     pageNumber: '02',
+    defaultReturnDestination: 'profile',
     ariaLabel: {
       en: 'Help with Mood Orbit',
       sr: 'Pomoć za Mood Orbit',
@@ -75,6 +87,7 @@ export const COMPANION_HELP_CONTEXT_MAP: Record<
     id: 'explore_filters',
     pageId: 'page_03',
     pageNumber: '03',
+    defaultReturnDestination: 'explore',
     ariaLabel: {
       en: 'Help with Explore and filters',
       sr: 'Pomoć za Istraživanje i filtere',
@@ -89,6 +102,7 @@ export const COMPANION_HELP_CONTEXT_MAP: Record<
     id: 'editorial_collections',
     pageId: 'page_03',
     pageNumber: '03',
+    defaultReturnDestination: 'explore',
     ariaLabel: {
       en: 'Help with Editorial Collections',
       sr: 'Pomoć za uredničke kolekcije',
@@ -103,6 +117,7 @@ export const COMPANION_HELP_CONTEXT_MAP: Record<
     id: 'recommendation_details',
     pageId: 'page_03',
     pageNumber: '03',
+    defaultReturnDestination: 'recommendations',
     ariaLabel: {
       en: 'Help with experience details',
       sr: 'Pomoć za detalje iskustva',
@@ -117,6 +132,7 @@ export const COMPANION_HELP_CONTEXT_MAP: Record<
     id: 'made_in_country',
     pageId: 'page_03',
     pageNumber: '03',
+    defaultReturnDestination: 'explore',
     ariaLabel: {
       en: 'Help with local artisans and makers',
       sr: 'Pomoć za lokalne stvaraoce',
@@ -131,6 +147,7 @@ export const COMPANION_HELP_CONTEXT_MAP: Record<
     id: 'private_openings',
     pageId: 'page_03',
     pageNumber: '03',
+    defaultReturnDestination: 'previous',
     ariaLabel: {
       en: 'Help with Private Openings',
       sr: 'Pomoć za Privatne ponude',
@@ -145,6 +162,7 @@ export const COMPANION_HELP_CONTEXT_MAP: Record<
     id: 'saved_places',
     pageId: 'page_04',
     pageNumber: '04',
+    defaultReturnDestination: 'planner',
     ariaLabel: {
       en: 'Help with Saved places',
       sr: 'Pomoć za sačuvana mesta',
@@ -159,6 +177,7 @@ export const COMPANION_HELP_CONTEXT_MAP: Record<
     id: 'my_planner',
     pageId: 'page_05',
     pageNumber: '05',
+    defaultReturnDestination: 'planner',
     ariaLabel: {
       en: 'Help with your itinerary',
       sr: 'Pomoć za vaš plan puta',
@@ -173,6 +192,7 @@ export const COMPANION_HELP_CONTEXT_MAP: Record<
     id: 'time_boxed_planner',
     pageId: 'page_05',
     pageNumber: '05',
+    defaultReturnDestination: 'planner',
     ariaLabel: {
       en: 'Help with daily outing ideas',
       sr: 'Pomoć za ideje za danas',
@@ -187,6 +207,7 @@ export const COMPANION_HELP_CONTEXT_MAP: Record<
     id: 'personal_requests',
     pageId: 'page_06',
     pageNumber: '06',
+    defaultReturnDestination: 'previous',
     ariaLabel: {
       en: 'Help with personal requests',
       sr: 'Pomoć za lične zahteve',
@@ -201,6 +222,7 @@ export const COMPANION_HELP_CONTEXT_MAP: Record<
     id: 'received_proposals',
     pageId: 'page_07',
     pageNumber: '07',
+    defaultReturnDestination: 'planner',
     ariaLabel: {
       en: 'Help with partner proposals and confirmation',
       sr: 'Pomoć za predloge partnera i potvrdu',
@@ -215,6 +237,7 @@ export const COMPANION_HELP_CONTEXT_MAP: Record<
     id: 'useful_tips',
     pageId: 'page_08',
     pageNumber: '08',
+    defaultReturnDestination: 'home',
     ariaLabel: {
       en: 'Help with Cultural Briefings and useful tips',
       sr: 'Pomoć za kulturne brifinge i korisne savete',
@@ -229,6 +252,7 @@ export const COMPANION_HELP_CONTEXT_MAP: Record<
     id: 'travel_pass',
     pageId: 'page_08',
     pageNumber: '08',
+    defaultReturnDestination: 'profile',
     ariaLabel: {
       en: 'Help with Travel Pass and sharing',
       sr: 'Pomoć za Putnu propusnicu i deljenje',
@@ -243,6 +267,7 @@ export const COMPANION_HELP_CONTEXT_MAP: Record<
     id: 'low_signal',
     pageId: 'page_08',
     pageNumber: '08',
+    defaultReturnDestination: 'profile',
     ariaLabel: {
       en: 'Help with Low Signal and offline use',
       sr: 'Pomoć za uštedu signala i oflajn korišćenje',
@@ -254,6 +279,34 @@ export const COMPANION_HELP_CONTEXT_MAP: Record<
     },
   },
 };
+
+/**
+ * Authoritative chapter -> ordered list of topics mapping.
+ * Ensures every one of the 15 contexts is directly addressable inside its parent chapter.
+ */
+export const CHAPTER_TOPICS_MAP: Record<
+  CompanionInstructionalPageId,
+  readonly CompanionHelpContextId[]
+> = {
+  page_01: ['home_discovery'],
+  page_02: ['mood_orbit'],
+  page_03: [
+    'explore_filters',
+    'editorial_collections',
+    'recommendation_details',
+    'made_in_country',
+    'private_openings',
+  ],
+  page_04: ['saved_places'],
+  page_05: ['my_planner', 'time_boxed_planner'],
+  page_06: ['personal_requests'],
+  page_07: ['received_proposals'],
+  page_08: ['useful_tips', 'travel_pass', 'low_signal'],
+};
+
+export const ALL_COMPANION_CONTEXT_IDS: readonly CompanionHelpContextId[] = Object.keys(
+  COMPANION_HELP_CONTEXT_MAP
+) as CompanionHelpContextId[];
 
 const ONE_MINUTE_LABEL_BY_LANG: Record<CompanionLang, string> = {
   en: '1-MINUTE GUIDE',
@@ -284,6 +337,12 @@ export function resolveCompanionHelpContext(
   contextId: CompanionHelpContextId
 ): CompanionHelpContextEntry {
   return COMPANION_HELP_CONTEXT_MAP[contextId];
+}
+
+export function getPrimaryTopicForChapter(
+  pageId: CompanionInstructionalPageId
+): CompanionHelpContextId {
+  return CHAPTER_TOPICS_MAP[pageId][0];
 }
 
 export function getCompanionHelpAriaLabel(

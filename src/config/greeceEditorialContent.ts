@@ -11,7 +11,7 @@
  * Spain, Belgrade, RSD, HUF, or EXPO 2027.
  */
 
-import selectorGreeceSantorini from '../assets/images/selector_greece_santorini_1798098539519.jpg';
+import selectorGreeceSantorini from '../assets/images/selector_opt/selector_greece.webp';
 
 export interface GreeceInsiderCopy {
   featuredTitle: string;

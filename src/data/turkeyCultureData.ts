@@ -12,7 +12,7 @@
 import type { UsefulTip, DidYouKnow } from '../types';
 import type { QuizQuestion } from './culturalQuizData';
 import type { SlangTerm } from '../components/SlangCrypt';
-import selectorTurkeyCappadocia from '../assets/images/selector_turkey_cappadocia_1798098538748.jpg';
+import selectorTurkeyCappadocia from '../assets/images/selector_opt/selector_turkey.webp';
 
 export interface TurkeyMonthlyCalendarCard {
   id: string;

@@ -602,13 +602,14 @@ async function main() {
 
   await runTest(
     'PESA-05',
-    'Governance 1.2 documents reconciled cleanly while preserving Private Escapes as the sole exception',
+    'Authoritative Governance 1.3 documents preserve Governance 1.2 Single Studio Authorisation and Private Escapes as the sole exception',
     () => {
       const govVersion = readRepoFile('docs/governance/GOVERNANCE_VERSION.md');
       const editorialPolicy = readRepoFile('docs/governance/EDITORIAL_PUBLISHING_POLICY.md');
 
-      assert.ok(govVersion.includes('**Version:** 1.2'), 'Governance version must remain 1.2');
-      assert.ok(govVersion.includes('Single Studio Authorisation'), 'GOVERNANCE_VERSION.md must document Single Studio Authorisation');
+      assert.ok(govVersion.includes('**Version:** 1.3'), 'Authoritative governance version must be 1.3');
+      assert.ok(govVersion.includes('**Supersedes:** Version 1.2'), 'Governance 1.3 must record Supersedes: Version 1.2');
+      assert.ok(govVersion.includes('Single Studio Authorisation'), 'GOVERNANCE_VERSION.md must preserve Single Studio Authorisation');
       assert.ok(govVersion.includes("hospitality_verification_status = 'profile_complete'"));
 
       assert.ok(editorialPolicy.includes('Single Studio Authorisation'));

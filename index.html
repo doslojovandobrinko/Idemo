@@ -39,7 +39,7 @@
         <div id="idemo-offline-boot-notice" style="display:none;max-width:300px;margin-top:6px;">
           <div style="font-size:18px;font-weight:900;letter-spacing:3px;color:#23251E;margin-bottom:6px;">IDEMO</div>
           <div id="idemo-splash-subtitle" style="font-size:9.5px;font-weight:800;letter-spacing:2.5px;color:#800020;text-transform:uppercase;margin-bottom:18px;">CURATED TRAVEL COMPANION</div>
-          <p style="font-size:15px;font-weight:700;line-height:1.45;color:#23251E;margin:0 0 10px;">Connect once to get IDEMO ready for offline use.</p>
+          <p id="idemo-offline-headline" style="font-size:15px;font-weight:700;line-height:1.45;color:#23251E;margin:0 0 10px;">Connect once to get IDEMO ready for offline use.</p>
           <p id="idemo-offline-subcopy" style="font-size:12.5px;line-height:1.5;color:#55574E;margin:0 0 18px;">Once opened online, your IDEMO recommendations and saved plans remain available without internet.</p>
           <button type="button" onclick="window.location.reload()" style="background:#800020;color:#FFF;border:none;padding:11px 22px;border-radius:12px;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;cursor:pointer;">Try Again</button>
         </div>
@@ -47,6 +47,7 @@
     </div>
     <script>
       (function () {
+        var bootScriptErrored = false;
         try {
           var qCountry = new URLSearchParams(window.location.search).get('country');
           var storedCountry = window.localStorage ? window.localStorage.getItem('idemo_selected_country_v1') : null;
@@ -86,10 +87,28 @@
             if (notice) notice.style.display = 'block';
           }
         }
+        function showScriptLoadError() {
+          var splash = document.getElementById('idemo-initial-splash');
+          if (!splash) return;
+          var notice = document.getElementById('idemo-offline-boot-notice');
+          if (!notice) return;
+          if (typeof navigator !== 'undefined' && navigator.onLine !== false) {
+            var headline = document.getElementById('idemo-offline-headline');
+            var subcopy = document.getElementById('idemo-offline-subcopy');
+            if (headline) headline.textContent = 'Preview could not load the app script.';
+            if (subcopy) subcopy.textContent = 'Your device is online. The preview proxy may be temporarily rate-limited or interrupted. Wait a moment before tapping Try Again, or use the published app URL.';
+          }
+          notice.style.display = 'block';
+        }
+        window.__idemoOnBootScriptError = function () {
+          if (bootScriptErrored) return;
+          bootScriptErrored = true;
+          showScriptLoadError();
+        };
         window.addEventListener('offline', showOfflineSetupIfStillBooting);
         setTimeout(showOfflineSetupIfStillBooting, 3500);
       })();
     </script>
-    <script type="module" src="/src/main.tsx" onerror="(function(){var n=document.getElementById('idemo-offline-boot-notice');if(n)n.style.display='block';})()"></script>
+    <script type="module" src="/src/main.tsx" onerror="window.__idemoOnBootScriptError && window.__idemoOnBootScriptError()"></script>
   </body>
 </html>

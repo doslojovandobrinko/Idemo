@@ -22,7 +22,11 @@ import { Recommendation } from '../../types';
 import { INITIAL_RECOMMENDATIONS } from '../../constants';
 import { draftExpansionPool } from '../../data/recommendations/serbia/draft_expansion';
 import { fetchPartnerProfileReviewQueue, PartnerProfileQueueItem } from '../../lib/partnerService';
-import { getPartnerRecommendationProposals } from '../../lib/partnerProposalService';
+import {
+  fetchAuthoritativeProposals,
+  adaptPersistentProposalToUi,
+  PartnerRecommendationProposal,
+} from '../../lib/partnerProposalService';
 import { getLocalStudioDrafts } from '../../lib/recommendationWorkflowService';
 import { getSupabaseClient } from '../../lib/supabaseClient';
 import { CountryIsoCode, COUNTRY_BY_CODE, findCountryConfigStrict } from '../../config/countries';
@@ -41,12 +45,15 @@ import {
   resolveStudioCountryMedia,
 } from '../../lib/studioCountryMedia';
 import { resolveMediaDisplayUrl } from '../../utils/assetHelper';
+import { StudioAtAGlanceCard } from './StudioAtAGlanceCard';
+import type { OverviewNavigationTarget } from '../../lib/studioOperationalOverviewService';
 
 interface StudioDashboardProps {
   session: StudioUserSession;
   activeCountryCode?: CountryIsoCode;
   countryScope?: StudioCountryScopeResult;
   onNavigateTab: (tab: StudioTab, itemId?: string) => void;
+  onNavigateOverviewTarget?: (target: OverviewNavigationTarget) => void;
   recommendationCount?: number;
   partnerCount?: number;
   customRecommendations?: Recommendation[];
@@ -71,6 +78,7 @@ export function StudioDashboard({
   activeCountryCode = 'RS',
   countryScope,
   onNavigateTab,
+  onNavigateOverviewTarget,
   recommendationCount = 113,
   partnerCount = 5,
   customRecommendations = [],
@@ -115,7 +123,9 @@ export function StudioDashboard({
   }, [activeCountryCode, activeCountryAccess, activeCountryMeta]);
 
   const [partnerQueue, setPartnerQueue] = useState<PartnerProfileQueueItem[]>([]);
+  const [authoritativeProposals, setAuthoritativeProposals] = useState<PartnerRecommendationProposal[]>([]);
   const [refreshRevision, setRefreshRevision] = useState(0);
+  const [proposalRefreshRevision, setProposalRefreshRevision] = useState(0);
 
   useEffect(() => {
     async function loadQueue() {
@@ -133,17 +143,68 @@ export function StudioDashboard({
     void loadQueue();
 
     const handleRefresh = () => setRefreshRevision((prev) => prev + 1);
-    window.addEventListener('storage', handleRefresh);
+    const handleProposalRefresh = () => setProposalRefreshRevision((prev) => prev + 1);
+    const handleStorage = (event: StorageEvent) => {
+      handleRefresh();
+      if (!event.key || event.key === 'idemo_partner_recommendation_proposals_v2') {
+        handleProposalRefresh();
+      }
+    };
+    window.addEventListener('storage', handleStorage);
     window.addEventListener('focus', handleRefresh);
-    window.addEventListener('idemo_partner_proposals_updated', handleRefresh);
+    window.addEventListener('focus', handleProposalRefresh);
+    window.addEventListener('idemo_partner_proposals_updated', handleProposalRefresh);
     window.addEventListener('idemo_studio_drafts_updated', handleRefresh);
     return () => {
-      window.removeEventListener('storage', handleRefresh);
+      window.removeEventListener('storage', handleStorage);
       window.removeEventListener('focus', handleRefresh);
-      window.removeEventListener('idemo_partner_proposals_updated', handleRefresh);
+      window.removeEventListener('focus', handleProposalRefresh);
+      window.removeEventListener('idemo_partner_proposals_updated', handleProposalRefresh);
       window.removeEventListener('idemo_studio_drafts_updated', handleRefresh);
     };
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadAuthoritativeProposals() {
+      try {
+        const supabase = getSupabaseClient();
+        let token: string | null = null;
+        try {
+          token = (await supabase?.auth.getSession())?.data.session?.access_token || null;
+        } catch {
+          token = null;
+        }
+        const res = await fetchAuthoritativeProposals('all', token);
+        if (cancelled) return;
+        if (!res.success) {
+          const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+          if (!isOffline) {
+            setAuthoritativeProposals([]);
+          }
+          return;
+        }
+        const deduped = new Map<string, PartnerRecommendationProposal>();
+        for (const rawProposal of res.proposals) {
+          const adapted = adaptPersistentProposalToUi(rawProposal);
+          if (adapted.id && !deduped.has(adapted.id)) {
+            deduped.set(adapted.id, adapted);
+          }
+        }
+        setAuthoritativeProposals(Array.from(deduped.values()));
+      } catch {
+        if (cancelled) return;
+        const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+        if (!isOffline) {
+          setAuthoritativeProposals([]);
+        }
+      }
+    }
+    void loadAuthoritativeProposals();
+    return () => {
+      cancelled = true;
+    };
+  }, [proposalRefreshRevision]);
 
   const allRecs = useMemo(() => {
     let localDrafts: Recommendation[] = [];
@@ -177,14 +238,10 @@ export function StudioDashboard({
   );
 
   const proposals = useMemo(() => {
-    try {
-      return getPartnerRecommendationProposals().filter((p) =>
-        isPartnerProposalForCountry(activeCountryId as any, p as any)
-      );
-    } catch {
-      return [];
-    }
-  }, [refreshRevision, activeCountryId]);
+    return authoritativeProposals.filter((p) =>
+      isPartnerProposalForCountry(activeCountryId as any, p as any)
+    );
+  }, [authoritativeProposals, activeCountryId]);
 
   const pendingProposals = useMemo(() => {
     return proposals.filter((p) => {
@@ -286,7 +343,7 @@ export function StudioDashboard({
       image: featuredRecImage,
       icon: <Compass size={14} className="text-[#800020] shrink-0" />,
       attentionNotice:
-        activeCountryCode === 'RS' && pendingProposals.length > 0
+        pendingProposals.length > 0
           ? `${pendingProposals.length} proposal${pendingProposals.length > 1 ? 's' : ''} pending`
           : undefined,
       targetItemId: pendingProposals[0]?.recDraftId,
@@ -391,6 +448,21 @@ export function StudioDashboard({
 
   return (
     <div data-testid="studio-dashboard-workspace" className="space-y-7 font-sans text-[#2D3025]">
+      {/* Compact Premium Operational Overview ("At a glance") */}
+      <StudioAtAGlanceCard
+        session={session}
+        countryScope={countryScope}
+        activeCountryCode={activeCountryCode}
+        activeCountryName={activeCountryName}
+        onNavigateTarget={(target) => {
+          if (onNavigateOverviewTarget) {
+            onNavigateOverviewTarget(target);
+          } else {
+            onNavigateTab(target.tab, target.itemId);
+          }
+        }}
+      />
+
       {/* Country-Specific Panoramic Editorial Hero Card (Matches Render 01 Composition) */}
       <section
         data-testid="dashboard-country-hero"

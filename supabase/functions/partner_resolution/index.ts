@@ -5,87 +5,430 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.8";
 
-// Shared by both Studio routes; inspect every trusted app-metadata role.
-const allowedStudioRoles = new Set(["editoriallead", "superadmin", "curator", "partnermanager"]);
+// Governance 1.3 authoritative Studio roles (strictly DB-backed via idemo_get_my_studio_country_scope)
+const STUDIO_READ_ROLES = new Set([
+  "country_super_admin",
+  "editorial_lead",
+  "partner_manager",
+  "curator",
+]);
 
-function hasAllowedStudioRole(user: any): boolean {
-  const rawRoles = user.app_metadata?.role || "";
-  const roles = Array.isArray(rawRoles) ? rawRoles : [rawRoles];
-  return roles.some((role: unknown) =>
-    typeof role === "string" &&
-    allowedStudioRoles.has(role.toLowerCase().replace(/[\s_-]+/g, ""))
-  );
+const STUDIO_MUTATION_ROLES = new Set([
+  "country_super_admin",
+  "editorial_lead",
+  "partner_manager",
+]);
+
+// Governance 1.3 conservative role scope for manual Studio partner provisioning:
+// Creator, Global Super Admin, or target Country Super Admin ONLY.
+const STUDIO_PROVISION_ROLES = new Set([
+  "country_super_admin",
+]);
+
+const STUDIO_COUNTRY_CODE_REGEX = /^[A-Z]{2,8}$/;
+
+interface StudioCountryGrant {
+  countryCode: string;
+  assignedRole: string;
+  isCountrySuperAdmin: boolean;
+  isTestCountry: boolean;
+  publicLaunchStatus: string;
+  canActivateCountry: boolean;
 }
 
-interface AdminCountryScope {
-  isSuperAdmin: boolean;
-  countryScope: string | null;
+interface AuthoritativeStudioIdentity {
+  userId: string;
+  email: string | null;
+  isCreator: boolean;
+  isGlobalSuperAdmin: boolean;
+  isGlobalOperator: boolean;
+  countryGrants: Map<string, StudioCountryGrant>;
+  userSupabase: any;
 }
 
-async function resolveAdminCountryScope(supabase: any, user: any): Promise<AdminCountryScope> {
-  const rawRoles = user.app_metadata?.role || "";
-  const roleList = (Array.isArray(rawRoles) ? rawRoles : [rawRoles])
-    .filter((r): r is string => typeof r === "string")
-    .map((r) => r.toLowerCase().replace(/[\s_-]+/g, ""));
-  let effectiveRole = roleList.find((r) => allowedStudioRoles.has(r)) || "";
-  let countryScope: string | null =
-    typeof user.app_metadata?.country_scope === "string" && user.app_metadata.country_scope.trim()
-      ? user.app_metadata.country_scope.trim().toUpperCase()
-      : null;
+function normalizeCountryCodeStrict(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const cc = value.trim().toUpperCase();
+  if (!STUDIO_COUNTRY_CODE_REGEX.test(cc)) return null;
+  return cc;
+}
 
-  const { data: studioUser } = await supabase
-    .from("studio_users")
-    .select("role, is_active, assigned_country_code")
-    .eq("auth_user_id", user.id)
-    .maybeSingle();
+function isPartnerStudioVerified(status: unknown): boolean {
+  if (typeof status !== "string") return false;
+  const normalized = status.trim().toLowerCase();
+  return normalized === "verified" || normalized === "approved" || normalized === "public contact verified";
+}
 
-  if (studioUser && studioUser.is_active !== false) {
-    if (typeof studioUser.role === "string" && studioUser.role.trim()) {
-      const dbRole = studioUser.role.toLowerCase().replace(/[\s_-]+/g, "");
-      if (allowedStudioRoles.has(dbRole)) {
-        effectiveRole = dbRole;
-      }
+function isAuthUserAccountActive(user: any): boolean {
+  if (!user || typeof user.id !== "string" || !user.id.trim()) return false;
+  if (user.deleted_at) return false;
+  if (Object.prototype.hasOwnProperty.call(user, "email_confirmed_at") && !user.email_confirmed_at) {
+    return false;
+  }
+  if (user.banned_until) {
+    const bannedTs = Date.parse(String(user.banned_until));
+    if (Number.isFinite(bannedTs) && bannedTs > Date.now()) {
+      return false;
     }
-    if (studioUser.assigned_country_code) {
-      countryScope = String(studioUser.assigned_country_code).trim().toUpperCase();
+  }
+  return true;
+}
+
+async function verifyAuthoritativeStudioAdmin(
+  req: Request,
+  supabase: any,
+  deps?: PartnerResolutionDeps
+): Promise<{ ok: true; identity: AuthoritativeStudioIdentity } | { ok: false; response: Response }> {
+  if (req.headers.has("x-partner-session")) {
+    return {
+      ok: false,
+      response: jsonResponseWithHeaders(
+        {
+          success: false,
+          error: "FORBIDDEN",
+          message: "Partner sessions are not authorized to access Studio administrative routes.",
+        },
+        403,
+        NO_STORE_HEADERS
+      ),
+    };
+  }
+
+  const authHeader = req.headers.get("Authorization") || "";
+  if (!authHeader.startsWith("Bearer ")) {
+    return {
+      ok: false,
+      response: jsonResponseWithHeaders(
+        {
+          success: false,
+          error: "UNAUTHORIZED",
+          message: "Studio/admin authentication token is required in Authorization header.",
+        },
+        401,
+        NO_STORE_HEADERS
+      ),
+    };
+  }
+
+  const token = authHeader.substring(7).trim();
+  if (!token) {
+    return {
+      ok: false,
+      response: jsonResponseWithHeaders(
+        {
+          success: false,
+          error: "UNAUTHORIZED",
+          message: "Studio/admin authentication token is required.",
+        },
+        401,
+        NO_STORE_HEADERS
+      ),
+    };
+  }
+
+  let authResult: any;
+  try {
+    authResult = await supabase.auth.getUser(token);
+  } catch {
+    return {
+      ok: false,
+      response: jsonResponseWithHeaders(
+        {
+          success: false,
+          error: "AUTH_BACKEND_UNAVAILABLE",
+          message: "Studio authentication service is temporarily unavailable.",
+        },
+        503,
+        NO_STORE_HEADERS
+      ),
+    };
+  }
+
+  const user = authResult?.data?.user;
+  if (authResult?.error || !user || typeof user.id !== "string" || !user.id.trim()) {
+    return {
+      ok: false,
+      response: jsonResponseWithHeaders(
+        {
+          success: false,
+          error: "UNAUTHORIZED",
+          message: "Invalid or expired Studio/admin authentication session.",
+        },
+        401,
+        NO_STORE_HEADERS
+      ),
+    };
+  }
+
+  if (!isAuthUserAccountActive(user)) {
+    return {
+      ok: false,
+      response: jsonResponseWithHeaders(
+        {
+          success: false,
+          error: "FORBIDDEN",
+          message: "Studio account is inactive, unconfirmed, or suspended.",
+        },
+        403,
+        NO_STORE_HEADERS
+      ),
+    };
+  }
+
+  const supabaseUrl = deps?.supabaseUrl ?? (typeof Deno !== "undefined" ? Deno.env.get("SUPABASE_URL") || "" : "");
+  const anonKey = deps?.supabaseAnonKey ?? (typeof Deno !== "undefined" ? Deno.env.get("SUPABASE_ANON_KEY") || "" : "");
+
+  let userSupabase: any;
+  if (deps?.createUserClient) {
+    userSupabase = deps.createUserClient(token);
+  } else {
+    if (!supabaseUrl || !anonKey) {
+      return {
+        ok: false,
+        response: jsonResponseWithHeaders(
+          {
+            success: false,
+            error: "AUTH_CONFIG_ERROR",
+            message: "Authoritative Studio identity verification is not configured.",
+          },
+          503,
+          NO_STORE_HEADERS
+        ),
+      };
+    }
+    userSupabase = createClient(supabaseUrl, anonKey, {
+      global: { headers: { Authorization: `Bearer ${token}` } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+  }
+
+  let scopeRes: any;
+  try {
+    scopeRes = await userSupabase.rpc("idemo_get_my_studio_country_scope", {});
+  } catch {
+    return {
+      ok: false,
+      response: jsonResponseWithHeaders(
+        {
+          success: false,
+          error: "AUTH_AUTHORITY_UNAVAILABLE",
+          message: "Authoritative Studio identity service is temporarily unavailable.",
+        },
+        503,
+        NO_STORE_HEADERS
+      ),
+    };
+  }
+
+  if (scopeRes?.error) {
+    return {
+      ok: false,
+      response: jsonResponseWithHeaders(
+        {
+          success: false,
+          error: "AUTH_AUTHORITY_UNAVAILABLE",
+          message: "Unable to verify authoritative Studio permissions.",
+        },
+        503,
+        NO_STORE_HEADERS
+      ),
+    };
+  }
+
+  const scopeData = scopeRes?.data;
+  if (!isPlainObject(scopeData) || typeof scopeData.authenticated !== "boolean") {
+    return {
+      ok: false,
+      response: jsonResponseWithHeaders(
+        {
+          success: false,
+          error: "INVALID_AUTHORITY_RESPONSE",
+          message: "Unexpected Studio authority response.",
+        },
+        502,
+        NO_STORE_HEADERS
+      ),
+    };
+  }
+
+  if (scopeData.authenticated !== true) {
+    return {
+      ok: false,
+      response: jsonResponseWithHeaders(
+        {
+          success: false,
+          error: "UNAUTHORIZED",
+          message: "Studio session could not be authenticated.",
+        },
+        401,
+        NO_STORE_HEADERS
+      ),
+    };
+  }
+
+  const isCreator = scopeData.is_creator === true;
+  const isGlobalSuperAdmin = scopeData.is_super_admin === true;
+  const isGlobalOperator = isCreator || isGlobalSuperAdmin;
+  const countryGrants = new Map<string, StudioCountryGrant>();
+
+  if (Array.isArray(scopeData.allowed_countries)) {
+    for (const entry of scopeData.allowed_countries) {
+      if (!isPlainObject(entry)) continue;
+      const cc = normalizeCountryCodeStrict(entry.country_code);
+      const role = typeof entry.assigned_role === "string" ? entry.assigned_role.trim().toLowerCase() : "";
+      if (!cc || !role) continue;
+      countryGrants.set(cc, {
+        countryCode: cc,
+        assignedRole: role,
+        isCountrySuperAdmin: entry.is_country_super_admin === true || role === "country_super_admin",
+        isTestCountry: entry.is_test_country === true,
+        publicLaunchStatus: typeof entry.public_launch_status === "string"
+          ? entry.public_launch_status.trim().toUpperCase()
+          : "",
+        canActivateCountry: entry.can_activate_country === true,
+      });
     }
   }
 
-  const isSuperAdmin = effectiveRole === "superadmin" && (!countryScope || countryScope === "ALL");
   return {
-    isSuperAdmin,
-    countryScope: isSuperAdmin ? null : countryScope,
+    ok: true,
+    identity: {
+      userId: user.id,
+      email: typeof user.email === "string" ? user.email : null,
+      isCreator,
+      isGlobalSuperAdmin,
+      isGlobalOperator,
+      countryGrants,
+      userSupabase,
+    },
   };
 }
 
-function isCountryWithinAdminScope(admin: AdminCountryScope, targetCountryCode: string | null | undefined): boolean {
-  if (admin.isSuperAdmin) return true;
-  if (!admin.countryScope) return false;
-  const target = String(targetCountryCode || "").trim().toUpperCase();
-  if (!target) return false;
-  return admin.countryScope === target;
+function getAuthorizedStudioCountries(
+  identity: AuthoritativeStudioIdentity,
+  allowedRoles: Set<string>
+): string[] {
+  const result: string[] = [];
+  for (const [cc, grant] of identity.countryGrants.entries()) {
+    if (allowedRoles.has(grant.assignedRole)) {
+      result.push(cc);
+    }
+  }
+  return result;
 }
 
-async function assertPartnerWithinAdminScope(
+function hasStudioAuthorityForCountry(
+  identity: AuthoritativeStudioIdentity,
+  targetCountryCode: string | null | undefined,
+  allowedRoles: Set<string>
+): boolean {
+  const cc = normalizeCountryCodeStrict(targetCountryCode);
+  if (!cc) return false;
+  if (identity.isGlobalOperator) return true;
+  const grant = identity.countryGrants.get(cc);
+  if (!grant) return false;
+  return allowedRoles.has(grant.assignedRole);
+}
+
+async function assertPartnerWithinStudioAuthority(
   supabase: any,
-  admin: AdminCountryScope,
-  partnerId: string
-): Promise<{ allowed: boolean; partnerCountry: string | null }> {
-  if (admin.isSuperAdmin) {
-    return { allowed: true, partnerCountry: null };
-  }
-  if (!admin.countryScope) {
-    return { allowed: false, partnerCountry: null };
-  }
-  const { data: pRow } = await supabase
+  identity: AuthoritativeStudioIdentity,
+  partnerId: string,
+  allowedRoles: Set<string>,
+  options: { rejectTemplate?: boolean } = {}
+): Promise<
+  | { ok: true; partner: { id: string; country_code: string; is_onboarding_template: boolean; status: string; studio_verification_status: string | null } }
+  | { ok: false; response: Response }
+> {
+  const { data: pRow, error: pErr } = await supabase
     .from("partners")
-    .select("country_code")
+    .select("id, country_code, is_onboarding_template, status, studio_verification_status")
     .eq("id", partnerId)
     .maybeSingle();
-  const partnerCountry = pRow?.country_code ? String(pRow.country_code).trim().toUpperCase() : null;
+
+  if (pErr) {
+    return {
+      ok: false,
+      response: jsonResponseWithHeaders(
+        { success: false, error: "DATABASE_ERROR", message: "Unable to verify partner ownership." },
+        500,
+        NO_STORE_HEADERS
+      ),
+    };
+  }
+
+  if (!pRow) {
+    return {
+      ok: false,
+      response: jsonResponseWithHeaders(
+        { success: false, error: "PARTNER_NOT_FOUND", message: "Partner record not found." },
+        404,
+        NO_STORE_HEADERS
+      ),
+    };
+  }
+
+  const isTemplate = pRow.is_onboarding_template !== false;
+  if (options.rejectTemplate && isTemplate) {
+    return {
+      ok: false,
+      response: jsonResponseWithHeaders(
+        {
+          success: false,
+          error: "TEMPLATE_OPERATION_FORBIDDEN",
+          message: "Shared onboarding templates cannot be modified through standard partner review or lifecycle routes.",
+        },
+        403,
+        NO_STORE_HEADERS
+      ),
+    };
+  }
+
+  const partnerCountry = normalizeCountryCodeStrict(pRow.country_code);
+  if (!partnerCountry) {
+    return {
+      ok: false,
+      response: jsonResponseWithHeaders(
+        {
+          success: false,
+          error: "PARTNER_COUNTRY_INVALID",
+          message: "Partner record does not have a valid country assignment.",
+        },
+        403,
+        NO_STORE_HEADERS
+      ),
+    };
+  }
+
+  if (!hasStudioAuthorityForCountry(identity, partnerCountry, allowedRoles)) {
+    const hasReadOnlyGrant = !identity.isGlobalOperator && identity.countryGrants.has(partnerCountry);
+    return {
+      ok: false,
+      response: jsonResponseWithHeaders(
+        {
+          success: false,
+          error: hasReadOnlyGrant ? "FORBIDDEN" : "COUNTRY_SCOPE_FORBIDDEN",
+          message: hasReadOnlyGrant
+            ? "Your assigned Studio role does not permit this administrative mutation."
+            : "Partner belongs to a country outside your assigned Studio scope.",
+        },
+        403,
+        NO_STORE_HEADERS
+      ),
+    };
+  }
+
   return {
-    allowed: isCountryWithinAdminScope(admin, partnerCountry),
-    partnerCountry,
+    ok: true,
+    partner: {
+      id: String(pRow.id),
+      country_code: partnerCountry,
+      is_onboarding_template: isTemplate,
+      status: String(pRow.status || "").toLowerCase(),
+      studio_verification_status: typeof pRow.studio_verification_status === "string"
+        ? pRow.studio_verification_status
+        : null,
+    },
   };
 }
 
@@ -160,39 +503,332 @@ function validateImageBinarySignature(bytes: Uint8Array, declaredMime: string): 
   return { valid: false, detectedMime: null, error: "Invalid image file signature or unsupported binary magic bytes." };
 }
 
-async function invokeRpc(supabase: any, rpcName: string, params: Record<string, any>) {
-  const { data, error } = await supabase.rpc(rpcName, params);
-  if (error) {
-    return jsonResponse({ success: false, error: "DATABASE_ERROR", message: error.message }, 500);
-  }
-  return jsonResponse(data, data?.success ? 200 : 400);
+const COUNTRY_CODE_RE = /^[A-Z]{2,8}$/;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const NO_STORE_HEADERS = {
+  "Cache-Control": "no-store, no-cache, must-revalidate",
+  "Pragma": "no-cache",
+};
+
+function jsonResponseWithHeaders(data: unknown, status = 200, extraHeaders?: Record<string, string>) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { ...corsHeaders, ...(extraHeaders || {}), "Content-Type": "application/json" },
+  });
 }
 
-serve(async (req: Request) => {
-  if (req.method === "OPTIONS") {
+function isPlainObject(val: unknown): val is Record<string, any> {
+  return Boolean(val) && typeof val === "object" && !Array.isArray(val);
+}
+
+function sanitizeSafeMessage(raw: unknown, fallback: string): string {
+  if (typeof raw !== "string") return fallback;
+  const trimmed = raw.trim();
+  if (!trimmed) return fallback;
+  const lower = trimmed.toLowerCase();
+  if (
+    trimmed.length > 300 ||
+    lower.includes("postgresql://") ||
+    lower.includes("postgres://") ||
+    lower.includes("service_role") ||
+    lower.includes("eyjhbgcioi") ||
+    /\$2[aby]\$\d{2}\$/.test(trimmed) ||
+    lower.includes("syntax error at or near") ||
+    lower.includes("relation \"") ||
+    lower.includes("stack trace") ||
+    lower.includes("\n    at ")
+  ) {
+    return fallback;
+  }
+  return trimmed;
+}
+
+function safeErrorResponse(
+  errorCode: string,
+  message: string,
+  status: number,
+  extra?: Record<string, unknown>
+) {
+  return jsonResponseWithHeaders(
+    {
+      success: false,
+      error: errorCode,
+      error_code: errorCode,
+      message: sanitizeSafeMessage(message, "Request could not be completed."),
+      ...(extra || {}),
+    },
+    status,
+    NO_STORE_HEADERS
+  );
+}
+
+function expectedCountryTemplateCode(countryCode: string): string {
+  return `IDEMO-${countryCode}`;
+}
+
+function mapIndividualLoginErrorStatus(errorCode: string): number {
+  switch (errorCode) {
+    case "RATE_LIMITED":
+      return 429;
+    case "USE_COUNTRY_SCOPED_ONBOARDING_AUTH":
+      return 403;
+    case "MISSING_FIELDS":
+      return 400;
+    case "INVALID_CREDENTIALS":
+    default:
+      return 401;
+  }
+}
+
+function mapOnboardingLoginErrorStatus(errorCode: string): number {
+  switch (errorCode) {
+    case "RATE_LIMITED":
+      return 429;
+    case "MISSING_COUNTRY_CONTEXT":
+    case "MISSING_FIELDS":
+      return 400;
+    case "TEST_COUNTRY_BLOCKED":
+    case "COUNTRY_NOT_ELIGIBLE":
+    case "COUNTRY_ONBOARDING_DISABLED":
+    case "TEMPLATE_COUNTRY_MISMATCH":
+      return 403;
+    case "COUNTRY_NOT_FOUND":
+      return 404;
+    case "INVALID_CREDENTIALS":
+    default:
+      return 401;
+  }
+}
+
+function mapOnboardingCompleteErrorStatus(errorCode: string): number {
+  switch (errorCode) {
+    case "RATE_LIMITED":
+      return 429;
+    case "CODE_ALREADY_EXISTS":
+    case "IDEMPOTENCY_PAYLOAD_CONFLICT":
+    case "IDEMPOTENCY_PIN_MISMATCH":
+    case "ONBOARDING_CREDENTIAL_CHANGED_USE_LOGIN":
+      return 409;
+    case "MISSING_SESSION":
+    case "ONBOARDING_SESSION_INVALID":
+    case "SESSION_EXPIRED":
+    case "CREDENTIALS_CHANGED":
+    case "ONBOARDING_SESSION_REVOKED":
+      return 401;
+    case "TEST_COUNTRY_BLOCKED":
+    case "COUNTRY_NOT_ELIGIBLE":
+    case "COUNTRY_ONBOARDING_DISABLED":
+    case "TEMPLATE_COUNTRY_MISMATCH":
+    case "ONBOARDING_COUNTRY_MISMATCH":
+    case "INVALID_TEMPLATE":
+    case "TEMPLATE_INACTIVE":
+    case "IDEMPOTENCY_UNAUTHORIZED_REPLAY":
+    case "IDEMPOTENCY_COUNTRY_MISMATCH":
+      return 403;
+    case "COUNTRY_NOT_FOUND":
+      return 404;
+    case "MISSING_IDEMPOTENCY_KEY":
+    case "MISSING_COUNTRY_CONTEXT":
+    case "MISSING_FIELDS":
+    case "INVALID_CURRENT_PIN":
+    case "NAME_REQUIRED":
+    case "NAME_TOO_LONG":
+    case "INVALID_PARTNER_CODE_FORMAT":
+    case "CODE_RESERVED":
+    case "PIN_MISMATCH":
+    case "INVALID_PIN_FORMAT":
+    case "TRIVIAL_PIN":
+    case "REPEATED_PIN":
+    case "PIN_REUSE":
+    case "PIN_EQUAL_CODE":
+    case "ONBOARDING_RECOVERY_UNAVAILABLE":
+    default:
+      return 400;
+  }
+}
+
+function mapChangePinErrorStatus(errorCode: string): number {
+  switch (errorCode) {
+    case "TEMPLATE_USE_ONBOARDING_RPC":
+      return 403;
+    case "CODE_ALREADY_EXISTS":
+      return 409;
+    case "PARTNER_NOT_FOUND":
+      return 404;
+    case "RATE_LIMITED":
+      return 429;
+    default:
+      return 400;
+  }
+}
+
+function mapOpportunitiesErrorStatus(errorCode: string): number {
+  switch (errorCode) {
+    case "TEMPLATE_OPPORTUNITIES_FORBIDDEN":
+    case "TEMPLATE_SESSION_RESTRICTED":
+    case "STUDIO_VERIFICATION_REQUIRED":
+    case "NOT_ROUTING_ELIGIBLE":
+    case "PIN_CHANGE_REQUIRED":
+    case "PARTNER_NOT_ACTIVE":
+      return 403;
+    case "PARTNER_NOT_FOUND":
+      return 404;
+    default:
+      return 400;
+  }
+}
+
+function mapStudioRpcFailureStatus(errorCode: unknown): number {
+  const code = typeof errorCode === "string" ? errorCode.trim().toUpperCase() : "";
+  if (code === "UNAUTHORIZED") return 401;
+  if (
+    code === "FORBIDDEN" ||
+    code === "COUNTRY_SCOPE_FORBIDDEN" ||
+    code === "TEST_COUNTRY_BLOCKED" ||
+    code === "COUNTRY_NOT_ELIGIBLE" ||
+    code === "IDEMPOTENCY_UNAUTHORIZED_REPLAY" ||
+    code.startsWith("TEMPLATE_") ||
+    code.startsWith("FORBIDDEN_")
+  ) {
+    return 403;
+  }
+  if (
+    code === "RECORD_NOT_FOUND" ||
+    code === "PARTNER_NOT_FOUND" ||
+    code === "COUNTRY_NOT_FOUND" ||
+    code === "NOT_FOUND"
+  ) {
+    return 404;
+  }
+  if (
+    code === "CODE_ALREADY_EXISTS" ||
+    code === "IDEMPOTENCY_PAYLOAD_CONFLICT"
+  ) {
+    return 409;
+  }
+  return 400;
+}
+
+async function invokeRpc(
+  supabase: any,
+  rpcName: string,
+  params: Record<string, any>,
+  extraHeaders?: Record<string, string>
+) {
+  const { data, error } = await supabase.rpc(rpcName, params);
+  if (error) {
+    return jsonResponseWithHeaders(
+      { success: false, error: "DATABASE_ERROR", message: "Database operation failed." },
+      500,
+      extraHeaders || {}
+    );
+  }
+  if (!data || typeof data !== "object") {
+    return jsonResponseWithHeaders(
+      { success: false, error: "INVALID_BACKEND_RESPONSE", message: "Unexpected database response." },
+      502,
+      extraHeaders || {}
+    );
+  }
+  const status = data.success ? 200 : mapStudioRpcFailureStatus(data.error || data.error_code);
+  return jsonResponseWithHeaders(data, status, extraHeaders || {});
+}
+
+const DEFAULT_ONBOARDING_COMPLETE_TIMEOUT_MS = 12000;
+const MIN_ONBOARDING_COMPLETE_TIMEOUT_MS = 25;
+const MAX_ONBOARDING_COMPLETE_TIMEOUT_MS = 25000;
+
+function resolveOnboardingCompleteTimeoutMs(requested?: number): number {
+  if (typeof requested !== "number" || !Number.isFinite(requested)) {
+    return DEFAULT_ONBOARDING_COMPLETE_TIMEOUT_MS;
+  }
+  return Math.min(
+    MAX_ONBOARDING_COMPLETE_TIMEOUT_MS,
+    Math.max(MIN_ONBOARDING_COMPLETE_TIMEOUT_MS, Math.trunc(requested))
+  );
+}
+
+async function invokeWithBoundedTimeout<T>(
+  work: (signal: AbortSignal) => Promise<T>,
+  timeoutMs: number
+): Promise<T> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const workPromise = Promise.resolve().then(() => work(controller.signal));
+  // Ensure late rejections after timeout settlement never become unhandled rejections.
+  workPromise.catch(() => {});
+
+  const timeoutPromise = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      const timeoutErr = new Error("ONBOARDING_COMPLETE_TIMEOUT");
+      try {
+        controller.abort(timeoutErr);
+      } catch {
+        // Ignore abort listener errors.
+      }
+      reject(timeoutErr);
+    }, timeoutMs);
+  });
+
+  try {
+    return await Promise.race([workPromise, timeoutPromise]);
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  }
+}
+
+export interface PartnerResolutionDeps {
+  supabase?: any;
+  supabaseUrl?: string;
+  serviceRoleKey?: string;
+  supabaseAnonKey?: string;
+  createUserClient?: (accessToken: string) => any;
+  onboardingCompleteTimeoutMs?: number;
+}
+
+export async function handlePartnerResolutionRequest(
+  req: Request,
+  deps?: PartnerResolutionDeps
+): Promise<Response> {
+  const method = req.method.toUpperCase();
+  if (method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders, status: 204 });
   }
 
   const url = new URL(req.url);
   const pathname = url.pathname.replace(/\/+$/, "");
+  const routePath = pathname.replace(/^\/(?:functions\/v1\/)?partner_resolution(?=\/|$)/, "") || "/";
 
-  const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
-  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+  const supabaseUrl = deps?.supabaseUrl ?? (typeof Deno !== "undefined" ? Deno.env.get("SUPABASE_URL") || "" : "");
+  const serviceRoleKey = deps?.serviceRoleKey ?? (typeof Deno !== "undefined" ? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "" : "");
 
-  if (!supabaseUrl || !serviceRoleKey) {
-    return jsonResponse({ success: false, error: "SERVER_CONFIG_ERROR", message: "Server database configuration missing." }, 500);
+  if (!deps?.supabase && (!supabaseUrl || !serviceRoleKey)) {
+    return safeErrorResponse("SERVER_CONFIG_ERROR", "Server database configuration missing.", 500);
   }
 
-  const supabase = createClient(supabaseUrl, serviceRoleKey);
+  const supabase = deps?.supabase ?? createClient(supabaseUrl, serviceRoleKey);
 
   try {
-    // 1. PUBLIC ENDPOINT: /login
-    if (pathname.endsWith("/login") && req.method === "POST") {
-      const body = await req.json().catch(() => ({}));
-      const { public_code, pin } = body;
+    // 1. PUBLIC ENDPOINT: /login (INDIVIDUAL PARTNERS ONLY — PRESERVED CONTRACT)
+    if (routePath === "/login" && method === "POST") {
+      let body: any;
+      try {
+        body = await req.json();
+      } catch {
+        return safeErrorResponse("INVALID_REQUEST", "Invalid JSON request body.", 400);
+      }
+      if (!isPlainObject(body)) {
+        return safeErrorResponse("INVALID_REQUEST", "Invalid request body.", 400);
+      }
 
-      if (!public_code || !pin) {
-        return jsonResponse({ success: false, error: "MISSING_FIELDS", message: "Partner code and PIN are required." }, 400);
+      const publicCode = typeof body.public_code === "string" ? body.public_code.trim() : "";
+      const pin = typeof body.pin === "string" ? body.pin.trim() : "";
+
+      if (!publicCode || !pin) {
+        return safeErrorResponse("MISSING_FIELDS", "Partner code and PIN are required.", 400);
       }
 
       const rawSessionToken = `idm_pts_${crypto.randomUUID().replace(/-/g, "")}${crypto.randomUUID().replace(/-/g, "")}`;
@@ -201,146 +837,653 @@ serve(async (req: Request) => {
       const clientIp = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "127.0.0.1";
       const userAgent = req.headers.get("user-agent") || "unknown";
       const sourceHash = await sha256Hex(`${clientIp}:${userAgent}`);
-      const partnerCodeHash = await sha256Hex(public_code.trim().toLowerCase());
+      const partnerCodeHash = await sha256Hex(publicCode.toLowerCase());
 
       const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
 
-      const { data, error } = await supabase.rpc("authenticate_partner_login", {
-        p_public_code: public_code.trim(),
-        p_pin: pin.trim(),
-        p_token_hash: tokenHash,
-        p_expires_at: expiresAt,
-        p_source_hash: sourceHash,
-        p_partner_code_hash: partnerCodeHash,
-      });
+      let rpcRes: { data: any; error: any };
+      try {
+        rpcRes = await supabase.rpc("authenticate_partner_login", {
+          p_public_code: publicCode,
+          p_pin: pin,
+          p_token_hash: tokenHash,
+          p_expires_at: expiresAt,
+          p_source_hash: sourceHash,
+          p_partner_code_hash: partnerCodeHash,
+        });
+      } catch {
+        return safeErrorResponse("AUTH_BACKEND_UNAVAILABLE", "Authentication service is temporarily unavailable.", 503);
+      }
 
+      const { data, error } = rpcRes || {};
       if (error) {
-        return jsonResponse({ success: false, error: "AUTH_ERROR", message: error.message }, 500);
+        return safeErrorResponse("AUTH_ERROR", "Authentication service failed to process the request.", 502);
+      }
+
+      if (!isPlainObject(data) || typeof data.success !== "boolean") {
+        return safeErrorResponse("INVALID_BACKEND_RESPONSE", "Unexpected authentication service response.", 502);
       }
 
       if (!data.success) {
-        return jsonResponse({ success: false, error: data.error_code || "INVALID_CREDENTIALS", message: data.message }, 401);
+        const errCode = typeof data.error_code === "string" && data.error_code.trim()
+          ? data.error_code.trim()
+          : "INVALID_CREDENTIALS";
+        return safeErrorResponse(
+          errCode,
+          sanitizeSafeMessage(data.message, "Invalid partner code or PIN."),
+          mapIndividualLoginErrorStatus(errCode)
+        );
       }
 
-      const { data: partnerMeta } = await supabase
-        .from("partners")
-        .select("country_code")
-        .eq("id", data.partner_id)
-        .maybeSingle();
+      if (typeof data.partner_id !== "string" || !data.partner_id.trim() || data.is_onboarding_template === true) {
+        return safeErrorResponse("INVALID_BACKEND_RESPONSE", "Unexpected authentication service response.", 502);
+      }
 
-      return jsonResponse({
-        success: true,
-        session_token: rawSessionToken,
-        partner: {
-          id: data.partner_id,
-          public_code: data.public_code,
-          name: data.name,
-          must_change_pin: data.must_change_pin,
-          country_code: partnerMeta?.country_code ? String(partnerMeta.country_code).trim().toUpperCase() : null,
+      let resolvedCountryCode: string | null =
+        typeof data.country_code === "string" && data.country_code.trim()
+          ? data.country_code.trim().toUpperCase()
+          : null;
+
+      if (!resolvedCountryCode) {
+        const { data: partnerMeta } = await supabase
+          .from("partners")
+          .select("country_code")
+          .eq("id", data.partner_id)
+          .maybeSingle();
+        resolvedCountryCode =
+          partnerMeta?.country_code ? String(partnerMeta.country_code).trim().toUpperCase() : null;
+      }
+
+      return jsonResponseWithHeaders(
+        {
+          success: true,
+          session_token: rawSessionToken,
+          partner: {
+            id: data.partner_id,
+            public_code: typeof data.public_code === "string" ? data.public_code : publicCode,
+            name: typeof data.name === "string" ? data.name : "",
+            must_change_pin: Boolean(data.must_change_pin),
+            is_onboarding_template: false,
+            country_code: resolvedCountryCode,
+          },
+          expires_at: typeof data.expires_at === "string" ? data.expires_at : expiresAt,
         },
-        expires_at: data.expires_at,
-      });
+        200,
+        NO_STORE_HEADERS
+      );
+    }
+
+    // 1A. PUBLIC ENDPOINT: GET /onboarding/availability?country_code=XX
+    //     Authoritative read-only country onboarding availability (NEVER defaults to RS, NEVER leaks template secrets).
+    if (routePath === "/onboarding/availability" && method === "GET") {
+      const requestedCountry = String(url.searchParams.get("country_code") || "").trim().toUpperCase();
+      if (!requestedCountry || !COUNTRY_CODE_RE.test(requestedCountry)) {
+        return safeErrorResponse(
+          "MISSING_COUNTRY_CONTEXT",
+          "An explicit valid destination country code is required.",
+          400
+        );
+      }
+
+      const checkedAt = new Date().toISOString();
+      if (requestedCountry === "ZZ") {
+        return jsonResponseWithHeaders(
+          {
+            success: true,
+            country_code: requestedCountry,
+            available: false,
+            reason_code: "TEST_COUNTRY_BLOCKED",
+            checked_at: checkedAt,
+          },
+          200,
+          NO_STORE_HEADERS
+        );
+      }
+
+      let countryLookup: { data: any; error: any };
+      try {
+        countryLookup = await supabase
+          .from("countries")
+          .select("code, public_launch_status, is_test_country, partner_onboarding_enabled")
+          .eq("code", requestedCountry)
+          .maybeSingle();
+      } catch {
+        return safeErrorResponse(
+          "BACKEND_UNAVAILABLE",
+          "Unable to verify partner onboarding availability right now.",
+          503
+        );
+      }
+
+      if (countryLookup?.error) {
+        return safeErrorResponse(
+          "BACKEND_UNAVAILABLE",
+          "Unable to verify partner onboarding availability right now.",
+          503
+        );
+      }
+
+      const countryRow = countryLookup?.data;
+      if (!countryRow) {
+        return jsonResponseWithHeaders(
+          {
+            success: true,
+            country_code: requestedCountry,
+            available: false,
+            reason_code: "COUNTRY_NOT_FOUND",
+            checked_at: checkedAt,
+          },
+          200,
+          NO_STORE_HEADERS
+        );
+      }
+
+      if (!isPlainObject(countryRow) || String(countryRow.code || "").trim().toUpperCase() !== requestedCountry) {
+        return safeErrorResponse(
+          "INVALID_BACKEND_RESPONSE",
+          "Unable to verify partner onboarding availability right now.",
+          502
+        );
+      }
+
+      if (countryRow.is_test_country !== false) {
+        return jsonResponseWithHeaders(
+          {
+            success: true,
+            country_code: requestedCountry,
+            available: false,
+            reason_code: "TEST_COUNTRY_BLOCKED",
+            checked_at: checkedAt,
+          },
+          200,
+          NO_STORE_HEADERS
+        );
+      }
+
+      const launchStatus = String(countryRow.public_launch_status || "").trim().toUpperCase();
+      if (launchStatus !== "LIVE" && launchStatus !== "STUDIO_DRAFT") {
+        return jsonResponseWithHeaders(
+          {
+            success: true,
+            country_code: requestedCountry,
+            available: false,
+            reason_code: "COUNTRY_NOT_ELIGIBLE",
+            checked_at: checkedAt,
+          },
+          200,
+          NO_STORE_HEADERS
+        );
+      }
+
+      if (countryRow.partner_onboarding_enabled !== true) {
+        return jsonResponseWithHeaders(
+          {
+            success: true,
+            country_code: requestedCountry,
+            available: false,
+            reason_code: "COUNTRY_ONBOARDING_DISABLED",
+            checked_at: checkedAt,
+          },
+          200,
+          NO_STORE_HEADERS
+        );
+      }
+
+      let templateLookup: { data: any; error: any };
+      try {
+        templateLookup = await supabase
+          .from("partners")
+          .select("id, public_code, country_code, status, is_onboarding_template, must_change_pin, passport_pin_hash")
+          .eq("country_code", requestedCountry)
+          .eq("is_onboarding_template", true)
+          .eq("status", "active")
+          .limit(2);
+      } catch {
+        return safeErrorResponse(
+          "BACKEND_UNAVAILABLE",
+          "Unable to verify partner onboarding availability right now.",
+          503
+        );
+      }
+
+      if (templateLookup?.error || !Array.isArray(templateLookup?.data)) {
+        return safeErrorResponse(
+          "BACKEND_UNAVAILABLE",
+          "Unable to verify partner onboarding availability right now.",
+          503
+        );
+      }
+
+      const templates = templateLookup.data;
+      if (templates.length === 0) {
+        return jsonResponseWithHeaders(
+          {
+            success: true,
+            country_code: requestedCountry,
+            available: false,
+            reason_code: "TEMPLATE_NOT_PROVISIONED",
+            checked_at: checkedAt,
+          },
+          200,
+          NO_STORE_HEADERS
+        );
+      }
+
+      const expectedCode = expectedCountryTemplateCode(requestedCountry);
+      const tpl = templates[0];
+      const templateValid =
+        templates.length === 1 &&
+        isPlainObject(tpl) &&
+        String(tpl.country_code || "").trim().toUpperCase() === requestedCountry &&
+        String(tpl.public_code || "").trim().toUpperCase() === expectedCode &&
+        String(tpl.status || "").trim().toLowerCase() === "active" &&
+        tpl.is_onboarding_template === true &&
+        tpl.must_change_pin === true &&
+        typeof tpl.passport_pin_hash === "string" &&
+        tpl.passport_pin_hash.trim().length > 0;
+
+      if (!templateValid) {
+        return jsonResponseWithHeaders(
+          {
+            success: true,
+            country_code: requestedCountry,
+            available: false,
+            reason_code: "TEMPLATE_STATE_INVALID",
+            checked_at: checkedAt,
+          },
+          200,
+          NO_STORE_HEADERS
+        );
+      }
+
+      return jsonResponseWithHeaders(
+        {
+          success: true,
+          country_code: requestedCountry,
+          available: true,
+          reason_code: "AVAILABLE",
+          checked_at: checkedAt,
+        },
+        200,
+        NO_STORE_HEADERS
+      );
+    }
+
+    // 1B. PUBLIC ENDPOINT: POST /onboarding/login (COUNTRY-BOUND TEMPLATE AUTH ONLY)
+    //     Calls 7-arg public.authenticate_partner_onboarding_login_secure (mandatory expected_country_code, NEVER defaults to RS).
+    if (routePath === "/onboarding/login" && method === "POST") {
+      let body: any;
+      try {
+        body = await req.json();
+      } catch {
+        return safeErrorResponse("INVALID_REQUEST", "Invalid JSON request body.", 400);
+      }
+      if (!isPlainObject(body)) {
+        return safeErrorResponse("INVALID_REQUEST", "Invalid request body.", 400);
+      }
+
+      const expectedCountryCode =
+        typeof body.expected_country_code === "string"
+          ? body.expected_country_code.trim().toUpperCase()
+          : "";
+      if (!expectedCountryCode || !COUNTRY_CODE_RE.test(expectedCountryCode)) {
+        return safeErrorResponse(
+          "MISSING_COUNTRY_CONTEXT",
+          "An explicit destination country code is required for partner onboarding.",
+          400
+        );
+      }
+      if (expectedCountryCode === "ZZ") {
+        return safeErrorResponse(
+          "TEST_COUNTRY_BLOCKED",
+          "Partner onboarding is permanently disabled for test countries.",
+          403
+        );
+      }
+
+      const publicCode = typeof body.public_code === "string" ? body.public_code.trim() : "";
+      const pin = typeof body.pin === "string" ? body.pin.trim() : "";
+      if (!publicCode || !pin) {
+        return safeErrorResponse("MISSING_FIELDS", "Onboarding code and PIN are required.", 400);
+      }
+
+      const rawSessionToken = `idm_pts_${crypto.randomUUID().replace(/-/g, "")}${crypto.randomUUID().replace(/-/g, "")}`;
+      const tokenHash = await sha256Hex(rawSessionToken);
+
+      const clientIp = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "127.0.0.1";
+      const userAgent = req.headers.get("user-agent") || "unknown";
+      const sourceHash = await sha256Hex(`${clientIp}:${userAgent}`);
+      const partnerCodeHash = await sha256Hex(publicCode.toLowerCase());
+
+      // Short template session lifetime (max 2 hours; DB also enforces LEAST(..., now() + 2 hours))
+      const expiresAt = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+
+      let rpcRes: { data: any; error: any };
+      try {
+        rpcRes = await supabase.rpc("authenticate_partner_onboarding_login_secure", {
+          p_public_code: publicCode,
+          p_pin: pin,
+          p_token_hash: tokenHash,
+          p_expires_at: expiresAt,
+          p_source_hash: sourceHash,
+          p_partner_code_hash: partnerCodeHash,
+          p_expected_country_code: expectedCountryCode,
+        });
+      } catch {
+        return safeErrorResponse(
+          "ONBOARDING_BACKEND_UNAVAILABLE",
+          "Onboarding authentication service is temporarily unavailable.",
+          503
+        );
+      }
+
+      const { data, error } = rpcRes || {};
+      if (error) {
+        return safeErrorResponse(
+          "ONBOARDING_AUTH_ERROR",
+          "Onboarding authentication failed due to a backend error.",
+          502
+        );
+      }
+
+      if (!isPlainObject(data) || typeof data.success !== "boolean") {
+        return safeErrorResponse(
+          "INVALID_BACKEND_RESPONSE",
+          "Unexpected onboarding authentication response.",
+          502
+        );
+      }
+
+      if (!data.success) {
+        const errCode = typeof data.error_code === "string" && data.error_code.trim()
+          ? data.error_code.trim()
+          : "INVALID_CREDENTIALS";
+        return safeErrorResponse(
+          errCode,
+          sanitizeSafeMessage(data.message, "Invalid onboarding code or PIN."),
+          mapOnboardingLoginErrorStatus(errCode)
+        );
+      }
+
+      const returnedCountry =
+        typeof data.country_code === "string" ? data.country_code.trim().toUpperCase() : "";
+      if (
+        typeof data.partner_id !== "string" ||
+        !data.partner_id.trim() ||
+        typeof data.public_code !== "string" ||
+        !data.public_code.trim() ||
+        returnedCountry !== expectedCountryCode ||
+        data.is_onboarding_template !== true ||
+        typeof data.expires_at !== "string" ||
+        !data.expires_at.trim()
+      ) {
+        return safeErrorResponse(
+          "INVALID_BACKEND_RESPONSE",
+          "Unexpected onboarding authentication response.",
+          502
+        );
+      }
+
+      return jsonResponseWithHeaders(
+        {
+          success: true,
+          session_token: rawSessionToken,
+          partner: {
+            id: data.partner_id,
+            public_code: data.public_code,
+            name: typeof data.name === "string" ? data.name : data.public_code,
+            country_code: returnedCountry,
+            is_onboarding_template: true,
+            must_change_pin: true,
+          },
+          expires_at: data.expires_at,
+        },
+        200,
+        NO_STORE_HEADERS
+      );
+    }
+
+    // 1C. DEDICATED ONBOARDING COMPLETION & RECOVERY ENDPOINT: POST /onboarding/complete
+    //     Executes BEFORE validate_partner_session so consumed-session identical-payload lost-response
+    //     recovery flows directly through 7-arg complete_partner_onboarding_secure while validate_partner_session
+    //     remains strictly unweakened (revoked_at IS NULL). NEVER accepts client-supplied template_partner_id.
+    //     NEVER creates a personal session and NEVER silently retries on timeout/unknown outcome.
+    if (routePath === "/onboarding/complete" && method === "POST") {
+      const rawSessionHeader = req.headers.get("x-partner-session");
+      if (!rawSessionHeader || !rawSessionHeader.trim()) {
+        return safeErrorResponse(
+          "MISSING_SESSION",
+          "Authorized onboarding session header is required.",
+          401
+        );
+      }
+
+      let body: any;
+      try {
+        body = await req.json();
+      } catch {
+        return safeErrorResponse("INVALID_REQUEST", "Invalid JSON request body.", 400);
+      }
+      if (!isPlainObject(body)) {
+        return safeErrorResponse("INVALID_REQUEST", "Invalid request body.", 400);
+      }
+
+      const expectedCountryCode =
+        typeof body.expected_country_code === "string"
+          ? body.expected_country_code.trim().toUpperCase()
+          : "";
+      if (!expectedCountryCode || !COUNTRY_CODE_RE.test(expectedCountryCode)) {
+        return safeErrorResponse(
+          "MISSING_COUNTRY_CONTEXT",
+          "An explicit destination country code is required for registration.",
+          400
+        );
+      }
+      if (expectedCountryCode === "ZZ") {
+        return safeErrorResponse(
+          "TEST_COUNTRY_BLOCKED",
+          "Registration is permanently disabled for test countries.",
+          403
+        );
+      }
+
+      const idempotencyKey =
+        typeof body.idempotency_key === "string" ? body.idempotency_key.trim() : "";
+      if (!idempotencyKey || !UUID_RE.test(idempotencyKey)) {
+        return safeErrorResponse(
+          "MISSING_IDEMPOTENCY_KEY",
+          "A valid registration idempotency key is required.",
+          400
+        );
+      }
+
+      const currentPin = typeof body.current_pin === "string" ? body.current_pin.trim() : "";
+      const newPin = typeof body.new_pin === "string" ? body.new_pin.trim() : "";
+      const confirmNewPin = typeof body.confirm_new_pin === "string" ? body.confirm_new_pin.trim() : "";
+      const partnerName = typeof body.partner_name === "string" ? body.partner_name.trim() : "";
+
+      if (!currentPin || !newPin || !confirmNewPin || !partnerName) {
+        return safeErrorResponse(
+          "MISSING_FIELDS",
+          "Current PIN, new PIN, confirmation PIN, and partner name/code are required.",
+          400
+        );
+      }
+
+      if (partnerName.length > 16) {
+        return safeErrorResponse(
+          "NAME_TOO_LONG",
+          "Naziv partnera ne može biti duži od 16 karaktera.",
+          400
+        );
+      }
+
+      const templateSessionTokenHash = await sha256Hex(rawSessionHeader.trim());
+
+      // Single authoritative RPC invocation with bounded timeout — NEVER silently retry on timeout/network uncertainty.
+      const completeTimeoutMs = resolveOnboardingCompleteTimeoutMs(deps?.onboardingCompleteTimeoutMs);
+      let rpcRes: { data: any; error: any };
+      try {
+        rpcRes = await invokeWithBoundedTimeout((signal) => {
+          const rpcBuilder = supabase.rpc("complete_partner_onboarding_secure", {
+            p_template_session_token_hash: templateSessionTokenHash,
+            p_current_pin: currentPin,
+            p_new_pin: newPin,
+            p_confirm_new_pin: confirmNewPin,
+            p_partner_name: partnerName,
+            p_expected_country_code: expectedCountryCode,
+            p_idempotency_key: idempotencyKey,
+          });
+          return typeof rpcBuilder?.abortSignal === "function"
+            ? rpcBuilder.abortSignal(signal)
+            : rpcBuilder;
+        }, completeTimeoutMs);
+      } catch {
+        return safeErrorResponse(
+          "ONBOARDING_OUTCOME_UNKNOWN",
+          "Registration outcome could not be confirmed due to a backend timeout or connection issue. Retry with the same registration details or check personal sign-in.",
+          503
+        );
+      }
+
+      const { data, error } = rpcRes || {};
+      if (error) {
+        return safeErrorResponse(
+          "ONBOARDING_OUTCOME_UNKNOWN",
+          "Registration outcome could not be confirmed due to a backend service error. Retry with the same registration details or check personal sign-in.",
+          502
+        );
+      }
+
+      if (!isPlainObject(data) || typeof data.success !== "boolean") {
+        return safeErrorResponse(
+          "INVALID_BACKEND_RESPONSE",
+          "Unexpected registration service response.",
+          502
+        );
+      }
+
+      if (!data.success) {
+        const errCode =
+          typeof data.error_code === "string" && data.error_code.trim()
+            ? data.error_code.trim()
+            : typeof data.error === "string" && data.error.trim()
+              ? data.error.trim()
+              : "ONBOARDING_FAILED";
+        const extra: Record<string, unknown> = {};
+        if (data.session_handoff === "authenticate_partner_login") {
+          extra.session_handoff = "authenticate_partner_login";
+        }
+        return safeErrorResponse(
+          errCode,
+          sanitizeSafeMessage(data.message, "Registration could not be completed."),
+          mapOnboardingCompleteErrorStatus(errCode),
+          extra
+        );
+      }
+
+      const returnedCountry =
+        typeof data.country_code === "string" ? data.country_code.trim().toUpperCase() : "";
+      if (
+        typeof data.partner_id !== "string" ||
+        !data.partner_id.trim() ||
+        typeof data.public_code !== "string" ||
+        !data.public_code.trim() ||
+        returnedCountry !== expectedCountryCode
+      ) {
+        return safeErrorResponse(
+          "INVALID_BACKEND_RESPONSE",
+          "Unexpected registration completion response.",
+          502
+        );
+      }
+
+      // Explicit allowlisted completion contract — NEVER returns a personal session_token.
+      return jsonResponseWithHeaders(
+        {
+          success: true,
+          code: "ONBOARDING_COMPLETED_REAUTHENTICATION_REQUIRED",
+          partner_id: data.partner_id,
+          public_code: data.public_code,
+          name: typeof data.name === "string" ? data.name : data.public_code,
+          country_code: returnedCountry,
+          studio_verification_status: "unverified",
+          concierge_routing_eligible: false,
+          is_open_for_inquiries: false,
+          must_change_pin: false,
+          idempotent_replay: data.idempotent_replay === true,
+          session_handoff: "authenticate_partner_login",
+          message: sanitizeSafeMessage(
+            data.message,
+            "Account created. Please sign in with your personal partner code and PIN."
+          ),
+        },
+        200,
+        NO_STORE_HEADERS
+      );
     }
 
     // 2. STUDIO / ADMIN ENDPOINT: /admin/profile-review (POST)
-    if (pathname.endsWith("/admin/profile-review") && req.method === "POST") {
-      if (req.headers.has("x-partner-session") && !req.headers.has("authorization")) {
-        return jsonResponse({
-          success: false,
-          error: "UNAUTHORIZED",
-          message: "Partner sessions are not authorized to perform administrative or editorial profile reviews.",
-        }, 403);
+    if (routePath === "/admin/profile-review" && method === "POST") {
+      const studioAuth = await verifyAuthoritativeStudioAdmin(req, supabase, deps);
+      if (!studioAuth.ok) return studioAuth.response;
+      const identity = studioAuth.identity;
+
+      const body = await req.json().catch(() => null);
+      if (!isPlainObject(body)) {
+        return jsonResponseWithHeaders({ success: false, error: "INVALID_REQUEST", message: "Invalid JSON request body." }, 400, NO_STORE_HEADERS);
       }
-
-      const authHeader = req.headers.get("Authorization");
-      if (!authHeader || !authHeader.startsWith("Bearer ")) {
-        return jsonResponse({
-          success: false,
-          error: "UNAUTHORIZED",
-          message: "Studio/admin authentication token is required in Authorization header.",
-        }, 401);
-      }
-
-      const token = authHeader.substring(7).trim();
-      const { data: { user }, error: authErr } = await supabase.auth.getUser(token);
-      if (authErr || !user) {
-        return jsonResponse({
-          success: false,
-          error: "UNAUTHORIZED",
-          message: "Invalid or expired Studio/admin authentication session.",
-        }, 401);
-      }
-
-      const reviewerId = user.id;
-      const isAllowedRole1 = hasAllowedStudioRole(user);
-
-      if (!isAllowedRole1) {
-        return jsonResponse({
-          success: false,
-          error: "FORBIDDEN",
-          message: "Insufficient permissions. Only authorized Studio roles can review partner profiles.",
-        }, 403);
-      }
-
-      const body = await req.json().catch(() => ({}));
       const { partner_id, action, review_note } = body;
 
-      if (!partner_id || !action) {
-        return jsonResponse({ success: false, error: "MISSING_FIELDS", message: "partner_id and action are required." }, 400);
+      if (typeof partner_id !== "string" || !partner_id.trim() || typeof action !== "string" || !action.trim()) {
+        return jsonResponseWithHeaders({ success: false, error: "MISSING_FIELDS", message: "partner_id and action are required." }, 400, NO_STORE_HEADERS);
       }
 
-      const adminScope1 = await resolveAdminCountryScope(supabase, user);
-      if (!adminScope1.isSuperAdmin) {
-        return jsonResponse({
-          success: false,
-          error: "FORBIDDEN",
-          message: "Insufficient permissions. Verified Super Admin authority is required for partner profile moderation.",
-        }, 403);
-      }
+      const scopeCheck = await assertPartnerWithinStudioAuthority(
+        supabase,
+        identity,
+        partner_id.trim(),
+        STUDIO_MUTATION_ROLES,
+        { rejectTemplate: true }
+      );
+      if (!scopeCheck.ok) return scopeCheck.response;
 
-      return invokeRpc(supabase, "review_partner_profile_secure", {
-        p_partner_id: partner_id,
-        p_reviewer_id: reviewerId,
-        p_action: action,
-        p_review_note: review_note || null,
-      });
+      // Preserve caller's authenticated Governance 1.3 JWT context into the hardened DB RPC
+      return invokeRpc(
+        identity.userSupabase,
+        "admin_review_partner_profile_secure",
+        {
+          p_partner_id: partner_id.trim(),
+          p_action: action.trim(),
+          p_review_note: typeof review_note === "string" && review_note.trim() ? review_note.trim() : null,
+        },
+        NO_STORE_HEADERS
+      );
     }
 
     // 2a-slot. STUDIO / ADMIN ENDPOINT: /admin/slot-reservations/approve (POST)
-    if (pathname.endsWith("/admin/slot-reservations/approve") && req.method === "POST") {
-      if (req.headers.has("x-partner-session") && !req.headers.has("authorization")) {
-        return jsonResponse({
-          success: false,
-          error: "UNAUTHORIZED",
-          message: "Partner sessions are not authorized to approve slot reservations.",
-        }, 403);
-      }
+    if (routePath === "/admin/slot-reservations/approve" && method === "POST") {
+      const studioAuth = await verifyAuthoritativeStudioAdmin(req, supabase, deps);
+      if (!studioAuth.ok) return studioAuth.response;
+      const identity = studioAuth.identity;
 
-      const authHeader = req.headers.get("Authorization");
-      if (!authHeader || !authHeader.startsWith("Bearer ")) {
-        return jsonResponse({ success: false, error: "UNAUTHORIZED", message: "Studio authentication required." }, 401);
+      const body = await req.json().catch(() => null);
+      if (!isPlainObject(body)) {
+        return jsonResponseWithHeaders({ success: false, error: "INVALID_REQUEST", message: "Invalid JSON request body." }, 400, NO_STORE_HEADERS);
       }
-
-      const token = authHeader.substring(7).trim();
-      const { data: { user }, error: authErr } = await supabase.auth.getUser(token);
-      if (authErr || !user) {
-        return jsonResponse({ success: false, error: "UNAUTHORIZED", message: "Invalid or expired Studio session." }, 401);
-      }
-      if (!hasAllowedStudioRole(user)) {
-        return jsonResponse({ success: false, error: "FORBIDDEN", message: "Studio editorial authorization required." }, 403);
-      }
-
-      const body = await req.json().catch(() => ({}));
       const { partner_id, approved_items } = body;
-      if (!partner_id || !Array.isArray(approved_items)) {
-        return jsonResponse({ success: false, error: "MISSING_FIELDS", message: "partner_id and approved_items array are required." }, 400);
+      if (typeof partner_id !== "string" || !partner_id.trim() || !Array.isArray(approved_items)) {
+        return jsonResponseWithHeaders({ success: false, error: "MISSING_FIELDS", message: "partner_id and approved_items array are required." }, 400, NO_STORE_HEADERS);
       }
 
-      const adminScopeSlot1 = await resolveAdminCountryScope(supabase, user);
-      const slotScopeCheck1 = await assertPartnerWithinAdminScope(supabase, adminScopeSlot1, String(partner_id));
-      if (!slotScopeCheck1.allowed) {
-        return jsonResponse({ success: false, error: "COUNTRY_SCOPE_FORBIDDEN", message: "Partner belongs to a country outside your assigned Studio scope." }, 403);
-      }
+      const slotScopeCheck1 = await assertPartnerWithinStudioAuthority(
+        supabase,
+        identity,
+        partner_id.trim(),
+        STUDIO_MUTATION_ROLES,
+        { rejectTemplate: true }
+      );
+      if (!slotScopeCheck1.ok) return slotScopeCheck1.response;
 
       const sanitizedItems = approved_items
         .map((item: any) => ({
@@ -349,199 +1492,276 @@ serve(async (req: Request) => {
         }))
         .filter((item: any) => item.recommendation_id && [1, 2, 3].includes(item.priority_rank));
 
-      return invokeRpc(supabase, "approve_partner_slot_reservations_secure", {
-        p_partner_id: partner_id,
-        p_approved_items: sanitizedItems,
-      });
+      return invokeRpc(
+        supabase,
+        "approve_partner_slot_reservations_secure",
+        {
+          p_partner_id: partner_id.trim(),
+          p_approved_items: sanitizedItems,
+        },
+        NO_STORE_HEADERS
+      );
     }
 
     // 2a-slot2. STUDIO / ADMIN ENDPOINT: /admin/slot-reservations/release (POST)
-    if (pathname.endsWith("/admin/slot-reservations/release") && req.method === "POST") {
-      if (req.headers.has("x-partner-session") && !req.headers.has("authorization")) {
-        return jsonResponse({
-          success: false,
-          error: "UNAUTHORIZED",
-          message: "Partner sessions are not authorized to release another partner's slot reservations.",
-        }, 403);
-      }
+    if (routePath === "/admin/slot-reservations/release" && method === "POST") {
+      const studioAuth = await verifyAuthoritativeStudioAdmin(req, supabase, deps);
+      if (!studioAuth.ok) return studioAuth.response;
+      const identity = studioAuth.identity;
 
-      const authHeader = req.headers.get("Authorization");
-      if (!authHeader || !authHeader.startsWith("Bearer ")) {
-        return jsonResponse({ success: false, error: "UNAUTHORIZED", message: "Studio authentication required." }, 401);
+      const body = await req.json().catch(() => null);
+      if (!isPlainObject(body)) {
+        return jsonResponseWithHeaders({ success: false, error: "INVALID_REQUEST", message: "Invalid JSON request body." }, 400, NO_STORE_HEADERS);
       }
-
-      const token = authHeader.substring(7).trim();
-      const { data: { user }, error: authErr } = await supabase.auth.getUser(token);
-      if (authErr || !user) {
-        return jsonResponse({ success: false, error: "UNAUTHORIZED", message: "Invalid or expired Studio session." }, 401);
-      }
-      if (!hasAllowedStudioRole(user)) {
-        return jsonResponse({ success: false, error: "FORBIDDEN", message: "Studio editorial authorization required." }, 403);
-      }
-
-      const body = await req.json().catch(() => ({}));
       const { partner_id, recommendation_id, reason, allow_approved } = body;
-      if (!partner_id) {
-        return jsonResponse({ success: false, error: "MISSING_FIELDS", message: "partner_id is required." }, 400);
+      if (typeof partner_id !== "string" || !partner_id.trim()) {
+        return jsonResponseWithHeaders({ success: false, error: "MISSING_FIELDS", message: "partner_id is required." }, 400, NO_STORE_HEADERS);
       }
 
-      const adminScopeSlot2 = await resolveAdminCountryScope(supabase, user);
-      const slotScopeCheck2 = await assertPartnerWithinAdminScope(supabase, adminScopeSlot2, String(partner_id));
-      if (!slotScopeCheck2.allowed) {
-        return jsonResponse({ success: false, error: "COUNTRY_SCOPE_FORBIDDEN", message: "Partner belongs to a country outside your assigned Studio scope." }, 403);
-      }
+      const slotScopeCheck2 = await assertPartnerWithinStudioAuthority(
+        supabase,
+        identity,
+        partner_id.trim(),
+        STUDIO_MUTATION_ROLES,
+        { rejectTemplate: true }
+      );
+      if (!slotScopeCheck2.ok) return slotScopeCheck2.response;
 
-      return invokeRpc(supabase, "release_recommendation_slot_secure", {
-        p_partner_id: partner_id,
-        p_recommendation_id: recommendation_id ? String(recommendation_id).trim() : null,
-        p_reason: reason ? String(reason).trim() : "curator_rejected",
-        p_allow_approved: Boolean(allow_approved),
-      });
+      return invokeRpc(
+        supabase,
+        "release_recommendation_slot_secure",
+        {
+          p_partner_id: partner_id.trim(),
+          p_recommendation_id: recommendation_id ? String(recommendation_id).trim() : null,
+          p_reason: reason ? String(reason).trim() : "curator_rejected",
+          p_allow_approved: Boolean(allow_approved),
+        },
+        NO_STORE_HEADERS
+      );
     }
 
     // 2a. STUDIO / ADMIN ENDPOINT: /admin/partner-lifecycle (POST)
-    if (pathname.endsWith("/admin/partner-lifecycle") && req.method === "POST") {
-      if (req.headers.has("x-partner-session") && !req.headers.has("authorization")) {
-        return jsonResponse({
-          success: false,
-          error: "UNAUTHORIZED",
-          message: "Partner sessions are not authorized to perform administrative partner lifecycle updates.",
-        }, 403);
-      }
+    if (routePath === "/admin/partner-lifecycle" && method === "POST") {
+      const studioAuth = await verifyAuthoritativeStudioAdmin(req, supabase, deps);
+      if (!studioAuth.ok) return studioAuth.response;
+      const identity = studioAuth.identity;
 
-      const authHeader = req.headers.get("Authorization");
-      if (!authHeader || !authHeader.startsWith("Bearer ")) {
-        return jsonResponse({
-          success: false,
-          error: "UNAUTHORIZED",
-          message: "Studio/admin authentication token is required in Authorization header.",
-        }, 401);
+      const body = await req.json().catch(() => null);
+      if (!isPlainObject(body)) {
+        return jsonResponseWithHeaders({ success: false, error: "INVALID_REQUEST", message: "Invalid JSON request body." }, 400, NO_STORE_HEADERS);
       }
-
-      const token = authHeader.substring(7).trim();
-      const { data: { user }, error: authErr } = await supabase.auth.getUser(token);
-      if (authErr || !user) {
-        return jsonResponse({
-          success: false,
-          error: "UNAUTHORIZED",
-          message: "Invalid or expired Studio/admin authentication session.",
-        }, 401);
-      }
-
-      if (!hasAllowedStudioRole(user)) {
-        return jsonResponse({
-          success: false,
-          error: "FORBIDDEN",
-          message: "Insufficient permissions. Only authorized Studio roles can update partner lifecycle state.",
-        }, 403);
-      }
-
-      const body = await req.json().catch(() => ({}));
       const { partner_id, action, note, profile_overrides } = body;
 
-      if (!partner_id || !action) {
-        return jsonResponse({
+      if (typeof partner_id !== "string" || !partner_id.trim() || typeof action !== "string" || !action.trim()) {
+        return jsonResponseWithHeaders({
           success: false,
           error: "MISSING_FIELDS",
           message: "partner_id and action are required.",
-        }, 400);
+        }, 400, NO_STORE_HEADERS);
       }
 
-      const adminScopeLifecycle = await resolveAdminCountryScope(supabase, user);
-      const lifecycleScopeCheck = await assertPartnerWithinAdminScope(supabase, adminScopeLifecycle, String(partner_id));
-      if (!lifecycleScopeCheck.allowed) {
-        return jsonResponse({
-          success: false,
-          error: "COUNTRY_SCOPE_FORBIDDEN",
-          message: "Partner belongs to a country outside your assigned Studio scope.",
-        }, 403);
+      const lifecycleScopeCheck = await assertPartnerWithinStudioAuthority(
+        supabase,
+        identity,
+        partner_id.trim(),
+        STUDIO_MUTATION_ROLES,
+        { rejectTemplate: true }
+      );
+      if (!lifecycleScopeCheck.ok) return lifecycleScopeCheck.response;
+
+      // Preserve caller's authenticated Governance 1.3 JWT context into the hardened DB RPC
+      return invokeRpc(
+        identity.userSupabase,
+        "admin_update_partner_lifecycle_secure",
+        {
+          p_partner_id: partner_id.trim(),
+          p_action: action.trim(),
+          p_note: typeof note === "string" && note.trim() ? note.trim() : null,
+          p_profile_overrides: profile_overrides || null,
+        },
+        NO_STORE_HEADERS
+      );
+    }
+
+    // 2a-provision. STUDIO / ADMIN ENDPOINT: /admin/provision-partner (POST)
+    // Authenticated manual Studio partner creation (Creator / Global Super Admin / Country Super Admin ONLY).
+    // Never restores retired legacy shared IDEMO template cloning.
+    if (routePath === "/admin/provision-partner" && method === "POST") {
+      const studioAuth = await verifyAuthoritativeStudioAdmin(req, supabase, deps);
+      if (!studioAuth.ok) return studioAuth.response;
+      const identity = studioAuth.identity;
+
+      const body = await req.json().catch(() => null);
+      if (!isPlainObject(body)) {
+        return jsonResponseWithHeaders(
+          { success: false, error: "INVALID_REQUEST", message: "Invalid JSON request body." },
+          400,
+          NO_STORE_HEADERS
+        );
       }
 
-      return invokeRpc(supabase, "admin_update_partner_lifecycle_secure", {
-        p_partner_id: partner_id,
-        p_action: action,
-        p_note: note || null,
-        p_profile_overrides: profile_overrides || null,
-      });
+      const rawCountryCode = typeof body.country_code === "string" ? body.country_code : "";
+      const targetCountry = normalizeCountryCodeStrict(rawCountryCode);
+      if (!targetCountry || !/^[A-Z]{2}$/.test(targetCountry)) {
+        return jsonResponseWithHeaders(
+          {
+            success: false,
+            error: "MISSING_COUNTRY_CONTEXT",
+            message: "An explicit 2-letter ISO country_code is required.",
+          },
+          400,
+          NO_STORE_HEADERS
+        );
+      }
+      if (targetCountry === "ZZ") {
+        return jsonResponseWithHeaders(
+          {
+            success: false,
+            error: "TEST_COUNTRY_BLOCKED",
+            message: "Manual partner provisioning is permanently disabled for test countries.",
+          },
+          403,
+          NO_STORE_HEADERS
+        );
+      }
+
+      if (!hasStudioAuthorityForCountry(identity, targetCountry, STUDIO_PROVISION_ROLES)) {
+        return jsonResponseWithHeaders(
+          {
+            success: false,
+            error: "FORBIDDEN",
+            message: "Only Global Creator, Global Super Admin, or Country Super Admin for the target country may provision new partners.",
+          },
+          403,
+          NO_STORE_HEADERS
+        );
+      }
+
+      const partnerName = typeof body.partner_name === "string" ? body.partner_name.trim() : "";
+      const publicCode = typeof body.public_code === "string" ? body.public_code.trim() : "";
+      const tempPin = typeof body.temp_pin === "string" ? body.temp_pin.trim() : "";
+      const idempotencyKey =
+        typeof body.idempotency_key === "string" && body.idempotency_key.trim()
+          ? body.idempotency_key.trim()
+          : null;
+      const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+      if (!partnerName || !publicCode || !tempPin) {
+        return jsonResponseWithHeaders(
+          {
+            success: false,
+            error: "MISSING_FIELDS",
+            message: "partner_name, public_code, and temp_pin are required.",
+          },
+          400,
+          NO_STORE_HEADERS
+        );
+      }
+      if (idempotencyKey && !uuidPattern.test(idempotencyKey)) {
+        return jsonResponseWithHeaders(
+          {
+            success: false,
+            error: "INVALID_IDEMPOTENCY_KEY",
+            message: "idempotency_key must be a valid UUID when provided.",
+          },
+          400,
+          NO_STORE_HEADERS
+        );
+      }
+      if (body.profile_overrides !== undefined && body.profile_overrides !== null && !isPlainObject(body.profile_overrides)) {
+        return jsonResponseWithHeaders(
+          {
+            success: false,
+            error: "INVALID_PROFILE_OVERRIDES",
+            message: "profile_overrides must be a JSON object.",
+          },
+          400,
+          NO_STORE_HEADERS
+        );
+      }
+
+      // Execute strictly under caller's authenticated Governance 1.3 JWT client (zero service-role bypass)
+      return invokeRpc(
+        identity.userSupabase,
+        "admin_provision_partner_secure",
+        {
+          p_country_code: targetCountry,
+          p_partner_name: partnerName,
+          p_public_code: publicCode,
+          p_temp_pin: tempPin,
+          p_profile_overrides: body.profile_overrides || null,
+          p_idempotency_key: idempotencyKey,
+        },
+        NO_STORE_HEADERS
+      );
     }
 
     // 2a-bis. STUDIO / ADMIN ENDPOINT: /admin/inquiry-monitor (GET)
-    if (pathname.endsWith("/admin/inquiry-monitor") && req.method === "GET") {
-      if (req.headers.has("x-partner-session") && !req.headers.has("authorization")) {
-        return jsonResponse({
-          success: false,
-          error: "UNAUTHORIZED",
-          message: "Partner sessions are not authorized to access the Studio inquiry dispatch monitor.",
-        }, 403);
-      }
+    if (routePath === "/admin/inquiry-monitor" && method === "GET") {
+      const studioAuth = await verifyAuthoritativeStudioAdmin(req, supabase, deps);
+      if (!studioAuth.ok) return studioAuth.response;
+      const identity = studioAuth.identity;
 
-      const authHeader = req.headers.get("Authorization");
-      if (!authHeader || !authHeader.startsWith("Bearer ")) {
-        return jsonResponse({
-          success: false,
-          error: "UNAUTHORIZED",
-          message: "Valid Studio authentication is required.",
-        }, 401);
-      }
-
-      const token = authHeader.substring(7).trim();
-      const { data: { user }, error: authErr } = await supabase.auth.getUser(token);
-      if (authErr || !user) {
-        return jsonResponse({
-          success: false,
-          error: "UNAUTHORIZED",
-          message: "Valid Studio authentication is required.",
-        }, 401);
-      }
-
-      if (!hasAllowedStudioRole(user)) {
-        return jsonResponse({
+      const readableCountries = getAuthorizedStudioCountries(identity, STUDIO_READ_ROLES);
+      if (!identity.isGlobalOperator && readableCountries.length === 0) {
+        return jsonResponseWithHeaders({
           success: false,
           error: "FORBIDDEN",
-          message: "Inquiry dispatch monitor access is restricted to Studio admins.",
-        }, 403);
+          message: "Inquiry dispatch monitor access is restricted to authorized Studio operators.",
+        }, 403, NO_STORE_HEADERS);
       }
 
       const rawPartnerId = (url.searchParams.get("partner_id") || "").trim();
       const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
       if (rawPartnerId && !uuidPattern.test(rawPartnerId)) {
-        return jsonResponse({
+        return jsonResponseWithHeaders({
           success: false,
           error: "INVALID_PARTNER_ID",
           message: "partner_id must be a valid UUID.",
-        }, 400);
+        }, 400, NO_STORE_HEADERS);
+      }
+
+      const rawRequestedCountry = (url.searchParams.get("country") || url.searchParams.get("country_code") || "").trim();
+      let requestedMonitorCountry: string | null = null;
+      if (rawRequestedCountry) {
+        requestedMonitorCountry = normalizeCountryCodeStrict(rawRequestedCountry);
+        if (!requestedMonitorCountry) {
+          return jsonResponseWithHeaders({
+            success: false,
+            error: "INVALID_COUNTRY_CODE",
+            message: "Invalid country filter.",
+          }, 400, NO_STORE_HEADERS);
+        }
+        if (!hasStudioAuthorityForCountry(identity, requestedMonitorCountry, STUDIO_READ_ROLES)) {
+          return jsonResponseWithHeaders({
+            success: false,
+            error: "COUNTRY_SCOPE_FORBIDDEN",
+            message: "Requested country is outside your assigned Studio scope.",
+          }, 403, NO_STORE_HEADERS);
+        }
       }
 
       const statusParam = (url.searchParams.get("status") || "all").toLowerCase().trim();
       const allowedMonitorStatuses = ["all", "active", "offered", "confirmed", "needs_assistance", "closed"];
       if (!allowedMonitorStatuses.includes(statusParam)) {
-        return jsonResponse({
+        return jsonResponseWithHeaders({
           success: false,
           error: "INVALID_STATUS_FILTER",
           message: "Unsupported dispatch status filter.",
-        }, 400);
+        }, 400, NO_STORE_HEADERS);
       }
 
       const rawLimit = Number.parseInt(url.searchParams.get("limit") || "100", 10);
       const boundedLimit = Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), 200) : 100;
 
-      const adminScopeMonitor = await resolveAdminCountryScope(supabase, user);
-      if (!adminScopeMonitor.isSuperAdmin && !adminScopeMonitor.countryScope) {
-        return jsonResponse({
-          success: false,
-          error: "COUNTRY_SCOPE_FORBIDDEN",
-          message: "No active country scope assigned for inquiry monitor access.",
-        }, 403);
-      }
       if (rawPartnerId) {
-        const monitorPartnerScope = await assertPartnerWithinAdminScope(supabase, adminScopeMonitor, rawPartnerId);
-        if (!monitorPartnerScope.allowed) {
-          return jsonResponse({
-            success: false,
-            error: "COUNTRY_SCOPE_FORBIDDEN",
-            message: "Requested partner belongs to a country outside your assigned Studio scope.",
-          }, 403);
-        }
+        const monitorPartnerScope = await assertPartnerWithinStudioAuthority(
+          supabase,
+          identity,
+          rawPartnerId,
+          STUDIO_READ_ROLES
+        );
+        if (!monitorPartnerScope.ok) return monitorPartnerScope.response;
       }
 
       const { data: monitorData, error: monitorErr } = await supabase.rpc("fetch_admin_inquiry_dispatch_log_secure", {
@@ -550,58 +1770,70 @@ serve(async (req: Request) => {
         p_limit: boundedLimit,
       });
       if (monitorErr) {
-        return jsonResponse({ success: false, error: "DATABASE_ERROR", message: monitorErr.message }, 500);
+        return jsonResponseWithHeaders({ success: false, error: "DATABASE_ERROR", message: "Failed to load inquiry dispatch monitor." }, 500, NO_STORE_HEADERS);
       }
-      if (!adminScopeMonitor.isSuperAdmin && adminScopeMonitor.countryScope && monitorData && Array.isArray(monitorData.inquiries)) {
+
+      const allowedCountryFilter: string[] | null = requestedMonitorCountry
+        ? [requestedMonitorCountry]
+        : identity.isGlobalOperator
+        ? null
+        : readableCountries;
+
+      if (allowedCountryFilter && monitorData && Array.isArray(monitorData.inquiries)) {
+        const allowedSet = new Set(allowedCountryFilter);
         const scopedPartnerIds = new Set<string>();
         const { data: countryPartners } = await supabase
           .from("partners")
           .select("id")
-          .eq("country_code", adminScopeMonitor.countryScope);
+          .in("country_code", allowedCountryFilter);
         for (const row of countryPartners || []) {
           if (row?.id) scopedPartnerIds.add(String(row.id));
         }
         monitorData.inquiries = monitorData.inquiries.filter((inq: any) => {
-          const inqCountry = String(inq?.country_code || "").trim().toUpperCase();
-          if (inqCountry) return inqCountry === adminScopeMonitor.countryScope;
+          const inqCountry = normalizeCountryCodeStrict(inq?.country_code);
+          if (inqCountry) return allowedSet.has(inqCountry);
           const pid = String(inq?.partner_id || inq?.assigned_partner_id || "");
           return pid ? scopedPartnerIds.has(pid) : false;
         });
       }
-      return jsonResponse(monitorData, monitorData?.success ? 200 : 400);
+      return jsonResponseWithHeaders(monitorData, monitorData?.success ? 200 : 400, NO_STORE_HEADERS);
     }
 
     // 2b. STUDIO / ADMIN ENDPOINT: /admin/profile-queue (GET)
-    if (pathname.endsWith("/admin/profile-queue") && req.method === "GET") {
-      if (req.headers.has("x-partner-session") && !req.headers.has("authorization")) {
-        return jsonResponse({
-          success: false,
-          error: "UNAUTHORIZED",
-          message: "Partner sessions are not authorized to perform administrative or editorial profile reviews.",
-        }, 403);
-      }
+    if (routePath === "/admin/profile-queue" && method === "GET") {
+      const studioAuth = await verifyAuthoritativeStudioAdmin(req, supabase, deps);
+      if (!studioAuth.ok) return studioAuth.response;
+      const identity = studioAuth.identity;
 
-      const authHeader = req.headers.get("Authorization");
-      if (!authHeader || !authHeader.startsWith("Bearer ")) {
-        return jsonResponse({ success: false, error: "UNAUTHORIZED", message: "Valid Studio authentication is required." }, 401);
-      }
-
-      const token = authHeader.substring(7).trim();
-      const { data: { user }, error: authErr } = await supabase.auth.getUser(token);
-      if (authErr || !user) {
-        return jsonResponse({ success: false, error: "UNAUTHORIZED", message: "Valid Studio authentication is required." }, 401);
-      }
-
-      const isAllowedRole2 = hasAllowedStudioRole(user);
-
-      if (!isAllowedRole2) {
-        return jsonResponse({ success: false, error: "FORBIDDEN", message: "Editorial review access is restricted." }, 403);
+      const readableCountries = getAuthorizedStudioCountries(identity, STUDIO_READ_ROLES);
+      if (!identity.isGlobalOperator && readableCountries.length === 0) {
+        return jsonResponseWithHeaders({ success: false, error: "FORBIDDEN", message: "Editorial review access is restricted." }, 403, NO_STORE_HEADERS);
       }
 
       const statusParam = (url.searchParams.get("status") || "pending_review").toLowerCase().trim();
       const allowedStatuses = ["pending_review", "changes_requested", "approved", "all"];
       if (!allowedStatuses.includes(statusParam)) {
-        return jsonResponse({ success: false, error: "INVALID_STATUS_FILTER", message: "Unsupported Partner Passport review status filter." }, 400);
+        return jsonResponseWithHeaders({ success: false, error: "INVALID_STATUS_FILTER", message: "Unsupported Partner Passport review status filter." }, 400, NO_STORE_HEADERS);
+      }
+
+      const rawQueueCountry = (url.searchParams.get("country") || url.searchParams.get("country_code") || "").trim();
+      let requestedQueueCountry: string | null = null;
+      if (rawQueueCountry) {
+        requestedQueueCountry = normalizeCountryCodeStrict(rawQueueCountry);
+        if (!requestedQueueCountry) {
+          return jsonResponseWithHeaders({
+            success: false,
+            error: "INVALID_COUNTRY_CODE",
+            message: "Invalid country filter.",
+          }, 400, NO_STORE_HEADERS);
+        }
+        if (!hasStudioAuthorityForCountry(identity, requestedQueueCountry, STUDIO_READ_ROLES)) {
+          return jsonResponseWithHeaders({
+            success: false,
+            error: "COUNTRY_SCOPE_FORBIDDEN",
+            message: "Requested country is outside your assigned Studio scope.",
+          }, 403, NO_STORE_HEADERS);
+        }
       }
 
       let query = supabase
@@ -617,40 +1849,45 @@ serve(async (req: Request) => {
           partner_type, website, guide_licence, pib, languages, transport_capacity, transport_arrangement, transport_capacities, notice_window,
           medical_credentials, medical_verification_status,
           hospitality_profile_draft, hospitality_profile_published, hospitality_verification_status,
-          partners!inner ( id, public_code, name, country_code, status, studio_lifecycle_stage, studio_verification_status, concierge_routing_eligible, studio_verification_details, studio_last_verified, studio_profile_overrides )
-        `);
-
-      const adminScopeQueue = await resolveAdminCountryScope(supabase, user);
-      if (!adminScopeQueue.isSuperAdmin && !adminScopeQueue.countryScope) {
-        return jsonResponse({
-          success: false,
-          error: "COUNTRY_SCOPE_FORBIDDEN",
-          message: "No active country scope assigned for partner review queue access.",
-        }, 403);
-      }
-      const requestedQueueCountry = (url.searchParams.get("country") || "").trim().toUpperCase();
-      const effectiveQueueCountry = !adminScopeQueue.isSuperAdmin && adminScopeQueue.countryScope
-        ? adminScopeQueue.countryScope
-        : requestedQueueCountry || null;
+          partners!inner ( id, public_code, name, country_code, status, is_onboarding_template, studio_lifecycle_stage, studio_verification_status, concierge_routing_eligible, studio_verification_details, studio_last_verified, studio_profile_overrides )
+        `)
+        .eq("partners.is_onboarding_template", false);
 
       if (statusParam === "all") {
         query = query.in("review_status", ["pending_review", "changes_requested", "approved", "rejected"]);
       } else {
         query = query.eq("review_status", statusParam);
       }
-      if (effectiveQueueCountry) {
-        query = query.eq("partners.country_code", effectiveQueueCountry);
+
+      if (requestedQueueCountry) {
+        query = query.eq("partners.country_code", requestedQueueCountry);
+      } else if (!identity.isGlobalOperator) {
+        query = query.in("partners.country_code", readableCountries);
       }
 
       const { data: records, error: dbErr } = await query;
       if (dbErr) {
-        return jsonResponse({ success: false, error: "DATABASE_ERROR", message: "Failed to fetch partner profile review queue." }, 500);
+        return jsonResponseWithHeaders({ success: false, error: "DATABASE_ERROR", message: "Failed to fetch partner profile review queue." }, 500, NO_STORE_HEADERS);
       }
 
       const statusPriority: Record<string, number> = { pending_review: 1, changes_requested: 2, approved: 3, rejected: 4 };
+      const allowedCountrySet = requestedQueueCountry
+        ? new Set([requestedQueueCountry])
+        : identity.isGlobalOperator
+        ? null
+        : new Set(readableCountries);
+
+      const safeRecords = (records || []).filter((row: any) => {
+        const partner = row?.partners;
+        if (!partner || partner.is_onboarding_template !== false) return false;
+        const cc = normalizeCountryCodeStrict(partner.country_code);
+        if (!cc) return false;
+        if (allowedCountrySet && !allowedCountrySet.has(cc)) return false;
+        return true;
+      });
 
       const profiles = await Promise.all(
-        (records || []).map(async (row: any) => {
+        safeRecords.map(async (row: any) => {
           const partner = row.partners || {};
           const isApproved = row.review_status === "approved";
           const photoPath = isApproved ? row.published_photo_path : row.draft_photo_path;
@@ -777,44 +2014,35 @@ serve(async (req: Request) => {
         return (a.partner_code || "").localeCompare(b.partner_code || "");
       });
 
-      return jsonResponse({
+      return jsonResponseWithHeaders({
         success: true,
         status_filter: statusParam,
         count: profiles.length,
         profiles,
-      });
+      }, 200, NO_STORE_HEADERS);
     }
 
     // 2c. STUDIO / ADMIN ENDPOINTS: /studio/made-in-serbia/*
-    if (pathname.includes("/studio/made-in-serbia/")) {
-      if (req.headers.has("x-partner-session") && !req.headers.has("authorization")) {
-        return jsonResponse({
+    if (routePath.startsWith("/studio/made-in-serbia/")) {
+      const studioAuth = await verifyAuthoritativeStudioAdmin(req, supabase, deps);
+      if (!studioAuth.ok) return studioAuth.response;
+      const identity = studioAuth.identity;
+
+      const isReadRoute = routePath === "/studio/made-in-serbia/overview" && method === "GET";
+      const requiredMisRoles = isReadRoute ? STUDIO_READ_ROLES : STUDIO_MUTATION_ROLES;
+      if (!hasStudioAuthorityForCountry(identity, "RS", requiredMisRoles)) {
+        const hasReadOnlyRsGrant = !identity.isGlobalOperator && identity.countryGrants.has("RS");
+        return jsonResponseWithHeaders({
           success: false,
-          error: "UNAUTHORIZED",
-          message: "Partner sessions are not authorized to access Made in Serbia Studio governance routes.",
-        }, 403);
-      }
-
-      const authHeader = req.headers.get("Authorization");
-      if (!authHeader || !authHeader.startsWith("Bearer ")) {
-        return jsonResponse({ success: false, error: "UNAUTHORIZED", message: "Studio authentication is required." }, 401);
-      }
-
-      const token = authHeader.substring(7).trim();
-      const { data: { user }, error: authErr } = await supabase.auth.getUser(token);
-      if (authErr || !user) {
-        return jsonResponse({ success: false, error: "UNAUTHORIZED", message: "Invalid or expired Studio session." }, 401);
-      }
-      if (!hasAllowedStudioRole(user)) {
-        return jsonResponse({ success: false, error: "FORBIDDEN", message: "Studio editorial authorization required." }, 403);
-      }
-      const adminScopeMis = await resolveAdminCountryScope(supabase, user);
-      if (!isCountryWithinAdminScope(adminScopeMis, "RS")) {
-        return jsonResponse({ success: false, error: "COUNTRY_SCOPE_FORBIDDEN", message: "Made in Serbia Studio governance is restricted to RS-scoped admins or Super Admin." }, 403);
+          error: hasReadOnlyRsGrant ? "FORBIDDEN" : "COUNTRY_SCOPE_FORBIDDEN",
+          message: hasReadOnlyRsGrant
+            ? "Your assigned Studio role is read-only and cannot mutate Made in Serbia governance records."
+            : "Made in Serbia Studio governance is restricted to authorized RS-scoped operators or Global Super Admin / Creator.",
+        }, 403, NO_STORE_HEADERS);
       }
 
       // GET /studio/made-in-serbia/overview
-      if (pathname.endsWith("/studio/made-in-serbia/overview") && req.method === "GET") {
+      if (routePath === "/studio/made-in-serbia/overview" && method === "GET") {
         const [
           { data: flagRow },
           { data: producers, error: pErr },
@@ -828,19 +2056,19 @@ serve(async (req: Request) => {
           supabase.from("system_settings").select("value").eq("key", "made_in_serbia_supabase_read").maybeSingle(),
           supabase.from("made_in_serbia_producers").select("*").order("created_at", { ascending: true }),
           supabase.from("made_in_serbia_products").select("*, made_in_serbia_producers(id, slug, maker_name, maker_verified, origin_locality, origin_region_code)").order("created_at", { ascending: true }),
-          supabase.from("partner_made_in_serbia_capabilities").select("*, partners(id, public_code, name, status)").order("updated_at", { ascending: false }),
-          supabase.from("partner_made_in_serbia_product_roles").select("*, partners(id, public_code, name, status), made_in_serbia_products(id, slug, product_name_en)").order("updated_at", { ascending: false }),
-          supabase.from("made_in_serbia_offers").select("*, partners(id, public_code, name), made_in_serbia_products(id, slug, product_name_en)").order("starts_at", { ascending: true }),
+          supabase.from("partner_made_in_serbia_capabilities").select("*, partners(id, public_code, name, status, country_code, is_onboarding_template, studio_verification_status)").order("updated_at", { ascending: false }),
+          supabase.from("partner_made_in_serbia_product_roles").select("*, partners(id, public_code, name, status, country_code, is_onboarding_template, studio_verification_status), made_in_serbia_products(id, slug, product_name_en)").order("updated_at", { ascending: false }),
+          supabase.from("made_in_serbia_offers").select("*, partners(id, public_code, name, status, country_code, is_onboarding_template, studio_verification_status), made_in_serbia_products(id, slug, product_name_en)").order("starts_at", { ascending: true }),
           supabase.from("made_in_serbia_product_recommendations").select("id, product_id, recommendation_id, is_primary, display_order, recommendations(id, source_id, title)").order("display_order", { ascending: true }),
           supabase.from("recommendations").select("id, source_id, title, location").order("source_id", { ascending: true }),
         ]);
 
         const firstErr = pErr || prErr || cErr || rlErr || oErr || plErr || recErr;
         if (firstErr) {
-          return jsonResponse({ success: false, error: "DATABASE_ERROR", message: firstErr.message }, 500);
+          return jsonResponseWithHeaders({ success: false, error: "DATABASE_ERROR", message: "Failed to load Made in Serbia overview." }, 500, NO_STORE_HEADERS);
         }
 
-        return jsonResponse({
+        return jsonResponseWithHeaders({
           success: true,
           supabase_read_enabled: String(flagRow?.value || "false").toLowerCase() === "true",
           producers: producers || [],
@@ -850,66 +2078,113 @@ serve(async (req: Request) => {
           offers: offers || [],
           product_links: productLinks || [],
           available_recommendations: recommendationsList || [],
-        });
+        }, 200, NO_STORE_HEADERS);
       }
 
       // POST /studio/made-in-serbia/review-capability
-      if (pathname.endsWith("/studio/made-in-serbia/review-capability") && req.method === "POST") {
-        const body = await req.json().catch(() => ({}));
+      if (routePath === "/studio/made-in-serbia/review-capability" && method === "POST") {
+        const body = await req.json().catch(() => null);
+        if (!isPlainObject(body)) {
+          return jsonResponseWithHeaders({ success: false, error: "INVALID_REQUEST", message: "Invalid JSON request body." }, 400, NO_STORE_HEADERS);
+        }
         const { capability_id, new_status, reviewer_note, translation_overrides } = body;
         if (!capability_id || !new_status) {
-          return jsonResponse({ success: false, error: "MISSING_FIELDS", message: "capability_id and new_status are required." }, 400);
+          return jsonResponseWithHeaders({ success: false, error: "MISSING_FIELDS", message: "capability_id and new_status are required." }, 400, NO_STORE_HEADERS);
         }
-        return invokeRpc(supabase, "review_partner_mis_capability_secure", {
-          p_capability_id: capability_id,
-          p_new_status: new_status,
-          p_reviewer_note: reviewer_note || null,
-          p_reviewed_by: user.id,
-          p_translation_overrides: translation_overrides || null,
-        });
+        return invokeRpc(
+          supabase,
+          "review_partner_mis_capability_secure",
+          {
+            p_capability_id: capability_id,
+            p_new_status: new_status,
+            p_reviewer_note: reviewer_note || null,
+            p_reviewed_by: identity.userId,
+            p_translation_overrides: translation_overrides || null,
+          },
+          NO_STORE_HEADERS
+        );
       }
 
       // POST /studio/made-in-serbia/review-product-role
-      if (pathname.endsWith("/studio/made-in-serbia/review-product-role") && req.method === "POST") {
-        const body = await req.json().catch(() => ({}));
+      if (routePath === "/studio/made-in-serbia/review-product-role" && method === "POST") {
+        const body = await req.json().catch(() => null);
+        if (!isPlainObject(body)) {
+          return jsonResponseWithHeaders({ success: false, error: "INVALID_REQUEST", message: "Invalid JSON request body." }, 400, NO_STORE_HEADERS);
+        }
         const { product_role_id, new_status, reviewer_note, curator_locked } = body;
         if (!product_role_id || !new_status) {
-          return jsonResponse({ success: false, error: "MISSING_FIELDS", message: "product_role_id and new_status are required." }, 400);
+          return jsonResponseWithHeaders({ success: false, error: "MISSING_FIELDS", message: "product_role_id and new_status are required." }, 400, NO_STORE_HEADERS);
         }
-        return invokeRpc(supabase, "review_partner_mis_product_role_secure", {
-          p_product_role_id: product_role_id,
-          p_new_status: new_status,
-          p_reviewer_note: reviewer_note || null,
-          p_curator_locked: Boolean(curator_locked),
-          p_reviewed_by: user.id,
-        });
+        return invokeRpc(
+          supabase,
+          "review_partner_mis_product_role_secure",
+          {
+            p_product_role_id: product_role_id,
+            p_new_status: new_status,
+            p_reviewer_note: reviewer_note || null,
+            p_curator_locked: Boolean(curator_locked),
+            p_reviewed_by: identity.userId,
+          },
+          NO_STORE_HEADERS
+        );
       }
 
       // POST /studio/made-in-serbia/offer
-      if (pathname.endsWith("/studio/made-in-serbia/offer") && req.method === "POST") {
-        const body = await req.json().catch(() => ({}));
+      if (routePath === "/studio/made-in-serbia/offer" && method === "POST") {
+        const body = await req.json().catch(() => null);
+        if (!isPlainObject(body)) {
+          return jsonResponseWithHeaders({ success: false, error: "INVALID_REQUEST", message: "Invalid JSON request body." }, 400, NO_STORE_HEADERS);
+        }
         if (body.action === "update_status") {
           const { offer_id, status, reason } = body;
           if (!offer_id || !status) {
-            return jsonResponse({ success: false, error: "MISSING_FIELDS", message: "offer_id and status are required." }, 400);
+            return jsonResponseWithHeaders({ success: false, error: "MISSING_FIELDS", message: "offer_id and status are required." }, 400, NO_STORE_HEADERS);
           }
-          return invokeRpc(supabase, "update_mis_offer_status_secure", {
-            p_offer_id: offer_id,
-            p_new_status: status,
-            p_reason: reason || null,
-            p_actor_partner_id: null,
-            p_actor_admin_uid: user.id,
-          });
+          return invokeRpc(
+            supabase,
+            "update_mis_offer_status_secure",
+            {
+              p_offer_id: offer_id,
+              p_new_status: status,
+              p_reason: reason || null,
+              p_actor_partner_id: null,
+              p_actor_admin_uid: identity.userId,
+            },
+            NO_STORE_HEADERS
+          );
         }
 
-        const offer = body.offer || {};
+        const offer = isPlainObject(body.offer) ? body.offer : {};
         const offerId = body.offer_id || null;
         if (!offer.product_id || !offer.partner_id || !offer.product_role_id || !offer.starts_at || !offer.ends_at || !offer.request_deadline) {
-          return jsonResponse({
+          return jsonResponseWithHeaders({
             success: false,
             error: "MISSING_FIELDS",
             message: "product_id, partner_id, product_role_id, starts_at, ends_at, and request_deadline are required.",
-          }, 400);
+          }, 400, NO_STORE_HEADERS);
+        }
+
+        const misPartnerCheck = await assertPartnerWithinStudioAuthority(
+          supabase,
+          identity,
+          String(offer.partner_id),
+          STUDIO_MUTATION_ROLES,
+          { rejectTemplate: true }
+        );
+        if (!misPartnerCheck.ok) return misPartnerCheck.response;
+        if (misPartnerCheck.partner.country_code !== "RS") {
+          return jsonResponseWithHeaders({
+            success: false,
+            error: "COUNTRY_SCOPE_FORBIDDEN",
+            message: "Made in Serbia offers may only be assigned to Serbian (RS) partners.",
+          }, 403, NO_STORE_HEADERS);
+        }
+        if (misPartnerCheck.partner.status !== "active" || !isPartnerStudioVerified(misPartnerCheck.partner.studio_verification_status)) {
+          return jsonResponseWithHeaders({
+            success: false,
+            error: "PARTNER_NOT_ELIGIBLE",
+            message: "Partner must be active and Studio-verified before publishing a Made in Serbia offer.",
+          }, 403, NO_STORE_HEADERS);
         }
 
         const writePayload = {
@@ -931,7 +2206,7 @@ serve(async (req: Request) => {
           min_guests: Math.max(1, Number(offer.min_guests || 1)),
           max_guests: offer.max_guests ? Math.max(1, Number(offer.max_guests)) : 8,
           status: ["draft", "published", "full", "cancelled", "suspended"].includes(String(offer.status)) ? String(offer.status) : "draft",
-          created_by: user.id,
+          created_by: identity.userId,
           updated_at: new Date().toISOString(),
         };
 
@@ -941,14 +2216,17 @@ serve(async (req: Request) => {
 
         const { data: savedOffer, error: saveErr } = await op;
         if (saveErr) {
-          return jsonResponse({ success: false, error: "DATABASE_ERROR", message: saveErr.message }, 400);
+          return jsonResponseWithHeaders({ success: false, error: "DATABASE_ERROR", message: "Failed to save Made in Serbia offer." }, 400, NO_STORE_HEADERS);
         }
-        return jsonResponse({ success: true, offer: savedOffer });
+        return jsonResponseWithHeaders({ success: true, offer: savedOffer }, 200, NO_STORE_HEADERS);
       }
 
       // POST /studio/made-in-serbia/product-links
-      if (pathname.endsWith("/studio/made-in-serbia/product-links") && req.method === "POST") {
-        const body = await req.json().catch(() => ({}));
+      if (routePath === "/studio/made-in-serbia/product-links" && method === "POST") {
+        const body = await req.json().catch(() => null);
+        if (!isPlainObject(body)) {
+          return jsonResponseWithHeaders({ success: false, error: "INVALID_REQUEST", message: "Invalid JSON request body." }, 400, NO_STORE_HEADERS);
+        }
         const productId = typeof body.product_id === "string" ? body.product_id.trim() : "";
         const sourceIds: string[] = Array.isArray(body.recommendation_source_ids)
           ? Array.from(
@@ -966,7 +2244,7 @@ serve(async (req: Request) => {
         const hasRegionalSig = typeof body.regional_signature === "boolean";
 
         if (!productId) {
-          return jsonResponse({ success: false, error: "MISSING_FIELDS", message: "product_id is required." }, 400);
+          return jsonResponseWithHeaders({ success: false, error: "MISSING_FIELDS", message: "product_id is required." }, 400, NO_STORE_HEADERS);
         }
 
         // Resolve canonical recommendation UUIDs by source_id
@@ -978,7 +2256,7 @@ serve(async (req: Request) => {
             .in("source_id", sourceIds);
 
           if (recLookupErr) {
-            return jsonResponse({ success: false, error: "DATABASE_ERROR", message: recLookupErr.message }, 500);
+            return jsonResponseWithHeaders({ success: false, error: "DATABASE_ERROR", message: "Failed to resolve recommendation links." }, 500, NO_STORE_HEADERS);
           }
           resolvedRecs = recRows || [];
         }
@@ -1009,7 +2287,7 @@ serve(async (req: Request) => {
           .eq("product_id", productId);
 
         if (delErr) {
-          return jsonResponse({ success: false, error: "DATABASE_ERROR", message: delErr.message }, 500);
+          return jsonResponseWithHeaders({ success: false, error: "DATABASE_ERROR", message: "Failed to update product recommendation links." }, 500, NO_STORE_HEADERS);
         }
 
         if (orderedLinks.length > 0) {
@@ -1017,7 +2295,7 @@ serve(async (req: Request) => {
             .from("made_in_serbia_product_recommendations")
             .insert(orderedLinks);
           if (insErr) {
-            return jsonResponse({ success: false, error: "DATABASE_ERROR", message: insErr.message }, 500);
+            return jsonResponseWithHeaders({ success: false, error: "DATABASE_ERROR", message: "Failed to persist product recommendation links." }, 500, NO_STORE_HEADERS);
           }
         }
 
@@ -1036,45 +2314,108 @@ serve(async (req: Request) => {
           .eq("id", productId);
 
         if (prodUpdErr) {
-          return jsonResponse({ success: false, error: "DATABASE_ERROR", message: prodUpdErr.message }, 500);
+          return jsonResponseWithHeaders({ success: false, error: "DATABASE_ERROR", message: "Failed to update Made in Serbia product metadata." }, 500, NO_STORE_HEADERS);
         }
 
-        return jsonResponse({
+        return jsonResponseWithHeaders({
           success: true,
           product_id: productId,
           linked_count: orderedLinks.length,
           unresolved_source_ids: sourceIds.filter((s) => !recBySourceId.has(s)),
           regional_signature: hasRegionalSig ? Boolean(body.regional_signature) : undefined,
-        });
+        }, 200, NO_STORE_HEADERS);
       }
 
-      return jsonResponse({ success: false, error: "NOT_FOUND", message: `Studio Made in Serbia route '${pathname}' not found.` }, 404);
+      return jsonResponseWithHeaders({ success: false, error: "NOT_FOUND", message: `Studio Made in Serbia route '${pathname}' not found.` }, 404, NO_STORE_HEADERS);
     }
 
     // 3. OPERATIONAL ENDPOINTS (REQUIRE x-partner-session HEADER)
     const rawToken = req.headers.get("x-partner-session");
     if (!rawToken || !rawToken.trim()) {
-      return jsonResponse({ success: false, error: "UNAUTHORIZED", message: "Missing x-partner-session header credential." }, 401);
+      return safeErrorResponse("UNAUTHORIZED", "Missing x-partner-session header credential.", 401);
     }
 
     const tokenHash = await sha256Hex(rawToken.trim());
 
-    const { data: sessionData, error: sessionErr } = await supabase.rpc("validate_partner_session", { p_token_hash: tokenHash });
-    if (sessionErr || !sessionData || !sessionData.valid) {
-      return jsonResponse({
-        success: false,
-        error: sessionData?.error_code || "UNAUTHORIZED",
-        message: sessionData?.message || "Invalid or expired partner session.",
-      }, 401);
+    let sessionRpcRes: { data: any; error: any };
+    try {
+      sessionRpcRes = await supabase.rpc("validate_partner_session", { p_token_hash: tokenHash });
+    } catch {
+      return safeErrorResponse("SESSION_VALIDATION_UNAVAILABLE", "Unable to validate partner session right now.", 503);
+    }
+
+    const { data: sessionData, error: sessionErr } = sessionRpcRes || {};
+    if (sessionErr) {
+      return safeErrorResponse("SESSION_VALIDATION_UNAVAILABLE", "Unable to validate partner session right now.", 503);
+    }
+    if (!isPlainObject(sessionData) || typeof sessionData.valid !== "boolean") {
+      return safeErrorResponse("INVALID_BACKEND_RESPONSE", "Unexpected session validation response.", 502);
+    }
+    if (!sessionData.valid || typeof sessionData.partner_id !== "string" || !sessionData.partner_id.trim()) {
+      const errCode = typeof sessionData.error_code === "string" && sessionData.error_code.trim()
+        ? sessionData.error_code.trim()
+        : "UNAUTHORIZED";
+      return safeErrorResponse(
+        errCode,
+        sanitizeSafeMessage(sessionData.message, "Invalid or expired partner session."),
+        401
+      );
+    }
+
+    if (
+      typeof sessionData.is_onboarding_template !== "boolean" ||
+      typeof sessionData.must_change_pin !== "boolean"
+    ) {
+      return safeErrorResponse(
+        "INVALID_BACKEND_RESPONSE",
+        "Unexpected session validation response.",
+        502
+      );
     }
 
     const partnerId = sessionData.partner_id;
+    const isTemplateSession = sessionData.is_onboarding_template;
+    const mustChangePin = sessionData.must_change_pin;
+
+    const isLogoutRoute = routePath === "/logout" && method === "POST";
+    const isMeRoute = routePath === "/me" && method === "GET";
+    const isChangePinRoute = routePath === "/change-pin" && method === "POST";
+
+    // STRICT SESSION CONFINEMENT (Stage P2.2A):
+    // 1. Template sessions: ONLY /onboarding/complete (handled above), minimal GET /me, and POST /logout.
+    if (isTemplateSession) {
+      if (isChangePinRoute) {
+        return safeErrorResponse(
+          "TEMPLATE_USE_ONBOARDING_RPC",
+          "Shared onboarding accounts must complete registration through /onboarding/complete.",
+          403
+        );
+      }
+      if (!isLogoutRoute && !isMeRoute) {
+        return safeErrorResponse(
+          "TEMPLATE_SESSION_RESTRICTED",
+          "Onboarding template sessions cannot access operational partner endpoints.",
+          403
+        );
+      }
+    }
+
+    // 2. Individual sessions requiring mandatory PIN replacement: ONLY minimal GET /me, POST /logout, POST /change-pin.
+    if (!isTemplateSession && mustChangePin) {
+      if (!isLogoutRoute && !isMeRoute && !isChangePinRoute) {
+        return safeErrorResponse(
+          "PIN_CHANGE_REQUIRED",
+          "You must replace your temporary PIN before accessing partner portal features.",
+          403
+        );
+      }
+    }
 
     // ENDPOINT: /assigned-recommendations (GET)
     // partnerId comes exclusively from validate_partner_session above.
-    if (pathname.endsWith("/assigned-recommendations") && req.method === "GET") {
+    if (routePath === "/assigned-recommendations" && method === "GET") {
       if (typeof partnerId !== "string" || !partnerId.trim()) {
-        return jsonResponse({ success: false, error: "UNAUTHORIZED", message: "Invalid partner session identity." }, 401);
+        return safeErrorResponse("UNAUTHORIZED", "Invalid partner session identity.", 401);
       }
 
       const { data: assignments, error: assignErr } = await supabase
@@ -1086,7 +2427,7 @@ serve(async (req: Request) => {
         .in("participation_state", ["introduction_ready", "introduced", "confirmed"]);
 
       if (assignErr) {
-        return jsonResponse({ success: false, error: "DATABASE_ERROR", message: assignErr.message }, 500);
+        return safeErrorResponse("DATABASE_ERROR", "Unable to load assigned recommendations.", 500);
       }
 
       const rawRows = assignments || [];
@@ -1135,13 +2476,65 @@ serve(async (req: Request) => {
     }
 
     // ENDPOINT: /logout
-    if (pathname.endsWith("/logout") && req.method === "POST") {
+    if (isLogoutRoute) {
       await supabase.rpc("revoke_partner_session", { p_token_hash: tokenHash });
-      return jsonResponse({ success: true, message: "Logged out successfully." });
+      return jsonResponseWithHeaders({ success: true, message: "Logged out successfully." }, 200, NO_STORE_HEADERS);
     }
 
     // ENDPOINT: /me
-    if (pathname.endsWith("/me") && req.method === "GET") {
+    if (isMeRoute) {
+      // Minimal allowlisted profile for restricted onboarding template sessions (zero operational/profile DB reads)
+      if (isTemplateSession) {
+        const tplCountry =
+          typeof sessionData.onboarding_country_code === "string" && sessionData.onboarding_country_code.trim()
+            ? sessionData.onboarding_country_code.trim().toUpperCase()
+            : typeof sessionData.country_code === "string" && sessionData.country_code.trim()
+              ? sessionData.country_code.trim().toUpperCase()
+              : null;
+        return jsonResponseWithHeaders(
+          {
+            success: true,
+            partner: {
+              id: partnerId,
+              public_code: typeof sessionData.public_code === "string" ? sessionData.public_code : null,
+              name: typeof sessionData.name === "string" ? sessionData.name : null,
+              country_code: tplCountry,
+              onboarding_country_code: tplCountry,
+              is_onboarding_template: true,
+              must_change_pin: true,
+              expires_at: sessionData.expires_at ?? null,
+            },
+          },
+          200,
+          NO_STORE_HEADERS
+        );
+      }
+
+      // Minimal allowlisted profile for individual sessions requiring mandatory PIN replacement
+      if (mustChangePin) {
+        const indCountry =
+          typeof sessionData.country_code === "string" && sessionData.country_code.trim()
+            ? sessionData.country_code.trim().toUpperCase()
+            : null;
+        return jsonResponseWithHeaders(
+          {
+            success: true,
+            partner: {
+              id: partnerId,
+              public_code: typeof sessionData.public_code === "string" ? sessionData.public_code : null,
+              name: typeof sessionData.name === "string" ? sessionData.name : null,
+              country_code: indCountry,
+              status: "active",
+              is_onboarding_template: false,
+              must_change_pin: true,
+              expires_at: sessionData.expires_at ?? null,
+            },
+          },
+          200,
+          NO_STORE_HEADERS
+        );
+      }
+
       const { data: partnerRow } = await supabase
         .from("partners")
         .select("id, public_code, name, country_code, status, is_open_for_inquiries, contact_preference, must_change_pin, contact_phone, contact_email")
@@ -1164,6 +2557,7 @@ serve(async (req: Request) => {
           status: partnerRow?.status || sessionData.status || "active",
           is_open_for_inquiries: partnerRow?.is_open_for_inquiries ?? true,
           contact_preference: partnerRow?.contact_preference || "WhatsApp",
+          is_onboarding_template: false,
           must_change_pin: sessionData.must_change_pin,
           expires_at: sessionData.expires_at,
           contact_phone: profileContent?.published_contact_phone || profileContent?.draft_contact_phone || partnerRow?.contact_phone || null,
@@ -1173,8 +2567,7 @@ serve(async (req: Request) => {
     }
 
     // ENDPOINT: /me/contact (POST)
-    const cleanPathName = pathname.toLowerCase();
-    if ((cleanPathName.endsWith("/me/contact") || cleanPathName.endsWith("/me/contact/")) && req.method.toUpperCase() === "POST") {
+    if (routePath.toLowerCase() === "/me/contact" && method === "POST") {
       const body = await req.json().catch(() => ({}));
       const { contact_phone, contact_email } = body;
 
@@ -1185,63 +2578,176 @@ serve(async (req: Request) => {
       });
     }
 
-    // ENDPOINT: /change-pin (POST)
-    if (pathname.endsWith("/change-pin") && req.method === "POST") {
-      const body = await req.json().catch(() => ({}));
-      const { current_pin, new_pin, confirm_new_pin, partner_name } = body;
-
-      if (!current_pin || !new_pin || !confirm_new_pin) {
-        return jsonResponse({
-          success: false,
-          error: "MISSING_FIELDS",
-          message: "Trenutni PIN, novi PIN i potvrda novog PIN-a su obavezni.",
-        }, 400);
+    // ENDPOINT: /change-pin (POST — INDIVIDUAL PARTNERS ONLY; TEMPLATES REJECTED ABOVE)
+    if (isChangePinRoute) {
+      let body: any;
+      try {
+        body = await req.json();
+      } catch {
+        return safeErrorResponse("INVALID_REQUEST", "Invalid JSON request body.", 400);
+      }
+      if (!isPlainObject(body)) {
+        return safeErrorResponse("INVALID_REQUEST", "Invalid request body.", 400);
       }
 
-      if (partner_name && String(partner_name).trim().length > 16) {
-        return jsonResponse({
-          success: false,
-          error: "NAME_TOO_LONG",
-          message: "Naziv partnera ne može biti duži od 16 karaktera.",
-        }, 400);
+      const currentPin = typeof body.current_pin === "string" ? body.current_pin.trim() : "";
+      const newPin = typeof body.new_pin === "string" ? body.new_pin.trim() : "";
+      const confirmNewPin = typeof body.confirm_new_pin === "string" ? body.confirm_new_pin.trim() : "";
+      const partnerName = typeof body.partner_name === "string" && body.partner_name.trim()
+        ? body.partner_name.trim()
+        : null;
+
+      if (!currentPin || !newPin || !confirmNewPin) {
+        return safeErrorResponse(
+          "MISSING_FIELDS",
+          "Trenutni PIN, novi PIN i potvrda novog PIN-a su obavezni.",
+          400
+        );
       }
 
-      const { data: pinData, error: pinErr } = await supabase.rpc("change_partner_pin_secure", {
-        p_partner_id: partnerId,
-        p_current_pin: String(current_pin).trim(),
-        p_new_pin: String(new_pin).trim(),
-        p_confirm_new_pin: String(confirm_new_pin).trim(),
-        p_partner_name: partner_name ? String(partner_name).trim() : null,
-      });
+      if (partnerName && partnerName.length > 16) {
+        return safeErrorResponse(
+          "NAME_TOO_LONG",
+          "Naziv partnera ne može biti duži od 16 karaktera.",
+          400
+        );
+      }
 
+      let pinRpcRes: { data: any; error: any };
+      try {
+        pinRpcRes = await supabase.rpc("change_partner_pin_secure", {
+          p_partner_id: partnerId,
+          p_current_pin: currentPin,
+          p_new_pin: newPin,
+          p_confirm_new_pin: confirmNewPin,
+          p_partner_name: partnerName,
+        });
+      } catch {
+        return safeErrorResponse("BACKEND_UNAVAILABLE", "PIN update service is temporarily unavailable.", 503);
+      }
+
+      const { data: pinData, error: pinErr } = pinRpcRes || {};
       if (pinErr) {
-        return jsonResponse({ success: false, error: "DATABASE_ERROR", message: pinErr.message }, 500);
+        return safeErrorResponse("DATABASE_ERROR", "Unable to update PIN right now.", 502);
+      }
+      if (!isPlainObject(pinData) || typeof pinData.success !== "boolean") {
+        return safeErrorResponse("INVALID_BACKEND_RESPONSE", "Unexpected PIN update response.", 502);
       }
 
-      if (pinData?.success) {
+      if (!pinData.success) {
+        const errCode =
+          typeof pinData.error_code === "string" && pinData.error_code.trim()
+            ? pinData.error_code.trim()
+            : typeof pinData.error === "string" && pinData.error.trim()
+              ? pinData.error.trim()
+              : "PIN_CHANGE_FAILED";
+        return safeErrorResponse(
+          errCode,
+          sanitizeSafeMessage(pinData.message, "PIN could not be updated."),
+          mapChangePinErrorStatus(errCode)
+        );
+      }
+
+      try {
         await supabase.rpc("revoke_partner_session", { p_token_hash: tokenHash });
+      } catch {
+        // change_partner_pin_secure already revokes partner sessions atomically in SQL.
       }
 
-      return jsonResponse(pinData, pinData?.success ? 200 : 400);
+      let confirmedPartnerRow: any = null;
+      try {
+        const partnerLookup = await supabase
+          .from("partners")
+          .select("name, public_code, country_code")
+          .eq("id", partnerId)
+          .maybeSingle();
+        if (!partnerLookup?.error && isPlainObject(partnerLookup?.data)) {
+          confirmedPartnerRow = partnerLookup.data;
+        }
+      } catch {
+        confirmedPartnerRow = null;
+      }
+
+      const confirmedPublicCode =
+        typeof confirmedPartnerRow?.public_code === "string" && confirmedPartnerRow.public_code.trim()
+          ? confirmedPartnerRow.public_code.trim()
+          : typeof pinData.public_code === "string" && pinData.public_code.trim()
+            ? pinData.public_code.trim()
+            : sessionData.public_code ?? null;
+      const confirmedName =
+        typeof confirmedPartnerRow?.name === "string" && confirmedPartnerRow.name.trim()
+          ? confirmedPartnerRow.name.trim()
+          : typeof pinData.name === "string" && pinData.name.trim()
+            ? pinData.name.trim()
+            : partnerName ?? sessionData.name ?? null;
+
+      return jsonResponseWithHeaders(
+        {
+          success: true,
+          code: typeof pinData.code === "string" ? pinData.code : "PIN_CHANGED_REAUTHENTICATION_REQUIRED",
+          public_code: confirmedPublicCode,
+          name: confirmedName,
+          message: sanitizeSafeMessage(
+            pinData.message,
+            "PIN uspešno promenjen. Molimo prijavite se ponovo sa novim PIN-om."
+          ),
+        },
+        200,
+        NO_STORE_HEADERS
+      );
     }
 
     // ENDPOINT: /opportunities (GET)
-    if (pathname.endsWith("/opportunities") && req.method === "GET") {
+    if (routePath === "/opportunities" && method === "GET") {
       const scope = url.searchParams.get("scope") || "new";
-      const { data, error } = await supabase.rpc("get_partner_opportunities_secure", {
-        p_partner_id: partnerId,
-        p_scope: scope,
-      });
-
-      if (error) {
-        return jsonResponse({ success: false, error: "DATABASE_ERROR", message: error.message }, 500);
+      let oppRpcRes: { data: any; error: any };
+      try {
+        oppRpcRes = await supabase.rpc("get_partner_opportunities_secure", {
+          p_partner_id: partnerId,
+          p_scope: scope,
+        });
+      } catch {
+        return safeErrorResponse("BACKEND_UNAVAILABLE", "Unable to load opportunities right now.", 503);
       }
 
-      return jsonResponse({ success: true, scope, opportunities: data.opportunities || [] });
+      const { data, error } = oppRpcRes || {};
+      if (error) {
+        return safeErrorResponse("DATABASE_ERROR", "Unable to load opportunities right now.", 502);
+      }
+
+      if (!isPlainObject(data) || typeof data.success !== "boolean") {
+        return safeErrorResponse("INVALID_BACKEND_RESPONSE", "Unexpected opportunities service response.", 502);
+      }
+
+      // NEVER convert a failed business operation into a misleading successful empty response
+      if (!data.success) {
+        const errCode =
+          typeof data.error_code === "string" && data.error_code.trim()
+            ? data.error_code.trim()
+            : typeof data.code === "string" && data.code.trim()
+              ? data.code.trim()
+              : typeof data.error === "string" && data.error.trim()
+                ? data.error.trim()
+                : "";
+        if (!errCode) {
+          return safeErrorResponse("INVALID_BACKEND_RESPONSE", "Unexpected opportunities service response.", 502);
+        }
+        return safeErrorResponse(
+          errCode,
+          sanitizeSafeMessage(data.message, "Opportunities are unavailable for this account."),
+          mapOpportunitiesErrorStatus(errCode)
+        );
+      }
+
+      if (!Array.isArray(data.opportunities)) {
+        return safeErrorResponse("INVALID_BACKEND_RESPONSE", "Unexpected opportunities payload.", 502);
+      }
+
+      return jsonResponse({ success: true, scope, opportunities: data.opportunities });
     }
 
     // ENDPOINT: /opportunities/view (POST)
-    if (pathname.endsWith("/opportunities/view") && req.method === "POST") {
+    if (routePath === "/opportunities/view" && method === "POST") {
       const body = await req.json().catch(() => ({}));
       const { match_id } = body;
 
@@ -1256,7 +2762,7 @@ serve(async (req: Request) => {
     }
 
     // ENDPOINT: /profile-content (GET)
-    if ((pathname.endsWith("/profile-content") || pathname.endsWith("/profile-content/")) && req.method === "GET") {
+    if (routePath === "/profile-content" && method === "GET") {
       try {
         const { data: profileContent, error: contentErr } = await supabase
           .from("partner_profile_content")
@@ -1421,7 +2927,7 @@ serve(async (req: Request) => {
     }
 
     // ENDPOINT: /profile-content/upload-authorize (POST)
-    if (pathname.endsWith("/profile-content/upload-authorize") && req.method === "POST") {
+    if (routePath === "/profile-content/upload-authorize" && method === "POST") {
       const body = await req.json().catch(() => ({}));
       const { mime_type, file_size, asset_scope } = body;
 
@@ -1480,7 +2986,7 @@ serve(async (req: Request) => {
     }
 
     // ENDPOINT: /profile-content/draft (POST)
-    if (pathname.endsWith("/profile-content/draft") && req.method === "POST") {
+    if (routePath === "/profile-content/draft" && method === "POST") {
       const body = await req.json().catch(() => ({}));
       const {
         intro_draft,
@@ -2244,12 +3750,12 @@ serve(async (req: Request) => {
     }
 
     // ENDPOINT: /profile-content/submit (POST)
-    if (pathname.endsWith("/profile-content/submit") && req.method === "POST") {
+    if (routePath === "/profile-content/submit" && method === "POST") {
       return invokeRpc(supabase, "submit_partner_profile_secure", { p_partner_id: partnerId });
     }
 
     // ENDPOINT: /profile-content/withdraw (POST)
-    if (pathname.endsWith("/profile-content/withdraw") && req.method === "POST") {
+    if (routePath === "/profile-content/withdraw" && method === "POST") {
       const body = await req.json().catch(() => ({}));
       const { scope = "all" } = body;
 
@@ -2265,14 +3771,14 @@ serve(async (req: Request) => {
     }
 
     // ENDPOINT: /slot-reservations/availability (GET)
-    if (pathname.endsWith("/slot-reservations/availability") && req.method === "GET") {
+    if (routePath === "/slot-reservations/availability" && method === "GET") {
       return invokeRpc(supabase, "fetch_recommendation_slot_availability_secure", {
         p_partner_id: partnerId,
       });
     }
 
     // ENDPOINT: /slot-reservations/reserve (POST)
-    if (pathname.endsWith("/slot-reservations/reserve") && req.method === "POST") {
+    if (routePath === "/slot-reservations/reserve" && method === "POST") {
       const body = await req.json().catch(() => ({}));
       const recId = String(body?.recommendation_id || "").trim();
       const rank = Number(body?.priority_rank);
@@ -2291,7 +3797,7 @@ serve(async (req: Request) => {
     }
 
     // ENDPOINT: /slot-reservations/release (POST)
-    if (pathname.endsWith("/slot-reservations/release") && req.method === "POST") {
+    if (routePath === "/slot-reservations/release" && method === "POST") {
       const body = await req.json().catch(() => ({}));
       const recId = String(body?.recommendation_id || "").trim();
       if (!recId) {
@@ -2477,7 +3983,7 @@ serve(async (req: Request) => {
     };
 
     // ENDPOINT: /opportunities/accept (POST)
-    if (pathname.endsWith("/opportunities/accept") && req.method === "POST") {
+    if (routePath === "/opportunities/accept" && method === "POST") {
       const body = await req.json().catch(() => ({}));
       const { match_id, message } = body;
 
@@ -2504,7 +4010,7 @@ serve(async (req: Request) => {
     }
 
     // ENDPOINT: /opportunities/decline (POST)
-    if (pathname.endsWith("/opportunities/decline") && req.method === "POST") {
+    if (routePath === "/opportunities/decline" && method === "POST") {
       const body = await req.json().catch(() => ({}));
       const { match_id, message } = body;
 
@@ -2520,7 +4026,7 @@ serve(async (req: Request) => {
     }
 
     // ENDPOINT: /opportunities/propose (POST)
-    if (pathname.endsWith("/opportunities/propose") && req.method === "POST") {
+    if (routePath === "/opportunities/propose" && method === "POST") {
       const body = await req.json().catch(() => ({}));
       const { match_id, proposed_start_at, proposed_end_at, message } = body;
 
@@ -2553,7 +4059,7 @@ serve(async (req: Request) => {
     }
 
     // ENDPOINT: /opportunities/accept-counter (POST)
-    if (pathname.endsWith("/opportunities/accept-counter") && req.method === "POST") {
+    if (routePath === "/opportunities/accept-counter" && method === "POST") {
       const body = await req.json().catch(() => ({}));
       const { match_id } = body;
 
@@ -2568,7 +4074,7 @@ serve(async (req: Request) => {
     }
 
     // ENDPOINT: /opportunities/decline-counter (POST)
-    if (pathname.endsWith("/opportunities/decline-counter") && req.method === "POST") {
+    if (routePath === "/opportunities/decline-counter" && method === "POST") {
       const body = await req.json().catch(() => ({}));
       const { match_id, reason } = body;
 
@@ -2584,7 +4090,7 @@ serve(async (req: Request) => {
     }
 
     // ENDPOINT: /opportunities/withdraw (POST)
-    if (pathname.endsWith("/opportunities/withdraw") && req.method === "POST") {
+    if (routePath === "/opportunities/withdraw" && method === "POST") {
       const body = await req.json().catch(() => ({}));
       const { match_id, reason } = body;
 
@@ -2604,7 +4110,7 @@ serve(async (req: Request) => {
     // =========================================================================
 
     // ENDPOINT: /made-in-serbia/passport (GET)
-    if (pathname.endsWith("/made-in-serbia/passport") && req.method === "GET") {
+    if (routePath === "/made-in-serbia/passport" && method === "GET") {
       const requestedCountryRaw = String(url.searchParams.get("country_code") || "").trim().toUpperCase();
       const validCountryCodes = new Set(["RS", "ME", "HR", "HU"]);
       const targetCountryCode = validCountryCodes.has(requestedCountryRaw) ? requestedCountryRaw : null;
@@ -2691,7 +4197,7 @@ serve(async (req: Request) => {
     }
 
     // ENDPOINT: /made-in-serbia/capability (POST)
-    if (pathname.endsWith("/made-in-serbia/capability") && req.method === "POST") {
+    if (routePath === "/made-in-serbia/capability" && method === "POST") {
       const body = await req.json().catch(() => ({}));
       const { role, is_enabled, uses_retail_venue, draft_payload } = body;
       if (!role) {
@@ -2707,7 +4213,7 @@ serve(async (req: Request) => {
     }
 
     // ENDPOINT: /made-in-serbia/product-role (POST)
-    if (pathname.endsWith("/made-in-serbia/product-role") && req.method === "POST") {
+    if (routePath === "/made-in-serbia/product-role" && method === "POST") {
       const body = await req.json().catch(() => ({}));
       const { product_id, role, action } = body;
       if (!product_id || !role) {
@@ -2770,29 +4276,61 @@ serve(async (req: Request) => {
     }
 
     // ENDPOINT: /made-in-serbia/propose-entry (POST)
-    if (pathname.endsWith("/made-in-serbia/propose-entry") && req.method === "POST") {
+    if (routePath === "/made-in-serbia/propose-entry" && method === "POST") {
       const body = await req.json().catch(() => ({}));
       const productName = String(body.product_name || "").trim();
       const originLocality = String(body.origin_locality || "").trim();
       const makerName = String(body.maker_name || "").trim();
       const role = String(body.role || "retail_stockist").trim();
       const notes = String(body.notes || "").trim();
-      const requestedCountry = String(body.country_code || "RS").trim().toUpperCase();
       const categoryByCountry: Record<string, string> = {
         RS: "Made in Serbia",
         ME: "Made in Montenegro",
         HR: "Made in Croatia",
         HU: "Made in Hungary",
+        ES: "Made in Spain",
+        IT: "Made in Italy",
+        GR: "Made in Greece",
+        TR: "Made in Turkey",
       };
-      const resolvedCountryCode = categoryByCountry[requestedCountry] ? requestedCountry : "RS";
-      const resolvedCategory = categoryByCountry[resolvedCountryCode];
+
+      const { data: partnerRow, error: partnerLookupErr } = await supabase
+        .from("partners")
+        .select("country_code")
+        .eq("id", partnerId)
+        .maybeSingle();
+
+      if (partnerLookupErr) {
+        return jsonResponseWithHeaders({ success: false, error: "DATABASE_ERROR", message: "Unable to verify partner country." }, 500, NO_STORE_HEADERS);
+      }
+
+      const partnerCountryCode = normalizeCountryCodeStrict(partnerRow?.country_code);
+      if (!partnerCountryCode || partnerCountryCode === "ZZ") {
+        return jsonResponseWithHeaders({
+          success: false,
+          error: "PARTNER_COUNTRY_INVALID",
+          message: "Partner record does not have a valid country assignment.",
+        }, 403, NO_STORE_HEADERS);
+      }
+
+      const requestedCountry = body.country_code ? normalizeCountryCodeStrict(body.country_code) : null;
+      if (body.country_code && (!requestedCountry || requestedCountry !== partnerCountryCode)) {
+        return jsonResponseWithHeaders({
+          success: false,
+          error: "COUNTRY_MISMATCH",
+          message: "Partners may only propose Made-in-Country entries for their assigned country.",
+        }, 403, NO_STORE_HEADERS);
+      }
+
+      const resolvedCountryCode = partnerCountryCode;
+      const resolvedCategory = categoryByCountry[resolvedCountryCode] || `Made in ${resolvedCountryCode}`;
 
       if (!productName || !originLocality) {
-        return jsonResponse({
+        return jsonResponseWithHeaders({
           success: false,
           error: "MISSING_FIELDS",
           message: "product_name and origin_locality are required.",
-        }, 400);
+        }, 400, NO_STORE_HEADERS);
       }
 
       const { data: inserted, error: insErr } = await supabase
@@ -2817,14 +4355,14 @@ serve(async (req: Request) => {
         .single();
 
       if (insErr) {
-        return jsonResponse({ success: false, error: "DATABASE_ERROR", message: insErr.message }, 500);
+        return jsonResponseWithHeaders({ success: false, error: "DATABASE_ERROR", message: "Failed to submit entry proposal." }, 500, NO_STORE_HEADERS);
       }
 
-      return jsonResponse({ success: true, proposal: inserted });
+      return jsonResponseWithHeaders({ success: true, proposal: inserted }, 200, NO_STORE_HEADERS);
     }
 
     // ENDPOINT: /made-in-serbia/offer-status (POST)
-    if (pathname.endsWith("/made-in-serbia/offer-status") && req.method === "POST") {
+    if (routePath === "/made-in-serbia/offer-status" && method === "POST") {
       const body = await req.json().catch(() => ({}));
       const { offer_id, status, reason } = body;
       if (!offer_id || !status) {
@@ -2853,8 +4391,12 @@ serve(async (req: Request) => {
       });
     }
 
-    return jsonResponse({ success: false, error: "NOT_FOUND", message: `Endpoint '${pathname}' not found.` }, 404);
-  } catch (err: any) {
-    return jsonResponse({ success: false, error: "SERVER_ERROR", message: err.message || "Internal server error." }, 500);
+    return safeErrorResponse("NOT_FOUND", `Endpoint '${pathname}' not found.`, 404);
+  } catch {
+    return safeErrorResponse("SERVER_ERROR", "An unexpected server error occurred.", 500);
   }
-});
+}
+
+if (typeof (globalThis as any).__IDEMO_DISABLE_AUTO_SERVE__ === "undefined") {
+  serve((req: Request) => handlePartnerResolutionRequest(req));
+}

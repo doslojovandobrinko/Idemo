@@ -11,7 +11,7 @@
  * Spain, Greece, Belgrade, RSD, HUF, or EXPO 2027.
  */
 
-import selectorTurkeyCappadocia from '../assets/images/selector_turkey_cappadocia_1798098538748.jpg';
+import selectorTurkeyCappadocia from '../assets/images/selector_opt/selector_turkey.webp';
 
 export interface TurkeyInsiderCopy {
   featuredTitle: string;

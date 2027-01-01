@@ -2,22 +2,36 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * IDEMO — The Traveller's Companion Lazy Entry Point
+ * IDEMO — Visitor Handbook & Contextual Quick Help Modal Controller
  *
- * Keeps initial bundle impact near-zero by lazy-loading TravellersCompanionReader
- * and per-language dictionaries strictly on demand when the visitor opens the guide
- * or taps any contextual CompanionHelpButton.
+ * Dual-mode architecture:
+ * - mode='quick-help': Renders lightweight static VisitorQuickHelpSheet immediately
+ *   with zero Suspense spinner flash and zero cover/page-turn animation.
+ * - mode='full-handbook': Lazy-loads TravellersCompanionReader on demand so initial
+ *   startup bundle stays lean while precached SW chunks remain 100% offline-ready.
+ * - Politely preloads the active language dictionary during browser idle time after
+ *   startup so tapping any `?` button renders full native content synchronously.
+ * - Locks background document scroll cleanly while either overlay is open without
+ *   shifting underlying scroll position.
  */
 
-import React, { Component, Suspense, useState } from 'react';
+import React, { Component, Suspense, useEffect, useState } from 'react';
 import type { CountryId } from '../../config/countries';
 import {
+  getCachedCompanionDictionary,
   getCompanionInvitationCopy,
+  loadCompanionDictionary,
   normalizeCompanionUiLang,
   type CompanionActionId,
   type CompanionPageId,
 } from './companionContent';
-import type { CompanionInstructionalPageId } from './companionContextMap';
+import type {
+  CompanionHelpContextId,
+  CompanionInstructionalPageId,
+  CompanionReturnDestination,
+} from './companionContextMap';
+import type { CompanionPresentationMode } from './TravellersCompanionContext';
+import { VisitorQuickHelpSheet } from './VisitorQuickHelpSheet';
 
 const LazyTravellersCompanionReader = React.lazy(() => import('./TravellersCompanionReader'));
 
@@ -105,10 +119,10 @@ class CompanionOfflineErrorBoundary extends Component<
         className="fixed inset-0 z-[260] h-[100dvh] w-full bg-[#FAF9F5] text-[#2D3025] flex items-center justify-center p-6 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
       >
         <div className="w-full max-w-[360px] rounded-2xl bg-white border border-[#2D3025]/12 shadow-[0_12px_32px_rgba(35,37,30,0.08)] p-6 text-center space-y-4">
-          <p className="font-sans text-[11px] font-bold uppercase tracking-[0.14em] text-[#800020]">
+          <p className="font-sans text-[11px] font-bold uppercase tracking-[0.14em] text-[#4E4C46]">
             {invite.title}
           </p>
-          <h2 className="font-serif text-[22px] font-bold text-[#2D3025] leading-snug">
+          <h2 className="font-serif text-[22px] font-bold text-[#191919] leading-snug">
             {copy.heading}
           </h2>
           <p className="font-sans text-[14.5px] leading-relaxed text-[#5A584F]">
@@ -122,7 +136,7 @@ class CompanionOfflineErrorBoundary extends Component<
                 this.setState({ hasError: false });
                 this.props.onRetry();
               }}
-              className="min-h-[44px] px-5 rounded-xl bg-[#800020] text-[#FAF9F5] font-sans text-[14px] font-semibold cursor-pointer"
+              className="min-h-[44px] px-5 rounded-xl bg-[#596B50] text-[#FAF9F5] font-sans text-[14px] font-semibold cursor-pointer"
             >
               {copy.retry}
             </button>
@@ -143,31 +157,100 @@ class CompanionOfflineErrorBoundary extends Component<
 
 export interface TravellersCompanionModalProps {
   isOpen: boolean;
+  mode?: CompanionPresentationMode;
   language?: string | null;
   countryId?: CountryId | string;
   personalRequestsEnabled: boolean;
   hasStoredPersonalRequests: boolean;
-  /** When set (contextual `?` entry), presents closed red cover, opens in 3D, and turns to this chapter. */
+  /** Originating contextual topic when launched from any `?` button. */
+  contextId?: CompanionHelpContextId | null;
+  /** Target chapter ID when opened directly in full-handbook mode. */
   autoTurnToPageId?: CompanionInstructionalPageId | null;
+  /** Originating screen for the Full Handbook's sticky Return button. */
+  returnDestination?: CompanionReturnDestination;
   openingNonce?: number;
   onClose: () => void;
+  onOpenAllTopics?: (contextId: CompanionHelpContextId) => void;
   onAction: (actionId: CompanionActionId) => void;
 }
 
 export const TravellersCompanionModal: React.FC<TravellersCompanionModalProps> = ({
   isOpen,
+  mode = 'full-handbook',
   language,
   countryId,
   personalRequestsEnabled,
   hasStoredPersonalRequests,
+  contextId = null,
   autoTurnToPageId = null,
+  returnDestination = 'previous',
   openingNonce = 0,
   onClose,
+  onOpenAllTopics,
   onAction,
 }) => {
   const [retryKey, setRetryKey] = useState(0);
 
+  // Polite post-startup idle preload of ONLY the active language's lightweight dictionary
+  // so Contextual Quick Help opens synchronously in 0ms with zero spinner flash.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const normLang = normalizeCompanionUiLang(language);
+    if (getCachedCompanionDictionary(normLang)) return;
+
+    let cancelled = false;
+    const preload = () => {
+      if (cancelled) return;
+      void loadCompanionDictionary(normLang).catch(() => {});
+    };
+
+    const timer = window.setTimeout(() => {
+      if ('requestIdleCallback' in window) {
+        (window as unknown as { requestIdleCallback: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback(
+          preload,
+          { timeout: 3000 }
+        );
+      } else {
+        preload();
+      }
+    }, 1800);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [language]);
+
+  // Clean body scroll lock while overlay is open without altering underlying scroll position
+  useEffect(() => {
+    if (!isOpen || typeof document === 'undefined') return;
+    const prevOverflow = document.body.style.overflow;
+    const prevOverscroll = document.documentElement.style.overscrollBehaviorY;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overscrollBehaviorY = 'contain';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.documentElement.style.overscrollBehaviorY = prevOverscroll;
+    };
+  }, [isOpen]);
+
   if (!isOpen) return null;
+
+  if (mode === 'quick-help' && contextId) {
+    return (
+      <VisitorQuickHelpSheet
+        contextId={contextId}
+        language={language}
+        personalRequestsEnabled={personalRequestsEnabled}
+        onDismiss={onClose}
+        onOpenAllTopics={(cid) => {
+          if (onOpenAllTopics) {
+            onOpenAllTopics(cid);
+          }
+        }}
+      />
+    );
+  }
 
   return (
     <CompanionOfflineErrorBoundary
@@ -182,10 +265,8 @@ export const TravellersCompanionModal: React.FC<TravellersCompanionModalProps> =
             role="dialog"
             aria-modal="true"
             data-testid="travellers-companion-loading"
-            className="fixed inset-0 z-[260] h-[100dvh] bg-[#FAF9F5] flex items-center justify-center"
-          >
-            <div className="w-8 h-8 rounded-full border-2 border-[#800020]/25 border-t-[#800020] animate-spin" />
-          </div>
+            className="fixed inset-0 z-[260] h-[100dvh] bg-[#FAF9F5]"
+          />
         }
       >
         <LazyTravellersCompanionReader
@@ -193,6 +274,9 @@ export const TravellersCompanionModal: React.FC<TravellersCompanionModalProps> =
           countryId={countryId}
           personalRequestsEnabled={personalRequestsEnabled}
           hasStoredPersonalRequests={hasStoredPersonalRequests}
+          initialChapterId={autoTurnToPageId}
+          initialTopicId={contextId}
+          returnDestination={returnDestination}
           autoTurnToPageId={autoTurnToPageId}
           openingNonce={openingNonce}
           onClose={onClose}
@@ -205,19 +289,25 @@ export const TravellersCompanionModal: React.FC<TravellersCompanionModalProps> =
 
 export { TravellersCompanionShelfCard } from './TravellersCompanionCover';
 export { CompanionHelpButton } from './CompanionHelpButton';
+export { VisitorQuickHelpSheet } from './VisitorQuickHelpSheet';
 export {
   TravellersCompanionProvider,
   useTravellersCompanionHelp,
 } from './TravellersCompanionContext';
+export type { CompanionPresentationMode } from './TravellersCompanionContext';
 export {
   COMPANION_HELP_CONTEXT_MAP,
+  CHAPTER_TOPICS_MAP,
+  ALL_COMPANION_CONTEXT_IDS,
   resolveCompanionHelpContext,
+  getPrimaryTopicForChapter,
   getCompanionHelpAriaLabel,
   getCompanionOneMinuteLabel,
 } from './companionContextMap';
 export type {
   CompanionHelpContextId,
   CompanionInstructionalPageId,
+  CompanionReturnDestination,
 } from './companionContextMap';
 export { getCompanionInvitationCopy } from './companionContent';
 export type { CompanionActionId, CompanionPageId } from './companionContent';

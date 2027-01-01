@@ -20,7 +20,7 @@ export const HANDBOOK_DE: HandbookDictionary = {
     philosophyLine1: 'Unsere Gäste sammeln unvergessliche Lebensmomente.',
     philosophyLine2: 'Unsere Partner und Mitarbeiter sind die Handwerker, die sie lebendig machen.',
     philosophyLine3: 'IDEMO ist der Kurator, der beide zusammenführt.',
-    note: 'Zwölf klare Seiten zu Ihrem Partner-Pass, Angeboten, Offenen Anfragen und direkten Buchungen (0 % Provision).',
+    note: 'Erster Besuch: Der Gemeinschafts-PIN öffnet den Partnerbereich; wählen Sie IDEMO-Partner werden, um Ihren persönlichen Code und Ihre 4-stellige PIN festzulegen (kein Benutzername nötig), füllen Sie den 4-Schritte-Partner-Pass aus und senden Sie ihn zur Prüfung. Später melden Sie sich in Mein Atelier mit Code und PIN an (Hilfe: office@idemo.group). Zwölf klare Seiten zu Pass, Angeboten, Offenen Anfragen und direkten Buchungen (0 % Provision).',
     beginAction: 'Jetzt starten →',
     contentsAction: 'Alle 12 Seiten',
   },
@@ -42,10 +42,11 @@ export const HANDBOOK_DE: HandbookDictionary = {
         ],
       },
       steps: [
-        'Öffnen Sie Profil & Pass und beginnen Sie mit Vorstellung & Foto.',
-        'Ergänzen Sie Kontakt & Lizenzen, Transport & Sprachen sowie Standort & Einsatzgebiet.',
+        'Wählen Sie IDEMO-Partner werden und legen Sie Ihren persönlichen Code und PIN fest.',
+        'Füllen Sie die 4 Pass-Schritte aus: Kontakt, Leistungen, Vorstellung und Prüfung.',
+        'Senden Sie ihn zur Prüfung und prüfen Sie den Status in Mein Atelier.',
       ],
-      outcome: 'Jeder Pflichtbereich zeigt vor der Prüfung eine gespeicherte Übersicht.',
+      outcome: 'Später melden Sie sich mit Code und PIN an.',
     },
     {
       pageId: 'page_03',

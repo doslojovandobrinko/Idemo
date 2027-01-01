@@ -11,7 +11,7 @@
  * currencies, or unrelated events.
  */
 
-import selectorItalyColosseum from '../assets/images/selector_italy_colosseum_1798098540351.jpg';
+import selectorItalyColosseum from '../assets/images/selector_opt/selector_italy.webp';
 
 export interface ItalyInsiderCopy {
   featuredTitle: string;

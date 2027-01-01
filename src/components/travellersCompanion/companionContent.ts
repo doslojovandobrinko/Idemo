@@ -2,20 +2,26 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * IDEMO — The Traveller's Companion Content Registry & On-Demand Locale Loader
+ * IDEMO — Visitor Handbook & Contextual Quick Help Shared Content Registry
  *
- * - Cover + Contents + 8 concise instructional pages (1-minute pocket guide).
- * - Gate 3A Pilot: full English ('en') and Serbian ('sr') editions with genuine
- *   cropped IDEMO screenshots, plus 7-language localized Home invitation copy.
- * - Dynamic country support across Serbia (RS), Montenegro (ME), Croatia (HR),
- *   Hungary (HU), and any future country added to COUNTRIES in src/config/countries.ts.
- * - Page 06 strictly pairs each approved country photograph with the exact real
- *   landmark depicted in that image (zero misleading city substitutions).
+ * Single authoritative source of content for BOTH:
+ *   A. Contextual Quick Help (compact bottom sheet — 15 exact feature topics)
+ *   B. Illustrated Visitor Handbook (full-screen guide — 8 chapters + sub-topics)
+ *
+ * - Dynamic country support across all 8 canonical countries
+ *   (RS, ME, HR, HU, ES, IT, GR, TR) plus automatic fallback for future countries.
+ * - Zero Serbian landmark contamination on other countries.
+ * - Lazy per-language locale code-splitting across all 7 IDEMO languages
+ *   (en, sr, de, es, hu, ru, zh) with synchronous memory cache for zero-flicker open.
  */
 
 import { getCountryConfig, normalizeCountryId, type CountryId } from '../../config/countries';
-import { getOptimizedImageUrl } from '../../utils/assetHelper';
 import type { HandbookLang, HandbookScreenshotSpec } from '../partnerAtelier/handbook/partnerHandbookContent';
+import type {
+  CompanionHelpContextId,
+  CompanionInstructionalPageId,
+  CompanionReturnDestination,
+} from './companionContextMap';
 
 export type CompanionLang = HandbookLang;
 export type CompanionPilotLang = CompanionLang;
@@ -53,7 +59,7 @@ export const COMPANION_PAGE_ORDER: readonly CompanionPageId[] = [
   'page_08',
 ] as const;
 
-export const COMPANION_INSTRUCTIONAL_PAGES: readonly Exclude<CompanionPageId, 'cover'>[] = [
+export const COMPANION_INSTRUCTIONAL_PAGES: readonly CompanionInstructionalPageId[] = [
   'page_01',
   'page_02',
   'page_03',
@@ -74,14 +80,63 @@ export type CompanionActionId =
   | 'view_my_requests'
   | 'view_useful_tips';
 
+export type CompanionStepIconId =
+  | 'compass'
+  | 'map-pin'
+  | 'clock'
+  | 'route'
+  | 'sliders'
+  | 'bookmark'
+  | 'sparkles'
+  | 'layers'
+  | 'eye'
+  | 'store'
+  | 'key'
+  | 'move'
+  | 'maximize'
+  | 'rotate'
+  | 'send'
+  | 'shield'
+  | 'bell'
+  | 'file-text'
+  | 'check-circle'
+  | 'book-open'
+  | 'qr-code'
+  | 'wifi-off'
+  | 'calendar';
+
 export interface CompanionStep {
   num: string;
   lead?: string;
   text: string;
 }
 
+export interface CompanionTopicInstruction {
+  num: '1' | '2' | '3';
+  icon: CompanionStepIconId;
+  /** Concise actionable heading shown in Quick Help (A) and as bold title in Full Handbook (B). */
+  heading: string;
+  /** Short supporting explanation shown beneath the heading in Full Handbook (B). */
+  detail: string;
+}
+
+export interface CompanionTopicContent {
+  id: CompanionHelpContextId;
+  chapterId: CompanionInstructionalPageId;
+  /** Compact label used in chapter sub-topic switcher & Contents drawer. */
+  subTabLabel: string;
+  /** Feature-specific editorial serif title. */
+  title: string;
+  /** One short italic benefit statement. */
+  benefit: string;
+  /** Up to three concise primary instructions shared across A and B. */
+  instructions: readonly CompanionTopicInstruction[];
+  /** Preserved practical note or essential privacy/coordination reminder. */
+  note?: string;
+}
+
 export interface CompanionPageContent {
-  id: Exclude<CompanionPageId, 'cover'>;
+  id: CompanionInstructionalPageId;
   number: string;
   plaque: string;
   title: string;
@@ -102,6 +157,18 @@ export interface CompanionPersonalRequestCopy {
   unavailableNote: string;
   unavailableActionLabel: string;
   savedRequestsActionLabel: string;
+}
+
+export interface CompanionHandbookUiCopy {
+  kicker: string;
+  gotIt: string;
+  allTopics: string;
+  closeAria: string;
+  backAria: string;
+  contentsAria: string;
+  dragToDismissAria: string;
+  chapterTabs: Record<CompanionInstructionalPageId, string>;
+  returnLabels: Record<CompanionReturnDestination, string>;
 }
 
 export interface CompanionDictionary {
@@ -136,7 +203,9 @@ export interface CompanionDictionary {
     appliedFeedback: string;
   };
   personalRequests: CompanionPersonalRequestCopy;
-  pages: Record<Exclude<CompanionPageId, 'cover'>, CompanionPageContent>;
+  pages: Record<CompanionInstructionalPageId, CompanionPageContent>;
+  handbookUi: CompanionHandbookUiCopy;
+  topics: Record<CompanionHelpContextId, CompanionTopicContent>;
 }
 
 /**
@@ -145,53 +214,77 @@ export interface CompanionDictionary {
  */
 export interface CompanionInvitationCopy {
   title: string;
+  handbookKicker: string;
   invitation: string;
   profileLinkLabel: string;
   openAria: string;
+  gotIt: string;
+  allTopics: string;
 }
 
 const INVITATION_BY_LANG: Record<HandbookLang, CompanionInvitationCopy> = {
   en: {
     title: 'The Traveller’s Companion',
+    handbookKicker: 'VISITOR HANDBOOK',
     invitation: 'New to IDEMO? Open the 1-minute guide.',
     profileLinkLabel: 'The Traveller’s Companion · 1-minute guide',
     openAria: 'Open The Traveller’s Companion pocket guide',
+    gotIt: 'Got it',
+    allTopics: 'All topics',
   },
   sr: {
     title: 'Putnički vodič',
+    handbookKicker: 'VODIČ ZA POSETIOCE',
     invitation: 'Prvi put koristite IDEMO? Otvorite vodič za jedan minut.',
     profileLinkLabel: 'Putnički vodič · Vodič za jedan minut',
     openAria: 'Otvori Putnički vodič',
+    gotIt: 'Razumem',
+    allTopics: 'Sve teme',
   },
   de: {
     title: 'Reisebegleiter',
+    handbookKicker: 'BESUCHERHANDBUCH',
     invitation: 'Neu bei IDEMO? Öffnen Sie die 1-Minuten-Anleitung.',
     profileLinkLabel: 'Reisebegleiter · 1-Minuten-Anleitung',
     openAria: 'Reisebegleiter öffnen',
+    gotIt: 'Verstanden',
+    allTopics: 'Alle Themen',
   },
   es: {
     title: 'Guía del Viajero',
+    handbookKicker: 'MANUAL DEL VISITANTE',
     invitation: '¿Nuevo en IDEMO? Abre la guía de 1 minuto.',
     profileLinkLabel: 'Guía del Viajero · Guía de 1 minuto',
     openAria: 'Abrir la Guía del Viajero',
+    gotIt: 'Entendido',
+    allTopics: 'Todos los temas',
   },
   hu: {
     title: 'Utazói Kísérő',
+    handbookKicker: 'LÁTOGATÓI KÉZIKÖNYV',
     invitation: 'Új az IDEMO-ban? Nyissa meg az 1 perces útmutatót.',
     profileLinkLabel: 'Utazói Kísérő · 1 perces útmutató',
     openAria: 'Utazói Kísérő megnyitása',
+    gotIt: 'Értem',
+    allTopics: 'Összes téma',
   },
   ru: {
     title: 'Спутник путешественника',
+    handbookKicker: 'СПРАВОЧНИК ГОСТЯ',
     invitation: 'Впервые в IDEMO? Откройте 1-минутный гид.',
     profileLinkLabel: 'Спутник путешественника · 1-минутный гид',
     openAria: 'Открыть Спутник путешественника',
+    gotIt: 'Понятно',
+    allTopics: 'Все темы',
   },
   zh: {
     title: '旅人随行手册',
+    handbookKicker: '访客指南',
     invitation: '初次使用 IDEMO？打开一分钟使用指南。',
     profileLinkLabel: '旅人随行手册 · 一分钟使用指南',
     openAria: '打开旅人随行手册',
+    gotIt: '知道了',
+    allTopics: '全部主题',
   },
 };
 
@@ -227,8 +320,18 @@ export interface CountryPersonalRequestExample {
   countryName: string;
 }
 
+type CanonicalEightCountrySlug =
+  | 'serbia'
+  | 'montenegro'
+  | 'croatia'
+  | 'hungary'
+  | 'spain'
+  | 'italy'
+  | 'greece'
+  | 'turkey';
+
 const PAGE06_EXAMPLES: Record<
-  'serbia' | 'montenegro' | 'croatia' | 'hungary' | 'turkey',
+  CanonicalEightCountrySlug,
   Record<CompanionLang, { caption: string; quote: string }>
 > = {
   serbia: {
@@ -351,6 +454,96 @@ const PAGE06_EXAMPLES: Record<
       quote: '“我们想请当地向导陪同午后漫步布达佩斯多瑙河畔。四位客人，10月10日，中文讲解。”',
     },
   },
+  spain: {
+    en: {
+      caption: 'Seville · Santa Cruz',
+      quote: '“We’d like a local guide for a morning walk through Seville’s Santa Cruz courtyards. Two guests, 22 April, in English.”',
+    },
+    sr: {
+      caption: 'Sevilja · Santa Kruz',
+      quote: '„Želeli bismo lokalnog vodiča za jutarnju šetnju kroz dvorišta četvrti Santa Kruz u Sevilji. Dva gosta, 22. april, na srpskom.“',
+    },
+    de: {
+      caption: 'Sevilla · Santa Cruz',
+      quote: '„Wir suchen einen lokalen Guide für einen Morgenspaziergang durch die Innenhöfe von Santa Cruz in Sevilla. Zwei Gäste, 22. April, auf Deutsch.“',
+    },
+    es: {
+      caption: 'Sevilla · Santa Cruz',
+      quote: '«Buscamos un guía local para un paseo matutino por los patios de Santa Cruz en Sevilla. Dos personas, 22 de abril, en español.»',
+    },
+    hu: {
+      caption: 'Sevilla · Santa Cruz',
+      quote: '„Helyi vezetőt keresünk reggeli sétához a sevillai Santa Cruz negyed belső udvaraiban. Két vendég, április 22., magyarul.”',
+    },
+    ru: {
+      caption: 'Севилья · Санта-Крус',
+      quote: '«Ищем местного гида для утренней прогулки по дворикам квартала Санта-Крус в Севилье. Два гостя, 22 апреля, на русском.»',
+    },
+    zh: {
+      caption: '塞维利亚 · 圣克鲁斯区',
+      quote: '“我们想请当地向导陪同清晨漫步塞维利亚圣克鲁斯街区庭院。两位客人，4月22日，中文讲解。”',
+    },
+  },
+  italy: {
+    en: {
+      caption: 'Rome · Trastevere',
+      quote: '“We’d like a local guide for a late-afternoon walk through quiet alleys in Trastevere. Three guests, 9 May, in English.”',
+    },
+    sr: {
+      caption: 'Rim · Trastevere',
+      quote: '„Tražimo lokalnog vodiča za kasnopopodnevnu šetnju mirnim ulicama Trasteverea. Tri gosta, 9. maj, na srpskom.“',
+    },
+    de: {
+      caption: 'Rom · Trastevere',
+      quote: '„Wir suchen einen lokalen Guide für einen späten Nachmittagsspaziergang durch die ruhigen Gassen von Trastevere. Drei Gäste, 9. Mai, auf Deutsch.“',
+    },
+    es: {
+      caption: 'Roma · Trastevere',
+      quote: '«Buscamos un guía local para un paseo al atardecer por las callejuelas tranquilas de Trastevere. Tres personas, 9 de mayo, en español.»',
+    },
+    hu: {
+      caption: 'Róma · Trastevere',
+      quote: '„Helyi idegenvezetőt keresünk késő délutáni sétához a római Trastevere csendes utcáin. Három vendég, május 9., magyarul.”',
+    },
+    ru: {
+      caption: 'Рим · Трастевере',
+      quote: '«Ищем местного гида для вечерней прогулки по тихим улочкам Трастевере в Риме. Три гостя, 9 мая, на русском.»',
+    },
+    zh: {
+      caption: '罗马 · 特拉斯提弗列',
+      quote: '“我们想请当地向导陪同傍晚漫步罗马特拉斯提弗列的宁静小巷。三位客人，5月9日，中文讲解。”',
+    },
+  },
+  greece: {
+    en: {
+      caption: 'Athens · Plaka & Anafiotika',
+      quote: '“We’d like a local guide for an early walk through Plaka and Anafiotika. Four guests, 6 June, in English.”',
+    },
+    sr: {
+      caption: 'Atina · Plaka i Anafiotika',
+      quote: '„Želeli bismo lokalnog vodiča za jutarnju šetnju kroz Plaku i Anafiotiku u Atini. Četiri gosta, 6. jun, na srpskom.“',
+    },
+    de: {
+      caption: 'Athen · Plaka & Anafiotika',
+      quote: '„Wir suchen einen lokalen Guide für einen frühen Rundgang durch Plaka und Anafiotika in Athen. Vier Gäste, 6. Juni, auf Deutsch.“',
+    },
+    es: {
+      caption: 'Atenas · Plaka y Anafiotika',
+      quote: '«Buscamos un guía local para un paseo temprano por Plaka y Anafiotika en Atenas. Cuatro personas, 6 de junio, en español.»',
+    },
+    hu: {
+      caption: 'Athén · Plaka és Anafiotika',
+      quote: '„Helyi vezetőt keresünk reggeli sétához az athéni Plaka és Anafiotika negyedben. Négy vendég, június 6., magyarul.”',
+    },
+    ru: {
+      caption: 'Афины · Плака и Анафиотика',
+      quote: '«Ищем местного гида для утренней прогулки по районам Плака и Анафиотика в Афинах. Четыре гостя, 6 июня, на русском.»',
+    },
+    zh: {
+      caption: '雅典 · 普拉卡与阿纳菲奥提卡',
+      quote: '“我们想请当地向导陪同清晨游览雅典普拉卡与阿纳菲奥提卡老街。四位客人，6月6日，中文讲解。”',
+    },
+  },
   turkey: {
     en: {
       caption: 'Istanbul · Sultanahmet & Bosphorus',
@@ -402,41 +595,48 @@ function buildFallbackQuote(countryName: string, lang: CompanionLang): string {
   }
 }
 
+const UNIVERSAL_PAGE06_ART = '/assets/companion/illustrations/06_personal_requests.webp';
+
 /**
- * Strictly matched country-specific photograph & example for Page 06.
- * Every landmark named in the caption and quote matches the exact approved
- * photograph stored in public/assets/countries/*.jpg (never substituted).
+ * Strictly country-isolated sample Personal Request copy for Chapter 06.
+ * Covers all 8 canonical countries (RS, ME, HR, HU, ES, IT, GR, TR) across all 7 languages
+ * plus dynamic country-name fallback for future countries. Always pairs with the universal
+ * European watercolour illustration so ES/IT/GR/TR never suffer empty wheelImage paths
+ * and Serbian landmarks never leak into another country.
  */
 export function getCountryPersonalRequestExample(
   countryId: CountryId | string | undefined,
   lang: CompanionLang
 ): CountryPersonalRequestExample {
-  const normalized = normalizeCountryId(countryId);
-  const cfg = getCountryConfig(normalized);
+  const rawSlug = String(countryId || '')
+    .trim()
+    .toLowerCase();
+  const knownSlug = (rawSlug in PAGE06_EXAMPLES
+    ? rawSlug
+    : normalizeCountryId(countryId)) as CanonicalEightCountrySlug | string;
+
+  const cfg = getCountryConfig(normalizeCountryId(countryId));
   const rawName = cfg.name[lang] || cfg.name.en || cfg.nativeName;
   const countryName =
     rawName.length > 1 && lang !== 'zh'
       ? rawName.charAt(0).toUpperCase() + rawName.slice(1).toLowerCase()
       : rawName;
 
-  const resolvedImageSrc = getOptimizedImageUrl(cfg.wheelImage);
-  const known = PAGE06_EXAMPLES[normalized as keyof typeof PAGE06_EXAMPLES];
-
+  const known = PAGE06_EXAMPLES[knownSlug as CanonicalEightCountrySlug];
   if (known) {
     const localized = known[lang] || known.en;
     return {
-      imageSrc: resolvedImageSrc,
-      imageAlt: cfg.wheelImageAlt,
+      imageSrc: UNIVERSAL_PAGE06_ART,
+      imageAlt: localized.caption,
       locationCaption: localized.caption,
       quote: localized.quote,
       countryName,
     };
   }
 
-  // Dynamic fallback for any future country registered in COUNTRIES
   return {
-    imageSrc: resolvedImageSrc,
-    imageAlt: cfg.wheelImageAlt,
+    imageSrc: UNIVERSAL_PAGE06_ART,
+    imageAlt: countryName,
     locationCaption: countryName,
     quote: buildFallbackQuote(countryName, lang),
     countryName,
@@ -444,6 +644,16 @@ export function getCountryPersonalRequestExample(
 }
 
 const cachedDicts: Partial<Record<CompanionLang, CompanionDictionary>> = {};
+
+/**
+ * Returns the cached dictionary synchronously if already loaded (enables 0ms zero-flicker Quick Help).
+ */
+export function getCachedCompanionDictionary(
+  language?: string | null
+): CompanionDictionary | null {
+  const target = resolveCompanionPilotLang(language);
+  return cachedDicts[target] || null;
+}
 
 /**
  * Loads ONLY the selected language module on demand via Vite code-splitting.

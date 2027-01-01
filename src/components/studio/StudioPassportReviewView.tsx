@@ -88,7 +88,7 @@ import { getSupabaseClient } from '../../lib/supabaseClient';
 import { safeStorage } from '../../lib/safeStorage';
 import { loadRecommendations } from '../../lib/recommendationsLoader';
 import { CountryIsoCode, COUNTRY_BY_CODE } from '../../config/countries';
-import { countryCodeToId } from '../../lib/studioCountryScopeService';
+import { countryCodeToId, type StudioCountryScopeResult } from '../../lib/studioCountryScopeService';
 import {
   isRecordForCountry,
   isPartnerProfileQueueItemForCountry,
@@ -98,9 +98,10 @@ import {
 interface StudioPassportReviewViewProps {
   session?: StudioUserSession;
   activeCountryCode?: CountryIsoCode;
+  countryScope?: StudioCountryScopeResult;
 }
 
-export function StudioPassportReviewView({ session, activeCountryCode = 'RS' }: StudioPassportReviewViewProps) {
+export function StudioPassportReviewView({ session, activeCountryCode = 'RS', countryScope }: StudioPassportReviewViewProps) {
   const activeCountryId = countryCodeToId(activeCountryCode);
   const activeCountryMeta = COUNTRY_BY_CODE[activeCountryCode] || COUNTRY_BY_CODE.RS;
   const [activeTab, setActiveTab] = useState<'passports' | 'proposals'>('passports');
@@ -137,7 +138,24 @@ export function StudioPassportReviewView({ session, activeCountryCode = 'RS' }: 
   const [photoRenderState, setPhotoRenderState] = useState<'loading' | 'loaded' | 'error'>('loading');
 
   const roleStr = String(session?.role || '').toLowerCase().replace(/[\s_-]+/g, '');
-  const isAuthorized = roleStr === 'editor' || roleStr === 'editoriallead' || roleStr === 'superadmin';
+  const activeCountryAccess = countryScope?.allowedCountries?.find(
+    (c) => String(c.countryCode || '').toUpperCase() === String(activeCountryCode || '').toUpperCase()
+  );
+  const activeAssignedRole = String(activeCountryAccess?.assignedRole || '')
+    .toLowerCase()
+    .replace(/[\s_-]+/g, '');
+  const isAuthorized =
+    Boolean(countryScope?.isCreator) ||
+    Boolean(countryScope?.isSuperAdmin) ||
+    Boolean(activeCountryAccess?.isCountrySuperAdmin) ||
+    activeAssignedRole === 'countrysuperadmin' ||
+    activeAssignedRole === 'editoriallead' ||
+    activeAssignedRole === 'partnermanager' ||
+    roleStr === 'editor' ||
+    roleStr === 'editoriallead' ||
+    roleStr === 'superadmin' ||
+    roleStr === 'countrysuperadmin' ||
+    roleStr === 'partnermanager';
 
   const loadProposals = async () => {
     const token = await getStudioAccessToken();
@@ -630,7 +648,7 @@ export function StudioPassportReviewView({ session, activeCountryCode = 'RS' }: 
           id: partnerId,
           name: partnerName || partnerCode,
           publicCode: partnerCode,
-          pin: '1611',
+          pin: '',
           category: 'Tourist Guide',
           status: 'Active',
           capabilities: ['Local Guide', 'Cultural Tours'],
@@ -732,7 +750,7 @@ export function StudioPassportReviewView({ session, activeCountryCode = 'RS' }: 
     if (!isAuthorized) {
       setActionFeedback({
         type: 'error',
-        message: 'Administrative authorization required. Only Editorial Lead or Super Admin roles may review Partner Passports.'
+        message: 'Administrative authorization required. Global Creator, Country Super Admin, Editorial Lead, or Partner Manager access is required to review Partner Passports.'
       });
       return;
     }
@@ -1026,7 +1044,7 @@ export function StudioPassportReviewView({ session, activeCountryCode = 'RS' }: 
         <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 text-xs flex items-center gap-2.5">
           <ShieldAlert size={16} className="text-amber-600 shrink-0" />
           <span>
-            <strong>Read-Only Access:</strong> Your role ({session.role}) can view Passport submissions but cannot approve or request changes. Only <strong>editorial_lead</strong> or <strong>super_admin</strong> may perform review actions.
+            <strong>Read-Only Access:</strong> Your role ({session.role}) can view Passport submissions but cannot approve or request changes. Global Creator, Country Super Admin, Editorial Lead, or Partner Manager authorization is required for review actions.
           </span>
         </div>
       )}

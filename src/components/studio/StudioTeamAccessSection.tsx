@@ -62,6 +62,7 @@ import {
   transferCreatorAuthorityVoluntaryViaSupabase,
   verifyFreshMfaChallengeViaSupabase,
 } from '../../lib/studioCountryScopeService';
+import { StudioMfaSetupCard } from './StudioMfaSetupCard';
 
 export interface TeamAccessCountsSummary {
   active: number;
@@ -1621,18 +1622,21 @@ export function StudioTeamAccessSection({
                 Creator Authority &amp; Continuity
               </span>
               <h3 className="font-serif text-xl font-bold text-[#2D3025] mt-1">
-                Exclusive Creator Identity &amp; Designated Successor
+                {continuity?.mutual_backup_mode
+                  ? 'Global Creator Mutual Backup & Designated Successor'
+                  : 'Exclusive Creator Identity & Designated Successor'}
               </h3>
               <p className="text-xs text-[#55574B] mt-1 max-w-2xl">
-                IDEMO maintains exactly one explicit active Creator and at most one optional dormant Designated Successor.
-                Super Admin operational access never confers Creator authority, and successor nomination grants zero operational privileges.
+                {continuity?.mutual_backup_mode
+                  ? 'IDEMO supports up to 2 active Global Creator accounts as equal mutual backups (MFA required), plus 1 optional dormant Designated Successor. Neither Global Creator can remove or demote the other from the UI.'
+                  : 'IDEMO maintains exactly one explicit active Creator and at most one optional dormant Designated Successor. Super Admin operational access never confers Creator authority, and successor nomination grants zero operational privileges.'}
               </p>
             </div>
             <div className="flex items-center gap-2">
               {continuity?.is_creator ? (
                 <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#EEF4E8] text-[#3B5728] text-xs font-semibold">
                   <ShieldCheck size={13} />
-                  Active Creator
+                  {continuity.mutual_backup_mode ? 'Active Global Creator' : 'Active Creator'}
                 </span>
               ) : continuity?.is_designated_successor ? (
                 <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F5EFE0] text-[#6B5421] text-xs font-semibold">
@@ -1697,38 +1701,90 @@ export function StudioTeamAccessSection({
 
           {continuity && continuity.success && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              {/* Active Creator Card */}
-              <div className="rounded-xl border border-[#E4E0D6] bg-[#FAF9F5] p-4 space-y-2">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#55574B]">
-                  Active Creator (Unique Server-Enforced)
-                </p>
-                {continuity.active_creator ? (
-                  <>
-                    <p className="text-sm font-semibold text-[#1F2119] break-all">
-                      {continuity.active_creator.email || 'Assigned (Private)'}
-                    </p>
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#4A4C40]">
-                      {continuity.active_creator.authority_source && (
-                        <span className="px-2 py-0.5 rounded bg-white border border-[#DFDBD0] font-medium">
-                          {continuity.active_creator.authority_source.replace(/_/g, ' ')}
-                        </span>
-                      )}
-                      {typeof continuity.active_creator.mfa_verified === 'boolean' && (
-                        <span
-                          className={`px-2 py-0.5 rounded font-medium ${
-                            continuity.active_creator.mfa_verified
-                              ? 'bg-[#EEF4E8] text-[#3B5728]'
-                              : 'bg-[#FAF6EC] text-[#7A5915]'
-                          }`}
+              {/* Active Global Creators Card (1/2 or 2/2 Mutual Backup) */}
+              <div className="rounded-xl border border-[#E4E0D6] bg-[#FAF9F5] p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#55574B]">
+                    {continuity.mutual_backup_mode
+                      ? 'Active Global Creators (Hard Cap 2)'
+                      : 'Active Creator (Unique Server-Enforced)'}
+                  </p>
+                  {continuity.mutual_backup_mode && (
+                    <span className="px-2 py-0.5 rounded-full bg-white border border-[#DFDBD0] text-[10px] font-bold text-[#2D3025]">
+                      {continuity.active_creator_count ?? (continuity.active_creators?.length || 0)} / {continuity.max_active_creators ?? 2}
+                    </span>
+                  )}
+                </div>
+                {(() => {
+                  const seats =
+                    continuity.active_creators && continuity.active_creators.length > 0
+                      ? continuity.active_creators
+                      : continuity.active_creator
+                        ? [continuity.active_creator]
+                        : [];
+                  if (seats.length === 0) {
+                    if (continuity.is_designated_successor && (continuity.active_creator_count || 0) > 0) {
+                      return (
+                        <p className="text-xs text-[#4A4C40]">
+                          {continuity.active_creator_count} active Global Creator account(s) assigned (details private).
+                        </p>
+                      );
+                    }
+                    return (
+                      <p className="text-xs text-[#6B6D61]">Unassigned — awaiting explicit Creator selection.</p>
+                    );
+                  }
+                  return (
+                    <div className="space-y-2.5">
+                      {seats.map((seat, idx) => (
+                        <div
+                          key={seat.user_id || seat.email || `creator-seat-${idx}`}
+                          className="rounded-lg bg-white border border-[#E4E0D6] p-3 space-y-1.5"
                         >
-                          {continuity.active_creator.mfa_verified ? 'MFA Verified' : 'MFA Enrollment Recommended'}
-                        </span>
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-sm font-semibold text-[#1F2119] break-all">
+                              {seat.email || 'Assigned (Private)'}
+                            </p>
+                            {seat.is_caller && (
+                              <span className="shrink-0 px-2 py-0.5 rounded bg-[#EEF4E8] text-[#3B5728] text-[10px] font-bold uppercase tracking-wider">
+                                You
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#4A4C40]">
+                            {seat.authority_source && (
+                              <span className="px-2 py-0.5 rounded bg-[#FAF9F5] border border-[#DFDBD0] font-medium">
+                                {seat.authority_source.replace(/_/g, ' ')}
+                              </span>
+                            )}
+                            {typeof seat.mfa_verified === 'boolean' && (
+                              <span
+                                className={`px-2 py-0.5 rounded font-medium ${
+                                  seat.mfa_verified
+                                    ? 'bg-[#EEF4E8] text-[#3B5728]'
+                                    : 'bg-[#FAF6EC] text-[#7A5915]'
+                                }`}
+                              >
+                                {seat.mfa_verified ? 'MFA Verified' : 'MFA Required'}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                      {continuity.mutual_backup_mode && (continuity.active_creator_count ?? seats.length) < (continuity.max_active_creators ?? 2) && (
+                        <p className="text-[11px] text-[#55574B] pt-0.5">
+                          Slot 2 of 2 is open. To add your backup Global Creator (verified email + MFA required), execute{' '}
+                          <code className="font-mono">idemo_internal.grant_backup_global_creator()</code> via Supabase SQL Editor.
+                        </p>
+                      )}
+                      {continuity.mutual_backup_mode && (
+                        <p className="text-[11px] text-[#55574B]">
+                          Mutual protection active: neither Global Creator can remove or demote the other from the UI.
+                        </p>
                       )}
                     </div>
-                  </>
-                ) : (
-                  <p className="text-xs text-[#6B6D61]">Unassigned — awaiting explicit Creator selection.</p>
-                )}
+                  );
+                })()}
               </div>
 
               {/* Dormant Designated Successor Card */}
@@ -1785,6 +1841,14 @@ export function StudioTeamAccessSection({
               </div>
             </div>
           )}
+
+          {/* Self-Service Authenticator (TOTP MFA) Enrollment & Status */}
+          <StudioMfaSetupCard
+            compact
+            onVerified={() => {
+              void refreshCreatorContinuity();
+            }}
+          />
 
           {/* Creator-Only Management Controls (Hidden from Super Admins & Dormant Successor) */}
           {continuity?.success && continuity.can_manage_succession && (
@@ -1901,7 +1965,17 @@ export function StudioTeamAccessSection({
                       Voluntary Atomic Transfer of Creator Authority
                     </h4>
                     <p className="text-xs text-[#4A4C40] mt-1">
-                      This immediately transfers sole Creator authority to <strong>{continuity.designated_successor.email}</strong>, removes your Creator authority atomically, preserves your existing operational permissions unless separately changed, and records an immutable audit entry.
+                      {continuity.mutual_backup_mode && (continuity.active_creator_count ?? 1) > 1
+                        ? (
+                          <>
+                            This immediately transfers <strong>your</strong> Global Creator seat to <strong>{continuity.designated_successor.email}</strong>, removes your own Creator authority atomically, leaves the other active Global Creator completely untouched, and records an immutable audit entry.
+                          </>
+                        )
+                        : (
+                          <>
+                            This immediately transfers sole Creator authority to <strong>{continuity.designated_successor.email}</strong>, removes your Creator authority atomically, preserves your existing operational permissions unless separately changed, and records an immutable audit entry.
+                          </>
+                        )}
                     </p>
                   </div>
 

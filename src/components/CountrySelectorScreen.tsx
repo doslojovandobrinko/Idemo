@@ -41,6 +41,12 @@ import {
 } from '../config/countries';
 import { type UpcomingCountryId } from '../lib/canonicalLinks';
 import { resolveCountrySpotlightLabel } from '../config/countrySpotlights';
+import {
+  SIGNATURE_JOURNEY_SAFETY_MS,
+  selectSignatureOpeningVariant,
+  type SignatureOpeningVariant,
+} from '../lib/signatureOpeningAnimations';
+import { SignatureOpeningWordmark } from './SignatureOpeningWordmark';
 
 export type SelectorCountryId = CountryId | UpcomingCountryId;
 
@@ -96,6 +102,34 @@ const LABEL_ARC_HALF_SPAN_DEG = 32;
 const OPENING_PREPARE_TIMEOUT_MS = 1200;
 
 /**
+ * Universal radial geometry relative to the wheel center (CX, CY).
+ * Enforces: wheel rim radius < spotlight text radius < country name radius
+ * across every quadrant, including reversed lower-semicircle textPaths.
+ */
+export const SELECTOR_RADIAL_GEOMETRY = {
+  wheelRadius: R_WHEEL,
+  labelRadiusUpper: R_LABEL_UPPER,
+  labelRadiusLower: R_LABEL_LOWER,
+  spotlightBandInnerRadius: R_LABEL_UPPER - 19, // 223 — Serbia benchmark preserved verbatim
+  spotlightLowerOpticalOffset: 13, // ~9.5px cap height + 3.5px optical balance for downward rim shadow & title x-height
+} as const;
+
+export function deriveSelectorLabelRadii(reverseLabelArc: boolean): {
+  labelRadius: number;
+  spotlightRadius: number;
+} {
+  const labelRadius = reverseLabelArc ? R_LABEL_LOWER : R_LABEL_UPPER;
+  // Clockwise arcs (upper semicircle): SVG <textPath> glyphs grow outward from baseline (223 -> ~232.5).
+  // Reversed counter-clockwise arcs (lower semicircle): glyphs grow inward from baseline (236 -> ~226.5),
+  // optically centered strictly between the wheel rim (208 + rim highlight/shadow) and country title (~242..262).
+  const spotlightRadius = reverseLabelArc
+    ? SELECTOR_RADIAL_GEOMETRY.spotlightBandInnerRadius +
+      SELECTOR_RADIAL_GEOMETRY.spotlightLowerOpticalOffset
+    : SELECTOR_RADIAL_GEOMETRY.spotlightBandInnerRadius;
+  return { labelRadius, spotlightRadius };
+}
+
+/**
  * Shared responsive opening geometry derived directly from:
  * - Official tight IdemoLogo viewBox: "50 46 750 208" (center 425, 150; I/E/M cap height 160;
  *   letter O circle cx=720, cy=150, r=62, strokeWidth=36 -> outer diameter 160, gap after M = 30).
@@ -127,8 +161,12 @@ export const OPENING_TIMING = {
 } as const;
 
 const OPENING_SAFETY_FALLBACK_MS = OPENING_TIMING.totalMs + 600; // 3100ms (600ms safety buffer)
+const OPENING_HANDOFF_SAFETY_MS = Math.min(
+  OPENING_SAFETY_FALLBACK_MS,
+  OPENING_TIMING.transitionMs + 600
+); // 1900ms bounded handoff safety buffer
 
-type OpeningPhase = 'preparing' | 'playing' | 'done';
+type OpeningPhase = 'preparing' | 'journey' | 'handoff' | 'done';
 
 function preloadAndDecodeImage(src: string): Promise<void> {
   if (typeof window === 'undefined' || typeof Image === 'undefined') {
@@ -414,7 +452,7 @@ function polarToCartesian(cx: number, cy: number, radius: number, angleDeg: numb
   };
 }
 
-function describeAnnularWedge(
+export function describeAnnularWedge(
   cx: number,
   cy: number,
   innerR: number,
@@ -437,7 +475,7 @@ function describeAnnularWedge(
   ].join(' ');
 }
 
-function describeArcPath(
+export function describeArcPath(
   cx: number,
   cy: number,
   radius: number,
@@ -468,6 +506,9 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
 }) => {
   const prefersReducedMotion = Boolean(useReducedMotion());
 
+  const [openingVariant] = useState<SignatureOpeningVariant>(() =>
+    selectSignatureOpeningVariant()
+  );
   const [openingPhase, setOpeningPhase] = useState<OpeningPhase>(() =>
     resolveOpeningAnimationEligibility({
       playOpeningAnimation,
@@ -483,6 +524,8 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
   );
 
   const isOpeningAnimating = openingPhase !== 'done';
+  const isOpeningJourney = openingPhase === 'preparing' || openingPhase === 'journey';
+  const isOpeningHandoff = openingPhase === 'handoff';
   const isOpeningPaused = openingPhase === 'preparing';
 
   const [registryTick, setRegistryTick] = useState(0);
@@ -502,6 +545,7 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
   const launchTimerRef = useRef<number | null>(null);
   const openingTimerRef = useRef<number | null>(null);
   const openingCompletedRef = useRef<boolean>(false);
+  const lastSkipStampRef = useRef<number>(0);
   const onOpeningAnimationCompleteRef = useRef(onOpeningAnimationComplete);
 
   useEffect(() => {
@@ -520,6 +564,34 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
       onOpeningAnimationCompleteRef.current?.();
     }
   }, []);
+
+  const advanceJourneyToHandoff = useCallback(() => {
+    if (openingTimerRef.current !== null) {
+      window.clearTimeout(openingTimerRef.current);
+      openingTimerRef.current = null;
+    }
+    setImagesReady(true);
+    setOpeningPhase((prev) => (prev === 'preparing' || prev === 'journey' ? 'handoff' : prev));
+  }, []);
+
+  const handleOpeningSkip = useCallback(
+    (source: 'pointer' | 'click' | 'keyboard') => {
+      const now = Date.now();
+      // Prevent a single tap's pointerdown + click pair from skipping both journey and handoff
+      if (source === 'click' && now - lastSkipStampRef.current < 260) {
+        return;
+      }
+      lastSkipStampRef.current = now;
+      if (openingPhase === 'preparing' || openingPhase === 'journey') {
+        advanceJourneyToHandoff();
+        return;
+      }
+      if (openingPhase === 'handoff') {
+        completeOpeningAnimation();
+      }
+    },
+    [openingPhase, advanceJourneyToHandoff, completeOpeningAnimation]
+  );
 
   // Sync deep-linked upcoming country modal if provided after initial mount
   useEffect(() => {
@@ -605,7 +677,7 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
     };
   }, [openingPhase, imagesReady]);
 
-  // Once decoded and visible, wait 2 painted frames (rAF -> rAF) before starting the 2.5s CSS clock (1.2s hold + 1.3s transition)
+  // Once decoded and visible, wait 2 painted frames (rAF -> rAF) before starting the 2.8s signature journey
   useEffect(() => {
     if (openingPhase !== 'preparing' || !imagesReady || !isDocumentVisible || prefersReducedMotion) {
       return;
@@ -614,7 +686,7 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
     let raf2 = 0;
     raf1 = window.requestAnimationFrame(() => {
       raf2 = window.requestAnimationFrame(() => {
-        setOpeningPhase((prev) => (prev === 'preparing' ? 'playing' : prev));
+        setOpeningPhase((prev) => (prev === 'preparing' ? 'journey' : prev));
       });
     });
     return () => {
@@ -623,13 +695,19 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
     };
   }, [openingPhase, imagesReady, isDocumentVisible, prefersReducedMotion]);
 
-  // Bounded safety fallback started ONLY once playing (primary completion is CSS animationend)
+  // Bounded safety fallback for both signature journey and existing handoff transition
   useEffect(() => {
-    if (openingPhase !== 'playing') return;
-
-    openingTimerRef.current = window.setTimeout(() => {
-      completeOpeningAnimation();
-    }, OPENING_SAFETY_FALLBACK_MS);
+    if (openingPhase === 'journey') {
+      openingTimerRef.current = window.setTimeout(() => {
+        advanceJourneyToHandoff();
+      }, SIGNATURE_JOURNEY_SAFETY_MS);
+    } else if (openingPhase === 'handoff') {
+      openingTimerRef.current = window.setTimeout(() => {
+        completeOpeningAnimation();
+      }, OPENING_HANDOFF_SAFETY_MS);
+    } else {
+      return;
+    }
 
     return () => {
       if (openingTimerRef.current !== null) {
@@ -637,7 +715,20 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
         openingTimerRef.current = null;
       }
     };
-  }, [openingPhase, completeOpeningAnimation]);
+  }, [openingPhase, advanceJourneyToHandoff, completeOpeningAnimation]);
+
+  // Keyboard skip support (Escape / Space / Enter) during opening animation
+  useEffect(() => {
+    if (!isOpeningAnimating) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' || e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault();
+        handleOpeningSkip('keyboard');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpeningAnimating, handleOpeningSkip]);
 
   // Close Coming Soon modal cleanly on Escape key
   useEffect(() => {
@@ -745,7 +836,7 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
       );
       const rad = (midDeg * Math.PI) / 180;
       const liftDist = 7;
-      const labelRadius = reverseLabelArc ? R_LABEL_LOWER : R_LABEL_UPPER;
+      const { labelRadius, spotlightRadius } = deriveSelectorLabelRadii(reverseLabelArc);
       const dynamicCfg = findCountryConfigStrict(seg.operationalCountryId || seg.id);
       const effectiveImageUrl =
         !seg.operationalCountryId &&
@@ -798,7 +889,7 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
         spotlightArcPath: describeArcPath(
           CX,
           CY,
-          reverseLabelArc ? labelRadius + 18 : labelRadius - 19,
+          spotlightRadius,
           midDeg - (LABEL_ARC_HALF_SPAN_DEG + 4),
           midDeg + (LABEL_ARC_HALF_SPAN_DEG + 4),
           reverseLabelArc
@@ -891,13 +982,15 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
       data-testid="country-selector-screen"
       data-opening-animating={isOpeningAnimating ? 'true' : 'false'}
       data-opening-phase={openingPhase}
+      data-opening-variant={openingVariant}
       data-opening-paused={isOpeningPaused ? 'true' : 'false'}
       className={`fixed inset-0 z-[130] h-full w-full flex flex-col items-center justify-between bg-[#FAF9F5] overflow-hidden select-none border-0 px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pt-[max(2rem,env(safe-area-inset-top))] sm:pb-[max(2rem,env(safe-area-inset-bottom))] ${
         isOpeningPaused ? 'idemo-opening-paused' : ''
       }`}
     >
-      {/* Tap-to-complete capture layer during the 2.5s opening sequence (1.2s hold + 1.3s transition):
-          immediately settles the selector without accidental destination selection */}
+      {/* Tap-to-skip capture layer:
+          - First tap during the 2.8s signature journey skips straight to the existing opening transition.
+          - A tap during the existing handoff transition immediately settles the selector. */}
       {isOpeningAnimating && (
         <div
           role="presentation"
@@ -906,12 +999,12 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
           onPointerDown={(e) => {
             e.preventDefault();
             e.stopPropagation();
-            completeOpeningAnimation();
+            handleOpeningSkip('pointer');
           }}
           onClick={(e) => {
             e.preventDefault();
             e.stopPropagation();
-            completeOpeningAnimation();
+            handleOpeningSkip('click');
           }}
         />
       )}
@@ -922,7 +1015,7 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
         <div
           onAnimationEnd={(e) => {
             if (
-              openingPhase === 'playing' &&
+              openingPhase === 'handoff' &&
               e.target === e.currentTarget &&
               e.animationName === 'idemo-opening-chrome-reveal'
             ) {
@@ -930,7 +1023,11 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
             }
           }}
           className={`flex flex-col items-center text-center shrink-0 pt-1 ${
-            isOpeningAnimating ? 'idemo-opening-chrome' : ''
+            isOpeningHandoff
+              ? 'idemo-opening-chrome idemo-opening-handoff'
+              : isOpeningJourney
+                ? 'idemo-journey-hidden'
+                : ''
           }`}
         >
           <button
@@ -961,45 +1058,26 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
             data-testid="country-selector-stage"
             className="idemo-selector-stage relative shrink-0"
           >
-            {/* Opening Wordmark Letters "I [▶] E M" aligned pixel-for-pixel to the scaled wheel acting as "O" */}
+            {/* Opening Wordmark Letters "I [▶] E M" — morph into 1 of 6 signature vehicles, return cleanly, then hand off */}
             {isOpeningAnimating && (
-              <div
-                aria-hidden="true"
-                data-testid="opening-idem-wordmark"
-                className="idemo-opening-idem-wordmark absolute inset-0 flex items-center justify-center pointer-events-none z-0"
-              >
-                <svg
-                  viewBox="50 46 750 208"
-                  preserveAspectRatio="xMidYMid meet"
-                  className="idemo-opening-idem-svg block"
-                  xmlns="http://www.w3.org/2000/svg"
-                >
-                  {/* Letter I */}
-                  <rect x="50" y="70" width="36" height="160" fill="#0D0E0C" />
-                  {/* Letter D (Official Oxblood Geometric Triangle with centered cutout) */}
-                  <path
-                    d="M 130 46 L 290 150 L 130 254 Z M 175 128.92 L 207.43 150 L 175 171.08 Z"
-                    fill="#800020"
-                    fillRule="evenodd"
-                  />
-                  {/* Letter E */}
-                  <path
-                    d="M 320 70 H 430 V 106 H 356 V 132 H 415 V 168 H 356 V 194 H 430 V 230 H 320 Z"
-                    fill="#0D0E0C"
-                  />
-                  {/* Letter M */}
-                  <path
-                    d="M 460 230 V 70 H 496 L 535 165 L 574 70 H 610 V 230 H 574 V 115 L 535 210 L 496 115 V 230 Z"
-                    fill="#0D0E0C"
-                  />
-                </svg>
-              </div>
+              <SignatureOpeningWordmark
+                variant={openingVariant}
+                phase={openingPhase}
+                segments={segments}
+                onJourneyAnimationEnd={advanceJourneyToHandoff}
+              />
             )}
 
-            {/* Single Shared Eight-Country Wheel SVG (serves as "O" during 0-1.2s hold, glides & expands at 1.2-2.0s) */}
+            {/* Single Shared Eight-Country Wheel SVG (participates directly in the vehicle journey, then glides & expands) */}
             <div
               data-testid="country-selector-wheel-layer"
-              className={`absolute inset-0 z-10 w-full h-full ${isOpeningAnimating ? 'idemo-opening-wheel' : ''}`}
+              className={`absolute inset-0 w-full h-full ${
+                isOpeningHandoff
+                  ? 'z-10 idemo-opening-wheel idemo-opening-handoff'
+                  : isOpeningJourney
+                    ? `${openingVariant === 'bicycle' ? 'z-10' : 'z-20'} idemo-journey-wheel idemo-journey-wheel-${openingVariant}`
+                    : 'z-10'
+              }`}
             >
               <svg
                 viewBox="0 0 600 600"
@@ -1181,6 +1259,23 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
                   pointerEvents="none"
                 />
 
+                {/* Temporary Bauhaus Dark Tire Rim — visible ONLY at peak vehicle formation for wheeled variants */}
+                {isOpeningJourney &&
+                  (openingVariant === 'racing-car' ||
+                    openingVariant === 'bicycle' ||
+                    openingVariant === 'train') && (
+                    <circle
+                      cx={CX}
+                      cy={CY}
+                      r={R_WHEEL + 8}
+                      fill="none"
+                      stroke="#0D0E0C"
+                      strokeWidth={openingVariant === 'bicycle' ? 14 : 16}
+                      className="idemo-ja"
+                      pointerEvents="none"
+                    />
+                  )}
+
                 {/* 8 Independently Sculpted 3D Country Wedges (Equal Photographic Prominence) */}
                 {segments.map((seg) => {
                   const resolvedOperationalId = resolveOperationalCountryIdForEntry(
@@ -1305,8 +1400,16 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
                         />
                       )}
 
-                      {/* Prominent Curved Country Title Along the Medallion Rim (revealed at 1.3-1.8s) */}
-                      <g className={isOpeningAnimating ? 'idemo-opening-labels' : ''}>
+                      {/* Prominent Curved Country Title Along the Medallion Rim (revealed during handoff) */}
+                      <g
+                        className={
+                          isOpeningHandoff
+                            ? 'idemo-opening-labels idemo-opening-handoff'
+                            : isOpeningJourney
+                              ? 'idemo-journey-hidden'
+                              : ''
+                        }
+                      >
                         <text
                           fill={isSelected ? '#800020' : '#1A1C15'}
                           fontSize={isSelected ? baseFontSize + 2 : baseFontSize}
@@ -1606,7 +1709,11 @@ export const CountrySelectorScreen: React.FC<CountrySelectorScreenProps> = ({
         {/* 3. Bottom Editorial Disclaimer & Privacy Policy Link (Exact Parity with Existing Layout) */}
         <div
           className={`shrink-0 w-full max-w-[330px] text-center flex flex-col items-center gap-1.5 pb-1 ${
-            isOpeningAnimating ? 'idemo-opening-chrome' : ''
+            isOpeningHandoff
+              ? 'idemo-opening-chrome idemo-opening-handoff'
+              : isOpeningJourney
+                ? 'idemo-journey-hidden'
+                : ''
           }`}
         >
           <p className="text-[9.5px] font-medium uppercase tracking-[0.08em] text-[#7A776B] leading-relaxed">

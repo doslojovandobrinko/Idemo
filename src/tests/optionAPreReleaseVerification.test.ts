@@ -52,7 +52,8 @@ runTest('OPTA-02', 'dist/sw.js precaches full v9 asset set including all 7 Compa
   assert.ok(assets.includes('/'), 'must precache /');
   assert.ok(assets.includes('/index.html'), 'must precache /index.html');
   assert.ok(assets.includes('/manifest.json'), 'must precache /manifest.json');
-  assert.ok(assets.includes('/idemo_hero_custom.png'), 'must precache /idemo_hero_custom.png');
+  assert.ok(assets.includes('/idemo_hero_custom.png?v=2'), 'must precache /idemo_hero_custom.png?v=2');
+  assert.ok(!assets.includes('/idemo_hero_custom.png'), 'redundant bare /idemo_hero_custom.png must not be precached');
   assert.ok(assets.some((a) => /^\/assets\/TravellersCompanionReader-.*\.js$/.test(a)), 'must precache TravellersCompanionReader');
   assert.ok(assets.some((a) => /^\/assets\/PartnerHandbookReader-.*\.js$/.test(a)), 'must precache PartnerHandbookReader');
   assert.ok(assets.some((a) => /^\/assets\/PartnersScreen-.*\.js$/.test(a)), 'must precache PartnersScreen');

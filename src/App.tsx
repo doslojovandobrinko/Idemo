@@ -145,7 +145,6 @@ import {
 } from './lib/editorialCollectionPilot';
 import { EditorialCollectionViewer } from './components/EditorialCollectionViewer';
 import { ExploreSignatureCollectionsSection } from './components/ExploreSignatureCollectionsSection';
-import { MadeInSerbiaCandidateReview } from './components/studio/MadeInSerbiaCandidateReview';
 import { parseAndValidateStudioRole } from './components/studio/StudioAuthShell';
 import { getSupabaseClient } from './lib/supabaseClient';
 import {
@@ -188,7 +187,7 @@ import { IdemoScreenMasthead } from './components/IdemoScreenMasthead';
 import PremiumBadge from './components/PremiumBadge';
 import { WeatherAdvisoryCard, PlannerWeatherBadge } from './components/WeatherAdvisoryCard';
 import { fetchWeatherForecast, mapWmoCodeToWeatherCategory, isStrictlyNearbyDestination } from './lib/weatherAdvisoryService';
-import { TimeBoxedPlanComposer, type MedicalRecoveryAnchor } from './components/TimeBoxedPlanComposer';
+import { TimeBoxedPlanComposer, resetCountryProposalSnapshot, type MedicalRecoveryAnchor } from './components/TimeBoxedPlanComposer';
 import type { CuratedTimeBoxedPlan } from './lib/timeBoxedPlanEngine';
 import {
   buildPrivacySafeIcsJourneyLines,
@@ -651,6 +650,8 @@ import {
   type CompanionActionId,
   type CompanionHelpContextId,
   type CompanionInstructionalPageId,
+  type CompanionPresentationMode,
+  type CompanionReturnDestination,
 } from './components/travellersCompanion/TravellersCompanion';
 
 const CATEGORY_COORDS: Record<string, { x: number; y: number }> = {
@@ -692,6 +693,8 @@ const AdminAccessDialog = (typeof import.meta !== 'undefined' && import.meta?.en
   : (() => null) as unknown as React.ComponentType<any>;
 
 const IdemoStudio = React.lazy(() => import('./components/IdemoStudio').then(m => ({ default: m.default || m.IdemoStudio })));
+const MadeInSerbiaCandidateReview = React.lazy(() => import('./components/studio/MadeInSerbiaCandidateReview').then(m => ({ default: m.MadeInSerbiaCandidateReview })));
+const SignatureOpeningReviewSpace = React.lazy(() => import('./components/SignatureOpeningReviewSpace').then(m => ({ default: m.SignatureOpeningReviewSpace })));
 import IdemoLogo from './components/IdemoLogo';
 // Feature Flag: Set to false to instantly revert to canonical SVG plaque
 const USE_CUSTOM_HERO_IMAGE = true;
@@ -1445,8 +1448,26 @@ const HIDE_COUNTRY_LANDING_CARDS = true;
 
 export default function App() {
   const isDirectToHomeLaunch = useMemo(() => resolveDirectToHomeLaunch(), []);
-  const [currentScreen, setCurrentScreen] = useState<AppScreen>(() => resolveInitialScreen());
-  const [selectedCountryId, setSelectedCountryId] = useState<CountryId>(() => getPersistedCountryId());
+  const initialDeepLink = useMemo(() => {
+    try {
+      return typeof window !== 'undefined' ? parseCampaignDeepLink(window.location.search) : null;
+    } catch {
+      return null;
+    }
+  }, []);
+  const [isPartnerInviteSession, setIsPartnerInviteSession] = useState<boolean>(() =>
+    Boolean(initialDeepLink?.partnerInviteParam && initialDeepLink?.partnerInviteCountryId)
+  );
+  const [currentScreen, setCurrentScreen] = useState<AppScreen>(() =>
+    initialDeepLink?.partnerInviteParam && initialDeepLink?.partnerInviteCountryId
+      ? 'partners'
+      : resolveInitialScreen()
+  );
+  const [selectedCountryId, setSelectedCountryId] = useState<CountryId>(() =>
+    initialDeepLink?.partnerInviteParam && initialDeepLink?.partnerInviteCountryId
+      ? initialDeepLink.partnerInviteCountryId
+      : getPersistedCountryId()
+  );
   const [deepLinkedUpcomingCountryId, setDeepLinkedUpcomingCountryId] = useState<UpcomingCountryId | null>(() => {
     try {
       return typeof window !== 'undefined'
@@ -1459,10 +1480,11 @@ export default function App() {
   const [openingAnimationPending, setOpeningAnimationPending] = useState<boolean>(() => {
     try {
       if (typeof window === 'undefined') return false;
+      const parsed = parseCampaignDeepLink(window.location.search);
+      if (parsed.partnerInviteParam && parsed.partnerInviteCountryId) return false;
       const initial = resolveInitialScreen();
       const landsOnSelector = HIDE_COUNTRY_LANDING_CARDS && initial === 'landing';
       if (!landsOnSelector) return false;
-      const parsed = parseCampaignDeepLink(window.location.search);
       const hasDeepLinkTarget = Boolean(
         parsed.countryParam ||
           parsed.upcomingCountryId ||
@@ -1471,7 +1493,8 @@ export default function App() {
           parsed.screenParam ||
           parsed.proposalInquiryIdParam ||
           parsed.misReviewParam ||
-          parsed.selectorPreviewParam
+          parsed.selectorPreviewParam ||
+          parsed.openingReviewParam
       );
       if (hasDeepLinkTarget) return false;
       return true;
@@ -1513,8 +1536,10 @@ export default function App() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [showAdminLogin, setShowAdminLogin] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState<boolean>(false);
-  const [onboardingKey, setOnboardingKey] = useState<number>(0);
+  const [companionMode, setCompanionMode] = useState<CompanionPresentationMode>('full-handbook');
+  const [companionContextId, setCompanionContextId] = useState<CompanionHelpContextId | null>(null);
   const [companionAutoTargetPage, setCompanionAutoTargetPage] = useState<CompanionInstructionalPageId | null>(null);
+  const [companionReturnDest, setCompanionReturnDest] = useState<CompanionReturnDestination>('previous');
   const [companionOpeningNonce, setCompanionOpeningNonce] = useState<number>(0);
   const companionOriginElRef = useRef<HTMLElement | null>(null);
   const companionHistoryPushedRef = useRef<boolean>(false);
@@ -1611,34 +1636,60 @@ export default function App() {
 
   const navigateToScreen = useCallback((screen: AppScreen, options?: { replace?: boolean; countryIdOverride?: CountryId }) => {
     const targetCountry = options?.countryIdOverride || selectedCountryIdRef.current;
-    if (currentScreenRef.current === screen && !selectedRecIdRef.current && !options?.countryIdOverride) {
+    const targetCountryCfg = findCountryConfigStrict(targetCountry);
+    const isTargetCountryPublicLive = Boolean(
+      targetCountryCfg &&
+        targetCountryCfg.publicLaunchStatus === 'LIVE' &&
+        targetCountryCfg.isTestCountry !== true
+    );
+    // Strict STUDIO_DRAFT / pre-launch recruitment containment:
+    // Non-LIVE destinations may ONLY render the Partner Portal (or authorized Studio/preview).
+    // Any visitor-facing navigation away from 'partners' cleanly returns to Country Selector.
+    const isVisitorOnlyScreen =
+      screen === 'home' ||
+      screen === 'landing' ||
+      screen === 'explore' ||
+      screen === 'plan' ||
+      screen === 'profile' ||
+      screen === 'details' ||
+      screen === 'collection';
+    const effectiveScreen: AppScreen =
+      !isTargetCountryPublicLive && !isPreviewModeRef.current && isVisitorOnlyScreen
+        ? 'country-selector'
+        : screen;
+
+    if (effectiveScreen !== 'partners') {
+      setIsPartnerInviteSession(false);
+    }
+
+    if (currentScreenRef.current === effectiveScreen && !selectedRecIdRef.current && !options?.countryIdOverride) {
       return;
     }
 
     if (selectedRecIdRef.current) {
       setSelectedRecId(null);
     }
-    if (screen !== 'details') {
+    if (effectiveScreen !== 'details') {
       setActiveJourneyOrigin(null);
       setSessionItineraryOriginRef(null);
       clearSessionItineraryOriginRef();
     }
-    if (screen !== 'collection') {
+    if (effectiveScreen !== 'collection') {
       setSelectedCollectionId(null);
     }
 
-    setCurrentScreen(screen);
+    setCurrentScreen(effectiveScreen);
 
     if (!isPoppingStateRef.current) {
       const currentDepth = typeof window.history.state?.depth === 'number' ? window.history.state.depth : 0;
-      const nextDepth = screen === 'home' && currentDepth > 0 ? 0 : currentDepth + 1;
+      const nextDepth = effectiveScreen === 'home' && currentDepth > 0 ? 0 : currentDepth + 1;
       const entry: NavigationHistoryEntry = {
-        screen,
+        screen: effectiveScreen,
         countryId: targetCountry,
         depth: nextDepth
       };
       const canonicalScreenUrl = buildCanonicalAppScreenPath({
-        screen,
+        screen: effectiveScreen,
         countryId: targetCountry,
         lang: languageRef.current,
         includePreview: isPreviewModeRef.current,
@@ -2396,8 +2447,11 @@ export default function App() {
         isPreviewParam,
         selectorPreviewParam,
         misReviewParam,
+        openingReviewParam,
         srcAttribution,
         proposalInquiryIdParam,
+        partnerInviteParam,
+        partnerInviteCountryId,
       } = parsedLink;
 
       if (isPreviewParam) {
@@ -2409,7 +2463,14 @@ export default function App() {
       }
 
       let resolvedCountry: CountryId = selectedCountryIdRef.current;
-      if (countryParam && parsedCountryId && !upcomingCountryId) {
+      if (partnerInviteParam && partnerInviteCountryId) {
+        // Authorized pre-launch / LIVE Partner Portal invitation:
+        // Lock country context in memory for Partner Portal ONLY (never writes STUDIO_DRAFT into visitor storage).
+        resolvedCountry = partnerInviteCountryId;
+        selectedCountryIdRef.current = partnerInviteCountryId;
+        setSelectedCountryId(partnerInviteCountryId);
+        setIsPartnerInviteSession(true);
+      } else if (countryParam && parsedCountryId && !upcomingCountryId) {
         const requestedConfig = findCountryConfigStrict(parsedCountryId);
         const isPublicLive = Boolean(requestedConfig && requestedConfig.publicLaunchStatus === 'LIVE' && requestedConfig.isTestCountry !== true);
         if (requestedConfig && (isPublicLive || isPreviewParam || selectorPreviewParam)) {
@@ -2425,7 +2486,12 @@ export default function App() {
         setLanguageState(langParam);
       }
 
-      if (upcomingCountryId) {
+      if (partnerInviteParam && partnerInviteCountryId) {
+        setOpeningAnimationPending(false);
+        setDeepLinkedUpcomingCountryId(null);
+        setCurrentScreen('partners');
+        setShowOnboarding(false);
+      } else if (upcomingCountryId) {
         // Future destinations (Turkey, Greece, Italy, Spain) are never bypassed via
         // direct links or ?preview=true; keep active destination and persisted storage untouched.
         setOpeningAnimationPending(false);
@@ -2455,6 +2521,11 @@ export default function App() {
         setIsPreviewMode(true);
         setCurrentScreen(HIDE_COUNTRY_LANDING_CARDS ? 'home' : 'landing');
         setShowOnboarding(false);
+      } else if (openingReviewParam) {
+        setOpeningAnimationPending(false);
+        setCurrentScreen('opening-review');
+        safeStorage.setItem('idemo_onboarded_v3', 'true');
+        setShowOnboarding(false);
       } else if (misReviewParam) {
         setOpeningAnimationPending(false);
         setIsPreviewMode(true);
@@ -2481,7 +2552,7 @@ export default function App() {
           })
         );
       } else if (screenParam) {
-        const validScreens: AppScreen[] = ['country-selector', 'landing', 'home', 'explore', 'plan', 'profile', 'studio'];
+        const validScreens: AppScreen[] = ['country-selector', 'landing', 'home', 'explore', 'plan', 'partners', 'profile', 'studio', 'opening-review'];
         if (validScreens.includes(screenParam as AppScreen)) {
           setCurrentScreen(screenParam as AppScreen);
           safeStorage.setItem('idemo_onboarded_v3', 'true');
@@ -3235,6 +3306,7 @@ export default function App() {
     setDays('All');
     setCustomOrbit(null);
     setHasRecalibratedInSession(false);
+    resetCountryProposalSnapshot();
     try {
       const h = new Date().getHours();
       setTimeOfDay((h >= 9 && h < 18) ? 'Working hours' : 'Evening');
@@ -3275,6 +3347,7 @@ export default function App() {
       onboardingBackHandlerRef.current = null;
       setShowOnboarding(false);
       setCompanionAutoTargetPage(null);
+      setCompanionContextId(null);
 
       if (companionHistoryPushedRef.current) {
         companionHistoryPushedRef.current = false;
@@ -3294,15 +3367,40 @@ export default function App() {
   );
 
   const openCompanion = useCallback(
-    (options?: { contextId?: CompanionHelpContextId; originEl?: HTMLElement | null }) => {
-      companionOriginElRef.current = options?.originEl ?? null;
-      const targetPage = options?.contextId
-        ? COMPANION_HELP_CONTEXT_MAP[options.contextId]?.pageId ?? null
+    (options?: {
+      contextId?: CompanionHelpContextId;
+      originEl?: HTMLElement | null;
+      mode?: CompanionPresentationMode;
+    }) => {
+      const ctxId = options?.contextId ?? null;
+      const targetPage = ctxId
+        ? COMPANION_HELP_CONTEXT_MAP[ctxId]?.pageId ?? null
         : null;
+      const nextMode: CompanionPresentationMode =
+        options?.mode ?? (ctxId ? 'quick-help' : 'full-handbook');
+
+      let derivedReturn: CompanionReturnDestination = 'previous';
+      if (currentScreen === 'plan') {
+        derivedReturn = 'planner';
+      } else if (currentScreen === 'explore' || currentScreen === 'collection') {
+        derivedReturn = 'explore';
+      } else if (currentScreen === 'details') {
+        derivedReturn = 'recommendations';
+      } else if (currentScreen === 'home') {
+        derivedReturn = 'home';
+      } else if (currentScreen === 'profile') {
+        derivedReturn = 'profile';
+      } else if (ctxId) {
+        derivedReturn = COMPANION_HELP_CONTEXT_MAP[ctxId]?.defaultReturnDestination ?? 'previous';
+      }
+
+      companionOriginElRef.current = options?.originEl ?? null;
+      setCompanionContextId(ctxId);
       setCompanionAutoTargetPage(targetPage);
+      setCompanionMode(nextMode);
+      setCompanionReturnDest(derivedReturn);
       setCompanionOpeningNonce((n) => n + 1);
       setShowOnboarding(true);
-      setOnboardingKey((prev) => prev + 1);
 
       onboardingBackHandlerRef.current = () => {
         handleCloseCompanion(true);
@@ -3325,8 +3423,16 @@ export default function App() {
         }
       }
     },
-    [handleCloseCompanion]
+    [currentScreen, handleCloseCompanion]
   );
+
+  const handleOpenAllTopicsFromQuickHelp = useCallback((ctxId: CompanionHelpContextId) => {
+    const targetPage = COMPANION_HELP_CONTEXT_MAP[ctxId]?.pageId ?? 'page_01';
+    setCompanionContextId(ctxId);
+    setCompanionAutoTargetPage(targetPage);
+    setCompanionMode('full-handbook');
+    setCompanionOpeningNonce((n) => n + 1);
+  }, []);
 
   const handleResetOnboarding = () => {
     try {
@@ -5269,7 +5375,7 @@ export default function App() {
             triggerHaptic={triggerHaptic}
             budget={budget}
             time={time}
-            isSeasonalGreetingReady={!showOnboarding}
+            isSeasonalGreetingReady={true}
             publicPrivileges={publicPrivileges}
             onOpenPrivatePrivileges={() => {
               triggerHaptic(8);
@@ -5608,6 +5714,7 @@ export default function App() {
                 onNavigateToProfile={() => navigateToScreen('profile')}
                 onSelectRec={handleSelectRec}
                 onNavigate={(screen: string) => navigateToScreen(screen as AppScreen)}
+                isPartnerInviteMode={isPartnerInviteSession}
               />
             </React.Suspense>
           </PartnerPortalErrorBoundary>
@@ -5682,8 +5789,8 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {/* Bottom Navigation: 6 Equal Segments Layout (Strictly hidden on Country Selector & Landing) */}
-      {!isCountrySelectorVisible && currentScreen !== 'landing' && currentScreen !== 'country-selector' && (
+      {/* Bottom Navigation: 6 Equal Segments Layout (Strictly hidden on Country Selector, Landing, Partner Mode & Review Spaces) */}
+      {!isCountrySelectorVisible && currentScreen !== 'landing' && currentScreen !== 'country-selector' && currentScreen !== 'partners' && currentScreen !== 'opening-review' && (
         <nav className="fixed bottom-0 left-0 right-0 max-w-[420px] mx-auto bg-white/90 backdrop-blur-xl border-t border-border-main px-2 xs:px-3 pt-3.5 pb-[max(2.25rem,env(safe-area-inset-bottom))] z-[110] rounded-t-[40px] shadow-[0_-8px_40px_rgba(0,0,0,0.08)]">
           {/* 6 Equal Segments Grid: Segments 1-4 for consumer icons, Segment 5 empty, Segment 6 for partner icon */}
           <div className="grid grid-cols-6 items-center w-full">
@@ -5715,9 +5822,9 @@ export default function App() {
               <NavButton 
                 icon={<CustomPartnersIcon size={24} />} 
                 label={t.partners || 'Partners'} 
-                active={currentScreen === 'partners'} 
+                active={false} 
                 onClick={() => { triggerHaptic(8); navigateToScreen('partners'); }} 
-                isQuiet={currentScreen !== 'partners'}
+                isQuiet={true}
                 showIndicator={hasPartnerUnseenBadge}
               />
             </div>
@@ -6749,24 +6856,38 @@ export default function App() {
       </AnimatePresence>
     </div>
 
-    {/* The Traveller's Companion — Full-Viewport Lazy Interactive 8-Page Pocket Guide (layers above all visitor modals) */}
+    {/* Visitor Handbook — Contextual Quick Help Bottom Sheet (A) + Illustrated Full Handbook (B) */}
     <TravellersCompanionModal
       isOpen={showOnboarding && currentScreen !== 'landing' && currentScreen !== 'country-selector'}
+      mode={companionMode}
       language={language}
       countryId={selectedCountryId}
       personalRequestsEnabled={personalRequestsEnabled}
       hasStoredPersonalRequests={
         getStoredVisitorPersonalRequestsForCountry(countryIdToIsoCode(selectedCountryId)).length > 0
       }
+      contextId={companionContextId}
       autoTurnToPageId={companionAutoTargetPage}
+      returnDestination={companionReturnDest}
       openingNonce={companionOpeningNonce}
       onClose={() => handleCloseCompanion(false)}
+      onOpenAllTopics={handleOpenAllTopicsFromQuickHelp}
       onAction={(actionId: CompanionActionId) => {
         triggerHaptic(8);
         onboardingBackHandlerRef.current = null;
         setShowOnboarding(false);
         setCompanionAutoTargetPage(null);
-        companionHistoryPushedRef.current = false;
+        setCompanionContextId(null);
+        if (companionHistoryPushedRef.current) {
+          companionHistoryPushedRef.current = false;
+          if (typeof window !== 'undefined' && window.history?.state?.__idemoCompanionOpen) {
+            try {
+              const cleanedState = { ...(window.history.state || {}) };
+              delete cleanedState.__idemoCompanionOpen;
+              window.history.replaceState(cleanedState, '');
+            } catch {}
+          }
+        }
         switch (actionId) {
           case 'start_exploring':
             navigateToScreen('home');
@@ -7247,18 +7368,48 @@ export default function App() {
                 </div>
               </div>
             ) : (
-              <MadeInSerbiaCandidateReview
-                key="mis-review"
-                standalone
-                onExitStandalone={() => {
-                  triggerHaptic(8);
-                  navigateToScreen('explore');
-                }}
-              />
+              <React.Suspense fallback={<div className="min-h-screen bg-[#FAF9F5]" />}>
+                <MadeInSerbiaCandidateReview
+                  key="mis-review"
+                  standalone
+                  onExitStandalone={() => {
+                    triggerHaptic(8);
+                    navigateToScreen('explore');
+                  }}
+                />
+              </React.Suspense>
             )}
           </div>
         );
       })()}
+
+      {currentScreen === 'opening-review' && (
+        <div
+          key="opening-review-shell"
+          className="fixed inset-0 z-[200] bg-[#FAF9F5] overflow-y-auto overflow-x-hidden overscroll-y-contain select-text"
+        >
+          <React.Suspense fallback={<div className="min-h-screen bg-[#FAF9F5]" />}>
+            <SignatureOpeningReviewSpace
+              language={language}
+              onExit={() => {
+                triggerHaptic(8);
+                setOpeningAnimationPending(false);
+                try {
+                  window.history.replaceState({}, document.title, window.location.pathname || '/');
+                } catch {
+                  // Ignore history restrictions
+                }
+                navigateToScreen('country-selector');
+              }}
+              onTestLiveLaunch={(variant) => {
+                triggerHaptic(10);
+                const target = `${window.location.pathname || '/'}?opening=${encodeURIComponent(variant)}`;
+                window.location.assign(target);
+              }}
+            />
+          </React.Suspense>
+        </div>
+      )}
     </AnimatePresence>
   </>
 );
@@ -16549,6 +16700,7 @@ function PlanScreen({ selectedCountryId = 'serbia', scheduledItems, likedIds, on
             orbitX={orbitX}
             orbitY={orbitY}
             hasAppliedMoodOrbit={hasAppliedMoodOrbit}
+            moodOrbitTime={typeof time === 'number' ? time : undefined}
             budget={budget}
             selectedCategories={selectedCats}
             currentWeather={currentWeather}

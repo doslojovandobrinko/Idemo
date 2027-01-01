@@ -20,7 +20,7 @@ export const HANDBOOK_SR: HandbookDictionary = {
     philosophyLine1: 'Naši posetioci su kolekcionari nezaboravnih životnih trenutaka.',
     philosophyLine2: 'Naši partneri i saradnici su majstori koji tim trenucima daju život.',
     philosophyLine3: 'IDEMO je kustos koji ih povezuje.',
-    note: 'Dvanaest sažetih strana o Partnerskom pasošu, ponudama, Otvorenim zahtevima i direktnim rezervacijama (0% provizije).',
+    note: 'Prvi ulazak: PIN zajednice otvara stranicu Partneri; izaberite Postanite IDEMO partner da napravite lični kod i PIN (korisničko ime nije potrebno), popunite 4 koraka Partnerskog pasoša i pošaljite na pregled. Kasnije se prijavljujete u Moju radionicu ličnim kodom i PIN-om (pomoć: office@idemo.group). Dvanaest sažetih strana o pasošu, ponudama, Otvorenim zahtevima i direktnim rezervacijama (0% provizije).',
     beginAction: 'Krenimo →',
     contentsAction: 'Svih 12 strana',
   },
@@ -42,10 +42,11 @@ export const HANDBOOK_SR: HandbookDictionary = {
         ],
       },
       steps: [
-        'Otvorite Profil i pasoš i započnite od Predstavljanja i fotografije.',
-        'Popunite Kontakt i licence, Prevoz i jezike i Sedište i područje rada.',
+        'Izaberite Postanite IDEMO partner i postavite lični kod i PIN (bez korisničkog imena).',
+        'Popunite 4 koraka Partnerskog pasoša: podatke, usluge i područje, predstavljanje i proveru.',
+        'Pošaljite pasoš na pregled i pratite status u Mojoj radionici.',
       ],
-      outcome: 'Svaki obavezni odeljak prikazuje sačuvan sažetak pre slanja na pregled.',
+      outcome: 'Kasnije se prijavljujete ličnim kodom i PIN-om u Moju radionicu.',
     },
     {
       pageId: 'page_03',
